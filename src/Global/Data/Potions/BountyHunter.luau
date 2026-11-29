@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.BountyHunter,
 	Name = "Bounty Hunter",
 	Energies = { EEnemiesIds.Exploding, EEnemiesIds.TRex },
-	Description = "Bitter, then golden. Every bullet hurts more, and every kill pays more.",
+	Description = "Bitter, then golden. Bullets hurt more, kills pay more, your ultimate fills faster.",
 }
 
 return table.freeze(data)

@@ -177,7 +177,8 @@ local function tab(
 	state: Types.TQuestsState,
 	actions: Types.TQuestsActions,
 	elapsed: () -> number,
-	board: number
+	board: number,
+	shift: () -> number
 ): ({ Instance }, () -> number)
 	local delay = Timing.TABS_DELAY + Timing.TABS_STAGGER * (board - 1)
 	local away = Parts.Away(state, elapsed, delay)
@@ -191,7 +192,10 @@ local function tab(
 	local at, size = Layout.TABS[board], Layout.TAB_SIZES[board]
 	local word = if board == 1 then "DAILY" else "WEEKLY"
 	local position = function()
-		return UDim2.fromOffset(at.X + size.X / 2, at.Y - lift() + size.Y / 2 - math.round(Timing.TABS_DROP * away()))
+		return UDim2.fromOffset(
+			at.X + size.X / 2 + math.round(shift()),
+			at.Y - lift() + size.Y / 2 - math.round(Timing.TABS_DROP * away())
+		)
 	end
 
 	-- The word is its own piece over the glider, which slides between the plaque and it.
@@ -287,9 +291,11 @@ local function tabs(state: Types.TQuestsState, actions: Types.TQuestsActions, el
 		return at.X + Layout.TAB_GLIDER.X / 2
 	end, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING)
 	local centerY = Layout.TABS[1].Y + Layout.TAB_GLIDER.Y / 2
+	-- On a pad the tabs stand right of LB's picture, inside the panel.
+	local shift = Components.PadTabShift()
 
-	local daily, dailyScale = tab(state, actions, elapsed, 1)
-	local weekly, weeklyScale = tab(state, actions, elapsed, 2)
+	local daily, dailyScale = tab(state, actions, elapsed, 1, shift)
+	local weekly, weeklyScale = tab(state, actions, elapsed, 2, shift)
 	local scales = { dailyScale, weeklyScale }
 
 	return {
@@ -302,7 +308,10 @@ local function tabs(state: Types.TQuestsState, actions: Types.TQuestsActions, el
 			Name = "Glider",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.fromOffset(math.round(glideX()), centerY - lift() - math.round(Timing.TABS_DROP * away()))
+				return UDim2.fromOffset(
+					math.round(glideX() + shift()),
+					centerY - lift() - math.round(Timing.TABS_DROP * away())
+				)
 			end,
 			Size = UDim2.fromOffset(Layout.TAB_GLIDER.X, Layout.TAB_GLIDER.Y),
 			ZIndex = 4,

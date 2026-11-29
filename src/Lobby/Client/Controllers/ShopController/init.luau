@@ -5,6 +5,7 @@
 -- paid fly out of its Gems line into the HUD's pill (GemPayout), held back from the pill until they land; as it
 -- leaves, the offer's card behind it cheers and its price turns OWNED. The lobby's SHOP card and the pill's + open
 -- the shop; while it is up the world is blurred and muffled.
+local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,10 +18,12 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -118,7 +121,8 @@ local state: Types.TShopState = {
 -- os.clock until which Now keeps ticking, and of the last frame stepped (the hero's page counts the time between).
 local motionUntil = -math.huge
 local lastStep = os.clock()
--- The scroll and each section's top in it, and a glide in progress.
+-- The scroll and each section's top in it, and a glide in progress, in design px (CanvasPosition is in screen px:
+-- Scrollbar.Units).
 local scroll: ScrollingFrame? = nil
 local sectionTops: { [string]: number } = {}
 local glide: { From: number, To: number, At: number }? = nil
@@ -222,9 +226,8 @@ end
 local function glideTo(section: ShopCore.TSection)
 	local frame, top = scroll, sectionTops[section]
 	if not frame or not top then return end
-	-- CanvasPosition is in the canvas's own unscaled px (UI.md, the scrollbar under a UIScale), as the tops are.
 	local most = math.max(frame.CanvasSize.Y.Offset - frame.Size.Y.Offset, 0)
-	glide = { From = frame.CanvasPosition.Y, To = math.min(top, most), At = os.clock() }
+	glide = { From = frame.CanvasPosition.Y / Scrollbar.Units(frame), To = math.min(top, most), At = os.clock() }
 	stir(Tune.GLIDE_SECONDS + 0.1)
 end
 
@@ -360,12 +363,26 @@ local actions: Types.TShopActions = {
 		setPrompting(true)
 		ClientNetworkShop.Gift.Fire(index, userId)
 	end,
-	MarkScroll = function(frame: ScrollingFrame, tops: { [ShopCore.TSection]: number })
+	-- Held on where it opens while the panel grows in: its scale changes how many screen px that is.
+	MarkScroll = function(frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }, startY: number)
 		scroll = frame
 		sectionTops = tops
+		glide = { From = startY, To = startY, At = os.clock() }
+		stir(Tune.GLIDE_SECONDS + 0.1)
 	end,
 	Stir = stir,
 }
+
+-- The section `step` on from the one in view, round past the end (the pad's shoulders).
+function ShopController.TurnTab(step: number)
+	if not state.IsOpen() then return end
+	local count = #Parts.SECTIONS
+	local at = 1
+	for index, section in Parts.SECTIONS do
+		if section.Key == state.Section() then at = index end
+	end
+	actions.PickSection(Parts.SECTIONS[(at - 1 + step) % count + 1].Key)
+end
 
 -- ============================== The receipt ==============================
 
@@ -572,7 +589,8 @@ local function step(now: number)
 	local frame = scroll
 	if current and frame then
 		local t = Motion.Progress(now, current.At, Tune.GLIDE_SECONDS)
-		frame.CanvasPosition = Vector2.new(0, Motion.Lerp(current.From, current.To, Motion.Decelerate(t)))
+		local y = Motion.Lerp(current.From, current.To, Motion.Decelerate(t))
+		frame.CanvasPosition = Vector2.new(0, y * Scrollbar.Units(frame))
 		if t >= 1 then glide = nil end
 	end
 
@@ -604,7 +622,110 @@ local function step(now: number)
 	end
 end
 
+-- Where the pad's selection lands: the first price in the window the scroll is on, or is gliding to as a tab turns. The
+-- top-left price of the whole canvas is the first card's, out of the window.
+local function padFirst(): GuiObject?
+	local frame = scroll
+	if not frame or not frame.Parent then return nil end
+	local height = frame.Size.Y.Offset
+	if height <= 0 then return nil end
+	local scale = Scrollbar.Units(frame)
+	local scrolled = frame.CanvasPosition.Y / scale
+	local current = glide
+	local top = if current then current.To else scrolled
+	local origin = frame.AbsolutePosition
+
+	local best: GuiObject? = nil
+	local bestAt = Vector2.new(math.huge, math.huge)
+	for _, descendant in frame:GetDescendants() do
+		if descendant.Name ~= "Price" or not descendant:IsA("GuiObject") then continue end
+		local at = (descendant.AbsolutePosition - origin) / scale + Vector2.new(0, scrolled)
+		if at.Y < top or at.Y > top + height or not GamepadController.CanTake(descendant) then continue end
+		if at.Y < bestAt.Y - 1 or (math.abs(at.Y - bestAt.Y) <= 1 and at.X < bestAt.X) then
+			best = descendant
+			bestAt = at
+		end
+	end
+
+	return best
+end
+
+-- Whether the pad's selection is on one of the hero's buttons.
+local function isOnHero(): boolean
+	local selected = GuiService.SelectedObject
+	return selected ~= nil and selected:FindFirstAncestor("HeroCard") ~= nil
+end
+
+-- The hero turned by the pad: the selection goes with it, onto the same button (its price, its gift) on the page
+-- coming in.
+local function turnHero(way: number)
+	local selected = GuiService.SelectedObject
+	actions.TurnPage(way)
+	if not selected then return end
+	local name = selected.Name
+	GamepadController.SetFocus(function(): GuiObject?
+		local gui = LocalPlayer.PlayerGui:FindFirstChild("Shop")
+		local hero = if gui then gui:FindFirstChild("HeroCard", true) else nil
+		local page = if hero then hero:FindFirstChild(`Page{state.Page()}`, true) else nil
+		return GamepadController.Find(page, { name })
+	end)
+end
+
 ShopController.OnStart = function()
+	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its sections. Over it, the gift
+	-- list (B shuts the list first) and the receipt (its own keys continue it).
+	GamepadController.Screen({
+		IsOpen = function()
+			return state.GiftOffer() ~= nil
+		end,
+		Close = actions.CloseGift,
+		First = GamepadController.FirstIn("Shop", { "Select", "Empty" }),
+	})
+	GamepadController.Screen({
+		IsOpen = function()
+			return state.Receipt() ~= nil
+		end,
+		First = GamepadController.FirstIn("Receipt", { "Continue" }),
+		KeepsRunKeys = true,
+	})
+	GamepadController.Screen({
+		IsOpen = ShopController.IsOpen,
+		Close = ShopController.Close,
+		First = function(): GuiObject?
+			return padFirst() or GamepadController.FirstIn("Shop", { "Price", "Exit" })()
+		end,
+		Prev = function()
+			ShopController.TurnTab(-1)
+		end,
+		Next = function()
+			ShopController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Shop"),
+		Gui = "Shop",
+		Tabs = { First = `{Parts.SECTIONS[1].Word}Tab`, Last = `{Parts.SECTIONS[#Parts.SECTIONS].Word}Tab` },
+		-- While the selection is on the hero (its price, its gift), L2 / R2 turn its pages, standing beside its arrows,
+		-- which (with its pips) are no stops for the pad.
+		Keys = {
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "Back" },
+				Place = "Before",
+				When = isOnHero,
+				Press = function()
+					turnHero(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { "On" },
+				Place = "After",
+				When = isOnHero,
+				Press = function()
+					turnHero(1)
+				end,
+			},
+		},
+	})
 	local isPayingOut = source(false)
 	vide.mount(function()
 		-- Drawn only while it is up or still leaving: shut, it costs nothing.

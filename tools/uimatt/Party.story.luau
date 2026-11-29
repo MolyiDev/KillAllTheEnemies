@@ -3,7 +3,7 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Party.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (open and settled: Baseplate, Normal, a party of 4, public), Enter (opening 0.2 s in), Map (the next
+-- Moment: Rest (open and settled: Baseplate, Normal, a party of 4, public, Nightmare and Hell locked), Enter (opening 0.2 s in), Map (the next
 -- map picked 0.2 s in), Back (the map before), Dot (the last map picked by its dot), Size (a party of 2 picked), Grow
 -- (from 1 to 4), Difficulty (Hell picked), Access (friends picked), Create (CREATE pressed and the party going up),
 -- Close (the X), Hurry (the last seconds to pick), Locked (the second map, not open: level 7 of 10, its boss beaten
@@ -115,6 +115,10 @@ return {
 			BossKills = source(if isEarly then { Baseplate = 1 } else { Baseplate = 3 }),
 			-- The controller marks a map shown as its unlock starts.
 			MapsShown = source({}),
+			-- Normal cleared to wave 50, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
+			DifficultyBests = source({
+				Baseplate = if moment == "Difficulty" then { 50, 50, 50, 0 } else { 50, 12, 0, 0 },
+			}),
 			Level = source(if isEarly then 7 else 24),
 			UnlockMap = source(if moment == "Unlock" then 2 else 0),
 			UnlockAt = source(if moment == "Unlock" then at else -math.huge),

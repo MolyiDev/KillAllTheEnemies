@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.GoldRush,
 	Name = "Gold Rush",
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.TRex },
-	Description = "Bubbles like a jackpot. More shots, and more gold.",
+	Description = "Bubbles like a jackpot. Quicker feet, more gold, and your ultimate sooner.",
 }
 
 return table.freeze(data)

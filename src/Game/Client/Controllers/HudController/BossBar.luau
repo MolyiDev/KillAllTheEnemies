@@ -416,8 +416,7 @@ local function updateWay(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSe
 	return -math.huge
 end
 
--- Stamps each piece on the bar the local player has won since the boss came on (the server says so once it is saved,
--- which can be after the fall). Returns whether one was.
+-- Stamps each piece on the bar the local player has won since the boss came on. Returns whether one was.
 local function updateDrops(bar: Types.TBossBar, seen: TBossSeen, now: number): boolean
 	local isWon = false
 	for index, row in bar.Drops() do

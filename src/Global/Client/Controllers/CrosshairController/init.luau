@@ -106,11 +106,15 @@ local function updateFrame()
 	-- A screen that freed the mouse has Roblox's pointer on it instead.
 	local isVisible = isShown
 		and not CameraController.IsMouseFreed()
-		and (UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or UserInputService.MouseEnabled)
+		and (
+			UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
+			or UserInputService.MouseEnabled
+			or CameraController.IsPadAim()
+		)
 	state.IsVisible(isVisible)
 	if not isVisible then return end
 
-	local mouse = UserInputService:GetMouseLocation()
+	local mouse = CameraController.Pointer()
 	if mouse ~= lastMouse then
 		lastMouse = mouse
 		state.Position(UDim2.fromOffset(mouse.X, mouse.Y))

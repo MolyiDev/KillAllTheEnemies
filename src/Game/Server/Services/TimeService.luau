@@ -6,6 +6,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -25,8 +26,9 @@ local Tune = table.freeze({
 
 local TimeService = {}
 
--- The os.clock the slow motion lets go at, 0 for none.
+-- The os.clock the slow motion lets go at, 0 for none, and how long it takes to let go.
 local slowEndsAt = 0
+local slowOutSeconds = Tune.SLOW_OUT_SECONDS
 
 local function sync(seconds: number)
 	ServerNetworkGame.TimeScale.FireAll(TimeCore.GetTargetTimeScale(), seconds, TimeCore.EnemyTimeScale)
@@ -62,11 +64,18 @@ function TimeService.SetCutscene(isCutscene: boolean)
 	sync(0)
 end
 
--- A beat of slow motion for everybody (a boss falling, BossService). Another one while it holds holds it longer.
-function TimeService.SlowMotion()
-	slowEndsAt = os.clock() + Tune.SLOW_IN_SECONDS + Tune.SLOW_HOLD_SECONDS
-	TimeCore.SetSlowScale(Tune.SLOW_SCALE, Tune.SLOW_IN_SECONDS)
-	sync(Tune.SLOW_IN_SECONDS)
+-- A beat of slow motion for everybody: a boss falling at Tune's, an execution's beat at its own (BossesCore's
+-- EXECUTION_SLOW: scale, and real seconds in, held and out). Another one while it holds holds it longer.
+function TimeService.SlowMotion(beat: BossesCore.TSlowBeat?)
+	local scale = if beat then beat.Scale else Tune.SLOW_SCALE
+	local easeIn = if beat then beat.In else Tune.SLOW_IN_SECONDS
+	local hold = if beat then beat.Hold else Tune.SLOW_HOLD_SECONDS
+	-- one already holding keeps the slower of the two
+	local held = if slowEndsAt > 0 then TimeCore.SlowScale else 1
+	slowEndsAt = math.max(slowEndsAt, os.clock() + easeIn + hold)
+	slowOutSeconds = if beat then beat.Out else Tune.SLOW_OUT_SECONDS
+	TimeCore.SetSlowScale(math.min(scale, held), easeIn)
+	sync(easeIn)
 end
 
 -- A new run: the clocks start over at full speed.
@@ -79,8 +88,8 @@ end
 RunService.Heartbeat:Connect(function()
 	if slowEndsAt == 0 or os.clock() < slowEndsAt then return end
 	slowEndsAt = 0
-	TimeCore.SetSlowScale(1, Tune.SLOW_OUT_SECONDS)
-	sync(Tune.SLOW_OUT_SECONDS)
+	TimeCore.SetSlowScale(1, slowOutSeconds)
+	sync(slowOutSeconds)
 end)
 
 TimeService.OnPlayerConnected = function(player: Player)

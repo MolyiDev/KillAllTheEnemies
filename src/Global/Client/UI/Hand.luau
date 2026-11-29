@@ -7,7 +7,9 @@
 -- that cannot be used right now (not enough Gold, cooling down) still answers, in kind rather than in strength: a
 -- smaller rise, no light thrown outward, no glint and no pop, since a pop says something happened and the server is
 -- about to refuse it. Its press still goes in, or the screen did not hear the click.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 
 local action = vide.action
@@ -79,6 +81,11 @@ export type TReaction = {
 }
 
 local Hand = {}
+
+-- Each tracked button's press, for the pad's A: the engine presses the selected button without any mouse event, so
+-- the press is put on whichever button is selected as A goes down.
+local padPresses: { [Instance]: vide.Source<boolean> } = setmetatable({}, { __mode = "k" }) :: any
+local padPressed: vide.Source<boolean>? = nil
 
 local function always(): boolean
 	return true
@@ -179,6 +186,7 @@ function Hand.Track(onEnter: (() -> ())?): ({ [any]: any }, () -> boolean, () ->
 	local events = {
 		action(function(instance: Instance)
 			button = instance
+			padPresses[instance] = isPressed
 		end),
 		MouseEnter = function()
 			if button and not Hand.IsReachable(button) then return end
@@ -197,6 +205,9 @@ function Hand.Track(onEnter: (() -> ())?): ({ [any]: any }, () -> boolean, () ->
 				leave()
 			end
 		end,
+		-- The pad's selection is a hand on the button as much as the pointer is.
+		SelectionGained = enter,
+		SelectionLost = leave,
 		MouseButton1Down = function()
 			isPressed(true)
 		end,
@@ -315,5 +326,21 @@ function Hand.WashLayer(reaction: TReaction, zIndex: number, cornerPx: number?):
 		if cornerPx then create("UICorner")({ CornerRadius = UDim.new(0, cornerPx) }) else nil,
 	})
 end
+
+UserInputService.InputBegan:Connect(function(input: InputObject)
+	if input.KeyCode ~= Enum.KeyCode.ButtonA then return end
+	local selected = GuiService.SelectedObject
+	local press = if selected then padPresses[selected] else nil
+	if not press then return end
+	padPressed = press
+	press(true)
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.KeyCode ~= Enum.KeyCode.ButtonA then return end
+	local press = padPressed
+	padPressed = nil
+	if press then press(false) end
+end)
 
 return Hand

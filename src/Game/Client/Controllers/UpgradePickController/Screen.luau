@@ -19,6 +19,9 @@ local Progress = Motion.Progress
 
 local Screen = {}
 
+-- The pad's buttons on the cards: the d-pad walks them, A takes one, X asks for a new hand (UpgradePickController).
+Screen.PAD_REROLL_KEY = Enum.KeyCode.ButtonX
+
 local Layout = table.freeze({
 	-- Tops, from the top of his 1080 screen.
 	TITLE_TOP = 204,
@@ -30,6 +33,8 @@ local Layout = table.freeze({
 	REROLL_TEXT = 22,
 	DICE = 20,
 	DICE_GAP = 12,
+	-- The pad's button on REROLL's corner: inside the room round it (MARGIN), which the group clips to.
+	PAD_KEY = 30,
 	AUTO_TOP = 926,
 	AUTO_TEXT = 20,
 	MIDDLE = 540,
@@ -245,6 +250,12 @@ local function reroll(state: TScreenState, actions: TActions): CanvasGroup
 				actions.Reroll()
 			end,
 			hand.Events,
+			-- On a pad, the button that rerolls, on its top right corner as every button wears its key.
+			Components.PadGlyph(Screen.PAD_REROLL_KEY, Layout.PAD_KEY, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(1, 0),
+				ZIndex = 6,
+			}),
 			create("UIScale")({
 				Scale = function()
 					local press = Motion.Bump(Progress(state.Clock(), state.RerollAskedAt(), Timing.PRESS))
@@ -281,12 +292,14 @@ local function reroll(state: TScreenState, actions: TActions): CanvasGroup
 						Padding = UDim.new(0, Layout.DICE_GAP),
 					}),
 					create("CanvasGroup")({
+						LayoutOrder = 2,
 						Size = UDim2.fromOffset(Layout.DICE, Layout.DICE),
 						BackgroundTransparency = 1,
 						GroupTransparency = ink,
 						dice(),
 					}),
 					text({
+						LayoutOrder = 3,
 						Size = UDim2.fromOffset(0, Layout.REROLL_TEXT),
 						AutomaticSize = Enum.AutomaticSize.X,
 						TextSize = Layout.REROLL_TEXT,

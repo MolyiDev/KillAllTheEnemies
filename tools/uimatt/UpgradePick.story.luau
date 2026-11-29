@@ -109,6 +109,7 @@ return {
 					GlareAt = source(-0.3),
 					Shade = source(0),
 					Flash = source(if isChosen then 0.3 else 0),
+					IsPadHeld = source(moment == "Rest" and index == 1),
 				}),
 			})
 		end

@@ -20,6 +20,7 @@ local BodyPoseController = require(script.Parent.BodyPoseController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local gunSlide = require(script.Parent.Parent.Utils.gunSlide)
+local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local tracers = require(script.Parent.Parent.Utils.tracers)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -201,19 +202,6 @@ local assistScores: { number } = table.create(Tune.ASSIST_CHECKS)
 local bossContacts: { [number]: Vector3 } = {}
 local bossContactAt: { [number]: number } = {}
 
-local function getPointer(): Vector2
-	local camera = Workspace.CurrentCamera
-	local center = camera.ViewportSize / 2
-	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter or not UserInputService.MouseEnabled then
-		return center
-	end
-
-	local mouse = UserInputService:GetMouseLocation()
-	local size = camera.ViewportSize
-	if mouse.X < 0 or mouse.Y < 0 or mouse.X > size.X or mouse.Y > size.Y then return center end
-	return mouse
-end
-
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
 -- direction, from the view before shake and recoil (CameraController.AimCFrame), as the gun's own aim is.
 function WeaponController.PointerRay(): (Vector3, Vector3)
@@ -221,7 +209,7 @@ function WeaponController.PointerRay(): (Vector3, Vector3)
 	local view = CameraController.AimCFrame
 	local center = camera.ViewportSize * 0.5
 	local focal = center.Y / math.tan(math.rad(camera.FieldOfView) * 0.5)
-	local toPointer = (getPointer() - center) / focal
+	local toPointer = (CameraController.Pointer() - center) / focal
 	return view.Position, (view.LookVector + view.RightVector * toPointer.X - view.UpVector * toPointer.Y).Unit
 end
 
@@ -598,6 +586,7 @@ local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector
 	BodyPoseController.Kick(selfCharacter, poseKick)
 	ViewmodelController.Kick(poseKick)
 	gunSlide.Kick(tool)
+	gunSpin.Kick(tool)
 end
 
 -- Holding a gun, the body faces the aim, so walking any way is a strafe or a backpedal (BodyPoseController turns the
@@ -633,6 +622,7 @@ local function stepEffects(now: number)
 	tracers.Step()
 	gunFx.Step()
 	gunSlide.Step(now)
+	gunSpin.Step(now)
 	for light, offAt in flashOffAt do
 		if now < offAt then continue end
 		light.Enabled = false
@@ -676,7 +666,7 @@ local function step(dt: number)
 	end
 
 	local head = (root :: BasePart).Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	local aimPoint = findAim(Workspace.CurrentCamera, getPointer(), gun :: TData.TGun, head)
+	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head)
 	BodyPoseController.Target = aimPoint
 	ViewmodelController.Target = aimPoint
 	faceAim(root :: BasePart, humanoid :: Humanoid, aimPoint, dt)
@@ -727,6 +717,7 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 	local _, poseKick = kickOf(gun)
 	BodyPoseController.Kick(model, poseKick)
 	gunSlide.Kick(tool :: Tool)
+	gunSpin.Kick(tool :: Tool)
 end)
 
 WeaponController.OnSelfCharacterAdded = function(character)

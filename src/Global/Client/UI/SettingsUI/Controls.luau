@@ -38,6 +38,8 @@ local Layout = table.freeze({
 	SWITCH_ON_X = 54,
 	RESET = 48,
 	RESET_GLYPH = 21,
+	-- On a pad, the reset's button on its corner while its row is picked and has something to reset.
+	RESET_PAD_KEY = 30,
 	-- Room round the reset button inside the group that dims it, for its shadow (a CanvasGroup clips).
 	RESET_MARGIN = 26,
 	-- The red slabs' arrow, the gap to their word, and the word.
@@ -86,12 +88,15 @@ Controls.Spring = Hand.Spring
 Controls.Hand = Hand.Track
 
 -- His slider: a pale track, the pink fill, a white knob and the value at its right end. `counted` is 0 to 1 as the
--- row is dealt in, so the fill and the number run up to the value; `props` places the track's middle.
+-- row is dealt in, so the fill and the number run up to the value; `props` places the track's middle. `isPicked` is
+-- whether the pad's selection is on its row: the knob grows as under the hand. The pad never stands on the slider
+-- itself: its row is the stop, and the pad's left and right move it (SettingsController).
 function Controls.Slider(
 	row: Types.TVolumeRow,
 	actions: Types.TActions,
 	counted: () -> number,
-	props: { [any]: any }
+	props: { [any]: any },
+	isPicked: () -> boolean
 ): TextButton
 	local isHovered = source(false)
 	local track: Frame? = nil
@@ -116,7 +121,8 @@ function Controls.Slider(
 		return math.round(percent())
 	end)
 	local grip = Controls.Spring(function()
-		return if row.IsDragging() then Timing.KNOB_HELD elseif isHovered() then Timing.KNOB_HOVER else 1
+		if row.IsDragging() then return Timing.KNOB_HELD end
+		return if isHovered() or isPicked() then Timing.KNOB_HOVER else 1
 	end, Timing.KNOB_PERIOD, 0.8)
 	local glow = Controls.Spring(function()
 		return if row.IsDragging() then 1 else 0
@@ -163,6 +169,7 @@ function Controls.Slider(
 
 	return create("TextButton")({
 		Name = "Slider",
+		Selectable = false,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(Layout.TRACK.X + 2 * Layout.SLIDER_REACH, Layout.SLIDER_HEIGHT),
 		BackgroundTransparency = 1,
@@ -245,19 +252,22 @@ function Controls.Slider(
 end
 
 -- His switch: a thin edge round a dim face and a square knob, grey and to the left when off, green and to the right
--- when on. `props` places its middle.
+-- when on. `props` places its middle. In a settings row `isPicked` is whether the pad's selection is on the row, which
+-- it answers as it does the hand: the row is the pad's stop then, and its A and left and right flip it
+-- (SettingsController). Without it (a switch of its own, the equipment's) the pad selects the switch itself.
 function Controls.Switch(
 	state: Types.TSettingsState,
 	row: Types.TToggleRow,
 	actions: Types.TActions,
-	props: { [any]: any }
+	props: { [any]: any },
+	isPicked: (() -> boolean)?
 ): TextButton
 	local events, isHovered, isPressed = Controls.Hand()
 	local on = Controls.Spring(function()
 		return if row.IsOn() then 1 else 0
 	end, Timing.SWITCH_PERIOD, Timing.SWITCH_DAMPING)
 	local scale = Controls.Spring(function()
-		return if isPressed() then 0.94 elseif isHovered() then 1.05 else 1
+		return if isPressed() then 0.94 elseif isHovered() or (isPicked and isPicked()) then 1.05 else 1
 	end, Timing.PRESS_PERIOD, 0.85)
 	-- 0 to 1 after it is turned ON by hand; 1 otherwise, where the ring is not there.
 	local ring = vide.derive(function(): number
@@ -271,6 +281,7 @@ function Controls.Switch(
 
 	return Components.Button({
 		Name = "Switch",
+		Selectable = isPicked == nil,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(Layout.SWITCH.X, Layout.SWITCH.Y),
 		BackgroundTransparency = 1,
@@ -340,13 +351,14 @@ end
 
 -- The reset button a row ends in: his small dark panel with the turning arrow, dim while the row is at its default
 -- and gold once it has left it. `isChanged` is whether there is anything to reset, `resetAt` the os.clock it last
--- was. `props` places its middle.
+-- was. `props` places its middle. On a pad it is pressed by Y while its row is picked (`isPicked`), and wears Y then.
 function Controls.Reset(
 	state: Types.TSettingsState,
 	isChanged: () -> boolean,
 	resetAt: () -> number,
 	onReset: () -> (),
-	props: { [any]: any }
+	props: { [any]: any },
+	isPicked: () -> boolean
 ): CanvasGroup
 	local events, isHovered, isPressed = Controls.Hand()
 	local lit = Controls.Spring(function()
@@ -377,11 +389,23 @@ function Controls.Reset(
 		end,
 		Components.Button({
 			Name = "Button",
+			Selectable = false,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(Layout.RESET, Layout.RESET),
 			BackgroundTransparency = 1,
 			Interactable = isChanged,
+			Components.PadGlyph(
+				function(): Enum.KeyCode?
+					return if isPicked() and isChanged() then Enum.KeyCode.ButtonY else nil
+				end,
+				Layout.RESET_PAD_KEY,
+				{
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(1, 0),
+					ZIndex = 5,
+				}
+			),
 			Activated = function()
 				if isChanged() then onReset() end
 			end,

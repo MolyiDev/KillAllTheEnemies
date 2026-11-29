@@ -15,4 +15,10 @@ return table.freeze({
 	BoneWard = 13,
 	VaultGuard = 14,
 	KingsFeast = 15,
+	SilkMender = 16,
+	EightLegs = 17,
+	ChitinShell = 18,
+	VenomRush = 19,
+	WidowsBite = 20,
+	QueensHoard = 21,
 })

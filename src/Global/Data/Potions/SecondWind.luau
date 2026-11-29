@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.SecondWind,
 	Name = "Second Wind",
 	Energies = { EEnemiesIds.Basic, EEnemiesIds.Fast },
-	Description = "Fizzy and bright. Your wounds close while your trigger finger speeds up.",
+	Description = "Fizzy and bright. Your wounds close while your feet pick up the pace.",
 }
 
 return table.freeze(data)

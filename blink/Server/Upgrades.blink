@@ -47,7 +47,7 @@ event Reset {
 	data: ()
 }
 
--- A console command set what the run's picks of an upgrade add up to: (the upgrade, its new sum).
+-- The console or a potion set what the run's picks of an upgrade add up to: (the upgrade, its new sum).
 event Stat {
 	from: Server,
 	type: Reliable,

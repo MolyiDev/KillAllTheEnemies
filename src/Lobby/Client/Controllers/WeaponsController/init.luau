@@ -15,6 +15,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local RangeController = require(script.Parent.RangeController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -129,6 +130,12 @@ local function pickTier(tier: number)
 		stamp(state.TierAt, os.clock())
 		selectGun(state.Equipped()[tier] or LoadoutCore.Starters[tier].Id)
 	end)
+end
+
+-- The tier `step` tabs on from the one up, round past the end (the pad's shoulders).
+function WeaponsController.TurnTab(step: number)
+	if not state.IsOpen() then return end
+	pickTier((state.Tier() - 1 + step) % LoadoutCore.TIERS + 1)
 end
 
 function WeaponsController.Open()
@@ -283,6 +290,47 @@ local function updateScale()
 end
 
 WeaponsController.OnStart = function()
+	-- On a pad: the selection on the picked gun's card as it opens, B shuts it, LB / RB turn its tiers. The pad walks
+	-- the gun cards alone (walking onto one picks it); the info panel's buttons are keys, from anywhere on the page: A
+	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not. L2 / R2 are kept
+	-- for the skins; the right stick turns the gun (Turntable).
+	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
+	GamepadController.Screen({
+		IsOpen = WeaponsController.IsOpen,
+		Close = WeaponsController.Close,
+		First = function(): GuiObject?
+			local gun = selectedGun()
+			return (if gun then GamepadController.FirstIn("Weapons", { gun.Name })() else nil) or firstCard()
+		end,
+		Prev = function()
+			WeaponsController.TurnTab(-1)
+		end,
+		Next = function()
+			WeaponsController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Weapons"),
+		Gui = "Weapons",
+		Tabs = { First = "Tier1", Last = `Tier{LoadoutCore.TIERS}` },
+		List = { "Cards" },
+		OwnsStick = true,
+		Keys = {
+			{ Key = Enum.KeyCode.ButtonA, Button = { "Equip" }, Press = actions.Equip },
+			{
+				Key = Enum.KeyCode.ButtonX,
+				Button = { "Action" },
+				Press = function()
+					local gun = selectedGun()
+					if gun and state.Levels()[gun.Id] then
+						actions.Upgrade()
+					else
+						actions.Buy()
+					end
+				end,
+			},
+			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, Press = actions.Try },
+			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, Press = actions.Show },
+		},
+	})
 	state.Gems(ProfileController.Gems)
 	ProfileController.OnChanged:Connect(function()
 		state.Gems(ProfileController.Gems)

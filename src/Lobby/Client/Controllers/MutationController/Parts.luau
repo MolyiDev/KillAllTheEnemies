@@ -70,11 +70,9 @@ function Parts.Energy(enemyId: number): (TData.TEnemy, TData.TEnemyEnergy)
 	return enemy, enemy.Energy :: TData.TEnemyEnergy
 end
 
--- A kind of souls' word on its card: the enemy's name without "Zombie", BOSS for a boss.
+-- A kind of souls' word on its card.
 function Parts.EnergyWord(enemy: TData.TEnemy): string
-	if enemy.IsBoss then return "BOSS" end
-	local word = string.gsub(enemy.Name, "%s*Zombie%s*", "")
-	return string.upper(if word == "" then enemy.Name else word)
+	return PotionsCore.SoulWord(enemy)
 end
 
 -- A kind of souls named in full: BASIC SOULS.

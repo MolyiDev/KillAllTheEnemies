@@ -35,6 +35,14 @@ local Layout = table.freeze({
 	SLOT_BOTTLE = Vector2.new(62, 62),
 	SLOT_BOTTLE_SIZE = 84,
 	SLOT_TEXT_X = 120,
+	-- The slot's lines under its title, by how many there are (a boss's souls make three or four): each line's top
+	-- and the letters.
+	SLOT_LINES = {
+		[1] = { Y = { 60 }, Text = 16 },
+		[2] = { Y = { 60, 82 }, Text = 16 },
+		[3] = { Y = { 58, 77, 96 }, Text = 15 },
+		[4] = { Y = { 56, 72, 88, 104 }, Text = 14 },
+	},
 	GRID_HEADER_Y = 510,
 	-- The window clips, so it stands a bracket's reach outside the cards on every side.
 	WINDOW = Rect.new(312, 558, 1608, 934),
@@ -144,18 +152,36 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		if isOpen() then return "EMPTY SLOT" end
 		return `UNLOCK {SLOT_WORDS[index] or "SLOT"}`
 	end)
-	local lineOne = derive(function(): string
+	local lines = derive(function(): { string }
 		local held = potion()
-		if held then return Parts.EffectLines(DataCore.Potions.ById[held.Recipe], held.Rarity)[1] or "" end
-		if isOpen() then return "Pick a potion below" end
-		return if kind() == 3 then "Bought once, yours for good" else "With the Extra Potion Slot pass"
+		if held then return Parts.EffectLines(DataCore.Potions.ById[held.Recipe], held.Rarity) end
+		if isOpen() then return { "Pick a potion below", "to drink it next match" } end
+		return { if kind() == 3 then "Bought once, yours for good" else "With the Extra Potion Slot pass" }
 	end)
-	local lineTwo = derive(function(): string
-		local held = potion()
-		if held then return Parts.EffectLines(DataCore.Potions.ById[held.Recipe], held.Rarity)[2] or "" end
-		if isOpen() then return "to drink it next match" end
-		return ""
+	local layout = derive(function()
+		return Layout.SLOT_LINES[#lines()] or Layout.SLOT_LINES[2]
 	end)
+	local function line(at: number): TextLabel
+		return Label({
+			Name = `Line{at}`,
+			Position = function()
+				return UDim2.fromOffset(Layout.SLOT_TEXT_X, layout().Y[at] or 0)
+			end,
+			Size = function()
+				return UDim2.fromOffset(Layout.SLOT_SIZE.X - Layout.SLOT_TEXT_X - 12, layout().Text)
+			end,
+			FontFace = Font.DisplayBold,
+			TextSize = function()
+				return layout().Text
+			end,
+			TextColor3 = function()
+				return if potion() then Palette.White else Palette.Lavender
+			end,
+			Text = function()
+				return lines()[at] or ""
+			end,
+		}) :: TextLabel
+	end
 
 	return Components.Button({
 		Name = `Slot{index}`,
@@ -260,28 +286,10 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				end,
 				Text = title,
 			}),
-			Label({
-				Name = "LineOne",
-				Position = UDim2.fromOffset(Layout.SLOT_TEXT_X, 60),
-				Size = UDim2.fromOffset(Layout.SLOT_SIZE.X - Layout.SLOT_TEXT_X - 12, 16),
-				FontFace = Font.DisplayBold,
-				TextSize = 16,
-				TextColor3 = function()
-					return if potion() then Palette.White else Palette.Lavender
-				end,
-				Text = lineOne,
-			}),
-			Label({
-				Name = "LineTwo",
-				Position = UDim2.fromOffset(Layout.SLOT_TEXT_X, 82),
-				Size = UDim2.fromOffset(Layout.SLOT_SIZE.X - Layout.SLOT_TEXT_X - 12, 16),
-				FontFace = Font.DisplayBold,
-				TextSize = 16,
-				TextColor3 = function()
-					return if potion() then Palette.White else Palette.Lavender
-				end,
-				Text = lineTwo,
-			}),
+			line(1),
+			line(2),
+			line(3),
+			line(4),
 			-- A closed slot's price: Gems, or the pass's Robux.
 			create("Frame")({
 				Name = "Price",

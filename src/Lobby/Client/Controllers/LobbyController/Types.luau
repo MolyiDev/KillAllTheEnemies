@@ -66,6 +66,8 @@ export type TLobbyState = {
 	BestByMap: Source<{ [string]: number }>,
 	BossKills: Source<{ [string]: number }>,
 	MapsShown: Source<{ [string]: boolean }>,
+	-- Per map, by map name: the best wave cleared at each difficulty, in MapsCore.DIFFICULTIES order.
+	DifficultyBests: Source<{ [string]: { number } }>,
 	-- The player's level (Profile.Sync): the maps open on it too.
 	Level: Source<number>,
 	-- The map whose unlock plays on the party screen (0 for none yet), and when it starts: the screen holds the host
@@ -179,6 +181,8 @@ export type TLobbyState = {
 	-- was picked.
 	ShownAbility: Source<number>,
 	AbilityPickedAt: Source<number>,
+	-- Whether the ability on show's description is open (its ?, or the pad's Select).
+	IsAbilityHelpOpen: Source<boolean>,
 	-- Each class's ability levels by slot, the ultimate last (Classes.Sync), and the Gems the profile holds.
 	ClassLevels: Source<{ [number]: { number } }>,
 	Gems: Source<number>,

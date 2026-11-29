@@ -16,6 +16,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
+local UpgradesService = require(script.Parent.UpgradesService)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -56,8 +57,11 @@ function MutationService.DrinkAll(players: { Player })
 			local data = potionsByName[potion.Name]
 			if not data or not table.find(mutation.Equipped, potion.Id) then continue end
 			local rarity = (ERarities :: any)[potion.Rarity] or ERarities.Common
+			-- Through SetStat so the client is told: it works its ultimate's kills, cooldowns and prices from its
+			-- own sums.
 			for _, effect in PotionsCore.Effects(data, rarity) do
-				upgradeStats.Add(player, effect.Upgrade, effect.Amount)
+				local sum = upgradeStats.Get(player, effect.Upgrade) + effect.Amount
+				UpgradesService.SetStat(player, effect.Upgrade, sum)
 			end
 			count += 1
 			ids[count] = potion.Id
@@ -74,7 +78,7 @@ end
 -- Each potion drunk this run loses a match, and one with none left goes from the lab.
 local function spendAll()
 	for player, ids in unspent do
-		local isSpent = DatabaseService.Update(player, function(profile)
+		DatabaseService.Update(player, function(profile)
 			local mutation = profile.Mutation
 			if not mutation then return false end
 			local isChanged = false
@@ -90,7 +94,6 @@ local function spendAll()
 			end
 			return isChanged
 		end)
-		if isSpent then DatabaseService.SaveAsync(player) end
 	end
 
 	table.clear(unspent)

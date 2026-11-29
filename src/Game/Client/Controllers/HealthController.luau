@@ -66,6 +66,7 @@ local HIT_SHAKE_ROUGHNESS = 4 * Tune.HIT_SHAKE_SECONDS / Tune.HIT_SHAKE_SWINGS
 local HealthController = {}
 
 HealthController.UPGRADE_KEY = Enum.KeyCode.C
+HealthController.PAD_UPGRADE_KEY = Enum.KeyCode.DPadUp
 
 -- 0 / 0 until the server's first report for this character.
 HealthController.Health = 0
@@ -193,7 +194,7 @@ HealthController.OnStart = function()
 	ContextActionService:BindAction("UpgradeHealth", function(_, state)
 		if state == Enum.UserInputState.Begin then HealthController.Upgrade() end
 		return Enum.ContextActionResult.Sink
-	end, false, HealthController.UPGRADE_KEY)
+	end, false, HealthController.UPGRADE_KEY, HealthController.PAD_UPGRADE_KEY)
 
 	RunService.PreRender:Connect(healthUpFx.Step)
 end

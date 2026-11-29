@@ -416,15 +416,19 @@ export type TEnemyBossIntro = {
 	End: number,
 }
 
--- What a kind's energy is (PotionsCore): the run upgrade a potion brewed from it adds to (an EUpgradesIds value), how
--- much of it one brew takes, the chance one kill drops one for its killer (a boss's drops for everybody in the match,
+-- What a kind's energy is (PotionsCore): the run upgrades a potion brewed from it adds to (EUpgradesIds values: one
+-- for a crowd's kind, two for a boss's, so a boss's souls make potions of three or four effects), how much of it one
+-- brew takes, the chance one kill drops one for its killer (a boss's drops for everybody in the match,
 -- each on their own roll), and its colour on the lab's cards. A crowd's kind drops rarely and costs more; a boss's
 -- drops often and costs little, since there are few of them.
 export type TEnemyEnergy = {
-	Upgrade: number,
+	Upgrades: { number },
 	Cost: number,
 	Chance: number,
 	Color: Color3,
+	-- Its word on the lab's cards and the match's soul chip, where the enemy's name is too long for them (a boss).
+	-- Nil: the name without "Zombie".
+	Word: string?,
 }
 
 -- Head, arms and bare skin; the torso's clothes; the legs'.

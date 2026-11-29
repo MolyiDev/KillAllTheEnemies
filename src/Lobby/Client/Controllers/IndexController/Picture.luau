@@ -48,15 +48,20 @@ local POSE_SECONDS = 1
 -- The point looked at and the height that fills the box, as shares of the body's height from its feet.
 local LOOK_AT = 0.5
 local SPAN = 1.16
--- A body too long for the zombies' framing, by its ModelName: its turn at rest (degrees, in place of REST_YAW), how
--- much further back the camera stands than for a body of its height (Fit), how far the point looked at moves in the
--- camera's right and up (Look, shares of its height), and how much of the stage's sway it takes (Sway). Measured off
--- its walk in its .blend (Assets/models/Bosses/TRex/anim/index_fit.py) so that through every frame of it, the sway and
--- a card's turn to face you, it stays inside the zombies' air, centred at rest, its feet on their line, the stage's
--- floor. The T-Rex at -21 already fills the box's width, so it holds still: any sway off it shrinks it.
+-- A body too wide or long for the zombies' framing, by its ModelName: its turn at rest (degrees, in place of
+-- REST_YAW), how much further back the camera stands than for a body of its height (Fit), how far the point looked at
+-- moves in the camera's right and up (Look, shares of its height), and how much of the stage's sway it takes (Sway).
+-- Measured off its rest pose and walk in its .blend (Assets/models/Bosses/TRex/anim/index_fit.py,
+-- Assets/models/Bosses/Spider/anim/index_fit.py) so that through every frame of it, the sway and a card's turn to face
+-- you, it stays inside the zombies' air, centred at rest, its feet on their line, the stage's floor. A new body this
+-- shape is measured the same way: framed by its height, a spider's legs run off the card. The T-Rex at -21 already
+-- fills the box's width, so it holds still: any sway off it shrinks it.
 type TFraming = { Yaw: number, Fit: number, Look: Vector2, Sway: number }
 local FRAMINGS: { [string]: TFraming } = table.freeze({
 	TRex = table.freeze({ Yaw = -21, Fit = 1.26, Look = Vector2.new(-0.12, -0.04), Sway = 0 }),
+	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13), Sway = 1 }),
+	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04), Sway = 1 }),
+	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51), Sway = 1 }),
 })
 -- A guard's glow (TEnemy.Glow) is its in-game Highlight's fill at this transparency: BossesCore.GLOW_TRANSPARENCY, a
 -- Game-place module.

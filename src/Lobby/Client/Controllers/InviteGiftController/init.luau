@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local InvitesCore = require(ReplicatedStorage.Shared.Core.InvitesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Toast = require(script.Toast)
@@ -54,6 +55,8 @@ local motionUntil = -math.huge
 local nextCall = math.huge
 local stampAt = math.huge
 local offers = 0
+-- INVITE's pad button, held while it is up.
+local releasePadKey: (() -> ())? = nil
 
 -- Whether anything covers the lobby (a screen, a pad, a party's invite): the toast slides out and comes back after.
 function InviteGiftController.SetBlocked(isBlockedNow: boolean)
@@ -175,6 +178,20 @@ local function step(now: number)
 		show(now)
 	elseif not isWanted and isUp() then
 		hide(now, "Aside")
+	end
+
+	-- A toast never takes the pad's selection (the body would stop walking): its INVITE has a button of its own.
+	if isUp() ~= (releasePadKey ~= nil) then
+		local release = releasePadKey
+		if release then
+			release()
+			releasePadKey = nil
+		else
+			releasePadKey = GamepadController.PushButton(Toast.PAD_KEY, function()
+				SoundsCore.PlayClick()
+				actions.Invite()
+			end)
+		end
 	end
 
 	if now >= stampAt then

@@ -227,6 +227,7 @@ local function startMatch()
 	local players = Players:GetPlayers()
 	RoundService.RecordKey = MapsCore.RecordKey(MatchService.MapName, #players)
 	RoundService.MapName = MatchService.MapName
+	RoundService.Difficulty = MatchService.Difficulty
 	table.clear(bonusGems)
 	table.clear(bestAtStart)
 	table.clear(runs)
@@ -645,7 +646,6 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 			profile.BossKills = kills
 			return true
 		end)
-		DatabaseService.SaveAsync(player)
 	end
 end)
 

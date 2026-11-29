@@ -96,6 +96,8 @@ RoundService.LastCleared = 0
 -- MatchService at the start of the run.
 RoundService.RecordKey = "Baseplate:Solo"
 RoundService.MapName = MapsCore.DEFAULT
+-- The run's difficulty (MapsCore.DIFFICULTIES), set with them: its clears open the next one on this map.
+RoundService.Difficulty = MapsCore.DIFFICULTIES[1]
 -- Set from the console. The wave being fought stays open, since what it has still to spawn is not cleared.
 RoundService.IsSpawningPaused = false
 
@@ -437,6 +439,7 @@ end
 local function payClear(round: number)
 	local gold, gems, xpPercent = RoundCore.GetClearRewards(round)
 	local key = RoundService.RecordKey
+	local difficultyKey = MapsCore.DifficultyKey(RoundService.MapName, RoundService.Difficulty)
 
 	for _, player in Players:GetPlayers() do
 		local paidGold = math.floor(gold * (1 + upgradeStats.Get(player, EUpgradesIds.Greed)) + 0.5)
@@ -455,10 +458,13 @@ local function payClear(round: number)
 			record.HighestCompleted = math.max(record.HighestCompleted, round)
 			record.HighestReached = math.max(record.HighestReached, round)
 			profile.Records[key] = record
+
+			local difficultyBest = profile.DifficultyBest or {}
+			difficultyBest[difficultyKey] = math.max(difficultyBest[difficultyKey] or 0, round)
+			profile.DifficultyBest = difficultyBest
 			return true
 		end)
 
-		DatabaseService.SaveAsync(player)
 		ServerNetworkRounds.Rewards.Fire(player, round, paidGold, paidGems, paidXp)
 	end
 end

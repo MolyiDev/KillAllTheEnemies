@@ -1,5 +1,5 @@
 --!nonstrict
--- The gun on the stage taken in the hand. A drag turns it round its up and tips it toward or away (held in by a rubber
+-- The gun on the stage taken in the hand, or the pad's right stick. A drag turns it round its up and tips it toward or away (held in by a rubber
 -- band), a quick one throws it spinning, and a press that barely moved flicks it a whole turn away from the side it
 -- poked. Let go, it always comes home: a throw coasts on and lands on the whole turn nearest where it would have
 -- stopped, a still release holds a beat and eases back. Angles are the gun's own, in degrees: a positive turn takes
@@ -12,6 +12,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 
 local create = vide.create
 local source = vide.source
@@ -28,6 +29,13 @@ local Drag = table.freeze({
 	SMOOTHING = 0.6,
 	STILL_SECONDS = 0.1,
 	CLICK_PX = 6,
+})
+
+-- The pad's right stick holds it as a drag does: at full tilt it turns and tips it this fast (deg a second), and let go
+-- it is thrown home as a drag let go is.
+local Stick = table.freeze({
+	TURN = 270,
+	TIP = 120,
 })
 
 -- The way home. A throw lands on the whole turn nearest where it would coast to in CARRY seconds, in a time that
@@ -128,6 +136,8 @@ function Turntable.Build(
 	local dragMoved = 0
 	local grabX = 0
 	local connections: { RBXScriptConnection } = {}
+	-- The right stick holding it.
+	local isSticking = false
 
 	-- One batch, so the picture's camera, which reads them all, moves once.
 	local function publish()
@@ -266,10 +276,35 @@ function Turntable.Build(
 		end)
 	end
 
+	-- The right stick, read each step: held, it turns and tips the gun from where it stands; let go, it is thrown home.
+	local function stepStick(now: number, dt: number)
+		local tilt = if dragFrom or not isActive() then Vector2.zero else Pad.RightStick()
+		if tilt == Vector2.zero then
+			if not isSticking then return end
+			isSticking = false
+			throw()
+			return
+		end
+		if not isSticking then
+			isSticking = true
+			glide = nil
+			local share = math.clamp(tipDeg / Drag.TIP_LIMIT, -0.999, 0.999)
+			rawTip = Drag.TIP_LIMIT * 0.5 * math.log((1 + share) / (1 - share))
+		end
+		dragAt = now
+		turnSpeed = tilt.X * Stick.TURN
+		turnDeg += turnSpeed * dt
+		local tipWas = tipDeg
+		rawTip += tilt.Y * Stick.TIP * dt
+		tipDeg = Drag.TIP_LIMIT * math.tanh(rawTip / Drag.TIP_LIMIT)
+		tipSpeed = if dt > 0 then (tipDeg - tipWas) / dt else 0
+	end
+
 	local function step(now: number)
 		local dt = math.clamp(now - lastAt, 0, 0.1)
 		lastAt = now
-		local isEngaged = dragFrom ~= nil or glide ~= nil
+		stepStick(now, dt)
+		local isEngaged = dragFrom ~= nil or glide ~= nil or isSticking
 		local swaySeconds = if isEngaged then Feel.SWAY_STOP else Feel.SWAY_START
 		idleRate += ((if isEngaged then 0 else 1) - idleRate) * (1 - math.exp(-dt / swaySeconds))
 		idleAt += dt * idleRate
@@ -288,7 +323,7 @@ function Turntable.Build(
 				turnSpeed = slope / current.Seconds
 				tipDeg = along(current.Tip, s)
 			end
-		elseif leanDeg == 0 then
+		elseif leanDeg == 0 and not isSticking then
 			idleClock(idleAt)
 			return
 		end

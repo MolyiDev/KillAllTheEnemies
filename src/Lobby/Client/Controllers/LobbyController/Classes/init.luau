@@ -133,6 +133,15 @@ local Layout = table.freeze({
 	CHECK = Vector2.new(106, 39),
 	CHECK_GLYPH = 31,
 })
+
+-- The ability cards' row, its middle and half its width, unsqueezed.
+local ABILITY_ROW_MIDDLE = (
+	Layout.ABILITY_LEFTS[1]
+	+ Layout.ABILITY_LEFTS[#Layout.ABILITY_LEFTS]
+	+ Layout.ABILITY_SIZE.X
+) / 2
+local ABILITY_ROW_HALF = ABILITY_ROW_MIDDLE - Layout.ABILITY_LEFTS[1]
+
 -- The side panels are raised to just under the top bar, their bottoms staying put: what is written on them rides up
 -- with the top, and ABILITIES' price and its two slabs keep their place.
 local lift = panelTop.Lift(Layout.LIST.Y)
@@ -249,6 +258,8 @@ local Classes = {}
 
 -- How long Now must keep ticking after the screen opens or shuts, or an ability is picked.
 Classes.SETTLE_SECONDS = Timing.SETTLE
+-- The class the screen shows and upgrades (the one there is).
+Classes.EQUIPPED_CLASS = EQUIPPED_CLASS
 -- How long a level's Gems fly before it is shown.
 Classes.FLIGHT_SECONDS = Flight.SECONDS
 
@@ -750,7 +761,8 @@ local function abilityCard(
 	actions: Types.TLobbyActions,
 	index: number,
 	ability: TData.TAbility,
-	isUltimate: boolean
+	isUltimate: boolean,
+	squeeze: () -> number
 ): TextButton
 	local delay = Timing.ABILITY_CARDS[index]
 	local hand = Hand.React("Take")
@@ -765,17 +777,25 @@ local function abilityCard(
 		return Progress(state.Now(), state.AbilityPickedAt(), Gesture.PICK_SECONDS)
 	end)
 	local size = Layout.ABILITY_SIZE
+	local middle = Layout.ABILITY_LEFTS[index] + size.X / 2
 
 	return ItemCard.Build({
 		Name = ability.Kind,
 		Size = size,
-		Position = UDim2.fromOffset(Layout.ABILITY_LEFTS[index] + size.X / 2, Layout.ABILITY_TOP + size.Y / 2),
+		-- On a pad the row draws in, for L2 / R2 beside it.
+		Position = function()
+			local x = Components.Squeezed(middle, ABILITY_ROW_MIDDLE, squeeze())
+			return UDim2.fromOffset(math.round(x), Layout.ABILITY_TOP + size.Y / 2)
+		end,
 		ZIndex = 2,
 		Hand = hand,
 		Accent = accent,
 		Title = string.upper(ability.Name),
 		IsSelected = isPicked,
-		Grown = dealIn,
+		Grown = function(): number
+			local _, scale = Components.Squeezed(0, 0, squeeze())
+			return dealIn() * scale
+		end,
 		Sheen = landed,
 		Picture = AbilityPicture.Build(
 			ability.Kind,
@@ -1024,7 +1044,9 @@ local function details(
 ): { Instance }
 	local named = dealt(state, Timing.NAME, Timing.IN)
 	local help = Hand.React("Operate")
-	local isHelpOpen = vide.source(false)
+	-- The ? comes in with the page and goes with it (or as EQUIPMENT is picked), not again at each ability picked.
+	local helpIn = pagePresence(state, Timing.DETAILS + Timing.NAME)
+	local isHelpOpen = state.IsAbilityHelpOpen
 	local helpShown = Hand.Spring(function()
 		return if isHelpOpen() then 1 else 0
 	end, Timing.HELP)
@@ -1127,7 +1149,11 @@ local function details(
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.fromScale(1, 1),
-				create("UIScale")({ Scale = help.Scale }),
+				create("UIScale")({
+					Scale = function()
+						return helpIn() * help.Scale()
+					end,
+				}),
 				create("TextLabel")({
 					Size = UDim2.fromScale(1, 1),
 					BackgroundTransparency = 1,
@@ -1326,10 +1352,35 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local abilities = table.clone(class.Abilities)
 	table.insert(abilities, class.Ultimate)
 
-	local cards = table.create(#abilities)
+	-- On a pad the cards draw in, and L2 / R2 (LobbyController) stand in the slots beside them.
+	local squeeze = Components.PadSqueeze()
+	local cards = table.create(#abilities + 2)
 	for index, ability in abilities do
-		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate)
+		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze)
 	end
+	local rowY = Layout.ABILITY_TOP + Layout.ABILITY_SIZE.Y / 2
+	table.insert(
+		cards,
+		Components.PadSlot({
+			Name = "AbilityPrev",
+			Middle = ABILITY_ROW_MIDDLE,
+			Half = ABILITY_ROW_HALF,
+			Y = rowY,
+			Side = -1,
+			Squeeze = squeeze,
+		})
+	)
+	table.insert(
+		cards,
+		Components.PadSlot({
+			Name = "AbilityNext",
+			Middle = ABILITY_ROW_MIDDLE,
+			Half = ABILITY_ROW_HALF,
+			Y = rowY,
+			Side = 1,
+			Squeeze = squeeze,
+		})
+	)
 
 	local shownLevel = derive(function(): number
 		local levels = state.ClassLevels()[class.Id]

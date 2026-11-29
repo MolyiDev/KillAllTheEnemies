@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -238,6 +239,12 @@ ServerNetworkResults.Show.On(function(record: TProfile.TMatchRecord)
 end)
 
 LobbyEnteringController.OnStart = function()
+	-- On a pad: the selection on LOBBY, and B does what it does.
+	GamepadController.Screen({
+		IsOpen = state.IsOpen,
+		Close = actions.Close,
+		First = GamepadController.FirstIn("LobbyEntering", { "Lobby" }),
+	})
 	ProfileController.OnChanged:Connect(function()
 		state.TotalGems(ProfileController.Gems)
 	end)

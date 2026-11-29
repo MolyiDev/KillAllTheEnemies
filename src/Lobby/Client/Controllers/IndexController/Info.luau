@@ -87,6 +87,8 @@ local Layout = table.freeze({
 	-- A recipe's effects box, across both columns of the second row: its two lines' tops and letters.
 	EFFECT_YS = { 36, 58 },
 	EFFECT_TEXT = 18,
+	-- Three or four effects (a boss's souls) go two to a line, both lines at one size.
+	EFFECT_PAIRED_TEXT = 14,
 })
 
 local Timing = table.freeze({
@@ -212,8 +214,17 @@ end
 
 -- A recipe's effects at Common: a stat box across both columns of the second row, its caption, how long the rarest
 -- lasts on the right, and a line for each effect.
-local function effectsBox(lines: () -> { string }): Frame
+local function effectsBox(effects: () -> { string }): Frame
 	local width = Layout.STAT_XS[2] + Layout.STAT_SIZE.X - Layout.STAT_XS[1]
+	local isPaired = derive(function(): boolean
+		return #effects() > 2
+	end)
+	local lines = derive(function(): { string }
+		return if isPaired() then PotionsCore.TwoToALine(effects()) else effects()
+	end)
+	local textSize = derive(function(): number
+		return if isPaired() then Layout.EFFECT_PAIRED_TEXT else Layout.EFFECT_TEXT
+	end)
 	local function line(index: number): TextLabel
 		return Label({
 			Name = `Effect{index}`,
@@ -224,7 +235,7 @@ local function effectsBox(lines: () -> { string }): Frame
 				return lines()[index] or ""
 			end,
 			ZIndex = 5,
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.EFFECT_TEXT }),
+			create("UITextSizeConstraint")({ MaxTextSize = textSize }),
 		})
 	end
 

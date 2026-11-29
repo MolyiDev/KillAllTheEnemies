@@ -456,7 +456,9 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		end)
 	end)
 
-	local frame = create("ScrollingFrame")({
+	-- CanvasPosition is in screen px, the tops in design px (Scrollbar.Units).
+	local frame: ScrollingFrame
+	frame = create("ScrollingFrame")({
 		Name = "Sections",
 		Position = function()
 			return UDim2.fromOffset(Layout.WINDOW.X, Layout.WINDOW.Y - lift())
@@ -472,19 +474,21 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		ZIndex = 3,
 		vide.changed("CanvasPosition", function(position: Vector2)
-			canvasY(position.Y)
+			-- Also heard once as the list is made, before it is `frame`: at 0 then, in any units.
+			canvasY(if frame then position.Y / Scrollbar.Units(frame) else position.Y)
 		end),
 		pieces,
 	}) :: ScrollingFrame
 	-- After the canvas has its size, or the position is clamped to an empty one; set on the frame it is built, so it
-	-- never draws a frame at the top first.
-	frame.CanvasPosition = Vector2.new(0, startY)
+	-- never draws a frame at the top first. Not laid out yet, it is placed by the screen's scale; the controller holds
+	-- it on startY through the open, as the panel's own scale grows (MarkScroll).
+	frame.CanvasPosition = Vector2.new(0, startY * vide.untrack(state.Scale))
 
 	local scrollTops = {}
 	for key, top in tops do
 		scrollTops[key] = math.max(top - Layout.SCROLL_MARGIN, 0)
 	end
-	actions.MarkScroll(frame, scrollTops)
+	actions.MarkScroll(frame, scrollTops, startY)
 	return {
 		frame,
 		Scrollbar.Build(frame, {

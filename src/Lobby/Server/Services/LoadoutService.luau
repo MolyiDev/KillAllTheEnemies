@@ -60,10 +60,7 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 			return true
 		end)
 
-	if hasBought then
-		DatabaseService.SaveAsync(player)
-		RangeService.LoadoutChanged(player)
-	end
+	if hasBought then RangeService.LoadoutChanged(player) end
 	LoadoutService.Sync(player)
 end)
 
@@ -85,8 +82,8 @@ end)
 
 ClientNetworkLoadout.Upgrade.On(function(player: Player, gunId: number)
 	local gun = DataCore.Guns.ById[gunId]
-	local hasUpgraded = gun ~= nil
-		and DatabaseService.Update(player, function(profile)
+	if gun then
+		DatabaseService.Update(player, function(profile)
 			local level = LoadoutCore.LevelOf(profile.Loadout.Owned, gun)
 			if not level then return false end
 			local cost = LoadoutCore.UpgradeCost(gun, level)
@@ -95,12 +92,12 @@ ClientNetworkLoadout.Upgrade.On(function(player: Player, gunId: number)
 			profile.Loadout.Owned[gun.Name] = level + 1
 			return true
 		end)
+	end
 
-	if hasUpgraded then DatabaseService.SaveAsync(player) end
 	LoadoutService.Sync(player)
 end)
 
--- 0 takes the gun off the back. Not saved at once: it is a look, and the next save carries it.
+-- 0 takes the gun off the back.
 ClientNetworkLoadout.Show.On(function(player: Player, gunId: number)
 	local gun = DataCore.Guns.ById[gunId]
 	if gun or gunId == 0 then

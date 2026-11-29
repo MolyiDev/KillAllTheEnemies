@@ -22,6 +22,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local upgradeFx = require(script.Parent.Parent.Utils.upgradeFx)
@@ -137,6 +138,13 @@ local Tune = table.freeze({
 	-- Teammates' tags: one each, enough for a full party.
 	MAX_TAGS = 4,
 
+	-- The pad's left stick steps a card once pushed past STICK_PUSH, and again only after coming back under
+	-- STICK_RELEASE; each step is a tick in the hands.
+	STICK_PUSH = 0.65,
+	STICK_RELEASE = 0.35,
+	WALK_RUMBLE = 0.12,
+	WALK_RUMBLE_SECONDS = 0.035,
+
 	-- The count ticks aloud for its last seconds only.
 	TICK_SECONDS = 3,
 })
@@ -179,6 +187,7 @@ for index = 1, UpgradesCore.HAND_SIZE do
 		GlareAt = source(0),
 		Shade = source(0),
 		Flash = source(0),
+		IsPadHeld = source(false),
 		IsShown = source(false),
 		Order = source(0),
 	}
@@ -229,6 +238,10 @@ local askedIndex: number? = nil
 local askedAt = 0
 local padIndex: number? = nil
 local touchAt: Vector2? = nil
+-- The pad's left stick walks the cards too: whether it is pushed over, so one push is one step.
+local isStickOver = false
+-- Gives back the pad's selection on the screen under the cards (or none), once they have gone.
+local releaseFocus: (() -> ())? = nil
 -- A redeal in flight: the hand each card turns into, and when it started.
 local rerollTo: THand? = nil
 local rerollAt = 0
@@ -479,6 +492,10 @@ end
 -- The cards answer the hand: the one under it comes up and leans where it is pressed, the others give it room.
 local function stepHover(count: number, now: number)
 	if askedIndex and now - askedAt > Tune.ASK_TIMEOUT then askedIndex = nil end
+	-- On a pad the hand comes out on the middle card as soon as one can be taken.
+	if not padIndex and not askedIndex and count > 0 and canInput(now) and GamepadController.IsGamepad() then
+		padIndex = math.ceil(count / 2)
+	end
 	local hit, u, v = nil, 0, 0
 	if askedIndex then
 		hit = askedIndex
@@ -622,6 +639,33 @@ local function showOnBody(player: Player, rarity: number)
 	SoundsCore.PlayNamedOnPart(BODY_SOUNDS, "LevelUp", root)
 end
 
+-- The pad's hand one card over, `move` -1 or 1: from the middle card if it is on none.
+local function walk(move: number)
+	local count = if hand then #hand.Cards else 0
+	if count == 0 then return end
+	local from = padIndex or math.ceil(count / 2) - move
+	padIndex = math.clamp(from + move, 1, count)
+	if padIndex ~= from then GamepadController.Rumble(Tune.WALK_RUMBLE, Tune.WALK_RUMBLE_SECONDS) end
+end
+
+-- The left stick walks the cards as the d-pad does, one card a push. Polled: a pad on a phone never sends the stick's
+-- return to the middle.
+local function stepStick()
+	if not GamepadController.IsGamepad() then return end
+	local x = 0
+	for _, input in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
+		if input.KeyCode == Enum.KeyCode.Thumbstick1 then x = input.Position.X end
+	end
+	if isStickOver then
+		if math.abs(x) < Tune.STICK_RELEASE then isStickOver = false end
+		return
+	end
+	if math.abs(x) < Tune.STICK_PUSH then return end
+
+	isStickOver = true
+	walk(if x < 0 then -1 else 1)
+end
+
 local function step(dt: number)
 	if phase == "Closed" then return end
 	local now = os.clock()
@@ -653,6 +697,7 @@ local function step(dt: number)
 		if rerollTo then
 			stepReroll(rerollTo, now)
 		else
+			if canInput(now) then stepStick() end
 			stepHover(#current.Cards, now)
 		end
 	elseif phase == "Picked" then
@@ -669,6 +714,7 @@ local function step(dt: number)
 		cards[index].Hover(math.round(slot.Hover * 20) / 20)
 		cards[index].Shade(math.round(slot.Shade * 20) / 20)
 		cards[index].Order(if isHeld then 1 else 0)
+		cards[index].IsPadHeld(isHeld and padIndex ~= nil)
 	end
 
 	stage:Step(dt, now, scale)
@@ -707,6 +753,8 @@ local function step(dt: number)
 	stage:SetParent(nil)
 	CameraController.SetMouseFreed("UpgradePick", false)
 	ContextActionService:UnbindAction("UpgradePick")
+	if releaseFocus then releaseFocus() end
+	releaseFocus = nil
 
 	-- After the curtain, so the body's light is not dimmed under it.
 	if takenRarity > 0 then showOnBody(LocalPlayer, takenRarity) end
@@ -763,10 +811,7 @@ local function onAction(_, inputState: Enum.UserInputState, input: InputObject):
 	if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Sink end
 	local keyCode = input.KeyCode
 	if keyCode == Enum.KeyCode.DPadLeft or keyCode == Enum.KeyCode.DPadRight then
-		local count = if hand then #hand.Cards else 0
-		if count == 0 then return Enum.ContextActionResult.Sink end
-		local move = if keyCode == Enum.KeyCode.DPadLeft then -1 else 1
-		padIndex = math.clamp((padIndex or math.ceil(count / 2) - move) + move, 1, count)
+		walk(if keyCode == Enum.KeyCode.DPadLeft then -1 else 1)
 	elseif keyCode == Enum.KeyCode.ButtonA then
 		if padIndex then ask(padIndex) end
 	elseif keyCode == Enum.KeyCode.ButtonX then
@@ -787,6 +832,8 @@ local function open(newHand: THand)
 	CameraController.SetMouseFreed("UpgradePick", true)
 	SoundsCore.SetMuffled("UpgradePick", true)
 	SoundsCore.PlayUINamed(SOUNDS, "Open")
+	-- The pad's selection leaves whatever screen it was on for the cards, and comes back to it once they have gone.
+	if not releaseFocus then releaseFocus = GamepadController.PushFocus(nil) end
 	ContextActionService:BindActionAtPriority(
 		"UpgradePick",
 		onAction,
@@ -795,7 +842,10 @@ local function open(newHand: THand)
 		Enum.KeyCode.DPadLeft,
 		Enum.KeyCode.DPadRight,
 		Enum.KeyCode.ButtonA,
-		Enum.KeyCode.ButtonX
+		Enum.KeyCode.ButtonX,
+		-- Held by the cards so they cast nothing behind them.
+		Enum.KeyCode.ButtonB,
+		Enum.KeyCode.ButtonY
 	)
 end
 

@@ -141,7 +141,8 @@ export type TShopActions = {
 	CloseGift: () -> (),
 	SendGift: (userId: number) -> (),
 	-- The views hand over what the controller moves: the scroll and each section's top in it.
-	MarkScroll: (frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }) -> (),
+	-- The scroll, each section's top in it and where it opens, in design px.
+	MarkScroll: (frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }, startY: number) -> (),
 	Stir: (seconds: number) -> (),
 }
 

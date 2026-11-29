@@ -194,7 +194,7 @@ Queue.Reliable[69] = table.create(256)
 Queue.Reliable[70] = table.create(256)
 Queue.Reliable[71] = table.create(256)
 export type Server_Profile_Player_Type = Player
-export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean }
+export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } }
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number }
 export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, Kills: number, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }
@@ -326,14 +326,14 @@ function SerdesFunctions.Server_Lobby_WriteEVENT_InviteAnswered(Value1: number, 
 	buffer.writeu8(SendBuffer, BLOCK_START + 9, Value2)
 end
 
-function SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value: { { Best: number, BossKills: number, IsShown: boolean } }): ()
+function SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 9)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 5 bytes
-	local ARRAY_START_1 = Allocate(5 * #Value)
+		-- Allocate BLOCK: 7 bytes
+	local ARRAY_START_1 = Allocate(7 * #Value)
 	for Index = 1, #Value do
 		local Item_1 = Value[Index]
 		-- Allocate 2
@@ -348,6 +348,21 @@ function SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value: { { Best: num
 		local OPERATION_OFFSET_2 = ARRAY_START_1
 		ARRAY_START_1 += 1
 		buffer.writeu8(SendBuffer, OPERATION_OFFSET_2, Item_1.IsShown and 1 or 0)
+		-- START ARRAY
+		-- Allocate 2
+		local OPERATION_OFFSET_3 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		buffer.writeu16(SendBuffer, OPERATION_OFFSET_3, #Item_1.DifficultyBests)
+			-- Allocate BLOCK: 2 bytes
+		local ARRAY_START_2 = Allocate(2 * #Item_1.DifficultyBests)
+		for Index = 1, #Item_1.DifficultyBests do
+			local Item_2 = Item_1.DifficultyBests[Index]
+			-- Allocate 2
+			local OPERATION_OFFSET_0 = ARRAY_START_2
+			ARRAY_START_2 += 2
+			buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Item_2)
+		end
+		-- END ARRAY
 	end
 	-- END ARRAY
 end
@@ -2639,12 +2654,12 @@ local Returns = table.freeze({
 				end,
 			},
 			MapRecords = {
-				Fire = function(Player: Player, Value: { { Best: number, BossKills: number, IsShown: boolean } }): ()
+				Fire = function(Player: Player, Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }): ()
 					Load(PlayersMap[Player])
 					SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: { { Best: number, BossKills: number, IsShown: boolean } }): ()
+				FireAll = function(Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }): ()
 					Load()
 					SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
@@ -2656,7 +2671,7 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: { { Best: number, BossKills: number, IsShown: boolean } }): ()
+				FireList = function(List: {Player}, Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }): ()
 					Load()
 					SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
@@ -2668,7 +2683,7 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: { { Best: number, BossKills: number, IsShown: boolean } }): ()
+				FireExcept = function(Except: Player, Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }): ()
 					Load()
 					SerdesFunctions.Server_Lobby_WriteEVENT_MapRecords(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances

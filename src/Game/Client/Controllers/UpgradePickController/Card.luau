@@ -18,6 +18,8 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local UPGRADES = DataCore.Upgrades.ById
 local RARITIES = Theme.RaritiesByNumber
+-- The pad's brackets on a card, px on its canvas: the hand's own made thick.
+local PAD_BRACKET_STROKE = 3.5
 
 local Card = {}
 
@@ -65,6 +67,8 @@ export type TCardState = {
 	GlareAt: vide.Source<number>,
 	Shade: vide.Source<number>,
 	Flash: vide.Source<number>,
+	-- The pad's hand is on it: its brackets are the pad's, thick.
+	IsPadHeld: vide.Source<boolean>,
 }
 
 function Card.RarityColor(rarity: number): Color3
@@ -157,6 +161,16 @@ local function front(state: TCardState): Frame
 		Position = UDim2.fromOffset(Card.MARGIN, Card.MARGIN),
 		Size = UDim2.fromOffset(Card.SIZE.X, Card.SIZE.Y),
 		Visible = state.IsFaceUp,
+		-- The pad's marker on a card in the world: the hand's own brackets drawn thick, standing as corners over his white
+		-- frame (the held card's own set closes into it): closed too, they read as that frame and the pad showed none.
+		create("Frame")({
+			Name = "PadHeld",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Visible = state.IsPadHeld,
+			ZIndex = 6,
+			Components.Brackets(nil, 0.02, nil, nil, PAD_BRACKET_STROKE),
+		}),
 		Ribbon.Build({
 			Corner = "TopRight",
 			Text = function()

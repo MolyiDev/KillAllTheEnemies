@@ -266,6 +266,9 @@ local function card(
 		Activated = function()
 			actions.Select(gun.Id)
 		end,
+		OnSelected = function()
+			actions.Select(gun.Id)
+		end,
 	}),
 		grown
 end

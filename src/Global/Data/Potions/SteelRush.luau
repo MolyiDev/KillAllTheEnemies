@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.SteelRush,
 	Name = "Steel Rush",
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.Heavy },
-	Description = "Cold and quick. Shoot faster while your skin turns to plate.",
+	Description = "Cold and quick. Run faster while your skin turns to plate.",
 }
 
 return table.freeze(data)

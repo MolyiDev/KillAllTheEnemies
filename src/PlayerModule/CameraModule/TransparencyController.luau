@@ -30,32 +30,10 @@ do
 	FFlagUserHideCharacterParticlesInFirstPerson = success and result
 end
 
--- Zoom levels controlling the first-person head fade. The head only fades once
--- the player zooms inside HEAD_FADE_ZOOM (i.e. heading into first person), fully
--- visible at/beyond it and fully invisible at/within HEAD_FADE_END_ZOOM.
--- Driven by the dialed zoom, not the measured camera distance.
-local HEAD_FADE_ZOOM = 1
-local HEAD_FADE_END_ZOOM = 0.5
-
--- Accessory types worn on the head, hidden along with the Head part itself.
-local HEAD_ACCESSORY_TYPES = {
-	[Enum.AccessoryType.Hat] = true,
-	[Enum.AccessoryType.Hair] = true,
-	[Enum.AccessoryType.Face] = true,
-	[Enum.AccessoryType.Eyebrow] = true,
-	[Enum.AccessoryType.Eyelash] = true,
-}
-
--- A part counts as "head" if it's the Head mesh, a decal on the Head (e.g. the
--- face), or the handle of a head-worn accessory. Everything else is body and
--- stays visible in first person.
-local function isHeadPart(child: Instance): boolean
-	if child.Name == "Head" then return true end
-	local parent = child.Parent
-	if not parent then return false end
-	if child:IsA("Decal") and parent.Name == "Head" then return true end
-	return parent:IsA("Accessory") and HEAD_ACCESSORY_TYPES[(parent :: Accessory).AccessoryType] == true
-end
+-- Zoom levels controlling the first-person fade of the whole character (body, head and what it wears; tools are
+-- the viewmodel's): fully visible at/beyond FADE_ZOOM, fully invisible at/within FADE_END_ZOOM.
+local FADE_ZOOM = 1
+local FADE_END_ZOOM = 0.5
 
 --[[ The Module ]]
 --
@@ -193,12 +171,10 @@ function TransparencyController:Update(dt)
 	local currentCamera = workspace.CurrentCamera
 
 	if currentCamera and self.enabled then
-		-- Fade the head out as the player zooms in so they can see their own body
-		-- in first person without the head blocking the view. Uses the dialed zoom
-		-- target, not the measured camera-to-head distance (which PopperCam pulls
-		-- in near walls), so the fade tracks intent rather than camera closeness.
+		-- Uses the dialed zoom target, not the measured camera-to-head distance (which PopperCam pulls in near walls),
+		-- so the fade tracks intent rather than camera closeness.
 		local zoom = Zoom.GetTargetZoom()
-		local transparency = math.clamp((HEAD_FADE_ZOOM - zoom) / (HEAD_FADE_ZOOM - HEAD_FADE_END_ZOOM), 0, 1)
+		local transparency = math.clamp((FADE_ZOOM - zoom) / (FADE_ZOOM - FADE_END_ZOOM), 0, 1)
 
 		-- tween transparency if the goal is not fully transparent and the subject was not fully transparent last frame
 		if self.lastTransparency and transparency < 1 and self.lastTransparency < 0.95 then
@@ -215,9 +191,7 @@ function TransparencyController:Update(dt)
 		-- update transparencies
 		if self.transparencyDirty or self.lastTransparency ~= transparency then
 			for child, _ in pairs(self.cachedParts) do
-				-- Only the head (and head accessories) fade; the rest of the
-				-- body stays fully visible so the player sees it in first person.
-				child.LocalTransparencyModifier = if isHeadPart(child) then transparency else 0
+				child.LocalTransparencyModifier = transparency
 			end
 			self.transparencyDirty = false
 			self.lastTransparency = transparency

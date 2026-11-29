@@ -34,6 +34,9 @@ local MUFFLED = table.freeze({ HighGain = -80, MidGain = -15, LowGain = -3 })
 local CLEAR = table.freeze({ HighGain = 0, MidGain = 0, LowGain = 0 })
 local MUFFLE_IN = TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local MUFFLE_OUT = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+-- The world's buses at their dullest under slow motion (SetDulled 1): the top gone, a little quieter, never under
+-- water (an execution's slow beats, a boss's fall; the previews they were picked from, 2026-11-28).
+local DULLED = table.freeze({ HighGain = -20, MidGain = -4, LowGain = -2 })
 
 type TSoundPool = {
 	Sounds: { Sound },
@@ -58,6 +61,8 @@ local playedDistSq: { [unknown]: number } = {}
 local muffleReasons: { [string]: true } = {}
 local muffles: { EqualizerSoundEffect }? = nil
 local isMuffled = false
+local dulls: { EqualizerSoundEffect }? = nil
+local dulledShare = 0
 
 do
 	local soundGroups: { [string]: SoundGroup } = {}
@@ -419,6 +424,33 @@ function SoundsCore.SetMuffled(reason: string, isOn: boolean)
 	local goal = if shouldMuffle then MUFFLED else CLEAR
 	for _, equalizer in getMuffles() do
 		TweenService:Create(equalizer, info, goal):Play()
+	end
+end
+
+-- ============================== Dull ==============================
+-- The world's buses dulled by `share` (0 clear, 1 DULLED), every frame of an ease of the match's slow motion
+-- (TimeController): an equalizer of their own beside the muffle's, so neither undoes the other. Client only.
+function SoundsCore.SetDulled(share: number)
+	if share == dulledShare then return end
+	dulledShare = share
+	local made = dulls
+	if not made then
+		made = {}
+		for _, name in MUFFLED_BUSES do
+			local bus = SoundService:FindFirstChild(name)
+			if not bus then continue end
+			local equalizer = Instance.new("EqualizerSoundEffect")
+			equalizer.Name = "Dull"
+			equalizer.Parent = bus
+			made[#made + 1] = equalizer
+		end
+		dulls = made
+	end
+
+	for _, equalizer in made do
+		equalizer.HighGain = DULLED.HighGain * share
+		equalizer.MidGain = DULLED.MidGain * share
+		equalizer.LowGain = DULLED.LowGain * share
 	end
 end
 

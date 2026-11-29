@@ -14,6 +14,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local UpgradePickController = require(script.Parent.UpgradePickController)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
@@ -29,6 +30,8 @@ local ServerNetworkBosses = Network.Server.Bosses
 local READABLE_SCALE = 0.05
 -- A body in a web patch walks at this share of its speed.
 local WEB_SLOW = 0.45
+-- How far under full speed the match is when the world is heard at its dullest (SoundsCore.SetDulled).
+local SLOWEST_DULL = 0.75
 
 local TimeController = {}
 
@@ -112,6 +115,9 @@ end)
 
 TimeCore.OnTimeScaleChange:Connect(function(scale: number)
 	Workspace.Gravity = TimeCore.GRAVITY * scale * scale
+	-- The world heard dull while the match is slowed; not while it is stopped (an intro's own sounds play over a
+	-- stopped match, and the cards muffle theirs).
+	SoundsCore.SetDulled(if scale > 0.01 and scale < 1 then math.min((1 - scale) / SLOWEST_DULL, 1) else 0)
 end)
 
 TimeController.OnStart = function()

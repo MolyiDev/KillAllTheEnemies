@@ -1,4 +1,5 @@
--- The local camera on top of the PlayerModule: the mouse lock (Left Shift, and always in first person), the dot drawn
+-- The local camera on top of the PlayerModule: the mouse lock (Left Shift, and always on a pad and in first person), the
+-- pad's zoom steps (R3, down into first person and back out), the dot drawn
 -- in place of the mouse pointer, cosmetic layers (shake, recoil, first-person motion) laid on whatever it framed
 -- this frame, and held shots (HoldShot) that take the view off it for a while and give it back.
 --
@@ -12,6 +13,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local GamepadController = require(script.Parent.GamepadController)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local LocalPlayer = Players.LocalPlayer
@@ -29,6 +32,13 @@ local sqrt = math.sqrt
 local rad = math.rad
 
 local LOCK_KEY = Enum.KeyCode.LeftShift
+local PAD_ZOOM_KEY = Enum.KeyCode.ButtonR3
+-- The distances R3 steps through, each press to the next one in: far, the usual (the PlayerModule's start), first
+-- person, then out again.
+local PAD_ZOOMS = table.freeze({ 22, 12.5, 0.5 })
+-- What the place lets the wheel do, read before R3 pins it for a frame.
+local NATURAL_MIN_ZOOM = LocalPlayer.CameraMinZoomDistance
+local NATURAL_MAX_ZOOM = LocalPlayer.CameraMaxZoomDistance
 
 local Tune = table.freeze({
 	-- Where the locked view sits off the head, and how fast it slides there and back (per second).
@@ -58,6 +68,10 @@ local Tune = table.freeze({
 	DOT_PIXELS = 6,
 	MIN_DOT_PIXELS = 4,
 	DESIGN_SIZE = Vector2.new(1920, 1080),
+	-- R3's step in the hands: a firmer one into first person.
+	PAD_ZOOM_RUMBLE = 0.18,
+	PAD_ZOOM_FIRST_PERSON_RUMBLE = 0.35,
+	PAD_ZOOM_RUMBLE_SECONDS = 0.06,
 })
 
 -- A held shot: how fast the eye and the point it looks at chase the shot (critically damped, rad/s; the look is
@@ -136,7 +150,7 @@ local recoilX, recoilXVel, recoilY, recoilYVel = 0, 0, 0, 0
 local isMouseLocked = false
 -- The screens up that need the cursor, by name (SetMouseFreed): one shutting over another leaves the mouse free.
 local mouseFreedBy: { [string]: true } = {}
--- A place with no guns (UseRobloxMouse): Roblox's own pointer and no Shift lock.
+-- A place with no guns (UseRobloxMouse): Roblox's own pointer and no Shift lock (a pad keeps its lock).
 local isRobloxMouse = false
 -- With Roblox's pointer, the place draws a crosshair in its place (SetPointerHidden).
 local isPointerHidden = false
@@ -232,6 +246,25 @@ end
 
 -- A screen that needs the cursor (`key` names it) is up or gone: while any is up the mouse is not locked, Roblox's
 -- pointer shows and the crosshair is not drawn.
+-- Whether the player aims with a pad: the aim, the crosshair and the dot stay in the middle of the screen, where the
+-- right stick turns the view about.
+function CameraController.IsPadAim(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+end
+
+-- Where the aim is on the screen, in raw viewport px: a free mouse on the screen, else the middle (a lock holds the
+-- mouse there, and a pad or a touch screen has none to follow).
+function CameraController.Pointer(): Vector2
+	local size = Workspace.CurrentCamera.ViewportSize
+	local center = size / 2
+	if CameraController.IsPadAim() or not UserInputService.MouseEnabled then return center end
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then return center end
+
+	local mouse = UserInputService:GetMouseLocation()
+	if mouse.X < 0 or mouse.Y < 0 or mouse.X > size.X or mouse.Y > size.Y then return center end
+	return mouse
+end
+
 function CameraController.SetMouseFreed(key: string, isFreed: boolean)
 	mouseFreedBy[key] = if isFreed then true else nil
 end
@@ -249,8 +282,8 @@ function CameraController.HideDot()
 	if frame and frame.Parent then frame.Parent:Destroy() end
 end
 
--- For a place with no guns: Roblox's own pointer instead of the dot, and no Shift lock. First person still locks the
--- mouse, or the view would not turn. Safe before or after this controller's OnStart.
+-- For a place with no guns: Roblox's own pointer instead of the dot, and no Shift lock (a pad keeps its lock). First
+-- person still locks the mouse, or the view would not turn. Safe before or after this controller's OnStart.
 function CameraController.UseRobloxMouse()
 	isRobloxMouse = true
 	CameraController.IsLocked = false
@@ -437,6 +470,13 @@ local function computeFirstPersonOffset(dt: number, blend: number, cameraCFrame:
 	return CFrame.new(x, y, 0) * CFrame.Angles(0, 0, roll)
 end
 
+-- The shoulder lock: Left Shift's toggle, and always on a pad, where the right stick aims through the middle of the
+-- screen and a body off to one side of it would stand in the shot. A place with no guns (the lobby) has no Shift, but
+-- a pad keeps the lock there too, as in the run.
+local function isShoulderLocked(): boolean
+	return CameraController.IsLocked or CameraController.IsPadAim()
+end
+
 -- Roblox's own shift lock is off (EnableMouseLockOption in the project files), so Shift is this one only. First person
 -- is always locked: the PlayerModule turns the view only while the mouse is captured or right-dragged. The mouse is
 -- handed back only on the frame the lock ends, so a right-drag's capture is left alone.
@@ -447,7 +487,7 @@ local function applyLock()
 	local isFirstPerson = firstPersonBlend > 0.5
 	local isFreed = CameraController.IsMouseFreed()
 	-- A held shot frames something to look at, usually with a screen over it: the pointer is free.
-	local shouldLockMouse = (CameraController.IsLocked or isFirstPerson) and not isFreed and not held.IsActive
+	local shouldLockMouse = (isShoulderLocked() or isFirstPerson) and not isFreed and not held.IsActive
 	if shouldLockMouse then
 		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
@@ -459,7 +499,8 @@ local function applyLock()
 
 	-- Without Roblox's pointer the place draws its own on the mouse (the dot, or a crosshair), but a freed mouse is
 	-- pointing at a screen: the plain pointer, which is what a player expects to click with.
-	local shouldShowPointer = isFreed or (isRobloxMouse and not isPointerHidden)
+	-- On a pad a screen is worked by its selection, not a pointer.
+	local shouldShowPointer = (isFreed or (isRobloxMouse and not isPointerHidden)) and not CameraController.IsPadAim()
 	if shouldShowPointer ~= isPointerShown then
 		isPointerShown = shouldShowPointer
 		UserInputService.MouseIconEnabled = shouldShowPointer
@@ -495,14 +536,15 @@ end
 local function moveDot()
 	local frame = dot
 	if not frame then return end
-	local isVisible = (isMouseLocked or UserInputService.MouseEnabled) and not isPointerShown
+	local isVisible = (isMouseLocked or UserInputService.MouseEnabled or CameraController.IsPadAim())
+		and not isPointerShown
 	if isVisible ~= isDotVisible then
 		isDotVisible = isVisible
 		frame.Visible = isVisible
 	end
 	if not isVisible then return end
 
-	local mouse = UserInputService:GetMouseLocation()
+	local mouse = CameraController.Pointer()
 	if mouse == dotMouse then return end
 	dotMouse = mouse
 	frame.Position = UDim2.fromOffset(mouse.X, mouse.Y)
@@ -517,6 +559,33 @@ end
 
 local function isFirstPersonZoom(): boolean
 	return ZoomController.GetTargetZoom() <= Tune.FIRST_PERSON_ZOOM
+end
+
+-- R3: the next distance in from the one dialed, and from first person back out to the farthest. The PlayerModule
+-- takes a distance only through the zoom limits, so both are pinned to it for a frame and let go again.
+local function stepPadZoom()
+	local dialed = ZoomController.GetTargetZoom()
+	local goal = PAD_ZOOMS[1]
+	for _, distance in PAD_ZOOMS do
+		if distance < dialed - 1 then
+			goal = distance
+			break
+		end
+	end
+	goal = math.clamp(goal, NATURAL_MIN_ZOOM, NATURAL_MAX_ZOOM)
+
+	LocalPlayer.CameraMinZoomDistance = goal
+	LocalPlayer.CameraMaxZoomDistance = goal
+	task.defer(function()
+		LocalPlayer.CameraMinZoomDistance = NATURAL_MIN_ZOOM
+		LocalPlayer.CameraMaxZoomDistance = NATURAL_MAX_ZOOM
+	end)
+	SoundsCore.PlayClick()
+	local isFirstPerson = goal <= Tune.FIRST_PERSON_ZOOM
+	GamepadController.Rumble(
+		if isFirstPerson then Tune.PAD_ZOOM_FIRST_PERSON_RUMBLE else Tune.PAD_ZOOM_RUMBLE,
+		Tune.PAD_ZOOM_RUMBLE_SECONDS
+	)
 end
 
 -- One step of a critically damped spring toward `goal`, in closed form: exact at any dt, so a long frame neither
@@ -680,7 +749,7 @@ local function update(dt: number)
 	local targetFirstPerson = if isFirstPerson then 1 else 0
 	firstPersonBlend += (targetFirstPerson - firstPersonBlend) * clamp(dt * Tune.FIRST_PERSON_BLEND_SPEED, 0, 1)
 	-- The head fade never reaches zero, so a lock left on in first person would still nudge the view to the shoulder.
-	local targetLock = if CameraController.IsLocked and not isFirstPerson then 1 else 0
+	local targetLock = if isShoulderLocked() and not isFirstPerson then 1 else 0
 	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
 	applyLock()
 	moveDot()
@@ -802,6 +871,10 @@ CameraController.OnStart = function()
 		end, false, LOCK_KEY)
 		createDot()
 	end
+	ContextActionService:BindAction("CameraZoom", function(_, state)
+		if state == Enum.UserInputState.Begin and not scripted and not held.IsActive then stepPadZoom() end
+		return Enum.ContextActionResult.Sink
+	end, false, PAD_ZOOM_KEY)
 
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(sizeDot)
 	-- Just after the PlayerModule's camera (bound at Camera), whose framing it lays its layers on, and before every

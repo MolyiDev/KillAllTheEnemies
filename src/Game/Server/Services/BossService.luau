@@ -2185,6 +2185,19 @@ local function reviveExecuted(boss: TBoss, execution: TExecution)
 	end
 end
 
+-- `part` of the scene's beats of slow motion for the whole match (BossesCore.EXECUTION_SLOW), each asked on its
+-- second of the scene's clock while the scene is still this one.
+local function slowBeats(boss: TBoss, execution: TExecution, part: string)
+	local beats = BossesCore.EXECUTION_SLOW[boss.Data.AnimationSet]
+	local list = if beats then beats[part] else nil
+	if not list then return end
+	for _, beat in list do
+		schedule(boss, execution.StartedAt + beat.At, function()
+			if boss.Execution == execution then TimeService.SlowMotion(beat) end
+		end)
+	end
+end
+
 -- The ending settled, a little before the clip's trigger so every client has it by then. An escape: the player's new
 -- body is loaded on its landing spot, held, and let go as the clip stands them up. A kill: the boss is healed, and
 -- the body's pile lies where the clip throws it.
@@ -2195,6 +2208,7 @@ local function lockExecution(boss: TBoss, execution: TExecution)
 	local player = execution.Player
 	local stand, yaw, started = execution.Stand, execution.Yaw, execution.StartedAt
 	local entity = boss.Entity
+	slowBeats(boss, execution, if execution.IsEscape then "Escape" else "Kill")
 	if execution.IsEscape then
 		local spot = strikePoint(stand, yaw, kit.Stand.Position)
 		local height = Vector3.yAxis * Tune.ROOT_HEIGHT
@@ -2254,6 +2268,7 @@ local function startExecution(boss: TBoss, execution: TExecution, now: number)
 	schedule(boss, now + execution.Kit.Trigger - execution.Kit.Lock, function()
 		lockExecution(boss, execution)
 	end)
+	slowBeats(boss, execution, "Open")
 
 	local stamp = execution.Kit.Stamp
 	if not stamp then return end

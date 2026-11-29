@@ -134,7 +134,7 @@ local function send(player: Player, profile: TProfile.TProfile, isForced: boolea
 	sendVips()
 end
 
--- A pass bought, on the game's page or here: its contents once, saved at once.
+-- A pass bought, on the game's page or here: its contents once.
 local function grantPass(player: Player, offer: ShopCore.TOffer)
 	local refund = 0
 	local isNew = DatabaseService.Update(player, function(profile)
@@ -144,7 +144,6 @@ local function grantPass(player: Player, offer: ShopCore.TOffer)
 	end)
 	if not isNew then return end
 
-	DatabaseService.SaveAsync(player)
 	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
 end
 
@@ -186,7 +185,7 @@ local function claim(player: Player)
 		return true
 	end)
 
-	if isWritten and DatabaseService.Save(player) then
+	if isWritten then
 		local ids = {}
 		for _, entry: TInboxEntry in entries do
 			ids[entry.Id] = true
@@ -210,7 +209,7 @@ local function claim(player: Player)
 end
 
 -- Writes the gifts `giver` paid for into their receivers' inboxes, then out of the giver's profile. Run after a gift
--- receipt is saved and as the giver loads, so one a crash left behind still goes.
+-- receipt is granted and as the giver loads, so one a crash left behind still goes.
 local function deliver(giver: Player)
 	if isDelivering[giver] then return end
 	isDelivering[giver] = true
@@ -241,7 +240,6 @@ local function deliver(giver: Player)
 			draft.GiftsOut = if #list > 0 then list else nil
 			return true
 		end)
-		DatabaseService.SaveAsync(giver)
 
 		local receiver = Players:GetPlayerByUserId(gift.UserId)
 		ServerNetworkShop.GiftResult.Fire(
@@ -376,7 +374,6 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 		return true
 	end)
 	if not isKept then return end
-	DatabaseService.SaveAsync(player)
 	MarketplaceService:PromptProductPurchase(player, offer.GiftProductId)
 end)
 

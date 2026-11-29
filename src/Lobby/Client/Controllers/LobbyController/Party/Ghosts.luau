@@ -5,6 +5,7 @@
 --
 -- A plain module: LobbyController keeps each ghost and steps it every frame while it is on show. The outline is a
 -- Highlight: the lobby has no enemies, so it takes nothing from the match's 255 (CLAUDE.md, "The cap is 255 alive").
+-- On a pad each open body is also a button over it on the screen, the one place the pad's selection can stand on it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -56,6 +57,9 @@ local Tune = table.freeze({
 	INK_LIT = Color3.fromRGB(46, 28, 84),
 })
 
+-- Each way along an axis, for the hit box's eight corners.
+local SIGNS = table.freeze({ -1, 1 })
+
 export type TGhost = {
 	Spot: number,
 	Model: Model,
@@ -83,6 +87,9 @@ export type TGhost = {
 	-- Out of the renderer: closed and done fading. Put back under Folder as it opens again.
 	IsGone: boolean,
 	Folder: Instance,
+	-- The pad's button over the body (Ghost{spot}), and the box last written to it (nil: hidden).
+	Button: TextButton,
+	ButtonBox: Rect?,
 }
 
 local Ghosts = {}
@@ -165,8 +172,22 @@ local function board(ghost: TGhost, torso: BasePart)
 	ghost.RingStroke = stroke
 end
 
--- The body for spot `spot` of `pad`, under `parent`, closed: it rises in once Open says so.
-function Ghosts.Build(pad: BasePart, spot: number, parent: Instance): TGhost
+-- The pad's button over a body, in `layer` (a ScreenGui in viewport px, the inset included), hidden until Place shows
+-- it. Clear: the body under it is what is drawn.
+local function padButton(spot: number, layer: ScreenGui): TextButton
+	local button = Instance.new("TextButton")
+	button.Name = `Ghost{spot}`
+	button.BackgroundTransparency = 1
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.Visible = false
+	button.Parent = layer
+	return button
+end
+
+-- The body for spot `spot` of `pad`, under `parent`, closed: it rises in once Open says so. Its pad button goes in
+-- `layer`.
+function Ghosts.Build(pad: BasePart, spot: number, parent: Instance, layer: ScreenGui): TGhost
 	local base = PadsCore.SpotAt(pad, spot)
 	local model = Instance.new("Model")
 	model.Name = `Spot{spot}`
@@ -223,6 +244,8 @@ function Ghosts.Build(pad: BasePart, spot: number, parent: Instance): TGhost
 		IsRinging = false,
 		IsGone = true,
 		Folder = parent,
+		Button = padButton(spot, layer),
+		ButtonBox = nil,
 	} :: TGhost
 	board(ghost, torso)
 	return ghost
@@ -263,6 +286,41 @@ function Ghosts.Hit(ghost: TGhost, ray: Ray): number?
 	local leave = math.min(far.X, far.Y, far.Z)
 	if enter > leave or leave < 0 then return nil end
 	return math.max(enter, 0) * ray.Direction.Magnitude
+end
+
+-- Puts its pad button over the body as `camera` sees it: shown only on a pad (`isPad`) while it is open and in front of
+-- the camera, written only when the box moves (the shot holds still while it stands).
+function Ghosts.Place(ghost: TGhost, camera: Camera, isPad: boolean)
+	local box: Rect? = nil
+	if isPad and ghost.IsOpen then
+		local middle = ghost.Base * CFrame.new(0, Tune.HIT_MIDDLE, 0)
+		local half = Tune.HIT_HALF
+		local low, high = Vector2.new(math.huge, math.huge), Vector2.new(-math.huge, -math.huge)
+		local isSeen = true
+		for _, x in SIGNS do
+			for _, y in SIGNS do
+				for _, z in SIGNS do
+					local point = camera:WorldToViewportPoint(middle * (half * Vector3.new(x, y, z)))
+					if point.Z <= 0 then isSeen = false end
+					local flat = Vector2.new(point.X, point.Y)
+					low, high = low:Min(flat), high:Max(flat)
+				end
+			end
+		end
+		if isSeen then box = Rect.new(math.round(low.X), math.round(low.Y), math.round(high.X), math.round(high.Y)) end
+	end
+
+	local shown = ghost.ButtonBox
+	if box == shown or (box and shown and box.Min == shown.Min and box.Max == shown.Max) then return end
+	ghost.ButtonBox = box
+	local button = ghost.Button
+	if not box then
+		button.Visible = false
+		return
+	end
+	button.Position = UDim2.fromOffset(box.Min.X, box.Min.Y)
+	button.Size = UDim2.fromOffset(box.Width, box.Height)
+	button.Visible = true
 end
 
 -- `value` eased toward `goal` at `rate` a second, landing on it once it is within a thousandth, so a body left alone

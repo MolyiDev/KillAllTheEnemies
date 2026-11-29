@@ -1,7 +1,7 @@
 -- Turns a gun's model (GunsCore.GetModel) into the Tool a character holds: scaled to the gun's Length, a Handle at the
 -- grip facing out of the barrel (GunsCore.FindAxes), and a Muzzle attachment at its tip. A model with a child Model
--- `Slide` (its PrimaryPart the slide's body) gets it as one piece on a Weld named `Slide`, which the clients move
--- (Client/Utils/gunSlide).
+-- `Slide` or `Spin` (its PrimaryPart the piece's body) gets it as one piece on a Weld of that name, which the clients
+-- move (Client/Utils/gunSlide, gunSpin).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -9,6 +9,8 @@ local TData = require(ReplicatedStorage.Types.TData)
 -- Where the hand closes on the gun, as fractions of its length from the back and its height from the bottom.
 local GRIP_ALONG = 0.32
 local GRIP_UP = 0.3
+-- Child Models that move on their own Weld, by name (the Weld is named the same).
+local MOVING = table.freeze({ "Slide", "Spin" })
 local CORNERS = table.freeze({
 	Vector3.new(-1, -1, -1),
 	Vector3.new(-1, -1, 1),
@@ -88,8 +90,16 @@ return function(gun: TData.TGun): Tool?
 		then barrelEnd.WorldPosition
 		else frame * Vector3.new(high.X, (low.Y + high.Y) / 2, 0)
 
-	local slide = model:FindFirstChild("Slide")
-	local slideBody = if slide and slide:IsA("Model") then slide.PrimaryPart else nil
+	local pieces: { [string]: Model } = {}
+	local bodies: { [BasePart]: string } = {}
+	for _, name in MOVING do
+		local piece = model:FindFirstChild(name)
+		local body = if piece and piece:IsA("Model") then piece.PrimaryPart else nil
+		if not body then continue end
+		pieces[name] = piece :: Model
+		bodies[body] = name
+	end
+
 	for _, part in getParts(model) do
 		part.Anchored = false
 		part.CanCollide = false
@@ -97,20 +107,23 @@ return function(gun: TData.TGun): Tool?
 		part.CanTouch = false
 		part.Massless = true
 		part.CastShadow = false
-		if part == slideBody then continue end
+		if bodies[part] then continue end
 
 		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = if slideBody and part:IsDescendantOf(slide) then slideBody else handle
+		weld.Part0 = handle
+		for _, piece in pieces do
+			if part:IsDescendantOf(piece) then weld.Part0 = piece.PrimaryPart end
+		end
 		weld.Part1 = part
 		weld.Parent = handle
 	end
 
-	if slideBody then
+	for body, name in bodies do
 		local weld = Instance.new("Weld")
-		weld.Name = "Slide"
+		weld.Name = name
 		weld.Part0 = handle
-		weld.Part1 = slideBody
-		weld.C0 = handle.CFrame:ToObjectSpace(slideBody.CFrame)
+		weld.Part1 = body
+		weld.C0 = handle.CFrame:ToObjectSpace(body.CFrame)
 		weld.Parent = handle
 	end
 

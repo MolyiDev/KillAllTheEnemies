@@ -152,9 +152,11 @@ Animator and the Head, and stores the first three on the entity (`Components.Hum
 ### Persistence
 
 `DatabaseService`: one session-locked DocumentService document per player (`TProfile`), with the open / steal / kick
-flow. The cache is deep-frozen: write through `DatabaseService.Update(player, mutate)`, and follow anything GRANTED
-with `SaveAsync`. `PurchasesService` is the one `ProcessReceipt`: a product's grant and its receipt id are one write,
-saved before acknowledging, so a retried receipt is never granted twice. `ProfileSyncService` mirrors the HUD's part
+flow. The cache is deep-frozen: write through `DatabaseService.Update(player, mutate)`. **Nothing saves on a grant**:
+DocumentService writes the cache on its own autosave (150 s) and when the document closes (the player leaving, the
+server shutting down). Never add a save of our own: Roblox takes one write a key every 6 s and queues the rest, and a
+save per grant fills that queue. `PurchasesService` is the one `ProcessReceipt`: a product's grant and its receipt id
+are one write to the cache, so a retried receipt is never granted twice. `ProfileSyncService` mirrors the HUD's part
 of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold, abilities and defenses are never
 saved. **Once the game is live, every schema change needs a migration.** The store is `KillAllTheMonsters_Live` /
 `_Studio` (`getStoreName`). The old places save in this universe through ProfileStore under `"Profiles"`: a different
@@ -195,7 +197,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   Queen) nets it from where it stands and hauls it in on a line instead of going to it. Every client plays it in
   `BossController/Execution` on a copy of the body, carried by the rig's `Victim` bone from the scene's start; the
   player being finished watches from before their body, looking back at the boss, then through
-  `BossesCore.EXECUTION_SHOTS` on `Client/Utils/cameraPath`.
+  `BossesCore.EXECUTION_SHOTS` on `Client/Utils/cameraPath`, and the whole match slows on the scene's beats
+  (`BossesCore.EXECUTION_SLOW`, the match's TimeScale through `TimeService.SlowMotion`, so every player sees it).
+  Scene cameras are picked from rendered variants first: `Assets/models/Bosses/execution_variants.py` replays the
+  ror recording through any camera with the game's shakes (Animations.md section 21).
   `CharacterService.OnCharacterDied` carries the enemy whose blow it was and fires BEFORE the health that downs
   the body is sent, so a listener's word reaches clients first; anything that must run after every listener (the
   wipe check) is deferred. Console: `execute`, then `revive` before the bite.
@@ -234,6 +239,8 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   `BodyPoseController` (every R6 body's sprung lean, legs turned toward the walk, a backwards walk clip when
   backpedalling, an armed body's arms and torso on its aim; others' aim relayed by `Weapons.Aims` from the camera sync),
   `ViewmodelController` (first person; `Viewmodel.md` is how to add or fix a gun's hold and measure it for the back).
+  A model's child Model `Spin` turns on its own Weld while the gun fires and its emissive mask heats red
+  (`Client/Utils/gunSpin`: the Starter Minigun); a new gun model in the pack's style follows Models.md section 18.
   Console: `gun <name>` swaps the gun.
 - **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each; everybody is
   Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and its aim (`Abilities.Cast`);
@@ -366,7 +373,15 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
   census probe (`performance/optimization-2026-11-26/harness/studio-hud-census.client.luau`) and its look with rur
   pixel diffs of `tools/uimatt` stories.
 - `GlobalShared.TopbarPlus` is a vendored TopbarPlus v3 with local changes (Butler instead of Janitor, a `PixelSkin`
-  feature that is Ballarc's look): update it by hand, never from Wally.
+  feature that is Ballarc's look, its own pad feature off): update it by hand, never from Wally.
+- **The controller** (UI.md, "Kill All The Monsters: controller support"): `GamepadController` owns the pad's
+  selection, B / LB-RB stacks, menus, rumble and the key stickers; `UI/PadMarker` draws the selection as the UI's own
+  brackets made thick, replacing the button's set. A new window is one `GamepadController.Screen` call (where the
+  selection lands, B, its tabs, its own pad keys); a new button a pad should reach needs nothing if it uses
+  `Hand.Track`. A window whose every other button has a key is walked in its list alone (`List`), and key pictures
+  stay inside their panel (UI.md, controller support, round 2). `CanvasPosition` is screen px under a UIScale: read
+  and write it through `Scrollbar.Units`. Never put the selection on something the player did not open: while one is
+  set, the engine moves it with the left stick and A, and the body stops.
 
 ### Networking
 
@@ -639,6 +654,9 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
 - Several Studios can be connected to Tripwire at once (this game's Lobby and Game, the old places), all possibly
   titled "Place1". Check `list_studios` and pick by `placeId` (Places table) with `set_active_studio` before any edit
   or playtest: the active one is whichever connected first. Never edit an old place.
+- A pad that reaches the scripts but never moves or jumps the body = `StarterPlayer.CreateDefaultPlayerModule` left on
+  in the saved place (Roblox injects its own PlayerModule beside ours; Rojo did not apply the project's false). Only a
+  client probe can read it; the user turns it off and saves.
 - Rojo can stop syncing without a word (it did twice on 2026-11-26): before a playtest that checks a change, look for a
   line of it in Studio (`grep_scripts`), and push the files with
   `performance/optimization-2026-11-26/harness/studio_sync.py <repo files>` (compares with disk). Never create a new

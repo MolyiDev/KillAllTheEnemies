@@ -101,6 +101,8 @@ export type TSpec = {
 	-- Badges, chips, ribbons and the rest, laid over the face (ItemCard.TopLeft / TopRight place a badge).
 	Children: { any }?,
 	Activated: (() -> ())?,
+	-- The pad's selection landing on it: a list a pad walks picks what it walks onto, A being the screen's own key.
+	OnSelected: (() -> ())?,
 }
 
 local ItemCard = {}
@@ -265,6 +267,12 @@ function ItemCard.Build(spec: TSpec): TextButton
 			strikePop(Gesture.POP)
 			if spec.Activated then spec.Activated() end
 		end,
+		-- Beside the hand's own SelectionGained (its light), not over it.
+		if spec.OnSelected
+			then vide.action(function(instance: Instance)
+				(instance :: GuiButton).SelectionGained:Connect(spec.OnSelected)
+			end)
+			else nil,
 		hand.Events,
 		Components.Card({
 			Accent = function()

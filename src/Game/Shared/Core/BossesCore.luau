@@ -45,12 +45,18 @@ export type TShotKey = {
 	Roll: number,
 	Ease: string?,
 }
+export type TSlowBeat = { At: number, Scale: number, In: number, Hold: number, Out: number }
 
 local function key(time: number, eye: Vector3, look: Vector3, fov: number, roll: number?, ease: string?): TShotKey
 	return { Time = time, Eye = eye, Look = look, Fov = fov, Roll = roll or 0, Ease = ease }
 end
 
 local V = Vector3.new
+-- A beat of an execution's slow motion (EXECUTION_SLOW).
+local function slowBeat(at: number, scale: number, easeIn: number, hold: number, easeOut: number): TSlowBeat
+	return table.freeze({ At = at, Scale = scale, In = easeIn, Hold = hold, Out = easeOut })
+end
+
 BossesCore.INTRO_SHOTS = table.freeze({
 	TRex = table.freeze({
 		-- Ground level, feet stomping out of the fog.
@@ -407,6 +413,29 @@ BossesCore.EXECUTION_SHOTS = table.freeze({
 				key(5.45, V(0, 6.28, 27), V(0, 4.28, 15), 70),
 			}),
 		}),
+	}),
+})
+
+-- An execution's beats of slow motion for the whole match (TimeService.SlowMotion), on the scene's clock: asked at
+-- At, the match eased to Scale over In, held Hold and let go over Out (real seconds). Open's are asked as the scene
+-- starts, the ending's once it is settled (the kit's Trigger less its Lock), so a beat in both endings after that is
+-- written in both. Picked by the user from rendered previews (2026-11-28, execution_first_person.py's SLOW): the
+-- same beats in every player's view, first person or third.
+BossesCore.EXECUTION_SLOW = table.freeze({
+	TRex = table.freeze({
+		-- the stamp that throws the body up
+		Open = table.freeze({ slowBeat(0.88, 0.35, 0.05, 0.2, 0.3) }),
+		-- the body hanging over the open jaws; the jaws shutting on it
+		Kill = table.freeze({ slowBeat(3.72, 0.3, 0.1, 0.45, 0.35), slowBeat(4.4, 0.25, 0.05, 0.3, 0.4) }),
+		-- falling into the jaws; the blast
+		Escape = table.freeze({ slowBeat(3.72, 0.3, 0.1, 0.45, 0.35), slowBeat(6.27, 0.2, 0.05, 0.6, 0.6) }),
+	}),
+	Spider = table.freeze({
+		Open = table.freeze({}),
+		-- her fangs going into the head, then shutting through it
+		Kill = table.freeze({ slowBeat(2.95, 0.3, 0.06, 0.35, 0.35), slowBeat(4.0, 0.2, 0.05, 0.55, 0.5) }),
+		-- the third shot breaking her fang as she lets go and rears
+		Escape = table.freeze({ slowBeat(4.47, 0.25, 0.06, 0.5, 0.5) }),
 	}),
 })
 

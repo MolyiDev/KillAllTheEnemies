@@ -11,6 +11,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
@@ -145,6 +146,11 @@ local function pickTab(tab: number)
 	showPages(Tune.SWITCH_DELAY)
 end
 
+-- The tab `step` on from the one up, round past the end (the pad's shoulders): DAILY and SPIN.
+function DailyController.TurnTab(step: number)
+	pickTab((state.Tab() - 1 + step) % 2 + 1)
+end
+
 -- Today's reward shown: on to SPIN while a spin waits there and the screen is still on the reward.
 local function moveOnToSpin()
 	if not state.IsOpen() or state.Tab() ~= DAILY or not SpinsController.CanSpin() then return end
@@ -161,7 +167,55 @@ local function updateScale()
 	state.Scale(math.max(math.min(viewport.Y / Tune.DESIGN.Y, viewport.X / Tune.DESIGN.X), 0.01))
 end
 
+-- Where the pad's selection lands: on DAILY today's reward (the next one once today's is claimed), on SPIN the
+-- spin button.
+local function padFirst(): GuiObject?
+	local screen = LocalPlayer.PlayerGui:FindFirstChild("Daily")
+	if state.Tab() == SPIN then return GamepadController.Find(screen, { "SpinButton", "Exit" }) end
+	local day = DailyRewardsController.Day()
+	local target = if DailyRewardsController.IsClaimable() then day else day + 1
+	local slot = (target - 1) % 7 + 1
+	return GamepadController.Find(screen, { `Day{slot}>`, "Exit" })
+end
+
 DailyController.OnStart = function()
+	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs.
+	GamepadController.Screen({
+		IsOpen = DailyController.IsOpen,
+		Close = DailyController.Close,
+		First = padFirst,
+		-- A page turned by its tab, by LB / RB or by itself (on to SPIN once today's reward is shown) takes the
+		-- selection to its own first.
+		Refocus = state.Tab,
+		Gui = "Daily",
+		Tabs = { First = "Tab1", Last = "Tab2" },
+		-- The triggers turn DAILY's weeks.
+		Keys = {
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "Week1" },
+				Place = "Before",
+				Press = function()
+					DailyRewardsController.TurnWeek(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { "Week4" },
+				Place = "After",
+				Press = function()
+					DailyRewardsController.TurnWeek(1)
+				end,
+			},
+		},
+		Prev = function()
+			DailyController.TurnTab(-1)
+		end,
+		Next = function()
+			DailyController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Daily"),
+	})
 	vide.mount(function()
 		vide.effect(function()
 			if DailyRewardsController.ClaimsShown() == 0 then return end

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -15,6 +16,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local CameraController = require(script.Parent.CameraController)
 local DamageNumbersController = require(script.Parent.DamageNumbersController)
 local DebugInfoController = require(script.Parent.DebugInfoController)
+local GamepadController = require(script.Parent.GamepadController)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
@@ -44,6 +46,12 @@ local Tune = table.freeze({
 	RESET_STAGGER = 0.05,
 	-- The menu sounds slider is heard as it moves: one click each time it crosses this many percent.
 	TICK_PERCENT = 10,
+	-- The pad's left or right on a slider's row moves it this many percent, again after a beat while held and then
+	-- steadily; the left stick counts past this tilt.
+	PAD_STEP = 5,
+	PAD_REPEAT_DELAY = 0.35,
+	PAD_REPEAT_EVERY = 0.06,
+	PAD_STICK = 0.5,
 })
 
 -- The buses each slider turns, and the level each bus has in the place: a slider is a share of that.
@@ -110,6 +118,7 @@ local state: Types.TSettingsState = {
 		toggleRow(ESettings.ShouldShowDamageNumbers, "DAMAGE NUMBERS", "Show the damage each hit deals"),
 		toggleRow(ESettings.ShouldShowDebugInfo, "DEBUG INFO", "FPS, ping, enemies and more in the corner"),
 	},
+	PickedRow = source(0),
 	SavedAt = source(-math.huge),
 }
 
@@ -117,6 +126,10 @@ local state: Types.TSettingsState = {
 local motionUntil = -math.huge
 -- The value each slider had when the hand took its knob.
 local draggedFrom: { [Types.TVolumeRow]: number } = {}
+-- The pad's left (-1) or right (1) held on a row, when it next steps, and the slider it holds.
+local nudgeDirection = 0
+local nudgeAt = 0
+local nudged: Types.TVolumeRow? = nil
 -- Screen px from the top that the panel stays under: Roblox's top bar, unless the place stands something lower in its
 -- strip (SetTopReach).
 local topReach = function(): number
@@ -262,6 +275,79 @@ local actions: Types.TActions = {
 	end,
 }
 
+-- The row the pad's selection is on: a slider's or a switch's.
+local function pickedRow(): (Types.TVolumeRow?, Types.TToggleRow?)
+	local index = state.PickedRow()
+	local count = #state.Volumes
+	if index <= count then return state.Volumes[index], nil end
+	return nil, state.Toggles[index - count]
+end
+
+-- Which way the pad is held: the d-pad's left or right, or the left stick tilted past PAD_STICK.
+local function padDirection(): number
+	for _, gamepad in UserInputService:GetConnectedGamepads() do
+		for _, input in UserInputService:GetGamepadState(gamepad) do
+			local key = input.KeyCode
+			if key == Enum.KeyCode.DPadLeft and input.UserInputState == Enum.UserInputState.Begin then return -1 end
+			if key == Enum.KeyCode.DPadRight and input.UserInputState == Enum.UserInputState.Begin then return 1 end
+			if key == Enum.KeyCode.Thumbstick1 and math.abs(input.Position.X) >= Tune.PAD_STICK then
+				return math.sign(input.Position.X)
+			end
+		end
+	end
+
+	return 0
+end
+
+-- The slider the pad held is let go: saved once, not at every step.
+local function releaseNudge()
+	nudgeDirection = 0
+	local row = nudged
+	nudged = nil
+	if row then actions.ReleaseVolume(row) end
+end
+
+-- The pad's left and right on the picked row: a slider moves a step, a switch goes off to the left and on to the right.
+local function nudge(direction: number)
+	local volume, toggle = pickedRow()
+	if volume then
+		if nudged ~= volume then releaseNudge() end
+		nudged = volume
+		actions.DragVolume(volume, math.clamp(volume.Value() + direction * Tune.PAD_STEP, 0, SettingsCore.MAX_VOLUME))
+		return
+	end
+	if not toggle or toggle.IsOn() == (direction > 0) then return end
+	SoundsCore.PlayClick()
+	actions.SetToggle(toggle, direction > 0)
+end
+
+-- Each frame while a pad is on a row: held, a direction steps once, then again after a beat and then steadily.
+local function stepNudge(now: number)
+	local isOnRow = state.IsOpen() and not state.IsConfirmOpen() and state.PickedRow() ~= 0
+	local direction = if isOnRow and GamepadController.IsGamepad() then padDirection() else 0
+	if direction == 0 then
+		if nudgeDirection ~= 0 then releaseNudge() end
+		return
+	end
+	if direction == nudgeDirection and now < nudgeAt then return end
+
+	nudgeAt = now + (if direction == nudgeDirection then Tune.PAD_REPEAT_EVERY else Tune.PAD_REPEAT_DELAY)
+	nudgeDirection = direction
+	nudge(direction)
+end
+
+-- The picked row sent home (the pad's Y, its reset button's work).
+local function resetPicked()
+	local volume, toggle = pickedRow()
+	if volume and volume.Value() ~= volume.Default then
+		SoundsCore.PlayClick()
+		actions.ResetVolume(volume)
+	elseif toggle and toggle.IsOn() ~= toggle.Default then
+		SoundsCore.PlayClick()
+		actions.ResetToggle(toggle)
+	end
+end
+
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local scale = math.max(math.min(viewport.Y / Theme.DESIGN_HEIGHT, viewport.X / Tune.DESIGN_WIDTH), 0.01)
@@ -311,8 +397,40 @@ SettingsController.OnStart = function()
 	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
 		local now = os.clock()
+		stepNudge(now)
 		if now < motionUntil then state.Now(now) end
 	end)
+
+	-- On a pad the selection comes onto the first row and walks whole rows, B shuts the screen (or the confirm over it
+	-- first), left and right move the row's control, A flips a switch and Y sends the row home.
+	GamepadController.Screen({
+		IsOpen = state.IsOpen,
+		Close = SettingsController.Close,
+		First = GamepadController.FirstIn("Settings", { "Row", "Exit" }),
+		Root = GamepadController.RootOf("Settings"),
+		Gui = "Settings",
+		Keys = {
+			{ Key = Enum.KeyCode.ButtonY, Press = resetPicked },
+		},
+	})
+	-- A on a row is not a button's press (the row is a card): a switch's row flips it.
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if input.KeyCode ~= Enum.KeyCode.ButtonA or not state.IsOpen() or state.IsConfirmOpen() then return end
+		local _, toggle = pickedRow()
+		if not toggle then return end
+		SoundsCore.PlayClick()
+		actions.SetToggle(toggle, not toggle.IsOn())
+	end)
+	GamepadController.Screen({
+		IsOpen = state.IsConfirmOpen,
+		Close = actions.CancelResetAll,
+		First = GamepadController.FirstIn("Settings", { "Cancel" }),
+		Root = function(): GuiObject?
+			local gui = LocalPlayer.PlayerGui:FindFirstChild("Settings")
+			local confirm = if gui then gui:FindFirstChild("Confirm", true) else nil
+			return if confirm and confirm:IsA("GuiObject") then confirm else nil
+		end,
+	})
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

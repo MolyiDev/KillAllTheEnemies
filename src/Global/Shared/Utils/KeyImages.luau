@@ -1,10 +1,10 @@
--- Maps a key to its keycap picture, keyboard and mouse. The art is Kenney's input prompts, full white faces tinted
--- where they are drawn. These ids are BeACastleLord's uploads (Assets/ui/keys there): an image, unlike an animation,
--- loads in any experience, so they are reused rather than uploaded twice. Its controller glyphs are not mapped until
--- this game binds a controller (GDD 13: inputs still TBD).
+-- Maps a key to its keycap picture: keyboard, mouse, an Xbox pad and a DualSense. The art is Kenney's input prompts:
+-- the keyboard's full white faces are tinted where they are drawn, the pads' face buttons keep their brand colours.
+-- The keyboard's ids are BeACastleLord's uploads (Assets/ui/keys there); the pads' are this game's own
+-- (Assets/ui/keys/upload.py), as an image another owner uploaded no longer loads here.
 --
--- Look a key up by KeyCode (GetForKeyCode), not by indexing the table: the cap a board prints comes first, so a
--- hint on AZERTY points at the key the player actually sees.
+-- Look a key up by KeyCode (GetForKeyCode, GetForPad), not by indexing the table: the cap a board prints comes first,
+-- so a hint on AZERTY points at the key the player actually sees, and a pad's own label picks its brand's art.
 local UserInputService = game:GetService("UserInputService")
 
 local KeyImages = {}
@@ -133,7 +133,56 @@ local Images: { [string]: string } = {
 	["MouseRightButton"] = "rbxassetid://111725509481142",
 	["MouseMiddleButton"] = "rbxassetid://73422858206875",
 	["MouseBackButton"] = "rbxassetid://86054077436456",
+
+	-- An Xbox pad: the labels GetStringForKeyCode answers on one.
+	["ButtonA"] = "rbxassetid://90015482380423",
+	["ButtonB"] = "rbxassetid://106744846886913",
+	["ButtonX"] = "rbxassetid://80313351558222",
+	["ButtonY"] = "rbxassetid://99811615871906",
+	["ButtonLB"] = "rbxassetid://137970908162028",
+	["ButtonRB"] = "rbxassetid://93021731971151",
+	["ButtonLT"] = "rbxassetid://84122627218208",
+	["ButtonRT"] = "rbxassetid://103381807695476",
+	["ButtonLS"] = "rbxassetid://80834679761487",
+	["ButtonRS"] = "rbxassetid://113625697350152",
+	["ButtonSelect"] = "rbxassetid://96567454766972",
+	["ButtonStart"] = "rbxassetid://126122841194983",
+
+	-- A DualSense: its labels, which are also the KeyCode names of the shoulders and sticks.
+	["ButtonCross"] = "rbxassetid://103737209834475",
+	["ButtonCircle"] = "rbxassetid://72443751453515",
+	["ButtonSquare"] = "rbxassetid://119547523349641",
+	["ButtonTriangle"] = "rbxassetid://104553181396066",
+	["ButtonL1"] = "rbxassetid://110223197582944",
+	["ButtonR1"] = "rbxassetid://130586282656214",
+	["ButtonL2"] = "rbxassetid://135824539894385",
+	["ButtonR2"] = "rbxassetid://134380972568516",
+	["ButtonL3"] = "rbxassetid://113888634932588",
+	["ButtonR3"] = "rbxassetid://89275527103459",
+	["ButtonOptions"] = "rbxassetid://126015392216037",
+	["ButtonShare"] = "rbxassetid://84525569492476",
+
+	-- The d-pad under its plain names is the Xbox one, the solid cross. A DualSense's is four separate keys round an
+	-- open middle, swapped in by GetForPad (PLAYSTATION_DPAD).
+	["DPadUp"] = "rbxassetid://92548096094261",
+	["DPadDown"] = "rbxassetid://76924894671434",
+	["DPadLeft"] = "rbxassetid://82952929095993",
+	["DPadRight"] = "rbxassetid://73750871404961",
+	["PlayStationDPadUp"] = "rbxassetid://96341440561047",
+	["PlayStationDPadDown"] = "rbxassetid://103646112721585",
+	["PlayStationDPadLeft"] = "rbxassetid://81905493222455",
+	["PlayStationDPadRight"] = "rbxassetid://96350538243396",
+	["Thumbstick1"] = "rbxassetid://91305394184169",
+	["Thumbstick2"] = "rbxassetid://128620607303390",
 }
+
+-- A d-pad carries no brand label (GetStringForKeyCode answers DPadUp whoever holds it), unlike the face buttons.
+local PLAYSTATION_DPAD: { [string]: string } = table.freeze({
+	DPadUp = "PlayStationDPadUp",
+	DPadDown = "PlayStationDPadDown",
+	DPadLeft = "PlayStationDPadLeft",
+	DPadRight = "PlayStationDPadRight",
+})
 
 -- The picture for a keycode, or "" when there is none: the cap as this board prints it, falling back to the key's
 -- name when the board has nothing to print (modifiers, mouse buttons) or prints a digit (the number row).
@@ -141,6 +190,24 @@ function KeyImages.GetForKeyCode(keyCode: Enum.KeyCode): string
 	local image = Images[UserInputService:GetStringForKeyCode(keyCode)]
 	if image then return image end
 	return Images[keyCode.Name] or ""
+end
+
+-- The picture of a pad's button, or "" when there is none, in the brand of the pad held. Only a Button* label is taken
+-- from GetStringForKeyCode: for a moment after the input type changes it answers a gamepad keycode with a keyboard
+-- letter, and a pad answers the Xbox labels until a button on it has been pressed.
+function KeyImages.GetForPad(keyCode: Enum.KeyCode): string
+	local printed = UserInputService:GetStringForKeyCode(keyCode)
+	if string.sub(printed, 1, 6) == "Button" then
+		local image = Images[printed]
+		if image then return image end
+	end
+	local name = keyCode.Name
+	local playStation = PLAYSTATION_DPAD[name]
+	if playStation and UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonA) == "ButtonCross" then
+		return Images[playStation]
+	end
+
+	return Images[name] or ""
 end
 
 return table.freeze(KeyImages)

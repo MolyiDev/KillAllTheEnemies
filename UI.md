@@ -749,8 +749,9 @@ Screen; Cards; Gift, the player list; Parts), the catalog in `GlobalShared.Core.
 Restricted); previews in `Assets/ui/shop/preview`.
 
 - **One scroll, tabs that glide to a section** (the references' layout, his tabs and headers): the lit tab follows
-  the scroll, a tab press glides `CanvasPosition` for 0.45 s. `CanvasPosition` is in the canvas's own unscaled px, the
-  same units as the section tops, whatever the root's UIScale.
+  the scroll, a tab press glides `CanvasPosition` for 0.45 s. `CanvasPosition` is in **screen** px (the section tops
+  are design px): every read and write goes through `Scrollbar.Units`. The old note here said "unscaled px"; below
+  1080 that left the bar half way with the list at its end and GAMEPASSES never lit (2026-11-29).
 - **A card is not a button**: it lights and opens its brackets under the hand without growing, so two 884 px cards
   fit 24 px apart (a Take card that wide would need 50). Only the price and the gift are pressed.
 - **A grant is beats on its card off one stamp** (`GrantedAt`): the flash and one ring, the chips punched one after
@@ -795,7 +796,7 @@ Round 3 (2026-11-23):
   on a spring, widens and glows under the hand, is dragged or clicked to a place, squashes against an end only after
   the player's own scroll (a glide or a page reset just slides), and is gone while nothing overflows. Its grab area is
   28 px, wider than the 8 px drawn, and must stop short of the list. The canvas must be sized in offset (the gift
-  list's is worked from its rows): `CanvasPosition` is in the canvas's own px, and an automatic canvas has none.
+  list's is worked from its rows), and its `CanvasPosition` (screen px) is read and written through `Scrollbar.Units`.
 - **Make room for it, not a thinner bar**: put in the window's margin first, it lay on the cards' right edge (window
   and screen coordinates mixed up). The cards went 16 px narrower (1776, two of 876) and the bar stands 8 px clear of
   a lit card's brackets.
@@ -13617,3 +13618,109 @@ corner. The categories header lost its "2 TYPES" count for the same reason (it c
   (`SHACKLE_PIVOT`).
 - **A locked card answers the hand**: its padlock grows under the hand and rattles on a spring when pressed.
 - Previews in `Assets/ui/index/preview/unlock` (frames at 30 fps from the bench's Reveal, a quarter-speed video).
+
+## Kill All The Monsters: controller support (2026-11-29, linted, pad movement and lobby screens played by the user)
+
+Built in one session from the user's map of the pad, then corrected over several rounds of their play. The owners:
+
+| Owner | Does |
+| --- | --- |
+| `Global/Client/Controllers/GamepadController` | The pad's selection (`SetFocus` / `PushFocus`, written once it can take, a Heartbeat at a time), the B / LB-RB / per-button stacks, `PushMenu` (the run's pad buttons and the camera stick quiet), `PushCursor` (Select's cursor), `Screen` (one registration per window), `Rumble`, the key stickers |
+| `Global/Client/UI/PadMarker` | The one traveling marker on `GuiService.SelectedObject` |
+| `Global/Client/UI/Pad` | `IsActive`, `Brand`, `IsDown(key)` as vide sources for views |
+| `Components.PadGlyph` / `KeyBadge(key, size, props, padKey)` | A pad button's picture in a view; a key badge that turns into it on a pad |
+| `KeyImages.GetForPad` | The pad's picture in its brand (`Assets/ui/keys/upload.py`, group 34796361's uploads) |
+
+### The map the user asked for
+
+Game: D-pad Up / Down health / gun upgrade, X / B / Y ability 1 / ability 2 / ultimate, A jump, RT fire, LB / RB the
+hotbar, R3 zoom steps (22, 12.5, first person), D-pad Right SKIP WAVE, D-pad Left AUTO-SKIP, Select the HUD cursor
+(onto SQUAD; again hops to Settings; with the squad or settings screen up it swaps between them; B lets go). The
+shoulder lock is always on with a pad. Upgrade cards: the hand comes out on the middle card, D-pad or left stick walks,
+A takes, X rerolls; the selection under them is put away and handed back after (`PushFocus(nil)`).
+
+Lobby: each HUD button has its own pad button, worn as a sticker on its top right corner (the "!" notice has the top
+left): SHOP / QUESTS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CLASSES on LB / Y / RB (`Hud.PAD_KEYS`),
+quiet while a screen, the cursor or the range is up. Select brings a cursor onto PLAY, again to the top bar.
+
+### A window is one `GamepadController.Screen` call
+
+`IsOpen`, `Close` (B), `First` (where the selection lands, a getter tried until it can take), `Prev` / `Next` (LB / RB),
+`Root` (a `SelectionGroup` fence with every `SelectionBehavior` Stop, so the d-pad cannot leave onto the covered HUD),
+`Refocus` (a source of the page: the selection lands on `First` again when it changes), `KeepsRunKeys`, `Gui` (its
+ScreenGui's name) with `Keys` (`{ Key, Press, Button }`: a pad button doing a button's work from anywhere on the page)
+and `Tabs` (`{ First, Last }`). With `Gui` set the window wears its keys as stickers: B before EXIT, LB before the first
+tab, RB after the last, each `Keys` entry on its button's top right corner, dipping as it is pressed.
+
+`Find` patterns: a name, `Start*`, `*End`, or `Container>` (the buttons inside it); among matches the top-left one that
+can take the selection wins. The user wants the obvious target, not the top-left: Daily lands on today's reward (the
+next one once claimed) and SPIN on the spin button, as in Last Wave.
+
+### What the rounds taught
+
+- **The marker REPLACES the button's own brackets.** Same bend (`BRACKET_RADIUS`), same leg as the button's own set,
+  only the line thicker; the own set is hidden while the marker is on it and comes back as it drifts off. A halo, a
+  rounder bend or longer legs read as a different, bigger thing ("they just needed to be thicker, not larger").
+- **A closed set's corner window is half the frame.** Reading a picked card's leg off it gave giant corners; a leg is
+  the own window less its slack only while that is under `CLOSED_SHARE` of the shorter side.
+- **`AbsolutePosition` is one space for every layer; a `Position` is from its own layer's corner**, which is a top bar
+  higher in a layer that ignores the inset. Copying the target layer's `IgnoreGuiInset` / `ScreenInsets` did not fix
+  it (twice): every piece is placed off the marker's own root frame's `AbsolutePosition`.
+- **A top bar icon is selected by TopbarPlus's `ClickRegion`**, wider than the skin's `Body`: frame the Body.
+- **While anything is selected the engine moves the selection with the left stick and A.** A plate that grabs the
+  selection on its own (the down plate did) stops the body walking, crawling and jumping. Only a window the player
+  opened takes it.
+- **vide makes no effect inside another effect** ("cannot create a new reactive scope inside another reactive
+  scope"): a screen's page watcher sits beside its open effect, with a plain flag saying whether the screen is up.
+- **TopbarPlus has its own pad feature** (D-pad Up highlights, its own selection image, B and Select clear): switched
+  off in the vendored `Features/Gamepad.lua` (`GAME_OWNS_SELECTION`).
+- **The engine presses the selected button on R2 too**: a menu holds the triggers (`PushMenu`).
+- **B backs out one step at a time** and never casts: the back stack is bound over the abilities while anything is
+  pushed, and an ability's pad key also refuses while a menu or a selection is up (`isPadKeyBusy`).
+- **Pad movement dead while its input arrives** = `StarterPlayer.CreateDefaultPlayerModule` on in the saved place:
+  Roblox's own injected PlayerModule wrote no-move after ours every frame. Found with a client probe wrapping the
+  ControlModule's `moveFunction`; the project files said false and Rojo did not apply it.
+- Images another owner uploaded do not load here: the pad art is the group's own upload.
+
+Checked offline: `tools/uimatt/PadMarker.story.luau` renders the marker's travel, stretch, replace and EXIT frames
+(`Assets/ui/pad/preview/`); the story moves the marker's root into the story's tree, as rur draws only that.
+
+### Round 2 (2026-11-29, linted and partly rendered, not played: Studio was unreachable)
+
+The `Screen` spec grew, each field from a correction:
+
+| Field | What it does | Why |
+| --- | --- | --- |
+| `ExitGui` | The ScreenGui EXIT stands in when it is not `Gui` | The party screens' EXIT is the pad's own layer; it wore no B |
+| `Keys[].Place` | `Corner` (default), `CornerLeft`, `Before`, `After`, `Slot` | A key at a window's right edge (the party's R1) goes on the top left; a carousel's keys stand beside its row |
+| `Keys[].When` | The key works and its picture shows only while it says so | The shop hero's L2 / R2, only while the selection is on that card |
+| `List` | Only buttons inside these containers take the selection | Weapons, Classes, Equipment: every other button has a key, so the pad walks the cards alone |
+| `OwnsStick` | The right stick scrolls no list under it | Those screens turn the gun / avatar with it (Turntable, avatarTurntable read `Pad.RightStick`) |
+
+- **Key pictures stay inside their panel.** A tab row whose first tab sits near the panel's edge slides right on a pad
+  (`Components.PadTabShift`, the sticker and its gap) so LB lands inside (the Lab, Quests, Daily). A row that fills its
+  panel edge to edge draws in to 0.8 on a pad (`PadSqueeze` / `Squeezed`) and its L2 / R2 stand in `PadSlot*` frames
+  beside it (the classes' ability cards, the equipment's slot tabs). "On the buttons" was sent back: a carousel's keys
+  stand at its sides. A column of tabs (the Index) wears no LB / RB at all: beside it they read as nothing.
+- **Every key picture animates about its middle**: it grows in as it lands on its button, shrinks away as its screen
+  shuts or its `When` ends, and dips on any press of its button (one `InputBegan` for all of them). `PadGlyph`'s dip
+  scales an inner face, so a glyph anchored at a corner or laid out by a list still dips about its middle.
+- **Selection rules.** No ScrollingFrame is ever a stop (the engine makes them selectable). A pager's pips and arrows
+  are not stops when L2 / R2 turn it. A pad-only button that would be reachable but does nothing on a screen goes
+  (the Gems "+" shrinks away while the pill is docked). Walking onto a card picks it (`ItemCard.OnSelected`). A turned
+  carousel keeps the selection on the same button of the new page.
+- **A with a selection up never reaches ContextActionService** (the engine presses the selected button): a screen's own
+  A is heard from `InputBegan` while anything is selected.
+- **The marker retries until it can frame its target**: a screen's first card grows in from nothing, too small to frame
+  in the frame the selection lands, and the marker used to wait for the next move. A top bar icon's skin is found from
+  `IconButton` (ClickRegion sits in IconButton > Menu > IconSpot), and its frame is not cut to TopbarPlus's Menu.
+- **Scrolling**: the right stick scrolls the selection's list (or the biggest one in its layer), and a selection is
+  scrolled into view in design px with room for the marker, a first or last row taking the list to its end. Both go
+  through `Scrollbar.Units`: `CanvasPosition` is screen px under a UIScale (the earlier "unscaled" notes were wrong,
+  inferred from the user's report, not probed: confirm before building on it).
+- **Settings rows are the stops** (as Last Wave's): the d-pad walks rows, then RESET ALL (only while anything differs),
+  EXIT, round to the top; left / right or the left stick move a slider (held: again after 0.35 s, then every 0.06 s,
+  saved on release) or set a switch; A flips a switch, Y resets the row (Y worn on its reset).
+- Keys taken: lobby cursor's HUD keys still work while it is up (`PushCursor` keys); the surprise gift's INVITE is L2
+  (its picture sized to the slab, 20); a breathing HUD item (HEAL / NUKE ALL) wears Select and Select goes to it first.
+  An upgrade card held by the pad keeps open thick corners over his white frame (closed, they read as the frame).

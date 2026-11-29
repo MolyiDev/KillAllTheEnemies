@@ -38,6 +38,8 @@ export type TSettingsState = {
 
 	Volumes: { TVolumeRow },
 	Toggles: { TToggleRow },
+	-- The row the pad's selection is on, by its place down the screen (the volumes, then the toggles); 0 for none.
+	PickedRow: Source<number>,
 	-- os.clock a change was last sent to be saved.
 	SavedAt: Source<number>,
 }

@@ -246,13 +246,22 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		})
 	end
 
+	-- Each row's card, by its order: the pad's stops, walked top to bottom (wired once the screen is built).
+	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles)
+
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
 	-- the deal), Y, Text, Description (nil for none), ResetAt (the os.clock its reset last sent it home) and Build,
-	-- which is handed the row's count-up and returns what stands on the right.
+	-- which is handed the row's count-up and whether the pad's selection is on it, and returns what stands on the
+	-- right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
+	-- its control (SettingsController).
 	local function row(spec: { [string]: any }): CanvasGroup
 		local text: string, description: string? = spec.Text, spec.Description
-		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * (spec.Order - 1)
+		local order: number = spec.Order
+		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * (order - 1)
 		local isHovered = source(false)
+		local isPicked = function(): boolean
+			return state.PickedRow() == order
+		end
 		local hover = Controls.Spring(function()
 			return if isHovered() then 1 else 0
 		end, 0.2, 0.9)
@@ -297,14 +306,29 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 					return Lerp(Timing.ROW_GLOW, Timing.HOVER_GLOW, hover())
 				end,
 			}, {
-				Name = "Face",
+				Name = "Row",
 				Position = UDim2.fromOffset(Layout.ROW_MARGIN, Layout.ROW_MARGIN),
 				Size = UDim2.fromOffset(Layout.ROW_SIZE.X, Layout.ROW_SIZE.Y),
+				Selectable = true,
+				vide.action(function(instance: Instance)
+					local card = instance :: GuiObject
+					cards[order] = card
+					card.NextSelectionLeft = card
+					card.NextSelectionRight = card
+				end),
 				MouseEnter = function()
 					isHovered(true)
 				end,
 				MouseLeave = function()
 					isHovered(false)
+				end,
+				SelectionGained = function()
+					isHovered(true)
+					state.PickedRow(order)
+				end,
+				SelectionLost = function()
+					isHovered(false)
+					if state.PickedRow() == order then state.PickedRow(0) end
 				end,
 				Components.Brackets(hover, 0.65, 20),
 				label({
@@ -328,7 +352,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						Text = description,
 					})
 					else nil,
-				spec.Build(counted),
+				spec.Build(counted, isPicked),
 				create("Frame")({
 					Name = "SheenWindow",
 					Size = UDim2.fromScale(1, 1),
@@ -353,9 +377,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Y = VOLUME_YS[index],
 			Text = volume.Label,
 			ResetAt = volume.ResetAt,
-			Build = function(counted: () -> number)
+			Build = function(counted: () -> number, isPicked: () -> boolean)
 				return {
-					Controls.Slider(volume, actions, counted, { Position = middle(Layout.SLIDER_X) }),
+					Controls.Slider(volume, actions, counted, { Position = middle(Layout.SLIDER_X) }, isPicked),
 					Controls.Reset(
 						state,
 						function()
@@ -365,7 +389,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						function()
 							actions.ResetVolume(volume)
 						end,
-						{ Position = middle(Layout.RESET_X) }
+						{ Position = middle(Layout.RESET_X) },
+						isPicked
 					),
 				}
 			end,
@@ -379,9 +404,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Text = toggle.Label,
 			Description = toggle.Description,
 			ResetAt = toggle.ResetAt,
-			Build = function()
+			Build = function(_, isPicked: () -> boolean)
 				return {
-					Controls.Switch(state, toggle, actions, { Position = middle(Layout.SWITCH_X) }),
+					Controls.Switch(state, toggle, actions, { Position = middle(Layout.SWITCH_X) }, isPicked),
 					Controls.Reset(
 						state,
 						function()
@@ -391,7 +416,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						function()
 							actions.ResetToggle(toggle)
 						end,
-						{ Position = middle(Layout.RESET_X) }
+						{ Position = middle(Layout.RESET_X) },
+						isPicked
 					),
 				}
 			end,
@@ -430,7 +456,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	for index in SECTIONS do
 		sections[index] = section(index)
 	end
-	local list = create("ScrollingFrame")({
+	-- CanvasPosition is in screen px, the rows in design px (Scrollbar.Units).
+	local list: ScrollingFrame
+	list = create("ScrollingFrame")({
 		Name = "List",
 		Size = function()
 			return UDim2.new(1, 0, 0, listHeight())
@@ -445,7 +473,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			return not isSliding()
 		end,
 		vide.changed("CanvasPosition", function(position: Vector2)
-			scrolled(position.Y)
+			-- Also heard once as the list is made, before it is `list`: at 0 then, in any units.
+			scrolled(if list then position.Y / Scrollbar.Units(list) else position.Y)
 		end),
 		sections,
 		rows,
@@ -475,7 +504,11 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		return Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
 	end)
 
-	return create("Frame")({
+	-- The footer's two buttons, for the pad's walk.
+	local resetAll: GuiObject = nil :: any
+	local exit: GuiObject = nil :: any
+
+	local screen = create("Frame")({
 		Name = "Settings",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -584,6 +617,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						Position = UDim2.new(0, Layout.RESET_ALL_X, 1, -Layout.RESET_ALL_UP),
 						Size = UDim2.fromOffset(Layout.RESET_ALL_SIZE.X, Layout.RESET_ALL_SIZE.Y),
 						ZIndex = 3,
+						vide.action(function(instance: Instance)
+							resetAll = instance :: GuiObject
+						end),
 					}),
 				}),
 			}),
@@ -624,10 +660,33 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
-			Components.Exit(exitGone, actions.Close),
+			Components.Exit(exitGone, actions.Close, {
+				vide.action(function(instance: Instance)
+					exit = instance :: GuiObject
+				end),
+			}),
 		}),
 		Confirm.Build(state, actions),
 	})
+
+	-- The pad walks down the rows, then RESET ALL while there is anything to reset, then EXIT, and round to the first
+	-- row; up the other way.
+	vide.effect(function()
+		local canReset = hasChanges()
+		local first, last = cards[1], cards[#cards]
+		if not first or not last or not resetAll or not exit then return end
+		local belowRows = if canReset then resetAll else exit
+		for index, card in cards do
+			card.NextSelectionUp = cards[index - 1] or exit
+			card.NextSelectionDown = cards[index + 1] or belowRows
+		end
+		resetAll.NextSelectionUp = last
+		resetAll.NextSelectionDown = exit
+		exit.NextSelectionUp = belowRows
+		exit.NextSelectionDown = first
+	end)
+
+	return screen
 end
 
 return SettingsUI

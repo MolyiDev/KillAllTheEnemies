@@ -377,7 +377,12 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				end,
 				Text = string.upper(slotName),
 			}),
-			Parts.Picture(shownItem, {}, {
+			-- Faded out with the flick, eased so it is all but gone before Visible cuts it.
+			Parts.Picture(shownItem, {
+				Transparency = function()
+					return Motion.Out(lifted())
+				end,
+			}, {
 				Name = "Picture",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()

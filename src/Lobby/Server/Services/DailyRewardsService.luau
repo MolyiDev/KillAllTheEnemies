@@ -82,12 +82,11 @@ ClientNetworkDailyRewards.Claim.On(function(player: Player)
 
 	-- The write sent the new State (OnProfileChanged); a refused one sends the State as it stands, so the screen
 	-- waiting on an answer is put right.
-	if hasClaimed then
-		DatabaseService.SaveAsync(player)
-		if gunId ~= 0 then LoadoutService.Sync(player) end
-	else
+	if not hasClaimed then
 		local profile = DatabaseService.Get(player)
 		if profile then send(player, profile) end
+	elseif gunId ~= 0 then
+		LoadoutService.Sync(player)
 	end
 	ServerNetworkDailyRewards.Claimed.Fire(player, claimedDay, gems, gunId)
 end)

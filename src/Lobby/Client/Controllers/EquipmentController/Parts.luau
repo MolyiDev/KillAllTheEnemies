@@ -43,6 +43,8 @@ Parts.Timing = table.freeze({
 
 -- A rarity's colour, word and whether its tag is lettered in ink: the classes'.
 Parts.RARITIES = Theme.Rarities
+-- The slot tabs, in the order they stand.
+Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs" } :: { Types.TFilter })
 -- A piece not owned yet, drawn dim as a gun not owned is.
 Parts.LOCKED_TINT = WeaponsParts.LOCKED_TINT
 Parts.LOCKED_TRANSPARENCY = WeaponsParts.LOCKED_TRANSPARENCY

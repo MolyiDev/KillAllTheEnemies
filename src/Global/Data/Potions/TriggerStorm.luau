@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.TriggerStorm,
 	Name = "Trigger Storm",
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.Exploding },
-	Description = "Crackles on the tongue. Faster shots that hit harder: pure firepower.",
+	Description = "Crackles on the tongue. Hit harder and never stop moving.",
 }
 
 return table.freeze(data)

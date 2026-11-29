@@ -192,7 +192,13 @@ local data: TData.TEnemy = {
 	SpawnWeight = 0,
 	IsBoss = true,
 	GoldDrop = 250,
-	Energy = { Upgrade = EUpgradesIds.Greed, Cost = 1, Chance = 0.5, Color = Color3.fromRGB(255, 193, 59) },
+	Energy = {
+		Upgrades = { EUpgradesIds.Greed, EUpgradesIds.Overcharge },
+		Cost = 1,
+		Chance = 0.5,
+		Color = Color3.fromRGB(255, 193, 59),
+		Word = "T-REX",
+	},
 	Boss = {
 		Title = "SKELETON T-REX",
 		Subtitle = "THE BONE TYRANT",

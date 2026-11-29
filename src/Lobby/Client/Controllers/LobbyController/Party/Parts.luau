@@ -117,6 +117,11 @@ function Parts.IsLocked(state: Types.TLobbyState, map: MapsCore.TMap): boolean
 	return not MapsCore.IsUnlockedBy(map, state.Level(), state.BossKills())
 end
 
+-- Whether difficulty `index` (MapsCore.DIFFICULTIES) is open to this player on `map`. Read every frame by the pads.
+function Parts.IsDifficultyOpen(state: Types.TLobbyState, map: MapsCore.TMap, index: number): boolean
+	return MapsCore.IsDifficultyOpenBy(index, state.DifficultyBests()[map.Name])
+end
+
 -- Seconds into map `index`'s unlock (negative before it starts), or nil when it has none running. Reads the clock only
 -- while one is due or running, so a map unlocked long ago works nothing out per frame.
 function Parts.Unlocking(state: Types.TLobbyState, index: number): number?

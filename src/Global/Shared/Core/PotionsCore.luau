@@ -107,20 +107,42 @@ for _, potion in DataCore.Potions.All do
 	recipes[key] = potion
 end
 
+-- A kind of souls' word, as its lab card and the match's chip say it: its own (a boss's name), or the enemy's name
+-- without "Zombie".
+function PotionsCore.SoulWord(enemy: TData.TEnemy): string
+	local energy = enemy.Energy
+	if energy and energy.Word then return energy.Word end
+	local word = string.gsub(enemy.Name, "%s*Zombie%s*", "")
+	return string.upper(if word == "" then enemy.Name else word)
+end
+
+-- Effect lines two to a line, for a box with room for fewer lines than a boss's souls make.
+function PotionsCore.TwoToALine(lines: { string }): { string }
+	local paired = table.create(math.ceil(#lines / 2))
+	for index = 1, #lines, 2 do
+		paired[#paired + 1] = if lines[index + 1] then `{lines[index]}   {lines[index + 1]}` else lines[index]
+	end
+
+	return paired
+end
+
 -- The recipe two different kinds of energy brew (enemy data Ids, either order), or nil.
 function PotionsCore.RecipeOf(a: number, b: number): TData.TPotion?
 	if a == b then return nil end
 	return recipes[pairKey(a, b)]
 end
 
--- What a potion of `potion` at `rarity` adds, its first energy's upgrade first.
+-- What a potion of `potion` at `rarity` adds: each energy's upgrades in turn, its first energy's first. Two to four.
 function PotionsCore.Effects(potion: TData.TPotion, rarity: number): { TEffect }
 	local scale = PotionsCore.MULTIPLIERS[rarity] or 1
-	local effects = table.create(#potion.Energies)
-	for index, enemyId in potion.Energies do
+	local effects = {}
+	local count = 0
+	for _, enemyId in potion.Energies do
 		local energy = (DataCore.Enemies.ById[enemyId] :: TData.TEnemy).Energy :: TData.TEnemyEnergy
-		local upgrade = DataCore.Upgrades.ById[energy.Upgrade]
-		effects[index] = { Upgrade = energy.Upgrade, Amount = upgrade.Value * scale }
+		for _, upgradeId in energy.Upgrades do
+			count += 1
+			effects[count] = { Upgrade = upgradeId, Amount = DataCore.Upgrades.ById[upgradeId].Value * scale }
+		end
 	end
 
 	return effects

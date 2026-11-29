@@ -1,6 +1,6 @@
 -- The equipment a boss drops (TData.TEquipment.Drop): as one dies, every player in the match rolls each piece it drops
--- that they do not own yet, on its own chance. A piece won is theirs at once (EquipmentService.Grant saves it) and
--- shown to them where they stand (Equipment.Dropped).
+-- that they do not own yet, on its own chance. A piece won is theirs at once and shown to them where they stand
+-- (Equipment.Dropped).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -43,10 +43,8 @@ end :: TPlayerEvents.OnPlayerDisconnected
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	local drops = EquipmentCore.DropsOf(enemyData.Id)
 	if #drops == 0 then return end
-	-- Each player's on its own thread: a piece won is saved before it is told (Grant yields), and the boss bar shows
-	-- the rolls only for as long as its fall holds, so one player's save must not hold back the next one's result.
 	for _, player in Players:GetPlayers() do
-		task.spawn(roll, player, drops)
+		roll(player, drops)
 	end
 end)
 

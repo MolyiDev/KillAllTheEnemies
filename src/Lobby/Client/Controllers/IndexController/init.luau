@@ -16,6 +16,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -251,6 +252,12 @@ local function pickCategory(key: number)
 	revealPotions()
 end
 
+-- The page `step` tabs on from the one up, round past the end (the pad's shoulders).
+function IndexController.TurnTab(step: number)
+	if not state.IsOpen() then return end
+	pickCategory((state.Category() - 1 + step) % #Parts.CATEGORIES + 1)
+end
+
 function IndexController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
@@ -357,6 +364,21 @@ local function playDueSounds(now: number)
 end
 
 IndexController.OnStart = function()
+	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs. The tabs stand in a
+	-- column, so they wear no LB / RB pictures: beside it they read as nothing.
+	GamepadController.Screen({
+		IsOpen = IndexController.IsOpen,
+		Close = IndexController.Close,
+		First = GamepadController.FirstIn("Index", { "*Page>", "Exit" }),
+		Prev = function()
+			IndexController.TurnTab(-1)
+		end,
+		Next = function()
+			IndexController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Index"),
+		Gui = "Index",
+	})
 	vide.mount(function()
 		-- The lab's recipes found, copied in so the screen's pieces read only this state. One new while its page is on
 		-- show wears NEW at once; that is deferred, as telling the lab writes the Found this effect follows, and vide

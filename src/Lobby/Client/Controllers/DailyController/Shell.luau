@@ -200,7 +200,8 @@ local function tab(
 	actions: Types.TDailyScreenActions,
 	pages: Types.TPagesInfo,
 	elapsed: () -> number,
-	index: number
+	index: number,
+	shift: () -> number
 ): ({ Instance }, () -> number)
 	local drop = away(state, elapsed, Timing.TABS_DELAY + Timing.TABS_STAGGER * (index - 1))
 	local isPicked = derive(function(): boolean
@@ -243,7 +244,7 @@ local function tab(
 			shake = Timing.REFUSE_SHAKE * Motion.Shake(Progress(state.Now(), refusedAt, Timing.REFUSE), refusedAt)
 		end
 		return UDim2.fromOffset(
-			Layout.MARGIN + at.X + Layout.TAB_SIZE.X / 2 + math.round(shake),
+			Layout.MARGIN + at.X + Layout.TAB_SIZE.X / 2 + math.round(shake + shift()),
 			Layout.MARGIN + at.Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
 		)
 	end)
@@ -356,7 +357,12 @@ end
 
 -- His pink slab under the tab on show, gliding from one to the other. It grows and presses with the tab it lies on
 -- (`scales`, each tab's hand), or the plate under it shows round its edge and its closed brackets go under it.
-local function glider(state: Types.TDailyScreenState, elapsed: () -> number, scales: { () -> number }): Frame
+local function glider(
+	state: Types.TDailyScreenState,
+	elapsed: () -> number,
+	scales: { () -> number },
+	shift: () -> number
+): Frame
 	local drop = away(state, elapsed, Timing.TABS_DELAY)
 	local x = Hand.Spring(function(): number
 		return Layout.TABS[state.Tab()].X
@@ -371,7 +377,7 @@ local function glider(state: Types.TDailyScreenState, elapsed: () -> number, sca
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
-				Layout.MARGIN + math.round(x()) + Layout.TAB_SIZE.X / 2,
+				Layout.MARGIN + math.round(x() + shift()) + Layout.TAB_SIZE.X / 2,
 				Layout.MARGIN + Layout.TABS[1].Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
 			)
 		end,
@@ -516,8 +522,10 @@ function Shell.Build(
 		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), Timing.EXIT_DELAY, Timing.SLIDE)) end
 		return Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
 	end)
-	local dailyTab, dailyScale = tab(state, actions, pages, elapsed, 1)
-	local spinTab, spinScale = tab(state, actions, pages, elapsed, 2)
+	-- On a pad the tabs stand right of LB's picture, inside the panel.
+	local shift = Components.PadTabShift()
+	local dailyTab, dailyScale = tab(state, actions, pages, elapsed, 1, shift)
+	local spinTab, spinScale = tab(state, actions, pages, elapsed, 2, shift)
 
 	local back = {
 		-- Past the screen's edges whatever its shape. A click on it shuts the screen, but never while the reel turns.
@@ -642,7 +650,7 @@ function Shell.Build(
 			}, {
 				dailyTab,
 				spinTab,
-				glider(state, elapsed, { dailyScale, spinScale }),
+				glider(state, elapsed, { dailyScale, spinScale }, shift),
 				words(state, 1, function(): string
 					return `DAY {pages.Day()} STREAK`
 				end),

@@ -200,7 +200,7 @@ Queue.Reliable[36] = table.create(256)
 Queue.Reliable[37] = table.create(256)
 Queue.Reliable[38] = table.create(256)
 export type Server_Profile_Player_Type = Player
-export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean }
+export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } }
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number }
 export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, Kills: number, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }
@@ -333,7 +333,7 @@ function SerdesFunctions.Server_Lobby_ReadEVENT_InviteAnswered(): (number, numbe
 	return Value1, Value2
 end
 
-function SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords(): ({ { Best: number, BossKills: number, IsShown: boolean } })
+function SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords(): ({ { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } })
 	-- Read BLOCK: 2 bytes
 	local BLOCK_START = Read(2)
 	-- START ARRAY
@@ -341,8 +341,8 @@ function SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords(): ({ { Best: number,
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	local Value = table.create(Length)
-		-- Read BLOCK: 5 bytes
-	local ARRAY_START_1 = Read(5 * Length)
+		-- Read BLOCK: 7 bytes
+	local ARRAY_START_1 = Read(7 * Length)
 	for Index = 1, Length do
 		local Item_1 = {} :: any
 		-- Read 2
@@ -357,6 +357,24 @@ function SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords(): ({ { Best: number,
 		local OPERATION_OFFSET_2 = ARRAY_START_1
 		ARRAY_START_1 += 1
 		Item_1.IsShown = (buffer.readu8(RecieveBuffer, OPERATION_OFFSET_2) == 1)
+		-- START ARRAY
+		-- Read 2
+		local OPERATION_OFFSET_3 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		Length = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_3)
+		if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+		if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+		Item_1.DifficultyBests = table.create(Length)
+			-- Read BLOCK: 2 bytes
+		local ARRAY_START_2 = Read(2 * Length)
+		for Index = 1, Length do
+			-- Read 2
+			local OPERATION_OFFSET_0 = ARRAY_START_2
+			ARRAY_START_2 += 2
+			local Item_2 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+			table.insert(Item_1.DifficultyBests, Item_2)
+		end
+		-- END ARRAY
 		table.insert(Value, Item_1)
 	end
 	-- END ARRAY
@@ -1954,7 +1972,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[8], {Value1, Value2} :: {any})
 			end
 		elseif Index == 9 then
-			local Value: { { Best: number, BossKills: number, IsShown: boolean } } = SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords()
+			local Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } } = SerdesFunctions.Server_Lobby_ReadEVENT_MapRecords()
 			if Events.Reliable[9] ~= nil then
 				task.spawn(Events.Reliable[9], Value)
 			else
@@ -2413,7 +2431,7 @@ local Returns = table.freeze({
 				end
 			},
 			MapRecords = {
-				On = function(Listener: (Value: { { Best: number, BossKills: number, IsShown: boolean } }) -> ()): () -> ()
+				On = function(Listener: (Value: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } }) -> ()): () -> ()
 					Events.Reliable[9] = Listener
 					for Index, Arguments in Queue.Reliable[9] do
 						task.spawn(Listener, table.unpack(Arguments))

@@ -26,6 +26,7 @@ local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -174,6 +175,7 @@ local state: Types.TLobbyState = {
 	BestByMap = source({} :: { [string]: number }),
 	BossKills = source({} :: { [string]: number }),
 	MapsShown = source({} :: { [string]: boolean }),
+	DifficultyBests = source({} :: { [string]: { number } }),
 	Level = source(1),
 	UnlockMap = source(0),
 	UnlockAt = source(-math.huge),
@@ -241,6 +243,7 @@ local state: Types.TLobbyState = {
 	ClassesPage = source("Classes" :: Types.TClassesPage),
 	ClassesPageAt = source(-math.huge),
 	ShownAbility = source(1),
+	IsAbilityHelpOpen = source(false),
 	AbilityPickedAt = source(-math.huge),
 	ClassLevels = source({} :: { [number]: { number } }),
 	Gems = source(0),
@@ -289,12 +292,13 @@ local shotTaken = 0
 local shotFramed = 0
 local shotAspect = 0
 -- The open places' bodies on this player's pad (Ghosts) by spot, the pad they stand on, the one under the pointer, and
--- when they were last stepped.
+-- when they were last stepped; where they are built, and the layer their pad buttons stand in.
 local ghosts: { Ghosts.TGhost } = {}
 local ghostPad = 0
 local hoveredGhost: Ghosts.TGhost? = nil
 local ghostsAt = os.clock()
 local ghostFolder: Folder? = nil
+local ghostLayer: ScreenGui? = nil
 -- Every other player in this server as the invite list shows them, by user id: one table each while they are here.
 local invitePlayers: { [number]: Types.TInvitePlayer } = {}
 local nextOnPadLook = 0
@@ -398,7 +402,8 @@ end
 -- so holdStill keeps it from walking.
 local function updateControls()
 	local isHeld = state.CurrentPad() ~= 0 or os.clock() < stunnedUntil
-	PlayerModule:GetControls():Enable(not isHeld and not state.IsCovered())
+	-- A pad's left stick works a menu's selection too: the body stands while one is up.
+	PlayerModule:GetControls():Enable(not isHeld and not state.IsCovered() and not GamepadController.IsMenuOpen())
 	if isHeld == isMovementSunk then return end
 	isMovementSunk = isHeld
 	holdStill(isHeld)
@@ -474,10 +479,11 @@ local function setClassesOpen(isOpen: boolean)
 	vide.batch(function()
 		state.IsClassesOpen(isOpen)
 		state.ClassesToggledAt(now)
-		-- The CLASSES slab opens the screen on its own page, whichever was left up.
+		-- The CLASSES slab opens the screen on its own page, whichever was left up, the description shut.
 		if isOpen then
 			state.ClassesPage("Classes")
 			state.ClassesPageAt(-math.huge)
+			state.IsAbilityHelpOpen(false)
 		end
 	end)
 	EquipmentController.SetShown(isOpen and state.ClassesPage() == "Equipment", true)
@@ -615,6 +621,7 @@ local function isOpenToMe(index: number): boolean
 
 	local map = MapsCore.LIST[padState.Map]
 	if not map or not isMapOpen(map) then return false end
+	if not PartyParts.IsDifficultyOpen(state, map, padState.Difficulty) then return false end
 	if padState.IsFriendsOnly and padState.HostId ~= LocalPlayer.UserId then
 		return isFriendOf[padState.HostId] == true
 	end
@@ -670,30 +677,58 @@ local function fetchFriendship(hostId: number)
 	end)
 end
 
+-- Moves the pick to `difficulty`, remembering the one before for the row's glide.
+local function setDifficulty(difficulty: string, now: number)
+	state.DifficultyFrom(state.PickDifficulty())
+	state.PickDifficulty(difficulty)
+	state.DifficultyAt(now)
+end
+
+-- The picked difficulty if it is open on map `index`, or else the hardest one that is.
+local function difficultyFor(index: number): string
+	local map = MapsCore.LIST[index]
+	local picked = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
+	if not map then return MapsCore.DIFFICULTIES[picked] end
+	while picked > 1 and not PartyParts.IsDifficultyOpen(state, map, picked) do
+		picked -= 1
+	end
+
+	return MapsCore.DIFFICULTIES[picked]
+end
+
 -- Shows map `index` (as far as the path goes: the '?' past its end too), the showcase turning `step`'s way to it, and
 -- plays its unlock as it lands if one is due.
 local function setMap(index: number, step: number)
 	if index < 1 or index > PartyParts.PathCount(state) or index == state.PickMap() or isHeldByUnlock() then return end
 	local now = os.clock()
+	local difficulty = difficultyFor(index)
 	vide.batch(function()
 		state.MapFrom(state.PickMap())
 		state.PickMap(index)
 		state.MapAt(now)
 		state.MapStep(step)
+		if difficulty ~= state.PickDifficulty() then setDifficulty(difficulty, now) end
 	end)
 	stir(now + Party.SETTLE_SECONDS)
 	playUnlock(index, now + Party.UNLOCK_ARRIVE_DELAY)
 end
 
+-- A locked difficulty is refused here, as CREATE is on a locked map.
 local function pickDifficulty(difficulty: string)
-	if not table.find(MapsCore.DIFFICULTIES, difficulty) or difficulty == state.PickDifficulty() then return end
+	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
+	if not index or difficulty == state.PickDifficulty() then return end
 	local now = os.clock()
-	vide.batch(function()
-		state.DifficultyFrom(state.PickDifficulty())
-		state.PickDifficulty(difficulty)
-		state.DifficultyAt(now)
-	end)
 	stir(now + Party.SETTLE_SECONDS)
+	if not PartyParts.IsDifficultyOpen(state, PartyParts.PickedMap(state), index) then
+		state.PartyRefusedAt(now)
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		showToast(`Locked: {MapsCore.DifficultyRequirementText(index)}`)
+		return
+	end
+
+	vide.batch(function()
+		setDifficulty(difficulty, now)
+	end)
 end
 
 local function refuseUpgrade()
@@ -919,13 +954,13 @@ local actions: Types.TLobbyActions = {
 		local now = os.clock()
 		local map = MapsCore.LIST[state.PickMap()]
 		stir(now + Party.SETTLE_SECONDS)
-		if not map or not isMapOpen(map) then
+		local difficulty = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
+		if not map or not isMapOpen(map) or not PartyParts.IsDifficultyOpen(state, map, difficulty) then
 			state.PartyRefusedAt(now)
 			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 			return
 		end
 		state.CreatedAt(now)
-		local difficulty = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
 		ClientNetworkLobby.StartParty.Fire(state.PickPlayers(), state.PickMap(), difficulty, state.PickFriendsOnly())
 	end,
 	PickDifficulty = pickDifficulty,
@@ -1131,17 +1166,22 @@ local function updateGhosts(now: number)
 			Ghosts.Open(ghost, false, false, now)
 			if not ghost.IsGone then isGone = false end
 		end
-		local folder = ghostFolder
-		if isGone and folder then
+		local folder, layer = ghostFolder, ghostLayer
+		if isGone and folder and layer then
 			for _, ghost in ghosts do
 				ghost.Model:Destroy()
+				ghost.Button:Destroy()
 			end
 			table.clear(ghosts)
 			hoveredGhost = nil
 			ghostPad = index
 			if pad then
 				for spot in PadsCore.SPOTS do
-					ghosts[spot] = Ghosts.Build(pad.Part, spot, folder)
+					local ghost = Ghosts.Build(pad.Part, spot, folder, layer)
+					ghost.Button.Activated:Connect(function()
+						if ghost.IsOpen then pressGhost(ghost) end
+					end)
+					ghosts[spot] = ghost
 				end
 			end
 		end
@@ -1160,8 +1200,22 @@ local function updateGhosts(now: number)
 		hoveredGhost = hovered
 		if hovered then SoundsCore.PlayHover() end
 	end
+	-- On a pad a body lights while the selection is on its button, as under the pointer.
+	local selected = GuiService.SelectedObject
+	local isPad = GamepadController.IsGamepad()
+	local camera = Workspace.CurrentCamera
+	local isLost = false
 	for _, ghost in ghosts do
-		Ghosts.Step(ghost, now, dt, ghost == hovered)
+		Ghosts.Place(ghost, camera, isPad)
+		Ghosts.Step(ghost, now, dt, ghost == hovered or selected == ghost.Button)
+		if selected == ghost.Button and not ghost.Button.Visible then isLost = true end
+	end
+	-- A player landed on the body the selection was on: it goes to the next open one, or to EXIT.
+	if isLost then
+		GamepadController.SetFocus(function(): GuiObject?
+			return GamepadController.FirstIn("PartyGhosts", { "Ghost*" })()
+				or GamepadController.FirstIn("PadExit", { "Exit" })()
+		end)
 	end
 end
 
@@ -1345,8 +1399,10 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 
 	local pad = pads[index]
 	local map = if pad then MapsCore.LIST[pad.Map()] else nil
-	if reason == ERefusal.Locked and map then
+	if reason == ERefusal.Locked and map and not isMapOpen(map) then
 		showToast(`Locked: {MapsCore.RequirementText(map)}`)
+	elseif reason == ERefusal.Locked and pad then
+		showToast(`Locked: {MapsCore.DifficultyRequirementText(pad.Difficulty())}`)
 	elseif reason == ERefusal.FriendsOnly then
 		showToast("This party is for the host's friends only.")
 	elseif reason == ERefusal.Busy then
@@ -1428,24 +1484,28 @@ ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { numb
 	if pending then refuseUpgrade() end
 end)
 
-ServerNetworkLobby.MapRecords.On(function(records: { { Best: number, BossKills: number, IsShown: boolean } })
-	local bests, bossKills, shown = {}, {}, {}
-	for index, map in MapsCore.LIST do
-		local record = records[index]
-		bests[map.Name] = if record then record.Best else 0
-		bossKills[map.Name] = if record then record.BossKills else 0
-		shown[map.Name] = record ~= nil and record.IsShown
-	end
+ServerNetworkLobby.MapRecords.On(
+	function(records: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } })
+		local bests, bossKills, shown, difficultyBests = {}, {}, {}, {}
+		for index, map in MapsCore.LIST do
+			local record = records[index]
+			bests[map.Name] = if record then record.Best else 0
+			bossKills[map.Name] = if record then record.BossKills else 0
+			shown[map.Name] = record ~= nil and record.IsShown
+			difficultyBests[map.Name] = if record then record.DifficultyBests else {}
+		end
 
-	vide.batch(function()
-		state.BestByMap(bests)
-		state.BossKills(bossKills)
-		state.MapsShown(shown)
-	end)
-	tintPads()
-	-- A map opened while the screen is up plays its unlock there and then.
-	playUnlock(state.PickMap(), os.clock())
-end)
+		vide.batch(function()
+			state.BestByMap(bests)
+			state.BossKills(bossKills)
+			state.MapsShown(shown)
+			state.DifficultyBests(difficultyBests)
+		end)
+		tintPads()
+		-- A map opened while the screen is up plays its unlock there and then.
+		playUnlock(state.PickMap(), os.clock())
+	end
+)
 
 LobbyController.OnSelfCharacterAdded = function(character)
 	selfRoot = character.HumanoidRootPart
@@ -1516,6 +1576,15 @@ LobbyController.OnStart = function()
 	folder.Name = "PartyGhosts"
 	folder.Parent = Workspace
 	ghostFolder = folder
+	-- In viewport px, as the camera projects the bodies.
+	local layer = Instance.new("ScreenGui")
+	layer.Name = "PartyGhosts"
+	layer.ResetOnSpawn = false
+	layer.IgnoreGuiInset = true
+	layer.ScreenInsets = Enum.ScreenInsets.None
+	layer.DisplayOrder = 4
+	layer.Parent = LocalPlayer:WaitForChild("PlayerGui")
+	ghostLayer = layer
 
 	updateScale()
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
@@ -1584,6 +1653,218 @@ LobbyController.OnStart = function()
 		Now = state.Now,
 		OnPress = stir,
 		IsShown = isTopbarShown,
+	})
+
+	-- The pad (GamepadController). Select brings its selection onto the HUD at PLAY, from where the d-pad reaches every
+	-- card and slab, a second Select takes it up to the top bar's icons and back, and B lets go. Each window takes it
+	-- as it opens and gives it back as it shuts.
+	local isCursorUp = function(): boolean
+		return false
+	end
+	local playButton = GamepadController.FirstIn("Lobby", { "PLAY" })
+	-- The cards' and slabs' own buttons the cursor's menu would quiet: they still open what they open. Not the d-pad's,
+	-- which walk the cursor.
+	local cursorKeys: { [Enum.KeyCode]: () -> () } = {}
+	for _, entry in Hud.PAD_KEYS do
+		if string.sub(entry.Key.Name, 1, 4) == "DPad" then continue end
+		cursorKeys[entry.Key] = function()
+			local action = (actions :: any)[entry.Action]
+			if action then action() end
+		end
+	end
+	GamepadController.PushButton(Enum.KeyCode.ButtonSelect, function()
+		if isScreenUp() then return end
+		local topbarButton = dailyIcon:getInstance("ClickRegion")
+		if isCursorUp() then
+			local selected = GuiService.SelectedObject
+			local isOnTopbar = selected == topbarButton
+				or selected == codesIcon:getInstance("ClickRegion")
+				or selected == settingsIcon:getInstance("ClickRegion")
+			GamepadController.SetFocus(if isOnTopbar then playButton else topbarButton)
+			return
+		end
+		_, isCursorUp = GamepadController.PushCursor(playButton, cursorKeys)
+	end)
+	GamepadController.MenuChanged:Connect(updateControls)
+	-- Each card and slab has a pad button of its own (Hud.PAD_KEYS, worn on its corner), heard only with nothing up:
+	-- a screen, the pad's cursor and the range's gun strip (its shoulders) have these buttons.
+	local padActions: { [Enum.KeyCode]: string } = {}
+	local padKeys = table.create(#Hud.PAD_KEYS)
+	for index, entry in Hud.PAD_KEYS do
+		padActions[entry.Key] = entry.Action
+		padKeys[index] = entry.Key
+	end
+	ContextActionService:BindAction("LobbyPadKeys", function(_, inputState, input: InputObject)
+		if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
+		local isShoulder = input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1
+		if isScreenUp() or GamepadController.IsMenuOpen() or (isShoulder and RangeController.IsInside()) then
+			return Enum.ContextActionResult.Pass
+		end
+		local action = (actions :: any)[padActions[input.KeyCode]]
+		if not action then return Enum.ContextActionResult.Pass end
+		action()
+		return Enum.ContextActionResult.Sink
+	end, false, table.unpack(padKeys))
+
+	local classNames = table.create(#DataCore.Classes.All + 1)
+	for index, class in DataCore.Classes.All do
+		classNames[index] = class.Name
+	end
+	table.insert(classNames, "Exit")
+	local function turnClassesPage()
+		actions.PickClassesPage(if state.ClassesPage() == "Classes" then "Equipment" else "Classes")
+	end
+	-- The class on show's ability cards: the triggers walk them.
+	local shownClass = DataCore.Classes.ById[Classes.EQUIPPED_CLASS] or DataCore.Classes.All[1]
+	local abilityCount = #shownClass.Abilities + 1
+	-- The triggers walk the row beside them: the ability cards, or EQUIPMENT's slot tabs.
+	local function stepRow(step: number)
+		if state.ClassesPage() == "Equipment" then
+			EquipmentController.StepFilter(step)
+			return
+		end
+		SoundsCore.PlayHover()
+		actions.PickAbility((state.ShownAbility() - 1 + step) % abilityCount + 1)
+	end
+	-- Each page its own first: the classes, or the piece picked on EQUIPMENT (never the cards of the page leaving,
+	-- still drawn as it fades, which the engine then left for the slot tabs).
+	local firstClass = GamepadController.FirstIn("Classes", classNames)
+	local firstPiece = GamepadController.FirstIn("Classes", { "Cards>", "Exit" })
+	GamepadController.Screen({
+		IsOpen = state.IsClassesOpen,
+		Close = actions.CloseClasses,
+		First = function(): GuiObject?
+			if state.ClassesPage() == "Classes" then return firstClass() end
+			local name = EquipmentController.SelectedName()
+			return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstPiece()
+		end,
+		-- A slot tab turned takes its cards with it: the selection goes to the piece it picks.
+		Refocus = function(): string
+			return `{state.ClassesPage()}{EquipmentController.Filter()}`
+		end,
+		Prev = turnClassesPage,
+		Next = turnClassesPage,
+		Root = GamepadController.RootOf("Classes"),
+		Gui = "Classes",
+		Tabs = { First = "ClassesTab", Last = "EquipmentTab" },
+		-- The pad walks the class list and the pieces alone (walking onto a piece picks it); every other button is a
+		-- key, from anywhere on the page. A equips (the class, or the picked piece on or off), X levels up the ability on
+		-- show or shows the piece on the character or not, Y opens the ?, L2 / R2 walk the ability cards or the slot
+		-- tabs (in the slots the row draws in to leave beside it).
+		List = { "ClassList", "Cards" },
+		-- The right stick turns the avatar on either page (avatarTurntable).
+		OwnsStick = true,
+		Keys = {
+			{
+				Key = Enum.KeyCode.ButtonA,
+				Button = { "Slab2", "Slab" },
+				Press = function()
+					-- There is one class, worn already: its EQUIPPED slab has nothing to do yet.
+					if state.ClassesPage() == "Equipment" then EquipmentController.Press() end
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonX,
+				Button = { "Slab1", "Switch" },
+				Press = function()
+					if state.ClassesPage() == "Classes" then
+						actions.UpgradeAbility(Classes.EQUIPPED_CLASS, state.ShownAbility())
+					else
+						EquipmentController.ToggleShown()
+					end
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonY,
+				Button = { "Help" },
+				Press = function()
+					if state.ClassesPage() == "Equipment" then
+						EquipmentController.ToggleHelp()
+						return
+					end
+					SoundsCore.PlayClick()
+					state.IsAbilityHelpOpen(not state.IsAbilityHelpOpen())
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "PadSlotAbilityPrev", "PadSlotFilterPrev" },
+				Place = "Slot",
+				Press = function()
+					stepRow(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { "PadSlotAbilityNext", "PadSlotFilterNext" },
+				Place = "Slot",
+				Press = function()
+					stepRow(1)
+				end,
+			},
+		},
+	})
+	-- On a pad: the party's picks while the host chooses (LB / RB step the map, on its arrows), then the queue's open
+	-- places, their bodies on the pad first; B is the pad's EXIT.
+	GamepadController.Screen({
+		IsOpen = function()
+			return state.CurrentPad() ~= 0 and state.IsChoosing()
+		end,
+		Close = actions.Leave,
+		First = GamepadController.FirstIn("Party", { "Create" }),
+		Root = GamepadController.RootOf("Party"),
+		Gui = "Party",
+		ExitGui = "PadExit",
+		Keys = {
+			{
+				Key = Enum.KeyCode.ButtonL1,
+				Button = { "Back" },
+				Press = function()
+					local before = state.PickMap()
+					actions.StepMap(-1)
+					if state.PickMap() ~= before then SoundsCore.PlayClick() end
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR1,
+				Button = { "On" },
+				-- At the showcase's right edge: its top right corner would stand off the window.
+				Place = "CornerLeft",
+				Press = function()
+					local before = state.PickMap()
+					actions.StepMap(1)
+					if state.PickMap() ~= before then SoundsCore.PlayClick() end
+				end,
+			},
+		},
+	})
+	GamepadController.Screen({
+		IsOpen = function()
+			return state.CurrentPad() ~= 0 and not state.IsChoosing()
+		end,
+		Close = actions.Leave,
+		First = function()
+			return GamepadController.FirstIn("PartyGhosts", { "Ghost*" })()
+				or GamepadController.FirstIn("Queue", { "Empty" })()
+				or GamepadController.FirstIn("PadExit", { "Exit" })()
+		end,
+		ExitGui = "PadExit",
+	})
+	GamepadController.Screen({
+		IsOpen = state.IsInviteOpen,
+		Close = actions.CloseInvite,
+		First = GamepadController.FirstIn("Invite", { "InviteFriends", "Exit" }),
+		Root = GamepadController.RootOf("Invite"),
+	})
+	GamepadController.Screen({
+		IsOpen = function()
+			return state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
+		end,
+		Close = function()
+			actions.AnswerInvitation(false)
+		end,
+		First = GamepadController.FirstIn("Invitation", { "Join" }),
+		Root = GamepadController.RootOf("Invitation"),
 	})
 
 	-- The loading screen holds until the profile is in, and the HUD comes in as it lifts, so its arrival is seen.

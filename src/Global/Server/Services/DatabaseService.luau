@@ -1,7 +1,8 @@
 -- The player's saved profile, in both places (GDD 10): one session-locked DocumentService document per player.
 --
 -- WRITES GO THROUGH Update: the cache is deep-frozen, so a write clones it, changes the clone and sets it back.
--- Anything GRANTED is recorded in the same write that grants it and followed by Save, so a retry finds it there.
+-- NOTHING SAVES ON A GRANT: DocumentService writes the cache on its autosave (every 150 s) and when the document
+-- closes (the player leaving, the server shutting down). Roblox takes one write a key every 6 s; more queue up.
 --
 -- NO MIGRATIONS YET, deliberately: until release a schema change is a store wipe. From the day the game ships, a
 -- change to DEFAULT needs a migration.
@@ -85,26 +86,6 @@ function DatabaseService.Update(player: Player, mutate: (profile: TProfile.TProf
 	local profile = document:SetCache(draft)
 	DatabaseService.OnProfileChanged:Fire(player, profile)
 	return true
-end
-
--- Writes the profile to the DataStore now, off the caller's thread. For grants (GDD 10: saved as awarded).
-function DatabaseService.SaveAsync(player: Player)
-	local document = getOpenDocument(player)
-	if not document then return end
-	task.spawn(function()
-		local result = document:Save()
-		if not result.success then warn(`[DatabaseService] save failed for {player.UserId}: {result.reason}`) end
-	end)
-end
-
--- Writes the profile now and waits for it. For receipts, which must be on disk before Roblox is told they were
--- granted. Returns whether it saved.
-function DatabaseService.Save(player: Player): boolean
-	local document = getOpenDocument(player)
-	if not document then return false end
-	local result = document:Save()
-	if not result.success then warn(`[DatabaseService] save failed for {player.UserId}: {result.reason}`) end
-	return result.success
 end
 
 -- Records a purchase receipt inside the same write as its grant; false when it was already processed.

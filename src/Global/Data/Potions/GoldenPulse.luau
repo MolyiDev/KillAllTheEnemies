@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.GoldenPulse,
 	Name = "Golden Pulse",
 	Energies = { EEnemiesIds.Basic, EEnemiesIds.TRex },
-	Description = "Glitters going down. You heal as you fight, and the horde pays better.",
+	Description = "Glitters going down. You heal as you fight, kills pay more, your ultimate fills faster.",
 }
 
 return table.freeze(data)

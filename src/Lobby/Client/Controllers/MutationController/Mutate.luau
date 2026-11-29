@@ -11,6 +11,8 @@
 -- result card follows the best so far, landing with the last. Its potions then fly to the POTIONS tab (Flight).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -59,16 +61,22 @@ local Layout = table.freeze({
 	NEW_TAG = Rect.new(262, 34, 383, 60),
 	NAME_Y = 70,
 	NAME_TEXT = 36,
-	EFFECT_Y = { 118, 146 },
-	EFFECT_TEXT = 21,
+	-- The effect lines by how many there are (up to two his; a boss's souls make three or four, closer and smaller,
+	-- still above the rarity tag): each line's top and the letters.
+	EFFECTS = {
+		[2] = { Y = { 118, 146 }, Text = 21 },
+		[3] = { Y = { 113, 136, 159 }, Text = 19 },
+		[4] = { Y = { 111, 128, 145, 162 }, Text = 16 },
+	},
 	RARITY_TAG_Y = 182,
 	RARITY_TAG_HEIGHT = 26,
 	TAG_TEXT = 14,
 	-- SELECT SOULS and the cards under it: six across his panel's column, 24 apart (the bracket check: a 190 px Take
-	-- card reaches 15 px at its press).
+	-- card reaches 15 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
 	HEADER_Y = 562,
 	CARDS_Y = 626,
 	CARD_SIZE = Vector2.new(190, 170),
+	CARD_MIN = 150,
 	CARD_GAP = 24,
 	CARD_ENEMY_Y = 58,
 	CARD_ENEMY = 92,
@@ -82,10 +90,26 @@ local Layout = table.freeze({
 	COUNT = Rect.new(328, 845, 528, 917),
 	-- Round the souls' cards inside the group that fades them out for the tray: their glow, brackets and growth.
 	SOULS_MARGIN = 48,
+	-- The scrolling row's clip, this far out of the column at either side: inside the panel's border, past a pressed
+	-- card's brackets (13 px at 150 wide).
+	ROW_MARGIN = 24,
 	BREW_TEXT = 30,
 	BREW_GLYPH = 34,
 	ROBUX = 26,
 })
+
+-- Every kind's card at one width: his 190 while six fit, narrower as kinds are added, never under CARD_MIN. The row
+-- then runs past the column and scrolls, the next card peeking in at the clip.
+local CARD_WIDTH = math.clamp(
+	math.floor((Parts.RIGHT - Parts.LEFT - 4 + Layout.CARD_GAP) / #PotionsCore.ENERGIES) - Layout.CARD_GAP,
+	Layout.CARD_MIN,
+	Layout.CARD_SIZE.X
+)
+local ROW_WIDTH = #PotionsCore.ENERGIES * (CARD_WIDTH + Layout.CARD_GAP) - Layout.CARD_GAP
+local ROW_WINDOW = Parts.RIGHT - Parts.LEFT + 2 * Layout.ROW_MARGIN
+-- The canvas: the cards from the column's left (2 px in), the same margin past the last.
+local ROW_CANVAS = ROW_WIDTH + 2 + 2 * Layout.ROW_MARGIN
+local IS_ROW_SCROLLED = ROW_CANVAS > ROW_WINDOW
 
 local Timing = table.freeze({
 	-- The open's staging, by what the page is for: the souls, the slots and the result, then the bottom row.
@@ -109,6 +133,19 @@ local Timing = table.freeze({
 	HOVER_TURN = 28,
 	-- While BREW can go, the light crosses it this long.
 	CALL = 0.7,
+	-- A soul card dimming as it falls short of a brew, or lighting as it reaches one.
+	DIM = 0.25,
+	-- A wheel notch scrolls the souls' row a card along in this long.
+	SCROLL = 0.28,
+})
+
+-- A soul card short of a brew: its colour darkened toward the card's face, keeping its hue so the kinds still tell
+-- apart (toward the locked violet, a red read as the pink beside it), its count less, and its monster faded.
+local Dimmed = table.freeze({
+	DARK = Color3.fromRGB(19, 19, 40),
+	ACCENT = 0.5,
+	COUNT = 0.35,
+	PICTURE = 0.55,
 })
 
 local Mutate = {}
@@ -581,9 +618,12 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		local picks = state.Picks()
 		if #picks == 1 then
 			local _, kind = Parts.Energy(picks[1])
-			return {
-				PotionsCore.Describe({ Upgrade = kind.Upgrade, Amount = DataCore.Upgrades.ById[kind.Upgrade].Value }),
-			}
+			local described = table.create(#kind.Upgrades)
+			for index, upgradeId in kind.Upgrades do
+				described[index] =
+					PotionsCore.Describe({ Upgrade = upgradeId, Amount = DataCore.Upgrades.ById[upgradeId].Value })
+			end
+			return described
 		end
 		return { "Each soul adds its own power", "Rarer potions add up to 3x" }
 	end)
@@ -648,6 +688,33 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		if not at then return 0 end
 		return 1 - Motion.Decelerate(Progress(at * Brew.LAND, 0.12, 0.3))
 	end)
+
+	-- Line `index` of the effects, laid by how many there are.
+	local effectsLayout = derive(function()
+		return Layout.EFFECTS[#lines()] or Layout.EFFECTS[2]
+	end)
+	local function effectLine(index: number): TextLabel
+		return Label({
+			Name = `Effect{index}`,
+			Position = function()
+				return UDim2.fromOffset(Layout.TEXT_X, effectsLayout().Y[index] or 0)
+			end,
+			Size = function()
+				return UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, effectsLayout().Text)
+			end,
+			FontFace = Font.Display,
+			TextSize = function()
+				return effectsLayout().Text
+			end,
+			TextColor3 = function()
+				return if isFaded() then Palette.Lavender else Palette.White
+			end,
+			TextTransparency = textAway,
+			Text = function()
+				return lines()[index] or ""
+			end,
+		}) :: TextLabel
+	end
 
 	local card = Components.Button({
 		Name = "Result",
@@ -791,34 +858,10 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 					TextTransparency = textAway,
 					Text = nameText,
 				}),
-				Label({
-					Name = "Effect1",
-					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.EFFECT_Y[1]),
-					Size = UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, Layout.EFFECT_TEXT),
-					FontFace = Font.Display,
-					TextSize = Layout.EFFECT_TEXT,
-					TextColor3 = function()
-						return if isFaded() then Palette.Lavender else Palette.White
-					end,
-					TextTransparency = textAway,
-					Text = function()
-						return lines()[1] or ""
-					end,
-				}),
-				Label({
-					Name = "Effect2",
-					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.EFFECT_Y[2]),
-					Size = UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, Layout.EFFECT_TEXT),
-					FontFace = Font.Display,
-					TextSize = Layout.EFFECT_TEXT,
-					TextColor3 = function()
-						return if isFaded() then Palette.Lavender else Palette.White
-					end,
-					TextTransparency = textAway,
-					Text = function()
-						return lines()[2] or ""
-					end,
-				}),
+				effectLine(1),
+				effectLine(2),
+				effectLine(3),
+				effectLine(4),
 				create("Frame")({
 					Name = "RarityRow",
 					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.RARITY_TAG_Y),
@@ -915,7 +958,7 @@ local function energyCard(
 ): TextButton
 	local enemyId = enemy.Id
 	local kind = enemy.Energy
-	local x = Parts.LEFT + 2 + (index - 1) * (Layout.CARD_SIZE.X + Layout.CARD_GAP)
+	local x = Parts.LEFT + 2 + (index - 1) * (CARD_WIDTH + Layout.CARD_GAP)
 	local dealt = Parts.Dealt(state, 1, Timing.CARDS_DELAY + Timing.CARDS_STAGGER * (index - 1))
 	local isKnown = derive(function(): boolean
 		return state.Discovered()[enemyId] == true or (state.Energy()[enemyId] or 0) > 0
@@ -929,15 +972,19 @@ local function energyCard(
 	local held = derive(function(): number
 		return state.Energy()[enemyId] or 0
 	end)
+	-- Fewer than a brew takes: the card dims, eased as a brew spends it.
+	local dim = Hand.Spring(function(): number
+		return if isKnown() and held() < kind.Cost then 1 else 0
+	end, Timing.DIM)
 	local accent = function(): Color3
-		return if isKnown() then kind.Color else Parts.LOCKED
+		return if isKnown() then kind.Color:Lerp(Dimmed.DARK, Dimmed.ACCENT * dim()) else Parts.LOCKED
 	end
 	local shake = shakeOf(state, `Energy{enemyId}`)
 	-- The held count rolls down as a brew spends it.
 	local count = Hand.Spring(held, 0.35)
 	-- The monster grows with the card, its top staying put.
 	local enemyCentre = function(): UDim2
-		return UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_ENEMY_Y + math.round(cardsGrowth() / 2))
+		return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_ENEMY_Y + math.round(cardsGrowth() / 2))
 	end
 
 	return Components.Button({
@@ -945,7 +992,7 @@ local function energyCard(
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
-				x + Layout.CARD_SIZE.X / 2 + math.round(shake()),
+				x + CARD_WIDTH / 2 + math.round(shake()),
 				Layout.CARDS_Y
 					+ topGrowth()
 					+ (Layout.CARD_SIZE.Y + cardsGrowth()) / 2
@@ -953,7 +1000,7 @@ local function energyCard(
 			)
 		end,
 		Size = function()
-			return UDim2.fromOffset(Layout.CARD_SIZE.X, Layout.CARD_SIZE.Y + cardsGrowth())
+			return UDim2.fromOffset(CARD_WIDTH, Layout.CARD_SIZE.Y + cardsGrowth())
 		end,
 		BackgroundTransparency = 1,
 		ZIndex = 3,
@@ -991,6 +1038,9 @@ local function energyCard(
 				Picture.Build(function()
 					return if isKnown() then enemy else nil
 				end, {
+					Transparency = function()
+						return Dimmed.PICTURE * dim()
+					end,
 					Moving = function()
 						return hand.IsHovered() or isPicked()
 					end,
@@ -1022,13 +1072,13 @@ local function energyCard(
 					Name = "Name",
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = function()
-						return UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_NAME_Y + cardsGrowth())
+						return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_NAME_Y + cardsGrowth())
 					end,
-					Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 12, Layout.CARD_NAME_TEXT),
+					Size = UDim2.fromOffset(CARD_WIDTH - 12, Layout.CARD_NAME_TEXT),
 					TextSize = Layout.CARD_NAME_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Center,
 					TextColor3 = function()
-						return if isKnown() then Palette.White else Palette.Lavender
+						return if isKnown() then Palette.White:Lerp(Palette.Lavender, dim()) else Palette.Lavender
 					end,
 					Text = function()
 						return if isKnown() then Parts.EnergyWord(enemy) else "???"
@@ -1038,20 +1088,18 @@ local function energyCard(
 					Name = "Count",
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = function()
-						return UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_COUNT_Y + cardsGrowth())
+						return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_COUNT_Y + cardsGrowth())
 					end,
-					Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 12, Layout.CARD_COUNT_TEXT),
+					Size = UDim2.fromOffset(CARD_WIDTH - 12, Layout.CARD_COUNT_TEXT),
 					TextSize = Layout.CARD_COUNT_TEXT,
 					TextXAlignment = Enum.TextXAlignment.Center,
 					TextColor3 = function()
 						if not isKnown() then return Palette.Lavender end
-						return if held() >= kind.Cost then kind.Color else Palette.Lavender
+						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
 					end,
 					Text = function()
 						if not isKnown() then return "LOCKED" end
-						local shownCount = math.max(math.round(count()), 0)
-						if held() >= kind.Cost then return `x{shownCount}` end
-						return `x{shownCount} / {kind.Cost}`
+						return `x{math.max(math.round(count()), 0)}`
 					end,
 				}),
 			}),
@@ -1194,6 +1242,71 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 	}) :: TextButton
 end
 
+-- The souls' cards in a window clipped at ROW_MARGIN that scrolls sideways once they run past the column: dragged
+-- on touch, and to the pad's selection, by the engine; the wheel, which the engine does not turn sideways, steps it a
+-- card a notch here.
+local function soulsRow(
+	state: Types.TLabState,
+	cards: { TextButton },
+	groupAt: () -> Vector2,
+	soulsShown: () -> number,
+	soulsDrop: () -> number
+): ScrollingFrame
+	local window: ScrollingFrame
+	local tween: Tween? = nil
+	local target = 0
+
+	local function onWheel(input: InputObject)
+		if input.UserInputType ~= Enum.UserInputType.MouseWheel then return end
+		if not state.IsOpen() or state.Tab() ~= 1 or state.IsMenuOpen() or soulsShown() < 1 then return end
+		local at, size = window.AbsolutePosition, window.AbsoluteSize
+		local point = input.Position
+		if point.X < at.X or point.X > at.X + size.X or point.Y < at.Y or point.Y > at.Y + size.Y then return end
+		local isGoing = tween ~= nil and tween.PlaybackState == Enum.PlaybackState.Playing
+		local from = if isGoing then target else window.CanvasPosition.X
+		target = math.clamp(from - point.Z * (CARD_WIDTH + Layout.CARD_GAP), 0, ROW_CANVAS - ROW_WINDOW)
+		if tween then tween:Cancel() end
+		tween = TweenService:Create(
+			window,
+			TweenInfo.new(Timing.SCROLL, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+			{ CanvasPosition = Vector2.new(target, 0) }
+		)
+		tween:Play()
+	end
+
+	if IS_ROW_SCROLLED then
+		local connection = UserInputService.InputChanged:Connect(onWheel)
+		vide.cleanup(function()
+			connection:Disconnect()
+			if tween then tween:Cancel() end
+		end)
+	end
+
+	window = create("ScrollingFrame")({
+		Name = "Row",
+		Position = UDim2.fromOffset(Layout.SOULS_MARGIN - Layout.ROW_MARGIN, 0),
+		Size = UDim2.new(0, ROW_WINDOW, 1, 0),
+		CanvasSize = UDim2.new(0, math.max(ROW_CANVAS, ROW_WINDOW), 1, 0),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 0,
+		ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollingEnabled = IS_ROW_SCROLLED,
+		Selectable = false,
+		create("Frame")({
+			Name = "Screen",
+			Position = function()
+				return UDim2.fromOffset(Layout.ROW_MARGIN - Parts.LEFT, -groupAt().Y + math.round(soulsDrop()))
+			end,
+			Size = UDim2.fromOffset(1920, 1080),
+			BackgroundTransparency = 1,
+			cards,
+		}),
+	}) :: ScrollingFrame
+
+	return window
+end
+
 function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any }
 	local slots = Parts.Dealt(state, 1, Timing.SLOTS_DELAY)
 	local result = Parts.Dealt(state, 1, Timing.RESULT_DELAY)
@@ -1251,16 +1364,7 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			end,
 			ZIndex = 3,
 		}, {
-			create("Frame")({
-				Name = "Screen",
-				Position = function()
-					local at = groupAt()
-					return UDim2.fromOffset(-at.X, -at.Y + math.round(soulsDrop()))
-				end,
-				Size = UDim2.fromOffset(1920, 1080),
-				BackgroundTransparency = 1,
-				cards,
-			}),
+			soulsRow(state, cards, groupAt, soulsShown, soulsDrop),
 		}),
 		Tray.Build(state),
 		-- His rects, so the bottom row keeps its place as the panel grows over it, rising in as one; over the cards,

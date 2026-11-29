@@ -61,6 +61,7 @@ local MatchController = {}
 
 -- Votes to skip the rest of the preparation, or the wave once it has run RoundCore.GetSkipAfterSeconds.
 MatchController.SKIP_KEY = Enum.KeyCode.N
+MatchController.PAD_SKIP_KEY = Enum.KeyCode.DPadRight
 
 -- The fight's track: silent while a wave is prepared, in with the first fight and at its peak by the first boss.
 local TENSION_FIRST = 0.15
@@ -364,7 +365,7 @@ MatchController.OnStart = function()
 	ContextActionService:BindAction("VoteStart", function(_, state)
 		if state == Enum.UserInputState.Begin then MatchController.VoteStart() end
 		return Enum.ContextActionResult.Sink
-	end, false, MatchController.SKIP_KEY)
+	end, false, MatchController.SKIP_KEY, MatchController.PAD_SKIP_KEY)
 	-- Last thing on start, as every module's network listeners were connected when it loaded, and only once the
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()

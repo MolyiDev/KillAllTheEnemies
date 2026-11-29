@@ -209,6 +209,13 @@ local actions: Types.TDailyActions = {
 	Refuse = refuse,
 }
 
+-- The week `step` on from the one on show, held at the ends (the pad's triggers): a locked one is refused as a press
+-- on its tab is.
+function DailyRewardsController.TurnWeek(step: number)
+	if not state.IsOpen() then return end
+	actions.PickWeek(math.clamp(state.Week() + step, 1, DailyRewardsCore.WEEKS))
+end
+
 local function apply()
 	local current = latest
 	if not current then return end

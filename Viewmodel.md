@@ -104,6 +104,10 @@ How to move things:
 - The Starter Sniper's model is tilted inside its file (10.6 degrees, measured by `tools/ree/backgunfits.py` for the
   back), so its barrel dips. The back corrects it; the hand does not.
 - The offline renders have bare arms and untextured guns: sleeves and skins are only seen in a playtest.
+- 2026-11-29: `tools/ree/viewmodel.sh` records no viewmodel for any MESH gun (the Starter Rifle and the old minigun
+  too; `ror` then fails 'no instance "Viewmodel.Model.m1"'), while the part-built pistol records. Not caused by the
+  committed ViewmodelController; the side view (`gunsheet.sh`) and `backgunfits.sh` still work.
+- A gun with a `Spin` piece (Models.md section 18) turns it in first person from `gunSpin.Get`, after the slide's parts.
 
 ## 7. The gun on the back (`BackGunController`, `Utils/backGunModel`)
 

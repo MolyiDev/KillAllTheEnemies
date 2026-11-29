@@ -42,11 +42,13 @@ event InviteAnswered {
 }
 
 -- One map's part of MapRecords: the best completed round on it, how many times its boss has fallen with this player
--- in the run (TProfile.BossKills), and whether the party screen has played its unlock (TProfile.MapsShown).
+-- in the run (TProfile.BossKills), whether the party screen has played its unlock (TProfile.MapsShown), and the best
+-- wave cleared on it at each difficulty, in MapsCore.DIFFICULTIES order (TProfile.DifficultyBest).
 struct MapRecord {
 	Best: u16,
 	BossKills: u16,
 	IsShown: boolean,
+	DifficultyBests: u16[],
 }
 
 -- To one player: each map's record, in MapsCore.LIST order, so the menu can show which maps are open, what the rest

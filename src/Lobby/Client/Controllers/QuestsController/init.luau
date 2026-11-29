@@ -16,6 +16,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Card = require(script.Card)
@@ -224,6 +225,12 @@ local actions: Types.TQuestsActions = {
 	Stir = stir,
 }
 
+-- The board `step` on from the one up, round past the end (the pad's shoulders): DAILY and WEEKLY.
+function QuestsController.TurnTab(step: number)
+	if not state.IsOpen() then return end
+	actions.PickBoard((state.Board() - 1 + step) % #QuestsCore.BOARDS + 1)
+end
+
 -- The newest State onto the screen. A board dealt again (a new period) forgets its strikes.
 local function apply()
 	local current = latest
@@ -298,6 +305,24 @@ local function updateScale()
 end
 
 QuestsController.OnStart = function()
+	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs.
+	GamepadController.Screen({
+		IsOpen = QuestsController.IsOpen,
+		Close = QuestsController.Close,
+		First = GamepadController.FirstIn("Quests", { "Quest1", "Exit" }),
+		Prev = function()
+			QuestsController.TurnTab(-1)
+		end,
+		Next = function()
+			QuestsController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Quests"),
+		Gui = "Quests",
+		Tabs = { First = "DAILY", Last = "WEEKLY" },
+		Keys = {
+			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = actions.ClaimAll },
+		},
+	})
 	local isPayingOut = source(false)
 	vide.mount(function()
 		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, it costs nothing.

@@ -142,6 +142,7 @@ type TCardSpec = {
 	Stamps: Types.TWeaponUpgrade | Types.THealthUpgrade,
 	Timing: { [string]: number },
 	Key: Enum.KeyCode,
+	PadKey: Enum.KeyCode,
 	Activated: () -> (),
 	Label: (isLeaving: boolean) -> string,
 	Cost: (isLeaving: boolean) -> number?,
@@ -317,7 +318,7 @@ local function upgradeCard(spec: TCardSpec): TextButton
 			Components.KeyBadge(spec.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 3,
-			}),
+			}, spec.PadKey),
 			Components.Sheen(Hand.Sheen(hand, ready), 4),
 			create("Frame")({
 				Name = "Flash",
@@ -362,6 +363,7 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 		Stamps = vital,
 		Timing = HealthUpgrade.Timing,
 		Key = state.Keys.Health,
+		PadKey = state.PadKeys.Health,
 		Activated = function()
 			actions.UpgradeHealth()
 		end,
@@ -404,6 +406,7 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions): Text
 		Stamps = weapon,
 		Timing = WeaponUpgrade.Timing,
 		Key = state.Keys.Upgrade,
+		PadKey = state.PadKeys.Upgrade,
 		Activated = function()
 			actions.UpgradeWeapon()
 		end,

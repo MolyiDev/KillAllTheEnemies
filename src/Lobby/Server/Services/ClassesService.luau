@@ -37,9 +37,8 @@ end :: TPlayerEvents.OnDataLoaded
 ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: number)
 	local class = DataCore.Classes.ById[classId]
 	local ability = if class then AbilitiesCore.AbilityAt(class, slot) else nil
-	local hasUpgraded = class ~= nil
-		and ability ~= nil
-		and DatabaseService.Update(player, function(profile)
+	if class and ability then
+		DatabaseService.Update(player, function(profile)
 			if not table.find(profile.OwnedClasses, class.Id) then return false end
 			local level = AbilitiesCore.LevelOf(profile.AbilityLevels, class, ability)
 			local cost = AbilitiesCore.UpgradeCost(level)
@@ -50,8 +49,8 @@ ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: 
 			profile.AbilityLevels = levels
 			return true
 		end)
+	end
 
-	if hasUpgraded then DatabaseService.SaveAsync(player) end
 	ClassesService.Sync(player)
 end)
 

@@ -10,6 +10,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSlide = require(script.Parent.Parent.Utils.gunSlide)
+local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -183,6 +184,12 @@ type TView = {
 	-- Parts from this index on are the slide's (past the last when the gun has none), and how far it runs back.
 	SlideFrom: number,
 	SlideTravel: number,
+	-- Parts from this index on turn with the tool's spinning piece (gunSpin), about that piece's body (in the
+	-- Handle's space), and its glow: the copy's SurfaceAppearances and the strength last written to them.
+	SpinFrom: number,
+	SpinPivot: CFrame,
+	Surfaces: { SurfaceAppearance },
+	Strength: number,
 	Muzzle: Attachment?,
 	Hold: THoldShape,
 	-- Where each hand closes, in the Handle's space, and the Handle off the point the hold's Grip places: on the
@@ -217,6 +224,8 @@ local hiddenTool: Tool? = nil
 local selfCharacter: Model? = nil
 local selfHumanoid: Humanoid? = nil
 local selfRoot: BasePart? = nil
+-- The head carries the PlayerModule's first-person fade of the whole body.
+local selfHead: BasePart? = nil
 local raise = 1
 -- os.clock of the last Flourish, and whether the view on screen is coming up with one.
 local flourishAt = -math.huge
@@ -313,15 +322,24 @@ local function build(character: Model, tool: Tool): TView?
 	model.PrimaryPart = copyHandle
 	model:ScaleTo(hold.Scale)
 
-	-- The slide's parts go last, so placing them is one more loop rather than a test per part.
+	-- The slide's parts go last and the spinning piece's after them, so placing them is one more loop each rather
+	-- than a test per part.
 	local slide = model:FindFirstChild("Slide", true)
 	local slideBody = if slide and slide:IsA("Model") then slide.PrimaryPart else nil
-	local parts, slideParts = {}, {}
+	local spin = model:FindFirstChild("Spin", true)
+	local spinBody = if spin and spin:IsA("Model") then spin.PrimaryPart else nil
+	local parts, slideParts, spinParts = {}, {}, {}
+	local surfaces = {}
 	for _, part in model:GetDescendants() do
+		if part:IsA("SurfaceAppearance") and spinBody and part:IsDescendantOf(spin) then
+			surfaces[#surfaces + 1] = part
+		end
 		if not part:IsA("BasePart") then continue end
 		quiet(part)
 		if slideBody and part:IsDescendantOf(slide) then
 			slideParts[#slideParts + 1] = part
+		elseif spinBody and part:IsDescendantOf(spin) then
+			spinParts[#spinParts + 1] = part
 		else
 			parts[#parts + 1] = part
 		end
@@ -329,6 +347,8 @@ local function build(character: Model, tool: Tool): TView?
 
 	local slideFrom = #parts + 1
 	table.move(slideParts, 1, #slideParts, slideFrom, parts)
+	local spinFrom = #parts + 1
+	table.move(spinParts, 1, #spinParts, spinFrom, parts)
 
 	local offsets = table.create(#parts)
 	for index, part in parts do
@@ -385,6 +405,10 @@ local function build(character: Model, tool: Tool): TView?
 		Offsets = offsets,
 		SlideFrom = slideFrom,
 		SlideTravel = if slideBody then gunSlide.Travel(slideBody) else 0,
+		SpinFrom = spinFrom,
+		SpinPivot = if spinBody then copyHandle.CFrame:ToObjectSpace(spinBody.CFrame) else CFrame.identity,
+		Surfaces = surfaces,
+		Strength = 0,
 		Muzzle = muzzle,
 		Hold = hold,
 		Mount = CFrame.new(-anchor),
@@ -401,9 +425,13 @@ local function build(character: Model, tool: Tool): TView?
 end
 
 local function setHidden(character: Model, tool: Tool?, amount: number)
+	-- Let go, the arms take the body's fade rather than showing: the camera may still be zoomed in with the rest of
+	-- the body hidden, and the PlayerModule writes its fade only when it changes.
+	local head = selfHead
+	local armAmount = if amount == 0 and head then head.LocalTransparencyModifier else amount
 	for _, name in ARM_PARTS do
 		local part = character:FindFirstChild(name)
-		if part and part:IsA("BasePart") then part.LocalTransparencyModifier = amount end
+		if part and part:IsA("BasePart") then part.LocalTransparencyModifier = armAmount end
 	end
 
 	if not tool then return end
@@ -590,9 +618,24 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	end
 
 	-- The Handle looks out of the barrel, so back is its +Z.
+	local spinFrom = current.SpinFrom
 	local slideHandle = handle * CFrame.new(0, 0, current.SlideTravel * gunSlide.Offset(now - slideAt))
-	for index = slideFrom, count do
+	for index = slideFrom, spinFrom - 1 do
 		movedFrames[index] = slideHandle * offsets[index]
+	end
+
+	-- The held tool's spin and heat, drawn on the copy: turned about the piece's own long axis.
+	local angle, strength = gunSpin.Get(current.Tool)
+	local spinPivot = current.SpinPivot
+	local spinHandle = handle * spinPivot * CFrame.Angles(angle, 0, 0) * spinPivot:Inverse()
+	for index = spinFrom, count do
+		movedFrames[index] = spinHandle * offsets[index]
+	end
+	if strength ~= current.Strength then
+		current.Strength = strength
+		for _, surface in current.Surfaces do
+			surface.EmissiveStrength = strength
+		end
 	end
 
 	-- The hands are on the gun and the shoulders are not, so a kick slides the arms back under the view instead of
@@ -671,12 +714,14 @@ ViewmodelController.OnSelfCharacterAdded = function(character)
 	selfCharacter = character
 	selfHumanoid = character.Humanoid
 	selfRoot = character.HumanoidRootPart
+	selfHead = character.Head
 end :: TCharacterEvents.OnCharacterAdded
 
 ViewmodelController.OnSelfCharacterRemoving = function()
 	selfCharacter = nil
 	selfHumanoid = nil
 	selfRoot = nil
+	selfHead = nil
 	ViewmodelController.IsActive = false
 	release()
 end :: TCharacterEvents.OnCharacterRemoving

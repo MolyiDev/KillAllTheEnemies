@@ -42,6 +42,8 @@ local Layout = table.freeze({
 	-- Over the money plate, under the middle of the view.
 	BANNER_BOTTOM = 840,
 	ROW = 64,
+	-- Effects go two to a line; a potion of a boss's souls (three or four) takes this much more for its second line.
+	EFFECT_LINE = 18,
 	BANNER_WIDTH = 560,
 	BOTTLE = 48,
 	-- Room round a panel inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
@@ -181,9 +183,7 @@ local function chip(): Frame
 					Text = function()
 						local enemy = DataCore.Enemies.ById[chipKind()]
 						if not enemy then return "" end
-						local word = if enemy.IsBoss
-							then "BOSS"
-							else string.upper((string.gsub(enemy.Name, "%s*Zombie%s*", "")))
+						local word = PotionsCore.SoulWord(enemy)
 						return `+{chipCount()} {word} {if chipCount() == 1 then "SOUL" else "SOULS"}`
 					end,
 					ZIndex = 3,
@@ -191,6 +191,24 @@ local function chip(): Frame
 			})
 		),
 	})
+end
+
+-- A potion's effects as the banner words them, two to a line.
+local function effectLines(entry: { Recipe: number, Rarity: number }): { string }
+	local recipe = DataCore.Potions.ById[entry.Recipe]
+	if not recipe then return {} end
+	local effects = PotionsCore.Effects(recipe, entry.Rarity)
+	local described = table.create(#effects)
+	for index, effect in effects do
+		described[index] = PotionsCore.Describe(effect)
+	end
+
+	return PotionsCore.TwoToALine(described)
+end
+
+-- A row's height for `lineCount` lines of effects: one in ROW, each further one EFFECT_LINE more.
+local function rowHeight(lineCount: number): number
+	return Layout.ROW + Layout.EFFECT_LINE * math.max(lineCount - 1, 0)
 end
 
 local function banner(): Frame
@@ -204,8 +222,27 @@ local function banner(): Frame
 		local going = 1 - Motion.Accelerate(Progress(at, Timing.BANNER - Timing.BANNER_OUT, Timing.BANNER_OUT))
 		return math.min(coming, going)
 	end)
+	-- Each row's effect lines, each row's top in the panel, and the panel's height under the last.
+	local rowLines = derive(function(): { { string } }
+		local list = {}
+		for index, entry in drunk() do
+			list[index] = effectLines(entry)
+		end
+		return list
+	end)
+	local tops = derive(function(): { number }
+		local list = {}
+		local at = 44
+		for index, lines in rowLines() do
+			list[index] = at
+			at += rowHeight(#lines)
+		end
+		list[#list + 1] = at
+		return list
+	end)
 	local height = derive(function(): number
-		return 46 + Layout.ROW * #drunk()
+		local list = tops()
+		return list[#list] + 2
 	end)
 
 	return create("Frame")({
@@ -254,12 +291,17 @@ local function banner(): Frame
 					local alpha = function(): number
 						return 1 - landed()
 					end
+					local lines = derive(function(): { string }
+						return rowLines()[index] or {}
+					end)
 					return create("Frame")({
 						Name = `Row{index}`,
 						Position = function()
-							return UDim2.fromOffset(20 + math.round(30 * (1 - landed())), 44 + Layout.ROW * (index - 1))
+							return UDim2.fromOffset(20 + math.round(30 * (1 - landed())), tops()[index] or 44)
 						end,
-						Size = UDim2.new(1, -40, 0, Layout.ROW - 6),
+						Size = function()
+							return UDim2.new(1, -40, 0, rowHeight(#lines()) - 6)
+						end,
 						BackgroundTransparency = 1,
 						ZIndex = 3,
 						Components.Picture(EIcons.PotionBottle, {
@@ -289,21 +331,19 @@ local function banner(): Frame
 						}),
 						create("TextLabel")({
 							Position = UDim2.fromOffset(Layout.BOTTLE + 14, 30),
-							Size = UDim2.new(1, -Layout.BOTTLE - 14, 0, 15),
+							Size = function()
+								return UDim2.new(1, -Layout.BOTTLE - 14, 0, rowHeight(#lines()) - 36)
+							end,
 							BackgroundTransparency = 1,
 							FontFace = Font.DisplayBold,
 							TextSize = 15,
 							TextXAlignment = Enum.TextXAlignment.Left,
 							TextColor3 = Palette.White,
 							TextTransparency = alpha,
+							TextYAlignment = Enum.TextYAlignment.Top,
+							LineHeight = Layout.EFFECT_LINE / 15,
 							Text = function()
-								local recipe = DataCore.Potions.ById[entry().Recipe]
-								if not recipe then return "" end
-								local lines = {}
-								for at, effect in PotionsCore.Effects(recipe, entry().Rarity) do
-									lines[at] = PotionsCore.Describe(effect)
-								end
-								return table.concat(lines, "   ")
+								return table.concat(lines(), "\n")
 							end,
 						}),
 					})

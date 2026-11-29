@@ -180,6 +180,7 @@ return {
 			ClassesPage = source("Classes"),
 			ClassesPageAt = source(-math.huge),
 			ShownAbility = source(if moment == "Pick" then 3 else 1),
+			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
 			ClassLevels = source({ [EClassesIds.Human] = levels }),
 			Gems = source(props.controls.Gems()),

@@ -1,7 +1,7 @@
 --!nonstrict
 -- A copy of the player's avatar standing on a stage's floor in a ViewportFrame, turning slowly, and the art behind it
--- (his rings and floor, or a Showcase look): the classes screen's and the equipment page's. A drag turns it and a quick
--- one throws it spinning; a click makes it cheer (a hop, a twirl, Roblox's cheer clip and a ring across the floor). It
+-- (his rings and floor, or a Showcase look): the classes screen's and the equipment page's. A drag or the pad's right
+-- stick turns it and a quick drag throws it spinning; a click makes it cheer (a hop, a twirl, Roblox's cheer clip and a ring across the floor). It
 -- whirls in each time its stage comes up.
 --
 -- The avatar is turned on RenderStepped, connected only while its stage is up; its drag listens to the whole screen
@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local InertialBlend = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
@@ -33,6 +34,8 @@ local Turn = table.freeze({
 	ENTRY_SPIN = 720,
 	SPIN_SETTLE = 0.45,
 	DRAG_DEG_PER_PX = 0.5,
+	-- The pad's right stick spins it this fast at full tilt (deg a second); let go, it settles back to the idle turn.
+	STICK_SPIN = 300,
 	MAX_THROW = 900,
 	THROW_SMOOTHING = 0.6,
 	THROW_STILL_SECONDS = 0.1,
@@ -326,6 +329,8 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 
 	local function step(dt: number)
 		if dragX then return end
+		local stick = Pad.RightStick().X
+		if stick ~= 0 then spinDeg = stick * Turn.STICK_SPIN end
 		spinDeg = Turn.IDLE_SPIN + (spinDeg - Turn.IDLE_SPIN) * math.exp(-dt / Turn.SPIN_SETTLE)
 		yawDeg = (yawDeg + spinDeg * dt) % 360
 		place()

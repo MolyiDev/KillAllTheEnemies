@@ -725,6 +725,8 @@ local function arrow(actions: Types.TShopActions, step: number, x: number): Text
 	local hand = Hand.React("Operate")
 	return Components.Button({
 		Name = if step < 0 then "Back" else "On",
+		-- No stop for the pad: L2 / R2 turn the pages while its selection is on the hero (ShopController).
+		Selectable = false,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(x, Layout.PIPS_Y),
 		Size = UDim2.fromOffset(Layout.ARROW, Layout.ARROW),
@@ -779,6 +781,8 @@ local function pips(state: Types.TShopState, actions: Types.TShopActions, accent
 		end)
 		row[index] = Components.Button({
 			Name = `Pip{index}`,
+			-- No stop for the pad, as the arrows are not.
+			Selectable = false,
 			LayoutOrder = index,
 			Size = function()
 				return UDim2.fromOffset(math.round(width()) + Layout.PIP_HIT.X, Layout.PIP_HIT.Y)

@@ -1662,6 +1662,8 @@ What was his own:
   landing eased onto the jaw ("it slows the fall, looks scripted and robotic"): a fall keeps its arc and is still
   gaining speed on the frame it lands; what gives is what it lands on. A leg went through the torso when the
   shoulders turned over planted feet: legs are pointed hip to foot, and the twist kept small.
+- **Rounds with the cameras, first person and the slow motion (2026-11-28/29)** changed both clips (the kill's head
+  meeting the falling body, the escape's jaws wider) and re-uploaded them: section 21.
 - **A bone added by hand in the place is driven.** `Victim` is a plain Bone instance made under `Root` in
   `Models.Enemies.TRex` (at the rest spot times the 1.25 the rig is played at); the Animator writes it from the
   clips although the place's meshes hold no skin for it (read back: the body 0.00 studs off the track). The rig
@@ -2414,7 +2416,7 @@ body "the head of the giant spider lands on the left side... too much importance
   its variant without the smoothing.
 - **Shots are chosen from rendered variants, not changed in the game first**: `anim/camera_variants.py` holds them
   as json for `execution_cam.py` / `intro_cam.py` (`SHOTS_JSON`, `SHOTS_SMOOTH=1`), renders in
-  `preview/clips/camera_variants/`. Picked: Kill D, Escape B, Intro C.
+  `preview/clips/camera_variants/`. Picked: Kill D, Escape B, Intro C. (The executions' since replaced by section 21's.)
 - **A scripted camera takes a blow's kick as well as its shake** (`CameraController`'s scripted step now lays the
   recoil on too), and the player being finished feels each beat in full wherever the shot stands ("the player
   should feel the impact"): a shake is scaled by its distance from the player's body, so for them it is thrown at
@@ -2635,3 +2637,121 @@ floor and not sliding), the free hand down on the floor ahead, the gun arm throw
 floor and brought round onto the spider on the way up, the head thrown down and then up at the spider before the
 body is; in the air the arms are out sideways and one leg is drawn up; held, the forward-kicking leg is drawn up and the
 free arm waves out to the side.
+
+## 21. Execution cameras, first person and the slow motion (both bosses, 2026-11-28/29)
+
+Three rounds with the user on the T-Rex's and the Spider Queen's executions (the scene the player being finished
+watches). What was asked: "the camera needs work... make variances... the most satisfying and juicier it can be",
+then first person for a player who died in it, the whole match in slow motion, and the T-Rex's clips fixed where the
+body went through his skull. The picks are in the game (`BossesCore.EXECUTION_SHOTS`, `EXECUTION_SLOW`); first
+person and the daze are previews only.
+
+### Films of the real scene, not Blender boxes
+
+The effects previews already record each execution in ror (`Assets/effects/trex/preview/<kill|escape>`, the Spider's
+in `Assets/sounds/Review/SpiderQueen/film/<kill|escape>`: the clip, the body, every effect, every `SND` line, the
+scene's clock 0.6 s in, the boss's frame the world's). `ror video <record>/scene.rbxm --playback <fixed playback>
+--camera-track <file> --times <file>` plays one back through ANY camera: a variant costs seconds, with every effect,
+and the sounds mixed from the same record (`Assets/effects/trex/mix_sounds.py`, one gain `-8.5` for every video).
+
+| File (`Assets/models/Bosses/`) | What it is |
+| --- | --- |
+| `execution_variants.py` | the library and round 1: `Recording` (any bone, the mouth, the body at any scene second), the game's camera path (`Spider/anim/camera_curves.py`), the game's shakes, kicks, jolt and drift laid on (`Juice`, numbers from CameraController, BossController and Execution.luau, beat list `BEATS`), the wait's glide, the escape's hand-back pose, `Slow` (the match's slow motion), `report` (where the mouth, head and body sit on screen), `luau` (a variant's keys as BossesCore lines), the variants A-D and `Current` |
+| `execution_first_person.py` | rounds 2-3: the picks in slow motion (`Pick`), a teammate's view (`Squad`), first person (`FirstPerson`): the head's eye, the arms filmed apart and laid over, the daze, the black, the audio treatment |
+| `compare_variants.sh`, `compare_round2.sh` | labelled side-by-side grids, silent |
+| `../../effects/trex/bake_clip_rbxmx.py` | a T-Rex clip changed since its upload, as a KeyframeSequence ror plays (from `trex_clips`, no Blender). Validated: the unchanged opening plays pose for pose like the uploaded clip. Bake into a folder of its own and mount that as `Anims` (two sequences of one name in one folder are two clips the preview cannot tell apart); `TREX_RECORDS=<folder>` points the camera tools at recordings made that way |
+
+Env: `ROR_ROBLOX_CONTENT`, `VARIANTS_SCRATCH` (work folders), `ROR_REE` for a fresh recording. Videos land in
+`<Boss>/preview/execution_variants/`.
+
+### ror facts this cost
+
+- `--times <json>` draws exactly those playback moments, one frame each, into a video: slow motion and hit-stops
+  are a list of times, and the camera track is keyed by the same times (strictly rising: a frozen clock steps by
+  1e-5).
+- A recording's `motion` keys can be edited: a part moved 500 under the world for a window hides it (the body out
+  of its own first-person view); an `actions` `set` `{"Transparency": 0.75}` at a time shows it see-through.
+- `--background transparent --format png` gives RGBA frames: the first-person arms are a model of their own (a
+  hand-written rbxmx of Parts), posed by a playback in the camera's frame with the camera at identity, and pasted
+  over the scene's frames.
+- `ffmpeg -vf "select=...,fps=N"` repeats the last frame across a gap in the selection: sample with `fps` FIRST,
+  then `select`, or a sheet shows one frame ten times.
+
+### The user's picks and corrections
+
+- **Third person: the Spider Queen's A (profile) for both endings, the T-Rex's B (ride the throw) for both.** B was
+  sent back once: "the camera went below the floor" (two keys 0.3 s apart from y 3 to 11 made the spline dip to
+  -0.85: add a key between) "and it should have a little more distance from the player" (about 30% further).
+  Every view keeps its eye above the floor, as the game's `clearView` does.
+- **Lay the game's shakes and kicks on every render** (they were missing from the first Blender variants).
+- **An escape ends on the player's own camera** (`CameraController.ReturnPose` at the default zoom): the old shots
+  cut to it at StandAt.
+- **A letter is one idea for both endings**: the kill and the escape open on the same keys to the Trigger (the
+  client learns the ending 0.3 s before it), so they are designed and picked as pairs.
+- **What blocks a shot**: the body held before her face hides the bite from in front; her throwing blade lies across
+  her face at the snap (go under or over it); a skull close up fills the frame. Read the recording's bone tracks
+  (`Recording.at`) before keying, then `report`.
+
+### Slow motion for everybody (in the game)
+
+- Round 1 slowed only the scene and ran it fast after to catch up: "it seems that it also speeds up because of
+  that". The game's slow motion is the MATCH's time scale (`TimeService.SlowMotion`, mirrored to every client):
+  nothing catches up, the match just runs behind, and first person, third person and teammates slow on the same
+  beats. "Make sure it slows the time with timescale so everything slows down."
+- `BossesCore.EXECUTION_SLOW[set]` holds `Open`, `Kill`, `Escape` beats (scene second, scale, real seconds in, held,
+  out). `BossService` schedules `Open` as the scene starts and the ending's as it is settled; a beat after the
+  settle that both endings have is written in both. `TimeService.SlowMotion(beat)`: one already holding keeps the
+  slower scale and the later end.
+- What follows the scale: the enemies' clock, enemy clips (`rescaleClips`), the scene's clock and camera path, the
+  bosses' and abilities' effects, the local body's walk, jump and gravity, the kill's brick pile (`DownedController`
+  passes `TimeCore.GetDeltaTime` to `reviveFx.Step`), and the mix, dulled while slowed (`SoundsCore.SetDulled` from
+  `TimeController`, never while stopped: an intro's sounds play over a stopped match). Not yet: sounds' pitch,
+  shot effects, impact sparks, damage numbers.
+
+### First person (previews only)
+
+Asked: a player who died in first person never leaves it; "videos with all the variants... like the fnaf death
+screens"; the screen black when the Spider bursts the head and when the T-Rex eats the body; escapes stay in first
+person (picked over popping out to third person at the payoff).
+
+- **The eye** is the scene body's Head plus a little forward, on a stiff spring; **the aim** glides to a target per
+  beat (`look`), and the view never turns faster than 170 degrees a second (it swung 400-770 past his mouth as the
+  body flew up: "a snap camera position a little after is lifted"). A third of the head's roll is kept.
+- **Where the head is inside a mouth** (held in her fangs, standing in his jaws, shaken in his teeth) the eye is
+  kept out of it along the line from the mouth (`eye_out`), eased in over 0.4 s (0.15 snapped).
+- **Before the stamp, look back level at his feet**: looking up at his head before he stomps "makes it feel like he
+  is already flying".
+- **The body**: out of its own view (as first person is now), but **seen through (0.75)** while her blades hold it,
+  or the blades seem to grab "something in front of the player head, not the torso"; solid once torn away, so the
+  head watches it thrown. Shown solid it filled the screen.
+- **The arms are the viewmodel's** (sleeves 0.3 wide from shoulders behind the camera) and **only while crawling
+  or holding the gun or the bomb**: "not needed when the character is grabbed". "Too much space of the screen":
+  every pose further out and lower. "Too robotic and not smooth": the hands follow their pose on a critically damped
+  spring (11 rad/s, on the scene's clock) and lag the view's turns (0.09 studs per rad/s, at most 0.3), the crawl a
+  reach-and-drag one hand after the other; no blends on a timer, no noise wobble.
+- **Dazed, so the real player sees less** (the user's idea): a daze that climbs with each blow and swing (each of the
+  T-Rex's five shakes) and fades (fast once fighting back, or once tossed so the fall reads), drawn as blur, double
+  vision, a darker greyer picture and an edge tunnel that also closes with turning speed (field-of-view restriction
+  is the measured cure for motion sickness), heard under water; a big blow rings (a 3.7 kHz tone), the blast whites
+  out. Capped at 0.8: at 1 nothing reads.
+- **Black on the death**: two frames of dark red, then black, the sounds going on (muffled inside the T-Rex).
+
+### The T-Rex's clips fixed (uploaded 2026-11-29)
+
+- **Escape: the player's head went up into his snout** standing in his jaws: they were 25-32 degrees open, less
+  than a standing body. `E_ROOM` opens them 1.1 studs more for the hold (40-47 degrees); `victim.py`'s `brace` stands
+  the player under the upper teeth by itself.
+- **Kill: the body came down through his upper jaw.** Gaping 130 degrees his mouth opened straight ahead while the
+  body fell straight down. First fix, rejected: pushing the body out round his snout ("pretty obvious that you're
+  moving it roughly"); section 16 already said it: **a fall keeps its arc; what gives is what it lands on.** Second
+  fix: from the Trigger he tips his head back and opens a little less (`X_MEET`), so his upper teeth line (88-96
+  degrees) is past the body's fall (82-87) for the last 6 studs. Measure it: the angle of the body off the maw
+  against the palate line and the lower jaw line, frame by frame, before rendering.
+- **Read which video a screenshot is from** (its label): the "escape" complaint was the kill.
+- Uploaded: T-Rex ExecuteKill 76246525105613, ExecuteEscape 72780611781370; the player's VictimKill
+  130412869254592, VictimEscape 140005044089486 (old ids and `_v1` files kept, `fbx/ids.json`, `Assets/README.md`).
+  Recipe: bake the clips into a COPY of `TRex.blend` (`trex_clips.py` run as `bake`), `export.py -- <out> ExecuteKill
+  ExecuteEscape`, `victim.py r6` then `r6_rbxm.luau`, `python3 victim.py bomb` against `DYNAMITE` (unchanged this
+  time), Tripwire `upload_asset` as Animation. **Still to do: set the four ids on the Game place's
+  `ReplicatedStorage.Animations.Enemies.TRex` (ExecuteKill, ExecuteEscape) and `Animations.Executions.TRex` (Kill,
+  Escape) in Studio**, and fetch the new uploads into `Assets/effects/trex/preview/rig/anims`.

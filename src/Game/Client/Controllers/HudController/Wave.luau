@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -47,6 +48,8 @@ local Layout = table.freeze({
 	SKIP_SIZE = Vector2.new(290, 74),
 	SKIP_TEXT = 29,
 	SKIP_ICON = 13,
+	-- On a pad the skip mark gives way to the button that skips.
+	SKIP_PAD_KEY = 28,
 	SKIP_GAP = 19,
 	VOTES = Vector2.new(236, 16),
 	VOTES_SIZE = Vector2.new(92, 72),
@@ -56,6 +59,9 @@ local Layout = table.freeze({
 	AUTO_SIZE = Vector2.new(380, 52),
 	AUTO_TEXT = 19,
 	AUTO_LABEL = 20,
+	-- On a pad the button that turns it stands before the word, which moves over for it.
+	AUTO_PAD_KEY = 26,
+	AUTO_PAD_GAP = 10,
 	TRACK = Vector2.new(72, 35),
 	TRACK_RIGHT = 21,
 	KNOB = Vector2.new(32, 28),
@@ -511,7 +517,11 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 				LayoutOrder = 1,
 				Size = Components.PictureBox(Layout.SKIP_ICON),
 				ImageColor3 = ink,
+				Visible = function()
+					return not Pad.IsActive()
+				end,
 			}),
+			Components.PadGlyph(state.PadKeys.Skip, Layout.SKIP_PAD_KEY, { LayoutOrder = 1 }),
 			label({
 				LayoutOrder = 2,
 				Size = UDim2.fromOffset(0, Layout.SKIP_SIZE.Y),
@@ -598,8 +608,16 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 			Hand.WashLayer(hand, 3, 3),
 			Components.Sheen(hand.Glint, 3),
 		}),
+		Components.PadGlyph(state.PadKeys.AutoSkip, Layout.AUTO_PAD_KEY, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0, Layout.AUTO_LABEL + Layout.AUTO_PAD_KEY / 2, 0.5, 0),
+			ZIndex = 2,
+		}),
 		label({
-			Position = UDim2.fromOffset(Layout.AUTO_LABEL, 0),
+			Position = function()
+				local shift = if Pad.IsActive() then Layout.AUTO_PAD_KEY + Layout.AUTO_PAD_GAP else 0
+				return UDim2.fromOffset(Layout.AUTO_LABEL + shift, 0)
+			end,
 			Size = UDim2.fromScale(0.6, 1),
 			TextXAlignment = Enum.TextXAlignment.Left,
 			TextSize = Layout.AUTO_TEXT,

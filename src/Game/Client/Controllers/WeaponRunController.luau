@@ -49,6 +49,7 @@ local UPGRADE_KICK_IMPULSE = Tune.UPGRADE_KICK_PEAK
 local WeaponRunController = {}
 
 WeaponRunController.UPGRADE_KEY = Enum.KeyCode.V
+WeaponRunController.PAD_UPGRADE_KEY = Enum.KeyCode.DPadDown
 
 -- This player's run ladder, from their lobby loadout (Weapons.Ladder); the starters' until the server sends it.
 WeaponRunController.Ladder = GunsCore.STARTER_LADDER :: { GunsCore.TLadderStep }
@@ -111,7 +112,7 @@ WeaponRunController.OnStart = function()
 	ContextActionService:BindAction("UpgradeWeapon", function(_, state)
 		if state == Enum.UserInputState.Begin then WeaponRunController.Upgrade() end
 		return Enum.ContextActionResult.Sink
-	end, false, WeaponRunController.UPGRADE_KEY)
+	end, false, WeaponRunController.UPGRADE_KEY, WeaponRunController.PAD_UPGRADE_KEY)
 
 	-- The step lands on Weapons.Equipped, which WeaponController hears; it is celebrated on the next frame.
 	celebratedAt = WeaponController.UpgradedAt

@@ -73,6 +73,8 @@ export type TAbilitySlot = {
 	-- Its picture (the model of its kind).
 	Kind: string,
 	Key: Enum.KeyCode,
+	-- The same on a pad.
+	PadKey: Enum.KeyCode,
 	Accent: Color3,
 	-- Gold a use costs, after Discount.
 	Cost: Source<number>,
@@ -92,6 +94,7 @@ export type TUltimate = {
 	-- Its picture (the model of its kind).
 	Kind: string,
 	Key: Enum.KeyCode,
+	PadKey: Enum.KeyCode,
 	-- The meter, 0 to 1 in the bar's own pixels, and whether it is full.
 	Charge: Source<number>,
 	IsReady: Source<boolean>,
@@ -382,6 +385,15 @@ export type THudState = {
 	Downed: Source<{ Player }>,
 	-- The fixed bindings the HUD draws caps for (the defenses' keys live on their own entries).
 	Keys: { Skip: Enum.KeyCode, Turn: Enum.KeyCode, Upgrade: Enum.KeyCode, Health: Enum.KeyCode },
+	-- The same on a pad, and the two shoulders that turn the hotbar.
+	PadKeys: {
+		Skip: Enum.KeyCode,
+		AutoSkip: Enum.KeyCode,
+		Upgrade: Enum.KeyCode,
+		Health: Enum.KeyCode,
+		Previous: Enum.KeyCode,
+		Next: Enum.KeyCode,
+	},
 
 	Results: TResults,
 }

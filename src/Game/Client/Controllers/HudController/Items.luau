@@ -17,6 +17,8 @@ local create = vide.create
 local Palette = Theme.Palette
 local Font = Theme.Font
 
+local Items = {}
+
 -- His drawn rects at 1080: the pair's left edge from the screen's right and its top, a card, the gap, the glyph and
 -- the label; and where a prompted card goes (its centre, from the pair's top-left), clear of the skip block above and
 -- the abilities below.
@@ -42,8 +44,11 @@ local PROMPT_SPRING = 0.42
 local PROMPT_DAMPING = 0.68
 -- Under the hand: how much the glyph grows with the card's rise.
 local GLYPH_RISE = 0.12
+-- On a pad, the button that takes the selection to a prompted card (Select, HudController) on its top right corner,
+-- growing in and out with the prompt.
+local PAD_KEY = 30
 
-local Items = {}
+Items.PAD_KEY = Enum.KeyCode.ButtonSelect
 
 type TItem = {
 	Name: string,
@@ -89,6 +94,25 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			actions.BuyProduct(item.ProductId)
 		end,
 		hand.Events,
+		create("Frame")({
+			Name = "PadKeyHolder",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(1, 0),
+			Size = UDim2.fromOffset(PAD_KEY, PAD_KEY),
+			BackgroundTransparency = 1,
+			Visible = function()
+				return emphasis() > 0.01
+			end,
+			ZIndex = 6,
+			-- The card grows as it asks; the picture keeps its own size on it.
+			create("UIScale")({
+				Scale = function()
+					local e = math.clamp(emphasis(), 0, 1)
+					return e / (1 + (GROWN - 1) * e)
+				end,
+			}),
+			Components.PadGlyph(Items.PAD_KEY, PAD_KEY, { ZIndex = 6 }),
+		}),
 		create("UIScale")({
 			Scale = function()
 				return (1 + (GROWN - 1) * emphasis() + BREATH * wave()) * hand.Scale()

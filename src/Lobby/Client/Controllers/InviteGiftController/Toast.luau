@@ -45,6 +45,9 @@ local Layout = table.freeze({
 	LINE_MIN_TEXT = 11,
 	INVITE = Vector2.new(98, 48),
 	INVITE_SIZE = Vector2.new(116, 36),
+	-- On a pad, INVITE's button on its top right corner: sized to the slab (36 tall), so its picture (a third bigger)
+	-- stays under the line above it (its bottom at 33) and clear of the gem.
+	PAD_KEY = 20,
 	BUTTON_TEXT = 17,
 	ARROW = 14,
 	-- What it pays, after INVITE (19 px clear of its brackets under the hand): the gem's middle and longest side, then
@@ -111,6 +114,8 @@ Toast.CALL_SECONDS = Gesture.CALL
 -- The Gems' count lands this long after it starts coming in: the controller sounds the stamp then.
 Toast.STAMP_SECONDS = Gesture.GEMS_DELAY + Gesture.STAMP
 Toast.LAPSE_SECONDS = Gesture.LAPSE
+-- The pad's button for INVITE while it is up: one the lobby's HUD leaves free (its own INVITE is X).
+Toast.PAD_KEY = Enum.KeyCode.ButtonL2
 
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -198,6 +203,11 @@ local function inviteButton(state: Types.TToastState, actions: Types.TToastActio
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(center.X, center.Y),
 		Size = UDim2.fromOffset(size.X, size.Y),
+		Components.PadGlyph(Toast.PAD_KEY, Layout.PAD_KEY, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(1, 0),
+			ZIndex = 8,
+		}),
 		BackgroundTransparency = 1,
 		ZIndex = 5,
 		Interactable = isUp,
@@ -592,10 +602,12 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 		Enabled = function()
 			return shown() > 0
 		end,
+		-- His 1920 x 1080 held to the screen's right edge, so on a wide screen the card keeps its place off that edge, as
+		-- the HUD's buttons keep theirs off the left.
 		create("Frame")({
 			Name = "Root",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(1, 0.5),
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.Scale }),

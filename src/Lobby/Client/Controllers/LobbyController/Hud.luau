@@ -16,6 +16,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -94,6 +95,10 @@ local Layout = table.freeze({
 	CARD_NOTICE_SIZE = 40,
 	SLAB_NOTICE = Vector2.new(0, 0),
 	SLAB_NOTICE_SIZE = 48,
+	-- On a pad, the button that opens it: its middle on the top right corner (the notice has the top left), on a rail
+	-- card and on a slab (at the slab's scale).
+	CARD_PAD_KEY = 34,
+	SLAB_PAD_KEY = 40,
 })
 
 -- His colours that are not in the Palette: the slabs' flat faces, the rule, the bar's track, +'s edge and face, and
@@ -128,6 +133,8 @@ type TCardSpec = {
 	Glow: Color3?,
 	Action: string?,
 	Notice: TNotice?,
+	-- The pad's button for it (Hud.PAD_KEYS).
+	PadKey: Enum.KeyCode,
 }
 -- A slab: its word, its face, its picture (nil: the word alone, centred) with the picture's longer side and middle,
 -- where the word starts, its size and its letters' tracking (his are spaced out), the action's name in TLobbyActions
@@ -144,18 +151,21 @@ type TSlabSpec = {
 	Action: string?,
 	IsPlay: boolean?,
 	Notice: TNotice?,
+	PadKey: Enum.KeyCode,
 }
 
 -- The rail, top to bottom.
 local CARDS: { TCardSpec } = table.freeze({
 	{
 		Name = "SHOP",
+		PadKey = Enum.KeyCode.DPadUp,
 		Picture = EIcons.ShoppingBag,
 		Accent = Palette.Gold,
 		Action = "OpenShop",
 	},
 	{
 		Name = "QUESTS",
+		PadKey = Enum.KeyCode.DPadRight,
 		Picture = EIcons.Scroll,
 		Accent = Palette.Steel,
 		Action = "OpenQuests",
@@ -163,6 +173,7 @@ local CARDS: { TCardSpec } = table.freeze({
 	},
 	{
 		Name = "INDEX",
+		PadKey = Enum.KeyCode.DPadDown,
 		Picture = EIcons.MonsterBook,
 		Accent = INDEX_RED,
 		Action = "OpenIndex",
@@ -170,6 +181,7 @@ local CARDS: { TCardSpec } = table.freeze({
 	},
 	{
 		Name = "LAB",
+		PadKey = Enum.KeyCode.DPadLeft,
 		Picture = EIcons.Flask,
 		Accent = Palette.Violet,
 		Action = "OpenLab",
@@ -177,6 +189,7 @@ local CARDS: { TCardSpec } = table.freeze({
 	},
 	{
 		Name = "INVITE FRIENDS",
+		PadKey = Enum.KeyCode.ButtonX,
 		Picture = EIcons.AddFriend,
 		Accent = Palette.Green,
 		-- His invite card glows pink, not green.
@@ -188,6 +201,7 @@ local CARDS: { TCardSpec } = table.freeze({
 local SLABS: { TSlabSpec } = table.freeze({
 	{
 		Name = "WEAPONS",
+		PadKey = Enum.KeyCode.ButtonL1,
 		Face = SLAB_GOLD,
 		Picture = EIcons.Rifle,
 		PictureSize = 55,
@@ -201,6 +215,7 @@ local SLABS: { TSlabSpec } = table.freeze({
 	-- In his MENU's place and face.
 	{
 		Name = "PLAY",
+		PadKey = Enum.KeyCode.ButtonY,
 		Face = Palette.Pink,
 		TextSize = Layout.PLAY_TEXT,
 		Tracking = 4,
@@ -209,6 +224,7 @@ local SLABS: { TSlabSpec } = table.freeze({
 	},
 	{
 		Name = "CLASSES",
+		PadKey = Enum.KeyCode.ButtonR1,
 		Face = SLAB_GREEN,
 		Picture = EIcons.Helmet,
 		PictureSize = 50,
@@ -361,6 +377,16 @@ local Counter = table.freeze({
 })
 
 local Hud = {}
+
+-- The pad's buttons that open the lobby's cards and slabs while no screen is up: each one's key and action name.
+local padKeys: { { Key: Enum.KeyCode, Action: string } } = {}
+for _, spec in CARDS do
+	if spec.Action then table.insert(padKeys, table.freeze({ Key = spec.PadKey, Action = spec.Action })) end
+end
+for _, spec in SLABS do
+	if spec.Action then table.insert(padKeys, table.freeze({ Key = spec.PadKey, Action = spec.Action })) end
+end
+Hud.PAD_KEYS = table.freeze(padKeys)
 
 -- The HUD's scale, its top row's included: his 1080 fitted to the height under Roblox's inset, within Theme's bounds.
 function Hud.ScaleFor(viewportHeight: number, inset: number): number
@@ -799,9 +825,17 @@ local function twinkle(amount: () -> number): Frame
 	})
 end
 
--- +: his violet-edged ink square with a white cross, beside the pill. Nothing to open yet.
-local function plusButton(actions: Types.TLobbyActions): TextButton
+-- +: his violet-edged ink square with a white cross, beside the pill; it opens the shop on its Gems. On a pad it shrinks
+-- away while the pill is docked over the classes or weapons screen, whose selection would otherwise wander onto it,
+-- and grows back as the screen shuts.
+local function plusButton(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
 	local hand = Hand.React("Operate")
+	local isPutAway = derive(function(): boolean
+		return Pad.IsActive() and state.IsGemsDocked()
+	end)
+	local away = Hand.Spring(function(): number
+		return if isPutAway() then 1 else 0
+	end, Counter.DOCK_PERIOD)
 	local arms = table.create(2)
 	for index, size in { Layout.PLUS_ARM, Vector2.new(Layout.PLUS_ARM.Y, Layout.PLUS_ARM.X) } do
 		arms[index] = create("Frame")({
@@ -821,11 +855,23 @@ local function plusButton(actions: Types.TLobbyActions): TextButton
 		Position = UDim2.fromScale(1, 0.5),
 		Size = UDim2.fromOffset(Layout.PLUS_SIZE, Layout.PLUS_SIZE),
 		BackgroundTransparency = 1,
+		-- No stop for the pad the moment it goes, though it takes a beat to shrink.
+		Selectable = function()
+			return not isPutAway()
+		end,
+		Visible = derive(function(): boolean
+			return away() < 0.99
+		end),
 		Activated = function()
 			hand.Commit()
 			actions.OpenShop("Gems")
 		end,
 		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				return math.max(1 - away(), 0)
+			end,
+		}),
 		create("Frame")({
 			Name = "Body",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1075,7 +1121,7 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				end,
 			}),
 		}),
-		plusButton(actions),
+		plusButton(state, actions),
 	})
 end
 
@@ -1119,7 +1165,14 @@ local function railCard(
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = Components.PictureBox(Layout.CARD_PICTURE),
 		}),
-		Children = { waits.Chip },
+		Children = {
+			waits.Chip,
+			Components.PadGlyph(spec.PadKey, Layout.CARD_PAD_KEY, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(1, 0),
+				ZIndex = 20,
+			}),
+		},
 		Activated = action,
 	})
 end
@@ -1280,6 +1333,11 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 		end,
 		hand.Events,
 		if beats then launchRing(beats) else nil,
+		Components.PadGlyph(spec.PadKey, Layout.SLAB_PAD_KEY, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(1, 0),
+			ZIndex = 20,
+		}),
 		Components.FlatSlab({
 			Face = spec.Face,
 			Brackets = hand.Rise,

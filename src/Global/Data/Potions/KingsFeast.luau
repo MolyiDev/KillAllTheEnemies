@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.KingsFeast,
 	Name = "King's Feast",
 	Energies = { EEnemiesIds.Slammer, EEnemiesIds.TRex },
-	Description = "The Bone Tyrant's own cup. Kills heal you and fill your pockets.",
+	Description = "The Bone Tyrant's own cup. Kills heal you, fill your pockets and charge your ultimate.",
 }
 
 return table.freeze(data)

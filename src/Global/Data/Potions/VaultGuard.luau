@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.VaultGuard,
 	Name = "Vault Guard",
 	Energies = { EEnemiesIds.Heavy, EEnemiesIds.TRex },
-	Description = "Tastes of old coins. Armored up, with a bigger cut of every kill.",
+	Description = "Tastes of old coins. Armored up, a bigger cut of every kill, and a quicker ultimate.",
 }
 
 return table.freeze(data)

@@ -3,6 +3,7 @@
 -- where it aimed (Abilities.Cast); what happens is AbilityService's. The caster's own spray is drawn ahead of the
 -- server's word, from their own aim, so the hands answer at once.
 local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +14,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemiesController = require(script.Parent.EnemiesController)
 local MatchController = require(script.Parent.MatchController)
@@ -101,6 +103,9 @@ local AbilityController = {}
 -- The abilities' keys by slot, and the ultimate's.
 AbilityController.KEYS = table.freeze({ Enum.KeyCode.Q, Enum.KeyCode.E })
 AbilityController.ULTIMATE_KEY = Enum.KeyCode.G
+-- On a pad: the face buttons A leaves free (it jumps), the ultimate on the top one.
+AbilityController.PAD_KEYS = table.freeze({ Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonB })
+AbilityController.PAD_ULTIMATE_KEY = Enum.KeyCode.ButtonY
 -- The class the server has this player on, its slots (the ultimate last) and the ultimate's meter.
 AbilityController.Class = AbilitiesCore.ClassOf(nil)
 AbilityController.Slots = {} :: { TSlot }
@@ -475,21 +480,29 @@ AbilityController.OnSelfCharacterRemoving = function()
 	selfId = 0
 end :: TCharacterEvents.OnCharacterRemoving
 
+-- A pad's ability button pressed while a menu or the pad's selection is up belongs to the menu (B going back out of
+-- the settings, X on a screen's own action): it never casts. The menus sink these already; this holds if a menu's bind
+-- and the press cross in one frame.
+local function isPadKeyBusy(input: InputObject): boolean
+	if string.sub(input.UserInputType.Name, 1, 7) ~= "Gamepad" then return false end
+	return GamepadController.IsMenuOpen() or GuiService.SelectedObject ~= nil
+end
+
 AbilityController.OnStart = function()
 	setClass(AbilityController.Class, {})
 	for slot, key in AbilityController.KEYS do
-		ContextActionService:BindAction(`Ability{slot}`, function(_, state)
-			if state == Enum.UserInputState.Begin then AbilityController.Cast(slot) end
+		ContextActionService:BindAction(`Ability{slot}`, function(_, state, input: InputObject)
+			if state == Enum.UserInputState.Begin and not isPadKeyBusy(input) then AbilityController.Cast(slot) end
 			return Enum.ContextActionResult.Sink
-		end, false, key)
+		end, false, key, AbilityController.PAD_KEYS[slot])
 	end
 
-	ContextActionService:BindAction("Ultimate", function(_, state)
-		if state == Enum.UserInputState.Begin then
+	ContextActionService:BindAction("Ultimate", function(_, state, input: InputObject)
+		if state == Enum.UserInputState.Begin and not isPadKeyBusy(input) then
 			AbilityController.Cast(AbilitiesCore.UltimateSlot(AbilityController.Class))
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, AbilityController.ULTIMATE_KEY)
+	end, false, AbilityController.ULTIMATE_KEY, AbilityController.PAD_ULTIMATE_KEY)
 
 	-- After WeaponController's PreRender, so the aim is the view as shown.
 	RunService.PreRender:Connect(step)

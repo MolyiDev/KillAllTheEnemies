@@ -310,7 +310,13 @@ local data: TData.TEnemy = {
 	SpawnWeight = 0,
 	IsBoss = true,
 	GoldDrop = 250,
-	Energy = { Upgrade = EUpgradesIds.Greed, Cost = 1, Chance = 0.5, Color = Color3.fromRGB(255, 58, 42) },
+	Energy = {
+		Upgrades = { EUpgradesIds.FireRate, EUpgradesIds.Haste },
+		Cost = 1,
+		Chance = 0.5,
+		Color = Color3.fromRGB(255, 58, 42),
+		Word = "SPIDER QUEEN",
+	},
 	Boss = {
 		Title = "SPIDER QUEEN",
 		Subtitle = "MOTHER OF THE HOLLOW NEST",

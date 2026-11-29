@@ -3,6 +3,8 @@
 -- pieces (Wave, Items, Upgrades, Shop, Hotbar, Overhead, Squad, Overlays) only read sources and call actions, which
 -- are requests to the controllers: the HUD decides nothing. Squad and Settings are icons on Roblox's top bar
 -- (TopbarPlus).
+local ContextActionService = game:GetService("ContextActionService")
+local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +35,7 @@ local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -126,6 +129,13 @@ local Tune = table.freeze({
 	RETURN_BAR_STEPS = 193,
 	-- How long Now keeps ticking after anything starts a timed gesture: the longest one is shorter.
 	MOTION_SECONDS = 1.6,
+	-- The pad's shoulders turn the hotbar's slot in hand, one each way, with a tick in the hands.
+	HOTBAR_PREVIOUS_KEY = Enum.KeyCode.ButtonL1,
+	HOTBAR_NEXT_KEY = Enum.KeyCode.ButtonR1,
+	HOTBAR_RUMBLE = 0.15,
+	HOTBAR_RUMBLE_SECONDS = 0.04,
+	-- The pad's d-pad left turns AUTO-SKIP on and off (its right is SKIP WAVE, MatchController).
+	AUTO_SKIP_PAD_KEY = Enum.KeyCode.DPadLeft,
 	-- SKIP WAVE's cooldown fill moves in this many steps, about one a pixel across the button.
 	SKIP_FILL_STEPS = 300,
 	-- An ability's cooldown shade and the ultimate's charge bar move in this many steps, about one a pixel.
@@ -167,6 +177,7 @@ for slot, ability in AbilityController.Class.Abilities do
 		Name = ability.Name,
 		Kind = ability.Kind,
 		Key = AbilityController.KEYS[slot],
+		PadKey = AbilityController.PAD_KEYS[slot],
 		Accent = Tune.ABILITY_ACCENTS[ability.Kind] or Theme.Palette.Steel,
 		Cost = source(ability.Cost or 0),
 		Cooling = source(0),
@@ -323,6 +334,7 @@ local state: Types.THudState = {
 		Name = AbilityController.Class.Ultimate.Name,
 		Kind = AbilityController.Class.Ultimate.Kind,
 		Key = AbilityController.ULTIMATE_KEY,
+		PadKey = AbilityController.PAD_ULTIMATE_KEY,
 		Charge = source(0),
 		IsReady = source(false),
 		Burning = source(0),
@@ -340,6 +352,14 @@ local state: Types.THudState = {
 		Turn = DefensePlacementController.TURN_KEY,
 		Upgrade = WeaponRunController.UPGRADE_KEY,
 		Health = HealthController.UPGRADE_KEY,
+	}),
+	PadKeys = table.freeze({
+		Skip = MatchController.PAD_SKIP_KEY,
+		AutoSkip = Tune.AUTO_SKIP_PAD_KEY,
+		Upgrade = WeaponRunController.PAD_UPGRADE_KEY,
+		Health = HealthController.PAD_UPGRADE_KEY,
+		Previous = Tune.HOTBAR_PREVIOUS_KEY,
+		Next = Tune.HOTBAR_NEXT_KEY,
 	}),
 	Results = {
 		IsOpen = source(false),
@@ -1195,6 +1215,66 @@ local function createTopbarIcons()
 	})
 end
 
+-- LB / RB turn the hotbar's slot in hand. The gun is all it holds so far, so the slot swings and settles in place.
+local function turnHotbar()
+	if not state.GunModel() then return end
+	stamp(state.GunAt, os.clock())
+	SoundsCore.PlayHover()
+	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
+end
+
+-- Whether the pad's cursor Select brought onto the HUD is still up (B lets it go).
+local isCursorUp: () -> boolean = function(): boolean
+	return false
+end
+
+-- Select. With nothing up, the pad's selection comes onto SQUAD on the top bar, from where the d-pad reaches every
+-- button on the HUD, a second Select hops to Settings and B lets go; while an item asks to be bought (HEAL ALL, NUKE
+-- ALL breathing beside the pair) it goes straight to that, and a second Select on from it to the top bar. With the
+-- squad screen up it swaps to the settings screen, and back.
+local function onSelect()
+	local squad, settings = squadIcon, settingsIcon
+	if not squad or not settings then return end
+	if state.IsSquadOpen() then
+		squad:deselect()
+		settings:select()
+		return
+	end
+	if SettingsController.IsOpen() then
+		settings:deselect()
+		squad:select()
+		return
+	end
+
+	local prompted = if state.IsNukePrompted() then "NukeAll" elseif state.IsHealPrompted() then "HealAll" else nil
+	local item = if prompted then GamepadController.FirstIn("HudLive", { prompted })() else nil
+	if item and not isCursorUp() then
+		_, isCursorUp = GamepadController.PushCursor(item)
+		return
+	end
+	if item and GuiService.SelectedObject ~= item and GuiService.SelectedObject ~= squad:getInstance("ClickRegion") then
+		GamepadController.SetFocus(item)
+		return
+	end
+
+	local squadButton = squad:getInstance("ClickRegion")
+	if isCursorUp() then
+		local settingsButton = settings:getInstance("ClickRegion")
+		GamepadController.SetFocus(if GuiService.SelectedObject == squadButton then settingsButton else squadButton)
+		return
+	end
+	_, isCursorUp = GamepadController.PushCursor(squadButton)
+end
+
+-- A HUD window, by name, under its layer: what the pad's selection is kept inside while it is up.
+local function padWindow(layer: string, name: string): () -> GuiObject?
+	return function(): GuiObject?
+		local gui = LocalPlayer.PlayerGui:FindFirstChild(layer)
+		local window = if gui then gui:FindFirstChild(name, true) else nil
+		return if window and window:IsA("GuiObject") then window else nil
+	end
+end
+
 -- Puts the banner up: `buyer` used the item `kind` ("Nuke" or "Heal"); `count` is the bodies a nuke kills.
 local function announce(kind: string, buyer: Player, count: number)
 	local now = os.clock()
@@ -1358,6 +1438,30 @@ HudController.OnStart = function()
 
 	createTopbarIcons()
 	update(0)
+
+	-- The pad (GamepadController): the hotbar's shoulders, Select's cursor, and the windows that take the selection.
+	ContextActionService:BindAction("HotbarTurn", function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then turnHotbar() end
+		return Enum.ContextActionResult.Sink
+	end, false, Tune.HOTBAR_PREVIOUS_KEY, Tune.HOTBAR_NEXT_KEY)
+	ContextActionService:BindAction("AutoSkipToggle", function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then actions.ToggleAutoSkip() end
+		return Enum.ContextActionResult.Sink
+	end, false, Tune.AUTO_SKIP_PAD_KEY)
+	GamepadController.PushButton(Enum.KeyCode.ButtonSelect, onSelect)
+	GamepadController.Screen({
+		IsOpen = state.IsSquadOpen,
+		Close = actions.CloseSquad,
+		First = GamepadController.FirstIn("HudSquad", { "Close" }),
+		Root = padWindow("HudSquad", "Squad"),
+	})
+	GamepadController.Screen({
+		IsOpen = state.Results.IsOpen,
+		First = GamepadController.FirstIn("HudTop", { "PlayAgain", "Revive", "Lobby" }),
+		Root = padWindow("HudTop", "Results"),
+	})
+	-- The down plate takes no selection: while the pad has one the engine moves it with the left stick and A, and a
+	-- downed body crawls with them. Its REVIVE is reached through Select.
 	vide.mount(function()
 		-- The debug readout gives way to the upgrade cards with the HUD (isHudUp).
 		vide.effect(function()

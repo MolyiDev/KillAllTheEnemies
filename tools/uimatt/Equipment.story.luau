@@ -206,6 +206,7 @@ return {
 			ClassesPage = source("Equipment"),
 			ClassesPageAt = source(if moment == "Tab" then at else -math.huge),
 			ShownAbility = source(1),
+			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(-math.huge),
 			ClassLevels = source({ [EClassesIds.Human] = { 1, 1, 1 } }),
 			Gems = source(0),

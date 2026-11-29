@@ -1039,3 +1039,95 @@ lune run dynamite_rbxm.luau <stripped.rbxm> ../fbx/dynamite/Dynamite.json ../fbx
 - **What made it read** at the 40 pixels the scene's camera gives it: saturated red against the bone and green, two
   dark straps, a glowing ember at the end of a curled fuse. One wide belt with a gold buckle on red and cream read
   as a Santa suit.
+
+## 18. A gun in the BlockyGunz style, baked crisp, with a piece that spins and glows (the Starter Minigun, 2026-11-29)
+
+The gun pack the starters will come from is `Assets/models/GunSources/BlockyGunz` (ThePebblePrince's BlockyGunz
+Basic: 12 guns as `.bbmodel` / FBX / OBJ / glTF, its licence in `ReadMe.txt`: commercial use and changes allowed, no
+resale of the files). It has no minigun, so one was built in its style: `Assets/models/GunSources/StarterMinigun/`.
+
+```sh
+cd Assets/models/GunSources/StarterMinigun
+python3 make_minigun.py                     # StarterMinigun.bbmodel (+ texture): boxes, paint (pack_paint.py)
+python3 paint_check.py                      # its faces against the pack's, measured the same way
+python3 bake.py                             # bake/: Body.json, Barrels.json, color.png, emissive.png, bake.json
+blender -b --factory-startup --python export.py -- bake [heat 0..1]   # bake/StarterMinigun.fbx + previews
+# Tripwire: upload_asset the FBX (Model), color_rgb.png and emissive_rgb.png (Decal); download_asset each Decal and
+# read its file's `id=`: that is the Image id (asset_ids.json). download_asset the Model to bake/upload.rbxm.
+python3 ../../../../tools/uimatt/strip.py bake/upload.rbxm bake/upload_stripped.rbxm Tags
+lune run build_rbxm.luau bake/upload_stripped.rbxm bake/bake.json asset_ids.json ../../Guns/Common/4.rbxm
+```
+
+### Matching a pack: measure it, then paint by its rules
+
+Two rounds built from taste and photo references were sent back ("too different from them, from size, texture, how
+you use the blocks"), and a third for its texture ("study it thoroughly"). What the pack does, measured over its
+twelve files:
+
+- **Shape:** 1.25 to 1.75 units thick (an ammo can hung on one side is the only wider part), rifles about 20 x 7,
+  8 to 22 boxes, grips and stocks tipped a few degrees (12.5 and -7.5 most), the trigger guard a zero-thickness plane
+  with a see-through loop, muzzle toward -X, barrel axis at y 2.25, 4 texture pixels a unit. Its guns share a kit
+  (the M16's and AK's barrel, front sight, grip and trigger plane are the same boxes): reuse it.
+- **Paint, by face kind** (`pack_paint.py`): long sides are rows lighter toward the top, most broken into dashes of
+  1 to 5 pixels of the next tone, often lined up with the row above (neighbours differ about 0.41 across, 0.52
+  down); tall sides (grips, magazines) streak down the columns (0.75 to 0.92 across, 0.14 to 0.29 down); ends are one
+  tone a row; tops are stripes along the part, lightest in the middle; bottoms one flat tone. Metal 48/40/33/25,
+  barrels 51/38/25, the M249's can a grey rim (53 at the corners, 76 between) over greens dripping from 143 to 107.
+  No noise, no outlines.
+- **Cut faces out by their own UVs before judging them.** A crop of the texture that crossed several faces read as
+  "flat" and cost a round. `paint_check.py` prints the per-kind numbers for the pack and the model side by side.
+- **Pixel-exact symmetry is checked, not eyeballed.** The muzzle's six bores were sent back for being off centre and
+  unevenly spaced: 0.75-unit barrels at 0.875 offsets land on half pixels. Every barrel is now the pack's 1 x 1 (a 4 x
+  4 end, its 2 x 2 bore centred), three columns two pixels apart, the side pairs two apart, and `make_minigun.py`
+  asserts each lands on the grid and prints the face as characters.
+
+### The bake: crisp pixels on a mesh, and an exact emissive mask
+
+- **One quad per texel, its four UVs on the texel's centre** (the mcmodel-to-roblox skill's method, in
+  `../BeACastleLord/.claude/skills/mcmodel-to-roblox`), greedy-merged where colour AND mask value match: Body 1,552
+  triangles, Barrels 2,986. `bake.py` reads the `.bbmodel` itself: the skill's `bake_gltf.py` on Blockbench's glTF of
+  this model read the UVs at the wrong scale (37,000 triangles, more texels than the texture has).
+- **Blockbench's face UV directions** (as `bake.py` lays them): north seen from -Z (u runs -X), south from +Z (u +X),
+  east from +X (u -Z), west from -X (u +Z), up from above (u +X, v +Z), v always down the face. Checked by Blender
+  renders against Blockbench: the vent, the red dot and the stencil land where Blockbench shows them.
+- **The emissive mask is the colour map's twin**, the same size on the same UVs, so it is exact per texel: the
+  barrels glow in four bands brightening toward the muzzle, the barrel ends on the muzzle at full, the block round
+  them at half, the bores dark. See-through texels are flooded from their neighbours in both images so mipmaps at a
+  distance do not darken edges.
+- **Export:** `export.py` builds both meshes in Blender at (-x, z, y) of the game's frame (section 17's mapping) and
+  writes one FBX; both MeshParts came back exactly where `bake.json` put them, unrotated. Its previews sample the
+  texture Linear, as Roblox does, and light the mask at a given heat.
+
+### Emissive masks (SurfaceAppearance, live since 2026-02)
+
+- `EmissiveMaskContent` reads only the RED channel (upload an RGB copy). It is set at edit time or when the
+  SurfaceAppearance is made: no script can change it. `EmissiveStrength` (0 to 40 in Studio's slider) and
+  `EmissiveTint` are scriptable at runtime: that is the heat. The glow is (mask x strength x tint + light) x colour
+  map, so a near-black part needs a high strength: 18 reads red on the 25-51 barrels.
+- **Writing them:** lune writes `ColorMapContent` / `EmissiveMaskContent` (as `Content.fromUri`), strength and tint;
+  Tripwire's `create_instance` / `set_property` cannot ("Content expected, got string"). ror draws the mask
+  (`preview/ror/heat_sheet.png`); how close that is to Studio's is not yet measured.
+
+### The model, the frame and the moving piece
+
+- `Guns/Common/4.rbxm` (`build_rbxm.luau`): an unseen `Frame` spanning the gun carrying the `Muzzle` attachment,
+  `Body`, and a child Model `Spin` whose PrimaryPart `Barrels` is centred on the barrels' axis. `GunsCore.FindAxes`
+  reads the barrel off the BIGGEST part's long side, and the body alone is taller than it is long: the Frame makes the
+  long axis the barrel's, and the volume test then points the muzzle at -X with no `IsFlipped`.
+- **lune does not save an Attachment's `Position`**: set its `CFrame`. The first build had the muzzle at the
+  Frame's middle, 0.65 studs ahead of the hand instead of 2.45; caught by a ree run that builds the real Tool.
+- `buildGunTool` hangs a `Slide` or a `Spin` piece on a Weld of that name; `Client/Utils/gunSpin` turns `Spin` about
+  the piece's own X (each shot drives it, up in 0.3 s, coasting down over 1.1 s; 900 degrees a second at most, since
+  six barrels repeat every 60 degrees and past about 30 a frame they read as turning backwards) and raises
+  `EmissiveStrength` with heat (80 shots to the hottest, cooling after 0.35 s with a 0.9 s half-life). Every client
+  runs it for every gun it sees fire; the first-person copy reads `gunSpin.Get`. Checked in ree on the built Tool:
+  the turn is about X only and never moves the piece, the strength climbs to 18 and falls back.
+- New model, new hold: `Hands`, `Barrel` read off `tools/ree/gunsheet.sh`'s side view, and the back fit from
+  `tools/ree/backgunfits.sh` (take only the changed gun's entry: a full pass nudges every gun and may not converge).
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Barrels) | 127000369471256 (mesh ids 81194654407204, 132624038781387) |
+| Colour map | Image 131507156579195 (Decal 97844895704818) |
+| Emissive mask | Image 105206010432912 (Decal 115971087702343) |
+| A check upload of `4.rbxm` (not used by the game) | 77890138368028 |

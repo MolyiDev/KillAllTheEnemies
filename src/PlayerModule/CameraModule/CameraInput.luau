@@ -208,7 +208,14 @@ do
 	end
 
 	do
+		-- A binding over the stick (a menu's sink) sends Cancel, then takes every later change, the release included: the
+		-- last tilt kept would turn the view until the menu let go.
 		local function thumbstick(action, state, input)
+			if state == Enum.UserInputState.Cancel then
+				gamepadState.Thumbstick2 = Vector2.zero
+				return Enum.ContextActionResult.Pass
+			end
+
 			local position = input.Position
 			gamepadState[input.KeyCode.Name] = Vector2.new(thumbstickCurve(position.X), -thumbstickCurve(position.Y))
 			return Enum.ContextActionResult.Pass

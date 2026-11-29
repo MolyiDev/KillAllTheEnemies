@@ -25,6 +25,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -222,6 +223,7 @@ local function canJoin(player: Player, pad: TPad, isInvited: boolean?): (boolean
 	local profile = DatabaseService.Get(player)
 	if not profile then return false, 0 end
 	if not MapsCore.IsUnlocked(profile, pad.Map.Name) then return false, ERefusal.Locked end
+	if not MapsCore.IsDifficultyOpen(profile, pad.Map.Name, pad.Difficulty) then return false, ERefusal.Locked end
 
 	local host = pad.Host
 	if pad.IsFriendsOnly and host and host ~= player and not isInvited then
@@ -246,6 +248,7 @@ local function inviteRefusal(target: Player, pad: TPad): number?
 	local profile = DatabaseService.Get(target)
 	if not profile or not getRoot(target) then return EInvite.Away end
 	if not MapsCore.IsUnlocked(profile, pad.Map.Name) then return EInvite.Locked end
+	if not MapsCore.IsDifficultyOpen(profile, pad.Map.Name, pad.Difficulty) then return EInvite.Locked end
 	local turnedDown = declinedUntil[target]
 	local declined = if turnedDown then turnedDown[pad] else nil
 	if declined and declined.Run == pad.Run and os.clock() < declined.Until then return EInvite.Declined end
@@ -365,8 +368,19 @@ function LobbyService.Leave(player: Player)
 	sendState(pad)
 end
 
+-- The map's best wave at each difficulty, in MapsCore.DIFFICULTIES order and held to the wire's u16.
+local function bestsOf(profile: TProfile.TProfile, mapName: string): { number }
+	local saved = profile.DifficultyBest or {}
+	local bests = table.create(#MapsCore.DIFFICULTIES)
+	for index, difficulty in MapsCore.DIFFICULTIES do
+		bests[index] = math.min(saved[MapsCore.DifficultyKey(mapName, difficulty)] or 0, 65535)
+	end
+
+	return bests
+end
+
 -- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's best wave, its boss
--- kills and whether its unlock has played. Sent as the profile loads and as a console command changes them: the rest
+-- kills, whether its unlock has played and its best wave at each difficulty. Sent as the profile loads and as a console command changes them: the rest
 -- only change in a match.
 function LobbyService.SendMapRecords(player: Player)
 	local profile = DatabaseService.Get(player)
@@ -379,6 +393,7 @@ function LobbyService.SendMapRecords(player: Player)
 			Best = math.min(MapsCore.BestCompleted(profile, map.Name), 65535),
 			BossKills = math.min(bossKills[map.Name] or 0, 65535),
 			IsShown = shown[map.Name] == true,
+			DifficultyBests = bestsOf(profile, map.Name),
 		}
 	end
 
@@ -714,6 +729,7 @@ ClientNetworkLobby.StartParty.On(
 		if not difficulty then return end
 		local profile = DatabaseService.Get(player)
 		if not profile or not MapsCore.IsUnlocked(profile, map.Name) then return end
+		if not MapsCore.IsDifficultyOpen(profile, map.Name, difficulty) then return end
 
 		pad.MaxPlayers = maxPlayers
 		pad.Map = map

@@ -83,7 +83,8 @@ local function tab(
 	state: Types.TLabState,
 	actions: Types.TLabActions,
 	elapsed: () -> number,
-	index: number
+	index: number,
+	shift: () -> number
 ): ({ Instance }, () -> number)
 	local drop = Parts.Away(state, elapsed, Timing.TABS_DELAY + Timing.TABS_STAGGER * (index - 1))
 	local isPicked = derive(function(): boolean
@@ -102,7 +103,7 @@ local function tab(
 	local at = Layout.TABS[index]
 	local position = derive(function(): UDim2
 		return UDim2.fromOffset(
-			at.X + Layout.TAB_SIZE.X / 2,
+			at.X + Layout.TAB_SIZE.X / 2 + math.round(shift()),
 			at.Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
 		)
 	end)
@@ -202,7 +203,12 @@ local function tab(
 end
 
 -- His pink slab under the tab on show, gliding from one to the other, riding the scale of the tab it lies on.
-local function glider(state: Types.TLabState, elapsed: () -> number, scales: { () -> number }): Frame
+local function glider(
+	state: Types.TLabState,
+	elapsed: () -> number,
+	scales: { () -> number },
+	shift: () -> number
+): Frame
 	local drop = Parts.Away(state, elapsed, Timing.TABS_DELAY)
 	local x = Hand.Spring(function(): number
 		return Layout.TABS[state.Tab()].X
@@ -213,7 +219,7 @@ local function glider(state: Types.TLabState, elapsed: () -> number, scales: { (
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
-				math.round(x()) + Layout.TAB_SIZE.X / 2,
+				math.round(x() + shift()) + Layout.TAB_SIZE.X / 2,
 				Layout.TABS[1].Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
 			)
 		end,
@@ -272,7 +278,7 @@ local function brewsLeft(state: Types.TLabState, elapsed: () -> number): Frame
 end
 
 -- The souls a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
-local function gained(state: Types.TLabState): Frame
+local function gained(state: Types.TLabState, shift: () -> number): Frame
 	local t = derive(function(): number
 		return Progress(state.Now(), state.GainedAt(), Timing.GAINED)
 	end)
@@ -285,7 +291,10 @@ local function gained(state: Types.TLabState): Frame
 		Name = "Gained",
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = function()
-			return UDim2.fromOffset(at.X, at.Y - math.round(Layout.GAINED_RISE * Motion.Decelerate(t())))
+			return UDim2.fromOffset(
+				at.X + math.round(shift()),
+				at.Y - math.round(Layout.GAINED_RISE * Motion.Decelerate(t()))
+			)
 		end,
 		Size = UDim2.fromOffset(300, Layout.GAINED_TEXT),
 		BackgroundTransparency = 1,
@@ -414,8 +423,10 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 	local panelShown = derive(function(): number
 		return 1 - panelFaded()
 	end)
-	local tabOne, scaleOne = tab(state, actions, elapsed, 1)
-	local tabTwo, scaleTwo = tab(state, actions, elapsed, 2)
+	-- On a pad the tabs stand right of LB's picture, inside the panel.
+	local shift = Components.PadTabShift()
+	local tabOne, scaleOne = tab(state, actions, elapsed, 1, shift)
+	local tabTwo, scaleTwo = tab(state, actions, elapsed, 2, shift)
 	local badgeAt = Layout.TABS[2] + Vector2.new(Layout.TAB_SIZE.X, 0)
 	local panel = Parts.PANEL
 
@@ -473,7 +484,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 				end),
 				tabOne,
 				tabTwo,
-				glider(state, elapsed, { scaleOne, scaleTwo }),
+				glider(state, elapsed, { scaleOne, scaleTwo }, shift),
 				Notice.Build({
 					Kind = "New",
 					Size = Layout.BADGE,
@@ -482,7 +493,9 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 					end,
 				}, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(badgeAt.X, badgeAt.Y),
+					Position = function()
+						return UDim2.fromOffset(badgeAt.X + math.round(shift()), badgeAt.Y)
+					end,
 					ZIndex = 9,
 				}),
 			}),
@@ -497,7 +510,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			BackgroundTransparency = 1,
 			ZIndex = 8,
 			Flight.Build(state),
-			gained(state),
+			gained(state, shift),
 			toast(state),
 		}),
 		Components.Exit(

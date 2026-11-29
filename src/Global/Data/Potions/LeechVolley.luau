@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.LeechVolley,
 	Name = "Leech Volley",
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.Slammer },
-	Description = "Sour and sharp. A faster gun, and every kill it lands heals you.",
+	Description = "Sour and sharp. Quicker feet, and every kill heals you.",
 }
 
 return table.freeze(data)

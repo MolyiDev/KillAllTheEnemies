@@ -2,7 +2,8 @@
 -- name, class, level, trophies and deaths (Tag), from the figures the server sends everybody (Profile.Public). It
 -- replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
 -- range (RangeCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
--- as they walk out. Every tag does the same while the classes or weapons page is up on this client.
+-- as they walk out. Every tag does the same while the classes or weapons page is up on this client, and this player's
+-- own while they are in first person.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -37,16 +38,19 @@ local WIDTH_STUDS = 5.6
 local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X
 local OFFSET = Vector3.new(0, 1.9, 0)
 local MAX_DISTANCE = 70
--- Hidden (in the range, on a pad, or a page up) the tag goes in HIDE_SECONDS, accelerating away; shown again it is back in
--- SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its size.
+-- Hidden (in the range, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
+-- shown again it is back in SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its
+-- size.
 local HIDE_SECONDS = 0.22
 local SHOW_SECONDS = 0.32
 local SHRUNK = 0.8
 
 type THeadTag = {
 	Root: BasePart,
+	-- This player's own head, which the PlayerModule fades with the body in first person; nil on anybody else's tag.
+	OwnHead: BasePart?,
 	Unmount: () -> (),
-	-- In the range, on a pad, or a page up.
+	-- In the range, on a pad, a page up, or in first person.
 	IsHidden: boolean,
 	-- When the current fade (out while IsHidden, in otherwise) started, moved back on a turn mid-fade so the tag goes
 	-- on from where it was.
@@ -81,8 +85,9 @@ local function isOnAnyPad(position: Vector3): boolean
 	return false
 end
 
--- Whether a body's tag makes way where it stands.
-local function isHiddenAt(position: Vector3): boolean
+-- Whether a body's tag makes way where it stands, or because the body itself is fading out of a first-person view.
+local function isHiddenAt(position: Vector3, ownHead: BasePart?): boolean
+	if ownHead and ownHead.LocalTransparencyModifier > 0 then return true end
 	return isInsideRange(position) or isOnAnyPad(position)
 end
 
@@ -90,7 +95,8 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	local public = publicOf(player)
 	local box = Tag.BOX
 	local root = character.HumanoidRootPart
-	local isHidden = LobbyController.IsPageOpen() or isHiddenAt(root.Position)
+	local ownHead = if player == LocalPlayer then character.Head else nil
+	local isHidden = LobbyController.IsPageOpen() or isHiddenAt(root.Position, ownHead)
 	local shown = vide.source(if isHidden then 0 else 1)
 
 	local unmount = vide.root(function(destroy: () -> ())
@@ -174,6 +180,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 
 	tags[character] = {
 		Root = root,
+		OwnHead = ownHead,
 		Unmount = unmount,
 		IsHidden = isHidden,
 		At = -math.huge,
@@ -202,7 +209,7 @@ local function follow()
 	local now = os.clock()
 	local isPageOpen = LobbyController.IsPageOpen()
 	for _, tag in tags do
-		local isHidden = isPageOpen or isHiddenAt(tag.Root.Position)
+		local isHidden = isPageOpen or isHiddenAt(tag.Root.Position, tag.OwnHead)
 		if isHidden ~= tag.IsHidden then turn(tag, now) end
 		tag.Shown(shownBy(tag, now))
 	end

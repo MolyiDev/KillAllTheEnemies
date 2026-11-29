@@ -24,6 +24,8 @@ local MapsCore = {}
 -- The difficulties a host can pick for a party, in the order the lobby offers them. The index is the difficulty's
 -- number on the network (append, never reorder); the name is what travels to the match and is saved.
 MapsCore.DIFFICULTIES = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
+-- Each difficulty after the first opens on a map once the player has cleared this wave there on the one before it.
+MapsCore.DIFFICULTY_UNLOCK_WAVE = 50
 MapsCore.LIST = table.freeze({
 	table.freeze({
 		Name = "Baseplate",
@@ -86,6 +88,35 @@ function MapsCore.IsUnlocked(profile: TProfile.TProfile, mapName: string): boole
 	local map = MapsCore.MAPS[mapName]
 	if not map then return false end
 	return MapsCore.IsUnlockedBy(map, profile.Level, profile.BossKills or {})
+end
+
+-- The key of TProfile.DifficultyBest ("Baseplate:Hard").
+function MapsCore.DifficultyKey(mapName: string, difficulty: string): string
+	return `{mapName}:{difficulty}`
+end
+
+-- From the map's best wave at each difficulty, in DIFFICULTIES order (Lobby.MapRecords; nil before they came): the
+-- client has these, not the profile.
+function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?): boolean
+	if difficultyIndex <= 1 then return true end
+	local best = if bests then bests[difficultyIndex - 1] else nil
+	return (best or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
+end
+
+function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, mapName: string, difficulty: string): boolean
+	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
+	if not index then return false end
+	if index <= 1 then return true end
+	local saved = profile.DifficultyBest
+	local best = if saved then saved[MapsCore.DifficultyKey(mapName, MapsCore.DIFFICULTIES[index - 1])] else nil
+	return (best or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
+end
+
+-- What a locked difficulty asks for.
+function MapsCore.DifficultyRequirementText(difficultyIndex: number): string
+	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]
+	local previous = MapsCore.DIFFICULTIES[difficultyIndex - 1] or MapsCore.DIFFICULTIES[1]
+	return `Clear wave {MapsCore.DIFFICULTY_UNLOCK_WAVE} on {previous} to play {difficulty}`
 end
 
 -- What a refusal to join a locked map's party says (GDD 8: show the exact requirement).

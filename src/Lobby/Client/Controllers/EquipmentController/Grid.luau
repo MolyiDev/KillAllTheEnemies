@@ -84,8 +84,11 @@ local Timing = table.freeze({
 	SHAKE_SECONDS = 0.3,
 })
 
-local FILTERS = table.freeze({ "All", "Head", "Torso", "Legs" } :: { Types.TFilter })
+local FILTERS = Parts.FILTERS
 local FILTER_WORDS = table.freeze({ All = "ALL", Head = "HEAD", Torso = "TORSO", Legs = "LEGS" })
+-- The tab row, its middle and half its width, unsqueezed: on a pad it draws in for L2 / R2 beside it.
+local TAB_ROW_MIDDLE = (Layout.TAB_LEFTS[1] + Layout.TAB_LEFTS[#Layout.TAB_LEFTS] + Layout.TAB_SIZE.X) / 2
+local TAB_ROW_HALF = TAB_ROW_MIDDLE - Layout.TAB_LEFTS[1]
 
 local Grid = {}
 
@@ -98,7 +101,8 @@ end
 local function tab(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
-	index: number
+	index: number,
+	squeeze: () -> number
 ): ({ Instance }, () -> number)
 	local filter = FILTERS[index]
 	local isPicked = derive(function(): boolean
@@ -113,11 +117,15 @@ local function tab(
 	local landed = Parts.Landing(state, Timing.TAB_STAGGER * index)
 	-- Grown onto its place as the page comes up, one after another.
 	local dealt = Parts.Dealt(state, Timing.TAB_STAGGER * (index - 1), Timing.DEAL)
+	local middle = Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2
 	local grown = function(): number
-		return Motion.Decelerate(dealt()) * hand.Scale()
+		local _, scale = Components.Squeezed(0, 0, squeeze())
+		return Motion.Decelerate(dealt()) * hand.Scale() * scale
 	end
-	local position =
-		UDim2.fromOffset(Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2, Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
+	local position = function(): UDim2
+		local x = Components.Squeezed(middle, TAB_ROW_MIDDLE, squeeze())
+		return UDim2.fromOffset(math.round(x), Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
+	end
 
 	local word = Label({
 		Name = `{filter}Word`,
@@ -175,9 +183,10 @@ local function tab(
 end
 
 local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActions): { Instance }
+	local squeeze = Components.PadSqueeze()
 	local pieces, scales = {}, {}
 	for index in FILTERS do
-		local own, scale = tab(state, actions, index)
+		local own, scale = tab(state, actions, index, squeeze)
 		table.move(own, 1, #own, #pieces + 1, pieces)
 		scales[index] = scale
 	end
@@ -195,15 +204,40 @@ local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Name = "Glider",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.fromOffset(math.round(x()) + Layout.TAB_SIZE.X / 2, Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
+				local middle = Components.Squeezed(x() + Layout.TAB_SIZE.X / 2, TAB_ROW_MIDDLE, squeeze())
+				return UDim2.fromOffset(math.round(middle), Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
 			end,
 			Size = UDim2.fromOffset(Layout.TAB_SIZE.X + 2, Layout.TAB_SIZE.Y + 2),
 			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
-					return scales[pickedIndex()]()
+					local _, scale = Components.Squeezed(0, 0, squeeze())
+					return scales[pickedIndex()]() * scale
 				end,
 			}),
+		})
+	)
+	local rowY = Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2
+	table.insert(
+		pieces,
+		Components.PadSlot({
+			Name = "FilterPrev",
+			Middle = TAB_ROW_MIDDLE,
+			Half = TAB_ROW_HALF,
+			Y = rowY,
+			Side = -1,
+			Squeeze = squeeze,
+		})
+	)
+	table.insert(
+		pieces,
+		Components.PadSlot({
+			Name = "FilterNext",
+			Middle = TAB_ROW_MIDDLE,
+			Half = TAB_ROW_HALF,
+			Y = rowY,
+			Side = 1,
+			Squeeze = squeeze,
 		})
 	)
 
@@ -327,6 +361,9 @@ local function card(
 			}),
 		},
 		Activated = function()
+			actions.Select(item.Id)
+		end,
+		OnSelected = function()
 			actions.Select(item.Id)
 		end,
 	})

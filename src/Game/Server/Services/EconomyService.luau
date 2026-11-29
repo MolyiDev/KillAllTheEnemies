@@ -1,4 +1,4 @@
--- The two currencies (GDD 8): Gold for the run, in memory and gone when it ends; Gems saved as they are awarded.
+-- The two currencies (GDD 8): Gold for the run, in memory and gone when it ends; Gems in the profile.
 -- A leaf on purpose: whoever decides a reward calls Add, and nothing in here knows why it was earned.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -52,7 +52,6 @@ function EconomyService.AddGameplayGems(player: Player, amount: number): number
 	if not isGranted then return 0 end
 
 	runGems[player] = (runGems[player] or 0) + granted
-	DatabaseService.SaveAsync(player)
 	return granted
 end
 

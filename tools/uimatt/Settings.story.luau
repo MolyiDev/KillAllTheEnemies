@@ -107,6 +107,7 @@ return {
 				toggle(6, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
 				toggle(7, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
 			},
+			PickedRow = source(0),
 			SavedAt = source(-math.huge),
 		}
 

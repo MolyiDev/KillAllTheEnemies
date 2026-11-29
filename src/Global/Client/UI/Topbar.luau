@@ -2,8 +2,10 @@
 -- The designer's Squad and Settings buttons (UIMatt.md, In-Game HUD) drawn inside TopbarPlus icons: his panel with
 -- its streaks, stroke and corner brackets behind the icon's own image and label. The widget clips, so the brackets
 -- stand inside its box rather than past it. Worn by the HUD's icons and the lobby's.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -179,13 +181,24 @@ function Topbar.Dress(icon: any, options: TOptions)
 
 	-- TopbarPlus builds its own button, so it never gets Components.ButtonSounds: the same two sounds, by hand.
 	local clickRegion = icon:getInstance("ClickRegion")
-	clickRegion.MouseButton1Down:Connect(function()
+	local function press()
 		local now = os.clock()
 		pressedAt(now)
 		options.OnPress(now + PRESS_SECONDS)
-	end)
+	end
+	clickRegion.MouseButton1Down:Connect(press)
 	clickRegion.MouseEnter:Connect(SoundsCore.PlayHover)
 	clickRegion.Activated:Connect(SoundsCore.PlayClick)
+	-- The pad's selection lights it as the pointer does, and its A presses it as the mouse's button does.
+	clickRegion.SelectionGained:Connect(function()
+		isHovered(true)
+	end)
+	clickRegion.SelectionLost:Connect(function()
+		isHovered(false)
+	end)
+	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if input.KeyCode == Enum.KeyCode.ButtonA and GuiService.SelectedObject == clickRegion then press() end
+	end)
 
 	-- TopbarPlus clips the icon (for its dropdowns, which these have none of), which would cut the panel's shadow; it
 	-- clips the button again on every deselect, so this runs after it.

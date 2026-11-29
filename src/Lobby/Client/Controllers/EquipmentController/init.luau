@@ -227,6 +227,47 @@ function EquipmentController.BuildPage(): { Instance }
 	return Screen.Build(state, actions)
 end
 
+-- The picked piece's slab (EQUIP / UNEQUIP), pressed from anywhere on the page (the pad's A).
+function EquipmentController.Press()
+	if not state.IsShown() then return end
+	SoundsCore.PlayClick()
+	actions.Press()
+end
+
+-- SHOW ON CHARACTER for the picked piece, flipped from anywhere on the page (the pad's X).
+function EquipmentController.ToggleShown()
+	if not state.IsShown() then return end
+	SoundsCore.PlayClick()
+	actions.ToggleShown()
+end
+
+-- The slot tab picked. Reads a vide source, so a view or an effect that calls it follows it.
+function EquipmentController.Filter(): Types.TFilter
+	return state.Filter()
+end
+
+-- The slot tab `step` on from the one picked, round past the ends (the pad's L2 / R2).
+function EquipmentController.StepFilter(step: number)
+	if not state.IsShown() then return end
+	local filters = Parts.FILTERS
+	local at = table.find(filters, state.Filter()) or 1
+	SoundsCore.PlayHover()
+	actions.Filter(filters[(at - 1 + step) % #filters + 1])
+end
+
+-- The picked piece's ? (where it comes from), from anywhere on the page (the pad's Y).
+function EquipmentController.ToggleHelp()
+	if not state.IsShown() then return end
+	SoundsCore.PlayClick()
+	actions.ToggleHelp()
+end
+
+-- The picked piece's name, its card's in the grid: where the pad's selection lands as the page comes up.
+function EquipmentController.SelectedName(): string?
+	local item = PIECES[state.Selected()]
+	return if item then item.Name else nil
+end
+
 ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number }, hiddenIds: { number })
 	local owned, hidden = {}, {}
 	for _, itemId in ownedIds do

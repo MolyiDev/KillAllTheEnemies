@@ -65,7 +65,7 @@ local function change(player: Player, mutate: (save: TProfile.TEquipmentSave) ->
 	end)
 end
 
--- Gives `player` `item` for good. Returns whether it is new to them; a new one is saved at once.
+-- Gives `player` `item` for good. Returns whether it is new to them.
 function EquipmentService.Grant(player: Player, item: TData.TEquipment): boolean
 	local isNew = change(player, function(save)
 		if EquipmentCore.IsOwned(save, item) then return false end
@@ -74,7 +74,6 @@ function EquipmentService.Grant(player: Player, item: TData.TEquipment): boolean
 	end)
 	if not isNew then return false end
 
-	DatabaseService.SaveAsync(player)
 	EquipmentService.Sync(player)
 	return true
 end

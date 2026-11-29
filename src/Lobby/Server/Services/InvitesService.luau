@@ -65,7 +65,7 @@ local isGiftOffered: { [Player]: boolean } = {}
 local random = Random.new()
 
 -- Pays `player` for each friend in `entries` not paid already, while under MAX_FRIENDS. Returns whether the inbox may
--- let go of them: not while the profile is closed (it took nothing) or a payment is not saved.
+-- let go of them: not while the profile is closed (it took nothing).
 local function take(player: Player, entries: { TInboxEntry }): boolean
 	local isOpen = false
 	local paid: { TPaid } = {}
@@ -112,7 +112,7 @@ local function take(player: Player, entries: { TInboxEntry }): boolean
 		)
 	end
 
-	return DatabaseService.Save(player)
+	return true
 end
 
 -- Takes `entries` out of the inbox at `key`, keeping any friend posted since they were read.
@@ -195,12 +195,11 @@ local function arrive(player: Player)
 	local isGift = joinData.LaunchData == InvitesCore.GIFT_LAUNCH_DATA
 	if isInvited and not post(inviterId, player.UserId, player.DisplayName, isGift) then return end
 
-	local isKept = DatabaseService.Update(player, function(draft)
+	DatabaseService.Update(player, function(draft)
 		if draft.InvitedBy ~= nil then return false end
 		draft.InvitedBy = if isInvited then inviterId else 0
 		return true
 	end)
-	if isKept then DatabaseService.SaveAsync(player) end
 end
 
 -- Offers `player` the surprise gift's toast, `seconds` from now, if it is still theirs to win: not paid, not turned
@@ -320,14 +319,13 @@ end :: TPlayerEvents.OnPlayerDisconnected
 ClientNetworkInvites.DeclineGift.On(function(player: Player)
 	if not isGiftOffered[player] then return end
 	isGiftOffered[player] = nil
-	local isCounted = DatabaseService.Update(player, function(profile)
+	DatabaseService.Update(player, function(profile)
 		local gift = profile.InviteGift or { IsPaid = false, Declines = 0 }
 		if gift.IsPaid then return false end
 		gift.Declines += 1
 		profile.InviteGift = gift
 		return true
 	end)
-	if isCounted then DatabaseService.SaveAsync(player) end
 end)
 
 return Ignis.Register(InvitesService)

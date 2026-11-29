@@ -258,7 +258,7 @@ local function abilityCard(state: Types.THudState, actions: Types.TActions, inde
 			Components.KeyBadge(ability.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 5,
-			}),
+			}, ability.PadKey),
 			Components.Sheen(Hand.Sheen(hand, ready), 4),
 			create("Frame")({
 				Name = "Flash",
@@ -407,7 +407,7 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 			Components.KeyBadge(ult.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
 				ZIndex = 3,
-			}),
+			}, ult.PadKey),
 			Components.Sheen(Hand.Sheen(hand, charged), 4),
 			create("Frame")({
 				Name = "Flash",

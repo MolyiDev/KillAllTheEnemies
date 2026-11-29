@@ -127,7 +127,6 @@ ClientNetworkSpins.Spin.On(function(player: Player, count: number)
 	end)
 
 	ServerNetworkSpins.Landed.Fire(player, prizes)
-	if #prizes > 0 then DatabaseService.SaveAsync(player) end
 end)
 
 return Ignis.Register(SpinsService)

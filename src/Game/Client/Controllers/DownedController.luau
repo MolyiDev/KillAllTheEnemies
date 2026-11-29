@@ -20,6 +20,7 @@ local BossIntroController = require(script.Parent.BossIntroController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
@@ -312,7 +313,8 @@ local function stepScene(isScene: boolean)
 end
 
 local function step(dt: number)
-	reviveFx.Step(dt)
+	-- The bricks fall on the match's clock: an execution's slow motion slows the pile its body bursts into.
+	reviveFx.Step(TimeCore.GetDeltaTime(dt))
 	local now = os.clock()
 	local startedBack = returnAt
 	if startedBack and now - startedBack >= Tune.RETURN_SECONDS then handBack() end

@@ -41,6 +41,11 @@ local Layout = table.freeze({
 	ACCESS_HEADER = 446,
 	ACCESS_TILES = 482,
 	ROW_TILE_HEIGHT = 62,
+	-- A locked difficulty's name rises this far for the padlock and the wave it asks for under it.
+	LOCKED_RISE = 8,
+	LOCKED_NOTE_DROP = 12,
+	LOCKED_NOTE_TEXT = 12,
+	LOCKED_NOTE_GAP = 4,
 	ROW_TEXT = 22,
 	ACCESS_NOTE = 560,
 	ACCESS_NOTE_TEXT = 16,
@@ -71,7 +76,8 @@ local Gesture = table.freeze({
 local Picks = {}
 
 -- One choice on a plaque, and its word as a piece of its own over the glider that slides between them; and the hand's
--- scale on it, which the glider takes while it lies on this choice.
+-- scale on it, which the glider takes while it lies on this choice. A locked choice (`IsLocked`) answers the hand as a
+-- button that cannot be used, its word greyed and lifted off the middle; it is still pressed, to be refused.
 local function choice(props: {
 	Name: string,
 	Center: Vector2,
@@ -79,11 +85,15 @@ local function choice(props: {
 	Word: string,
 	TextSize: number,
 	IsPicked: () -> boolean,
+	IsLocked: (() -> boolean)?,
 	Pick: () -> (),
 	Dealt: () -> number,
 }): ({ Instance }, () -> number)
+	local isLocked = props.IsLocked or function(): boolean
+		return false
+	end
 	local hand = Hand.React("Take", function(): boolean
-		return not props.IsPicked()
+		return not props.IsPicked() and not isLocked()
 	end)
 	local picked = spring(function(): number
 		return if props.IsPicked() then 1 else 0
@@ -98,12 +108,15 @@ local function choice(props: {
 	local word = Label({
 		Name = `{props.Name}Word`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
+		Position = function()
+			return if isLocked() then position - UDim2.fromOffset(0, Layout.LOCKED_RISE) else position
+		end,
 		Size = size,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
 		TextSize = props.TextSize,
 		TextColor3 = function()
+			if isLocked() then return Parts.LOCKED end
 			return Palette.Lavender:Lerp(Palette.White, picked())
 		end,
 		ZIndex = 6,
@@ -279,6 +292,47 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 	return pieces
 end
 
+-- Under a locked difficulty's name: the padlock and the wave it asks for (MapsCore.DifficultyRequirementText, in the
+-- refusal, says on which difficulty).
+local function lockedNote(name: string, center: Vector2, isLocked: () -> boolean, scale: () -> number): Frame
+	return create("Frame")({
+		Name = `{name}Lock`,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(center.X, center.Y + Layout.LOCKED_NOTE_DROP),
+		Size = UDim2.fromOffset(0, Layout.LOCKED_NOTE_TEXT),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
+		Visible = isLocked,
+		ZIndex = 6,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, Layout.LOCKED_NOTE_GAP),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		create("UIScale")({ Scale = scale }),
+		Components.Picture(EIcons.Lock, {
+			Name = "Padlock",
+			Size = Components.PictureBox(Layout.LOCKED_NOTE_TEXT),
+			ImageColor3 = Palette.Lavender,
+			LayoutOrder = 1,
+			ZIndex = 6,
+		}),
+		Label({
+			Name = "Wave",
+			Size = UDim2.fromOffset(0, Layout.LOCKED_NOTE_TEXT),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			FontFace = Font.DisplayBold,
+			TextSize = Layout.LOCKED_NOTE_TEXT,
+			TextColor3 = Palette.Lavender,
+			LayoutOrder = 2,
+			ZIndex = 6,
+			Text = `WAVE {MapsCore.DIFFICULTY_UNLOCK_WAVE}`,
+		}),
+	})
+end
+
 local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
 	local count = #MapsCore.DIFFICULTIES
 	local gap = Layout.DIFFICULTY_GAP
@@ -288,6 +342,10 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 	local centers = table.create(count)
 	local scales = table.create(count)
 	for order, difficulty in MapsCore.DIFFICULTIES do
+		local isLocked = derive(function(): boolean
+			return not Parts.IsDifficultyOpen(state, Parts.PickedMap(state), order)
+		end)
+		local dealt = Parts.Dealt(state, elapsed, Gesture.DIFFICULTY_DELAY + Gesture.STAGGER * (order - 1))
 		centers[order] = columnX(order, count, gap)
 		pieces[#pieces + 1], scales[order] = choice({
 			Name = difficulty,
@@ -298,11 +356,15 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 			IsPicked = function()
 				return state.PickDifficulty() == difficulty
 			end,
+			IsLocked = isLocked,
 			Pick = function()
 				actions.PickDifficulty(difficulty)
 			end,
-			Dealt = Parts.Dealt(state, elapsed, Gesture.DIFFICULTY_DELAY + Gesture.STAGGER * (order - 1)),
+			Dealt = dealt,
 		})
+		pieces[#pieces + 1] = lockedNote(difficulty, Vector2.new(centers[order], y), isLocked, function(): number
+			return dealt() * scales[order]()
+		end)
 	end
 
 	-- The slab wears the colour of the tile it is passing, so a jump to a harder one heats up on the way there.

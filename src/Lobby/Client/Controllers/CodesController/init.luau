@@ -15,6 +15,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local CodesUI = require(script.CodesUI)
@@ -406,6 +407,17 @@ local function updateScale()
 end
 
 CodesController.OnStart = function()
+	-- On a pad: the selection on the field (A opens the console's keyboard), B shuts it.
+	GamepadController.Screen({
+		IsOpen = CodesController.IsOpen,
+		Close = CodesController.Close,
+		First = GamepadController.FirstIn("Codes", { "Box", "Redeem", "Exit" }),
+		Root = GamepadController.RootOf("Codes"),
+		Gui = "Codes",
+		Keys = {
+			{ Key = Enum.KeyCode.ButtonX, Button = { "Redeem" }, Press = actions.Redeem },
+		},
+	})
 	local isPayingOut = source(false)
 	vide.mount(function()
 		-- Drawn only while it is up, still leaving, or its Gems or XP are still in the air: shut, it costs nothing.

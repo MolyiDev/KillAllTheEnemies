@@ -13,6 +13,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local HealthBar = require(script.Parent.HealthBar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -46,6 +47,9 @@ local Layout = table.freeze({
 	HEALTH_WIDTH = 300,
 	HEALTH_HEIGHT = 30,
 	HEALTH_GAP = 14,
+	-- On a pad, the shoulders that turn the slot in hand stand either side of the row, this far off its edge.
+	SHOULDER_SIZE = 30,
+	SHOULDER_GAP = 16,
 })
 local SWAP_SECONDS = 0.35
 -- A bought upgrade landing in the gun's slot hits harder than a plain swap, and for longer.
@@ -444,6 +448,15 @@ local function gunSlot(state: Types.THudState): Frame
 		return now >= weapon.BoughtAt() and now < weapon.LandAt()
 	end)
 
+	-- The gun last held stays in the slot after it is put away, so it shrinks out of the row with the slot instead of
+	-- vanishing as the slot starts to leave. A derive passes on only a change, so the gun going away copies nothing.
+	local lastPicture: GunPicture.TPicture? = nil
+	local picture = derive(function(): GunPicture.TPicture?
+		local current = heldPicture(state)
+		if current then lastPicture = current end
+		return lastPicture
+	end)
+
 	-- 0 out of the row, 1 in it, past 1 for a moment on the way in.
 	local presence = Hand.Spring(function(): number
 		return if state.GunModel() ~= nil or isAwaiting() then 1 else 0
@@ -503,9 +516,7 @@ local function gunSlot(state: Types.THudState): Frame
 				return t > 0 and t < 1
 			end,
 		}),
-		GunPicture.Build(function()
-			return heldPicture(state)
-		end, {
+		GunPicture.Build(picture, {
 			Lean = -Layout.GUN_TILT,
 			Rotation = function()
 				return Arrive.SPIN * (1 - presence())
@@ -530,6 +541,10 @@ local function gunSlot(state: Types.THudState): Frame
 		Components.KeyBadge(GUN_KEY, Layout.KEY_SIZE, {
 			Position = UDim2.fromOffset(Layout.KEY, Layout.KEY),
 			ZIndex = 3,
+			-- A pad turns the slots with its shoulders, not a key per slot.
+			Visible = function()
+				return not Pad.IsActive()
+			end,
 		}),
 		Components.Sheen(function()
 			local land = landing(Knock.SHEEN_SECONDS)
@@ -549,6 +564,25 @@ local function gunSlot(state: Types.THudState): Frame
 	})
 end
 
+-- LB and RB either side of the row, on a pad while the row holds something.
+local function shoulders(state: Types.THudState): { Frame }
+	local reach = Layout.SLOT / 2 + Layout.SHOULDER_GAP + Layout.SHOULDER_SIZE / 2
+	local list = {}
+	for index, key in { state.PadKeys.Previous, state.PadKeys.Next } do
+		local side = if index == 1 then -1 else 1
+		list[index] = Components.PadGlyph(key, Layout.SHOULDER_SIZE, {
+			Name = if index == 1 then "Previous" else "Next",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = Hotbar.GUN_SLOT + UDim2.fromOffset(side * reach, 0),
+			Visible = function()
+				return Pad.IsActive() and state.GunModel() ~= nil
+			end,
+		})
+	end
+
+	return list
+end
+
 function Hotbar.Build(state: Types.THudState): Frame
 	return create("Frame")({
 		Name = "Hotbar",
@@ -559,6 +593,7 @@ function Hotbar.Build(state: Types.THudState): Frame
 		end,
 		money(state),
 		gunSlot(state),
+		shoulders(state),
 		healthBar(state),
 	})
 end

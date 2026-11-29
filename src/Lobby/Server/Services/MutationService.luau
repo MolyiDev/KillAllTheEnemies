@@ -366,7 +366,6 @@ ClientNetworkMutation.Brew.On(function(player: Player, first: number, second: nu
 	end
 
 	ServerNetworkMutation.Brewed.Fire(player, made)
-	if #made > 0 then DatabaseService.SaveAsync(player) end
 end)
 
 -- Answered with a Dissolved, a refused one too, after the Sync of the same write.
@@ -382,7 +381,6 @@ ClientNetworkMutation.Dissolve.On(function(player: Player, potionIds: { number }
 	end)
 
 	ServerNetworkMutation.Dissolved.Fire(player, gone)
-	if #gone > 0 then DatabaseService.SaveAsync(player) end
 end)
 
 ClientNetworkMutation.Equip.On(function(player: Player, potionId: number)
@@ -424,11 +422,7 @@ ClientNetworkMutation.BuySlot.On(function(player: Player)
 	end)
 
 	local profile = DatabaseService.Get(player)
-	if isBought then
-		DatabaseService.SaveAsync(player)
-	elseif profile then
-		send(player, profile)
-	end
+	if not isBought and profile then send(player, profile) end
 end)
 
 -- Only flags the profile already holds are cleared, so a made-up id changes nothing. The screen has already shown the

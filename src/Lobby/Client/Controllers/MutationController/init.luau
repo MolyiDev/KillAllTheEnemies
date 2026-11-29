@@ -15,6 +15,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -284,6 +285,12 @@ local function pickTab(tab: number)
 	end)
 	stir(Tune.MOTION_SECONDS)
 	SoundsCore.PlayClick()
+end
+
+-- The tab `step` on from the one up, round past the end (the pad's shoulders): MUTATE and POTIONS.
+function MutationController.TurnTab(step: number)
+	if not state.IsOpen() then return end
+	pickTab((state.Tab() - 1 + step) % 2 + 1)
 end
 
 local function setPicks(picks: { number }, pickedId: number?)
@@ -703,6 +710,30 @@ local function brewBought(now: number)
 end
 
 MutationController.OnStart = function()
+	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its tabs.
+	GamepadController.Screen({
+		IsOpen = MutationController.IsOpen,
+		Close = MutationController.Close,
+		First = GamepadController.FirstIn("Mutation", { "Energy*", "Slot*", "Exit" }),
+		Prev = function()
+			MutationController.TurnTab(-1)
+		end,
+		Next = function()
+			MutationController.TurnTab(1)
+		end,
+		Root = GamepadController.RootOf("Mutation"),
+		Gui = "Mutation",
+		Tabs = { First = "Tab1", Last = "Tab2" },
+		Keys = {
+			{
+				Key = Enum.KeyCode.ButtonX,
+				Button = { "Brew" },
+				Press = function()
+					if state.Tab() == 1 then actions.Brew() end
+				end,
+			},
+		},
+	})
 	vide.mount(function()
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS

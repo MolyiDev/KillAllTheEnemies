@@ -27,7 +27,7 @@ local data: TData.TEnemy = {
 	IntroRound = 5,
 	SpawnWeight = 2,
 	GoldDrop = 10,
-	Energy = { Upgrade = EUpgradesIds.Armor, Cost = 4, Chance = 0.05, Color = Color3.fromRGB(158, 186, 217) },
+	Energy = { Upgrades = { EUpgradesIds.Armor }, Cost = 4, Chance = 0.05, Color = Color3.fromRGB(158, 186, 217) },
 }
 
 return table.freeze(data)

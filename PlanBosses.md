@@ -794,11 +794,12 @@ in `Spider/preview/clips/`; nothing is uploaded or in the game). The opening and
   - **Kill**: she heals 10% as the body is torn off its head, and the pile lies where the body lands when a body
     can stand there (else where it fell). **Escape**: the new body is loaded on its landing spot, unseen and held,
     and let go as the clip stands the player up.
-  - **The victim's view** (the user's picks from rendered variants, 2026-11-27): the kill is one move with no cut
-    (in on the bite, back down in front of her so her head is in the middle as it bursts theirs, the thrown body
-    let go out of frame); the escape has one cut, as the blades open; both on a smooth path
-    (`Client/Utils/cameraPath`) with every beat's shake and kick felt in full. The view goes back as the escape
-    stands them up, or about a second after the kill's clip ends. A revive after a kill is built, and watched, at
+  - **The victim's view** (since 2026-11-28 the user's pick A from a second round of variants, Animations.md
+    section 21): one move in profile for both endings, from her right as she prods, up with the body beside her
+    jaws, under the blade she throws with for the snap; the escape ends on the player's own camera, so the hand-back
+    has no cut. Both on a smooth path (`Client/Utils/cameraPath`) with every beat's shake and kick felt in full, and
+    the whole match slowed on the bite, the snap and the escape's last shot (`BossesCore.EXECUTION_SLOW`). The view
+    goes back as the escape stands them up, or about a second after the kill's clip ends. A revive after a kill is built, and watched, at
     the pile where the body was thrown. The Intro's last two cuts became one move (variant C, on the game's own
     curve). Animations.md section 19 has what the user said of each round.
   - **Its effects (2026-11-27, VFX.md 43, the table in `Assets/effects/spider/README.md`; seen in ror from the
@@ -825,8 +826,11 @@ a probe; not seen there: Studio was off screen).**
   how far ahead it is.
 - **In code**: his kit's `Execution` (`Data/Enemies/TRex.luau`; `Tear`, `Snap`, `Draw`, `Shots` and `Free` are now
   the Spider Queen's alone and optional, `Gone` and `Spit` his), his beats in `BossController/Execution` (`TREX`,
-  `trexOpening` / `trexKill` / `trexEscape`), his shots in `BossesCore.EXECUTION_SHOTS.TRex` (one move each ending,
-  no cut; filmed first: `TRex/preview/Execute*_camera.mp4`, not picked from variants).
+  `trexOpening` / `trexKill` / `trexEscape`), his shots in `BossesCore.EXECUTION_SHOTS.TRex` (since 2026-11-28 the
+  user's pick B, "ride the throw": up with the body each time it is thrown, over the open jaws, over the player's
+  shoulder in the escape and ending on their own camera; Animations.md section 21), and the match slowed on the
+  stamp, the body over the jaws, the bite and the blast (`BossesCore.EXECUTION_SLOW`). The clips changed 2026-11-29:
+  he tips his head back to meet the falling body (it came through his skull), and the escape's jaws open wider.
 - **Eaten, then spat out**: the head is unseen from the first bite and the whole body from `Gone` (by
   `LocalTransparencyModifier`, so its looks are still there to cut bricks from); at `Spit` its bricks are thrown
   out of his mouth onto `Land` (`reviveFx.Spill`), which is the pile a revive stands out of. Each brick is

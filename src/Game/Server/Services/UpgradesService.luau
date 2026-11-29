@@ -145,9 +145,9 @@ function UpgradesService.Grant(player: Player, round: number)
 	dealNext(player)
 end
 
--- The console's hand on a stat: what `player`'s run adds up to for `upgradeId` becomes `amount`, picks and potions
--- included, and their client is told (it works its own walk, fire rate and ability numbers from the same sums). The
--- cards' levels stay as they are.
+-- What `player`'s run adds up to for `upgradeId`, picks and potions together, becomes `amount` (the console's hand on
+-- a stat, and each potion drunk), and their client is told: it works its own walk, fire rate and ability numbers from
+-- the same sums. The cards' levels stay as they are.
 function UpgradesService.SetStat(player: Player, upgradeId: number, amount: number)
 	upgradeStats.Set(player, upgradeId, amount)
 	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, amount)

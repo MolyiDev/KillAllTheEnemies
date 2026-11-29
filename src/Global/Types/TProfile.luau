@@ -175,6 +175,9 @@ export type TProfile = {
 	-- How many times this player was in the run as a boss fell, by map Name: what opens the map after it (MapsCore).
 	-- Nil until the first, so adding it needed no store wipe.
 	BossKills: { [string]: number }?,
+	-- The best wave cleared per map and difficulty ("Baseplate:Hard", MapsCore.DifficultyKey): what opens the next
+	-- difficulty on that map. Nil until the first, so adding it needed no store wipe.
+	DifficultyBest: { [string]: number }?,
 	-- The maps whose unlock the party screen has played, by Name, each true. Nil until the first.
 	MapsShown: { [string]: boolean }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").

@@ -11,6 +11,10 @@ local GuiService = game:GetService("GuiService")
 
 -- LOCAL
 local DEFAULT_HIGHLIGHT_KEY = Enum.KeyCode.DPadUp -- The default key to highlight the topbar icon
+-- Local change: the game owns the pad's selection (GamepadController: Select reaches the icons, B leaves them, its
+-- marker draws the selection), and D-pad Up is a run key. So no highlight key, no selection image, no hint and no
+-- B / Select of its own here.
+local GAME_OWNS_SELECTION = true
 local GAMEPAD_INPUT = Enum.PreferredInput.Gamepad
 local Gamepad = {}
 local Icon
@@ -22,6 +26,8 @@ function Gamepad.start(incomingIcon)
 	Icon = incomingIcon
 	Icon.highlightKey = if Icon.highlightKey ~= nil then Icon.highlightKey else DEFAULT_HIGHLIGHT_KEY -- What controller key to highlight the topbar (or set to false to disable)
 	Icon.highlightIcon = false -- Change to a specific icon if you'd like to highlight a specific icon instead of the left-most
+
+	if GAME_OWNS_SELECTION then return end
 
 	-- We defer so the developer can make changes before the
 	-- gamepad controls are initialized
@@ -143,6 +149,7 @@ end
 
 -- This called when the icon's ClickRegion is created
 function Gamepad.registerButton(buttonInstance)
+	if GAME_OWNS_SELECTION then return end
 	-- This provides a basic level of support for controllers by making
 	-- the icons easy to highlight via the virtual cursor, then
 	-- when selected, focuses in on the selected icon and hops

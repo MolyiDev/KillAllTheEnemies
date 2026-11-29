@@ -103,7 +103,6 @@ local function redeem(player: Player, text: string): (number, TCode?)
 		return true
 	end)
 	if not isPaid then return Status.Failed end
-	DatabaseService.SaveAsync(player)
 	return Status.Redeemed, code
 end
 

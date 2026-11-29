@@ -12,6 +12,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local Hand = require(script.Parent.Hand)
 local Icons = require(script.Parent.Icons)
+local Pad = require(script.Parent.Pad)
 local Theme = require(script.Parent.Theme)
 
 local create = vide.create
@@ -23,6 +24,16 @@ local Palette = Theme.Palette
 type TProps = { [any]: any }
 
 local NO_PROPS = table.freeze({})
+-- The share of a pad glyph's picture its button fills, and how far and how fast it dips while held.
+local PAD_GLYPH_SHARE = 0.75
+local PAD_GLYPH_DIP = 0.18
+local PAD_GLYPH_DIP_PERIOD = 0.12
+local PAD_GLYPH_DIP_DAMPING = 0.45
+-- GamepadController's tab sticker (34) and its gap off the tab (10).
+local PAD_STICKER = 34
+local PAD_STICKER_GAP = 10
+local PAD_TAB_SHIFT = PAD_STICKER + PAD_STICKER_GAP
+local PAD_TAB_SHIFT_PERIOD = 0.25
 -- The designer's look, measured off his art (UIMatt.md, In-Game HUD; drawn at twice 1080, so his 2 px are 1 here).
 -- Every size handed to these is his OUTER drawn rect, stroke included, so his rects can be used as they are.
 local Look = table.freeze({
@@ -197,6 +208,14 @@ local TEXTURE_TRANSPARENCY = 1 - Icons.PANEL_TEXTURE_PEAK
 local TEXTURE_PHASES = Icons.PANEL_TEXTURE_SIZE // 2
 
 local Components = {}
+
+-- The corner brackets' look, in design px, for what draws them by hand (the pad's marker).
+Components.BRACKET = table.freeze({
+	RADIUS = Look.BRACKET_RADIUS,
+	LENGTH = Look.BRACKET_LENGTH,
+	OUTSET = Look.BRACKET_OUTSET,
+	OPEN = Look.BRACKET_OPEN,
+})
 
 -- Counts the panels built, so each looks into the streak texture at a different place.
 local texturesMade = 0
@@ -592,16 +611,18 @@ end
 --
 -- `isClosed` (a source) closes them round what is picked: each window grows to a quarter of the frame, so the four
 -- legs run along the edges and meet in the middle of each side as one whole outline, which then seals (`merge`).
--- Let go, the outline parts at the same four places and the legs run back to the corners.
+-- Let go, the outline parts at the same four places and the legs run back to the corners. `stroke` is the line's
+-- thickness in px, the set's own by default.
 function Components.Brackets(
 	rise: (() -> number)?,
 	transparency: any?,
 	length: number?,
-	isClosed: (() -> boolean)?
+	isClosed: (() -> boolean)?,
+	stroke: number?
 ): Frame
 	local alpha = transparency or Look.BRACKET_TRANSPARENCY
 	local leg = length or Look.BRACKET_LENGTH
-	local thickness = Look.BRACKET_THICKNESS
+	local thickness = stroke or Look.BRACKET_THICKNESS
 	local slack = Look.BRACKET_SLACK
 	local share, seal, isSealed
 	if isClosed then
@@ -1117,9 +1138,138 @@ local function keyLabel(keyCode: Enum.KeyCode): string
 	return string.upper(if printed ~= "" then printed else keyCode.Name)
 end
 
+-- A pad's button as its glyph (KeyImages.GetForPad, in the pad's brand), shown only while the player is on a pad. `keyCode` is an Enum.KeyCode or a
+-- source of one or nil; `size` is the button's drawn side, and the picture is drawn bigger round it, as the art's
+-- button fills only PAD_GLYPH_SHARE of it. The art cuts the letter out of the button, so an ink disc behind fills it.
+-- At rest it is still; it dips while its button is held and springs back as it is let go.
+function Components.PadGlyph(keyCode: any, size: number, props: TProps?): Frame
+	local current = function(): Enum.KeyCode?
+		return read(keyCode)
+	end
+	local dip = Hand.Spring(function(): number
+		local key = current()
+		return if key and Pad.IsDown(key)() then 1 else 0
+	end, PAD_GLYPH_DIP_PERIOD, PAD_GLYPH_DIP_DAMPING)
+
+	return create("Frame")({
+		Name = "PadKey",
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return Pad.IsActive() and current() ~= nil
+		end,
+		-- The dip shrinks a face held at the middle, so it goes in about its middle wherever the glyph is anchored or
+		-- laid out (a UIScale on the glyph itself shrinks it toward its anchor).
+		create("Frame")({
+			Name = "Face",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			create("UIScale")({
+				Scale = function()
+					return 1 - PAD_GLYPH_DIP * dip()
+				end,
+			}),
+			create("Frame")({
+				Name = "Fill",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.5, 0.5),
+				BackgroundColor3 = Look.PLAQUE_FACE,
+				BorderSizePixel = 0,
+				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+			}),
+			create("ImageLabel")({
+				Name = "Glyph",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(1 / PAD_GLYPH_SHARE, 1 / PAD_GLYPH_SHARE),
+				BackgroundTransparency = 1,
+				ScaleType = Enum.ScaleType.Fit,
+				ZIndex = 2,
+				Image = function(): string
+					Pad.Brand()
+					local key = current()
+					return if key then KeyImages.GetForPad(key) else ""
+				end,
+			}),
+		}),
+		props or NO_PROPS,
+	})
+end
+
+-- On a pad, a row that fills its panel edge to edge (the classes' ability cards, the equipment's slot tabs) is drawn in
+-- toward its middle to this share of its width, so its shoulder keys stand beside it inside the panel.
+Components.PAD_SQUEEZE = 0.8
+
+-- 0 to 1 as the pad is picked up, sliding: how far a full row is drawn in (Components.Squeezed).
+function Components.PadSqueeze(): () -> number
+	return Hand.Spring(function(): number
+		return if Pad.IsActive() then 1 else 0
+	end, PAD_TAB_SHIFT_PERIOD)
+end
+
+-- `x` (a piece's middle) drawn in toward `middle` as far as `squeeze` (PadSqueeze) says, and the scale the piece is
+-- drawn at there.
+function Components.Squeezed(x: number, middle: number, squeeze: number): (number, number)
+	local scale = 1 - (1 - Components.PAD_SQUEEZE) * squeeze
+	return middle + (x - middle) * scale, scale
+end
+
+-- Where a squeezed row's shoulder key stands (GamepadController's "Slot" sticker, which finds it by its PadSlot* name):
+-- off its end on `Side` (-1 left, 1 right) as a tab row's keys stand off theirs, at `Y` (its middle), for a row
+-- reaching `Half` px either side of `Middle` unsqueezed and drawn in by `Squeeze` (PadSqueeze).
+export type TPadSlot = {
+	Name: string,
+	Middle: number,
+	Half: number,
+	Y: number,
+	Side: number,
+	Squeeze: () -> number,
+}
+
+function Components.PadSlot(spec: TPadSlot): Frame
+	return create("Frame")({
+		Name = `PadSlot{spec.Name}`,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			local _, scale = Components.Squeezed(0, 0, spec.Squeeze())
+			local reach = spec.Half * scale + PAD_STICKER_GAP + PAD_STICKER / 2
+			return UDim2.fromOffset(math.round(spec.Middle + spec.Side * reach), spec.Y)
+		end,
+		Size = UDim2.fromOffset(PAD_STICKER, PAD_STICKER),
+		BackgroundTransparency = 1,
+		ZIndex = 20,
+	})
+end
+
+-- How far right a screen's tab row stands on a pad, 0 to PAD_TAB_SHIFT px, sliding as the pad is picked up or put
+-- down: the room for LB's picture before the first tab (GamepadController's sticker and its gap), inside the panel.
+function Components.PadTabShift(): () -> number
+	return Hand.Spring(function(): number
+		return if Pad.IsActive() then PAD_TAB_SHIFT else 0
+	end, PAD_TAB_SHIFT_PERIOD)
+end
+
 -- A keybind badge, his grey-edged ink square with the key's letter. `key` is an Enum.KeyCode or a source of one or
--- nil; nil hides it.
-function Components.KeyBadge(key: any, size: number, props: TProps?): Frame
+-- nil; nil hides it. With `padKey` (the same, for a pad) it is that button's glyph while the player is on a pad.
+function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any?): Frame
+	if padKey ~= nil then
+		return create("Frame")({
+			Name = "Key",
+			Size = UDim2.fromOffset(size, size),
+			BackgroundTransparency = 1,
+			Components.KeyBadge(key, size, {
+				Visible = function()
+					return not Pad.IsActive() and read(key) ~= nil
+				end,
+			}),
+			Components.PadGlyph(padKey, size),
+			props or NO_PROPS,
+		})
+	end
+
 	local name = if type(key) == "function"
 		then function(): string
 			local current = key()

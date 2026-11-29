@@ -63,7 +63,6 @@ local function registerGems()
 				Conch.log("error", "Your profile is not loaded.")
 				return
 			end
-			DatabaseService.SaveAsync(player)
 
 			Conch.log("normal", `Added {added} Gems ({total} now).`)
 		end,
@@ -172,7 +171,6 @@ local function commit(
 		return false
 	end
 
-	DatabaseService.SaveAsync(player)
 	if sync then sync(player) end
 	return true
 end

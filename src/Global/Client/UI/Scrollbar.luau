@@ -3,9 +3,11 @@
 -- accent pill in a dark groove. It follows the scroll on a spring, widens and glows under the hand, is dragged or
 -- clicked to a place, squashes against an end the player scrolled into, and is gone while nothing overflows.
 --
--- CanvasPosition and the canvas's offset are in the canvas's own unscaled px under a UIScale, so the canvas must be
--- sized in offset (not AutomaticCanvasSize). The window's height is read from its offset where it has one; otherwise
--- it is worked out from the absolute pair, which a UIScale changes on both at once.
+-- The canvas's offset is in design px, but CanvasPosition is in screen px: under a screen's UIScale the scroll ends at
+-- the canvas's height times that scale, so on a screen under 1080 a bar worked from design px stopped part way down
+-- with the list at its end. Every read and write of CanvasPosition goes through Units. The canvas must be sized in
+-- offset (not AutomaticCanvasSize). The window's height is read from its offset where it has one; otherwise it is
+-- worked out from the absolute pair, which a UIScale changes on both at once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
@@ -20,6 +22,18 @@ local source = vide.source
 local Palette = Theme.Palette
 
 local Scrollbar = {}
+
+-- How many screen px (CanvasPosition's) one of `frame`'s design px is: the UIScales over it. Read off the window's
+-- offset height where it has one, else off the canvas's; 1 until it is laid out.
+function Scrollbar.Units(frame: ScrollingFrame): number
+	local window = frame.Size.Y
+	if window.Scale == 0 and window.Offset > 0 and frame.AbsoluteSize.Y > 0 then
+		return frame.AbsoluteSize.Y / window.Offset
+	end
+	local canvas = frame.CanvasSize.Y.Offset
+	local absolute = frame.AbsoluteCanvasSize.Y
+	return if canvas > 0 and absolute > 0 then absolute / canvas else 1
+end
 
 -- Sizes in design px, periods in seconds.
 local Tune = table.freeze({
@@ -79,6 +93,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		end
 		canvasUnits(canvas)
 		windowUnits(window)
+		scrolled(frame.CanvasPosition.Y / Scrollbar.Units(frame))
 	end
 
 	local range = derive(function(): number
@@ -128,7 +143,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	end)
 
 	local function onScrolled()
-		local y = frame.CanvasPosition.Y
+		local y = frame.CanvasPosition.Y / Scrollbar.Units(frame)
 		scrolled(y)
 		local most = range()
 		local atEnd = if most <= 0 then 0 elseif y <= 0.5 then -1 elseif y >= most - 0.5 then 1 else 0
@@ -154,7 +169,6 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		end),
 	}
 	measure()
-	scrolled(frame.CanvasPosition.Y)
 
 	-- The drag: where along the bar the hand is, in design px, from the groove's place on screen (an InputObject and
 	-- AbsolutePosition are in the same space).
@@ -170,7 +184,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		local room = length() - thumbLength()
 		if room <= 0 then return end
 		local share = math.clamp((along(input) - grabOffset) / room, 0, 1)
-		frame.CanvasPosition = Vector2.new(frame.CanvasPosition.X, share * range())
+		frame.CanvasPosition = Vector2.new(frame.CanvasPosition.X, share * range() * Scrollbar.Units(frame))
 	end
 	local function release()
 		for _, connection in dragConnections do

@@ -81,9 +81,7 @@ end
 local function answer(player: Player, board: number, slots: { number }, gems: number)
 	-- The write sent the new State (OnProfileChanged); a refused one sends the State as it stands, so the screen
 	-- waiting on an answer is put right.
-	if #slots > 0 then
-		DatabaseService.SaveAsync(player)
-	else
+	if #slots == 0 then
 		local profile = DatabaseService.Get(player)
 		if profile then send(player, profile) end
 	end
