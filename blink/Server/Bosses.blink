@@ -1,6 +1,7 @@
 import "../Types/EnemyInstanceId.blink"
 import "../Types/DataId.blink"
 import "../Types/Vec.blink"
+import "../Types/Player.blink"
 
 -- A boss's fight (BossService, BossIntroService), to everybody: the boss is the round's, so it is shown to all.
 
@@ -45,4 +46,22 @@ event Knocked {
 	type: Reliable,
 	call: SingleAsync,
 	data: (Vec.Type)
+}
+
+-- The receiver's own body is caught in a web: held where it stands for this many seconds. The client owns its body,
+-- so the hold is laid on there (TimeController).
+event Webbed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: f32
+}
+
+-- A boss finishing a player it killed (BossService's executions), to everybody. (boss, the player, the stage:
+-- EExecutionStages, a spot and a number by stage)
+event Execution {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Player.Type, u8, Vec.Type, f32)
 }

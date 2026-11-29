@@ -91,14 +91,14 @@ local function categories(): { Types.TCategory }
 		table.freeze({
 			Key = 1,
 			Word = "MONSTERS",
-			Picture = EIcons.Zombie,
+			Picture = EIcons.MonsterHorde,
 			Accent = Palette.Green,
 			Enemies = table.freeze(monsters),
 		}),
 		table.freeze({
 			Key = 2,
 			Word = "BOSSES",
-			Picture = EIcons.ZombieKing,
+			Picture = EIcons.BossSigil,
 			Accent = Palette.Pink,
 			Enemies = table.freeze(bosses),
 		}),

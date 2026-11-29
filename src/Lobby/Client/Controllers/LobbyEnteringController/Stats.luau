@@ -150,7 +150,7 @@ local CARDS: { TCard } = {
 		Name = "Wave",
 		Accent = Colors.WAVE,
 		Word = "WAVE REACHED",
-		Picture = EIcons.ZombieKing,
+		Picture = EIcons.WaveFlag,
 		Value = function(state)
 			local record = state.Record()
 			return if record then record.Wave else 0

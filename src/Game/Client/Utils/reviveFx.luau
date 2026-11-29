@@ -36,6 +36,20 @@ local Tune = table.freeze({
 	BURST_AWAY = 0.45,
 	SPIN = NumberRange.new(7, 16),
 	GRAVITY = 85,
+	-- A body spat back out (Spill): its bricks leave from within SPILL_MOUTH of the mouth, each thrown to come down
+	-- SPILL_SECONDS later on a spot of its own round where the pile lies, SPILL_JITTER off it. The spots are a
+	-- sunflower's seeds (SPILL_TURN apart round the middle), which fill a disc evenly, SPILL_ROOM square studs of
+	-- floor to a brick (a body's 34 lie within 5 studs; more bricks, a wider pile). Thrown anywhere within 1.8
+	-- studs they came down on each other and a quarter of them settled stacked, in towers up to 7 bricks tall
+	-- (performance/optimization-2026-11-26/harness/spill.luau: none stacked now, with 34 bricks or 91).
+	SPILL_MOUTH = 0.6,
+	SPILL_ROOM = 2.3,
+	SPILL_JITTER = 0.25,
+	SPILL_TURN = math.pi * (3 - math.sqrt(5)),
+	SPILL_SECONDS = NumberRange.new(0.4, 0.58),
+	-- A brick's two bounces carry it on about this many seconds of the speed it came down across the floor with, so
+	-- it is thrown that much short of its spot (measured: 2.4 studs past the pile's middle on average without).
+	SPILL_CARRY = 0.18,
 	BOUNCE = 0.42,
 	FRICTION = 0.55,
 	BOUNCES = 2,
@@ -695,6 +709,60 @@ function reviveFx.Crumble(player: Player, character: Model)
 	SoundsCore.PlayWorldRandom("Revive", "Spill", center)
 end
 
+-- `player`'s body, eaten by a boss, comes back out as its bricks: thrown out of its mouth at `from` to fall into the
+-- pile at `onto`, where a revive stands them back up. The body is not seen by then, so nothing of it is hidden; the
+-- bricks are cut from its parts as they are and come out cold, in their own colours.
+function reviveFx.Spill(player: Player, character: Model, from: Vector3, onto: Vector3, isQuiet: boolean?)
+	local old = piles[player]
+	if old then clearPile(old) end
+	local parts = lookParts(character)
+	if #parts == 0 then return end
+
+	local floorY = floorUnder(onto, 2, onto.Y)
+	local center = Vector3.new(onto.X, floorY + Tune.ROOT_HEIGHT, onto.Z)
+	local wear = wearOf(character, parts)
+	local bricks = {}
+	-- Cut part by part, so shuffled: else the torso's bricks would take the middle spots and the legs' the rim.
+	local cells = cellsOf(parts)
+	random:Shuffle(cells)
+	local firstTurn = random:NextNumber(0, math.pi * 2)
+	local reach = math.sqrt(#cells * Tune.SPILL_ROOM / math.pi)
+	for index, cell in cells do
+		local start = from + random:NextUnitVector() * random:NextNumber(0, Tune.SPILL_MOUTH)
+		local brick = brickOf(cell, CFrame.new(start) * cell.Part.CFrame.Rotation, wear, false)
+		local turn = firstTurn + index * Tune.SPILL_TURN
+		local spread = math.sqrt((index - 0.5) / #cells) * reach
+		local aim = Vector3.new(onto.X + math.cos(turn) * spread, floorY, onto.Z + math.sin(turn) * spread)
+			+ random:NextUnitVector() * FLAT * Tune.SPILL_JITTER
+		local seconds = random:NextNumber(Tune.SPILL_SECONDS.Min, Tune.SPILL_SECONDS.Max)
+		local carry = Tune.SPILL_CARRY / seconds
+		local touch = (aim + start * FLAT * carry) / (1 + carry)
+		touch = Vector3.new(touch.X, floorY, touch.Z)
+		brick.Velocity = (touch - start) / seconds + UP * (Tune.GRAVITY * seconds / 2)
+		brick.Axis = random:NextUnitVector()
+		brick.Spin = random:NextNumber(Tune.SPIN.Min, Tune.SPIN.Max)
+		table.insert(bricks, brick)
+	end
+
+	piles[player] = {
+		Bricks = bricks,
+		Falling = #bricks,
+		Rested = {},
+		LandHeardAt = -math.huge,
+		Center = center,
+		FloorY = floorY,
+		Rebuild = nil,
+	}
+	-- `isQuiet`: the caller voices it (a boss spitting the bricks out has its own sound).
+	if not isQuiet then SoundsCore.PlayWorldRandom("Revive", "Spill", center) end
+end
+
+-- A player coming back with no pile to stand out of (a body a boss holds, breaking out of it): the stand's light, on
+-- their chest at `at`.
+function reviveFx.Spark(at: Vector3)
+	burst("Chest", at, { Bloom = 1, Core = 1, Flecks = Tune.STAND_FLECKS })
+end
+
 -- When row `row` of `rows` lands, in seconds from the rebuild's start: from the feet up, the gaps closing.
 local function rowLandsAt(row: number, rows: number): number
 	local share = row / math.max(rows - 1, 1)
@@ -804,6 +872,13 @@ function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onSt
 	rebuild.Light = light
 	SoundsCore.PlayWorldRandom("Revive", "Rattle", feet + UP * 3)
 	return true
+end
+
+-- Where `player`'s pile lies (root height over its floor), or nil with none: not always where the body went down,
+-- since a boss that finishes a body throws it first.
+function reviveFx.PileAt(player: Player): Vector3?
+	local pile = piles[player]
+	return if pile then pile.Center else nil
 end
 
 -- The pile of a player who left, or a run that ended: gone.

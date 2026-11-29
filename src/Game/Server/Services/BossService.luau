@@ -1,7 +1,8 @@
 -- A boss's fight (PlanBosses.md): which of its attacks it makes and when, and the ones that are more than a ground
 -- warning: a charge's run and skid, a dive under the floor, the guards it raises and the shield they hold up, a pounce's
--- leap, a brood's hang out of reach over the egg sacs it lays. Also
--- what players' gadgets do to it: slowed by foam, baited by a decoy, each once in a while (canControl).
+-- leap, a brood's hang out of reach over the egg sacs it lays and the webs it throws from there, a walk in darts, and
+-- the execution of a player killed while it is up. Also what players' gadgets do to it: slowed by foam, baited by a
+-- decoy, each once in a while (canControl).
 --
 -- enemiesUpdate walks a boss between attacks and never starts one; while busy here its AttackWindup is positive (the
 -- body held where it stands, keeping its yaw), and through a run or a dive this moves it. Every warning goes through
@@ -31,11 +32,15 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
+local EExecutionStages = require(ReplicatedStorage.Types.Enums.EExecutionStages)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 local TData = require(ReplicatedStorage.Types.TData)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkBosses = Network.Server.Bosses
 
@@ -96,6 +101,14 @@ local Tune = table.freeze({
 	TURN_HEAD = 0.9,
 	TURN_TAIL = 0.7,
 	TURN_PROBES = 6,
+	-- A turn within TURN_EITHER degrees of straight back goes either way round, by room and then at random; one
+	-- whose short way meets a wall goes the long way when that is at most TURN_LONG_MOST degrees.
+	TURN_EITHER = 45,
+	TURN_LONG_MOST = 240,
+	-- Walking, a way this many degrees or more off its face is stepped round onto on its turn clips (BossesCore.TURNS)
+	-- rather than walked round, at most once every TURN_REST seconds; under it the walk turns it at its TurnRate.
+	TURN_FROM = 50,
+	TURN_REST = 1,
 	-- A charge's run is this many times as fast as authored: its tempo to this power, so it opens slower and ends
 	-- faster without its clip's feet sliding far.
 	RUN_TEMPO_POWER = 0.5,
@@ -153,13 +166,94 @@ local Tune = table.freeze({
 	POUNCE_FLIGHT = table.freeze({ 0.55, 1.4 }),
 	CHAIN_POUNCE_AFTER = 0.9,
 	CHAIN_POUNCE_MIN = 14,
-	-- A front strike aims its shapes onto its target by turning up to these offsets off the straight line (radians),
-	-- tried in order: a chevron's blades lie either side of its nose.
-	STRIKE_AIMS = table.freeze({ 0, 0.3, -0.3, 0.55, -0.55 }),
+	-- A front strike turns at most this far off the straight line to lay a blade on its target (radians).
+	STRIKE_TURN = 0.55,
 	-- A brood: its sacs are laid this long after it starts (up its line by then).
 	BROOD_LAY = 1.4,
 	-- Its young hatch this far round where their sac stood.
 	HATCH_SPREAD = 2.5,
+	-- A web thrown from its line (TEnemyWeb) is not aimed at a player one still holds, nor for this long after.
+	WEB_GRACE = 4,
+	-- Whoever a web holds, its young go for: the ones within WEB_YOUNG_REACH studs of them and not within
+	-- WEB_YOUNG_BUSY of somebody else, at WEB_RUSH times their speed until the hold lets go. None free, the sac
+	-- nearest them hatches for it.
+	WEB_YOUNG_REACH = 40,
+	WEB_YOUNG_BUSY = 8,
+	WEB_RUSH = 1.45,
+	-- A walk in darts (TEnemySkitter): how often a dart round its target changes side, and how often it closes in
+	-- instead of going round.
+	SKITTER_SWITCH = 0.3,
+	SKITTER_LUNGE = 0.3,
+	-- A player wading in one of its web patches is pounced on from this near, whatever the pounce's MinRange, and
+	-- that pounce weighs this many times as much in the draw. A patch counts under feet this far above or below it.
+	SNARED_MIN = 14,
+	SNARED_WEIGHT = 3,
+	PATCH_HEIGHT = 3,
+	-- An execution (TEnemyExecution). Where it stands for it: before the body the way it came at it, else round it by
+	-- these degrees in turn, on a floor within EXECUTION_LEVEL of the body's with the escape's landing on it too. A
+	-- body killed in the air lies on the floor up to EXECUTION_DROP under it.
+	EXECUTION_BEARINGS = table.freeze({ 0, 30, -30, 60, -60, 90, -90, 135, -135, 180 }),
+	EXECUTION_LEVEL = 1,
+	EXECUTION_DROP = 12,
+	-- A side is clear when the arena stands in no more than this share of the scene's shots (BossesCore.ShotsBlocked:
+	-- one key in twenty walled, or a few with something a client fades).
+	EXECUTION_CLEAR = 0.05,
+	-- It walks to its spot at this many times its speed when that is a clear line at most EXECUTION_WALK_MAX long,
+	-- turning onto the body at EXECUTION_TURN radians a second, and pounces there otherwise (one that cannot leap
+	-- walks a clear line of any length). A spot not reached
+	-- within EXECUTION_SECONDS of setting off is given up: the body bursts as any other.
+	EXECUTION_WALK = 1.6,
+	EXECUTION_WALK_MAX = 34,
+	EXECUTION_TURN = 5,
+	-- Walking there it slows to this share of its speed while it faces away from its way, and steers at a point this
+	-- share of the way off its spot (at most EXECUTION_LEAD_MAX studs) back down the scene's line, until it is
+	-- EXECUTION_CLOSE off it.
+	EXECUTION_CRAWL = 0.25,
+	EXECUTION_LEAD = 0.4,
+	EXECUTION_LEAD_MAX = 10,
+	EXECUTION_CLOSE = 4,
+	EXECUTION_SECONDS = 9,
+	-- The ending is settled no sooner than this after it is free of the move the kill found it in (what is left of
+	-- that is not time it spends over the body). It is what buying the escape takes from going down: REVIVE is up
+	-- 3.3 s in (HudController's Down), then the purchase dialog, its hold on the pay button, the payment and the
+	-- save. So the scene starts no sooner than this less its clip's time to the lock, and a boss with time in hand
+	-- walks slower to stand there as it may start, or waits on its spot.
+	EXECUTION_BUY_SECONDS = 11,
+	-- With somebody else standing it fights on, and sets off for the body this long before the scene may start: a
+	-- walk of EXECUTION_WALK_MAX at 0.7 of its speed, or all but the last of a pounce's landing. Meanwhile it starts
+	-- no move that would not be over by then; one of no set length (a leap, a run) counts as EXECUTION_MOVE_SECONDS.
+	EXECUTION_APPROACH = 3.5,
+	EXECUTION_MOVE_SECONDS = 4,
+	-- A body whose legs are a walk clip goes to its spot at one pace, never under this share of its own speed: with
+	-- more time in hand than that walk takes it waits where it is first. Slower, the clip crawled; unpaced, the feet
+	-- slid (the T-Rex stepping on the spot for 7 s over a walk of 0.1 studs a second, read back in a playtest).
+	EXECUTION_PACE_MIN = 0.45,
+	-- An escaped player's new body is let go this long after the clip stands them up: every client has swapped the
+	-- scene's body for it by then.
+	EXECUTION_STAND_MARGIN = 0.25,
+	-- A killed player counts as down for good this long after their view of the kill ends (BossesCore.KillViewEnd):
+	-- their client's clock runs a ping behind, and a match ended first stops it short of the view's end.
+	EXECUTION_VIEW_MARGIN = 0.25,
+	-- An R6 root's centre over its feet.
+	ROOT_HEIGHT = 3,
+	-- The body awake (BossesCore.CRAWL). The boss's own blow throws it clear when it falls within THROW_NEAR of the
+	-- boss: onto the first of THROW_CLEAR studs off that is level floor the boss can walk a straight line to, the
+	-- body's way there clear of walls, tried the way the blow sent it and round to THROW_SIDE degrees either side.
+	-- It then crawls at most CRAWL_MOST studs, stopping CRAWL_HEAD short of a wall or a ledge; a way with less than
+	-- CRAWL_ROOM to crawl costs a side up to CRAWL_COST of a walled shot. CRAWL_LIKELY: how far it has gone by a
+	-- scene that starts on time.
+	THROW_NEAR = 20,
+	THROW_CLEAR = table.freeze({ 26, 21, 16 }),
+	THROW_SIDE = 90,
+	CRAWL_MOST = 18,
+	CRAWL_HEAD = 4,
+	CRAWL_ROOM = 8,
+	CRAWL_COST = 0.5,
+	CRAWL_LIKELY = 15,
+	-- A snare (TEnemySnare) is thrown no sooner than this after it is planned: the boss turns onto the body first.
+	SNARE_TURN = 0.5,
+	-- Hauled in, the body is on its way from SNARE_START of the haul's seconds (the line spat, tight and taken).
+	SNARE_START = 0.25,
 })
 
 -- What players can do to a boss (canControl): slow it (foam), or bait its next move (a decoy).
@@ -167,6 +261,10 @@ type TControl = "Slow" | "Lure"
 
 -- A decoy it goes for: the lure's id (EnemyMovementService.SetLure) and where it stands.
 type TBait = { Id: number, Feet: vector }
+
+-- A turn on the spot on its turn clips (beginSpotTurn): from yaw From by Delta radians (+ to its left), clip Angle.
+-- WasBusy: it was held by a move already (an execution's walk), which keeps it once the turn is done.
+type TSpotTurn = { From: number, Delta: number, Angle: number, StartedAt: number, Length: number, WasBusy: boolean }
 
 type TRun = {
 	Index: number,
@@ -226,6 +324,55 @@ type TBrood = {
 	Attack: TData.TEnemyAttack,
 	EndsAt: number,
 	IsLaid: boolean,
+	-- The enemy clock its next web is thrown at, and how many it has thrown: each goes at the next player in turn.
+	NextWebAt: number,
+	WebsThrown: number,
+	-- Where each sac laid stands: one popped is gone from the world, and its young still come out there.
+	Spots: { [any]: vector },
+}
+
+-- A web patch one of its globs left: slowing whoever wades in it from From until Until (the enemy clock).
+type TPatch = { Center: vector, Radius: number, From: number, Until: number }
+
+-- A player killed while it is up, being finished (TEnemyExecution): waiting for the move it is in to end (fighting
+-- on until SetOffAt while somebody else stands), going to where it stands for the scene, then the scene from
+-- StartedAt. A revive asked for before the ending is locked makes it the escape; one asked for after, on a kill, is
+-- given once the scene is over. A kill's clip over, the boss is back in its fight while the player's view of it runs
+-- out (View): only they are still held.
+type TExecution = {
+	Player: Player,
+	Kit: TData.TEnemyExecution,
+	-- Where the boss stands for the scene and the yaw it faces. A boss that goes to the body follows the crawl with
+	-- it; one that brings the body in (TEnemySnare) picks it once it is free.
+	Stand: vector,
+	Yaw: number,
+	-- Snare: its web is thrown and the body is on its way in (TEnemySnare).
+	Phase: "Wait" | "Walk" | "Snare" | "Scene" | "View",
+	ClaimedAt: number,
+	-- The body awake: its middle on the floor at Lain, crawling the way CrawlYaw faces from CrawlAt (the enemy clock
+	-- its crawl's own clock starts at) for at most CrawlRoom studs.
+	Lain: vector,
+	CrawlYaw: number,
+	CrawlAt: number,
+	CrawlRoom: number,
+	-- A snare: the enemy clock its web's clip may start at, the one its net lands at and where the body is then.
+	WebAt: number,
+	HitAt: number,
+	Caught: vector,
+	-- The enemy clock the scene may start at (Tune.EXECUTION_BUY_SECONDS), and the one it leaves its fight for the
+	-- body at: math.huge until the move the kill found it in is over (clockExecution).
+	StartAt: number,
+	SetOffAt: number,
+	-- On its way on its legs, or waiting on its spot: clients have been told (EExecutionStages.Approach).
+	IsStalking: boolean,
+	StartedAt: number,
+	HasPounced: boolean,
+	-- The share of its own speed it walks to its spot at when its legs are a walk clip, as clients were told
+	-- (EBossMoves.Pace); nil before it sets off, and for legs on IK.
+	Pace: number?,
+	IsLocked: boolean,
+	IsEscape: boolean,
+	ReviveAfter: boolean,
 }
 
 type TStep = { At: number, Run: () -> () }
@@ -252,6 +399,8 @@ type TBoss = {
 	GuardTotal: number,
 	ShieldEndsAt: number,
 	Run: TRun?,
+	Turn: TSpotTurn?,
+	TurnedAt: number,
 	Burrow: TBurrow?,
 	Leap: TLeap?,
 	Brood: TBrood?,
@@ -266,6 +415,22 @@ type TBoss = {
 	-- The decoy it is going for, and the one its charge is running down.
 	Bait: TBait?,
 	Crushing: TBait?,
+	-- Its young still alive, by the walk speed each hatched with, and the enemy clock each rushes a held player
+	-- until (sendYoung).
+	Young: { [any]: number },
+	Rushing: { [any]: number },
+	-- The web patches its globs have left (layPatch).
+	Patches: { TPatch },
+	-- Its walk in darts (stepWalk): in a dart or holding, until when, at what share of its speed, round which side
+	-- of its target (1 or -1), and the walk speed last written.
+	IsDarting: boolean,
+	SkitterUntil: number,
+	SkitterPace: number,
+	SkitterSide: number,
+	WalkWritten: number,
+	-- The player it is finishing, and everyone it has: once per player per arrival.
+	Execution: TExecution?,
+	Executed: { [Player]: boolean },
 }
 
 local BossService = {}
@@ -277,6 +442,10 @@ local reusableDefenses: { number } = {}
 local reusableFootprint: { [number]: boolean } = {}
 -- Each standing character's flat run, smoothed (trackVelocities).
 local smoothedVelocities: { [any]: vector } = {}
+-- The enemy clock each character caught in a brood's web is held until (catchInWeb).
+local webbedUntil: { [any]: number } = {}
+-- A brood's web as the two warnings it shows, built once per attack (webShapesOf).
+local webShapes: { [TData.TEnemyAttack]: { Circle: TData.TEnemyAttack, Middle: TData.TEnemyAttack } } = {}
 
 -- ============================== Helpers ==============================
 
@@ -424,10 +593,9 @@ local function traceBody(kit: TData.TEnemyBoss, from: vector, direction: vector,
 	return length
 end
 
--- Whether a body at `from` can turn round from `fromYaw` to `toYaw` (the way BossesCore.TurnDelta goes) without its
--- head or tail meeting a wall on the way.
-local function hasRoomToTurn(kit: TData.TEnemyBoss, from: vector, fromYaw: number, toYaw: number): boolean
-	local delta = BossesCore.TurnDelta(fromYaw, toYaw)
+-- Whether a body at `from` can turn `delta` radians round from `fromYaw` (+ to its left) without its head or tail
+-- meeting a wall on the way.
+local function hasRoomToTurn(kit: TData.TEnemyBoss, from: vector, fromYaw: number, delta: number): boolean
 	for i = 1, Tune.TURN_PROBES do
 		local yaw = fromYaw + delta * i / Tune.TURN_PROBES
 		local forward = vector.create(math.sin(yaw), 0, math.cos(yaw))
@@ -438,16 +606,36 @@ local function hasRoomToTurn(kit: TData.TEnemyBoss, from: vector, fromYaw: numbe
 	return true
 end
 
+-- The short way round from `fromYaw` onto `toYaw` (radians, + to its left).
+local function shortWay(fromYaw: number, toYaw: number): number
+	return math.atan2(math.sin(toYaw - fromYaw), math.cos(toYaw - fromYaw))
+end
+
+-- The way round from `fromYaw` onto `toYaw` it turns (radians, + to its left), with room for its head and tail: the
+-- short way; near straight back either way, at random when both are clear; the long way when only it is clear and
+-- not too far round. nil when no way is clear.
+local function turnWay(kit: TData.TEnemyBoss, from: vector, fromYaw: number, toYaw: number): number?
+	local short = shortWay(fromYaw, toYaw)
+	local long = short - (if short >= 0 then 2 * math.pi else -2 * math.pi)
+	local isEither = math.abs(short) >= math.pi - math.rad(Tune.TURN_EITHER)
+	local hasShort = hasRoomToTurn(kit, from, fromYaw, short)
+	local canLong = isEither or (not hasShort and math.abs(long) <= math.rad(Tune.TURN_LONG_MOST))
+	local hasLong = canLong and hasRoomToTurn(kit, from, fromYaw, long)
+	if hasShort and hasLong and isEither then return if math.random() < 0.5 then short else long end
+	if hasShort then return short end
+	if hasLong then return long end
+	return nil
+end
+
 -- Whether a line along `direction` lies beyond the front arc of a body facing `yaw`: a charge down it turns round onto
 -- it first (beginCharge).
 local function isOffFront(kit: TData.TEnemyBoss, yaw: number, direction: vector): boolean
-	local diff = yawOf(direction) - yaw
-	return math.abs(math.atan2(math.sin(diff), math.cos(diff))) > math.rad(kit.FrontArc)
+	return math.abs(shortWay(yaw, yawOf(direction))) > math.rad(kit.FrontArc)
 end
 
 -- Whether a charge along `direction` can be made from `from` facing `yaw`: ahead, or with room to turn onto it.
 local function canFaceLine(kit: TData.TEnemyBoss, from: vector, yaw: number, direction: vector): boolean
-	return not isOffFront(kit, yaw, direction) or hasRoomToTurn(kit, from, yaw, yawOf(direction))
+	return not isOffFront(kit, yaw, direction) or turnWay(kit, from, yaw, yawOf(direction)) ~= nil
 end
 
 -- A character's run, flat and smoothed (studs a second): zero for nobody, or before it has been seen.
@@ -490,6 +678,90 @@ local function place(boss: TBoss, position: vector, yaw: number?)
 	if not EnemyWorld:has(boss.Entity, Tags.Submerged) then EnemiesSpatialHash:Update(boss.Entity, position) end
 end
 
+-- Steps round on the spot from `yaw` onto `toYaw` on its turn clips (BossesCore.TURNS), held where it stands for the
+-- clip and yawed along its curve: a body this heavy spun on idle feet reads as a slide. The way round is turnWay's,
+-- else the short way. False when the turn is too small for a clip, or it has none: checked before turnWay's traces,
+-- which a body turning a little on the spot would otherwise pay every frame.
+local function beginSpotTurn(boss: TBoss, now: number, position: vector, yaw: number, toYaw: number): boolean
+	local animationSet = boss.Data.AnimationSet
+	local short = shortWay(yaw, toYaw)
+	if not BossesCore.TURNS[animationSet] or math.abs(short) < BossesCore.TURN_CLIP_MIN then return false end
+	local way = turnWay(boss.Kit, position, yaw, toYaw) or short
+	local angle = BossesCore.TurnClip(animationSet, way)
+	if not angle then return false end
+
+	boss.Turn = {
+		From = yaw,
+		Delta = way,
+		Angle = angle,
+		StartedAt = now,
+		Length = BossesCore.TURNS[animationSet][angle].Length,
+		WasBusy = boss.IsBusy,
+	}
+	if not boss.IsBusy then setBusy(boss, math.max(boss.LastIndex, 1), math.huge) end
+	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
+	local endYaw = yaw + way
+	fireMove(boss, EBossMoves.Turn, 0, position, position + vector.create(math.sin(endYaw), 0, math.cos(endYaw)), way)
+	return true
+end
+
+-- Held through the clip's settle too: let go at its last footfall, it would walk on under a clip holding its feet.
+local function stepSpotTurn(boss: TBoss, turning: TSpotTurn, now: number, position: vector)
+	local elapsed = now - turning.StartedAt
+	local share = BossesCore.TurnShare(boss.Data.AnimationSet, turning.Angle, elapsed)
+	place(boss, position, turning.From + turning.Delta * share)
+	if elapsed < turning.Length then return end
+
+	boss.Turn = nil
+	boss.TurnedAt = now
+	if turning.WasBusy then return end
+	setFree(boss)
+	boss.BusyUntil = now
+end
+
+-- Whether feet at `feet` are in `attack`'s shape made from `position` turned to `yaw`, on the floor its warning
+-- floods (EnemyAttacksService's own test, so no wall, ledge or deck between).
+local function isInArea(
+	attack: TData.TEnemyAttack,
+	position: vector,
+	yaw: number,
+	feet: vector,
+	sizeOverride: number?
+): boolean
+	local nav = ArenaCore.Nav
+	local kind, shapeSize, width = TelegraphCore.ShapeOf(attack)
+	local size = sizeOverride or shapeSize
+	local shapeYaw = if kind == ETelegraphs.Cone or kind == ETelegraphs.Line then yaw else 0
+	-- The shape alone first: the flood is the costly part, and only someone inside the shape needs it.
+	local x, z = TelegraphCore.ToLocal(position, shapeYaw, feet)
+	if TelegraphCore.Distance(kind, size, width, x, z) > 0 then return false end
+	table.clear(reusableFootprint)
+	local floorY = TelegraphCore.Footprint(nav, kind, position, shapeYaw, size, width, reusableFootprint)
+	local footprint = if floorY then reusableFootprint else nil
+	return TelegraphCore.IsInside(nav, footprint, kind, position, shapeYaw, size, width, feet)
+end
+
+-- How many times its full-health value something of its has grown at health share `share`: 1 at full health, `late`
+-- at none (TEnemyBoss.LateWalkScale, LatePatchScale).
+local function lateScale(late: number?, share: number): number
+	return if late then 1 + (late - 1) * (1 - math.clamp(share, 0, 1)) else 1
+end
+
+-- The web patch a glob of `attack` leaves at `center` once it lands (`landsAt`), lasting `scale` times the attack's
+-- PatchSeconds: the client draws it and wades in it, this is what its pounce reads (snaredTarget). The ones run out
+-- are dropped here, so the list stays as short as what lies on the floor.
+local function layPatch(boss: TBoss, attack: TData.TEnemyAttack, center: vector, landsAt: number, scale: number)
+	local radius, seconds = attack.PatchRadius, attack.PatchSeconds
+	if not radius or not seconds then return end
+	local patches = boss.Patches
+	local now = TimeCore.EnemyClock
+	for i = #patches, 1, -1 do
+		if now >= patches[i].Until then table.remove(patches, i) end
+	end
+
+	table.insert(patches, { Center = center, Radius = radius, From = landsAt, Until = landsAt + seconds * scale })
+end
+
 -- ============================== Attacks ==============================
 
 local function finisherOf(attack: TData.TEnemyAttack): TData.TEnemyAttack
@@ -515,10 +787,16 @@ local function strikePoint(position: vector, yaw: number, spot: Vector3): vector
 	return vector.create(position.x + x * c + z * s, position.y, position.z - x * s + z * c)
 end
 
--- A strike's warning for the body at `position` facing `yaw`: (centre, yaw, length). A circle's yaw is 0 and its
--- length nil (the attack's Radius).
-local function strikeShape(position: vector, yaw: number, strike: TData.TEnemyStrike): (vector, number, number?)
-	local from = strikePoint(position, yaw, strike.From)
+-- A strike's warning for the body at `position` facing `yaw`, thrown at a target `distance` away (TEnemyAttack.Reach):
+-- (centre, yaw, length). A circle's yaw is 0 and its length nil (the attack's Radius).
+local function strikeShape(
+	attack: TData.TEnemyAttack,
+	position: vector,
+	yaw: number,
+	strike: TData.TEnemyStrike,
+	distance: number
+): (vector, number, number?)
+	local from = strikePoint(position, yaw, BossesCore.ReachedSpot(attack, strike.From, distance))
 	local spot = strike.To
 	if not spot then return from, 0, nil end
 	local to = strikePoint(position, yaw, spot)
@@ -532,6 +810,7 @@ end
 -- time is `tempo` times as long as authored.
 local function startSlam(
 	boss: TBoss,
+	index: number,
 	attack: TData.TEnemyAttack,
 	now: number,
 	position: vector,
@@ -547,8 +826,11 @@ local function startSlam(
 			local shownAt = math.max(landsAt - attack.Delay * tempo, 0)
 			schedule(boss, now + shownAt, function()
 				if not EnemyWorld:contains(boss.Entity) then return end
-				local center, strikeYaw, length = strikeShape(position, yaw, strike)
+				-- A spray follows its target's distance as it goes; a client cannot know where, so it is told.
+				local distance = if attack.Reach then select(4, nearestTarget(position)) else 0
+				local center, strikeYaw, length = strikeShape(attack, position, yaw, strike, distance)
 				EnemyAttacksService.Telegraph(boss.Entity, attack, center, strikeYaw, landsAt - shownAt, length)
+				if attack.Reach then fireMove(boss, EBossMoves.Spine, index, position, center, landsAt - shownAt) end
 			end)
 		end
 		return
@@ -628,14 +910,15 @@ local function salvoSpots(attack: TData.TEnemyAttack, feet: vector, velocity: ve
 end
 
 -- Spines rained on every standing player in Range: SpineCount each, a salvo a beat, each spine its own circle, aimed
--- where its player is going (TEnemyAttack.Lead) when it is thrown.
+-- where its player is going (TEnemyAttack.Lead) when it is thrown. A glob's patch lasts `patchScale` times as long.
 local function startVolley(
 	boss: TBoss,
 	index: number,
 	attack: TData.TEnemyAttack,
 	now: number,
 	position: vector,
-	tempo: number
+	tempo: number,
+	patchScale: number
 )
 	local flight = attack.Flight or 0.8
 	local range = attack.Range
@@ -666,7 +949,8 @@ local function startVolley(
 						if not EnemyWorld:contains(boss.Entity) then return end
 						local landing = vector.create(spot.x, floorAt(spot.x, spot.z, feet.y), spot.z)
 						EnemyAttacksService.Telegraph(boss.Entity, attack, landing, 0, warning)
-						fireMove(boss, EBossMoves.Spine, index, position, landing, warning)
+						fireMove(boss, EBossMoves.Spine, index, position, landing, warning, patchScale)
+						layPatch(boss, attack, landing, TimeCore.EnemyClock + warning, patchScale)
 					end)
 				end
 			end
@@ -707,7 +991,7 @@ local function ram(boss: TBoss, run: TRun, from: vector, to: vector)
 		local across = offTheRam(getCharacterFeet(rootPart, humanoid, 0), from, to, along, length)
 		if not across or vector.magnitude(across) > side then continue end
 		run.Hit[characterEntity] = true
-		CharacterService.Damage(characterEntity, damage)
+		CharacterService.Damage(characterEntity, damage, boss.Entity)
 
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then continue end
@@ -774,7 +1058,7 @@ local function beginSkid(boss: TBoss, run: TRun, now: number, from: vector)
 	fireMove(boss, EBossMoves.Skid, run.Index, from, from + run.Direction * run.SkidRoom, run.Speed)
 end
 
--- The way back a chained charge turns onto (round to its left) and how far it runs: straight at its target, when they
+-- The way back a chained charge turns onto and how far it runs: straight at its target, when they
 -- stand on its level within CHAIN_ARC of straight back and the run would reach them before a wall. nil otherwise: a
 -- chain aimed off them, or into a wall, would only run at nobody.
 local function chainLine(kit: TData.TEnemyBoss, run: TRun, from: vector): (number?, number)
@@ -782,8 +1066,7 @@ local function chainLine(kit: TData.TEnemyBoss, run: TRun, from: vector): (numbe
 	local toTarget = if feet then flatDirection(from, feet) else nil
 	if not feet or not toTarget or math.abs(feet.y - from.y) > ArenaCore.MAX_STEP + 1 then return nil, 0 end
 	local back = yawOf(run.Direction) + math.pi
-	local diff = yawOf(toTarget) - back
-	diff = math.atan2(math.sin(diff), math.cos(diff))
+	local diff = shortWay(back, yawOf(toTarget))
 	if math.abs(diff) > math.rad(Tune.CHAIN_ARC) then return nil, 0 end
 
 	local length = traceBody(kit, from, toTarget, run.Attack.Radius or 70)
@@ -792,19 +1075,19 @@ local function chainLine(kit: TData.TEnemyBoss, run: TRun, from: vector): (numbe
 	return back + diff, length
 end
 
--- Turns round onto `turnTo` and shows the next line, `length` long.
-local function beginTurn(boss: TBoss, run: TRun, now: number, from: vector, turnTo: number, length: number)
+-- Turns `way` radians round (+ to its left) and shows the next line, `length` long.
+local function beginTurn(boss: TBoss, run: TRun, now: number, from: vector, way: number, length: number)
 	run.Phase = "Turn"
 	run.PhaseAt = now
 	run.ChainsLeft -= 1
 	run.TurnFrom = yawOf(run.Direction)
-	run.TurnTo = turnTo
+	run.TurnTo = run.TurnFrom + way
 	run.Direction = vector.create(math.sin(run.TurnTo), 0, math.cos(run.TurnTo))
 	run.Length = length
 	run.Hit = {}
 	run.HitDefenses = {}
 	showLine(boss, run, from, boss.Kit.TurnLength)
-	fireMove(boss, EBossMoves.ChargeTurn, run.Index, from, from, run.TurnTo)
+	fireMove(boss, EBossMoves.ChargeTurn, run.Index, from, from + run.Direction, way)
 end
 
 local function endRun(boss: TBoss, run: TRun, share: number)
@@ -847,8 +1130,9 @@ local function stepRun(boss: TBoss, run: TRun, now: number, dt: number, position
 		-- Chained, unless its head or tail would meet a wall on the way round.
 		if run.ChainsLeft > 0 then
 			local turnTo, length = chainLine(kit, run, to)
-			if turnTo and hasRoomToTurn(kit, to, yawOf(run.Direction), turnTo) then
-				beginTurn(boss, run, now, to, turnTo, length)
+			local way = if turnTo then turnWay(kit, to, yawOf(run.Direction), turnTo) else nil
+			if way then
+				beginTurn(boss, run, now, to, way, length)
 				return
 			end
 		end
@@ -889,6 +1173,7 @@ local function beginCharge(
 	local yaw = EnemyWorld:get(boss.Entity, Components.Yaw) or 0
 	local chargeYaw = yawOf(direction)
 	local isOpening = isOffFront(kit, yaw, direction)
+	local way = if isOpening then turnWay(kit, position, yaw, chargeYaw) or shortWay(yaw, chargeYaw) else 0
 	local run: TRun = {
 		Index = index,
 		Attack = attack,
@@ -904,7 +1189,7 @@ local function beginCharge(
 		SkidFrom = position,
 		SkidRoom = 0,
 		TurnFrom = yaw,
-		TurnTo = yaw + BossesCore.TurnDelta(yaw, chargeYaw),
+		TurnTo = yaw + way,
 		ChainsLeft = attack.Chains or 0,
 		Hit = {},
 		HitDefenses = {},
@@ -919,7 +1204,7 @@ local function beginCharge(
 	end
 
 	boss.Run = run
-	fireMove(boss, EBossMoves.ChargeTurn, index, position, position, chargeYaw)
+	fireMove(boss, EBossMoves.ChargeTurn, index, position, position + direction, way)
 end
 
 -- Down through the floor where it stands, its circle shown for its Delay once it comes up, at any tempo: the sink and
@@ -1067,6 +1352,14 @@ local function stepBurrow(boss: TBoss, burrow: TBurrow, now: number, dt: number)
 	if now - burrow.LegAt >= Tune.CRACK_LEG_SECONDS then sendLeg(boss, burrow, now) end
 end
 
+-- The health scale its summons and young take (Components.SummonScale), else its own: a console boss's.
+local function summonScale(boss: TBoss): number
+	local scale = EnemyWorld:get(boss.Entity, Components.SummonScale)
+	if scale then return scale end
+	local health = EnemyWorld:get(boss.Entity, Components.MaxHealth) or boss.Data.BaseMaxHealth
+	return health / boss.Data.BaseMaxHealth
+end
+
 local function guardSpot(center: vector, yaw: number, i: number, count: number): vector?
 	for _, radius in { Tune.GUARD_RADIUS, Tune.GUARD_RADIUS_NEAR } do
 		local angle = yaw + (i - 0.5) / count * 2 * math.pi
@@ -1133,9 +1426,8 @@ local function startSummon(
 		local guardData = if summons then ENEMIES[summons] else nil
 		if not guardData then return end
 
-		local health = EnemyWorld:get(entity, Components.MaxHealth) or boss.Data.BaseMaxHealth
 		local damage = EnemyWorld:get(entity, Components.Damage) or boss.Data.BaseDamage
-		local healthScale = health / boss.Data.BaseMaxHealth
+		local healthScale = summonScale(boss)
 		local damageScale = damage / boss.Data.BaseDamage
 		local count = attack.Count or 4
 		for i = 1, count do
@@ -1170,6 +1462,37 @@ local function pounceSpot(attack: TData.TEnemyAttack, feet: vector, velocity: ve
 	return nil
 end
 
+-- Whether feet at `feet` stand in one of its web patches now.
+local function isSnared(boss: TBoss, feet: vector, now: number): boolean
+	for _, patch in boss.Patches do
+		local center = patch.Center
+		if now < patch.From or now >= patch.Until then continue end
+		if math.abs(feet.y - center.y) > Tune.PATCH_HEIGHT then continue end
+		local dx, dz = feet.x - center.x, feet.z - center.z
+		if dx * dx + dz * dz <= patch.Radius * patch.Radius then return true end
+	end
+
+	return false
+end
+
+-- The nearest standing character wading in one of its web patches, from SNARED_MIN to `range` studs off: (feet,
+-- character entity), nil with none.
+local function snaredTarget(boss: TBoss, position: vector, range: number, now: number): (vector?, any)
+	if #boss.Patches == 0 then return nil, nil end
+	local bestFeet: vector? = nil
+	local bestEntity, bestSq = nil, range * range
+	for characterEntity, rootPart, humanoid in CharactersQuery do
+		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		local dx, dz = feet.x - position.x, feet.z - position.z
+		local sq = dx * dx + dz * dz
+		if sq < Tune.SNARED_MIN * Tune.SNARED_MIN or sq > bestSq then continue end
+		if not isSnared(boss, feet, now) then continue end
+		bestFeet, bestEntity, bestSq = feet, characterEntity, sq
+	end
+
+	return bestFeet, bestEntity
+end
+
 -- A pounce's seconds in the air from `from` to `to`: its distance at the attack's Speed, within POUNCE_FLIGHT.
 local function flightOf(attack: TData.TEnemyAttack, from: vector, to: vector): number
 	local distance = vector.magnitude(vector.create(to.x - from.x, 0, to.z - from.z))
@@ -1182,25 +1505,21 @@ local function healthShare(entity: any): number
 	return if maxHealth > 0 then health / maxHealth else 1
 end
 
--- Crouched where it stands until its clip's PounceLeave, then off the floor onto its target (stepLeap); the circle
--- where it lands is on the ground from the start. `chains`: how many more it makes after this one. False when there
--- is no floor to land on near them.
-local function beginPounce(
+-- Crouched where it stands until its clip's PounceLeave, then off the floor onto `land` (stepLeap); the circle where
+-- it lands is on the ground from the start. `chains`: how many more it makes after this one.
+local function launchPounce(
 	boss: TBoss,
 	index: number,
 	attack: TData.TEnemyAttack,
 	now: number,
 	position: vector,
-	feet: vector,
-	characterEntity: any,
+	land: vector,
 	share: number,
 	chains: number
-): boolean
+)
 	local kit = boss.Kit
 	local tempo = windupTempoOf(boss, share)
 	local leave = (kit.PounceLeave or 0.8) * tempo
-	local land = pounceSpot(attack, feet, flatVelocity(characterEntity), leave + flightOf(attack, position, feet))
-	if not land then return false end
 	local flight = flightOf(attack, position, land)
 	local toLand = flatDirection(position, land)
 	local yaw = if toLand then yawOf(toLand) else EnemyWorld:get(boss.Entity, Components.Yaw) or 0
@@ -1234,6 +1553,25 @@ local function beginPounce(
 		}
 		fireMove(boss, EBossMoves.Leap, index, from, land, flight)
 	end)
+end
+
+-- A pounce at a target at `feet`: onto where they will be as it lands (pounceSpot). False when there is no floor to
+-- land on near them.
+local function beginPounce(
+	boss: TBoss,
+	index: number,
+	attack: TData.TEnemyAttack,
+	now: number,
+	position: vector,
+	feet: vector,
+	characterEntity: any,
+	share: number,
+	chains: number
+): boolean
+	local leave = (boss.Kit.PounceLeave or 0.8) * windupTempoOf(boss, share)
+	local land = pounceSpot(attack, feet, flatVelocity(characterEntity), leave + flightOf(attack, position, feet))
+	if not land then return false end
+	launchPounce(boss, index, attack, now, position, land, share, chains)
 	return true
 end
 
@@ -1254,7 +1592,7 @@ local function stepLeap(boss: TBoss, leap: TLeap, now: number)
 	if leap.ChainsLeft <= 0 then return end
 
 	schedule(boss, now + Tune.CHAIN_POUNCE_AFTER * leap.Tempo, function()
-		if not EnemyWorld:contains(entity) or boss.Leap or boss.Brood then return end
+		if not EnemyWorld:contains(entity) or boss.Leap or boss.Brood or boss.Execution then return end
 		local here = EnemyWorld:get(entity, Components.Position) or leap.To
 		local feet, characterEntity, _, distance = nearestTarget(here)
 		if not feet or distance < Tune.CHAIN_POUNCE_MIN then return end
@@ -1275,7 +1613,8 @@ end
 
 -- ============================== Brood ==============================
 
--- Up its line and out of reach (its clip hauls it up from BroodUp), its sacs laid round the arena once it hangs there.
+-- Up its line and out of reach (its clip hauls it up from BroodUp), its sacs laid round the arena once it hangs there,
+-- shielded while they stand.
 -- stepBrood brings it down when they are all popped or its time is up.
 local function startBrood(
 	boss: TBoss,
@@ -1288,7 +1627,15 @@ local function startBrood(
 )
 	boss.Summoned = math.max(boss.Summoned, linesPassed(attack, share))
 	setBusy(boss, index, math.huge)
-	boss.Brood = { Index = index, Attack = attack, EndsAt = math.huge, IsLaid = false }
+	boss.Brood = {
+		Index = index,
+		Attack = attack,
+		EndsAt = math.huge,
+		IsLaid = false,
+		NextWebAt = math.huge,
+		WebsThrown = 0,
+		Spots = {},
+	}
 
 	schedule(boss, now + (boss.Kit.BroodUp or 1.1), function()
 		local entity = boss.Entity
@@ -1304,42 +1651,252 @@ local function startBrood(
 		if not EnemyWorld:contains(entity) or not brood then return end
 		brood.IsLaid = true
 		brood.EndsAt = TimeCore.EnemyClock + (attack.ShieldSeconds or 16)
+		if attack.Web then brood.NextWebAt = TimeCore.EnemyClock + attack.Web.First end
 		local sacData = if attack.Summons then ENEMIES[attack.Summons] else nil
 		if not sacData then return end
 
-		local health = EnemyWorld:get(entity, Components.MaxHealth) or boss.Data.BaseMaxHealth
-		local healthScale = health / boss.Data.BaseMaxHealth
+		local healthScale = summonScale(boss)
 		local count = attack.Count or 4
 		for i = 1, count do
 			local spot = guardSpot(position, yaw, i, count) or position
 			local instanceId, sac = EnemiesService.Spawn(sacData.Id, spot, healthScale, 1)
 			if not instanceId or not sac then continue end
 			boss.Guards[sac] = instanceId
+			brood.Spots[sac] = spot
 			EnemiesService.ShowBodyToEveryone(instanceId)
 		end
 		boss.GuardTotal = count
+		-- Shielded while they stand, as a Summon's guards hold one up: a gun on its hanging body
+		-- (TEnemyBoss.BroodAimPieces) lands on the shield instead of passing through.
+		if next(boss.Guards) ~= nil then
+			EnemyWorld:remove(entity, Components.Immunity)
+			EnemyWorld:add(entity, Tags.Shielded)
+		end
 		sendShield(boss)
 	end)
 end
 
--- A sac still whole bursts: it goes, and its young come out round where it stood.
-local function hatch(boss: TBoss, attack: TData.TEnemyAttack, sac: any)
-	local at = EnemyWorld:get(sac, Components.Position)
-	EnemiesService.Kill(nil, sac, 0)
+-- A sac's young come out round `at`, where it stood: burst on its own, or popped by the players (`isPopped`, which
+-- clients show as the pop's burst spilling them). Returns them.
+local function spawnYoung(boss: TBoss, attack: TData.TEnemyAttack, at: vector, isPopped: boolean): { any }
+	local hatched = {}
 	local young = if attack.HatchType then ENEMIES[attack.HatchType] else nil
-	if not at or not young then return end
+	if not young then return hatched end
 
-	fireMove(boss, EBossMoves.Hatch, 0, at, at, 0)
-	local health = EnemyWorld:get(boss.Entity, Components.MaxHealth) or boss.Data.BaseMaxHealth
+	fireMove(boss, EBossMoves.Hatch, 0, at, at, if isPopped then 1 else 0)
 	local damage = EnemyWorld:get(boss.Entity, Components.Damage) or boss.Data.BaseDamage
-	local healthScale = health / boss.Data.BaseMaxHealth
+	local healthScale = summonScale(boss)
 	local damageScale = damage / boss.Data.BaseDamage
 	local count = attack.Hatch or 3
 	for i = 1, count do
 		local angle = i / count * 2 * math.pi
 		local spot = at + vector.create(math.cos(angle), 0, math.sin(angle)) * Tune.HATCH_SPREAD
-		EnemiesService.Spawn(young.Id, spot, healthScale, damageScale)
+		local _, hatchling = EnemiesService.Spawn(young.Id, spot, healthScale, damageScale)
+		if not hatchling then continue end
+		boss.Young[hatchling] = EnemyWorld:get(hatchling, Components.MovementSpeed) or young.BaseMovementSpeed
+		table.insert(hatched, hatchling)
 	end
+
+	return hatched
+end
+
+-- A sac still whole bursts: it goes, and its young come out round where it stood. Returns them.
+local function hatch(boss: TBoss, attack: TData.TEnemyAttack, sac: any): { any }
+	local at = EnemyWorld:get(sac, Components.Position)
+	-- Hatched here, so stepBrood does not hatch it again as a pop.
+	local brood = boss.Brood
+	if brood then brood.Spots[sac] = nil end
+	EnemiesService.Kill(nil, sac, 0)
+	if not at then return {} end
+
+	return spawnYoung(boss, attack, at, false)
+end
+
+-- A brood's web as the two warnings it shows: its whole circle, which hurts, and its middle, which holds.
+local function webShapesOf(attack: TData.TEnemyAttack, web: TData.TEnemyWeb): (TData.TEnemyAttack, TData.TEnemyAttack)
+	local cached = webShapes[attack]
+	if cached then return cached.Circle, cached.Middle end
+	local circle: TData.TEnemyAttack = table.freeze({
+		Kind = "Slam",
+		Radius = web.Radius,
+		Range = 0,
+		Delay = web.Delay,
+		Cooldown = 0,
+		DamageScale = web.DamageScale,
+	})
+	local middle: TData.TEnemyAttack = table.freeze({
+		Kind = "Slam",
+		Radius = web.StunRadius,
+		Range = 0,
+		Delay = web.Delay,
+		Cooldown = 0,
+		DamageScale = 0,
+	})
+	webShapes[attack] = { Circle = circle, Middle = middle }
+	return circle, middle
+end
+
+-- One of its young told to every client running at `pace` times its own speed, so its Walk clip keeps up.
+local function rushPace(boss: TBoss, young: any, pace: number)
+	local id = EnemyWorld:get(young, Components.InstanceId)
+	if not id then return end
+	fireMove(boss, EBossMoves.YoungPace, 0, vector.zero, vector.zero, pace, id)
+end
+
+-- Lets one of its young go back to its own target at its own speed.
+local function calm(boss: TBoss, young: any)
+	boss.Rushing[young] = nil
+	EnemyMovementService.SetFocus(young, nil)
+	local speed = boss.Young[young]
+	if not speed or not EnemyWorld:contains(young) then return end
+	EnemyWorld:set(young, Components.MovementSpeed, speed)
+	rushPace(boss, young, 1)
+end
+
+-- Whether one of its young can be sent at the character held at `feet`: near enough, and not at somebody else.
+local function isYoungFree(young: any, feet: vector, heldEntity: any): boolean
+	local at = EnemyWorld:get(young, Components.Position)
+	if not at then return false end
+	local dx, dz = at.x - feet.x, at.z - feet.z
+	if dx * dx + dz * dz > Tune.WEB_YOUNG_REACH * Tune.WEB_YOUNG_REACH then return false end
+	for characterEntity, rootPart, humanoid in CharactersQuery do
+		if characterEntity == heldEntity then continue end
+		local other = getCharacterFeet(rootPart, humanoid, 0)
+		local ox, oz = at.x - other.x, at.z - other.z
+		if ox * ox + oz * oz <= Tune.WEB_YOUNG_BUSY * Tune.WEB_YOUNG_BUSY then return false end
+	end
+
+	return true
+end
+
+-- Its sac still whole nearest `feet`, nil with none left.
+local function nearestSac(boss: TBoss, feet: vector): any
+	local best, bestSq = nil, math.huge
+	for sac in boss.Guards do
+		local at = if EnemyWorld:contains(sac) then EnemyWorld:get(sac, Components.Position) else nil
+		if not at then continue end
+		local dx, dz = at.x - feet.x, at.z - feet.z
+		local sq = dx * dx + dz * dz
+		if sq >= bestSq then continue end
+		best, bestSq = sac, sq
+	end
+
+	return best
+end
+
+-- Its young go for the character a web holds at `feet` until `untilTime`: the free ones near them (isYoungFree),
+-- else the sac nearest them hatches for it, else nobody. They rush (WEB_RUSH), and go back to their own targets
+-- when the hold lets go.
+local function sendYoung(
+	boss: TBoss,
+	attack: TData.TEnemyAttack,
+	heldEntity: any,
+	heldId: number,
+	feet: vector,
+	untilTime: number
+)
+	local sent = {}
+	for young in boss.Young do
+		if not EnemyWorld:contains(young) then
+			boss.Young[young] = nil
+			boss.Rushing[young] = nil
+		elseif isYoungFree(young, feet, heldEntity) then
+			table.insert(sent, young)
+		end
+	end
+	if #sent == 0 then
+		local sac = nearestSac(boss, feet)
+		if sac then sent = hatch(boss, attack, sac) end
+	end
+	if #sent == 0 then return end
+
+	for _, young in sent do
+		boss.Rushing[young] = untilTime
+		EnemyMovementService.SetFocus(young, heldId)
+		EnemyWorld:set(young, Components.MovementSpeed, boss.Young[young] * Tune.WEB_RUSH)
+		rushPace(boss, young, Tune.WEB_RUSH)
+	end
+	schedule(boss, untilTime, function()
+		for _, young in sent do
+			-- Sent again since, at somebody held later: that hold lets it go.
+			if boss.Rushing[young] == untilTime then calm(boss, young) end
+		end
+	end)
+end
+
+-- A web lands on `landing`: whoever stands in its middle is held where they are (their own client's, Bosses.Webbed)
+-- and its young go for them. The circle round it hurts on its own (EnemyAttacksService).
+local function catchInWeb(
+	boss: TBoss,
+	attack: TData.TEnemyAttack,
+	web: TData.TEnemyWeb,
+	middle: TData.TEnemyAttack,
+	landing: vector
+)
+	if not EnemyWorld:contains(boss.Entity) then return end
+	local untilTime = TimeCore.EnemyClock + web.StunSeconds
+	-- Gathered first: sending its young reads the characters again, and a query is not walked inside itself.
+	local held = {}
+	for characterEntity, rootPart, humanoid, characterId in CharactersQuery do
+		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		if not isInArea(middle, landing, 0, feet) then continue end
+		table.insert(held, { Entity = characterEntity, Id = characterId, Feet = feet })
+	end
+
+	for _, caught in held do
+		webbedUntil[caught.Entity] = untilTime
+		local player = getPlayerFromCharacterEntity(caught.Entity)
+		if player then ServerNetworkBosses.Webbed.Fire(player, web.StunSeconds) end
+		-- To everybody, who draw the silk on the held body.
+		fireMove(boss, EBossMoves.Webbed, 0, caught.Feet, caught.Feet, web.StunSeconds, caught.Id)
+		sendYoung(boss, attack, caught.Entity, caught.Id, caught.Feet, untilTime)
+	end
+end
+
+-- One web off its line at the next standing player in turn (never one a web holds, or has just let go): its circle
+-- and its middle shown where they are running to, the glob flying there, its patch left behind.
+-- Who a web may be thrown at `at`: standing, and not held by one or let go under WEB_GRACE before.
+local function webTargets(at: number): { any }
+	for characterEntity in webbedUntil do
+		if not World:contains(characterEntity) then webbedUntil[characterEntity] = nil end
+	end
+
+	local targets = {}
+	for characterEntity in CharactersQuery do
+		if at >= (webbedUntil[characterEntity] or -math.huge) + Tune.WEB_GRACE then
+			table.insert(targets, characterEntity)
+		end
+	end
+
+	return targets
+end
+
+local function throwWeb(boss: TBoss, brood: TBrood, web: TData.TEnemyWeb, now: number, share: number)
+	local targets = webTargets(now)
+	if #targets == 0 then return end
+
+	brood.WebsThrown += 1
+	local target = targets[(brood.WebsThrown - 1) % #targets + 1]
+	local rootPart = World:get(target, Components.HumanoidRootPart)
+	local humanoid = World:get(target, Components.Humanoid)
+	if not rootPart or not humanoid then return end
+	local feet = getCharacterFeet(rootPart, humanoid, 0)
+	local position = EnemyWorld:get(boss.Entity, Components.Position) or feet
+	-- In the air by how far off its target stands: near it, there is next to no warning.
+	local delay = BossesCore.WebDelay(web, vector.magnitude(vector.create(feet.x - position.x, 0, feet.z - position.z)))
+	local aim = leadPoint(feet, flatVelocity(target), delay, web.Lead)
+	local landing = vector.create(aim.x, floorAt(aim.x, aim.z, feet.y), aim.z)
+	local attack = brood.Attack
+	local circle, middle = webShapesOf(attack, web)
+	local patchScale = lateScale(boss.Kit.LatePatchScale, share)
+
+	EnemyAttacksService.Telegraph(boss.Entity, circle, landing, 0, delay)
+	EnemyAttacksService.Telegraph(boss.Entity, middle, landing, 0, delay)
+	fireMove(boss, EBossMoves.Spine, brood.Index, position, landing, delay, patchScale)
+	layPatch(boss, attack, landing, now + delay, patchScale)
+	schedule(boss, now + delay, function()
+		catchInWeb(boss, attack, web, middle, landing)
+	end)
 end
 
 -- Down off its line: what sacs are left hatch, the circle under it shows for the attack's Delay, and it lands on its
@@ -1354,6 +1911,9 @@ local function endBrood(boss: TBoss, brood: TBrood, now: number)
 	for sac in sacs do
 		if EnemyWorld:contains(sac) then hatch(boss, attack, sac) end
 	end
+	-- The shield breaks; still out of reach on the way down.
+	EnemyWorld:remove(entity, Tags.Shielded)
+	EnemyWorld:set(entity, Components.Immunity, Tune.UNDER_IMMUNITY)
 	sendShield(boss)
 
 	local position = EnemyWorld:get(entity, Components.Position) :: vector
@@ -1371,14 +1931,38 @@ local function endBrood(boss: TBoss, brood: TBrood, now: number)
 end
 
 -- Its sacs counted each frame once laid: the boss bar's marks follow them, and it comes down when they are all popped
--- or its time is up.
-local function stepBrood(boss: TBoss, brood: TBrood, now: number)
+-- or its time is up. Meanwhile it throws its webs, the last one landing before its time is up.
+local function stepBrood(boss: TBoss, brood: TBrood, now: number, share: number)
 	if not brood.IsLaid then return end
+	local web = brood.Attack.Web
+	-- Each web is wound on its line first (EBossMoves.WebWind) and thrown at its own time, so the warning and its
+	-- dodge are where they were: the wind-up only comes before them.
+	local wind = boss.Kit.BroodWebThrow or 0
+	local throwAt = brood.NextWebAt
+	if web and now >= throwAt - wind and next(boss.Guards) ~= nil and brood.EndsAt - throwAt > web.Delay then
+		brood.NextWebAt = throwAt + web.Every
+		-- Nobody it could throw at by then (held, or let go too lately): no web wound for nothing.
+		if #webTargets(throwAt) > 0 then
+			local position = EnemyWorld:get(boss.Entity, Components.Position) :: vector
+			if wind > 0 then
+				fireMove(boss, EBossMoves.WebWind, brood.Index, position, position, math.max(throwAt - now, 0))
+			end
+			schedule(boss, throwAt, function()
+				if boss.Brood ~= brood or next(boss.Guards) == nil then return end
+				throwWeb(boss, brood, web, math.max(throwAt, TimeCore.EnemyClock), share)
+			end)
+		end
+	end
+
 	local isChanged = false
 	for sac in boss.Guards do
 		if EnemyWorld:contains(sac) then continue end
 		boss.Guards[sac] = nil
 		isChanged = true
+		-- Popped: its young spill out of it all the same.
+		local spot = brood.Spots[sac]
+		brood.Spots[sac] = nil
+		if spot then spawnYoung(boss, brood.Attack, spot, true) end
 	end
 
 	if next(boss.Guards) == nil or now >= brood.EndsAt then
@@ -1386,6 +1970,503 @@ local function stepBrood(boss: TBoss, brood: TBrood, now: number)
 	elseif isChanged then
 		sendShield(boss)
 	end
+end
+
+-- ============================== Execution ==============================
+
+local function sendExecution(boss: TBoss, execution: TExecution, stage: number, spot: vector, value: number)
+	ServerNetworkBosses.Execution.FireAll(boss.InstanceId, execution.Player, stage, spot :: any, value)
+end
+
+-- The floor at `spot` when it is within EXECUTION_LEVEL of `y`: somewhere a body stands, on that level.
+local function levelFloor(spot: vector, y: number): vector?
+	local nav = ArenaCore.Nav
+	if not nav then return vector.create(spot.x, y, spot.z) end
+	local node = ArenaCore.NodeAt(nav, spot.x, y + 0.75, spot.z, ArenaCore.MAX_STEP)
+	if node == NO_NODE then return nil end
+	local height = ArenaCore.NodeHeight(nav, node)
+	return if math.abs(height - y) <= Tune.EXECUTION_LEVEL then vector.create(spot.x, height, spot.z) else nil
+end
+
+-- Whether the straight line from `from` to `to` is floor a body walks, with no wall or ledge on it, ending on the level
+-- it started on.
+local function isLevelLine(from: vector, to: vector): boolean
+	local direction = flatDirection(from, to)
+	if not direction then return true end
+	local length = vector.magnitude(vector.create(to.x - from.x, 0, to.z - from.z))
+	local reached, y = traceLine(from, direction, length)
+	return reached + Tune.TRACE_STEP >= length and math.abs(y - from.y) <= Tune.EXECUTION_LEVEL
+end
+
+-- Where a body killed at `body` (its feet) lands when the blow of a boss at `position` throws it clear along
+-- `forward`: the farthest of THROW_CLEAR that is level floor the boss can reach on foot in a straight line, with
+-- the body's own way there clear of walls. Nil with none farther off than it already is.
+local function thrownTo(position: vector, body: vector, forward: vector): vector?
+	local near = vector.magnitude(vector.create(body.x - position.x, 0, body.z - position.z))
+	for _, clear in Tune.THROW_CLEAR do
+		if clear < near + BossesCore.CRAWL.SKID then break end
+		local spot = levelFloor(position + forward * clear, body.y)
+		if not spot or not isLevelLine(position, spot) then continue end
+		if reaches(body, vector.create(spot.x - body.x, 0, spot.z - body.z)) then return spot end
+	end
+
+	return nil
+end
+
+-- How a claimed body is laid out: its middle on the floor at Lain, the way the scene faces (Yaw), which is the way
+-- it crawls, for at most Room studs, and where the boss stands for a body lying at Lain.
+type TLayout = { Lain: vector, Yaw: number, Room: number, Stand: vector, IsThrown: boolean }
+
+-- Lays out a body killed at `body` (its feet, on its floor) for the boss at `position` facing `yaw`. Thrown clear
+-- first when the blow was the boss's own (`isOwnBlow`) at arm's length, else going down where it stood. The scene
+-- faces away from the boss when that way is good, else round by EXECUTION_BEARINGS in turn: with room to crawl, and
+-- for a boss that goes to the body (no TEnemySnare) with floor to stand on before where the crawl ends and floor for
+-- the escape's landing, and the scene's `shots` (BossesCore.EXECUTION_SHOTS, nil for none; they are in the boss's
+-- own frame) clear of the arena. The first way that costs nothing, else the cheapest; nil with none.
+local function layOut(
+	kit: TData.TEnemyExecution,
+	shots: { Kill: { { BossesCore.TShotKey } }, Escape: { { BossesCore.TShotKey } } }?,
+	position: vector,
+	yaw: number,
+	body: vector,
+	isOwnBlow: boolean
+): TLayout?
+	local toward = flatDirection(position, body)
+	local base = if toward then yawOf(toward) else yaw
+	local near = vector.magnitude(vector.create(body.x - position.x, 0, body.z - position.z))
+	local lie = kit.Lie.Position
+	local best: TLayout? = nil
+	local bestCost = math.huge
+
+	for pass = 1, 2 do
+		local isThrown = pass == 1
+		if isThrown and not (isOwnBlow and near < Tune.THROW_NEAR) then continue end
+		for _, degrees in Tune.EXECUTION_BEARINGS do
+			if isThrown and math.abs(degrees) > Tune.THROW_SIDE then continue end
+			local facing = base + math.rad(degrees)
+			local forward = vector.create(math.sin(facing), 0, math.cos(facing))
+			local lain = if isThrown
+				then thrownTo(position, body, forward)
+				else levelFloor(body + forward * BossesCore.CRAWL.REACH, body.y)
+			if not lain then continue end
+			local free = traceLine(lain, forward, Tune.CRAWL_MOST + Tune.CRAWL_HEAD) - Tune.CRAWL_HEAD
+			local room = math.clamp(free, 0, Tune.CRAWL_MOST)
+			local cost = Tune.CRAWL_COST * math.max(1 - room / Tune.CRAWL_ROOM, 0)
+			if not kit.Snare then
+				local ended = lain + forward * math.min(room, Tune.CRAWL_LIKELY)
+				local last = levelFloor(ended - strikePoint(vector.zero, facing, lie), body.y)
+				if not last or not levelFloor(strikePoint(last, facing, kit.Stand.Position), body.y) then continue end
+				if shots then
+					local frame = CFrame.new(last.x, last.y, last.z) * CFrame.Angles(0, facing, 0)
+					local kill = BossesCore.ShotsBlocked(shots.Kill, frame, 1)
+					cost += (kill + BossesCore.ShotsBlocked(shots.Escape, frame, 1)) / 2
+				end
+			end
+			if cost < bestCost then
+				bestCost = cost
+				best = {
+					Lain = lain,
+					Yaw = facing,
+					Room = room,
+					Stand = lain - strikePoint(vector.zero, facing, lie),
+					IsThrown = isThrown,
+				}
+			end
+			if cost <= Tune.EXECUTION_CLEAR then return best end
+		end
+		-- Thrown clear any way at all beats lying under the boss.
+		if best then return best end
+	end
+
+	return best
+end
+
+-- Where the claimed body's middle is at enemy clock `at`: on its crawl, or where its crawl was stopped.
+local function crawledTo(execution: TExecution, at: number): vector
+	local yaw = execution.CrawlYaw
+	local gone = math.min(BossesCore.CrawlDistance(at - execution.CrawlAt), execution.CrawlRoom)
+	return execution.Lain + vector.create(math.sin(yaw), 0, math.cos(yaw)) * gone
+end
+
+-- Where a snare's body is at enemy clock `at`: crawling until the net lands, then where it was caught, then on its
+-- way in to where the scene picks it up.
+local function snaredAt(execution: TExecution, at: number): vector
+	local snare = execution.Kit.Snare
+	if not snare or at <= execution.HitAt then return crawledTo(execution, at) end
+	local caught = execution.Caught
+	local lie = strikePoint(execution.Stand, execution.Yaw, execution.Kit.Lie.Position)
+	local hauled = ((at - execution.HitAt) / snare.Haul - Tune.SNARE_START) / (1 - Tune.SNARE_START)
+	return caught + (vector.create(lie.x, caught.y, lie.z) - caught) * math.clamp(hauled, 0, 1)
+end
+
+-- A snare planned as the boss is free of its move: where it stands to throw and the yaw it faces, the body where
+-- its net will find it, and when its web's clip may start for the scene to start on time. It throws from where it
+-- is when the body will be at a good distance on a clear level line; else from Reach off it, the first way round
+-- from its own side that has such a line (it walks or leaps there first). False with nowhere to throw from.
+local function planSnare(boss: TBoss, execution: TExecution, snare: TData.TEnemySnare, now: number): boolean
+	local position = EnemyWorld:get(boss.Entity, Components.Position)
+	if not position then return false end
+	local hitAt = math.max(execution.StartAt - snare.Haul, now + Tune.SNARE_TURN + snare.Spit)
+	local caught = crawledTo(execution, hitAt)
+	local far = vector.magnitude(vector.create(caught.x - position.x, 0, caught.z - position.z))
+	local stand: vector? = nil
+	if far >= snare.Near and far <= snare.Far and isLevelLine(position, caught) then
+		stand = position
+	else
+		local back = flatDirection(caught, position)
+		local base = if back then yawOf(back) else execution.CrawlYaw + math.pi
+		for _, degrees in Tune.EXECUTION_BEARINGS do
+			local facing = base + math.rad(degrees)
+			local out = vector.create(math.sin(facing), 0, math.cos(facing))
+			local spot = levelFloor(caught + out * snare.Reach, caught.y)
+			if not spot or not isLevelLine(spot, caught) then continue end
+			stand = spot
+			far = snare.Reach
+			break
+		end
+	end
+	if not stand then return false end
+
+	local onto = flatDirection(stand, caught)
+	execution.Stand = stand
+	execution.Yaw = if onto then yawOf(onto) else execution.CrawlYaw
+	execution.Caught = caught
+	execution.WebAt = hitAt - BossesCore.NetFlight(boss.Data, far) - snare.Spit
+	return true
+end
+
+-- Its walk to the body over: its walk clip back at the pace it had.
+local function endPace(boss: TBoss, execution: TExecution)
+	if not execution.Pace then return end
+	execution.Pace = nil
+	local position = EnemyWorld:get(boss.Entity, Components.Position)
+	if not position then return end
+	fireMove(boss, EBossMoves.Pace, 0, position, position, if boss.SlowUntil > 0 then Tune.SLOW_PACE else 1)
+end
+
+-- The scene over, played out or not (`isAborted`: every client bursts the body where it is): the boss is let go,
+-- and so is its hold on the player's revives. One asked for that the scene did not answer is given now.
+local function endExecution(boss: TBoss, execution: TExecution, isAborted: boolean)
+	if boss.Execution ~= execution then return end
+	boss.Execution = nil
+	local player = execution.Player
+	if isAborted then
+		sendExecution(boss, execution, EExecutionStages.Abort, execution.Stand, 0)
+		-- Cut short before the scene had it, the body's pile is where it crawled or was hauled to.
+		if execution.Phase ~= "Scene" and execution.Phase ~= "View" then
+			local lies = snaredAt(execution, TimeCore.EnemyClock)
+			CharacterService.SetFell(player, CFrame.new(lies.x, lies.y + Tune.ROOT_HEIGHT, lies.z))
+		end
+	end
+	if EnemyWorld:contains(boss.Entity) then endPace(boss, execution) end
+	-- Waiting on its own move, or already back in its fight (View), it is not this scene's to let go.
+	local isHeld = execution.Phase == "Walk" or execution.Phase == "Snare" or execution.Phase == "Scene"
+	if isHeld and EnemyWorld:contains(boss.Entity) then
+		boss.BusyUntil = TimeCore.EnemyClock
+		setFree(boss)
+	end
+
+	local isEscaped = execution.IsLocked and execution.IsEscape
+	if isEscaped then CharacterService.LetGo(player) end
+	local isOwed = execution.ReviveAfter or (execution.IsEscape and not execution.IsLocked)
+	CharacterService.Unclaim(player, isEscaped or isOwed)
+	if isOwed and player.Parent then task.spawn(CharacterService.Revive, player) end
+end
+
+-- A revive of the player it is finishing: before the ending is locked it makes it the escape; after, on a kill, it
+-- waits for the scene to end, and is given at once when only the player's view of it is still running.
+local function reviveExecuted(boss: TBoss, execution: TExecution)
+	if boss.Execution ~= execution then return end
+	if not execution.IsLocked then
+		execution.IsEscape = true
+	elseif not execution.IsEscape then
+		execution.ReviveAfter = true
+		if execution.Phase == "View" then endExecution(boss, execution, false) end
+	end
+end
+
+-- The ending settled, a little before the clip's trigger so every client has it by then. An escape: the player's new
+-- body is loaded on its landing spot, held, and let go as the clip stands them up. A kill: the boss is healed, and
+-- the body's pile lies where the clip throws it.
+local function lockExecution(boss: TBoss, execution: TExecution)
+	if boss.Execution ~= execution then return end
+	execution.IsLocked = true
+	local kit = execution.Kit
+	local player = execution.Player
+	local stand, yaw, started = execution.Stand, execution.Yaw, execution.StartedAt
+	local entity = boss.Entity
+	if execution.IsEscape then
+		local spot = strikePoint(stand, yaw, kit.Stand.Position)
+		local height = Vector3.yAxis * Tune.ROOT_HEIGHT
+		local feet = Vector3.new(spot.x, stand.y, spot.z)
+		sendExecution(boss, execution, EExecutionStages.Escape, spot, 0)
+		task.spawn(
+			CharacterService.StandAt,
+			player,
+			CFrame.lookAt(feet + height, Vector3.new(stand.x, stand.y, stand.z) + height)
+		)
+		schedule(boss, started + kit.StandAt + Tune.EXECUTION_STAND_MARGIN, function()
+			if boss.Execution == execution then CharacterService.LetGo(player) end
+		end)
+		schedule(boss, started + kit.EscapeLength, function()
+			endExecution(boss, execution, false)
+		end)
+		return
+	end
+
+	sendExecution(boss, execution, EExecutionStages.Kill, stand, 0)
+	schedule(boss, started + kit.HealAt, function()
+		if boss.Execution ~= execution or not EnemyWorld:contains(entity) then return end
+		EnemiesService.Heal(entity, (EnemyWorld:get(entity, Components.MaxHealth) or 0) * kit.Heal)
+	end)
+	schedule(boss, started + kit.LandAt, function()
+		if boss.Execution ~= execution then return end
+		-- The pile is where the body was thrown, when that is floor a body can stand on; else where it fell.
+		local pile = levelFloor(strikePoint(stand, yaw, kit.Land.Position), stand.y)
+		if pile then CharacterService.SetFell(player, CFrame.new(pile.x, pile.y + Tune.ROOT_HEIGHT, pile.z)) end
+	end)
+	-- Its clip over, it goes back to its fight, but the player it finished is still watching: their view of the kill
+	-- runs on, and they are not down for good until it has ended on their screen. The last one standing, they would
+	-- have the match end (the clock stopped, the results up) over the scene's last shot.
+	schedule(boss, started + kit.KillLength, function()
+		if boss.Execution ~= execution then return end
+		execution.Phase = "View"
+		boss.BusyUntil = TimeCore.EnemyClock
+		setFree(boss)
+		-- A revive asked for since the ending was settled waited only for the clip.
+		if execution.ReviveAfter then endExecution(boss, execution, false) end
+	end)
+	local viewEnd = BossesCore.KillViewEnd(boss.Data.AnimationSet, kit)
+	schedule(boss, started + viewEnd + Tune.EXECUTION_VIEW_MARGIN, function()
+		endExecution(boss, execution, false)
+	end)
+end
+
+-- In place: the scene's clip starts, and the player has had their one execution by this boss.
+local function startExecution(boss: TBoss, execution: TExecution, now: number)
+	place(boss, execution.Stand, execution.Yaw)
+	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
+	endPace(boss, execution)
+	execution.Phase = "Scene"
+	execution.StartedAt = now
+	boss.Executed[execution.Player] = true
+	sendExecution(boss, execution, EExecutionStages.Start, execution.Stand, execution.Yaw)
+	schedule(boss, now + execution.Kit.Trigger - execution.Kit.Lock, function()
+		lockExecution(boss, execution)
+	end)
+
+	local stamp = execution.Kit.Stamp
+	if not stamp then return end
+	for _, attack in boss.Data.Attacks do
+		if attack.AnimationName ~= stamp.Attack then continue end
+		local at = strikePoint(execution.Stand, execution.Yaw, stamp.Spot)
+		EnemyAttacksService.Telegraph(boss.Entity, attack, at, 0, stamp.At)
+		return
+	end
+end
+
+-- Its web thrown at the body from where it stands (TEnemySnare): the net lands where the body will have crawled to,
+-- which is as far as that body goes, and the scene starts once it is hauled in. Every client stages the web, the
+-- line and the haul off this one word.
+local function startSnare(boss: TBoss, execution: TExecution, snare: TData.TEnemySnare, now: number)
+	local stand = execution.Stand
+	local caught = execution.Caught
+	local hitAt = now
+	-- The net's time in the air is by how far off the body is as it lands, which is by how long it has crawled.
+	for _ = 1, 2 do
+		local far = vector.magnitude(vector.create(caught.x - stand.x, 0, caught.z - stand.z))
+		hitAt = now + snare.Spit + BossesCore.NetFlight(boss.Data, far)
+		caught = crawledTo(execution, hitAt)
+	end
+
+	local onto = flatDirection(stand, caught)
+	if onto then execution.Yaw = yawOf(onto) end
+	execution.Phase = "Snare"
+	execution.HitAt = hitAt
+	execution.Caught = caught
+	execution.CrawlRoom = math.min(execution.CrawlRoom, BossesCore.CrawlDistance(hitAt - execution.CrawlAt))
+	place(boss, stand, execution.Yaw)
+	EnemyWorld:set(boss.Entity, Components.Velocity, vector.zero)
+	endPace(boss, execution)
+	sendExecution(boss, execution, EExecutionStages.Snare, stand, execution.Yaw)
+	schedule(boss, hitAt + snare.Haul, function()
+		if boss.Execution ~= execution or execution.Phase ~= "Snare" then return end
+		startExecution(boss, execution, TimeCore.EnemyClock)
+	end)
+end
+
+-- Free of the move the kill found it in: its time over the body is counted from here. A boss that brings the body
+-- to it has the whole wait for that, so it plans its throw now; false when it has nowhere to throw from.
+local function clockExecution(boss: TBoss, execution: TExecution, now: number): boolean
+	local kit = execution.Kit
+	execution.StartAt = now + math.max(Tune.EXECUTION_BUY_SECONDS - (kit.Trigger - kit.Lock), 0)
+	local snare = kit.Snare
+	if not snare then
+		execution.SetOffAt = execution.StartAt - Tune.EXECUTION_APPROACH
+		return true
+	end
+	execution.SetOffAt = now
+	return planSnare(boss, execution, snare, now)
+end
+
+-- On its legs to the body, or waiting over it: every client is told once, for how it carries itself meanwhile.
+local function stalk(boss: TBoss, execution: TExecution)
+	if execution.IsStalking then return end
+	execution.IsStalking = true
+	sendExecution(boss, execution, EExecutionStages.Approach, execution.Stand, execution.Yaw)
+end
+
+-- A frame of it going to the body: held until the move it is in ends, then straight to its spot on its legs when
+-- that is a short clear line, else in one pounce onto it, and the scene once it stands there and may start.
+local function stepExecution(
+	boss: TBoss,
+	execution: TExecution,
+	now: number,
+	dt: number,
+	position: vector,
+	yaw: number,
+	share: number
+)
+	if execution.Phase == "Scene" or execution.Phase == "Snare" then return end
+	if execution.Phase == "Wait" then
+		if boss.IsBusy then return end
+		execution.Phase = "Walk"
+		execution.ClaimedAt = now
+		setBusy(boss, math.max(boss.LastIndex, 1), math.huge)
+	end
+	local kit = execution.Kit
+	local snare = kit.Snare
+	if not snare then
+		-- The body crawls on, into its scene too (TEnemyExecution.Take): it stands for where the body will be as the
+		-- scene takes it.
+		local taken = math.max(now, execution.StartAt) + (if kit.Take then kit.Take[1] else 0)
+		local before = crawledTo(execution, taken) - strikePoint(vector.zero, execution.Yaw, kit.Lie.Position)
+		execution.Stand = levelFloor(before, execution.Lain.y) or execution.Stand
+	end
+	-- Counted from when the scene may start, when that is later: taking its time is not failing to reach the body.
+	if now - math.max(execution.ClaimedAt, execution.StartAt) > Tune.EXECUTION_SECONDS then
+		endExecution(boss, execution, true)
+		return
+	end
+
+	local stand = execution.Stand
+	local offset = vector.create(stand.x - position.x, 0, stand.z - position.z)
+	local distance = vector.magnitude(offset)
+	-- What it is on time for: its scene, or the web that brings the body in for it.
+	local early = (if snare then execution.WebAt else execution.StartAt) - now
+	local speed = boss.WalkSpeed * Tune.EXECUTION_WALK
+	local turn = shortWay(yaw, execution.Yaw)
+	-- A body with turn clips steps round onto a big turn on them (beginSpotTurn) and makes a small one at its own
+	-- TurnRate: spun faster on the spot, its feet slide.
+	local hasTurnClips = BossesCore.TURNS[boss.Data.AnimationSet] ~= nil
+	local spin = (if hasTurnClips then math.rad(boss.Kit.TurnRate) else Tune.EXECUTION_TURN) * dt
+	local turned = yaw + math.clamp(turn, -spin, spin)
+	local isFarOff = math.abs(turn) >= math.rad(Tune.TURN_FROM)
+	if distance <= speed * dt then
+		-- On its spot early (it killed from there, or pounced onto it): it turns onto the body and waits. A web is
+		-- thrown only once it faces the body: the net leaves its tail the way it faces.
+		if early > 0 or (snare and math.abs(turn) > spin) then
+			stalk(boss, execution)
+			if beginSpotTurn(boss, now, position, yaw, execution.Yaw) then return end
+			place(boss, position, turned)
+		elseif snare then
+			startSnare(boss, execution, snare, now)
+		else
+			startExecution(boss, execution, now)
+		end
+		return
+	end
+
+	local direction = offset / distance
+	if not execution.HasPounced then
+		execution.HasPounced = true
+		local isClear = traceBody(boss.Kit, position, direction, distance) >= distance - 1
+		if not isClear or distance > Tune.EXECUTION_WALK_MAX then
+			for index, attack in boss.Data.Attacks do
+				if attack.Kind ~= "Pounce" then continue end
+				execution.Phase = "Wait"
+				launchPounce(boss, index, attack, now, position, stand, share, 0)
+				return
+			end
+			-- Nothing to leap with: a clear line is walked however long (the T-Rex stands 40 studs and more off
+			-- after its intro, and gave up every body past EXECUTION_WALK_MAX), and with no way on foot the body
+			-- is left.
+			if not isClear then
+				endExecution(boss, execution, true)
+				return
+			end
+		end
+	end
+
+	stalk(boss, execution)
+	-- With time in hand it walks slower, paced to stand on its spot as the scene may start.
+	if early > 0 then speed = math.min(speed, distance / early) end
+	if not boss.Data.HasLegIK then
+		-- Legs on a walk clip hold their feet only at a pace the clip is played at too: one pace for the whole way,
+		-- and never a crawl. With more time than that it waits where it is first, turned onto the body.
+		local pace = execution.Pace
+		if not pace then
+			if speed < boss.WalkSpeed * Tune.EXECUTION_PACE_MIN then
+				if isFarOff and beginSpotTurn(boss, now, position, yaw, execution.Yaw) then return end
+				place(boss, position, turned)
+				return
+			end
+			pace = speed / boss.WalkSpeed
+			execution.Pace = pace
+			fireMove(boss, EBossMoves.Pace, 0, position, position, pace)
+		end
+		speed = boss.WalkSpeed * pace
+	end
+	-- The last few studs straight at its spot: steered round onto it from there, it circles it.
+	if distance <= Tune.EXECUTION_CLOSE then
+		if isFarOff and beginSpotTurn(boss, now, position, yaw, execution.Yaw) then return end
+		local stepped = position + direction * (speed * dt)
+		place(boss, vector.create(stepped.x, floorAt(stepped.x, stepped.z, position.y), stepped.z), turned)
+		return
+	end
+	-- It goes the way it faces, turning onto its way as its chase does: walked down the line with its face turning
+	-- onto the scene's, it slid sideways off its walk. Steered at a point short of its spot on the scene's line, so it
+	-- comes in along it and has little left to turn on the spot.
+	local lead = math.min(distance * Tune.EXECUTION_LEAD, Tune.EXECUTION_LEAD_MAX)
+	local aim = stand - vector.create(math.sin(execution.Yaw), 0, math.cos(execution.Yaw)) * lead
+	local way = yawOf(flatDirection(position, aim) or direction)
+	local off = shortWay(yaw, way)
+	-- Setting off with its way far round: it steps round onto it first, then walks.
+	if math.abs(off) >= math.rad(Tune.TURN_FROM) and beginSpotTurn(boss, now, position, yaw, way) then return end
+	local facing = yaw + math.clamp(off, -Tune.EXECUTION_TURN * dt, Tune.EXECUTION_TURN * dt)
+	local ahead = vector.create(math.sin(facing), 0, math.cos(facing))
+	local stepped = position + ahead * (speed * dt * math.max(math.cos(way - facing), Tune.EXECUTION_CRAWL))
+	place(boss, vector.create(stepped.x, floorAt(stepped.x, stepped.z, position.y), stepped.z), facing)
+end
+
+-- The boss that finishes `player`, killed at `body` by enemy `source`'s blow: `source` itself when it is a boss free
+-- to, else the nearest that is (the crowd's kill, a guard's or its young's is its meal too).
+local function executioner(player: Player, source: any, body: vector): TBoss?
+	local best, bestDistance = nil, math.huge
+	for entity, boss in bosses do
+		-- No scene, or this player has had theirs this arrival.
+		if not boss.Kit.Execution or boss.Executed[player] then continue end
+		-- Finishing somebody else, up its line, under the floor or behind its shield.
+		if boss.Execution or boss.Brood or boss.Burrow or EnemyWorld:has(entity, Tags.Shielded) then continue end
+		if entity == source then return boss end
+		local position = EnemyWorld:get(entity, Components.Position)
+		local distance = if position then vector.magnitude(position - body) else math.huge
+		if distance < bestDistance then
+			best, bestDistance = boss, distance
+		end
+	end
+
+	return best
+end
+
+-- Makes the first boss up finish `player` as its own blow would: the console's, to see its execution. False with
+-- no boss up or no body standing.
+function BossService.Execute(player: Player): boolean
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local entity = next(bosses)
+	if not characterEntity or not entity then return false end
+	CharacterService.Kill(characterEntity, entity)
+	return true
 end
 
 -- ============================== Control ==============================
@@ -1402,7 +2483,9 @@ end
 
 -- Walks it at `pace` times its own speed, its walk clip with it on every client.
 local function setPace(boss: TBoss, pace: number)
-	EnemyWorld:set(boss.Entity, Components.MovementSpeed, boss.WalkSpeed * pace)
+	-- A walk in darts takes it from here (stepWalk).
+	boss.WalkWritten = boss.WalkSpeed * pace
+	EnemyWorld:set(boss.Entity, Components.MovementSpeed, boss.WalkWritten)
 	local position = EnemyWorld:get(boss.Entity, Components.Position) :: vector
 	fireMove(boss, EBossMoves.Pace, 0, position, position, pace)
 end
@@ -1470,6 +2553,14 @@ end
 
 local function isOpen(boss: TBoss, index: number, attack: TData.TEnemyAttack, share: number, now: number): boolean
 	if now < (boss.ReadyAt[index] or 0) then return false end
+	-- Fighting on with a body waiting for it: only a move that is over by the time it sets off, and never the one
+	-- that takes it out of the fight (its line crossed meanwhile, that comes once the scene is over).
+	local execution = boss.Execution
+	if execution and execution.Phase == "Wait" then
+		if attack.Kind == "Summon" or attack.Kind == "Brood" then return false end
+		local length = (attack.Length or Tune.EXECUTION_MOVE_SECONDS) * windupTempoOf(boss, share)
+		if now + length > execution.SetOffAt then return false end
+	end
 	return isInPhase(attack, share)
 end
 
@@ -1531,9 +2622,9 @@ local function start(boss: TBoss, index: number, now: number, position: vector, 
 	if kind == "Summon" then
 		startSummon(boss, attack, now, position, yaw, share)
 	elseif attack.IsVolley then
-		startVolley(boss, index, attack, now, position, tempo)
+		startVolley(boss, index, attack, now, position, tempo, lateScale(boss.Kit.LatePatchScale, share))
 	else
-		startSlam(boss, attack, now, position, yaw, tempo)
+		startSlam(boss, index, attack, now, position, yaw, tempo)
 	end
 	setBusy(boss, index, now + length)
 end
@@ -1591,35 +2682,14 @@ local function slamYaw(
 	return if toTarget then yawOf(toTarget) else yaw
 end
 
--- Whether feet at `feet` are in `attack`'s shape made from `position` turned to `yaw`, on the floor its warning
--- floods (EnemyAttacksService's own test, so no wall, ledge or deck between).
-local function isInArea(
-	attack: TData.TEnemyAttack,
-	position: vector,
-	yaw: number,
-	feet: vector,
-	sizeOverride: number?
-): boolean
-	local nav = ArenaCore.Nav
-	local kind, shapeSize, width = TelegraphCore.ShapeOf(attack)
-	local size = sizeOverride or shapeSize
-	local shapeYaw = if kind == ETelegraphs.Cone or kind == ETelegraphs.Line then yaw else 0
-	-- The shape alone first: the flood is the costly part, and only someone inside the shape needs it.
-	local x, z = TelegraphCore.ToLocal(position, shapeYaw, feet)
-	if TelegraphCore.Distance(kind, size, width, x, z) > 0 then return false end
-	table.clear(reusableFootprint)
-	local floorY = TelegraphCore.Footprint(nav, kind, position, shapeYaw, size, width, reusableFootprint)
-	local footprint = if floorY then reusableFootprint else nil
-	return TelegraphCore.IsInside(nav, footprint, kind, position, shapeYaw, size, width, feet)
-end
-
 -- Whether a close slam made at `yaw` (slamYaw) would catch feet at `feet` where they stand now: in its shape (turned
 -- back for the tail) or in the ring its last beat rolls out. A move that would land on nothing is not made.
 local function wouldHit(attack: TData.TEnemyAttack, position: vector, yaw: number, feet: vector): boolean
 	local strikes = attack.Strikes
 	if strikes then
+		local distance = vector.magnitude(vector.create(feet.x - position.x, 0, feet.z - position.z))
 		for _, strike in strikes do
-			local center, strikeYaw, length = strikeShape(position, yaw, strike)
+			local center, strikeYaw, length = strikeShape(attack, position, yaw, strike, distance)
 			if isInArea(attack, center, strikeYaw, feet, length) then return true end
 		end
 		return false
@@ -1631,8 +2701,9 @@ local function wouldHit(attack: TData.TEnemyAttack, position: vector, yaw: numbe
 end
 
 -- The yaw a close slam on a target at `feet` would be made at to land on them (slamYaw), nil when none would: a front
--- strike's shapes lie off its nose (a chevron's blades), so it is turned a little off the straight line to lay one on
--- them (STRIKE_AIMS).
+-- strike's shapes lie off its nose (a chevron's blades), so it is turned up to STRIKE_TURN off the straight line to
+-- lay one's middle on them (BossesCore.StrikeTurn): the first in its Strikes that lands, so a sequence (listed in
+-- time order) opens on them.
 local function aimedYaw(
 	kit: TData.TEnemyBoss,
 	attack: TData.TEnemyAttack,
@@ -1642,12 +2713,17 @@ local function aimedYaw(
 ): number?
 	local aimYaw = slamYaw(kit, attack, position, yaw, feet)
 	if not aimYaw then return nil end
-	if not attack.Strikes or attack.Facing ~= "Front" then
+	local strikes = attack.Strikes
+	if not strikes or attack.Facing ~= "Front" then
 		return if wouldHit(attack, position, aimYaw, feet) then aimYaw else nil
 	end
 
-	for _, offset in Tune.STRIKE_AIMS do
-		if wouldHit(attack, position, aimYaw + offset, feet) then return aimYaw + offset end
+	local distance = vector.magnitude(vector.create(feet.x - position.x, 0, feet.z - position.z))
+	local turnMost = Tune.STRIKE_TURN
+	for _, strike in strikes do
+		local turned = aimYaw + math.clamp(BossesCore.StrikeTurn(strike, distance), -turnMost, turnMost)
+		local center, strikeYaw, length = strikeShape(attack, position, turned, strike, distance)
+		if isInArea(attack, center, strikeYaw, feet, length) then return turned end
 	end
 
 	return nil
@@ -1748,7 +2824,8 @@ local function forced(
 end
 
 -- The move for this moment, by where its target stands: the shield at each health line, a dive at someone it cannot
--- reach, a close slam that would catch them where they stand, then a charge at a runner or spines on the far ones.
+-- reach, a close slam that would catch them where they stand, then a charge at a runner, a pounce (on whoever wades in
+-- its web first) or spines on the far ones.
 -- Of the close ones, and of the far ones, any that would land is drawn by weight (weightOf); none, and it walks on.
 local function think(boss: TBoss, now: number, position: vector, yaw: number, share: number)
 	local feet, characterEntity, targetId, distance = nearestTarget(position)
@@ -1821,6 +2898,7 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 	for index, attack in attacks do
 		if not isOpen(boss, index, attack, share, now) then continue end
 		local move: (() -> ())? = nil
+		local weightScale = 1
 		if attack.Kind == "Charge" and isSameLevel and distance <= attack.Range then
 			if distance < (attack.MinRange or 0) and not isChasing then continue end
 			local direction, length, isReaching = chargeLine(boss, attack, position, feet, characterEntity, tempo)
@@ -1829,11 +2907,17 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 			move = function()
 				beginCharge(boss, index, attack, now, position, direction :: vector, length, tempo)
 			end
-		elseif attack.Kind == "Pounce" and distance <= attack.Range then
-			if distance < (attack.MinRange or 0) and not isChasing then continue end
-			if not pounceSpot(attack, feet, flatVelocity(characterEntity), 0) then continue end
+		elseif attack.Kind == "Pounce" then
+			-- Somebody wading in its web is pounced on ahead of its nearest target, and from nearer.
+			local snaredFeet, snaredEntity = snaredTarget(boss, position, attack.Range, now)
+			local isTooNear = distance < (attack.MinRange or 0) and not isChasing
+			if not snaredFeet and (distance > attack.Range or isTooNear) then continue end
+			local aimFeet = snaredFeet or feet
+			local aimEntity = if snaredFeet then snaredEntity else characterEntity
+			if not pounceSpot(attack, aimFeet, flatVelocity(aimEntity), 0) then continue end
+			if snaredFeet then weightScale = Tune.SNARED_WEIGHT end
 			move = function()
-				beginPounce(boss, index, attack, now, position, feet, characterEntity, share, attack.Chains or 0)
+				beginPounce(boss, index, attack, now, position, aimFeet, aimEntity, share, attack.Chains or 0)
 			end
 		elseif attack.Kind == "Dive" and distance >= (attack.MinRange or math.huge) then
 			move = function()
@@ -1846,10 +2930,18 @@ local function think(boss: TBoss, now: number, position: vector, yaw: number, sh
 		end
 		if not move then continue end
 		table.insert(options, move)
-		table.insert(weights, weightOf(boss, index, now))
+		table.insert(weights, weightOf(boss, index, now) * weightScale)
+	end
+	if #options > 0 then
+		draw(options, weights)
+		return
 	end
 
-	draw(options, weights)
+	-- Nothing to do but walk: a way far off its face is stepped round onto first.
+	local way = EnemyMovementService.TakeWay(boss.Entity)
+	if not way or now - boss.TurnedAt < Tune.TURN_REST then return end
+	if math.abs(shortWay(yaw, way)) < math.rad(Tune.TURN_FROM) then return end
+	beginSpotTurn(boss, now, position, yaw, way)
 end
 
 -- ============================== Lifecycle ==============================
@@ -1878,6 +2970,8 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
 		GuardTotal = 0,
 		ShieldEndsAt = 0,
 		Run = nil,
+		Turn = nil,
+		TurnedAt = -math.huge,
 		Burrow = nil,
 		Leap = nil,
 		Brood = nil,
@@ -1889,6 +2983,16 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
 		WiseUntil = {},
 		Bait = nil,
 		Crushing = nil,
+		Young = {},
+		Rushing = {},
+		Patches = {},
+		IsDarting = false,
+		SkitterUntil = 0,
+		SkitterPace = 1,
+		SkitterSide = if math.random() < 0.5 then 1 else -1,
+		WalkWritten = 0,
+		Execution = nil,
+		Executed = {},
 	}
 	bosses[entity] = boss
 	return boss
@@ -1908,6 +3012,47 @@ local function updateShield(boss: TBoss, now: number)
 	elseif isChanged then
 		sendShield(boss)
 	end
+end
+
+-- Its next dart or hold (TEnemySkitter): a dart goes straight for a target far off, on another level, or a decoy,
+-- round one within Range (now and then closing in instead), and away from one nearer than Near.
+local function nextSkitter(boss: TBoss, skitter: TData.TEnemySkitter, now: number, position: vector)
+	boss.IsDarting = not boss.IsDarting
+	local seconds = if boss.IsDarting then skitter.DartSeconds else skitter.HoldSeconds
+	boss.SkitterUntil = now + seconds[1] + math.random() * (seconds[2] - seconds[1])
+	boss.SkitterPace = if boss.IsDarting then skitter.Dart else skitter.Hold
+	-- A hold keeps the way of the dart it ends, crawling on.
+	if not boss.IsDarting then return end
+
+	local feet, _, _, distance = nearestTarget(position)
+	local isRound = feet ~= nil
+		and not boss.Bait
+		and distance <= skitter.Range
+		and math.abs(feet.y - position.y) <= ArenaCore.MAX_STEP + 1
+	if not isRound then
+		EnemyMovementService.SetVeer(boss.Entity, 0)
+		return
+	end
+
+	if math.random() < Tune.SKITTER_SWITCH then boss.SkitterSide = -boss.SkitterSide end
+	local degrees = if distance < skitter.Near
+		then skitter.BackOff
+		elseif math.random() < Tune.SKITTER_LUNGE then skitter.Lunge
+		else skitter.Circle
+	EnemyMovementService.SetVeer(boss.Entity, boss.SkitterSide * math.rad(degrees))
+end
+
+-- The speed it walks at now, for a boss whose walk is more than one pace: in a dart or a hold (TEnemySkitter), faster
+-- as its health goes (LateWalkScale), slowed by foam. Written when it changes.
+local function stepWalk(boss: TBoss, now: number, position: vector, share: number)
+	local kit = boss.Kit
+	local skitter = kit.Skitter
+	if skitter and now >= boss.SkitterUntil then nextSkitter(boss, skitter, now, position) end
+	local pace = lateScale(kit.LateWalkScale, share) * (if now < boss.SlowUntil then Tune.SLOW_PACE else 1)
+	local speed = boss.WalkSpeed * pace * (if skitter then boss.SkitterPace else 1)
+	if speed == boss.WalkWritten then return end
+	boss.WalkWritten = speed
+	EnemyWorld:set(boss.Entity, Components.MovementSpeed, speed)
 end
 
 local function runSteps(boss: TBoss, now: number)
@@ -1939,16 +3084,91 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	if enemyData.IsBoss then TimeService.SlowMotion() end
 end)
 
--- Gone (killed, cleared): its guards crumble and its shield's marks go with it.
+-- A player an enemy's blow killed while a boss is up is that boss's to finish, its own kill or not, once per player
+-- per arrival: when it has the scene (TEnemyExecution), is not finishing somebody else, behind its shield, up its
+-- line or under the floor, and there is floor for it to stand on before the body. Told to every client before the
+-- health that downs the body, so it is never burst.
+CharacterService.OnCharacterDied:Connect(function(characterEntity: any, player: Player?, source: any)
+	if not player or not source or next(bosses) == nil then return end
+	local rootPart = World:get(characterEntity, Components.HumanoidRootPart)
+	local humanoid = World:get(characterEntity, Components.Humanoid)
+	local nav = ArenaCore.Nav
+	if not rootPart or not humanoid or not nav then return end
+
+	-- Its floor: the body may have been killed in the air.
+	local feet = getCharacterFeet(rootPart, humanoid, 0)
+	local node = ArenaCore.NodeAt(nav, feet.x, feet.y + 0.75, feet.z, ArenaCore.MAX_STEP)
+	local floorY = if node ~= NO_NODE then ArenaCore.NodeHeight(nav, node) else -math.huge
+	if feet.y - floorY > Tune.EXECUTION_DROP then return end
+	local body = vector.create(feet.x, floorY, feet.z)
+	local boss = executioner(player, source, body)
+	local kit = if boss then boss.Kit.Execution else nil
+	local position = if boss then EnemyWorld:get(boss.Entity, Components.Position) else nil
+	if not boss or not kit or not position then return end
+	local shots = BossesCore.EXECUTION_SHOTS[boss.Data.AnimationSet]
+	local bossYaw = EnemyWorld:get(boss.Entity, Components.Yaw) or 0
+	local layout = layOut(kit, shots, position, bossYaw, body, source == boss.Entity)
+	if not layout then return end
+
+	-- Thrown clear, its crawl's clock starts so that it is down (CRAWL.FALL) as its skid ends and it has lain dazed.
+	local crawl = BossesCore.CRAWL
+	local lain, yaw = layout.Lain, layout.Yaw
+	local now = TimeCore.EnemyClock
+	local delay = 0
+	if layout.IsThrown then
+		local thrown = vector.magnitude(vector.create(lain.x - body.x, 0, lain.z - body.z))
+		delay = BossesCore.ThrowSeconds(thrown) + crawl.SKID_SECONDS + crawl.DAZE - crawl.FALL
+	end
+	local execution: TExecution = {
+		Player = player,
+		Kit = kit,
+		Stand = layout.Stand,
+		Yaw = yaw,
+		Phase = "Wait",
+		ClaimedAt = now,
+		Lain = lain,
+		CrawlYaw = yaw,
+		CrawlAt = now + delay,
+		CrawlRoom = layout.Room,
+		WebAt = math.huge,
+		HitAt = math.huge,
+		Caught = lain,
+		StartAt = math.huge,
+		SetOffAt = math.huge,
+		IsStalking = false,
+		StartedAt = 0,
+		HasPounced = false,
+		Pace = nil,
+		IsLocked = false,
+		IsEscape = false,
+		ReviveAfter = false,
+	}
+	boss.Execution = execution
+	CharacterService.Claim(player, function()
+		reviveExecuted(boss, execution)
+	end)
+	sendExecution(boss, execution, EExecutionStages.Claim, layout.Stand, yaw)
+	local ends = lain + vector.create(math.sin(yaw), 0, math.cos(yaw)) * layout.Room
+	sendExecution(boss, execution, EExecutionStages.Crawl, ends, delay)
+end)
+
+-- Gone (killed, cleared): the body it was finishing is dropped, its guards crumble and its shield's marks go with it,
+-- and its young are let go.
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	local boss = bosses[entity]
 	if not boss then return end
+	if boss.Execution then endExecution(boss, boss.Execution, true) end
 	bosses[entity] = nil
-	if next(boss.Guards) == nil then return end
 	local guards = boss.Guards
 	boss.Guards = {}
+	if next(guards) == nil and next(boss.Rushing) == nil then return end
 	-- Deferred: this runs inside the boss's own removal.
 	task.defer(function()
+		-- Its young outlive it: the ones rushing somebody go back to their own pace.
+		for young in boss.Rushing do
+			calm(boss, young)
+		end
+		if next(guards) == nil then return end
 		for guard in guards do
 			if EnemyWorld:contains(guard) then EnemiesService.Kill(nil, guard, 0) end
 		end
@@ -1975,7 +3195,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		if not EnemyWorld:contains(entity) then continue end
 		local brood = boss.Brood
 		if brood then
-			stepBrood(boss, brood, now)
+			stepBrood(boss, brood, now, share)
 		else
 			updateShield(boss, now)
 		end
@@ -1997,13 +3217,42 @@ RunService.Heartbeat:Connect(function(dt: number)
 			stepBurrow(boss, burrow, now, enemyDt)
 			continue
 		end
+		local turning = boss.Turn
+		if turning then
+			stepSpotTurn(boss, turning, now, EnemyWorld:get(entity, Components.Position) :: vector)
+			continue
+		end
 
 		if boss.IsBusy and now >= boss.BusyUntil then setFree(boss) end
+		local execution = boss.Execution
+		-- Past its scene (View) it fights on: only the player it finished is still held.
+		if execution and execution.Phase ~= "View" then
+			if execution.StartAt == math.huge and not boss.IsBusy and not clockExecution(boss, execution, now) then
+				endExecution(boss, execution, true)
+				continue
+			end
+			-- With somebody else standing it fights on until it is time to set off for the body.
+			local isFighting = execution.Phase == "Wait" and now < execution.SetOffAt and nearestTarget(position) ~= nil
+			if not isFighting then
+				stepExecution(boss, execution, now, enemyDt, position, yaw, share)
+				continue
+			end
+		end
+		if boss.Kit.Skitter or boss.Kit.LateWalkScale then stepWalk(boss, now, position, share) end
 		local rest = Tune.REST * tempoOf(boss, share)
 		if boss.IsBusy or now < boss.BusyUntil + rest or now < boss.NextThinkAt then continue end
 		boss.NextThinkAt = now + Tune.THINK_SECONDS
 		think(boss, now, position, yaw, share)
 	end
 end)
+
+-- The player it was finishing left: the scene is off.
+BossService.OnPlayerDisconnected = function(player: Player)
+	for _, boss in bosses do
+		local execution = boss.Execution
+		if execution and execution.Player == player then endExecution(boss, execution, true) end
+		boss.Executed[player] = nil
+	end
+end :: TPlayerEvents.OnPlayerDisconnected
 
 return Ignis.Register(BossService)

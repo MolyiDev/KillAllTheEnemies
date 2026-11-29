@@ -26,6 +26,7 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
 local PIECES = DataCore.Equipment.ById
+local ENEMIES = DataCore.Enemies.ById
 
 -- His drawn rects in px at 1080, from the panel's top left (his panel is the classes info panel's; its right edge is
 -- RIGHT from the screen's).
@@ -604,7 +605,10 @@ local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Ha
 			}),
 			Components.Picture(function()
 				local current = item()
-				return if current and EquipmentCore.SourceOf(current) then EIcons.ZombieKing else EIcons.Lock
+				local drop = if current then current.Drop else nil
+				local source = if drop then ENEMIES[drop.Enemy] else nil
+				if not source then return EIcons.Lock end
+				return if source.Boss then source.Boss.Icon else EIcons.MonsterHorde
 			end, {
 				LayoutOrder = 1,
 				Size = Components.PictureBox(Layout.SOURCE_GLYPH),

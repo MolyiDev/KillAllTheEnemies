@@ -22,7 +22,6 @@ local Types = require(script.Parent.Types)
 
 local create = vide.create
 local derive = vide.derive
-local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
@@ -144,7 +143,7 @@ local function slot(
 	local isHeld = derive(function(): boolean
 		return state.Held() == gunId()
 	end)
-	local held = spring(function(): number
+	local held = Hand.Spring(function(): number
 		return if isHeld() then 1 else 0
 	end, HELD_PERIOD, HELD_DAMPING)
 	-- 0 to 1 through the pick that put this gun in hand; 1 at rest, and on every other slot.

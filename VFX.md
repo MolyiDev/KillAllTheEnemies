@@ -349,7 +349,9 @@ it brings out, so the scaling is judged side by side).
   a negative wind-up, given back by EnemiesService's Heartbeat), so the client's Walk never starts under the emerge.
   It stands its own half-width out past the lips, so a Brute does not come out with its back inside the mound.
 - **Never fire an emitter from two places in one frame.** Moving an emitter's attachment and calling `Emit` again in
-  the same frame draws only one of the bursts. A ring of six blob emitters lost the gush of the first and last Nest on
+  the same frame draws only one of the bursts. **ror and ree draw all of them, so no preview shows it** (section 44):
+  a boss kit throws through `Client/Utils/kitLayers` (`Place` hands out a fresh copy a burst a frame), and anything
+  else counts, by reading the code, how many times a frame can throw one template. A ring of six blob emitters lost the gush of the first and last Nest on
   the bench (four Nests releasing together fire eight bursts, and the ring handed out the first two twice), and one
   drool emitter shared by every Nest drooled at only some mouths. Now a burst holds its emitter for its particles'
   lifetime and a Nest holds its drool emitter for its wind-up; the pool grows when all are busy, to a cap.
@@ -1958,6 +1960,10 @@ before them, section 2 was all there was. They read files; they never run Studio
 
 ### A clip to show, and where ree and ror are not the engine (2026-11-25, the T-Rex's death and shield)
 
+**The one that cost a playtest (2026-11-27): ree and ror spawn an emitter's particles the moment `Emit` is called,
+the engine once a frame where the attachment then is.** One emitter moved and fired at four feet draws four bursts
+in every preview and one in the game. Section 44 has the rule and the module that keeps it.
+
 Asked for "a video of X with its effects and sounds", the user wants one clip: **no label, no title card, every sound
 the game plays on it**, the moment and nothing round it. Where a player is part of the moment, film from where the
 player stands and leave the body out (a stand-in avatar was asked to go): shots come in from off screen, and enemies
@@ -2976,6 +2982,17 @@ What it rests on:
 
 `src/Game/Client/Utils/reviveFx.luau`'s `Crumble`; the kit and its renders are `Assets/effects/death` (its README).
 
+- **Bricks thrown AT a pile need a spot each** (`Spill`, the T-Rex spitting an eaten body back out, 2026-11-27).
+  `Crumble`'s bricks start spread over a body and fly apart, so few come down on each other. Thrown from one mouth
+  at random points within 1.8 studs, a quarter settled stacked, in towers up to 7 bricks tall ("one stacked on top
+  of another making a tower"): a brick with no free floor within `SPACE_SEARCH` goes on top of what is there, and
+  the next one on top of that. Now each brick is aimed at its own seed of a sunflower disc (2.3 square studs of
+  floor a brick, shuffled so no part's bricks ring another's) and thrown short by what its two bounces carry it
+  (0.18 s of its speed across the floor; without, the pile lay 2.4 studs past its middle). Measured with the
+  module itself in ree, the bricks' rest heights read after 2.5 s
+  (`performance/optimization-2026-11-26/harness/spill.luau`, `runfx.sh` with the Controllers folder mounted too):
+  none stacked over 12 runs, with 34 bricks and with 91.
+
 - **What a body wears is not its colour.** A Shirt, Pants, T-shirt or face is an image drawn over the part, and an
   accessory's mesh texture hides its part's Color. Bricks coloured by `Part.Color` alone came out skin and grey under a
   blue shirt. Each brick now carries its own window of every image on its faces: one Decal a face and layer, with
@@ -3001,3 +3018,477 @@ What it rests on:
 - **Cost** (ree, a body with two big accessories: 68 bricks, 370 decals): the crumble's frame 1.7 ms, then 0.12 ms a
   frame (worst 0.39 ms) while it lands and settles. The free-spot search is the worst frame: no table built per test,
   each resting brick's footprint kept from when it settled.
+
+## 43. Kill All The Monsters: the Spider Queen (built 2026-11-27 from sections 30 and 40, seen in ror on the real rig, unplayed)
+
+Every effect of the boss: `src/Game/Client/Utils/spiderFx.luau`, said when and where by `BossController/Spider.luau`
+and `BossIntroController`. Templates `ReplicatedStorage.Effects.SpiderFx`, sources, the table of what each move draws
+and every number in `Assets/effects/spider/` (its README). It replaced placeholders built in code (stock sparkle and
+smoke textures, plain Neon slabs, a bare Beam) and the T-Rex's green stamps, waves and bursts under a red spider.
+**Watch:** `Assets/effects/spider/preview/spider_all.mp4`.
+
+- **A second boss is a second light, not the first one's kit.** The T-Rex's floor templates carry its green (pool,
+  heart, shock, pillar), so a red body landing in green read as two bosses. What is shared is what has no colour of
+  its own: `brokenFloor`, `thrownPieces`, `motorParts`, the generator's floor dust, floor pixels, bone flecks, rubble
+  and bone pieces (`make_spider_effects_rbxmx.py` imports them from the T-Rex's).
+- **Two lights in one kit, split by what makes them**: red for blades and weight, white silk for the spinnerets. A
+  layer is one or the other; the only place both show is a sac (red inside, silk round it).
+- **Its shapes are its own**: the slash and the crack (blades), a star of cracks with a crown of chunks (a stab), a
+  crack out of every foot (a landing), the orb web (the patch), the wound strand (the line and a sac's strings). Rings
+  and pixels alone would have been the T-Rex recoloured (section 40, second round).
+- **A line of Neon on the floor is a placeholder, however it is cut up.** The first crack was six jagged neon strips
+  cooling from white to an ember: the user, of the render: "the red lines on the floor look cheap", "you still have
+  the placeholder effects". A cut in the floor is the T-Rex's crack in this kit's light: glowing SQUARES lying on the
+  floor along the rake (the biggest where the blade bit, two sizes taking turns, laid over the 0.1 s the blade takes),
+  pixels rising off them, and the floor's chunks pushed up either side, 2.1 studs out so the glow shows between the
+  two rows (at 1.4 the chunks stood on it and hid it).
+- **A swing is drawn by what the blade swept**: each frame of the chop a neon strip is laid between where the blade's
+  edge was and where it is (its outer 0.6, on `motorParts`, the mesh's Scale), white-hot 0.05 s, red, gone in 0.24 s.
+  It follows the clip exactly, at any tempo, with nothing authored; pixels alone along the edge read as a cloud left
+  where the blade had been. Solid, it hid the head behind it: it starts 0.2 see-through.
+- **"Underwhelming beside the T-Rex" was weight, not light**: what the first build lacked was what the T-Rex's
+  landings have after the flash: a wave rolling out along the floor lifting chunks, and a crater. Both landings and
+  the fall roll one now (`Front`, this kit's red).
+- **Something laid appears along the thing that lays it.** The sacs and their lines were there in one frame. Now silk
+  is spat at the body, each line is shot down to its sac's spot in 0.35 s (its far end eased from the body to the
+  sac), the sac is kept unseen until the line reaches it and is there with a splat, and its strings are shot out to
+  the floor one after another. The reveal runs on the game's clock, not the boss's timeline: its death clears the
+  timeline, and a sac must not stay unseen.
+- **A target has to answer every bullet**: a sac shot squirts back at the shooter and its strings twang (their width
+  ringing down); shot open, its yolk goes up in a pillar and is splashed on the floor, and the strings whip back.
+- **A point named on a bone is checked on the rig.** The glob left `Spinnerets`, 1.3 studs from the Tail bone; the
+  clip's own spit point (`clips.json`, `spitFrom`) is the abdomen's tip, 3.9 along it. Read back in the preview
+  (the clip's point put into the bone's frame), it is the data's now.
+- **A ring facing the camera in the air is a box.** A 5 stud frame round a blade's glint hung in the sky like two UI
+  buttons, a 17 stud one on the salute was a pane of glass in front of the body, a fat one round a popped sac a
+  picture frame, a 4 stud one on the fangs a square round the mouth. Glints are a heart and a few sparks; rings lie
+  on the floor or level through a body's middle (section 40 said this of big rings: it holds for small ones).
+- **The patch is one flat particle with the patch's lifetime**: the web sprite thrown open in its first three frames
+  (0.2, 1.08, 0.97, 1 of its size), held, faded in its last tenth. No instance a patch, nothing written a frame. It is
+  emitted straight (`emitter:Emit`), not through `fxBudget`: it slows whoever stands in it, so like a ground warning
+  it is drawn whatever the tier and wherever the camera looks.
+- **White silk over a white pool is a sheet of paper.** The splat's fat white ring over its wash lay on the grass as a
+  white rectangle; a thin ring and a wash at 0.78 see-through read as a splash.
+- **Additive red on sand is white.** A stab's pool, a landing's eight foot glows and the fall's 52 stud pool each
+  whited the floor out. Pools start 0.7 see-through or more, a glow under a gash is red from its first frame, and the
+  fall's pool, bloom, heart and fat shock are two thirds of the T-Rex's (a fat ring 50 studs across is a band 5 thick).
+- **A light is for a move that happens once.** One on every stab of eight strobed the body pink five times a second,
+  and one a glob the same. It is kept for a cut, a landing and the fall.
+- **Daze cubes in the body's own neon are lost against it**: red cubes round a head of red neon; spark yellow reads.
+- **Something leaking out of a body starts over it, not in it**: the death's motes were thrown from the core, inside
+  the rib cage, and nothing showed until they were started over the spine.
+- **A rig after its death has no row to ask**: the body becomes a clip corpse and `GetModel` answers nil, so what
+  rides a dying body is placed off the frame it died in and the clip's known heights (`Spider.luau`'s `DEATH_*`).
+- **Read the clip's beats as numbers before placing an effect**: tip heights every 0.05 s out of the open Blender gave
+  the cock's top (0.6 s), the chop (0.7 to 0.85), the rake (0.85 to 0.95), how long the blades stay in the floor
+  (0.55 s) and when the belly lands in the death (2.4 s); each is one of `Spider.luau`'s Tune numbers.
+- **ror and ree do not have the engine's one burst an emitter a frame** (section 6, "Never fire an emitter from two
+  places in one frame"). The kit held one copy of each template, moved and fired for every foot, strip and point: in
+  every preview all of them drew, and in the first playtest (the user, 2026-11-27) a group of four feet ticked under
+  one, and the Cross's two blades cut the floor under one. Each template is now as many copies as one frame asks of
+  it (the next copy not yet thrown from this frame, at most 24, all given back at the end of `Update`), and both kits
+  share that in `Client/Utils/kitLayers`. **A preview cannot show this**: count the `place` calls a frame can make,
+  per template, by reading the code.
+  The T-Rex's kit had the same single copy and got the same fix (2026-11-27): a wave's points (up to 14 a frame),
+  the crack's spokes, a volley's spine trails and landings, a skid's two feet, each guard's beam motes, the bubble's
+  rim, the glint on both sockets, the neck's shake points, the eye streaks and everything breathed in were each thrown
+  from one attachment moved several times a frame; and the bite re-aimed one attachment three times for its spray, its
+  rings and its bar. The glare's two sockets keep copies of their own (their light is held on them).
+- **A foot the IK takes back is put down where the clip left it.** At the intro's end every leg stepped: the feet had
+  been planted before the body was put on its stage, and stepped home in turn as the clip handed over. `spiderLegs`
+  now plants every foot under the body the frame its weight leaves 0.
+- **`fxBudget` now needs `GraphicsQualityController`**: a preview mounts the death kit's stand-in
+  (`Fx/GlobalClient/Controllers`); the T-Rex's `preview.sh` mounts it too now.
+- **The intro's clip changed after its effects were made (2026-11-27), and the new beats had nothing**: the line
+  running out and taking the weight, four blades flung at the sky, the screech itself, the blades stuck in the floor
+  and wrenched out. Found by printing every tip's height a frame off the re-fetched clip (a `Context.Probe` stepper
+  in the preview scene, removed after) and reading where feet leave and meet the floor, not by watching it.
+- **Judge a cutscene's effects from its own shots**, one `ror video` a shot (`BossesCore.INTRO_SHOTS`, a shot's
+  `(x, y, z)` is the world's `(-x, y, -z)` on the preview's stage). From the preview's one camera the screech's rings
+  looked fine; from the shots they flew over the camera (aimed up the reared head) and, aimed down at the players,
+  came at the lens as panes of glass. A voice thrown AT the camera is splinters lying along their flight
+  (`VelocityParallel`, a block squashed long), not rings across it; the T-Rex's rings work because its shot is from
+  the side. Dust blown at the camera is small and thin, or it hides the body. White silk shed down a white body was
+  invisible: it is thrown out off it.
+- **A clip that is not uploaded can still be previewed** (the Web Storm, 2026-11-27: authored by another session,
+  no FBX, not in the open Blender). `Assets/effects/spider/bake_clip_rbxmx.py` writes a KeyframeSequence from the
+  clip's own maths: `spider_clips.frames_of` gives each bone's world move a frame, the rig's `.rbxmx` each Bone's rest
+  frame, and a pose is `(parent now * Bone.CFrame)^-1 * (move * rest)`, with Blender `(x, y, z)` as Roblox
+  `(-x, z, y)`. Six seconds, no upload, no Blender. Checked by the feet staying on the floor and against the clip's
+  own review sheet.
+- **A splinter along its flight is squashed WIDE** (negative `Squash`): VelocityParallel lays the picture's right
+  side along the flight (section on sprites that lie along their flight). Squashed tall, the screech's and the
+  storm's splinters stood across their flight like a picket fence; from the front, in a cone at the camera, that
+  looked right, and only a side view showed it. Look at a stream from the side.
+- **A stream that ends on the floor**: its particles fly straight at one speed and each frame's copy is given the
+  life `reach / speed` (a `kitLayers` copy is that frame's alone, so its Lifetime can be), and what lands is queued
+  with the same flight, so the splash is under the stream's end and not ahead of the sweep.
+- **The execution (2026-11-27, `BossController/Execution`; the kit README has the table)**: a scene the player it
+  happens to watches from 6 to 9 studs, and everybody else from 30.
+  - **Build a scene's effects from its own camera, and from beside it too.** The preview writes the scene's shots onto
+    the camera (`cameraPath` over `BossesCore.EXECUTION_SHOTS`), ree records that as `record/camera.json`, and
+    `ror video record/scene.rbxm --playback ... --camera-track record/camera.json` is the victim's view; the first
+    render's fixed camera is the squad's. One run, both films. Each caught things the other could not.
+  - **At 6 studs a boss-sized burst is the whole frame.** A blade's 2.8 stud glint on each of two tips was a white bar
+    across the body; pixels are 0.4 to 0.7 studs here and hearts 1.5 to 2.8, against 1.5 and 8 for a landing.
+  - **What is thrown back at a gun is thrown at the camera beside it**: red pixels at 54 studs a second flew past the
+    muzzle into the lens as squares a sixth of the frame. Wide, short and dragged, they are a splash round the mouth.
+  - **A solid slash across a close shot hides what happens next**: the throw's slash, 0.14 s before the fangs shut,
+    covered her head. It is half see-through there.
+  - **Nothing red lies on the floor in a scene**: the pounce's closing ring under her as she healed read as an
+    attack's warning. A heal is a bead of light run to her core and motes rising off her body: inward and up, where a
+    hurt bursts outward.
+  - **Weight goes where the steel lands, checked against who else stands there.** Her front blades come down either
+    side of the freed player (tip heights a frame: 5.38 and 5.44 s, 11 studs out each side). One landing between them
+    put its crater, its wave and its red pool on the player, and its chunks over the lower third of the last shot. A
+    stab under each blade keeps the weight and leaves the player standing clear.
+  - **What comes off a player is the player's colour, pulled to white**: pixels and stud bricks tinted per throw from
+    the avatar's Torso and Head (15% to white, so a black shirt still shows; born 60% whiter). Bricks, not blood.
+  - **A second kit's light can say who did it**: the escape's wake is the revive's own flash (`reviveFx.Spark`), so
+    the squad reads "they bought their way out" in the colour they already know. The preview mounts that kit beside
+    this one.
+  - **A ride outlives its scene unless its point answers nil**: what rides her jaws asks the scene each frame (a
+    scene cut short stops it), and the ending is not known when the jaws open, so that one ends on whichever beat
+    turns out to be next.
+- **The Brood's cast, the hold and the stalk (2026-11-27; `spiderFx`'s "Its cast" and "Its meal, tied down", the kit
+  README's rows; watch `preview/web/`, `web/wind/`, `web/catch/`, `web/hold/`, `stalk/`, `stalk_far/`)**: the user's asks were a
+  web made in view before it is thrown, and a hunger for her that is not the T-Rex's drool.
+  - **A thrown web is a net of parts, peeled off the ball it was wound as.** A web sprite facing the camera is a
+    sticker in the sky, and lying flat it is gone edge-on (the maw's lesson, section 40). The first net was flat:
+    eight spokes and two rings in one plane, opened like an umbrella. The user, of the film: "looks pretty strange
+    if it's a plane... it should be curved", and it must "merge from the sphere into it". Now it is one shape with
+    one number: a cap of a sphere, eight meridians of four lengths and three rings of chords (56 threads on
+    `motorParts`), bent by an angle that runs from pi (shut round the ball: the cage IS the ball's skin, so nothing
+    is swapped) through 0 (flat) to minus 1 (a dome with its rim ahead of it). The ball in it shrinks to a knot as
+    the cage peels open, the rim flutters as it settles, and the dome comes down over its target rim first and
+    falls flat on landing. Its side axis is the flight's own (its flat way crossed with up), so it never flips as
+    its face passes straight down.
+  - **A net is weights and string, not a shape** (the third take; the user, of the dome over a body: "I don't like
+    the dome aspect", and to look up how a game throws a net out of a gun). A shape worked out by a formula is
+    rigid however it is bent: the dome read as a climbing frame. A net gun fires weights out of barrels set apart,
+    and they fly apart and drag the net open between them; games that draw one step a small grid of knots joined by
+    strings (each knot keeps its speed, falls, and every string is pulled back to its length a few times a step).
+    So only the eight weights are steered now (a ring thrown open round the flight's middle, a little uneven until
+    it lands, facing along the flight and turned down at the end, on the floor's circle as the warning resolves),
+    and the other 17 knots are simulated: the web trails out of the ball as the weights leave it, pulls taut,
+    billows, and on landing its middle comes down after its rim, so over a body it hangs for a blink as if it had
+    caught on them. Strings only pull (a string pushes nothing apart), with a tenth of slack; the cost is 17 knots
+    and 40 strings four times a step, nothing beside the 57 parts it writes. It still lands where and when the
+    server says, because what is steered is what must be there.
+  - **Thrown quick, it must not then fly slow** (the user: "the spider throws it so quick but it goes really
+    slow"). Three things together: the web's time in the air is now its distance at 36 studs a second (0.5 s at
+    least, the old 1.1 s at most: PlanBosses.md), it goes most of its way early (`1 - (1 - t) ^ 1.7`: thrown hard
+    as a ball, slowed by its own opening, like a parachute), and it flies an arc 0.3 high a stud of floor, so what
+    time is left is spent on a longer way. A square ring 18 studs wide round a round net come down was a frame laid
+    over it: a web's landing draws no ring.
+  - **What is wound shows its thread.** A white ball growing is a bubble, and with thin loops round it still
+    "looks cheap" (the user). Each blade tip holds a thread to it and leaves a loop behind wherever it goes round
+    (drawn in toward the ball, kept on it as the body sways, thinning away); six bands snap onto it one after
+    another as it grows, each at its own slant (a squashed ball a little wider than the ball, in the silk's shade),
+    and the ball's frame follows the two tips, so it turns over with the blades and the bands are seen going round;
+    it gives with how far the tips stand off its skin. All read off the two tip bones, nothing authored, as a slash
+    is. No mesh was needed: a made mesh could not have grown band by band or opened into the net.
+  - **White on white is not there.** Loops of silk on a silk ball did not show until the thread took the silk's
+    shade; a held body's strings pinned inside the white web patch it stands on did not show until they left its
+    hips and were pinned past the patch.
+  - **What holds a body is the net that caught it** (the user, of three squashed balls on the legs: make it "better
+    with what you learned"). The bands were a blob. Now it is the net's own language: thread whipped round the legs
+    behind a weight on its end (a helix of lengths on an oval, wound from the ankles up, the legs showing between
+    the coils), guy-lines flung out to weights on the floor past the web (thread parts through a knot at their
+    middle, not Beams: those were faint ribbons over a white web), the landed net dragged in round the body as it
+    thins. Every beat is a pull on string: slack between tugs, taut and ringing on one with the weights jerked in,
+    snapping at the knot with both halves whipping back, the coils flung wide as it tears free. And the landing
+    over a caught body draws no heart, no ring and half the pixels: at the size of a web's circle they were a
+    white wall in front of the one player who most needs to see what happened to them.
+  - **A bigger burst throws farther, not that many times more.** The splat at 1.8 times a glob's with 1.8 times the
+    pixels hid the body it landed on; its counts go up by the square root at most.
+  - **A patch is drawn as wide as it slows.** The web's template is baked to the volley's 6 studs and the Brood's
+    patch is 4.5: it was drawn a third too wide. `Patch` sizes its copy by the radius it is given.
+  - **A second boss's hunger is its own thing, and hers is a line.** His is spit (section 45). She has the body on a
+    silk line from her jaws, tied to the floor by strings, and pulls at it as her fangs work: a bead runs down the
+    line and the body's strings ring. Over the body the line is 5 studs and hardly reads; what reads there is the
+    strings and each pull, and the line is for the walk in. A line to something low sags little (0.02 of its
+    length): at 0.05 it dipped through the floor and came back up as a hump. **Gone since 2026-11-28**: her snare
+    (she brings the body to her on a line through her blades) replaced the wait, and the code was removed
+    (`spiderFx.Snare`, `Pluck`, `SnareLoose`, `SnareSnap`, the strings riding a body); `stalk/` films her jaws alone.
+  - **One Beam's sag and ring are one axis**: the curve runs along its ends' X axes, so they are stood up
+    (`SNARE_AXES`) and the line both sags and rings up and down.
+  - **Strings that tie a thing down are one piece of code** (`tie`, `cut`, `twang`), cut all at once under a pop or
+    one after another with a puff each when the going is the show. Only a sac's are left.
+  - **Templates added later are asked for apart** (`CAST_LAYERS`, as the T-Rex's `MEAL_LAYERS`): one missing name in
+    the kit's own list switches every effect off until the next paste.
+  - **An effect everybody must see needs the server's word to everybody.** The hold was told only to the held
+    player (their own body's speed). It is now also a boss move (`EBossMoves.Webbed`, the character's id in the
+    move's last number): a Blink event has one listener, so a second controller could not hear the first one's.
+  - **One recording, several cameras**: `preview.sh`'s `view` films a scene's recording again from another camera
+    (up close on the ball, beside the catch), so a move judged from a squad's distance is also judged from 10 studs.
+  - **The silk's look was picked from a bench, and then every string had to be in it** (2026-11-27 and 28; the kit
+    README has what each is now, `preview/silk/strings.mp4` the film). The user, of the thread and weights above: "I
+    don't really like how the web looks... the one of the catch or other things like the strings". Four looks filmed
+    side by side from the same cameras (the squad's, close, the caught player's own, close on a sac), each a
+    different thing drawn: thick thread to weights, fine glowing thread, mummy bands, corner cobwebs. The pick was
+    the fine glowing thread, and the asks that followed were each "that one too": the cocoon in that thread to
+    compare, the ties ("all of them seems lacking, maybe they are too few"), the real egg in the film, then the line
+    it hangs from, the ball it winds, the line from its jaws, the lines to its sacs and the balls off its back.
+    What that taught:
+    - **A material is picked for the whole boss.** Change one piece's look and every piece made of the same stuff is
+      owed the same pass; list them before showing, and say which were left.
+    - **Fine thread is Neon parts** (`Strand`, 0.05 to 0.16 thick on `motorParts`): lit by nothing, so white in
+      shade, where a matte white part under the sky is pale blue. Full white Neon blooms into a fat bar: it is a
+      little short of white. A Beam beside them is a pale ribbon, and an additive one (LightEmission 1) is not there
+      against a bright sky.
+    - **Five lone strings are "lacking"; a web is not.** A sac now has nine threads, each splitting in three for the
+      last of its way to the floor (a real thread's foot), a lace wound round its shell, and a chord hung between
+      each two threads: the same thread, joined up. A single line into a body is a bar; a cord to a knot and a
+      bridle of threads round the body is something it hangs from.
+    - **A pull is a hump that travels, not a line that bows.** The jaws' line and a sac's line are cords of ten or so
+      lengths (`layCord`): a hump runs down them (the fangs' pull, a beat from the body), drawn thicker where it is,
+      and the far end answers as it arrives. A whole line bowing at once read as a wobble.
+    - **A ball of silk is a matte ball under rings of glowing thread** (`layRing`): glowing rings on a glowing ball
+      are white on white. The ball it winds takes a ring as each eighth of the winding passes; a glob flies with
+      three whirling round it and threads streaming back.
+    - **A shape that climbs to the shoulders all round is a dome again.** Threads strung from the shoulders made a
+      tent, and corner webs up the body with a rim across them an umbrella; both went low (waist and legs) and
+      uneven.
+    - **Ask the kit before reading its templates.** A function that read `strandTemplate` into a local and then
+      called `ready()` drew nothing when it was the first call of a scene (the stalk's cord): no error, an empty
+      film. `ready()` first.
+    - **Show it on the real model.** The stand-in ball hid that a sac's top is a point: the lace floated off it until
+      the shell was given the egg's outline. A model is fetched for ror as the rig is (the download is gzipped).
+    - **A bench's losers leave the module on the pick**, with their films kept beside the kit.
+    - **A string starts on the model, where the creature would make or hold it** (the user, of that film). The line
+      it hangs from had a knot over it and a bridle of five threads round its abdomen: "she should only have one
+      string... like another thing is grabbing her instead of her being the one that made that string from her
+      back". It is one thread out of its spinnerets now. The cord from its jaws started at the point "between its
+      fangs", which is air a stud under its head: it starts up between their roots (`SPIDER.JAW_HOLD`, found by
+      filming its head from 8 studs). The threads on the lying body started 0.9 over its middle, floating: they
+      leave its edges, at its skin. Film every end of a string from close before showing it.
+    - **A line is thrown before it is held.** The cord appeared from its jaws to the body. Now a ball of silk is
+      spat off its back onto the body with the cord paid out behind it (the user's idea), the body is tied as it
+      lands, and its jaws then take the cord and pull: made, thrown, grabbed.
+  - **Not seen in game**: any of it. The winding has no caller yet (the server gives no word of a web before its
+    warning, PlanBosses.md), so in the game the net leaves her spinnerets; the coils on a real avatar's legs (accessories,
+    a body that turns as it aims); the line while she walks in on her IK; the cost.
+- **Not seen in game yet**: any of it (the templates go in by `spider_effects.luau`, pasted in the Game place); the
+  web's brightness under the place's bloom; the slash's Neon from a player's own view; the line's strand close up;
+  a sac hidden and shown as it is laid, and its strings round the real egg (the previews stand a ball in for it);
+  the cost (not run in ree).
+
+### The body awake and the snare (2026-11-28, filmed in ror, played as numbers only)
+
+The execution's body crawls away and she nets it and hauls it in (PlanBosses.md, "The crawl and the snare"). What it
+draws is in the kit's README; what building it taught:
+
+- **A second way to make a thing is a switch on the first, not a copy.** The ball on her spinnerets is `Wind` with
+  `isSpun` (one feed thread, never squeezed, hanging out of the tail's tip); the net is `Cast` unchanged. The user had
+  asked for exactly that ("reuse the same code from it, it just comes from a different place").
+- **A line through moving points is drawn from the points, every frame** (`Line`: what its callback answers, from the
+  jaws out). The blades are where the clip puts them and the clip was made so a blade is on the line as it takes
+  it, so the line bends at a blade and never travels to one.
+- **What is wound round a limb is wound in the limb's frame** (`Lace` on the legs, an R6 root's frame offset onto
+  the Left Leg): on the root's own it stood still while the bound legs beat inside it.
+- **A row of small bursts has no ring** (`Claw`): a ring under every hand of a crawl is a strobe on the floor.
+- **No new template when an old one's layers do**: nothing to paste, so the effect was in the first playtest.
+- **The first playtest found what no film could**: `Line` drew a stretch from a point that was not there (two points,
+  three lengths) and threw every frame; the film's scene was written after the fix. Run the wiring before the film
+  when Studio is free.
+- **Marks on the floor are parts that are cut and then thin away** (the grooves a clawing hand leaves: matte, the
+  floor's colour darkened, shrunk to nothing over their last second). Not Neon.
+- **A scrape follows the limb, not a beat** (sent back 2026-11-28: "I don't like the scrapes"). The grooves were cut
+  on the Hauled loop's "torn" beat, when the hand was at the top of its swing in the air, and the brown puffs under
+  every hand hid the body. Read the clip's limb as numbers first (its lowest corner over the floor every frame): the
+  hauled hands are down from about 0.9 to 0.3 round the loop and slide about 1.9 studs with the body. So a scrape is
+  told every frame where the limb is (`clawFx.Claw`, every boss's: the T-Rex's crawl is the same clip), digs in
+  when it comes down, carves its strokes live under the fingers with the floor ploughed up beside them and the cut
+  glowing behind, sprays the floor ahead like a plough, and flicks a stud plate out as it tears loose. The strokes
+  are spheres stretched along them, dark and nearly flat: boxes of one length read as rails, and a raised dome
+  catches the light and reads as a pill lying on the floor, not a cut in it.
+
+## 44. A boss's effects kit in one pass (what the Spider Queen's five rounds would have been, 2026-11-27)
+
+The Spider Queen's kit took a first build, a rework after the user saw the film, and two fixes after the first
+playtest. Every one of them was avoidable. This is the order of work and the checks for the next boss (the Pumpkin
+Head), with section 43 for what each lesson looked like.
+
+### Before building
+
+1. **Read the clips as numbers, out of the open Blender**: for every clip, the height of each striking tip and of the
+   body every 0.05 s. That gives each beat (cocked, strike, how long it stays in the floor, pulled out, belly down)
+   as a number for the controller's `Tune`, and where a move changes shape (the pounce's blades chopping down over the
+   last fifth of the flight). **Ask again when a clip changes**: another session can re-export one mid-task
+   (`fbx/ids.json` and `clips.json` say so by their times); fetch the new clip for the preview and re-read it.
+2. **Check every named point on the rig**: a point given in a bone's frame (a spit point, a line's anchor) is put
+   back into the world in the preview and compared with the clip's own (`clips.json`). The spider's glob left 2.7
+   studs short of the abdomen's tip.
+3. **List what each move is made of that is the boss's own**, one shape a move (section 40, second round): the user
+   compares a new boss with the last one move by move, and "rings and pixels in a new colour" is the last one again.
+4. **Check who else is in the files**: a builder script written minutes ago (`anim/build_*.py`), a `.blend` with
+   objects you did not make, a controller whose mtime moves. Read its header before touching what it built, and edit
+   a shared file in small targeted replacements, never a rewrite.
+
+### What the user expects of a boss (each was a round)
+
+- **The last boss is the bar, and its weight is what is measured**: a crater, a wave rolling out lifting chunks,
+  bricks thrown, on every landing and on the fall. Light alone read as "underwhelming considering the T-Rex's".
+- **Nothing on the floor is a line of Neon.** A cut, a crack, a trail on the floor is glowing squares laid along it
+  with the floor pushed up beside them. Neon parts are for what flies or swings (a slash, a spine, a glob).
+- **Nothing appears in one frame.** What a boss lays, summons or ties is shot, thrown or lowered there along the thing
+  that makes it, and what holds it (strings, beams) is shot out after it.
+- **Whatever the players shoot answers every bullet** (a squirt back at the shooter, what holds it ringing) and
+  breaks big (what is in it thrown up and splashed on the floor, its shell in pieces, what held it whipping away).
+- **An effect leaves the body where the clip says it does**: the tip of the abdomen, the edge of the blade.
+- **No ring facing the camera, of any size, anywhere but lying on a floor or level through a body.**
+- **A light and a screen blink are for a move that happens once**, never for one of a row.
+- **Additive pools start 0.7 see-through or more** on these floors, and the biggest burst is two thirds of what it
+  seems to want.
+- **What a boss throws is made in view first, then thrown hard, and flies as the thing it is** (the Spider Queen's
+  web, three rounds; section 43). Made: a second or two of it growing between the limbs that make it, with its
+  thread showing. Thrown: something flung quick must not then float (its time in the air by its distance, most of the
+  way early, an arc for what time is left). Flies as what it is: look up how the real thing works before shaping it.
+  A net is weights and string, so steer only what must be somewhere on time (the weights) and step the rest as
+  points on strings; a shape from a formula stays rigid however it is bent.
+- **The same beat on a second boss is a new idea, not the first one's recoloured** (his hunger is spit, hers is a
+  line she has the body on).
+- **What happens to one player is judged from that player's camera**: a burst sized for the squad at 30 studs is a
+  white wall at the 10 studs of whoever it lands on. A landing on a body draws no heart or ring.
+- **White on white is not there**: silk on a silk ball, strings over a white patch. Shade one of them, or move it
+  off the other.
+- **A material is picked for the whole boss** (the Spider Queen's silk, section 43). When the user dislikes how one
+  piece of it looks, bench the look as variants that draw different things, filmed side by side from the same
+  cameras with the real models in shot; and once one is picked, every piece made of the same stuff is owed the same
+  pass and a place in one film with each part named. They were asked for one message at a time.
+- **A creature's own string is not embellished, and its ends are on the mesh.** One thread out of the spinnerets, not
+  a bridle; a cord from between the roots of the fangs, not from the air under the head; threads off a body's skin,
+  not from over it. A string that starts beside the model reads as "not connected", and a second anchor as
+  "another thing is grabbing her".
+- **A line is made, thrown, then held**: a ball spat onto what it ties, the cord paid out behind it, and only then
+  taken in the jaws. A cord that is simply there between two things reads as spawned.
+
+### Building
+
+- **Start from `Assets/effects/spider/`**: its generator imports the T-Rex's colourless helpers (floor dust, floor
+  pixels, bone flecks, rubble, bones), its preview runs the real rig and clips off the data, its README is the table
+  to fill. The module starts from `spiderFx.luau`: `kitLayers` for the templates, `thrownPieces`, `brokenFloor` and
+  `motorParts` for the pieces, one `ride` for anything thrown a second from a moving point.
+- **Every burst goes through `place`** (`kitLayers.Place`), and what it returns is used on the spot and never kept: a
+  kept copy is the bug of 2026-11-27 again. Light held on one spot over many frames takes `kitLayers.CopyOf`.
+- **Anything a frame writes that has come to rest stops being written** (strings pinned and rung out, a strip
+  cooled): a boss stands for minutes.
+- **Templates added to a kit that is already in the place go in a list of their own** (`CAST_LAYERS`,
+  `MEAL_LAYERS`): one name missing from the kit's main list switches every effect off until the next paste.
+- **Thread, rope and cloth are thin parts on `motorParts` between points** (`spiderFx`'s `layThread`), not Beams: a
+  Beam is a faint ribbon that turns with the camera, and beside Neon thread it is pale. Even a line 220 studs long is
+  parts (eight lengths, shorter near the body): its mesh's Scale takes any length. Glowing thread is Neon a little
+  short of white (full white blooms into a bar); what it lies on is matte, or it is white on white.
+- **Shapes of thread are a few small helpers, not a function a shape** (`layCord`: a sagging line with a hump that
+  travels it; `layRing`: a ring round a ball; `windRound`: a winding round an outline; `layToes`: a thread's split
+  foot). The same four draw the net's ball, a glob, a held body, a sac's web and every line.
+- **A bench of looks is a switch in the module while it runs, and gone on the pick**: the losers' code, numbers,
+  templates and the switch leave together, and their films stay beside the kit.
+- **An effect everybody must see needs the server's word to everybody**, and a Blink event has one listener: a
+  second controller cannot hear the first one's event, so the word goes out as a boss move (`EBossMoves`).
+- **New sprites go up before the first film is shown**, not after: the user's next step after a film they like is
+  the game, and the paste script needs the image ids (`decals.json`, `resolve_images.py`). Uploading is asked for
+  once, at the start, with the list of files.
+
+### Before showing
+
+- **Read every scene's frames**, then crop in on anything on the floor: what looks right at 640 px wide can be hidden
+  under its own chunks.
+- **`record/events.json` after every render**: a scene that errors still films an empty floor.
+- **Film a move from every distance it is seen from**: `preview.sh`'s `view` films one recording again from another
+  camera (the squad's, up close on what is made, beside whoever it lands on). Each showed what the others hid.
+- **Film each end of anything that joins two things, from a few studs**: where a line leaves the body and where it
+  meets what it holds. From the squad's distance a line that starts a stud off the mesh looks attached.
+- **Play each effect as the first of its scene**: an effect that reads a template into a local before asking the kit
+  for its templates (`ready()`) draws nothing when nothing ran before it, with no error. The stalk's cord was the
+  first call of its scene and its film was empty.
+- **After tidying an effect's code, render it again**: its throws are random, so two recordings cannot be compared
+  number for number; read the same frames as before.
+- **Say what a film cannot show**: the one-burst-a-frame rule, bloom on Neon, anything the controllers do that the
+  scene only mirrors (hiding a rig, a hand-over between a clip and the IK).
+- **After the paste, the first playtest is the first run of the wiring**: ask for it by move ("the walk, the Cross,
+  the brood, the end of the intro"), since those are where a frame throws most.
+
+## 45. Kill All The Monsters: the T-Rex's executions (built 2026-11-27 from sections 40, 43 and 44, seen in ror, unplayed)
+
+The hungry wait, the kill and the escape (`BossController/Execution`, PlanBosses.md "Executions"): `trexFx`'s
+"Its meal" section, twenty-one templates in the T-Rex's kit (`MEAL_LAYERS`: a place pasted before them still draws the
+fight), the table in `Assets/effects/trex/README.md`. **The templates are not in the Game place until `trex_effects.luau` is pasted again.** **Watch:** `Assets/effects/trex/preview/stalk/video.mp4`,
+`kill/` and `escape/` (`video.mp4` from beside it, `shot/video.mp4` through the scene's own camera).
+
+- **A liquid is strings, not particles.** Drool as falling pixels alone is rain under a jaw. What reads as spit is a
+  string that stretches, lets its drop go, whips back and starts again, each on its own time; strings between the
+  teeth thin as the jaw opens, part, and form again when it shuts, so the clip's one swallow re-strings the mouth
+  with nothing authored.
+- **A string is one unbroken tapering thing, from every side.** Round one was a Beam facing the camera, fat at the
+  bottom ("looks a little strange because it looks to the camera always"). Round two was three pieces, a ball on
+  the jaw, a stick and a ball at its end ("so clear where it starts and where it finishes and how it clearly is two
+  balls on a line"). What slime tools do (read on the web, 2026-11-27: thickness varying along the strand, sag,
+  lumps, drips sliding down it; and metaballs as spheres laid along a path): each string is nine long drops laid
+  end to end, each 1.7 times its stretch long so it runs into its neighbours and never rounder than 2.6 to 1 (a
+  short string of round links is a string of beads), as wide as a profile says there: wide where it wells out of
+  the jaw (its first point is sunk in the bone, so no start is seen), drawn thin between, swelling into a teardrop
+  at its end, a lump running down it. It leaves the jaw straight down and bends over to its lagging end. Only mesh
+  Scales and joints are written (`drawStrand`, `hangWidth`).
+- **Spit starts at the lip.** Hung from the jaw's lower edge it "comes from the middle" (the user): it spills over
+  the top rim beside the teeth, runs down the jaw's face for 0.7 s and only then hangs off the edge. Each string's
+  way is rim, edge, head, its links spread evenly along it.
+- **Solid, thin, and grown in.** See-through, every link showed through the next ("they all overlap and it's
+  really noticeable") and fat teardrops read "too goofy": Transparency 0, widths about two thirds. It "appears in a
+  snap" when its links are there at full width on its first frame: its width grows from nothing over 0.45 s and
+  thins away to nothing after the drop goes. Reflectance 0.25 mirrored the sky and made it blue: 0.04.
+- **Read a mesh's edges off its faces, not off a bounding box.** The rim was first taken as a straight line from
+  the jaw's highest back vertex to its chin, so the back strings started up to a stud over the jaw (the user:
+  "you're not measuring it correctly"): the highest vertices belong to the upright at the jaw's back, not to the
+  long slab under the teeth. Listing the side faces with their corners (`blender -b` on a copy: every polygon whose
+  normal is across the jaw) gave the slab's real top and bottom edges, and each string's rim and edge are points
+  along those two lines.
+- **Hang it from where the mesh ends.** The anchors were on the tooth row, so every string ran down through the
+  jaw bone under it (the user's screenshot). They are on the lower edge of the jaw's sides and its chin, read off
+  the mesh per slice of its length (`blender -b` on a copy).
+- **Sized for the squad, not the close-up.** The first strings (0.12 studs wide, 1.6 to 3.6 long) read from 14 studs
+  and were gone from 25, where everybody but the victim stands. Twice as wide, half as long again, a bigger drop and
+  a 3 stud wet spot read from both.
+- **A mood loop takes one effect.** Its eye sockets burning at 0.45 of the intro's glare were a white square on its
+  skull that outshone the drool. Taken out: the user asked for the saliva to carry the hunger.
+- **A second boss's lesson held**: what comes off the player is the player's colour (`BodyPixels`, tinted per throw)
+  and bricks; the heal is his own shape, not hers (a lump down the neck vertebrae, then every back spike lit in turn
+  to the tail, where hers is a bead to her core and motes rising).
+- **Fire that is not the boss's is not the boss's colour**: the explosives are the player's, so the blast is the item
+  kit's fire and dark smoke that is paint, with his green only as what is knocked out of him. `flashLight` takes a
+  colour for it.
+- **A blast's size is its fire, never its light.** Brightness 9 over 60 studs with a 0.3 screen blink turned the
+  whole frame yellow-white from both cameras (section 40's whiteout), and so did 4.5 over 42 with 0.15 when the
+  user asked for a bigger explosion. Bigger is a fireball's body (a few 5 stud pixels that swell and burn out),
+  twice the fire and embers, more smoke, bone and bricks, a wave rolled out along the floor, and fire roaring out
+  of the jaws for a second after: the light stays 2.6 over 34 with no blink.
+- **An explosion is layers on a timeline** (read on the web, 2026-11-27: breakdowns on realtimevfx.com and PC
+  Gamer's piece on game explosions): a tell before it, a flash of two or three frames, the burst core, sparks out
+  fast, the fireball, smoke from the first frame that lingers quietly, debris, the shock along the floor, a mark
+  left behind. The blast got the ones it lacked: a light swelling in the ribs 0.14 s before (`Primed`), a three
+  frame white `Flash`, `Sparks` as splinters lying along their flight, a `Scorch` on the floor.
+- **A skeleton hides nothing.** The explosives flew on under the neck to the chest in plain view (the user). They
+  shrink into the mouth and are unseen from there; only the fuse's sparks run on down to where they go off.
+- **A drop that ends on the floor** is one particle given the life of its fall (the copy is that frame's alone), with
+  its splash queued for then: the same trick as the Web Storm's stream.
+- **What trails off a moving thing is thrown by distance, not time** (`trail`): one of each layer every 0.8 studs,
+  along the way for a body shaken in the jaws (so each swing flings its own crumbs, with no swing times in the
+  code) or back down it for one in flight.
+- **A width a link is filled into a module array, not handed over as a closure**: eleven strings a frame each made
+  one (`strandWidths`, beside `strandPoints`).
+- **Templates that are not in the place can still be played in it**: write the kit's `.rbxmx` as a binary `.rbxm`
+  (lune: `deserializeModel`, `serializeModel`), upload that as a Model (Tripwire `upload_asset`), and in a playtest
+  `InsertService:LoadAsset(id)` on the server and parent the kit under `ReplicatedStorage.Effects` before the
+  boss's first effect (the kit module looks for its templates on first use and keeps what it found). Nothing is
+  saved in the place. The check asset for this kit is Model 109348053614967 (archive it once the paste is in).
+- **In game (2026-11-27, one playtest, read by a probe, not seen: Studio was not on screen)**: the wait and the
+  escape ran end to end with no error. A probe listing the kit's copies under `Workspace.Terrain` by template name
+  saw each appear in order (Thud; Drool and DroolSplat; Heave, Crumbs, Chomp; Brace, Strain; Fuse; Blast,
+  BlastFloor, Jet, Smoulder, Flame, Singe; Cough), up to 64 drool pieces out while he waited and none left 0.3 s
+  after he went to work, the explosives there from the wake and gone at the blast. **The kill's own four (Gulp,
+  Fed, Mend, Hack) were not run in game**: three more playtests never brought the boss on (`Arrive` did not
+  return and `Execute` answered false; cause not found).
+- **Not seen in game**: how any of it looks. The strings' colour and shine under the place's lighting (ror tints
+  them blue), the drool over the Walk (the preview stands him on the whole clip), the real avatar's colours, the
+  real explosives (a red box in the preview), the scorch under the smoke, the cost.

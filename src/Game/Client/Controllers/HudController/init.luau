@@ -233,6 +233,7 @@ local state: Types.THudState = {
 		DropWonAt = table.create(BossBar.MOST_DROPS),
 	},
 	NextBossName = source(""),
+	NextBossIcon = source(EIcons.BossSigil),
 	NextBossRound = source(0),
 	Gold = source(0),
 	GoldShown = source(0),
@@ -429,7 +430,7 @@ local goldTarget = 0
 local lastPendingGold = 0
 local goldInAt = -math.huge
 local goldDeniedAt = -math.huge
-local nextBossRound, nextBossName = -1, ""
+local nextBossRound, nextBossName, nextBossIcon = -1, "", EIcons.BossSigil
 -- The boss bar's memory between frames, and what is seen of the boss each frame (one table, refilled).
 local bossMemory = BossBar.NewMemory()
 local bossSeen: BossBar.TBossSeen = {
@@ -528,10 +529,12 @@ local function updateRound(now: number, gameNow: number)
 		nextBossRound = upcoming
 		local nextBoss = RoundCore.GetBoss(upcoming, MatchController.MapName, ENEMIES, EnemiesCore.HasModel)
 		nextBossName = if nextBoss then nextBoss.Name else ""
+		nextBossIcon = if nextBoss and nextBoss.Boss then nextBoss.Boss.Icon else EIcons.BossSigil
 	end
 
 	state.NextBossRound(nextBossRound)
 	state.NextBossName(nextBossName)
+	state.NextBossIcon(nextBossIcon)
 end
 
 -- One line of the boss's damage share: `damage` taken off a boss of `maxHealth` by `userId` (0 for nobody).

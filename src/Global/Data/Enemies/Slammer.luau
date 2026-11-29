@@ -18,7 +18,7 @@ local data: TData.TEnemy = {
 	},
 	CollisionSize = Vector3.new(2.6, 6, 2),
 	Mass = 2,
-	BaseMaxHealth = 60,
+	BaseMaxHealth = 90,
 	BaseDamage = 18,
 	BaseMovementSpeed = 10,
 	Attacks = {

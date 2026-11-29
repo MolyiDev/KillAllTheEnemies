@@ -1,13 +1,16 @@
 -- Pooled effect parts, each on its own Motor6D off an anchored base at the origin, so the joint's Transform IS the
 -- part's world CFrame. The assembly is anchored: the engine never simulates it, the owner moves it by writing
 -- `mover.Joint.Transform` (cheaper to draw than anchored parts written by CFrame or billboards: performance/01). A free
--- part is parked far away, never faded (performance/README, decision 3), and a stretch goes through its SpecialMesh's
--- Scale, never the part's Size (performance/07).
+-- part is parked out of sight, never faded (performance/README, decision 3), and a stretch goes through its
+-- SpecialMesh's Scale, never the part's Size (performance/07).
 local Workspace = game:GetService("Workspace")
 
 local motorParts = {}
 
-motorParts.PARK = CFrame.new(0, 100000, 0)
+-- Under the arena and near it: the physics step pays for how far a piece jumps out of the park, 430 taken in one
+-- frame 6 ms from here, 86 ms from 10,000 away and 330 ms from 100,000 (a Studio playtest, 2026-11-28). Above the
+-- place's FallenPartsDestroyHeight (-500).
+motorParts.PARK = CFrame.new(0, -400, 0)
 
 -- Size is the part's own and Width its mesh's authored Scale.X, both read once here: a property read is an engine
 -- call, and the owner asks every time it takes one.
@@ -76,6 +79,27 @@ function motorParts.Take(pool: TPool, template: BasePart): TMover?
 
 	pool.Count += 1
 	return build(pool, template)
+end
+
+-- Parked copies of `template` built onto the free list, at most `most` this call, until the pool holds `target` in
+-- all; true once it does. For an owner that takes hundreds at once: each new piece's joint is physics work on the next
+-- step, 900 in one frame 23 ms there and 15 a frame under 5 ms (a Studio playtest, 2026-11-28), so they are built a
+-- few a frame before the fight needs them.
+function motorParts.Warm(pool: TPool, template: BasePart, target: number, most: number): boolean
+	local goal = math.min(target, pool.Limit)
+	if pool.Count >= goal then return true end
+	local free = pool.Free[template]
+	if not free then
+		free = {}
+		pool.Free[template] = free
+	end
+
+	for _ = 1, math.min(most, goal - pool.Count) do
+		pool.Count += 1
+		free[#free + 1] = build(pool, template)
+	end
+
+	return pool.Count >= goal
 end
 
 function motorParts.Release(pool: TPool, mover: TMover)

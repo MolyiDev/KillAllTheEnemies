@@ -18,7 +18,7 @@ local data: TData.TEnemy = {
 	},
 	CollisionSize = Vector3.new(2, 5, 1.4),
 	Mass = 1,
-	BaseMaxHealth = 20,
+	BaseMaxHealth = 30,
 	BaseDamage = 8,
 	BaseMovementSpeed = 12,
 	Attacks = {
@@ -27,7 +27,7 @@ local data: TData.TEnemy = {
 	HitStunTime = 0.3,
 	IntroRound = 1,
 	SpawnWeight = 10,
-	GoldDrop = 2,
+	GoldDrop = 3,
 	Energy = { Upgrade = EUpgradesIds.Regeneration, Cost = 10, Chance = 0.03, Color = Color3.fromRGB(51, 217, 128) },
 }
 

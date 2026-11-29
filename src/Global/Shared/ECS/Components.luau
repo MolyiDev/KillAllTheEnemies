@@ -18,6 +18,8 @@ local Components = {
 	-- When a character can next be hurt (TimeCore.GameClock), so a crowd pressed against him lands one blow per
 	-- window instead of one per enemy.
 	HurtUntil = jecs.component() :: jecs.Id<number>,
+	-- The hardest blow taken in that window, before armor: a harder one still lands, for what it is over this.
+	HurtBlow = jecs.component() :: jecs.Id<number>,
 	-- When a character was last hurt (TimeCore.GameClock), which holds his regeneration off (GDD 18).
 	LastHurtAt = jecs.component() :: jecs.Id<number>,
 
@@ -48,6 +50,9 @@ local Components = {
 	Immunity = jecs.component() :: jecs.Id<number>,
 	-- What every blow on the body is multiplied by while it is set in foam (AbilityService). Removed when it ends.
 	Brittle = jecs.component() :: jecs.Id<number>,
+	-- On a boss a wave brought (RoundService): the health scale its summons and young take, under its own
+	-- (RoundCore.GetSummonHealthScale). Without it they take the boss's.
+	SummonScale = jecs.component() :: jecs.Id<number>,
 
 	-- Enemy, client
 	CFrame = jecs.component() :: jecs.Id<CFrame>,

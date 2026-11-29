@@ -63,12 +63,19 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   files are JSONC (Rojo 7.6 reads comments).
 - **Headless checks:** `lune run tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
   `lune run tools/lune/sim.luau "$PWD"` (rounds, nav graph and flowfields on a synthetic map with a deck, a stair and a
-  wall, 255 enemies through the real `enemiesUpdate`, the packer round trip, the ground warnings' footprints);
+  wall, 255 enemies through the real `enemiesUpdate`, the packer round trip, the ground warnings' footprints; it
+  loads the Shared Cores with no engine, so one that makes an engine object at load, `RaycastParams.new()`, breaks
+  it: make it on first use);
   `tools/lune/ragdoll.luau` (death ragdoll); `tools/lune/coins.luau` (kill coins' flight);
   `lune run tools/lune/guns.luau "$PWD"` (how fast each weapon ladder step kills, one body at a distance and a crowd of
-  each round's mix: run it after changing a ladder gun, since damage a second does not show a step down);
+  each round's mix, and each gun's damage a second into a boss, where no paid gun may fall under its tier's free one:
+  run it after changing a ladder gun, since damage a second does not show a step down);
   `lune run tools/lune/aim.luau "$PWD" "<Gun Name>"` (how many bodies a shot goes into, aimed plain and lined up, on
-  flat ground, slopes, a deck and stairs: run it after changing how a shot is aimed).
+  flat ground, slopes, a deck and stairs: run it after changing how a shot is aimed);
+  `lune run tools/lune/run.luau "$PWD" [players] [last wave]` (a whole run: each wave's seconds, the wave each gun
+  step is bought on, each boss's fight against the way to it, the blows a player stands: run it after changing
+  `RoundCore`, enemy or boss health, a starter gun or `GunsCore.LADDER_PRICES`). `Balance.md` is the method and the
+  numbers to keep, section 9 the order of work for a rebalance.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's own modules in ree
   (`mounts.sh` for server code, `runfx.sh` for client utils, an older copy stood in through `Context.StandIn` for a
   before / after) and prices them with `Context.WorkSeconds()`. ree runs no GC, so judge allocation-bound work by
@@ -179,7 +186,29 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   offers after a clear (`EProducts.Revive`).
 - **RoundService** + **RoundCore**: wave sizes, scales, the boss, rewards (Gold, Gems, XP %, records per map and party
   category) paid once per clear; kill Gold on each kill with its coin picture (`Economy.Coins`).
-- **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,
+- **BossService**'s executions (PlanBosses.md): a player any enemy's blow kills while a boss is up is not burst.
+  The boss claims the body (`CharacterService.Claim`: a revive of them meanwhile is the scene's to answer, and the wipe waits), goes to
+  it, plays its scene, and settles the ending a little before the clips' trigger: a revive asked for by then is the
+  escape. **The body is awake meanwhile**: thrown clear first when the boss's own blow killed it at arm's length
+  (onto floor the boss can walk a straight line to), it goes down on its front and crawls away, where
+  `BossesCore.CrawlDistance` says it is on both sides; a boss with a snare (`TEnemyExecution.Snare`, the Spider
+  Queen) nets it from where it stands and hauls it in on a line instead of going to it. Every client plays it in
+  `BossController/Execution` on a copy of the body, carried by the rig's `Victim` bone from the scene's start; the
+  player being finished watches from before their body, looking back at the boss, then through
+  `BossesCore.EXECUTION_SHOTS` on `Client/Utils/cameraPath`.
+  `CharacterService.OnCharacterDied` carries the enemy whose blow it was and fires BEFORE the health that downs
+  the body is sent, so a listener's word reaches clients first; anything that must run after every listener (the
+  wipe check) is deferred. Console: `execute`, then `revive` before the bite.
+- **A scene's camera sees past what stands in it** (`Client/Utils/clearView`, stepped by the intro and the
+  execution): for that client only, enemies, other avatars, the arena's smaller pieces and the crater a body was
+  killed in are faded out of the shot, and the eye comes in front of a wall (`BossesCore.IsViewWall`) or the
+  scene's floor. It writes `LocalTransparencyModifier`, never `Transparency`, which other code owns. The server
+  picks the place first (`BossesCore.ShotsBlocked`: an intro's stage, the side a boss stands on for an execution).
+  Effect pieces live outside `Workspace.Arena` and no query finds them: one big enough to stand in a shot is listed
+  to it the way `brokenFloor.Standing` lists its slabs. A new scene camera steps a view of its own.
+- **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window (after a blow, 0.35 s in which only
+  a harder one lands, for what it is over the hardest so far: a crowd costs its hardest blow a window, and a scratch
+  never shields a body from a boss's), regeneration, no auto-respawn,
   avatars loaded whole by `GlobalServer.Utils.loadCharacter` (R6 from the place's avatar type; never strip the
   description, or the player loses limbs and accessories), and the InstanceId handshake (announced, acknowledged by
   every client, then registered).
@@ -247,11 +276,18 @@ This is the part that makes the game: keep its rules when the enemies change.
 - **A boss is a giant under fire**: no flinch, no last-few outline and only a faint tint a blow; each bullet's light
   and sound land where it goes in (`EnemyImpacts.EmitBossHit`, from the client's own bullets), and the body reacts at
   each quarter of its health (`BossController.hurt`) and falls in slow motion (`TimeService.SlowMotion`). VFX.md 41.
+- **A boss never spins on idle feet** (2026-11-28, "looks pretty cheap"): it goes the way it faces (`enemiesUpdate`,
+  never crabbing down the field's way with its face lagging), and a turn of 50 degrees or more where it stands is
+  stepped on its turn clips (`BossesCore.TURNS`, `BossService.beginSpotTurn`, `EBossMoves.Turn`), Root yawed along
+  the clip's own curve on both sides; the side is picked by room for its head and tail (`turnWay`). A turn on the
+  spot is smooth: a skid's judder (ChargeTurn) is not a model for it. Animations.md section 16 has the clip method.
 - **Every boss warning is a dodge for a player who looks and a hit for one who doesn't**, measured, not felt: a 22
   stud/s player reacting in 0.3 s with 0.1 s of ping clears the worst spot near death, and one standing or strafing
   on is hit (a move that cannot catch either leads its target: `TEnemyAttack.Lead`). Wind-ups never go faster than
   `TEnemyBoss.WindupTempoMin`; the late fight grows by cooldowns. A run's warning is drawn as far and wide as it hits.
-  PlanBosses.md, "Every warning is a dodge", has the method and the T-Rex's numbers.
+  PlanBosses.md, "Every warning is a dodge", has the method and the T-Rex's numbers. One exception, the user's: the
+  web the Spider Queen throws from her line is in the air by its distance (`BossesCore.WebDelay`), so a player
+  standing near her has next to no warning; still measured, per distance (`tools/lune/boss.luau`).
 - **ArenaCore** bakes `Workspace.Arena` into a LAYERED nav grid (up to 4 floors per 2-stud cell: decks, bridges and the
   ground under them) by raycasting once per match, then links floors (step up 2.5, drop 8, no corner cutting). A floor
   too high to step onto below head height is a wall. `Blockers`, `Caps` and any part players cannot collide with are
@@ -272,6 +308,10 @@ This is the part that makes the game: keep its rules when the enemies change.
   them out) and play no attack clip; one past the distance is drawn on each packet's spot and skipped between packets.
   Bosses and driven bodies always animate and are seen to 400 studs. Every playing track is Animator work each frame
   (218 bodies, 420 tracks: 0.34 ms on a PC, ~20x on a phone): never start a looping clip on a body outside the set.
+- **A body with no packet for a second is parked and every clip on it stopped**, unless the client is driving it
+  (`EnemiesController.Drive`). A boss the server takes out of the stream for a move (`Tags.Submerged`: under the
+  floor, in the air) gets no packet meanwhile, so its driver holds it where the move ends until the stream is back
+  (the Spider's `LAND_HOLD`): let go on the landing, a leap of a second or more lost its landing clip.
 
 ### What a client draws (graphics quality)
 
@@ -284,6 +324,12 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), and spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5 has the numbers.
+- **An emitter moved and fired twice in one frame draws only one of the bursts, and ror and ree draw both**: no
+  preview shows it (four feet landing together ticked under one, 2026-11-27). A boss kit throws its templates through
+  `Client/Utils/kitLayers` (`Place`: a fresh copy a burst a frame; never keep what it returns); anything else that
+  can throw one template from two places in a frame takes its copies in turn (`gunFx`, `enemyImpacts`).
+- A new boss's effects: VFX.md section 44 is the order of work and what the user expects (the last boss's weight,
+  nothing appearing in one frame, no Neon lines on the floor), section 43 the Spider Queen's kit to start from.
 - The tier also switches the place's own Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
   `performance/optimization-2026-11-26/RESULTS.md`.
@@ -576,12 +622,20 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   scratch folder.
 - Check a lifecycle or an order of events by logging it on both sides: wrap each hook on the module table (callers
   look the field up at call time, so the wrapper runs) and read the sequence back.
+- **Nothing sounds on load.** A cue tied to a change never fires on a value's first read (a screen built at startup,
+  a `-math.huge` stamp that reads as finished), and a cosmetic replicated per player (`Worn`) sets its first word
+  straight on, silently: the character is in before the profile. After adding either, run the load probe (Sounds.md,
+  "Nothing sounds on load").
 - A throwaway probe goes in `StarterPlayer.StarterPlayerScripts` and is deleted once its output has appeared (deleted
   straight after `start_playtest`, it is gone before the playtest copies the place and never runs). **Say so if one
   was running when the user was watching.** A probe needing `Network` requires it by the `StarterPlayer` path the game
   uses, and a controller by the `PlayerScripts` path, or it gets a second copy. A probe requiring a client module
   waits for `PlayerScripts:WaitForChild("GlobalClient")` first: a module loaded early can fail to find
   `GlobalClient`, the failed load is cached, and the controllers requiring it fail too.
+- Another Claude session may be using the same Studio (2026-11-27: a balance session's probe had stubbed
+  `CharacterService.Kill` in the playtest this one was reading, and two runs did nothing with no error). A playtest
+  that behaves as the code cannot: `ListAgents`, ask, and start a fresh one. Say so to the others before stubbing a
+  service in a playtest, and never rewrite a whole file another session is in: edit your own lines only.
 - Several Studios can be connected to Tripwire at once (this game's Lobby and Game, the old places), all possibly
   titled "Place1". Check `list_studios` and pick by `placeId` (Places table) with `set_active_studio` before any edit
   or playtest: the active one is whichever connected first. Never edit an old place.
@@ -590,7 +644,34 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   `performance/optimization-2026-11-26/harness/studio_sync.py <repo files>` (compares with disk). Never create a new
   module by hand in Studio: Rojo adds its own copy once it syncs, and two modules of one name break Ignis ("already
   registered") and every controller requiring them. Never push files another session is editing.
+- `start_playtest` can answer `started` when Studio refused ("a previous one is still in progress" in
+  `get_output_log`): `stop_playtest`, then start again. A console command a probe runs in the first seconds can do
+  nothing without an error (`boss` before the run is ready): do it from the server with `run_luau_live` (Animations.md
+  section 19, "Reading a clip back in a playtest").
 - Tripwire cannot start a playtest while Studio is minimized: `start_playtest` answers `started` and every later call
   says "No live server peer". Ask the user to bring Studio up, and delete the probe you created meanwhile.
+- An error thrown every frame fills `get_playtest_output` the same way (a new effect's step, 2026-11-28): read it
+  with the `since` cursor of the last read, and stop the playtest at the first such error instead of waiting out the
+  scene.
+- What Tripwire creates or sets in a place (an Animation and its id, a model) lives in the open Studio until the
+  user saves: say so when handing over, and keep it re-creatable by a script (`place_build.py clips` for the
+  executions' clips). The Studio connected at the end of a task may not be the one it started on: `list_studios`
+  again before a last playtest.
+- A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole
+  `get_playtest_output`. A server call made in the first seconds of a playtest can quietly do nothing (a boss that
+  would not arrive): read its result and retry. `run_luau_live` waits stay well under its 30 s limit. `studio-shot`
+  needs the Studio window on a visible desktop; when it is not, render the clip and the camera offline and say it
+  was not seen.
+- **Other sessions use the same Studio.** Before a playtest or a live probe, `list_studios`: `playtestActive` already
+  true is somebody else's run, so wait for it. A `_G` value gone or a small `time()` between two calls means the
+  server was restarted under you: stop, do not install the probe again over their run. Tell the busy sessions on this
+  repo (`ListAgents`, `SendMessage`) what you patch, wrap a function and call through instead of stubbing it (a
+  stubbed `CharacterService.Kill` made another session's `execute` test do nothing, 2026-11-27), and stop the playtest
+  you started.
+- A server probe of the fight (2026-11-27): a hand of cards owed holds the match's time (`TimeCore.IsPaused`), and
+  `EnemiesService.ClearAll` clears the open waves, so the rounds run on and deal more hands: `RoundService.Stop()`,
+  `UpgradesService.ResetRun()`, then spawn. Log blows by wrapping `CharacterService.Damage` (health before and after:
+  a blow the hurt window took reads 0). A blow dealt before the run begins leaves its window on the old clock
+  (`TimeCore.Reset` starts it again at 0): test once `RoundService.Round` is 1 or more.
 - Say what was actually verified: linted, run headless, rendered in ror / rur, played in Studio, or reasoned only.
   "Not playtested" is a fine answer; leaving it out is not.

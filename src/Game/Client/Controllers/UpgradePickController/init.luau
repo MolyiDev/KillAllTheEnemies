@@ -859,6 +859,11 @@ ServerNetworkUpgrades.Offer.On(UpgradePickController.Show)
 
 ServerNetworkUpgrades.Picked.On(UpgradePickController.Resolve)
 
+-- Set from the console: the sum itself, not a pick.
+ServerNetworkUpgrades.Stat.On(function(upgradeId: number, amount: number)
+	stats[upgradeId] = amount
+end)
+
 ServerNetworkUpgrades.Reset.On(function()
 	table.clear(stats)
 	queuedHand = nil

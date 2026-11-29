@@ -27,6 +27,7 @@ local getCharacterEntityFromPlayer =
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 
 local args = Conch.args
 
@@ -39,16 +40,9 @@ local function getContextPlayer(): Player?
 	return (Conch.get_command_context() :: any).executor.player
 end
 
-local function getEnemyId(name: string): number?
-	for key, id in EEnemiesIds :: { [string]: number } do
-		if string.lower(key) == name then return id end
-	end
-
-	return nil
-end
-
-local function getGunId(name: string): number?
-	for key, id in EGunsIds :: { [string]: number } do
+-- The id `name` (lowercase, as the console's enums list it) stands for in an ids enum.
+local function getIdByName(ids: any, name: string): number?
+	for key, id in ids :: { [string]: number } do
 		if string.lower(key) == name then return id end
 	end
 
@@ -139,7 +133,7 @@ local function registerBoss()
 			return CommandTypes.enemyName("name", "The boss.")
 		end,
 		callback = function(name: string)
-			local dataId = getEnemyId(name)
+			local dataId = getIdByName(EEnemiesIds, name)
 			if not dataId then
 				Conch.log("error", `Unknown enemy: {name}`)
 				return
@@ -175,6 +169,24 @@ local function registerBossMove()
 	})
 end
 
+-- Killed by the boss up as its own blow would kill: its execution, and `revive` in time for the escape.
+local function registerExecute()
+	Conch.register("execute", {
+		permissions = { PERMISSION_DEV },
+		description = "Die to the boss up as to its own blow, to see its execution; `revive` before its bite breaks you out.",
+		arguments = function() end,
+		callback = function()
+			local player = getContextPlayer()
+			if not player then return end
+			local isDone = BossService.Execute(player)
+			Conch.log(
+				if isDone then "normal" else "error",
+				if isDone then "Killed by the boss. `revive` before the bite to escape." else "No boss up, or no body."
+			)
+		end,
+	})
+end
+
 local function registerEnemy()
 	Conch.register("enemy", {
 		permissions = { PERMISSION_DEV },
@@ -202,7 +214,7 @@ local function registerEnemy()
 				return
 			end
 
-			local dataId = getEnemyId(name :: string)
+			local dataId = getIdByName(EEnemiesIds, name :: string)
 			if not dataId then
 				Conch.log("error", `Unknown enemy: {name}`)
 				return
@@ -241,7 +253,7 @@ local function registerGun()
 			return CommandTypes.gunName("name", "The gun to hold.")
 		end,
 		callback = function(name: string)
-			local gunId = getGunId(name)
+			local gunId = getIdByName(EGunsIds, name)
 			local player = getContextPlayer()
 			if not gunId or not player then
 				Conch.log("error", `Unknown gun: {name}`)
@@ -350,6 +362,30 @@ local function registerGod()
 	})
 end
 
+-- Full health for whoever is standing; a downed player needs `revive`.
+local function registerHeal()
+	Conch.register("heal", {
+		permissions = { PERMISSION_DEV },
+		description = "Heal a standing player to full health: you, a name, or all.",
+		arguments = function()
+			return args.optional(args.string("who", "A player's name (its start), or all. Default: you."))
+		end,
+		callback = function(who: string?)
+			local count = 0
+			for _, player in getTargets(who) do
+				if not CharacterService.IsAlive(player) then continue end
+				local characterEntity = getCharacterEntityFromPlayer(player)
+				if not characterEntity then continue end
+				local max = World:get(characterEntity, Components.MaxHealth)
+				if not max then continue end
+				CharacterService.Heal(characterEntity, max)
+				count += 1
+			end
+			Conch.log("normal", `Healed {count} player(s) to full health.`)
+		end,
+	})
+end
+
 -- Down as a blow would down them: the body falls to bricks, and the run goes on (or ends, if nobody is left standing).
 local function registerKill()
 	Conch.register("kill", {
@@ -424,6 +460,64 @@ local function registerUpgrade()
 	})
 end
 
+-- A run upgrade's sum set outright, as if that much of it had been picked: 1 is +100% where the stat is a share
+-- (damage, fire rate, speed), the amount itself where it is not (regeneration, lifesteal). The caps on a stat
+-- (UpgradesCore.MAX_ARMOR, MAX_DISCOUNT, MAX_SPEED) still hold.
+local function registerStat()
+	Conch.register("stat", {
+		permissions = { PERMISSION_DEV },
+		description = "Set what a run upgrade adds up to (damage, speed, ...), or clear them all.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Set an upgrade's sum",
+					arguments = {
+						args.literal("set"),
+						CommandTypes.upgradeName("name", "The upgrade."),
+						args.optional(args.number("value", "Its sum: 1 is +100% (default 1).")),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+				{
+					description = "Set every upgrade's sum to 0",
+					arguments = {
+						args.literal("clear"),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+			})
+		end,
+		callback = function(action: string, nameOrWho: string?, value: number?, who: string?)
+			if action == "clear" then
+				local targets = getTargets(nameOrWho)
+
+				for _, player in targets do
+					for _, upgradeId in EUpgradesIds :: { [string]: number } do
+						UpgradesService.SetStat(player, upgradeId, 0)
+					end
+				end
+
+				Conch.log("normal", `Cleared the upgrades of {#targets} player(s).`)
+				return
+			end
+
+			local upgradeId = getIdByName(EUpgradesIds, nameOrWho :: string)
+			if not upgradeId then
+				Conch.log("error", `Unknown upgrade: {nameOrWho}`)
+				return
+			end
+			local amount = math.max(value or 1, 0)
+			local targets = getTargets(who)
+
+			for _, player in targets do
+				UpgradesService.SetStat(player, upgradeId, amount)
+			end
+
+			Conch.log("normal", `{nameOrWho} set to {amount} for {#targets} player(s).`)
+		end,
+	})
+end
+
 CommandsService.OnStart = function()
 	registerPause()
 	registerTimeScale()
@@ -435,9 +529,12 @@ CommandsService.OnStart = function()
 	registerGoldPack()
 	registerUlt()
 	registerGod()
+	registerHeal()
 	registerUpgrade()
+	registerStat()
 	registerQuest()
 	registerKill()
+	registerExecute()
 	registerKillTest()
 	registerRevive()
 end

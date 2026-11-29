@@ -39,7 +39,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -18.5, Bottom = 7, Height = 7, Radius = 2.5 },
 	},
 	Mass = 50,
-	BaseMaxHealth = 30000,
+	BaseMaxHealth = 6000,
 	BaseDamage = 30,
 	BaseMovementSpeed = 13,
 	Attacks = {
@@ -196,7 +196,7 @@ local data: TData.TEnemy = {
 	Boss = {
 		Title = "SKELETON T-REX",
 		Subtitle = "THE BONE TYRANT",
-		Icon = EIcons.ZombieKing,
+		Icon = EIcons.SkeletonTRex,
 		TempoStart = 1.15,
 		TempoEnd = 0.7,
 		WindupTempoMin = 0.9,
@@ -224,6 +224,31 @@ local data: TData.TEnemy = {
 		ChargeSteps = { 0, 0.3 },
 		DeathDown = 1.6,
 		DeathLength = 4,
+		-- Stamps beside the body, which is thrown up, snatches it out of the air, worries it, tosses it and eats it as
+		-- it comes down, then hacks its bricks back out; or the player lands standing in its jaws, holds them open
+		-- and is blown clear. Times and frames off anim/trex_clips.py (X_*, E_*) and anim/victim.py, turned into this
+		-- frame at the size it is played: a .blend spot (x, y, z) is (-x, z, y) * 1.25 here.
+		Execution = {
+			Trigger = 3.8,
+			Lock = 0.3,
+			KillLength = 7.75,
+			EscapeLength = 9.3,
+			Lie = CFrame.new(-4.25, 0.5, 16.25, 1, 0, 0, 0, 0, -1, 0, 1, 0),
+			Heal = 0.1,
+			HealAt = 5.32,
+			LandAt = 7.4,
+			Land = CFrame.new(-0.44, 0.38, 28.75),
+			Gone = 5.03,
+			Spit = 6.74,
+			Landing = 6.82,
+			StandAt = 7.72,
+			Stand = CFrame.new(0, 3, 30.62, 1, 0, 0, 0, 0.9925, 0.1219, 0, -0.1219, 0.9925),
+			Mouth = Vector3.new(-0.438, -4.333, 4.899),
+			-- The body crawls on under him until his stamp, which throws it up and turns it over.
+			Take = { 0.9, 1.2 },
+			-- The stamp is the fight's Stomp, round the right toe as it comes down (X_STAMP_AT's foot at 0.9).
+			Stamp = { At = 0.9, Spot = Vector3.new(-5.25, 0, 7.56), Attack = "Stomp" },
+		},
 		Intro = {
 			Length = 12.6167,
 			ShotsAhead = 2.39,

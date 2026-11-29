@@ -10,5 +10,5 @@ return table.freeze({
 	EggSac = 7,
 	Spiderling = 8,
 	TRex = 101,
-	GiantSpider = 102,
+	SpiderQueen = 102,
 })

@@ -230,7 +230,6 @@ local function buildDoll(source: Model?): TDoll
 	for _, child in model:GetDescendants() do
 		if not child:IsA("BasePart") then continue end
 		child.Anchored = true
-		child.CanCollide = false
 		child.CanQuery = false
 		child.CanTouch = false
 		child.CastShadow = false
@@ -252,7 +251,15 @@ local function buildDoll(source: Model?): TDoll
 	end
 
 	if #colors == 0 then colors[1] = Tune.TOP end
+	-- A copied avatar's Humanoid turns its Torso's collision back on as it enters the Workspace, and one left running
+	-- turns its limbs' on too as its state changes (read back in a playtest, 2026-11-28): the anchored doll shoved a
+	-- player standing in it 6 studs. So it runs nothing, and its collision is turned off only once it is parented.
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if humanoid then humanoid.EvaluateStateMachine = false end
 	model.Parent = folderOf()
+	for _, part in parts do
+		part.CanCollide = false
+	end
 	return {
 		Model = model,
 		Parts = parts,

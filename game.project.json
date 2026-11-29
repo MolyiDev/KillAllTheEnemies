@@ -207,6 +207,10 @@
                 // The run upgrades' models for their cards (Assets/models/Upgrades/make_upgrade_models.py). Rojo's too.
                 "Upgrades": {
                     "$path": "Assets/models/Upgrades/upgrade_models.rbxmx"
+                },
+                // The explosives of the T-Rex's escape (Assets/models/Bosses/TRex/anim/dynamite_rbxm.luau). Rojo's too.
+                "Dynamite": {
+                    "$path": "Assets/models/Bosses/TRex/fbx/Dynamite.rbxm"
                 }
             }
         },

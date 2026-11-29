@@ -29,17 +29,24 @@ local Tune = table.freeze({
 
 local handlers: { [number]: THandler } = {}
 -- Products granted only once the buyer has closed Roblox's purchase dialog (pressed its OK), so what they do happens
--- in front of the player instead of under the dialog.
-local afterDialog: { [number]: boolean } = {}
+-- in front of the player instead of under the dialog. A function is asked per receipt whether this one waits.
+local afterDialog: { [number]: boolean | (player: Player) -> boolean } = {}
 -- Each player's receipt waiting on its dialog, and a dialog closed on a purchase before its receipt came (when).
 local dialogWaits: { [Player]: TDialogWait } = {}
 local dialogClosed: { [Player]: { ProductId: number, At: number } } = {}
+-- The product of each player's receipt that did not wait for its dialog, while that dialog's close is still to come.
+local dialogSkipped: { [Player]: number } = {}
 
--- `isAfterDialog`: the grant waits for the purchase dialog to close, and checks it can be fulfilled only then.
-function PurchasesService.Register(productId: number, handler: THandler, isAfterDialog: boolean?)
+-- `isAfterDialog`: the grant waits for the purchase dialog to close, and checks it can be fulfilled only then. A
+-- function answers for each receipt as it comes (the buyer's): some grants cannot wait.
+function PurchasesService.Register(
+	productId: number,
+	handler: THandler,
+	isAfterDialog: (boolean | (player: Player) -> boolean)?
+)
 	if productId == 0 then return end
 	handlers[productId] = handler
-	afterDialog[productId] = isAfterDialog == true
+	afterDialog[productId] = isAfterDialog or false
 end
 
 -- Yields until `player` closes the dialog of their purchase of `productId`, or Tune.DIALOG_WAIT_SECONDS.
@@ -58,14 +65,30 @@ local function awaitDialog(player: Player, productId: number)
 	coroutine.yield()
 end
 
+-- `player`'s receipt for `productId` goes on without its dialog: that dialog's close, come already or still to
+-- come, must not be taken for their next purchase's.
+local function skipDialog(player: Player, productId: number)
+	local closed = dialogClosed[player]
+	if closed and closed.ProductId == productId then
+		dialogClosed[player] = nil
+	else
+		dialogSkipped[player] = productId
+	end
+end
+
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local handler = handlers[receipt.ProductId]
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
 	if not handler or not player or not DatabaseService.Get(player) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
-	-- A buyer gone meanwhile has no document, so the Update below declines it.
-	if afterDialog[receipt.ProductId] then awaitDialog(player, receipt.ProductId) end
+	local waits = afterDialog[receipt.ProductId]
+	if type(waits) == "function" and not waits(player) then
+		skipDialog(player, receipt.ProductId)
+	elseif waits then
+		-- A buyer gone meanwhile has no document, so the Update below declines it.
+		awaitDialog(player, receipt.ProductId)
+	end
 
 	local receiptId = tostring(receipt.PurchaseId)
 	local isDuplicate = false
@@ -104,6 +127,7 @@ end
 
 PurchasesService.OnPlayerDisconnected = function(player: Player)
 	dialogClosed[player] = nil
+	dialogSkipped[player] = nil
 	-- A receipt still waiting goes on, to find the player gone.
 	if dialogWaits[player] then endDialogWait(player) end
 end :: TPlayerEvents.OnPlayerDisconnected
@@ -114,6 +138,10 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(
 		if not isPurchased or not afterDialog[productId] then return end
 		local player = Players:GetPlayerByUserId(userId)
 		if not player then return end
+		if dialogSkipped[player] == productId then
+			dialogSkipped[player] = nil
+			return
+		end
 		local waiting = dialogWaits[player]
 		if waiting and waiting.ProductId == productId then
 			endDialogWait(player)

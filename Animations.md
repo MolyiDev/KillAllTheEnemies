@@ -1538,7 +1538,7 @@ Players here are R6 and walk on Roblox's default Animate (its clips are Roblox's
 ## 16. A skinned boss from a delivered place (the Skeleton T-Rex, 2026-11-24)
 
 The T-Rex's 18 clips were built here in three review rounds; the user liked the walk and the charge built from it.
-Use this section as the recipe for the Pumpkin Head and the Giant Spider (`PlanBosses.md`): the tools carry over,
+Use this section as the recipe for the Pumpkin Head and the Spider Queen (`PlanBosses.md`): the tools carry over,
 and the checklist below is what the user corrected, so run it before showing anything.
 
 ### Files and commands
@@ -1643,6 +1643,104 @@ playtest:
   wrong (it is the only clip translating bones below the Hips); FK by hand (`parent * CFrame * Transform`) matched
   Blender to 0.01 studs. Track lengths matched `clips.json` exactly, and six clips' bone positions matched Blender to
   0.002 studs.
+
+### The executions (2026-11-27: ExecuteKill, ExecuteEscape, ExecuteStalk)
+
+The scenes are PlanBosses.md's; the recipe is the Spider Queen's (section 19, "A clip with a second body in it").
+What was his own:
+
+| File | What it is |
+| --- | --- |
+| `anim/victim.py` | the body as six boxes at 0.8 (the rig is 0.8 of its played size): its torso's track off the clips' final frames, limp or awake limbs, `r6` for the avatar's clips, pose sheets |
+| `anim/preview.sh <Clip> <dir>` | a copy of `TRex.blend` with a clip and its body baked in, for `render.py` (`TREX_WIDE`, `TREX_FOLLOW`, `TREX_CAM`) |
+| `anim/camera_shots.py`, `execution_cam.py` | the victim's shots (`json` for the film, `luau` for `BossesCore`), and the scene filmed through them on the game's own path |
+| `anim/r6_rbxm.luau`, `stalk_rbxm.luau` | the avatar's two clips as KeyframeSequences; ExecuteStalk with every bone but the neck, head and jaw given no weight |
+| `anim/dynamite.py`, `dynamite_export.py`, `dynamite_rbxm.luau` | the escape's explosives: built into the open `.blend`, exported, and made into the place's model (Models.md section 17) |
+
+- **What the user corrected**: the player braced deep in the mouth with the jaws gaping and the arms behind the body
+  ("most of the movies makes the character be at the tip of the mouth", arms "at the side or at the front"), and a
+  landing eased onto the jaw ("it slows the fall, looks scripted and robotic"): a fall keeps its arc and is still
+  gaining speed on the frame it lands; what gives is what it lands on. A leg went through the torso when the
+  shoulders turned over planted feet: legs are pointed hip to foot, and the twist kept small.
+- **A bone added by hand in the place is driven.** `Victim` is a plain Bone instance made under `Root` in
+  `Models.Enemies.TRex` (at the rest spot times the 1.25 the rig is played at); the Animator writes it from the
+  clips although the place's meshes hold no skin for it (read back: the body 0.00 studs off the track). The rig
+  did not have to be rebuilt from the new FBX, which is uploaded all the same (`fbx/ids.json`).
+- **A clip played over the walk on a rig with no leg IK**: the exporter keys every bone, so upload it whole,
+  download the KeyframeSequence the importer made (`tools/uimatt/strip.py <in> <out> Tags` first, or lune cannot read
+  it), set `Weight = 0` on the poses to leave alone (for ExecuteStalk, all but the neck, head and jaw) and upload that `.rbxm` as the Animation.
+  Read back: the thighs kept swinging under ExecuteStalk. Author such a clip off the stance only: nothing in it may
+  lean on the hips.
+- **Check a layered clip against the hips it is played over, at every phase of both** (`anim/stalk_floor.py`). The
+  first ExecuteStalk hung the head low: fine on the stance, where the floor guard quietly lifted it, and 1.9 studs
+  under the floor in the game ("makes the maw go inside the floor"), because the Walk pitches the body nose-down and
+  drops the hips. The preview that laid it over the Walk ran the guard too, which hid it. Now the neck is held up
+  (`STALK_NECK`) and the open jaw clears by 1.6 studs over the Walk; the guard has nothing to do.
+- **A waiting loop is subtle; the effect carries the idea.** The first ExecuteStalk was full of business (sniffs,
+  two snaps, a trembling reach, a shiver, panting, the tail lashing, the arms grabbing): "looks like it's having a
+  seizure rather than being hungry... the 'hungry' will come from the saliva effect". It is now the jaw hanging
+  open on a slow breath, the head drifting from side to side once a loop and one swallow, moving less than his Idle
+  (0.14 studs a frame at most against the Idle's 0.30), on the neck, head and jaw alone so the walk keeps its own
+  chest, tail and arms.
+- **Read a second body against its bone from the frame's last step**: a probe connected to `PreRender` before
+  BossController saw the body up to 1.8 studs behind the bone (one frame at the bone's speed); connected after, 0.00.
+- **A walk the server paces needs its pace sent** (PlanBosses.md, "He waits, then walks in").
+
+**A prop the player uses in a scene (the escape's dynamite, 2026-11-27).** Its track is `victim.py`'s `BOMB_`
+numbers; `python3 victim.py bomb` prints them as the game holds them (`DYNAMITE` in `BossController/Execution`), and
+the line it flies along (`through`) is written once in each. Change them in `victim.py`, film, then copy.
+
+- **It is on the body before it is used, where the hand can reach it.** It comes onto the back with the revive's
+  spark, grown in over 0.2 s (nothing appears in one frame), and is seen there for 1.6 s before the hand goes for
+  it. An R6 arm has no elbow: its hand reaches no further in than beside the spine, 0.85 studs behind the back, so
+  the bundle hangs there and not on the middle of the back. Read the hand's place against the torso off the clip
+  before choosing the spot.
+- **It changes hands with no jump**: taken where it hangs, then settled into the grip over 0.16 s. Where it hangs
+  is worked out from the body's parts, never read off the prop: a Weld made that frame has not moved it yet.
+- **A thrown thing leaves at the hand's speed.** At an even speed along its line it left a 42 units/s hand at 11:
+  braking in the air one frame after the throw. It starts at 1.7 of the even speed and ends at 0.3, lodging in the
+  ribs. A Catmull-Rom whose end point is counted twice starts at half speed: carry the line straight on past
+  each end instead. Print the speed frame by frame across the release before filming.
+- **Down a skeleton's throat is under its neck.** Along the vertebrae the bundle was as thick as they are and its
+  ends came out through the top of the spine; under the neck it is seen all the way into the ribs.
+- **In the game a Weld carries it and nothing is written**: the Weld lives under the body's part, outside the
+  prop's model, so `ScaleTo` on the prop leaves where it is held alone; its C0 is written only while it settles
+  (read back: 0 writes in 1.6 s on the back), and only the flight places it each frame, anchored. It is parented
+  to the Workspace, not the scene's body: a body cut into its bricks would take the sticks too.
+- Not done: sparks on the fuse (the model's `Spark` attachment on its ember is for them), the blast, its sounds.
+
+### Turns on the spot and mirrored clips (2026-11-28: TurnL/R 45, 90, 180, ChargeTurnR)
+
+- **A turning clip carries its own yaw curve** (`CLIPS[name]["yaw"]`, degrees + to its left), which the game
+  turns Root by. `measure` turns the skinned frames by it before reading the feet, so "planted slide 0.0000" means
+  still in the world; `python3 trex_clips.py turns` writes `turns.json` (render.py turns the rig by it, any turning
+  clip, not only ChargeTurn) and prints `BossesCore.TURNS`. Re-run it and paste after changing a turn.
+- **Planted feet are placed in the world and carried into the turning frame** (`turn_plan`, `turn_foot`): each
+  step's landing is the foot's home turned to the yaw in the middle of the stance it begins, so it stands as far
+  ahead of its home as behind through the pivot, and the last one lands on its home at the final yaw. A swinging
+  foot is carried round the body in angle and reach, never straight across under it. A foot lifts only once the
+  other is down: the first try had both off the floor for 0.04 s each step.
+- **The yaw never stops between steps**: its speed is a sine over the turn times 0.7 + 0.3 of the swing in progress,
+  integrated. Keys eased onto each plant would stop it on every footfall (stop-go); a stronger pulse (0.4 + 0.6)
+  made the lean, which follows the turn's speed, rock with every step.
+- **A slow turn is smooth: nothing in it judders** (the user, 2026-11-28: "that one shakes a lot and you made the
+  turns shake a lot too but they are slower so they should be smoother"). The first turns took ChargeTurn's skid as
+  their model: a 14 Hz rattle on the last stamp, the jaw working at 2.2 Hz, sharp drops onto each foot, a lean on the
+  raw turn speed, a hard limit on the head's turn and moves starting at full speed (ease "out"). Now every curve eases
+  in and out, the dips onto the feet are soft bumps, the lean reads the speed smoothed over 0.12 s, the head and tail
+  are limited softly (tanh), and a foot lifts and lands on an eased curve, crossing only once it is off the floor.
+  Measured by `anim/shake.py` (each vertex off its own smoothed path): at SIGMA=2 the body and tail went from 0.30 /
+  0.46-0.59 to 0.06-0.08 / 0.09-0.13, the Walk's level. More, shorter steps did not help: 4 and 6 steps at a 0.3 s
+  cadence shook the legs more than 2 and 4 slower ones.
+- **The game's yaw is invisible to the overlap springs** (they act in the rig's frame), so the lag is authored: the
+  tail follows the world yaw on a spring (1.1 Hz, damping 0.3) plus one slow swing past off the last stamp; the head leads on its
+  own curve (`look`), the hips and chest lead by the turn's speed. All of it eases home over the last 0.3 s, so the
+  clip ends on the stance.
+- **A right-hand clip is the left one mirrored in the controls** (`mirror`): the rig is symmetric to 0.000002 studs
+  and every bone rests on one frame, so sides swap and yaw and roll change sign. Joints mirror exactly; the delivered
+  mesh does not quite: ChargeTurn's left heel spur cleared the floor and the mirrored right one sank 0.21 for 41
+  frames (`charge_turn_r` stands that metatarsus up 9 degrees while braced). Read the lowest point of every mirror.
+- **Bake into the open file with `bake.bake`, not `build`**: `build` adds the `Victim` bone to a rig without one.
 
 ### Lessons
 
@@ -1815,7 +1913,7 @@ swung 50 degrees toward it as the intro handed back.
 
 ---
 
-## 18. A boss of rigid pieces and its Death (the Giant Spider, 2026-11-26)
+## 18. A boss of rigid pieces and its Death (the Spider Queen, 2026-11-26)
 
 Section 16's recipe on a rig of rigid pieces (Models.md section 16). The Death took five rounds with the user; what
 they corrected is the checklist for every death and every fall from here.
@@ -1905,9 +2003,9 @@ As built: 5.3 s (frames 1-319), the break and its `Down` marker at 3.5 s (frame 
 
 ---
 
-## 19. The Giant Spider's clips (2026-11-26)
+## 19. The Spider Queen's clips (2026-11-26)
 
-Section 18's tools for the rest of the spider's set (PlanBosses.md, "The Giant Spider's set"). Its walking is the
+Section 18's tools for the rest of the spider's set (PlanBosses.md, "The Spider Queen's set"). Its walking is the
 game's IK, so no clip walks: every clip starts and ends in the stance the IK stands it in (the rest pose with every
 foot on its rest spot at floor height), or in the pose of the clip it hands over to.
 
@@ -1922,7 +2020,14 @@ Under `Assets/models/Bosses/Spider/anim/`:
 | `intro_src.json` | the delivered Intro read out of Blender (the thorax and head deforms, the tips) |
 | `blade_contact.py` | the two front blades' surfaces sampled densely: how close they come (contact, or through) |
 | `head_clear.py` | leg surfaces inside the head, jaws or fangs, sampled densely |
-| `render.py` | section 18's, plus `SPIDER_WIDE=1` (the Intro's thread and the Brood's hang, 20-45 studs up) and `SPIDER_FACE=1` (close on the front blades) |
+| `render.py` | section 18's, plus `SPIDER_WIDE=1` (the Intro's thread and the Brood's hang, 20-45 studs up), `SPIDER_FACE=1` (close on the front blades), `SPIDER_TALL=1` (a body reared 24 studs tall), `SPIDER_CLOSE=1` (close on what the front blades and jaws do to a body before them) and `SPIDER_FROM=<s>` (only a long clip's last beats); objects named `Victim ...` keep their own keyed visibility, and the 5-stud block is left out when they are there |
+| `intro_cam.py` | the Intro through the game's own shots: reads `BossesCore.INTRO_SHOTS.Spider` out of the Luau and samples it as `BossIntroController` does (no slow motion, drift, grade or letterbox), so a shot is framed before a playtest |
+| `victim.py` | the body in an execution: an R6 avatar as six boxes, its torso carried by the clip (`exe_victim` / `esc_victim`), its limbs limp (a damped pendulum each, eased in time) or the player's own from the trigger (`awake`); `run_name="bake"` puts the boxes in a COPY of the `.blend` for a render; `r6 <json>` writes both clips as R6 joint transforms |
+| `r6_rbxm.luau` | `victim.py r6`'s json as one KeyframeSequence a clip (`VictimKill.rbxm`, `VictimEscape.rbxm`), which upload as Animations |
+| `execution_cam.py` | an execution through the game's own shots (`BossesCore.EXECUTION_SHOTS.Spider`), as `intro_cam.py` does the Intro: what the player being finished sees |
+| `pounce_preview.py` | the whole pounce as the game plays it: the rig carried on `BossesCore.LeapPoint` for a leap of N studs, the flight played over its seconds, from the side and from the target's eye (`loop`: the first take's looped flight) |
+| `snare_preview.py` | the execution's snare as the game would stage it, from the kill to the scene's end: the body's fall and crawl, `ExecuteWeb`, `ExecuteLine`, the `ExecuteReel` loop and either ending as ONE baked action (each clip blended into the next in numpy, as the game's blend would), the body's own acting for the crawl, the web and the haul, and stand-ins for the ball, the bands and the line; from the side, close on the body, on her, and from before the body looking back at her (the waiting player's view). Run with plain python it prints the timeline and how far the body is hauled |
+| `brood_web_preview.py` | the Brood's web cast as the game would time it: the hang, `BroodWeb`, a second cast 2.5 s after the first, the hang, from the side, the target's eye and close on the body, with stand-ins for what the game draws round it (the line it hangs from, the ball of silk growing between the blades, its flight, the floor warning and the patch) |
 
 ```sh
 cd Assets/models/Bosses/Spider/anim
@@ -1943,10 +2048,18 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
 | ScytheCross | 1.9 s | Impact 0.85: cocked over the front, chopped down side by side, raked apart (a chevron, not an X) |
 | ScytheFlurry | 3.6 s | left 0.7, right 1.15, left 1.6 (each chops on its own side), the cross 2.5; in place |
 | Impale / Impale2 | 3.05 / 4.3 s | rises tall, stabs each foot round the body (0.2 s apart; the second lap 0.15) |
-| PounceCrouch, PounceAir (loop), PounceLand | 1.05 / 0.6 / 1.7 s | `Leave` 0.8 (the game carries Root on the arc), `Land` 0.0 |
+| PounceCrouch, PounceAir, PounceLand | 0.9 / 1.2 / 1.7 s | `Leave` 0.8 (the game carries Root on the arc); the flight is 1.0 s (`Land`) plus 0.2 held, played over the leap's seconds; `Land` 0.0 |
 | WebVolley / WebVolley5 | 2.75 / 3.55 s | abdomen raised, a spit from the tail every 0.5 / 0.45 s |
 | BroodRise, BroodHang (loop), BroodDrop | 2.4 / 4.0 / 2.8 s | `Shoot` 0.55; hangs nose-down 20-33 studs up (in the clip, Root stays); `Land` 0.66 on its belly |
-| Intro | 10.0 s | the delivered descent, then its own show; ends on the Idle's frame at `IdleAt` 0.42 |
+| BroodWeb (2026-11-27) | 2.5 s | the web wound and thrown from its line with its front blades, as a net-casting spider does. From the hang's first frame the blades come up before the jaws; `Spin` 0.18 to 1.2 they wind the silk, circling it half a turn apart three times and quickening, the second pair easing out in turn and the abdomen pumping, while the ball's radius grows from 0.3 to 2.4 studs (the game's to draw, at the middle of the two `Tip1` bones; `ball` in `clips.json`); starting back on its line 1.0 with the last turn still going, swung back and curled over the ball hugged under its chin 1.38, whipped forward from the tail down, `Throw` 1.6 (the blades let go at 216 studs/s, level, 0.04 s before their stroke ends; `castFrom`; the floor warning shows HERE and the web is in the air for all of it, the user: "the warning on the floor should be there when the spider launches it, not when is starting to tethering it"), every leg flung open pair after pair to the top of the swing 1.86 (the line stretched 3.2 studs), and home into the hang's first frame (0 apart, at the hang's own speed). As long as the game's wait between webs, so one cast runs into the next. Thrown at what is ahead of Root. For the game: start the clip `Throw` (1.6 s) before a web's warning, turn the body on its line toward the target, and fly the web from `castFrom` for the warning's whole 1.1 s. The first take (`BroodWeb_v1*`, 2.4 s) had no winding and a heave on a trailed line after the landing: the user, "it should tether it first, not just spawn it from nothing ... 1 or 2 seconds doing a tether animation, going from a little ball to a bigger one and then launching it". Previewed as `preview/clips/BroodWeb*.mp4`; exported and uploaded 2026-11-28 (89509361574488), played by the game on `EBossMoves.WebWind` (`Spider.OnWebWind`) |
+| WebStorm (2026-11-27) | 7.3 s | coil 0.55, reared 1.2, `Aim` 1.42 (the abdomen under it), `Spray` 1.5 to `SprayEnd` 5.5 (two sweeps of 2 s, the body 24 degrees each way about its hind feet and the abdomen 22 more a beat behind), `Land` 6.05, spent to the end |
+| ExecuteKill (2026-11-27) | 4.9 s | `Poke` 0.5, `Grip` 1.3, up to the jaws 2.25, `Trigger` 2.75 (the last frame the two endings share), `Bite` 2.98, `Tear` 3.14, `Throw` 3.84, `Snap` 4.04 (the head bursts between the fangs) |
+| ExecuteEscape (2026-11-27) | 6.78 s | the kill to `Trigger` (0 apart, every frame), `Shot1` 3.5, `Shot2` 3.8, `Shot3` 4.1, `Free` 4.14 (the blades open), `PlayerLand` 4.46, `Down` 5.38 (its front feet), reeling to the end |
+| ExecuteWeb (2026-11-28, second take) | 2.7 s | one web from the tail, for the body that crawls away from an execution: the abdomen raised behind her (28 degrees, the tail 12: her spinnerets at her back, 7 studs behind Root and 14 up), the ball swelling on them with four heaves that quicken (`Swell` 0.45 to 1.5, radius 0.3 to 1.9, the game's to draw: `spinnerets(c)` is the point and the way out of the tail's end), both front blades driven into the floor ahead and wide to brace (1.3 and 1.4), the tail drawn back 1.6 and whipped forward over the head, `Spit` 1.74 (on the way up the whip: the tip at 100 studs/s, 38 degrees up, which is how the Brood net's arc starts for a body 40 studs off), the body thrown down its length by it, blades pulled out and stepped home. The first take curled the tail over her back from the start (the ball sat over her head) and let go level. A preview only |
+| ExecuteLine (2026-11-28, second take) | 1.3 s | drawn back with the jaws shut 0.34, the head darted out and the line spat `Spit` 0.5, rocked back as it snaps tight `Taut` 0.72, the left blade up and over onto the line where the line then runs (`Take` 1.0, at rest as the line is), then down to the floor with it and back, at the reel's pace by the clip's end; the body is blended into `reel_pose(t - length)`, so it ends on the reel's first frame at the reel's own speed. A preview only |
+| ExecuteReel (loop, 2026-11-28, second take) | 1.6 s | hauling the bound body in hand over hand (`PullL` 0, `PullR` 0.8): a blade comes down onto the line 14.6 studs ahead already going back at the line's pace, rides it level at 0.85 studs for half a loop (4 studs), then, the other blade having taken it, lifts its part up to the jaws and lets go on the straight line from the jaws to the other blade's tip, and goes off, out round the line and forward again; the body rocks back with each pull and turns after the blade that pulls, the head held on the prey against that, each fang worked as its side's blade brings the line in. Six feet planted throughout. A preview only |
+| ExecuteStalk (loop, 2026-11-27) | 4.8 s | coming to a body she is about to eat, or waiting over it: leaning in nose down, the head tipped a side at a time, the jaws parting slowly 0.5-2.3 with the fangs unfolding ahead of them, one soft shut 2.05-2.6, then each fang worked in turn (left 2.95, right 3.4, left 4.05). Upper body only: the game leaves the legs to the IK under it (`PlayClip`'s `LeavesLegs`). Hungry but composed (the user: drool is the T-Rex's). Seen in renders only (`preview/clips/ExecuteStalk*.mp4`), not judged by the user yet |
+| Intro | 12.0 s | the delivered descent (the silk's bob added), the study, the sharpening 4.7-7.3, the coil, reared and screeching 7.95-9.9 (the game slows the clip at 8.2), four blades into the floor 10.15, the jaws' snap 10.55; ends on the Idle's frame at `IdleAt` 0.42 |
 
 ### Leg techniques (all in `spider_clips.py`)
 
@@ -1967,6 +2080,109 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
   spots in an arc, front pair first, smoothed in time. Moved straight from the hang to the floor in the world, the
   back feet swept through the body; held to the floor frame by frame, a front foot skated 10 studs in 0.08 s.
 
+- **A body's tracks never stop between beats** (`flow`): keys joined by a monotone cubic (flat only where the value
+  turns round, no overshoot); a key given an ease is a beat reached at rest on both sides (`in2` a blow, `out` a
+  burst). `track` eased every key in and out, so the body stopped dead on each one: the first Intro held its salute
+  at 4 studs/s and its last second at 2, and read as rough.
+- **A leg thrown at the sky is opened at the knee** (`RAISED_OPEN`: fold -1.1, curl -0.25 on the front pair): turned
+  up at the femur alone the knee keeps its bend, the blade hangs forward at head height, and the pose is wide, not
+  tall (17 studs against 24).
+- **A blow starts from where the limb WAS, not from where the body carries it now**: the slam's blades were aimed
+  from their carried spots frame by frame, and with the body already falling their way down dipped 0.5 under the
+  floor (the guard then lifted the whole body 0.8). The start is the pose at the top (`show_body(SCREECH_END)`).
+- **The hind legs brace before a rear-up**: left on their rest spots, the knees of pairs 3 and 4 met (0.06 studs) as
+  the body rose and pitched 50 degrees. The third pair steps out and ahead in the coil and home last.
+- **A pose between two clips is worked out, not typed twice** (the Pounce): the flight's first key is the Crouch's
+  pose at `Leave` read back as offsets the thorax carries, its last is each tip over its landing spot in Root's
+  frame, and the Land starts from the flight's last frame. The keys between go through one Catmull-Rom curve: eased
+  key to key, every pose stopped on its beat.
+- **Legs are gathered by curling the lower joints, not by pulling the tips in**: tips aimed under the body sent every
+  knee up and over the spine, legs 2 and 3 through each other. And a raised blade's `lift` stays near 1.15: at 1.6
+  and over the two front femurs lean in and meet over the head.
+
+- **No beat waits for the one before** (the Web Storm): done one after another, each reaching rest first (rear up,
+  stop, swing the abdomen, stop, spray, stop, swing back, stop, fall), it read as a machine stepping through
+  phases. The abdomen starts under while the body is still going up, the spray starts on the abdomen's own
+  overshoot, the fall starts as the last sweep comes back to the middle. Check it in numbers: the speed of the
+  thorax, the abdomen and a raised blade every tenth of a second, and no row with all of them near still.
+- **A hanging mass needs room to swing through**: the abdomen thrown down under a reared body met the floor on
+  its way (the guard lifted the body 1.4). The body hops as it passes (9.6 up against 8.4 held), there and back.
+- **A part turned level with the floor on a pitched parent**: the abdomen's sweep is `Rt.T @ turn @ Rt @ pitch`
+  (the world's turn taken into the thorax's frame), or it sweeps about the thorax's tilted axis.
+- **Reared and turned, the hind knees meet** (0.26 studs): both hind pairs brace wider first (`STORM_BRACE`) and the
+  last pair's knees are swung apart about their hip-to-tip lines (`twist` 0.4). Planted, so nothing slides.
+- **A body hung from a point is posed first and moved onto the point after** (the web cast, `tail_tip`): the thorax
+  is the rig's root, but it hangs from its tail, so the swing and the bend at its waist are set as turns, and the
+  thorax is then moved so the tail's tip sits on the line. The whole body swings off the waist that way, as a
+  whip from the line down (the abdomen 0.05 s ahead of the thorax, the head 0.07 s behind, the blades last).
+- **A throw lets go where the hand is GOING at the target, not where the limb points** (`web_blade`): the first
+  lash went straight from cocked to arm's length and read as a stab at the floor. It is one bent stroke now
+  (drawn back under the chin, out low past the nose, up), and `Throw` is the frame the tips' own velocity is level
+  ahead, a little before the stroke ends. Print the tips' speed and bearing round the release before rendering.
+- **Legs already curled cannot clench**: the hang's curl is within 0.15 of the legs meeting (pairs 2 and 3 at 0.2
+  studs by 1.3 times it, and into the thorax by 1.45). A coil over curled legs is the body's (the swing, the waist,
+  the climb up the line); the legs' part is the contrast after it, thrown open past rest.
+- **Up in the air a blade still has a floor under it**: `spiderLegs` takes any blade under 10 studs in the clip's
+  frame toward the real floor (`GROUND_REACH`). The cast keeps every blade over 10.3: the winding is done just past
+  the jaws, and the body draws itself 2 studs up its line over its work.
+- **What a thing is thrown is made first, where it can be seen** (the user, of the first cast): a second of winding
+  before the coil, the two tips circling the ball half a turn apart so their middle IS the ball's (the game needs no
+  bone for it), wide enough to read from the floor (1.2 to 1.9 studs; at 0.7 the blades looked still), with a squeeze
+  that is the same on both sides (an in-and-out a half turn apart, like the circles, moves their middle sideways).
+- **A word in a request is read back before it is built on**: "the tethering animation" was taken for a line tied
+  to the target, and the first take spent a third of its length heaving on a line and snipping it. The user meant
+  winding the silk. One sentence of "I read this as ..." before authoring is cheaper than a take.
+- **Tidying a clip's code moves nothing, and that is proved**: every frame's skin saved before (`np.save`), compared
+  after (0.0000000 studs), as section 19's "Changing a clip on the same rig" asks. Tracks that do not depend on the
+  frame are built once (`web_tracks`), and a clip nowhere near the floor leaves the floor guard out (half its build).
+- **Holding something** (the execution): the held body's own track is authored first (`exe_held`: where its middle
+  is and how it is turned), the blades' tips are grip points in ITS frame (`EXE_GRIP_AT`), and the legs are solved
+  onto them, with the sharpening's `twist` and `hold` so they close on it from the sides like tongs. The grip is
+  then exact by construction (0 miss), and what the body does next drives the legs, not the other way about.
+- **A bite is the mouth going to the head, then the head going with the mouth**: the lunge is authored on the
+  thorax; from its end to the tear the body's place is solved from the mouth (`exe_mouth`, a point between the
+  fangs in the Head's frame), so the head cannot miss the jaws and the body hangs from them while it is shaken.
+- **Two endings off one opening**: the second (`execute_escape`) returns the first's pose up to the trigger, then
+  its own, written as the pose at the trigger let go (`slerp` to rest as it rears) with its own motion on top, and
+  blended over 0.15 s. Prove it: every frame's skin up to the trigger, 0 apart.
+
+- **A hand-over-hand haul: the blade goes to the line, never the line to the blade** (the reel; the user, of the
+  first take: "it snaps onto it instead of the leg grabbing it smoothly, the string should not be the one going to
+  the leg"). The first take drew the line through whichever tips were pulling, and a tip took it wherever the clip
+  had put it: off the line by up to a stud, and from rest into 3.7 studs a second in a frame. What makes it exact:
+  - **The line is one function of time** (`reel_travel`), and a tip that has it moves by it. A blade arrives
+    already going back at the line's pace (a Hermite curve ending on the take point with that speed, so it reaches
+    a little past and is drawn back onto it), as a hand matches a rope before closing on it.
+  - **Where the blades work it, the line is level**, at the height the body's ankles ride at (0.85 studs): then
+    the take point is on the line from the other blade to the body however far off the body is. Held up at the
+    jaws' height, the line through that point depends on the body's distance, and no clip can know it.
+  - **A blade lets go on the line it leaves**: once the other has taken it, it lifts its own part up toward the
+    jaws and lets go on the straight line from the jaws to the other blade's tip, so nothing straightens with a
+    jump. Each blade has the line for 0.64 of the loop: half of it level, the rest that hand-off.
+  - **The first take of all goes to where the line is then** (straight from the jaws to the body), at rest, and
+    presses it down to the working height: the line bends from zero.
+  - **Prove it**: `snare_preview.py` prints how far each tip is from the drawn line on the frame before it takes
+    it (0.06, 0.02, 0.02, 0.02 studs). A tip reaching for x = 0 swings its coxa right round: hold it back
+    (`hold` 0.7 or more) or the femur is in the skull on the take frame (`head_clear`).
+  - **The body is where its ankles are**, on the line; its torso swings about them. Moved by its middle, its
+    wriggle pulled the line's end about and the far take was off again.
+- **A clip that hands over to a loop is blended into the loop read at negative time** (`ExecuteLine` into
+  `reel_pose(t - LINE_LEN)`): it ends on the loop's first frame at the loop's own speed, with nothing to match by
+  hand.
+- **The same thing thrown from another place is the same code** (the user, of a ball I had given its own flat
+  flight: "be also a net like in the brood attack, so you should reuse the same code from it"): the Brood's net is
+  wound between the front blades on her line; this one swells on her spinnerets, behind her. Its flight in the
+  previews is `spiderFx`'s `netCenter` and `BossesCore.WebDelay` copied number for number (`snare_preview.NET`).
+- **"More at the back" was read back wrong once**: the first take's ball was on the tail's tip, which the pose had
+  curled over her back, so it sat over her head. The point was right and the pose was not: through the swell the
+  tail stays behind her, and the curl is saved for the throw (a bigger whip for it too).
+- **A throw from the tail lets go where the tip is going the way the thing will fly** (`SNARE_SPIT`): print the
+  tip's speed and bearing round it against the arc's first direction (38 degrees up against 39; 0.03 s later it is
+  21, and level 0.06 s after that).
+- **A whole staging is one baked action** (`snare_preview.py`): the clips are functions of time, so the sequence is
+  a function too, with `blend` over each seam. Switching actions in Blender frame by frame pops where the game
+  blends.
+
 ### What the user corrected
 
 1. **The Intro's descent is a spider on a thread**: hanging nose-down under the spinnerets like the Brood, legs drawn
@@ -1980,6 +2196,37 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
    bared); the strokes are slow heavy draws the body follows through. 0.13 s jolts read "too robotic".
 6. **Legs never sit on top of the head, or in it**: the sharpening works low in front of the jaws, knees out beside
    the head. A vertex count passed a femur going through the skull: check with `head_clear.py` (surfaces), every frame.
+7. **A flight is not a loop** (2026-11-27, "the fly loop looks really strange"): the first PounceAir was the standing
+   stance lifted 2 studs with the feet pedalling, looped while Root rode the arc, so a body the size of a house hung
+   level in the air as if standing on it. A leap has a start, a top and an end, and each has its own pose: off the
+   push the hind legs trail straight out behind with the nose up 21 degrees, at the top every leg is gathered in
+   (the weight hangs), coming down the legs fan wide with the blades cocked and the nose down 19, and the blades
+   reach the floor first. Since the leap lasts 0.55 to 1.4 s, the clip is the whole flight in 1 s and the game plays
+   it at `1 / seconds`: the beats sit on the arc at any distance. The abdomen and tail trail every turn (down behind
+   the push, floating up over the top, slammed down a beat after the landing): the late weight is what reads as big.
+
+8. **An intro needs its roar, and a bow is not one** (2026-11-27: "it does a reverence but it doesn't read as such",
+   "doesn't have the epic factor like the T-Rex's roar to the sky", "a little rough"). The salute raised two blades
+   on a level body and the bow lowered them: the silhouette never changed, so neither read. The answer is the threat
+   a spider makes: coiled low with its blades planted wide, then up on its four hind legs, the body at 50 degrees
+   and four blades straight at the sky (24 studs, from 15), jaws thrown open, shaking with a screech it sweeps
+   across the players, every raised leg trembling on its own and still climbing; then all four down into the floor
+   and the jaws snapped over them. The game slows the clip as the blades reach the top (`Intro.Roar` 8.2, the
+   T-Rex's slow motion). The descent's dead hang (the delivered body stops 3.5 studs up for 0.8 s) became the silk
+   taking its weight: it sinks past the end of the line and springs back (`silk_bob`).
+
+9. **A fold can go too far** (the Web Storm, "it maybe tilts too much the back part of its body"): the abdomen laid
+   level under a reared body (114 degrees on its joint) read as a broken joint. It hangs at 92, its tip forward and
+   down.
+10. **"It feels robotic: first one movement, then another, like in phases"**: see "No beat waits for the one
+    before". It was said of a clip whose every track already flowed: the stops were between the tracks.
+11. **Each boss has its own gestures** (the kill: "it should not do the little upwards movement with its head after
+    tearing it off, that's something the T-Rex does with the body. It should just snap it and it explodes with its
+    fangs"): the toss and swallow went; the fangs shut through the head and it bursts. Before giving a boss a
+    beat, check it is not another's.
+12. **The player's body is R6, and R6 moves its own way** ("in a snap", "too realistic", "still looks strange",
+    three rounds): section 20. A physics dangle chatters, a limb turned straight from one pose to its opposite
+    flips in a few frames, and a crouch with the legs hung from the hips is wrong for this body.
 
 ### Before showing: what `measure` must read
 
@@ -1990,6 +2237,280 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
   to Drop, the Intro to the Idle at `IdleAt`).
 - Look at the poses (a matplotlib three-view of the skinned triangles is quick), then the renders, close-ups where
   blades meet.
+- A clip the game carries through the air (the Pounce's flight) has no floor in its own frame: check its lowest
+  point against the arc's height at each share of the SHORTEST leap (a chained one, 14 studs), or the trailing legs
+  are under the floor for the first frames.
+
+### A clip with a second body in it (2026-11-27: the executions)
+
+How games pair two bodies (read on the web for this): two clips authored together and started by one trigger is
+the base and is enough while each body carries its own weight; when one CARRIES the other, the carried one's root
+is attached to a sync bone on the carrier and it still plays its own clip for its limbs; Roblox games weld the
+victim's root to the attacker's hand, which breaks when one dies. Ours: a `Victim` bone on the spider, animated
+with her legs (`exe_victim` / `esc_victim` are its track), and the avatar, a client puppet with no physics, placed
+on it each frame and playing its own R6 clip. Built on 2026-11-27 ("As built" below). The previews draw the body as
+boxes baked beside the rig:
+
+```sh
+cp ../Spider.blend /tmp/x.blend
+blender -b /tmp/x.blend --python-expr "import runpy, bpy
+runpy.run_path('.../spider_clips.py', run_name='bake')['build'](['ExecuteEscape'])
+runpy.run_path('.../victim.py', run_name='bake')['build']('ExecuteEscape')
+bpy.ops.wm.save_mainfile()"
+SPIDER_CLOSE=1 blender -b /tmp/x.blend --python render.py -- <out> ExecuteEscape
+```
+
+Checks on top of `measure`: the blades' tips against their grip points while they hold (0), the two endings'
+skins up to the trigger (0), each of the body's limbs' fastest turn in the torso's frame, its feet's lowest
+corners against the floor from the landing on and how far a planted foot moves in a frame. Known and left: the
+kill's tips sit 0.37 off the grip for the 0.16 s the jaws are shut (the body hangs from them, nearer than the legs
+fold), a front knee at 224 studs/s for a few frames at the tear, and the fangs on the floor at the grip (the
+guard lifts the body 0.53).
+
+**The body awake (2026-11-28, with the crawl and the snare; in the game the same day, "The crawl and the snare in
+the game" below).** The body is no longer limp from the
+start: it crawled, was bound and hauled in, so it arrives on its front and fights until the bite.
+
+- **Acted where it is awake, simulated where it is not** (`victim.py`'s `acting`): `bound` up to the trigger, the
+  limp pendulums from the bite (each starts from the acted pose the frame the acting lets go), `awake` from the
+  trigger in the escape. An acted limb is kept off the floor by turning it up the least that clears its far end's
+  lowest edge (`floored`: half a stud under a limb lying flat, nothing under one standing on end; measured from
+  the joint as the leg's slide has moved it, or a standing leg is pushed over).
+- **Bound legs are one direction for both**, so the bands sit on one leg's frame and cover the two.
+- **The head turns about its own length too** (`spin`): a direction alone cannot look back over a shoulder. The
+  previews draw a dark strip on the head's front, or nobody can tell where a box is looking.
+- **The flip** is the body's turn about its length from -180 to 0 over 0.45 s with a hop, started by the left
+  blade's flick; the two endings are still 0 apart to the trigger.
+- **The burst** is a pose change in a tenth of a second (curled in with the arms at the bands, to arms and legs
+  thrown wide and the head back), 1,100 degrees a second at the arms, which is inside what the R6 reference does
+  for a few frames (section 20). The gun comes out as the hand comes in off the burst (0.34 s after it), not during
+  it, and the first shot is 0.78 s after the burst: at half a second the draw was a snap.
+- **An arm is kept out of the head by where it hangs from, never by how it is turned** (three takes; the user,
+  first: "the arms of the player are going inside the character head", then of my fix: "the arms seem to rotate in
+  the same place, it's twisting a lot, doing an axial rotation that is not really possible ... it doesn't even have
+  movements to move forward with the arms like before").
+  - **Why an arm ends in the head**: an R6 arm hangs from its INNER edge, half a stud under its top. Raised
+    overhead by way of its side it is turned half round about the body's front-to-back axis, which lays its box
+    over the head (0.47 studs deep, on 600 frames of 809); straight out to its side its top corner swings in under
+    the head.
+  - **The fix that was wrong**: turning the limb "through the front first, then out to its side" instead of by the
+    least turn. That has a bad direction straight out sideways, and I had also widened the strokes so the arms
+    spent the crawl there: the front angle ran from overhead to hanging while the arm pointed sideways, so its box
+    spun about its own length where it was, and nothing reached forward any more.
+  - **What holds**: the least turn (it never turns a limb about its own length), taken from straight out to the
+    arm's own side for arms that work over the floor (`reach_R`: its one bad direction is in through the body; the
+    least turn from hanging has its own straight up, exactly where a crawling arm reaches, and a hand lifted off
+    the floor there swung the box round at 570 degrees a second). And the arm leaves its shoulder instead
+    (`arm_slide`): by a stud when its outer face has turned to face the body overhead, which puts its box where an
+    arm raised through the front would be, and by 0.55 straight out to its side. As a leg leaves its hip.
+  - **The strokes are the first take's again**: the arm reaches far ahead (within 14 degrees of straight on), takes
+    the floor and the body is drawn up to it and past it.
+  - **Measured before showing** (`snare_preview.py`, and each arm's turn about its own length in the torso's
+    frame): no more than 0.10 studs of an arm in the head, on 6 frames of the web's thrash; 150 degrees a second
+    about its own length at most before the scene. A check that only counts the head would have passed the second
+    take: measure the thing the fix could break as well as the thing it fixes.
+- **The crawl is one clip for every boss** (`Assets/animations/Executions/crawl.py`, `Crawl.rbxm`): it knows nothing
+  of the spider. The clips from before the scene pose the Torso too (`body_loops.py`): the game moves a root flat
+  over the floor and the clip heaves, rolls and winds the torso on it; hauled, the root is where the line has the
+  ankles. Each is cut out of the staging, so it is what the preview showed (seams 0.004 and 0.0001).
+- **The crawl, the web and the haul** are acted in `crawl.py` and `snare_preview.py` (`webbed_limbs`,
+  `dragged_limbs`), and drawn as blocks on the R6 reference's drawer before any render (`snare_preview.py draw`):
+  from above is the view that shows a body on its front. A sheet of stills does not show an arm spinning about
+  itself: that takes the number, or the video. Crawling, an arm goes out round its side and is
+  planted far ahead, never over the top and never through the floor (in this frame the front IS the floor); one leg
+  is drawn up and pushes, the other is dragged; the torso heaves up on each pull, rolls 14 degrees toward the arm
+  that reaches and winds 11 from side to side. Hauled, each hand is set down by its shoulder and held to the floor
+  while the body is drawn away from it, until the arm is at full stretch and tears loose.
+- Checked in numbers before rendering: every box's lowest corner before the scene, and each limb's fastest turn in
+  the torso's frame (arms 830 degrees a second at most before the scene and 1,080 at the burst, the head 470). What
+  the corners found: the first fall pivoted about the body's middle and put its legs 0.48 under the floor (it tips
+  over its feet now); a blow's nod tipped the chest under (it only flattens the lift now); and a body rolled 17
+  degrees about its length sank its low edge 0.26 (it rides up by the sine of the roll). Left: 0.2 to 0.3 on a few
+  frames, the hands as it lands and the feet as it starts to fall.
+- **Render frames fill the temp volume**: four passes of this staging (about 3,200 frames each) ran it out of
+  quota and the fifth hung with no error. Copy each run's videos out and delete its frame folder before the next.
+
+**The crawl and the snare in the game (2026-11-28; played through a probe as numbers, not seen).**
+
+- **A body's place before the scene is a function of the clock, never a sum of frames**: `BossesCore.CrawlDistance`
+  (crawl.py's `pace`, added up once into a table) on both sides, and the haul's travel as two running sums built
+  once (`Execution`'s `haulOf`, the staging's `line_pace` and `haul_share`). The server reads where the body is to
+  stand the T-Rex and aim the net, with no message a frame, and a pause or slow motion holds both.
+- **The three clips from before the scene are driven, not played**: each at speed 0 with its `TimePosition`
+  written a frame, as the scene's two are. `Crawl` at the crawl's clock less `FROM`, wrapped (its cut starts a
+  whole loop in, so a pull of the clip is a surge of the pace); `Webbed` from the net's landing; `Hauled` at the
+  reel's clock less the 0.4 s its cut starts at, wrapped, so a hand is set down every 0.8 s as her blades take
+  the line.
+- **Their root is flat on the floor and moved by the game**: the body's middle at half a stud, its head the way it
+  crawls (`CFrame.fromMatrix(at, heading:Cross(UP), heading, UP)`: an R6 root's up is the head's way and its look
+  is down), following the floor under it (a 0.4 stud plate in Baseplate lifted nothing until it did). Hauled, the
+  root is 2.85 ahead of the ankles the line holds, which is where the body's middle is with its legs straight, so
+  nothing jumps as the line takes it.
+- **Her clips are staged off one word** (`EExecutionStages.Snare`): `ExecuteWeb` at once, the net's flight by her
+  Brood's own rule for the distance (`BossesCore.NetFlight`), `ExecuteLine` 0.15 s after it lands, `ExecuteReel`
+  1.3 s on, the scene 3.2 s after that on the server's `Start`. Each is played over the last with a 0.3 s blend
+  (0.1 into the reel, which the line's clip ends on).
+- **The scene takes a body that is still moving** (the T-Rex's): its root goes from where it is as the take
+  starts onto the `Victim` bone, eased out so the stamp's kick is felt at once, and its limbs change clips then. A
+  hauled body has the scene's limbs from the start.
+- **A staged run of clips keeps its moments in one record** (`Execution`'s `TSnared`: the web's start, the net's
+  landing, the line's clip, the reel's, the scene), worked out once as the stage arrives. The first build worked
+  each out again wherever it was needed (the body's place, the line's points, the limbs' clip time, the beats), four
+  copies of one sum.
+- **A beat that repeats while something moves stops when it stops**: the hauled body's hands were still being set
+  down and torn off for the scene's first third of a second, after the body lay still (a Drag heard on nothing; found
+  by the sound round's log, not by a playtest).
+- **Clips set in the place through Tripwire are gone if Studio is closed unsaved**, and the next session finds the
+  old ids playing with no error. `place_build.py clips` points every execution clip at its id again; its table of
+  ids is kept beside `fbx/ids.json`, and a rebuild of the rig uses the same table (it held the old kill's ids until
+  this was checked).
+- **Read back** (five runs): the `Crawl` clip wrapping every 2.2 s with the body 9.5 studs on by the net; `Webbed`
+  to 0.86 then `Hauled`; the body's root 0.1 studs or less from the scene's spot as `ExecuteKill` starts; the
+  escape's limbs taking over at 2.50 with the rig's clip at 2.52; the thrown body's head turning over once in the
+  air and its root on the floor 0.8 s after the kill.
+
+**As built (2026-11-27; played in Studio through a probe, not seen: Studio was off screen).**
+
+- **The bone.** `Victim` under `Root`, resting inside the thorax, made by the bake's `build` when the file has none
+  (`victim_bone`) and given a sliver of skin by `export.py` as the `Tip` bones are, so it came through the upload.
+  Its deform turns from the WORLD's axes (`victim_basis`), so in the game its `TransformedWorldCFrame` IS an R6
+  Torso's CFrame (read back in a playtest: 0.0 studs and 0 degrees apart from 0.6 s on). The user's open Blender was
+  not touched: the bone and the three new actions exist only in copies, and the next bake makes the bone again.
+- **Left is right.** The first takes had the gun arm on the body's +X, which for a body facing the spider is its
+  LEFT, and Roblox holds a tool in the right. `victim.py` now authors the limbs in a mirror (`S`): the torso's track
+  mirrored going in, every part's matrix mirrored coming out. Same acting, the other hand; the renders before it
+  are `ExecuteEscape_v5_close`, `ExecuteKill_v3_close`. Check a body's handedness against its facing before posing it.
+- **The R6 clip.** Each joint's `Transform` is `C0^-1 * (the part against the Torso) * C1`, with Blender's
+  (x, y, z) as Roblox's (-x, z, y) for spots and for a frame's axes alike (`victim.py`'s `r6`, 30 keys a second, legs'
+  slides off their hips kept as translation). A KeyframeSequence built in lune (`r6_rbxm.luau`: Keyframe >
+  `HumanoidRootPart` > `Torso`, both weight 0, > the limbs) uploads through Tripwire as an Animation from the
+  `.rbxm` and loads at its full length. No Torso pose: the bone is the Torso.
+- **Two whole clips, not an opening and two endings.** The kill and the escape are the same frame for frame to the
+  trigger, so the client plays the kill and, told the ending 0.3 s before the trigger, starts the escape at the
+  kill's `TimePosition` with no fade and stops the kill: no seam to author or blend. The same for the body's limbs.
+- **The limbs never drift**: the body's track is held at speed 0 and its `TimePosition` written from the boss's
+  track every frame (a pause, slow motion and a late rig all hold).
+- **The rig's blend moves the bone too.** `inertialBlend` blends every bone, so for the clip's first 0.35 s the
+  `Victim` bone is on its way from inside the thorax. The body is taken from where it lies onto the bone between
+  0.35 and 0.75 s; the bone carries it nowhere before the blades close at 1.3 s.
+- **Filming it**: `execution_cam.py` renders either ending through `BossesCore.EXECUTION_SHOTS` from a copy with the
+  boxes baked in. The first shots at the jaws were too tight (the body filled the frame, the head was cropped):
+  seen on the sheet, widened, rendered again (`preview/clips/Execute*_camera_sheet.png`).
+
+**The scene's camera, after two rounds with the user (2026-11-27).** What they said of the first shots: "the
+change of the camera is done the moment it explodes, it's too fast", "less fast changes, more focused on smooth
+movements", then of one-move variants "still feel rough", "robotic", and of a shot that swung round after the thrown
+body "the head of the giant spider lands on the left side... too much importance to the throw".
+
+- **A cut never lands on the beat it is for.** Be on the subject before it happens and hold after; better, no cut.
+- **Keep the subject in the middle and let the lesser thing leave the frame** (her head as it bursts the player's,
+  not the body flying off).
+- **Eased key to key is rough however few the cuts**: an eased key stops the camera on it, and a "Linear" one
+  changes its speed there, because a uniform Catmull-Rom ignores how long each stretch lasts. The executions follow
+  `Client/Utils/cameraPath` instead: a cubic spline in time through each shot's keys (speed and acceleration carry
+  through every key, flat only at the scene's end), followed through a critically damped spring read a little
+  ahead; a cut puts the spring on the new shot at its own speed. `anim/camera_curves.py` is the same path for the
+  renders (checked equal to 0.001 on the kill's keys). The Intro stays on the game's own curve: the user preferred
+  its variant without the smoothing.
+- **Shots are chosen from rendered variants, not changed in the game first**: `anim/camera_variants.py` holds them
+  as json for `execution_cam.py` / `intro_cam.py` (`SHOTS_JSON`, `SHOTS_SMOOTH=1`), renders in
+  `preview/clips/camera_variants/`. Picked: Kill D, Escape B, Intro C.
+- **A scripted camera takes a blow's kick as well as its shake** (`CameraController`'s scripted step now lays the
+  recoil on too), and the player being finished feels each beat in full wherever the shot stands ("the player
+  should feel the impact"): a shake is scaled by its distance from the player's body, so for them it is thrown at
+  where that body lies, not at where the beat happens.
+- **Two endings, one opening, one curve.** The client does not know the ending until 0.3 s before the trigger, so
+  both endings' shots open on the same keys and are followed on the same path; the kill's is followed until the
+  server says otherwise and the spring carries the view over to the escape's. One ending cannot be on the eased
+  curve and the other on the smooth one.
+- **When the view goes back.** On an escape at `StandAt`, as the clip stands the player up (their body is theirs a
+  quarter of a second later, and a scene camera held longer leaves them in control without their own view). On a
+  kill at the last shot's last key, which is past the clip's end: the scene's client state outlives the server's
+  by that much, so from the moment the scene's body is gone (`Execution.Has`) a revive is an ordinary one. Before
+  that was so, a revive in that last second was taken for an escape: the new body hidden twice over and the
+  camera sent back before it was built.
+- **A body copied from an avatar pivots on its Head** (a description body's PrimaryPart), and this scene tears the
+  head off and bursts it before the body lands. `reviveFx.Crumble` centres the pile on the model's pivot, so the
+  pile's burst and the revive's camera were where the jaws had held the head while the bricks and the new body
+  were 16 studs away ("my camera is where I was killed and my head split"). The copy's PrimaryPart is set to its
+  root before it is crumbled. My first fix pointed the camera at the pile's centre, which was the same wrong spot:
+  when a fix changes nothing, the value it reads is the suspect.
+- **Variant renders live in the scratch folder until copied**: a restart wiped the baked copies (`/tmp`) with five
+  renders under way. Copy each video into `preview/` as it finishes, and keep the commands that rebuild the copies
+  (bake the two clips into a copy of `Spider.blend`, then `victim.py`'s boxes into a copy of that per ending).
+
+### Changing a clip on the same rig (2026-11-27: the Pounce, the Intro)
+
+1. Write it in `spider_clips.py`, `measure` it, look at the poses, then bake into a COPY of `Spider.blend`
+   (`blender -b copy.blend --python-expr` running `build([...])`, then save) and render from the copy: nothing
+   reaches the user's open file while it is still wrong.
+2. Render what the game will show, not only the clip standing at the origin: `pounce_preview.py` carries the rig
+   along the leap's arc, `intro_cam.py` films the Intro through the game's own shots. Both read the game's numbers.
+   The clip alone hid the worst of the first flight (a level body riding a 15-stud arc).
+3. Keep the take being replaced: rename its renders `<Clip>_vN` before rendering the new one over the name.
+4. When it is right, bake into the user's open Blender (pop the modules, `runpy` the `bake` build), put the Rig's
+   shown action back to what it was, and save a copy for the export with `save_as_mainfile(copy=True)`. The open
+   file is left unsaved for the user: it holds their own work.
+5. `export.py -- <out> <Clip> ...` writes only the named clips. Check the rig did not move since the last upload
+   first (bone heads against the last `.blend` backup: all 0), or every clip has to go again.
+6. Upload each as an Animation, set the `AnimationId` in the place with the playtest stopped, write the ids to
+   `fbx/ids.json` and `Assets/README.md` (the old ids kept in the note), copy the FBXs to `fbx/`, run
+   `spider_clips.py json`, and change whatever names the clip's length or beats: the kit in
+   `Data/Enemies/SpiderQueen.luau`, `BossIntroController`'s `SPIDER`, `BossesCore.INTRO_SHOTS`, and the effects
+   preview's copy of the beats (`Assets/effects/spider/preview_spider.luau`, with the kit's README table).
+7. Tidying the script afterwards: prove the clips did not move (every frame's skin against the module as it was
+   uploaded, 0) instead of uploading again.
+
+`render.py`, `pounce_preview.py` and `intro_cam.py` hide every object but the spider's mesh: the `.blend` also holds
+its young and its sacs, and they stood in the first renders made after they were added.
+
+### Reading a clip back in a playtest
+
+Tripwire cannot film a playtest, so a throwaway LocalScript probe prints what plays (CLAUDE.md, "Before Calling It
+Done", for where a probe goes and when it is deleted):
+
+- **Its tracks**: every Animator under a Model named for the boss in Workspace, `GetPlayingAnimationTracks()` each
+  `PreRender`, by `track.Animation.Name`: `Length` (the new upload is the one loaded), `Speed`, the `TimePosition` it
+  starts and stops on, how long it played. A track seen for one frame and gone is a clip something stopped.
+- **Its body**: the `Root` bone's `TransformedWorldCFrame` for where the body is (a Y of 16777216 is the parking
+  spot: the body was hidden), the `Thorax` in Root's frame for a pitch the clip should carry.
+- **Its cues**: wrap `spiderSounds.Play` on the module table (required by the `PlayerScripts` path) and print each
+  name with the clip's `TimePosition`: every beat of the Intro in order, against the clip's own seconds.
+- **Bringing the boss**: `conch.execute("boss SpiderQueen")` ten seconds after joining sometimes does nothing (the
+  run is not ready) and says so nowhere. From the server (`run_luau_live`): `BossIntroService.Arrive(id, scale)` then
+  `RoundService.HoldForBoss(entity)`, as the command does, and `BossService.ForceNext("pounce")` for a move. A
+  forced Pounce at a standing player is the shortest leap; move the character 70 studs first
+  (`character:PivotTo` from the server) for the longest.
+- **What the server sent, in order** (2026-11-28, the turns): wrap `Network.Server.Bosses.Move.FireAll` (and
+  `.Execution.FireAll`) from `run_luau_live`, guarded by a `_G` flag so a second call does not wrap twice, and print
+  each move by its `EBossMoves` name with `time()`. Read beside the client probe's track starts it shows the move,
+  the clip it played, its length (the new upload is the one loaded) and the yaw it ended on. A boss put off a
+  player's side is the quickest way to its turns: move the character every few seconds (`PivotTo` from the server)
+  to 100-120 degrees off its face at 30 studs; its range moves (charge, dive, volley) take some of the turns.
+- **A lone player's execution can end the run before the scene** (2026-11-28, cause not found): after
+  `RoundService.Stop()` and the boss brought by `Arrive`, the kill restarted the run at once (MatchService
+  `returnToLobby` -> `Restart` -> `resetRun` -> `EnemiesService.ClearAll`), the boss went with it and the scene was
+  aborted 1.6 s after the claim (Execution stages Claim, Crawl, Abort), twice in one playtest. Read an approach with
+  a second player standing, or the first kill of a fresh playtest.
+- What it found: the flight's speeds and its landing on 1.00, the landing clip cut on long leaps (below), the
+  Intro's 12 s, its slow motion (0.30 from 8.21) and every cue on its beat.
+- **An execution, end to end** (the T-Rex's, 2026-11-27): wait about 25 s after `start_playtest` before the first
+  `run_luau_live` (requiring a Service sooner ran into modules not there yet); `Arrive` yields, so `task.spawn` it;
+  `BossService.Execute(player)` answers true whether or not the kill landed and nothing is hurt while
+  `TimeCore.IsCutscene`, so loop on it until `CharacterService.IsAlive` is false; `CharacterService.Revive(player)`
+  in a later call, before the lock, for the escape. A lone player's kill ends the run, and Studio restarts it with
+  the probe's state stale: one ending a playtest. What the probe reads: the `Execute*`, `Walk` and `Idle` tracks
+  with their speeds, the body's root against the `Victim` bone, the Root bone's speed over the floor (a walk whose
+  clip speed does not match is feet sliding), a point on the jaw against the floor, and `Workspace.ReviveBricks`
+  for the pile. Keep every `run_luau_live` wait at 15 s or less and make no call in a playtest's first seconds:
+  one that times out (30 s) may not have run, and three playtests after a timed-out call never brought the boss
+  on (2026-11-27, cause not found): stop and start again rather than carry on in one.
+  Found 2026-11-28: a boss brought at 31 s came up on the server and never on the client (no intro, no cue), and
+  the same call at 55 s played; and a lone idle player is downed by the wave before then, so `Arrive` answers nil
+  ("nobody standing"). The order that worked three times: wait 55 s, `RoundService.Stop()`,
+  `UpgradesService.ResetRun()`, `EnemiesService.ClearAll()`, `CharacterService.Revive(player)` if they are down,
+  `BossIntroService.Arrive(101, 1)` (it answers at once: the intro is the client's), 15 s for the intro, then
+  `Execute` in a loop and `Revive` 4 s after the down for the escape.
 
 ### In the game (2026-11-26)
 
@@ -1999,7 +2520,12 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
   `Assets/README.md`. The place's rig and set: Models.md section 16.
 - **Coordinates**: the game's body frame is +X its left, +Z ahead; a `.blend` spot (x, y) is (-x, y) there. Every
   spot the data uses (the blades' lines, the stabs, the thread, the spit point) is converted once, in
-  `Data/Enemies/GiantSpider.luau`. Played at the `.blend`'s size (no ScaleTo).
+  `Data/Enemies/SpiderQueen.luau`. Played at the `.blend`'s size (no ScaleTo).
+- **The IK plants every foot the frame it takes the legs back from a clip** (its weight leaving 0), under the body
+  as it stands then. The body can be moved under a clip (an intro's stage handed back to the server's spot, a turn
+  onto an aim), and feet left where they were stepped home in turn as the clip handed over: every leg shuffling at
+  the end of the intro (the user, 2026-11-27). A clip's first and last frames are the IK's stance, so planting there
+  moves nothing. Fixed by reading the code; if legs still shift, the clip's last pose is off the stance.
 - **The walk is `Client/Utils/spiderLegs`**: each blade planted on the floor, two groups of four stepping in turn
   (legs 1 and 3 of one side with 2 and 4 of the other), a step half a stride at the body's speed, the floor raycast
   under each new spot, the thorax riding the feet (height, pitch, roll, a dip as a group lands). The leg is solved as
@@ -2009,15 +2535,103 @@ Renders are in `preview/clips/`, each earlier take kept beside the new one (`Int
 - **The hand-over**: `EnemiesController.stepLegs` runs after the Animator and the blends; the legs are the IK's while
   the Idle is all the rig plays and the clips' for every other move, eased over 0.25 s each way. A one-shot a blend
   cut is still in `playingTracks`, so it asks the track `IsPlaying`.
+- **A clip stands on the floor the body is on** (2026-11-27; "on a pyramid with all its legs in perfect position, the
+  moment it starts attacking it loses that"): the clips are authored on a flat floor, so handed the legs whole, the
+  body levelled out and every blade went to its flat spot. Under a clip the thorax goes on riding the floor under the
+  legs, and a blade the clip has near its flat floor is kept that far over the real one (`floored`), fading out by 10
+  studs up so a raised blade stays the clip's. The leg is NOT solved again from rest: the knee is opened or closed
+  in the plane the clip bent it in and the femur turned (`settle`), or a lifted, twisted or held leg loses its pose
+  for the walk's. A body carried through the air says so (`spiderLegs.Fly`, the Pounce), or its legs reach down for
+  the floor it left (7.7 studs in the check). The Death is still flat. Checked headless on the real rest pose with
+  made-up poses (slope, steps, a leap), not yet played. The bug the check found was a remembered pose gone stale (a
+  joint's old write taken for this frame's), so a write is only trusted as "ours" on the frame after it was made.
 - **The Pounce**: the server moves Root on `BossesCore.LeapPoint` (its arc), the client drives the same; Crouch to
-  `Leave`, then `PounceAir` looped, then `PounceLand` cut in on the landing.
+  `Leave`, then `PounceAir` once at `PounceFlightLength / seconds` (read back in a playtest: leaps of 0.75, 0.93 and
+  1.40 s played it at 1.33, 1.07 and 0.71 and reached 1.00 as they landed), then `PounceLand` cut in on the landing.
+  The driver holds the body on its landing spot 0.5 s more (`LAND_HOLD`): the server streams no position during the
+  flight, so let go on the landing a leap of about a second or more was stale, and the body was parked with its
+  landing clip stopped on its first frame. Nothing in the clips or the renders could show it: it came out of the
+  probe (a PounceLand that played 0.00 s with Root at the parking spot, on the 0.93 and 1.40 s leaps only).
+- **A clip for a move of no fixed length is authored at one length and played at `length / seconds`**, with its
+  last pose held a little past the end (0.2 s) so a late hand-over never finds it run out. A loop is for a motion
+  that repeats (a walk, a hang); a leap, a fall or a throw is one motion however long it lasts.
 - **The Brood**: BroodRise plays, BroodHang loops from its end, BroodDrop starts `BroodLand` before the landing the
   server sends. The silk is drawn from `BroodThread` up into the sky to the spinnerets (the Tail bone's tip).
-- **Its young** (`Spiderling`) are this rig ScaleTo'd 0.22 on the client (`TEnemy.ModelScale`), on the same IK, the
-  ScytheCross as their bite (`TEnemyAttack.ClipImpact` 0.85 lands it on their wind-up).
+- **Its young** (`Spiderling`) were this rig ScaleTo'd 0.22 on the same IK until 2026-11-27; they are now their own
+  rig with their own clips and no IK (Models.md section 16): Idle, a Walk whose feet are solved per frame to a
+  stride that matches the body's speed, a Bite landing at `EnemiesCore.ATTACK_CLIP_IMPACT`, and a Death onto the
+  shell (`Spider/anim/spiderling_clips.py`).
 - **The Intro**: its own shots (`BossesCore.INTRO_SHOTS.Spider`, authored on this rig) and beats
   (`BossIntroController`'s `SPIDER`): thread, touchdowns, landing, sharpening sparks found where the blades meet each
-  frame, salute, bow, fang click. Seen in a playtest; not yet judged by the user.
+  frame, the coil (blades planted, the third pair braced), the rear-up, the screech (jolt, flash, its core flushed,
+  a glint on each raised blade, the shake held to its end), the four blades' slashes and their slam, the jaws' snap.
+  The shots from 7.3 (beside it for the coil, under it for the screech, at the floor for the slam, on the jaws and
+  back for the title) were framed with `intro_cam.py`. Its screech is the T-Rex's roar standing in
+  (`spiderSounds`' `Screech`) until its own voice has had a listening round.
+
+- **The executions** (2026-11-27; `BossService`'s Execution section, `BossController/Execution`, `TEnemyExecution`
+  in the kit): a player her own blow kills is not burst. Every client copies the body (`copyCharacter`), drops it
+  onto its back where the clip picks it up, and from the scene's start stands its root on the `Victim` bone with
+  its limbs on `Animations.Executions.Spider.Kill` / `.Escape`. The server walks her to 13.4 studs before the body
+  (a pounce when that is not a short clear line), starts the clip, and settles the ending 0.3 s before the
+  trigger: a revive asked for by then (bought, a wave's end, Heal All, the console) is the escape. Kill: the head
+  is held in the jaws from the tear and bursts at the snap (`spiderFx.Crunch`), the body bursts into its pile where
+  it lands, and she heals 10%. Escape: the gun the player held is drawn, fires three times into her mouth with its
+  own flash, sound and bullet, the scene's body lands and is blended onto the player's new one over 0.3 s, then
+  swapped for it (0.2 studs apart when read back). The player being finished sees it through
+  `BossesCore.EXECUTION_SHOTS`, pulled in off walls, and gets the view back as the escape stands them up or, on a
+  kill, as the down's camera. Console: `execute`, then `revive` before the bite for the escape.
+- **Two bugs only a playtest showed.** The run ended under the scene alone: the match's own death listener ran
+  before the boss's and found nobody alive (now deferred, and a claimed body is not down for good). And an
+  escaping player's new body reached the client BEFORE the message that the ending was the escape, so it was never
+  hidden or swapped in: a new body of a player whose body a scene has is taken without waiting for that message.
 
 As built: 14 clips plus the Death in `Spider.blend`; Blender's deform matches the numpy clips to 0.00001 studs.
 Exported, uploaded and played in Studio on 2026-11-26 (every move forced once through the console, one player).
+
+---
+
+## 20. How R6 movement clips move (studied 2026-11-27, for the execution's player)
+
+Six clips of an R6 movement kit (run, land, fall, jump, crouch walk, idle), kept with the tools that read them in
+`Assets/animations/R6Reference/` (its README has the commands), read out as body measures with a lune script: the torso against the root, each limb's swing from hanging
+toward the front and out to its side, how far it has slid off its joint, the head against the torso. **Studied, not
+copied: no pose or timing of theirs is in our clips.** Roblox's own old R6 clips (run 180426354, fall 180436148, jump
+125750702) move differently (the torso within 3 degrees of upright, limbs alone acting): that is not the look to
+match.
+
+| Clip | Torso | Legs | Arms | Head |
+| --- | --- | --- | --- | --- |
+| Run (0.67 s loop) | leans 34 to 39 degrees, bobs 0.35 to 0.74 studs low twice a cycle, twists 11 each way | swing 95 to -84, slid up to 1.6 studs | 138 to -60 | -12 to -18: held back against the lean, eyes ahead |
+| Land (0.47 s) | drops 1.18 studs in 0.1 s and comes 0.4 ahead; the lean comes after (0 at the hit, 42 at 0.2 s), held to 0.32 s, then up slowly (still 0.5 low at the end) | stay standing full length where they stood (0.6 ahead of the root), one upright, one leaning 26; the torso sinks down over them | from up behind and wide, down to hang beside the legs with the hands on the floor ahead at 0.22 s | thrown down a beat after (80 degrees from upright at 0.22 s), up before the torso |
+| Fall (0.78 s loop) | leans 7 to 15, breathing | one back 15 and slid up 1.1, one ahead 15 to 25 | out sideways (about 80) and up (150 to 180), flapping, each on its own beat | 1 to 9 |
+| Jump (0.3 s) | back 5 first, then forward 7 | one slid up 1.0 then the other | back 16, then swept out to 78 | back 14, then forward 9 |
+| Crouch walk (1.15 s loop) | 0.67 low, leans 21, rolls 5 each way | 32 to -55, slid 0.4 to 1.3 | one level across the front (96, in 45), one hanging out 26 | -7 |
+| Idle (5 s loop) | sinks 0.08 and back | 3 back, 5 out | 7 back, 5 out | 3 to 5 |
+
+What that says about posing an R6 body:
+
+- **The torso does the acting**: it leans 20 to 40 degrees, drops over a stud, bobs and twists. Limbs follow it.
+- **Legs leave their hips** (up to 1.6 studs): that is the knee. In the air a leg is drawn up along its own length.
+  On the floor it is the other way about: the legs stay standing full length where they stood, and the torso sinks
+  down over them. Hung from the hips of a bent torso, their tops stick out behind it.
+- **Arms go out to the sides**, not only front and back, and far (80 degrees out in the fall).
+- **The two sides never mirror**: one leg slid up and back, the other ahead; arms on different beats.
+- **A blow is taken in order**: the drop, then the lean, then the limbs thrown, then the head. Peaks are a tenth of
+  a second apart.
+- **It is fast and dense**: 60 keys a second, arms at 1,400 to 2,400 degrees a second for a few frames, the drop at 21
+  studs a second. What reads as smooth is the order and the follow-through, not slowness.
+- **The head works against the torso** to keep looking where the body is going.
+
+**Read a reference clip as drawings and in world space, not as joint angles.** The first reading here was a table
+of angles in each joint's own frame, and it was wrong where it mattered: it took the legs for hanging from the
+hips and slid along themselves, so our first landing had them sticking out behind the torso, and the user called
+it strange twice. Every part's box drawn from the side and the front for each keyframe, ours beside theirs on the
+same drawer, showed it at once.
+
+In the escape (`anim/victim.py`, `awake`): the landing is the torso dropped 1.1 studs in an eighth of a second, its
+lean arriving after, the legs planted where they land (`planted`: one upright, one leaning 24 degrees, feet on the
+floor and not sliding), the free hand down on the floor ahead, the gun arm thrown back and out to keep it off the
+floor and brought round onto the spider on the way up, the head thrown down and then up at the spider before the
+body is; in the air the arms are out sideways and one leg is drawn up; held, the forward-kicking leg is drawn up and the
+free arm waves out to the side.

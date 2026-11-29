@@ -1,11 +1,11 @@
 --!nonstrict
--- The crosshair, drawing only: four corner brackets round the gun's cone and a dot, with the hit marker as ticks on
--- the four sides between the corners. CrosshairController feeds the sources.
+-- The crosshair, drawing only: four corner brackets round the gun's cone and a dot, with the hit marker as diagonal
+-- ticks pointing at the corners. CrosshairController feeds the sources.
 --
 -- Every stroke is white on an ink copy a unit bigger all round, so it reads on a white sky and a black wall alike, and
 -- a bracket's bend joins cleanly because every ink copy is drawn under every face. Sizes are design pixels (a 1080-tall
 -- screen) times Unit, the screen's height over 1080, and every edge is rounded to a whole screen pixel, so a line is
--- crisp at any size.
+-- crisp at any size (the diagonal ticks excepted: a turned stroke cannot sit on the pixel grid).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -64,14 +64,17 @@ local Timing = table.freeze({
 	HIT = 0.2,
 	KILL = 0.42,
 	HURT = 0.3,
+	-- The corners come back in from clearing the hit ticks once the ticks are gone.
+	CLEAR_BACK = 0.15,
 })
--- How long after an answer starts the clock has to keep running for every gesture to land.
-Crosshair.LONGEST = 0.45
+-- How long after an answer starts the clock has to keep running for every gesture to land: the longest is a kill's
+-- ticks, then the corners coming back.
+Crosshair.LONGEST = Timing.KILL + Timing.CLEAR_BACK
 
 -- Design pixels. Strokes are as heavy as the toy HUD's: a 4-pixel face in a 1-pixel ink line, about 40 across.
 --
--- THE HIT TICKS RUN THROUGH THE GAPS BETWEEN THE CORNERS, so a side's gap (twice REACH less LEG, at the smallest cone
--- and locked on) must stay wider than a tick with its ink (THICK plus twice INK), or the marker lands on the brackets.
+-- THE HIT TICKS POINT AT THE CORNERS, so while they show the corners stand at least TICK_CLEAR_REACH out (worked out
+-- from these values below), or the marker lands on the brackets.
 local Look = table.freeze({
 	THICK = 4,
 	INK = 1,
@@ -103,13 +106,35 @@ local Look = table.freeze({
 	MARK_HOLD = 0.5,
 	STREAK_GROWTH = 0.12,
 	MAX_STREAK = 5,
+	-- The ticks are drawn on the axes of a layer turned this far, so they point at the corners.
+	MARK_TILT = 45,
+	-- Clear space between a tick's ink and a corner's: room for an ink held at one screen pixel on a small screen, and
+	-- for edges rounded to whole pixels.
+	MARK_GAP = 1.5,
 })
+
+-- How far out a tick reaches along its diagonal at its longest: at the hit (popped) or as it fades (drifted out).
+local function tickTip(length: number): number
+	return math.max(Look.MARK_IN + length * (1 + Look.MARK_POP), Look.MARK_IN + Look.MARK_DRIFT + length)
+end
+
+-- The corners' reach that keeps a tick off them: its rounded tip (a half-thickness circle) across onto a side, past
+-- the corner's own leg and both inks.
+local function clearReach(tip: number, half: number): number
+	return (tip - half) / math.sqrt(2) + half + Look.THICK + 2 * Look.INK + Look.MARK_GAP
+end
+
+-- Design pixels: the largest tick of all, the longest streak's or a kill's, so the corners never step as a streak grows.
+local TICK_CLEAR_REACH = math.max(
+	clearReach(tickTip(Look.MARK * (1 + Look.STREAK_GROWTH * (Look.MAX_STREAK - 1))), Look.THICK / 2),
+	clearReach(tickTip(Look.MARK_KILL), Look.MARK_KILL_THICK / 2)
+)
 
 local AXES = table.freeze({ Vector2.new(1, 0), Vector2.new(-1, 0), Vector2.new(0, 1), Vector2.new(0, -1) })
 local CORNERS = table.freeze({ Vector2.new(1, 1), Vector2.new(-1, 1), Vector2.new(1, -1), Vector2.new(-1, -1) })
 local LEGS = table.freeze({ Vector2.new(Look.LEG, Look.THICK), Vector2.new(Look.THICK, Look.LEG) })
 
-type TLayers = { Root: Frame, Ink: Frame, Face: Frame }
+type TLayers = { Ink: Frame, Face: Frame }
 type TColour = () -> Color3
 type TOpacity = () -> number
 
@@ -156,6 +181,11 @@ local function moving(state: TState): TMotion
 	local hurt = derive(function()
 		return Motion.Fade(state.Now(), state.HurtAt(), Timing.HURT)
 	end)
+	-- 1 while the hit ticks show, easing to 0 once they are gone.
+	local clearing = derive(function()
+		local goneAt = math.max(state.HitAt() + Timing.HIT, state.KillAt() + Timing.KILL)
+		return 1 - Motion.Out(Motion.Progress(state.Now(), goneAt, Timing.CLEAR_BACK))
+	end)
 
 	return {
 		Shown = derive(function()
@@ -173,13 +203,14 @@ local function moving(state: TState): TMotion
 			local gap = if spread > Look.SOFT_GAP
 				then Look.SOFT_GAP + (spread - Look.SOFT_GAP) * Look.SOFT_SLOPE
 				else spread
-			return math.clamp(gap, Look.MIN_GAP, Look.MAX_GAP)
+			local reach = math.clamp(gap, Look.MIN_GAP, Look.MAX_GAP)
 				+ Look.REACH
 				+ state.Kick() * kickLeft * kickLeft
 				+ (1 - armed) * Look.FLY
 				- Look.LOCK * target()
-				+ Look.FLICK * flick * flick
-				+ Look.BURST * burst * burst
+			-- Out of the ticks' way as a floor, so the flick and the burst still punch out past it.
+			local cleared = reach + math.max(TICK_CLEAR_REACH - reach, 0) * clearing()
+			return cleared + Look.FLICK * flick * flick + Look.BURST * burst * burst
 		end),
 		Hit = hit,
 		KillT = killT,
@@ -204,12 +235,13 @@ local function inkPixels(unit: number): number
 	return math.max(1, round(Look.INK * unit))
 end
 
--- A zero-size frame on the crosshair's Position holding an ink layer under a face layer, both turned by `rotation`
--- about the middle.
-local function layers(state: TState, rotation: () -> number): TLayers
-	local function layer(name: string, zIndex: number): Frame
+-- An ink layer under a face layer in `parent`, both turned by `rotation` about the middle. Every set's ink shares one
+-- ZIndex under every set's face, so an ink line never covers another stroke.
+local function layers(parent: Frame, name: string, rotation: () -> number): TLayers
+	local function layer(kind: string, zIndex: number): Frame
 		return create("Frame")({
-			Name = name,
+			Name = name .. kind,
+			Parent = parent,
 			BackgroundTransparency = 1,
 			Size = UDim2.new(),
 			ZIndex = zIndex,
@@ -217,17 +249,7 @@ local function layers(state: TState, rotation: () -> number): TLayers
 		})
 	end
 
-	local ink, face = layer("Ink", 1), layer("Face", 2)
-	local root = create("Frame")({
-		Name = "Crosshair",
-		BackgroundTransparency = 1,
-		Size = UDim2.new(),
-		Position = state.Position,
-		Visible = state.IsVisible,
-		ink,
-		face,
-	})
-	return { Root = root, Ink = ink, Face = face }
+	return { Ink = layer("Ink", 1), Face = layer("Face", 2) }
 end
 
 -- An upright stroke over the rect `rect` returns (left, top, right, bottom: design pixels from the middle, +y down),
@@ -297,8 +319,8 @@ local function brackets(into: TLayers, state: TState, motion: TMotion)
 	end
 end
 
--- The hit marker: white ticks shooting out through the sides, longer for a streak; a kill's are longer, bolder and
--- pink (gold for an overkill).
+-- The hit marker: white ticks shooting out toward the corners (drawn on the axes of a turned layer), longer for a
+-- streak; a kill's are longer, bolder and pink (gold for an overkill).
 local function ticks(into: TLayers, state: TState, motion: TMotion)
 	local derive = vide.derive
 	local isKill = derive(function()
@@ -352,19 +374,28 @@ end
 -- the corners and they never cross.
 function Crosshair.Build(state: TState): Frame
 	local motion = moving(state)
-	local into = layers(
-		state,
-		vide.derive(function()
-			local killT = motion.KillT()
-			return if killT < 1 then Look.SPIN * Motion.OutBack(killT) else 0
-		end)
-	)
+	-- Zero size on the crosshair's Position, so every layer turns about the middle.
+	local frame = create("Frame")({
+		Name = "Crosshair",
+		BackgroundTransparency = 1,
+		Size = UDim2.new(),
+		Position = state.Position,
+		Visible = state.IsVisible,
+	})
+	local spin = vide.derive(function()
+		local killT = motion.KillT()
+		return if killT < 1 then Look.SPIN * Motion.OutBack(killT) else 0
+	end)
+	local upright = layers(frame, "", spin)
+	local tilted = layers(frame, "Tilted", function()
+		return Look.MARK_TILT + spin()
+	end)
 
-	brackets(into, state, motion)
-	ticks(into, state, motion)
-	dot(into, state, motion)
+	brackets(upright, state, motion)
+	ticks(tilted, state, motion)
+	dot(upright, state, motion)
 
-	return into.Root
+	return frame
 end
 
 return Crosshair

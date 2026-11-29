@@ -114,9 +114,11 @@ not to let any icon escape. So:
 - **Below about 18 px a picture is its biggest shape.** The camera reads as its two pink reels in the CAMERA header,
   the prize pointer as a gold dot. For a small slot, pick the take whose main shape says the thing on its own.
 - **Seeing them offline:** each story's `SWAPS` maps an atlas's uploaded id to its local PNG, keyed by one picture on
-  that page (`[Icons.Pictures.Gem.Image]` for Pictures1, `Potion` for Pictures2, `Pointer` for Pictures3), so a
-  re-upload needs no story edit. A new page needs a line in every story (`tools/uimatt/*.story.luau`,
-  `Showcase.story.luau`).
+  that page (`[Icons.Pictures.Gem.Image]` for Pictures1, `Potion` for 2, `Pointer` for 3, `UpArrow` for 4,
+  `SurvivorVest` for 5, `BossSigil` for 6), so a re-upload needs no story edit. A new page needs a line in every story
+  (`tools/uimatt/*.story.luau` and the three in `src/Lobby/Client/Stories`).
+- **A boss's own picture is its head rendered from its mesh**, not a generated take: `Assets/ui/rendered/heads/`
+  (lit as the index's viewport, with its dropped shadow), named by `TEnemyBoss.Icon`. A new boss needs one.
 
 ### Notices: what waits behind a button (2026-11-23)
 
@@ -1318,6 +1320,7 @@ These are all things that cost real time to find. Read them before you debug the
 | Motion feels toy-like | **rotation**, or low damping over a long period |
 | `Out of local registers ... exceeded limit 200` | a scope has **200 locals**; group constants into frozen tables (§5g) |
 | The screen is smooth, then quietly is not, and nothing looks wrong | a spring that **never settles**, stepping its layers forever (§5g) |
+| A button's word **jitters between two sizes** for a second after a hover or a click, fullscreen only | a **raw spring's tail** ringing round a whole pixel; text is drawn at a whole font size (§5g, "A spring's tail flips a word a font size") |
 | `attempt to index nil` on a local you can see declared | it is read **inside its own initializer**; the local is not in scope until the statement ends (§5g) |
 | An effect fires but the value it reads is stale by one event | a probe (or a handler) **sampled once** where it had to poll (§11) |
 | A bloom reads as a flat **plate** rather than a light | the face in front of it is **see-through**; a bloom is full peak inside its own outline (§5d) |
@@ -3183,6 +3186,38 @@ next needs one too. `SkillTreeUI` does it through one `motion.Pin()` per node.
 
 This was pre-existing for the map's lift spring and is why `hintFade` already wrote both ends as a position;
 the reaction multiplied it from one spring a square to four.
+
+### A spring's tail flips a word a font size
+
+Seen 2026-11-28 on the party screen's choices: after a hover or a pick the word on a button jittered between two
+sizes for up to a second, fullscreen only. In the recording the resting HARD swapped between 46 and 42 px wide every
+9 or 10 frames with nothing touching it.
+
+- **Text is drawn at a whole font size**, `floor(TextSize x every UIScale above it)` (rur's layout notes, checked
+  against Studio). At 1920 x 1080 fullscreen a screen scaled by `viewport height / 1080` is at exactly 1, so every
+  designed size rests ON a whole pixel: 17.000, and 16.999 draws as 16.
+- **A vide spring never quite arrives.** It rings round its target with smaller and smaller swings until it is
+  within 1/10000 of its travel, up to a second later. Each swing below rest is a full font size smaller, so the word
+  flips on every one. In a Studio viewport the page scale is ~0.73, the word rests at 12.4 px, nowhere near a size
+  boundary, and nothing shows. **Look at text animation at a page scale of exactly 1.**
+- **The fix is in `Hand`:** `Hand.Spring` reads as home once within `SPRING_SETTLE` (0.2%) of its last travel and
+  holds there exactly, `Hand.Kick` and a button's pop within `KICK_SETTLE` (0.5%) of the strike (a kick rings; its
+  third swing is 0.44%). Under a pixel for any slide. Measured on the real code in ree
+  (`performance/optimization-2026-11-26/harness/text_settle.luau`): a word after the hand leaves went from 3 size
+  reversals over 0.60 s to 1 by 0.27 s, after a pick's punch from 5 over 0.82 s to 1 by 0.28 s. The one left is the
+  move's own swing. The held value also stops rewriting the UIScale, roughly halving its writes.
+- **So a spring that scales text is a `Hand.Spring` or a `Hand.Kick`, never a raw `vide.spring`.** Two raw ones had
+  the same tail (the item prompt's emphasis, the range strip's held card) and were moved over. A raw spring is fine
+  on a colour, a position or a fade, and on a scale over no text (the gun picture). A time-based curve
+  (`Motion.Progress`, `OutBack`, `Fade`) lands exactly on its value at a set time and is safe: the wave countdown's
+  punch steps through the sizes once as it shrinks, which is the shrink itself.
+- **A spring wrapped in a `derive` loses its setter.** Calling a vide spring with a value puts it there; a derive
+  ignores the argument and returns its cache, with no error. `Hand.Spring` forwards a call with a number to the
+  spring (the Scrollbar's `top(thumbTop())` places a bar rather than sliding it in), so keep that if it changes.
+- **What it was not:** the player's Text Size setting (`PreferredTextSize`). That enlarges text too, but a 16 px
+  label next to the 17 px words was not enlarged at rest. A `UITextSizeConstraint` caps the size AFTER every UIScale
+  (rur: it clamps `floor(TextSize x UIScale)`), so the global cap of "The player's Text Size setting" cannot be used
+  as written on screens scaled by a UIScale: it would shrink text above 1080 and flatten every punch.
 
 ### A layer at full transparency is still DRAWN
 

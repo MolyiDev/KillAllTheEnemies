@@ -199,6 +199,8 @@ tick = {
 	Dt = 0.1,
 	CharacterFeet = feet,
 	Lures = {},
+	Focuses = {},
+	Veers = {},
 	BarricadeIds = { 7 },
 	BarricadeCenters = { vector.create(bx, 0, bz) },
 	BarricadeHalves = { vector.create(5, 2.5, 1) },
@@ -625,6 +627,59 @@ print(
 		offStart,
 		offUnbaited,
 		offBaited
+	)
+)
+
+-- A dart off its way (tick.Veers, a Spider Queen's walk): it goes sideways of the ground player while it turns to face
+-- them. Lifted clear of the crowd first, which jams a body this long.
+local veerFrom = bossStart
+EnemyWorld:set(bossEntity, Components.Position, veerFrom)
+EnemyWorld:set(bossEntity, Components.Velocity, vector.zero)
+EnemiesCore.EnemiesSpatialHash:Update(bossEntity, veerFrom)
+local function offGround()
+	local at = EnemyWorld:get(bossEntity, Components.Position)
+	local yaw = EnemyWorld:get(bossEntity, Components.Yaw)
+	local to = vector.normalize(vector.create(feet[2].x - at.x, 0, feet[2].z - at.z))
+	return math.deg(math.acos(math.clamp(to.x * math.sin(yaw) + to.z * math.cos(yaw), -1, 1))), to
+end
+bossTicks(15)
+local _, toGround = offGround()
+local veerStart = EnemyWorld:get(bossEntity, Components.Position)
+tick.Veers[bossEntity] = math.rad(90)
+local veerEnd = bossTicks(10)
+local veerFacing = offGround()
+tick.Veers[bossEntity] = nil
+local veerMoved = veerEnd - veerStart
+local veerAlong = vector.dot(veerMoved, toGround)
+local veerAcross = vector.magnitude(veerMoved - toGround * veerAlong)
+
+-- A body sent after one player (tick.Focuses, a brood's young): the one nearest the ground player turns for the deck.
+local sentEntity, sentSq = nil, math.huge
+for entity, position in query do
+	local sq = vector.magnitude(position - feet[2])
+	if entity ~= bossEntity and sq < sentSq then
+		sentEntity, sentSq = entity, sq
+	end
+end
+local deckField = NavService.CharacterFields[1]
+local function costToDeck()
+	local at = EnemyWorld:get(sentEntity, Components.Position)
+	local node = ArenaCore.NodeAt(nav, at.x, at.y, at.z, ArenaCore.MAX_STEP)
+	return buffer.readu32(deckField.Dist, node * 4)
+end
+local sentCost = costToDeck()
+tick.Focuses[sentEntity] = 1
+bossTicks(30)
+local sentCostAfter = costToDeck()
+tick.Focuses[sentEntity] = nil
+print(
+	string.format(
+		"boss in a dart 90 deg off its way, 1 s: %.1f studs across, %.1f toward its target, facing %.0f deg off them | a body at the ground player sent after the deck player: path cost %d -> %d in 3 s",
+		veerAcross,
+		veerAlong,
+		veerFacing,
+		sentCost,
+		sentCostAfter
 	)
 )
 

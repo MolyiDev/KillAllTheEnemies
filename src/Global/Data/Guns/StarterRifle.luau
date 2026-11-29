@@ -9,7 +9,7 @@ local data: TData.TGun = {
 	Rarity = "Common",
 	Tier = 3,
 	Price = 0,
-	Damage = 18,
+	Damage = 24,
 	FireInterval = 0.15,
 	Pellets = 1,
 	SpreadDeg = 0.6,
@@ -23,6 +23,7 @@ local data: TData.TGun = {
 	Barrel = 0.79,
 	Sound = "StarterRifle",
 	Fx = "RifleFx",
+	RecoilDeg = 0.89,
 }
 
 return table.freeze(data)

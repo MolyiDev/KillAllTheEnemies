@@ -243,6 +243,8 @@ local glowing: { [number]: boolean } = {}
 -- Bodies drawn where their driver says (Drive): a function of the enemy clock giving the ground CFrame, nil once it
 -- lets go.
 local drivers: { [number]: (enemyClock: number) -> CFrame? } = {}
+-- Bodies that make no idle groan (Hush): a boss in a scene of its own, which has its own voice.
+local hushed: { [number]: true } = {}
 local nextIdleGroan = 0
 local nextAttackSnarl = 0
 -- The volley being sounded (beginVolley).
@@ -269,6 +271,8 @@ local playingTracks: { [AnimationTrack]: boolean } = {}
 local trackSpeeds: { [AnimationTrack]: number } = {}
 -- Tracks that play at their own speed whatever the match's clock (PlayClip's IsUnscaled).
 local unscaledTracks: { [AnimationTrack]: boolean } = {}
+-- Tracks a spider body's IK keeps the legs under (PlayClip's LeavesLegs).
+local leglessTracks: { [AnimationTrack]: boolean } = {}
 -- The rate every clip plays at over its own speed: the match's clock times the enemies' (rescaleClips).
 local clipScale = 1
 -- The rig each track is on, each rig's inertial blend, the blends with work this frame (a boss's always: it keeps the
@@ -414,15 +418,16 @@ local function bossWalkSpeed(instanceId: number, enemyData: TData.TEnemy, boss: 
 	return enemyData.BaseMovementSpeed / boss.WalkSpeed * (walkPaces[instanceId] or 1)
 end
 
--- Plays a boss's walk at `pace` times its own speed (the server slows its walk). A boss is never stiff.
+-- Plays a body's walk at `pace` times its own speed (the server slows a boss's walk, or rushes a boss's young). A boss
+-- is never stiff.
 function EnemiesController.SetWalkPace(instanceId: number, pace: number)
 	walkPaces[instanceId] = if pace == 1 then nil else pace
 	local entity = EnemyWorldRef:Search(instanceId)
 	local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
-	local boss = if enemyData then enemyData.Boss else nil
 	local walkTrack = EnemiesController.GetTrack(instanceId, "Walk")
-	if not enemyData or not boss or not walkTrack or not playingTracks[walkTrack] then return end
-	local speed = bossWalkSpeed(instanceId, enemyData, boss)
+	if not enemyData or not walkTrack or not playingTracks[walkTrack] then return end
+	local boss = enemyData.Boss
+	local speed = if boss then bossWalkSpeed(instanceId, enemyData, boss) else pace
 	trackSpeeds[walkTrack] = speed
 	walkTrack:AdjustSpeed(speed * clipScale)
 end
@@ -430,6 +435,12 @@ end
 -- Draws a body where `driver` says each frame instead of chasing its packets: given the enemy clock, it returns the
 -- ground CFrame, or nil to let go (the body then glides on from there). nil takes a driver off. For a boss's runs,
 -- turns and dive (BossController), which the server moves faster than its packets can show.
+-- Holds a body's idle groan while `isOn`: a scene that voices it itself (a boss's execution) would have the crowd's
+-- groan over its own quiet sounds.
+function EnemiesController.Hush(instanceId: number, isOn: boolean)
+	hushed[instanceId] = if isOn then true else nil
+end
+
 function EnemiesController.Drive(instanceId: number, driver: ((enemyClock: number) -> CFrame?)?)
 	-- Let go, it keeps facing the way it was driven until a packet turns it: a held match (an intro) or a dive streams
 	-- none, so the yaw it has is stale or missing, and it would swing round to it.
@@ -447,6 +458,8 @@ export type TClipOptions = {
 	Priority: Enum.AnimationPriority?,
 	-- At its own speed whatever the match's clock: an intro, played while the match is held for it.
 	IsUnscaled: boolean?,
+	-- A clip of the upper body alone, played over a walk: a spider body's legs stay the IK's under it (stepLegs).
+	LeavesLegs: boolean?,
 }
 
 -- A spider body's legs on the IK (Utils/spiderLegs), or nil: for its footfalls.
@@ -525,8 +538,6 @@ local function getTemplate(enemyData: TData.TEnemy): TData.TEnemyModel?
 	end
 
 	local template = EnemiesCore.GetModel(enemyData):Clone()
-	-- A small kind of a big rig: its clips' translations scale with it.
-	if enemyData.ModelScale then template:ScaleTo(enemyData.ModelScale) end
 	-- No shadow: a skinned body casting one is skinned and drawn again into the shadow map, the whole crowd twice over,
 	-- and the cost of that lands hardest on the devices with the least to spare. Set here so no rig put in the place
 	-- can forget it, on every part (a boss is two).
@@ -716,6 +727,7 @@ function EnemiesController.PlayClip(instanceId: number, name: string, options: T
 	local track = namedTrack(instanceId, name, options)
 	if not track then return nil end
 	track.Looped = options ~= nil and options.IsLooped == true
+	leglessTracks[track] = if options and options.LeavesLegs then true else nil
 	play(
 		track,
 		if options and options.Fade then options.Fade else Tune.CLIP_FADE,
@@ -751,6 +763,7 @@ local function destroyRig(model: TData.TEnemyModel)
 			playingTracks[track] = nil
 			trackSpeeds[track] = nil
 			unscaledTracks[track] = nil
+			leglessTracks[track] = nil
 			trackModels[track] = nil
 		end
 		modelTracks[model] = nil
@@ -765,6 +778,26 @@ local function destroyRig(model: TData.TEnemyModel)
 	bossRigs[model] = nil
 
 	model:Destroy()
+end
+
+-- Takes every corpse away at once, for behind a cut: a held match (a boss's intro) holds their fall too, and one
+-- caught in the air would hang there for as long as it lasts.
+function EnemiesController.ClearCorpses()
+	for _, corpse in corpses do
+		if corpse.highlight then
+			highlightCount -= 1
+		end
+		destroyRig(corpse.model)
+	end
+	table.clear(corpses)
+
+	for _, corpse in clipCorpses do
+		if corpse.highlight then
+			highlightCount -= 1
+		end
+		destroyRig(corpse.model)
+	end
+	table.clear(clipCorpses)
 end
 
 -- The outline of the last few, seen through walls so they can be found. Off, the Flash is back to a hit flash.
@@ -905,6 +938,7 @@ local function forgetId(instanceId: number)
 	walkPaces[instanceId] = nil
 	glowing[instanceId] = nil
 	drivers[instanceId] = nil
+	hushed[instanceId] = nil
 	legRigs[instanceId] = nil
 	EnemiesController.Bosses[instanceId] = nil
 end
@@ -1516,7 +1550,7 @@ local function update(dt: number)
 		end
 
 		-- targetPos, not cf: a body coming back into view still has the parking spot as its CFrame this frame.
-		if wantsIdleGroan then
+		if wantsIdleGroan and not hushed[instanceId] then
 			local sounds = enemyData.Sounds
 			if sounds and sounds.Idle then
 				SoundsCore.PlayWorldNamed(sounds.Group, sounds.Idle, targetPos)
@@ -1572,7 +1606,7 @@ local function update(dt: number)
 			local walkTrack = getTrack(model :: TData.TEnemyModel, walkClip, WALK_PRIORITY, true)
 			if isMoving then
 				local boss = enemyData.Boss
-				local speed = if boss then bossWalkSpeed(instanceId, enemyData, boss) else nil
+				local speed = if boss then bossWalkSpeed(instanceId, enemyData, boss) else walkPaces[instanceId]
 				play(walkTrack, Tune.LOCOMOTION_FADE, speed)
 				if walkTrack.Length > 0 then walkTrack.TimePosition = random() * walkTrack.Length end
 			else
@@ -1788,8 +1822,8 @@ local function stepBlends(dt: number)
 	end
 end
 
--- Every spider body's legs (Utils/spiderLegs), last of all: on the IK while its Idle is all it plays, handed to its
--- clips for every other move (each starts and ends in the IK's stance), eased between over LEG_HANDOVER. A one-shot
+-- Every spider body's legs (Utils/spiderLegs), last of all: on the IK while its Idle is all it plays (and any clip
+-- that leaves them: PlayClip's LeavesLegs), handed to its clips for every other move (each starts and ends in the IK's stance), eased between over LEG_HANDOVER. A one-shot
 -- a blend cut stays in playingTracks, so the engine is asked whether it still plays.
 local function stepLegs(dt: number)
 	local clipDt = dt * clipScale
@@ -1808,7 +1842,8 @@ local function stepLegs(dt: number)
 		local tracks = modelTracks[model]
 		if tracks then
 			for animation, track in tracks do
-				if animation == idle or not playingTracks[track] or not track.IsPlaying then continue end
+				if animation == idle or leglessTracks[track] then continue end
+				if not playingTracks[track] or not track.IsPlaying then continue end
 				isOwn = false
 				break
 			end

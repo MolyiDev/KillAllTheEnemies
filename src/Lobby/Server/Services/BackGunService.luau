@@ -38,13 +38,11 @@ end
 BackGunService.OnDataLoaded = function(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
-	-- Nobody has drawn a gun for a player who just loaded, so wearing none needs no word.
-	sent[player] = 0
+	-- Told even when it is none: a client sets the first word it hears for a player straight on (BackGunController), so
+	-- every client must hear it before any change.
 	broadcast(player, profile)
 	for other, gunId in sent do
-		if other ~= player and gunId ~= 0 and other.Parent == Players then
-			ServerNetworkLoadout.Worn.Fire(player, other, gunId)
-		end
+		if other ~= player and other.Parent == Players then ServerNetworkLoadout.Worn.Fire(player, other, gunId) end
 	end
 end :: TPlayerEvents.OnDataLoaded
 

@@ -9,6 +9,7 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local args = Conch.args
@@ -53,6 +54,12 @@ table.sort(potionNames)
 local potionTargets = table.clone(potionNames)
 table.insert(potionTargets, 1, "all")
 
+local upgradeNames = {}
+for name in EUpgradesIds :: { [string]: number } do
+	upgradeNames[#upgradeNames + 1] = string.lower(name)
+end
+table.sort(upgradeNames)
+
 -- What the index can act on: everything, a whole page, or one enemy or recipe (no name is both).
 local indexTargets = { "all", "enemies", "potions" }
 table.move(enemyNames, 1, #enemyNames, #indexTargets + 1, indexTargets)
@@ -86,6 +93,7 @@ return {
 	mapName = Conch.register_type("map_name", args.enum_new(mapNames, "map_name")),
 	mapOrAll = Conch.register_type("map_or_all", args.enum_new(mapTargets, "map_or_all")),
 	rarityOrRandom = Conch.register_type("rarity_or_random", args.enum_new(rarityTargets, "rarity_or_random")),
+	upgradeName = Conch.register_type("upgrade_name", args.enum_new(upgradeNames, "upgrade_name")),
 	gunName = Conch.register_type("gun_name", args.enum_new(gunNames, "gun_name")),
 	gunOrAll = Conch.register_type("gun_or_all", args.enum_new(gunTargets, "gun_or_all")),
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),

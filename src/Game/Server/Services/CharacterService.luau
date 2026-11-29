@@ -45,9 +45,9 @@ local CharactersFolder = Workspace:WaitForChild("Characters")
 
 local Tune = table.freeze({
 	MAX_HEALTH = healthUpgrades.BASE,
-	-- After a hit lands, the window in which further hits are ignored. A crowd pressed against a player then
-	-- costs one blow per window rather than one per body, which is what makes standing in a horde survivable
-	-- for a moment and lethal for a few.
+	-- After a hit lands, the window in which further hits are ignored unless harder (Damage). A crowd pressed
+	-- against a player then costs its hardest blow per window rather than one per body, which is what makes
+	-- standing in a horde survivable for a moment and lethal for a few.
 	HURT_WINDOW_SECONDS = 0.35,
 	-- Regeneration (GDD 18): this long after the last hit, this much a second, mirrored to clients this often.
 	REGEN_DELAY_SECONDS = 4,
@@ -68,8 +68,11 @@ local CharacterService = {}
 -- (characterEntity, player) once the id is registered on every side: a character a match can count. Its health is
 -- sent on it here, and every service of the match hangs its own setup on it.
 CharacterService.OnCharacterReady = CharacterIdsService.OnCharacterReady
--- (characterEntity, player)
+-- (characterEntity, player, source) `source`: the enemy whose blow it was, nil for any other death. Fired before the
+-- clients are told the body is down, so a listener can tell them first what becomes of it (a boss's execution).
 CharacterService.OnCharacterDied = Signal.new()
+-- A body somebody had claimed is let go: the downed count as down again.
+CharacterService.OnUnclaimed = Signal.new()
 -- (player) A revived body let go: in the fight again.
 CharacterService.OnStood = Signal.new()
 
@@ -88,6 +91,9 @@ local fellAt: { [Player]: CFrame } = {}
 -- The os.clock until which a revived player's new body is held still and unhurt; math.huge while it loads. Real
 -- seconds, as the clients' rebuild runs: the game clock is reset by a new run and stops under a pause.
 local heldUntil: { [Player]: number } = {}
+-- The downed players whose body somebody has taken for a scene (a boss's execution), by what a revive of them does
+-- meanwhile instead of reviving.
+local claims: { [Player]: () -> () } = {}
 
 -- A character's max health with no HEALTH level bought: the base and what the equipment it wears adds.
 local function baseMaxHealth(player: Player?): number
@@ -136,10 +142,70 @@ local function standingOver(fell: CFrame): CFrame
 	return CFrame.lookAlong(position, if look.Magnitude > 1e-3 then look else -Vector3.zAxis)
 end
 
+-- Takes a downed `player`'s body for a scene: until Unclaim, a revive of them (bought, a wave's end, Heal All, the
+-- console) calls `onRevive` instead, and the match does not count them as down for good.
+function CharacterService.Claim(player: Player, onRevive: () -> ())
+	claims[player] = onRevive
+end
+
+-- `isComingBack`: the scene brought them back, or a revive follows at once, so nobody is told they are down for good.
+function CharacterService.Unclaim(player: Player, isComingBack: boolean?)
+	if not claims[player] then return end
+	claims[player] = nil
+	if not isComingBack then CharacterService.OnUnclaimed:Fire(player) end
+end
+
+function CharacterService.HasClaims(): boolean
+	return next(claims) ~= nil
+end
+
+-- Whether a scene has `player`'s body (Claim).
+function CharacterService.IsClaimed(player: Player): boolean
+	return claims[player] ~= nil
+end
+
+-- Where a downed `player`'s body lies now, for the revive to stand them there: a scene moved it.
+function CharacterService.SetFell(player: Player, at: CFrame)
+	if fellAt[player] then fellAt[player] = at end
+end
+
+-- Stands a downed `player` up at `at` as they are, with no pile to build from, held still and unhurt until LetGo: a
+-- scene's own way back (an execution escaped), which shows the body itself. Yields.
+function CharacterService.StandAt(player: Player, at: CFrame)
+	if heldUntil[player] or CharacterService.IsAlive(player) then return end
+	fellAt[player] = nil
+	heldUntil[player] = math.huge
+	CharacterService.Spawn(player)
+
+	local character = player.Character
+	if not character or not player.Parent then
+		heldUntil[player] = nil
+		return
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		heldUntil[player] = nil
+		return
+	end
+	root.CFrame = at
+	-- Let go while it loaded (the scene was cut short): it stands free.
+	if heldUntil[player] then root.Anchored = true end
+end
+
+-- Lets a body StandAt holds go, into the fight.
+function CharacterService.LetGo(player: Player)
+	if heldUntil[player] == math.huge then heldUntil[player] = os.clock() end
+end
+
 -- Brings `player` back if down: the new body stands where the old one fell, held still and unhurt while the clients
 -- build it. One whose body was never seen to fall (never spawned) spawns as at the start. Yields.
 function CharacterService.Revive(player: Player)
 	if heldUntil[player] or CharacterService.IsAlive(player) then return end
+	local claimed = claims[player]
+	if claimed then
+		claimed()
+		return
+	end
 	local fell = fellAt[player]
 	fellAt[player] = nil
 	if fell then
@@ -175,6 +241,7 @@ end
 function CharacterService.RespawnAll()
 	table.clear(fellAt)
 	table.clear(heldUntil)
+	table.clear(claims)
 	for _, player in Players:GetPlayers() do
 		task.spawn(CharacterService.Spawn, player)
 	end
@@ -210,8 +277,8 @@ function CharacterService.ToggleGod(player: Player): boolean
 end
 
 -- Health just reached 0: the body is frozen where it fell and passed through (every client hides it under its pile of
--- bricks), and kept for the revive.
-local function fall(characterEntity: jecs.Entity<any>, player: Player?)
+-- bricks), and kept for the revive. `source`: the enemy whose blow it was.
+local function fall(characterEntity: jecs.Entity<any>, player: Player?, source: any)
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
 	if root then
 		if player then fellAt[player] = root.CFrame end
@@ -225,23 +292,30 @@ local function fall(characterEntity: jecs.Entity<any>, player: Player?)
 		end
 	end
 
-	CharacterService.OnCharacterDied:Fire(characterEntity, player)
+	CharacterService.OnCharacterDied:Fire(characterEntity, player, source)
 end
 
--- One blow on a character. The amount is the server's own (an enemy's Damage), never a client's.
-function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: number)
+-- One blow on a character. The amount is the server's own (an enemy's Damage), never a client's. `source`: the enemy
+-- whose blow it is, any enemy's: a death by one is a boss's to finish (BossService), a death with none never is.
+function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: number, source: any)
 	if amount <= 0 then return end
 	if not World:has(characterEntity, Tags.Alive) then return end
 	if World:has(characterEntity, Tags.Picking) then return end
 	-- A boss's intro: everybody is watching, nobody can dodge.
 	if TimeCore.IsCutscene then return end
 	local now = TimeCore.GameClock
-	local hurtUntil = World:get(characterEntity, Components.HurtUntil) or 0
-	if now < hurtUntil then return end
+	local isInWindow = now < (World:get(characterEntity, Components.HurtUntil) or 0)
+	-- Inside the window only a harder blow lands, for what it is over the hardest so far: a crowd still costs one
+	-- blow a window, but a scratch never shields its body from a boss's bite.
+	local taken = if isInWindow then World:get(characterEntity, Components.HurtBlow) or 0 else 0
+	if amount <= taken then return end
 	local player = getPlayerFromCharacterEntity(characterEntity)
 	if player and (godPlayers[player] or heldUntil[player]) then return end
-	World:set(characterEntity, Components.HurtUntil, now + Tune.HURT_WINDOW_SECONDS)
+	-- The window runs from its first blow: a harder one in it does not hold it open.
+	if not isInWindow then World:set(characterEntity, Components.HurtUntil, now + Tune.HURT_WINDOW_SECONDS) end
+	World:set(characterEntity, Components.HurtBlow, amount)
 	World:set(characterEntity, Components.LastHurtAt, now)
+	amount -= taken
 
 	local current = World:get(characterEntity, Components.CurrentHealth)
 	if not current then return end
@@ -254,21 +328,20 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if humanoid then humanoid.Health = if current > 0 then current else 0 end
+	-- The fall first: what its listeners send (OnCharacterDied) reaches the clients ahead of the health that downs it.
+	if current <= 0 then fall(characterEntity, player, source) end
 	sendHealth(characterEntity)
-
-	if current > 0 then return end
-	fall(characterEntity, player)
 end
 
--- The `kill` command: down at once, whatever the hurt window, the god command or a hold.
-function CharacterService.Kill(characterEntity: jecs.Entity<any>)
+-- The `kill` command: down at once, whatever the hurt window, the god command or a hold. `source` as Damage's.
+function CharacterService.Kill(characterEntity: jecs.Entity<any>, source: any)
 	if not World:has(characterEntity, Tags.Alive) then return end
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
 	World:set(characterEntity, Components.CurrentHealth, 0)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if humanoid then humanoid.Health = 0 end
+	fall(characterEntity, getPlayerFromCharacterEntity(characterEntity), source)
 	sendHealth(characterEntity)
-	fall(characterEntity, getPlayerFromCharacterEntity(characterEntity))
 end
 
 function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number)
@@ -350,6 +423,7 @@ CharacterService.OnPlayerDisconnected = function(player: Player)
 	godPlayers[player] = nil
 	fellAt[player] = nil
 	heldUntil[player] = nil
+	claims[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 CharacterService.OnCharacterAdded = function(character, characterEntity)

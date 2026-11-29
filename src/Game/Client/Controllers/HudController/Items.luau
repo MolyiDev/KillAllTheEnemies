@@ -14,7 +14,6 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
-local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 
@@ -58,16 +57,9 @@ type TItem = {
 
 local function card(state: Types.THudState, actions: Types.TActions, item: TItem): TextButton
 	local hand = Hand.React("Take")
-	local emphasis, configure = spring(function()
+	local emphasis = Hand.Spring(function()
 		return if item.IsPrompted() then 1 else 0
 	end, PROMPT_SPRING, PROMPT_DAMPING)
-	-- Pinned on each change of target, or a spring heading back to 0 never settles (UI.md 5g).
-	vide.effect(function()
-		item.IsPrompted()
-		vide.untrack(function()
-			configure({ position = emphasis() })
-		end)
-	end)
 
 	local wave = function(): number
 		local e = emphasis()

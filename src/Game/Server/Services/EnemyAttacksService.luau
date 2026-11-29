@@ -52,6 +52,8 @@ type TPending = {
 
 type TRing = {
 	TelegraphId: number,
+	-- Whose ring it is (gone by now, for all it knows): a death by it is that enemy's.
+	Entity: any,
 	Center: vector,
 	Footprint: { [number]: boolean }?,
 	Radius: number,
@@ -167,7 +169,7 @@ local function hitArea(entry: TPending)
 	for characterEntity, rootPart, humanoid in CharactersQuery do
 		local feet = getCharacterFeet(rootPart, humanoid, 0)
 		if not TelegraphCore.IsInside(nav, entry.Footprint, kind, center, yaw, size, width, feet) then continue end
-		CharacterService.Damage(characterEntity, entry.Damage)
+		CharacterService.Damage(characterEntity, entry.Damage, entry.Entity)
 		if not isDive then continue end
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then continue end
@@ -203,6 +205,7 @@ local function resolve(entry: TPending)
 	elseif kind == "Shockwave" or kind == "Summon" then
 		table.insert(rings, {
 			TelegraphId = entry.TelegraphId,
+			Entity = entry.Entity,
 			Center = entry.Warning.Center,
 			Footprint = entry.Footprint,
 			Radius = 0,
@@ -257,7 +260,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 			-- On a floor it does not run along, or jumped over it.
 			if not floorY or feet.y - floorY > clearance then continue end
 			ring.Hit[characterEntity] = true
-			CharacterService.Damage(characterEntity, ring.Damage)
+			CharacterService.Damage(characterEntity, ring.Damage, ring.Entity)
 		end
 
 		if ring.Radius < ring.MaxRadius then continue end

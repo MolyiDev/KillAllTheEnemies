@@ -48,6 +48,12 @@ local Tune = table.freeze({
 	GLINT_PERIOD = 1,
 	GLINT_SPEED = 2.2,
 	GLINT_END = 1.6,
+	-- A spring reads as home once this close, as a share of its last travel (a kick: of its strike). Text is drawn at
+	-- floor(TextSize x scale), and at 1080 every designed size rests on a whole pixel, so vide's tail (it retires a
+	-- spring at 1/10000 of its travel, up to a second later) flipped a word between two font sizes after every
+	-- hover. A slide's last 0.2% is under a pixel; a kick rings, and its third swing is 0.44% of the strike.
+	SPRING_SETTLE = 0.002,
+	KICK_SETTLE = 0.005,
 })
 
 export type TKind = "Take" | "Operate"
@@ -78,32 +84,63 @@ local function always(): boolean
 	return true
 end
 
+-- `value` held at `home` once within `reach()` of it. Derived, so its tail rewrites nothing hung off it.
+local function rested(value: () -> number, home: () -> number, reach: () -> number): () -> number
+	return derive(function(): number
+		local now, goal = value(), home()
+		if math.abs(now - goal) < reach() then return goal end
+		return now
+	end)
+end
+
+local function zero(): number
+	return 0
+end
+
 -- A spring toward `target`, pinned on each change of target: one heading back to 0 otherwise never settles (UI.md
 -- 5g), and a stepping spring reruns everything hung off it every frame. The goal is derived, so a source the target
 -- reads that changes without moving it (Gold on every kill, a cooldown every frame) neither pins nor wakes it.
-function Hand.Spring(target: () -> number, period: number, damping: number?): () -> number
+-- Called with a number, it is put there at rest, as a vide spring is (a scrollbar placed rather than slid in).
+function Hand.Spring(target: () -> number, period: number, damping: number?): (number?) -> number
 	local goal = derive(function(): number
 		return target()
 	end)
 	local value, configure = spring(goal, period, damping or 1)
+	local reach = 0
 	vide.effect(function()
-		goal()
+		local to = goal()
 		vide.untrack(function()
-			configure({ position = value() })
+			local from = value()
+			reach = math.abs(to - from) * Tune.SPRING_SETTLE
+			configure({ position = from })
 		end)
 	end)
 
-	return value
+	local settled = rested(value, goal, function(): number
+		return reach
+	end)
+
+	return function(placed: number?): number
+		if placed == nil then return settled() end
+		reach = math.abs(vide.untrack(goal) - placed) * Tune.SPRING_SETTLE
+		return value(placed)
+	end
 end
 
 -- A one-shot spring resting at 0: `strike(position)` throws it there, and it rings back home.
 function Hand.Kick(period: number, damping: number): (() -> number, (number) -> ())
-	local value, configure = spring(function()
-		return 0
-	end, period, damping)
-	return value, function(position: number)
+	local value, configure = spring(zero, period, damping)
+	local reach = 0
+	local kick = rested(value, zero, function(): number
+		return reach
+	end)
+
+	local function strike(position: number)
+		reach = math.abs(position) * Tune.KICK_SETTLE
 		configure({ position = position, velocity = 0 })
 	end
+
+	return kick, strike
 end
 
 -- Whether the pointer can reach `instance`: nothing on its way up to its LayerCollector is Interactable = false.
@@ -213,9 +250,11 @@ function Hand.React(kind: TKind, isLive: (() -> boolean)?): TReaction
 	local press = Hand.Spring(function()
 		return if isPressed() then 1 else 0
 	end, Tune.PRESS_PERIOD)
-	local pop, strike = spring(function()
-		return 0
-	end, Tune.POP_PERIOD, Tune.POP_DAMPING)
+	-- Its strike peaks at 1, so its reach is the kick's share of 1.
+	local popRing, strike = spring(zero, Tune.POP_PERIOD, Tune.POP_DAMPING)
+	local pop = rested(popRing, zero, function(): number
+		return Tune.KICK_SETTLE
+	end)
 
 	-- Derived: the glow, the edge and the brackets all read it, and it holds 0 at rest whatever `live` does.
 	local outward = derive(function(): number

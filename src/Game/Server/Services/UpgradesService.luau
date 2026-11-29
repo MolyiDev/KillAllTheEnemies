@@ -145,6 +145,14 @@ function UpgradesService.Grant(player: Player, round: number)
 	dealNext(player)
 end
 
+-- The console's hand on a stat: what `player`'s run adds up to for `upgradeId` becomes `amount`, picks and potions
+-- included, and their client is told (it works its own walk, fire rate and ability numbers from the same sums). The
+-- cards' levels stay as they are.
+function UpgradesService.SetStat(player: Player, upgradeId: number, amount: number)
+	upgradeStats.Set(player, upgradeId, amount)
+	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, amount)
+end
+
 -- NUKE ALL was set off: no hand is dealt until it has played out. Called before its first kill, so the wave it
 -- finishes is owed, not dealt; a hand already up stays.
 function UpgradesService.HoldForNuke()

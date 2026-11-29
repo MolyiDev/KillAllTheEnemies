@@ -3,7 +3,8 @@
 -- off the body and gliding to a standing squadmate's shoulder (the HUD's arrows step through them), the shock of it (the
 -- world blurred and, on the HUD, dimmed, both clearing as the camera reaches the squadmate), the world drained of
 -- colour and heard muffled, the pointer free for REVIVE, and the camera back over the pile to watch the body built. The
--- HUD draws its side from the fields below. Nothing is decided here: the server revives (CharacterService).
+-- HUD draws its side from the fields below. A body a boss finishes in a scene (BossController's execution) is that
+-- scene's instead, its camera too. Nothing is decided here: the server revives (CharacterService).
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +15,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
+local BossController = require(script.Parent.BossController)
 local BossIntroController = require(script.Parent.BossIntroController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
@@ -95,10 +97,13 @@ local followLook: Vector3? = nil
 local correction: ColorCorrectionEffect? = nil
 -- Its own blur rather than BlurController's: it follows the shock frame by frame, in step with the HUD's dim.
 local shockBlur: BlurEffect? = nil
--- A boss's intro takes the camera; the down takes it back as the intro ends.
-local wasIntro = false
+-- A boss's intro, or its execution of this player, takes the camera; the down takes it back as that ends.
+local wasScene = false
 local saturation = 0
 local isRebuilding = false
+-- A body that broke out of a boss's execution is standing, and the camera is still the scene's: it starts back as
+-- the scene lets it go (stepScene).
+local isReturnOwed = false
 -- The camera's way back once the body shows: when it started, from where, and what it ends looking at.
 local returnAt: number? = nil
 local returnFrom = CFrame.identity
@@ -224,11 +229,16 @@ local function goDown(root: BasePart?)
 	shown = liftFrom
 	followLook = nil
 	isRebuilding = false
+	isReturnOwed = false
 	returnAt = nil
 	CameraController.SetMouseFreed("Down", true)
-	-- Down during a boss's intro, the intro keeps the camera; it is the down's as the intro hands it back (stepIntro).
-	if not BossIntroController.IsPlaying() then CameraController.Script(cameraStep) end
-	SoundsCore.SetMuffled("Down", true)
+	-- Down during a boss's intro, or to a boss that finishes its kill in a scene, that keeps the camera; it is the
+	-- down's as the scene hands it back (stepScene).
+	if not BossIntroController.IsPlaying() and not BossController.IsExecutionOn() then
+		CameraController.Script(cameraStep)
+	end
+	-- A boss's execution of this player is heard clear: the muffle comes as the scene hands back (stepScene).
+	if not BossController.IsExecutionOn() then SoundsCore.SetMuffled("Down", true) end
 	if not correction then
 		local effect = Instance.new("ColorCorrectionEffect")
 		effect.Name = "Downed"
@@ -278,14 +288,27 @@ local function stepShock(now: number, isIntro: boolean)
 	end
 end
 
--- A boss's intro handed the camera back as a player's own; while down it is the down's again, gliding on from there.
-local function stepIntro(isIntro: boolean)
-	if wasIntro and not isIntro and DownedController.IsDown then
-		shown = Workspace.CurrentCamera.CFrame
-		followLook = nil
-		CameraController.Script(cameraStep)
+-- A scene handed the camera back: while down it is the down's again, gliding on from where the scene left it. An
+-- execution escaped left a new body standing by then: the camera starts back behind it at once. Not down (the match
+-- was not running), it goes straight back to the player.
+local function stepScene(isScene: boolean)
+	local isOver = wasScene and not isScene
+	wasScene = isScene
+	if not isOver then return end
+	if not DownedController.IsDown then
+		if not BossIntroController.IsPlaying() then CameraController.Script(nil) end
+		return
 	end
-	wasIntro = isIntro
+
+	shown = Workspace.CurrentCamera.CFrame
+	followLook = nil
+	-- A boss that finished the body threw it: what is left lies where the pile is.
+	downAt = reviveFx.PileAt(LocalPlayer) or downAt
+	CameraController.Script(cameraStep)
+	-- Still lying there (not being built back): the muffle an execution held off.
+	if not isRebuilding then SoundsCore.SetMuffled("Down", true) end
+	if isReturnOwed then stood() end
+	isReturnOwed = false
 end
 
 local function step(dt: number)
@@ -293,8 +316,8 @@ local function step(dt: number)
 	local now = os.clock()
 	local startedBack = returnAt
 	if startedBack and now - startedBack >= Tune.RETURN_SECONDS then handBack() end
-	local isIntro = BossIntroController.IsPlaying()
-	stepIntro(isIntro)
+	local isIntro = BossIntroController.IsPlaying() or BossController.IsExecutionOn()
+	stepScene(isIntro)
 	stepShock(now, isIntro)
 
 	if DownedController.IsDown then
@@ -329,7 +352,8 @@ local function step(dt: number)
 end
 
 HealthController.OnBodyDown:Connect(function(player: Player, character: Model)
-	reviveFx.Crumble(player, character)
+	-- A body a boss is about to finish lies where it fell: the scene bursts it, or does not.
+	if not BossController.IsExecuted(player) then reviveFx.Crumble(player, character) end
 	if player ~= LocalPlayer or not MatchController.IsRunning then return end
 	goDown(character:FindFirstChild("HumanoidRootPart") :: BasePart?)
 end)
@@ -347,16 +371,26 @@ DownedController.OnCharacterAdded = function(character, _)
 	local isRevive = revivedAt ~= nil and os.clock() - revivedAt < Tune.REVIVED_WITHIN
 	revived[player] = nil
 	if not isRevive then reviveFx.Clear(player) end
+	-- A body that breaks out of a boss's execution is the scene's to show, and the camera's to come back to once the
+	-- scene lets it go (stepScene).
+	local isEscape = BossController.IsExecuted(player)
 	local isOwn = player == LocalPlayer and DownedController.IsDown
 	local isBuilt = isRevive
 		and reviveFx.Rebuild(player, character, character.HumanoidRootPart, if isOwn then stood else nil)
 	if not isOwn then return end
 
-	-- The down is over either way: built from the pile (the camera hands back as it shows), or fresh (at once).
+	-- The down is over either way: built from the pile (the camera hands back as it shows), or fresh (at once). The
+	-- camera watches the pile, which a boss's execution leaves where it threw the body, not where it went down.
+	downAt = reviveFx.PileAt(player) or downAt
 	isRebuilding = true
 	DownedController.RebuildAt = os.clock()
 	SoundsCore.SetMuffled("Down", false)
-	if not isBuilt then stood() end
+	if isBuilt then return end
+	if isEscape and BossController.IsExecutionOn() then
+		isReturnOwed = true
+	else
+		stood()
+	end
 end :: TCharacterEvents.OnCharacterAdded
 
 DownedController.OnPlayerDisconnected = function(player: Player)

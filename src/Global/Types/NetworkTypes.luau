@@ -169,6 +169,7 @@ export type Server_Enemies_Damage = number
 export type Server_Bosses_EnemyInstanceId_Type = number
 export type Server_Bosses_DataId_Type = number
 export type Server_Bosses_Vec_Type = Vector3
+export type Server_Bosses_Player_Type = Player
 export type Server_Economy_Vec_Type = Vector3
 export type Server_Defenses_DataId_Type = number
 export type Server_Defenses_EnemyInstanceId_Type = number
@@ -258,6 +259,8 @@ return {
 			DataId = {
 			},
 			Vec = {
+			},
+			Player = {
 			},
 		},
 		Economy = {

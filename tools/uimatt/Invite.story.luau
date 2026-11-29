@@ -28,6 +28,7 @@ local SWAPS = {
 	[Icons.Pictures.Pointer.Image] = ROOT .. "rendered/Pictures3.png",
 	[Icons.Pictures.UpArrow.Image] = ROOT .. "rendered/Pictures4.png",
 	[Icons.Pictures.SurvivorVest.Image] = ROOT .. "rendered/Pictures5.png",
+	[Icons.Pictures.BossSigil.Image] = ROOT .. "rendered/Pictures6.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }

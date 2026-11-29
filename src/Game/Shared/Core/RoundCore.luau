@@ -1,6 +1,7 @@
 -- How big, how hard and how rewarding each round is (GDD 5, 14). Pure functions of the round number and the party,
--- so RoundService and any client readout agree without being told, and the numbers can be checked in lune. Every
--- number here is a first pass for playtesting, not the tuning sheet the GDD asks for.
+-- so RoundService and any client readout agree without being told, and the numbers can be checked in lune: wave
+-- sizes, health and Gold are set against the guns and the bosses with tools/lune/run.luau (Balance.md section 9), so
+-- run it after changing one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -8,13 +9,15 @@ local TData = require(ReplicatedStorage.Types.TData)
 local RoundCore = {}
 
 local Tune = table.freeze({
-	BASE_COUNT = 8,
+	BASE_COUNT = 6,
 	COUNT_PER_ROUND = 4,
 	-- Each extra player adds this share of a solo round (GDD 7: scale pressure for party size).
 	COUNT_PER_EXTRA_PLAYER = 0.5,
-	HEALTH_PER_ROUND = 0.08,
+	HEALTH_PER_ROUND = 0.15,
 	-- Each extra player adds this share of a solo boss's health.
 	BOSS_HEALTH_PER_EXTRA_PLAYER = 0.75,
+	-- Each boss after a run's first has this many times the one before's health, on top of its wave's.
+	LATER_BOSS_HEALTH = 1.5,
 	DAMAGE_PER_ROUND = 0.04,
 	SPEED_PER_ROUND = 0.01,
 	MAX_SPEED_SCALE = 1.4,
@@ -73,7 +76,17 @@ function RoundCore.GetScales(round: number): (number, number, number)
 	return 1 + Tune.HEALTH_PER_ROUND * step, 1 + Tune.DAMAGE_PER_ROUND * step, speed
 end
 
+-- What a boss of `round` takes: its summons' scale, times LATER_BOSS_HEALTH for each boss of the run before it. The
+-- wave's scale grows in a straight line while a player's damage grows faster (a gun step and the cards), so on it
+-- alone every boss after the first would fall quicker than the one before (Balance.md section 9).
 function RoundCore.GetBossHealthScale(round: number, playerCount: number): number
+	local bossesBefore = math.max(round // RoundCore.BOSS_EVERY - 1, 0)
+	return RoundCore.GetSummonHealthScale(round, playerCount) * Tune.LATER_BOSS_HEALTH ^ bossesBefore
+end
+
+-- What a boss's summons and young take on `round`: the wave's and the party's, never a later boss's extra, so a shield
+-- asks the same of the guns at every boss (Balance.md section 8).
+function RoundCore.GetSummonHealthScale(round: number, playerCount: number): number
 	return (1 + Tune.HEALTH_PER_ROUND * (round - 1)) * RoundCore.GetBossPartyScale(playerCount)
 end
 

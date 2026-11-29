@@ -290,8 +290,9 @@ export type THudState = {
 	IsAutoSkip: Source<boolean>,
 
 	Boss: TBossBar,
-	-- The next boss and the round it comes on.
+	-- The next boss, its picture (an EIcons name) and the round it comes on.
 	NextBossName: Source<string>,
+	NextBossIcon: Source<string>,
 	NextBossRound: Source<number>,
 
 	Gold: Source<number>,

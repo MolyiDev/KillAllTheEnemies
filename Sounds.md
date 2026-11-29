@@ -699,8 +699,41 @@ failed, and change the rule/selection at its owner so the next session does not 
   `Assets/effects/trex/mix_sounds.py` lays every sound a ror preview logged as SoundsCore plays it: a 3D one by its
   RollOff from the camera with an equal-power pan, a pooled one (guns, hits, kills, coins) unpanned, fading linearly
   to nothing at 150 studs from the camera, and dropped when the same cue played under 35 ms before (`SoundsCore`'s
-  `POOLED_MAX_DIST`, `MERGE_SECONDS`). Decode a take in its own channel count: ffmpeg's mono-to-stereo upmix halves the
+  `POOLED_MAX_DIST`, `MERGE_SECONDS`). It brings the mix's peak to -1 dB unless given `--gain` ("A video's level is the
+  game's level" below: videos that are compared take one gain). Decode a take in its own channel count: ffmpeg's mono-to-stereo upmix halves the
   power, which put every pooled mono take 3 dB low. How a preview logs them is VFX.md 25, "A clip to show".
+
+### A video's level is the game's level (2026-11-28)
+
+The T-Rex's execution sounds were picked over four rounds of videos and then, in the game: "The sounds don't have the
+volume nowhere near on how they sound in the video you sent me, for example I didn't even hear the cloth movements."
+The wiring was right (every cue at its bank Volume, inside its Min, no muffle). The videos were not the game. Before
+a round's videos go out, and again before a shipped sound is handed over:
+
+1. **One gain for every video of the round.** `mix_sounds.py` brings a mix's peak to -1 dB unless told otherwise, so a
+   quiet scene comes up and a loud one goes down: the wait's video was +7.7 dB and each ending's -8.3, and the wait
+   played 16 dB quieter against the scene in the game than it had been picked at. Pass `--gain <dB>`, the same value
+   for every video that will be compared (the loudest one's, so nothing clips), and say it in the report. The script
+   prints the gain it used either way: read it.
+2. **The video plays what the game keeps playing under the scene.** `EnemiesController` gives a body the crowd's
+   idle groan every few seconds, a boss in its own scene included: four over the wait and two over the scene, each
+   10-18 dB over the scene's quiet cues, and in no video. A scene with a voice of its own holds it
+   (`EnemiesController.Hush`); for anything else that plays on (the music, the crowd, a held trigger), log it in the
+   preview or lay a bed under the video.
+3. **Nothing ships under the floor of what it plays beside.** By the engine's own measure (`PlaybackLoudness`, the
+   clip before Volume, times Volume) a T-Rex step is about 400 and its quietest fight cues (the jaws drawn open, the
+   leg lifted, the hunt) 90-110. The cloth at 35-75, the grab at 36, the fuse at 40 and a drip at 45 were not heard.
+   Level a small cue against the quietest cue the user has already accepted in that fight, not against the scene's
+   loudest.
+4. **Measure the game, then hand it over.** `tools/sounds/studio-levels-probe.client.luau` (its header says how it
+   is run and removed) prints each cue as the client plays it: Volume, that loudness, its distance over its Min,
+   its bus's Volume and muffle. Run the scene once with it after wiring: a cue missing from its lines did not
+   play, one past reach 1 is turned down by distance, one far under its neighbours will not be heard. In a playtest
+   wait about 55 s before bringing a boss (sooner, it arrived on the server and never on the client), and stop the
+   rounds and clear the crowd first (Animations.md section 19).
+5. **A level is a line, not an upload**: Volume in `tools/sounds/Sounds.txt`, then `tools/sounds/build.luau`. Say so
+   when handing over, so "louder" and "quieter" are asked for freely. The settings' SOUND EFFECTS slider (0.5 by
+   default in the test) turns every world cue alike and is not why one is missing.
 
 ### Where a one-shot is heard from (2026-11-22)
 
@@ -722,6 +755,29 @@ three by what the sound belongs to:
 
 Pooled cues (`PlayPooled`, guns, coins, kill hits) already play flat in SoundService and only fade with distance, so
 they never pan. Before shipping a new 3D cue, ask who it belongs to, not where it starts.
+
+### Nothing sounds on load (2026-11-28)
+
+Pressing Play on the lobby played four cues under the loading screen, every time: the back gun's holster knock, two
+equipment cloth rustles, and a Gem tick with the purchase's `RevealLegendary` ("the sound when a spin lands"). None was
+a mistake in a cue. Each was a cue tied to a change that read the player's first state as a change. Two shapes, and the
+rule for each:
+
+- **A sound on a derived value must not fire on the value's first read.** A screen is built at startup, hidden, and
+  its effects run once as they are made. A stamp that starts at `-math.huge` ("never") reads as long finished: Gems
+  "paid at" minus infinity count as all landed, so the weapons screen's build played the last landing. Start the
+  watcher from the value's resting state (`lastLanded = COUNT`) or skip the first read (`Parts.OnChange`), and keep
+  one copy of such a watcher (`GlobalClient.UI.GemFlight`): the bug lived on in a hand copy after the shared one was
+  fixed.
+- **A cosmetic replicated per player sets its first word straight on.** A character is in before its profile loads,
+  so what it wears (`Loadout.Worn`, `Equipment.Worn`) arrives after it and was played as putting it on. The client
+  treats the first word it hears for a player as the joining state, set silently (`BackGunController`,
+  `EquipmentWearController`), and the server sends that word on data load even when it is "nothing", or a player's
+  first real change would be the silent one.
+
+Check with a probe, not by ear: a `ReplicatedFirst` LocalScript that wraps every `SoundsCore.Play*` on the module table
+and prints each call with `debug.traceback()` for the first 25 s of a playtest. A clean load prints no calls but the
+hovers the mouse makes.
 
 ### The Human kit (2026-11-21, `Assets/sounds/Review/Abilities/`)
 
@@ -824,7 +880,8 @@ Four rounds for the Decoy, Foam Cannon and Orbital Cannon, 14 cues and 25 files 
 Nineteen rounds; the README has every pick in the user's words and the shipped table (cue, caller, lead). Round 12-13
 added the intro's neck (`Hunt`, one file from `Intro.Hunt`) and held the roar to the chomp (`TRex_HallRoar`); round
 19 voiced every fight move it made in silence (`BossController`'s `Tune.MOVE_SOUNDS`) and held the summon's short roar
-to its jaws closing (`TRex_HeldRoarShort`).
+to its jaws closing (`TRex_HeldRoarShort`). Round 20 (2026-11-28) shipped Hunt again as `TRex_HuntSettle`: its neck
+grinds settle after each move instead of stopping with the neck (The Spider Queen, below).
 
 - **A boss sounds real and deep, not arcade.** Every candidate built on Pixel Combat was "too arcadeish"; steps and
   stamps "should be deeper, something big is stepping". Deeper meant less above the body (a rock crash's crack made
@@ -937,6 +994,156 @@ next time:
 19. **A cue of layers each levelled by its peak ships at its own track's level**: target None in `ship_picks.PICKS`
     (`moved`), so Volume only undoes the bake's normalising gain, then the mix offset of what it was judged against.
 
+### A boss's scene with a player in it (2026-11-28, `Assets/sounds/Review/TRexExecution/`, 27 files shipped)
+
+The T-Rex's hungry wait, kill and escape, four rounds. What cost rounds, in the user's words in its README:
+
+- **Name every sound on the video.** "I don't know for what this sound is": from round 2 each video shows the cue's
+  name and letter as it starts (`make_round2.captions`, drawtext per logged cue), and the report is a table of name,
+  what it voices, when.
+- **Everything heard is a candidate.** The scene's reused cues (the fight's whoosh for the toss, the downed kit's
+  burst for the spit) and two fight cues added to fill silences drew "you added sounds without letting me choose
+  them ... don't additions without revision". Offer each with versions, the game's own sound as one of them (the
+  equip cloth and the stone landing were picked for the grab and the landings).
+- **A sent-back sound returns in about four versions**, lettered on from the last round; video n plays each cue's
+  n-th new version with every pick so far.
+- **Leave sources at their own speed and brightness.** Round 1 slowed everything and put it under 5-6.5 kHz:
+  crunches "recorded with a bad microphone", blasts "cheap", "none of these sounds like a fuse". The same fuse
+  recording unfiltered was picked. Slow only what must be deeper (a swallow at half speed was).
+- **A cue never stops dead**, even under the blast that covers it (two "cut out in a snap"): 0.1-0.4 s out.
+- **A looping moment gets several takes as long as its loop.** One take a loop "will obviously be noticed"; three
+  breaths cut at 3 s under a 4 s loop "stop and the animation still is going". A bag's takes must sound alike.
+- **Count the motion off the clip.** The shake's hits were five (the scene's own beat list) under seven swings of the
+  head: "you need one or two more hits". Read the bone's position for its turn-arounds (`make_round3.MIDS`). The
+  scene's own beats are now those seven (`TREX.SWINGS`), so the effects and the sound mark the same swings.
+- **Level a short take by its peak too.** By body alone a 0.4 s crunch came out 5 dB over the bite
+  (`make_round1.CEILINGS`).
+- **The player in the scene needs sounds as well**: clothes in the air and on each reach, feet landing, the grab.
+  The preview does not have to log a candidate's moment: add it to a copy of the recording's `events.json`
+  (`make_round4.PLAYER`) and lay it with `mix_sounds.py --extra`; log it in the preview once it ships.
+- **Swap a shipped cue in a review video without touching the game**: `mix_sounds.py --extra` keyed by the bank
+  path it replaces (`make_round2.REPLACES`: the toss over `Bosses/TRex/TailSweep`, the spit over `Revive/Spill`);
+  a silent file under a key takes a cue out.
+- **A reused recording judged at a boss's distance gets a line of its own**: the equip cloth and the stone landing
+  were picked at the scene's 30 studs, where their own lines (Min 10) play 10 dB lower. `Bosses/TRex/Grab` and
+  `FeetLand` are the same asset ids with the boss's rolloff; the originals stay as they are.
+- **One sound that replaces another system's** takes a switch there, not a second sound on top: `reviveFx.Spill`'s
+  `isQuiet` for the spit. And a wait's loop sounds are faded as the scene starts (`trexSounds.FadeOut`).
+- **Ship from one folder**: each later round builds every pick so far again beside its new versions, and
+  `ship_picks.py` bakes from those definitions under final stems, so nothing is copied by hand from four rounds.
+- **The library has one fuse and no creature cough or large swallow**: say so and send pack links with the round
+  rather than after it (the README's round 2 lists what was sent).
+- **Its levels were wrong in the game the first time**: "A video's level is the game's level", above, is what
+  that cost and the checks that stop it.
+- **Other libraries**: the user's other games hold designed material the sound library lacks (Guns N Goblins'
+  grenade explosions and gore, Megabonk's dragon breath and statue burst: `audio/AllSamples` in each). The blast
+  picked came from there.
+
+### The body awake before an execution (2026-11-28, `Assets/sounds/Review/Crawl/`, all seven cues shipped)
+
+A claimed body crawls, is thrown clear, netted and hauled in (PlanBosses.md, "The crawl and the snare"). Its own
+sounds are `Sounds.Executions` (`Fall`, `Flung`, `Land`, `Slap`, `Drag`, `Netted`, `Yanked`), said by
+`BossController/Execution`'s `bodySound` and silent until picked. Round 1 is 33 versions on 12 captioned videos at
+one gain of -8.5 dB, each cue's A the game's own shipped sound; its README has the tables, what was measured and
+what the library lacks (a hand on a hard floor, a body dragged, a net, a line snapping tight). What it added to the
+method:
+
+Picked after round 1 (the user's words are in its README): Slap E, Flung B, Land B, Fall B, Netted "combine B and
+C", Yanked "A (but it ends with a stop so fix it) combined with B". All five Drags were sent back with no reason
+("I need you to replace the sounds to choose the drag"): round 2 offered five from other kinds of source (F to J) on
+videos that play every pick, and the user took H, a sports bag's cloth moving. The seven picks are 17 files in
+`Assets/sounds/Executions/`, uploaded 2026-11-28 (silent until moderation approves them) and in the bank as
+`Executions/<Cue>`; not heard in the game yet.
+
+- **An avatar's body is cloth and a padded bag, not a shoe, stone or plastic.** Every pick was soft: a holdall
+  dropped (Fall), a ball caught in a glove (Slap), a sports bag's cloth (Drag), a throw's whoosh over a shirt
+  (Flung), rope and a rucksack (Netted). What lost: the game's own stone step and stone skid, shoe scrapes, a board
+  slide, toy bricks and plastic slides, and the low body thumps. The one hard sound kept is the stone landing with
+  its skid, for a body thrown onto the floor. Start the next body's round from bags, gloves and cloth.
+- **The game's own sound as version A is still worth offering, and is no longer the likely pick**: here it won only
+  inside two mixes (the landing, the yank's cloth), where in the T-Rex's scene it won three cues outright.
+- **A cue sent back with no reason comes back from other kinds of thing, each kind once** (a dirt scuff, a loaded
+  box, bag cloth, toy bricks, a leather case), not five takes on the nearest miss. The pick was the kind furthest
+  from the five that failed.
+- **The round was built by a helper session from a written brief** (the cue table with what each voices and when,
+  the files to read, the recordings to lay on, what not to touch, what to report) and checked before it went out:
+  its captions on a frame, its audio tracks and peaks, the cue times against the code. The check found a cue the
+  game no longer played and a camera that lost the body; the helper found a name clash in the logs. Both rounds'
+  scripts and READMEs are in the folder.
+
+- **A shipped cue that "ends with a stop" was cut on its loudest moment**: the T-Rex scene's `ClothThrow` is the
+  first 0.45 s of a swing that peaks at 0.34 s, under a fade that takes it to nothing in 0.11 s. Measure where a
+  source peaks before choosing its cut; the mended take carries on from the peak under a 0.35 s fade.
+- **Two sounds combined are checked for one event or two**: the yank's rope thunk (0.05 s) and cloth swell (0.37 s)
+  are 0.32 s apart as asked for; a second version with the swell moved onto the thunk is offered beside it.
+- **A preview logs a body's cue under the group the game plays it from** (`Executions`), not the boss's: `Fall` and
+  `Land` are also the Spider Queen's own cue names, and a mixer that maps her log through her stand-ins would have
+  played the T-Rex's death fall on the body.
+- **A round's first build is checked against the code it voices**: one Drag was logged after the haul had ended and
+  one view lost the body. Both were fixed in the scene and the videos built again before anybody listened.
+- **Level a short take by its loudest 10 ms, not its highest sample** (`make_round1.py`): by the sample the game's
+  own stone landing came out 10 dB under how the game plays it.
+
+### The Spider Queen and her young (2026-11-28, `Assets/sounds/Review/SpiderQueen/`, 69 cues in the bank)
+
+Thirteen rounds; the README has the user's words for each round, every pick and what shipped (`picked/picks.json`,
+`shipped.json`, `ship_picks.py`). 66 cues are hers under `Bosses/SpiderQueen/` (Collapse and Fall stay the T-Rex's, by
+the user's choice, and so do ShieldUp and ShieldBreak: the T-Rex's shield sounds are every shielded boss's, her Brood's
+sacs included, 2026-11-28), three are her young's under `Enemies/Spiderling/`, and the T-Rex's Hunt was shipped again without
+its snap. Another session wired them (spiderSounds plays `Bosses.SpiderQueen` first). What it added to the method:
+
+- **A folder for every sound on the videos, and a note in each.** "In the video there are sounds like 'Taut' that
+  don't have folders. Also explain which sound is for which thing": from round 3 every round's folder holds every
+  cue its videos play (an earlier round's files copied in for a cue with no new version), each with
+  `0_What_this_is.txt` (what it voices, the scenes and seconds it is heard in, each version and the video playing it),
+  and `TABLES.md` groups them all by what she does. Once a cue is picked its folder goes ("Remove the folders of the
+  ones I already choosed"): the picks live in `picked/`.
+- **Picks come as merges.** "Screech: L Merged with N", "Combine G and H", "WebBurst: Merge A and B": a pick may be
+  two versions played together (`make_round6.combined`, the second at the first's body), two voice families at
+  once (`make_round6.PAIRS`, applied to every voice cue once the screech was taken), or several versions rolled as
+  one bag ("You can use E, F and H"). Build them as asked and mark them ASKED; heard after with no word against them,
+  they shipped. A cue offered in one version only ships as it is ("I don't have anything to choose so just go with
+  the only ones that there are").
+- **Her size was slowing, then less space each round.** "The spider is big so some sounds like the steps should be
+  slower and deeper and have like reverb / echo. The same thing we made for the trex": round 4 put the T-Rex's step
+  space (1.6 s, 16 dB under) on every foot and blow and a 2.4-3.6 s hall under every voice cue, and it was "like the
+  player being in a cave". Round 5 took it to 1.0 s at 24 dB under (voices 6 dB further, the screech's hall 2.0 s),
+  and the steps, played every other landing, still had "too much reverb": they shipped with none, their pebbles 24 dB
+  under the hit. A smaller space alone took 3 dB off the 0.15-0.4 s after a step; the pebbles and the slowed footfall
+  linger too. The T-Rex's space was judged on a few cues; on every cue of a fight the tails stack into a room.
+- **A boss's weapon is designed, not recorded.** Knife sharpeners, sword scrapes and scabbards for the intro's blades
+  were "too realistic"; picked were JSE's designed draws over a magic charge, a designed block with a metallic magic
+  sting, a designed sword's strike with a magic ring-out. The steps and blows that were taken carry designed
+  impacts too (Forge & Fantasy's IMPACTS/Powerful under the floor breaking).
+- **A sound shaped to a motion settles after it.** Her head-turn grinds, cut at the end of each turn, "finish in a
+  snap", and so did spray landings ending 21-24 dB under their hit. The T-Rex's shipped Hunt had the same fault: a
+  grind following the neck's speed stopped with the neck (TRex round 20). Each now falls at most 45 dB over 0.45 s
+  after the move (`make_round9.settled`, `TRex/make_round20.shaped_settling`). Check every take 100 ms before its
+  end: the taken ones sit 27 dB or more under their peak, the snaps were 5-17 dB under. A lead-in that ends on its
+  loudest into the next sound (an inhale into a roar) is not a snap.
+- **Find a creature's head turns the T-Rex's way.** "The spider needs sounds when it looks left and right just like
+  the trex": her head's yaw over every clip (`spider_clips.py`'s pose functions, body rotation times the head's
+  turn), turns over 40 deg/s, gave three looks in the intro and one in the brood's hang that nothing voiced; the turns
+  inside her blows, spray and execution ride on those. The new cue `Look` is the T-Rex's neck grind and tail-settle
+  grind, a take a turn's length.
+- **A death with a burst needs its own cue when the burst cue repeats.** "In the trex the death has a big explosion
+  death sound, but not this one": her Shatter also plays at each quarter of her health, so the big burst is `Burst`
+  on the killing blow only (a designed heavy blast, bone snapping, bricks flying).
+- **An enemy with no preview is filmed from its own clips.** The Spiderling had no sounds and no scene:
+  `film_spiderlings.py` renders its FBX clips in Blender's Workbench (`blender -b`, seconds) into a scene the review's
+  mixer reads (clean video, camera, events). Her young take the crowd's levels and reach (Idle a body of -18, Min 16
+  Max 80; Attack and Death -15, Max 150, as `Enemies/Zombie`). The game's death sound scale
+  (`enemyImpacts.DEATH_SOUND_VOLUME_SCALE`, 0.6) applies to theirs as to the zombie's.
+- **Only lay what changed.** "Don't create all the videos again, just let me hear the look with the video on the
+  intro": once most cues are picked, render only the scenes a round's cues play in.
+- **Before a round, look at the user's new packs and the library for copies.** `~/Downloads/sounds` held Fusehive's
+  Monster Insects (all 320 files already inside Fusehive Creatures) and six zapsplat packs already in the library;
+  compare by checksum, not by name, and say so. A pack folder named like a scene release (`-DISCOVER`, with an `.nfo`)
+  is flagged for its licence before anything from it ships.
+- **A cue shipped again takes new stems** (`ship_picks.RESHIPPED`: the dry steps are `Spider_StepDry_1-4`), its old
+  entries out of `shipped.json`, its lines in `Sounds.txt` swapped by hand. A pick that is the game's own sound
+  (Flail, Draw, FeetLand, Flop: the T-Rex scene's uploads) is bank lines on the same asset ids, nothing uploaded.
+
 ### A boss's blows and its hurt cry (2026-11-25, `Assets/sounds/Review/BossHits/`, hit C shipped, cry open)
 
 A boss stopped flinching and flashing on every bullet (VFX.md 41), so the ear carries the stream: `Enemies.BossHit`
@@ -1016,6 +1223,15 @@ held trigger of every gun with its hits and kills (`beds`), the boss's cues at t
 - On 2026-11-25, `Dinosaurs/`: KingBell's Dino Sounds, Ririsaurus' Dinosaurs, Smartsound's colossus steps (four to a
   file) and Fusehive's Creatures, Monsters, Beasts, Dragons & Dinosaurs (every creature in every mood, plus body
   falls, thumps, throws, bites, claws, breaths). The only real T-Rex is 344 Audio's (`Sonniss/`), 88% under 150 Hz.
+- On 2026-11-28, for the Spider Queen: `Insects/` (Leohpaz's Insectoid Creatures, one small creature in every mood,
+  her voice and her young's; zapsplat's nasty bug, cockroach squish, robotic insect chirps), `Monsters/` (zapsplat's
+  monster sounds with gore and claws on wood, baby alien with an egg hatching, demonic screeching and growls, deep
+  growls, grunts, nasty, sleeping and slime monsters), `Slime/Bubbling`, `Slime/Swamp Mud`, `Slime/Cartoon Splat and
+  Squelch`, `Sci-Fi Energy/` (AudioHero), `Epic Stock Media/Fantasy Game` (24-bit only; its metallic magic sting) and
+  `Epic Stock Media/Game Weapons Gun & Firearm` (designed explosions and bass hits), and `JSE - Melee Weapons`
+  (designed and recorded sword, axe, dagger, mace and rapier draws, blocks, hits, scrapes; each file holds several
+  takes in a row). Forge & Fantasy's `IMPACTS/Powerful`, `Axe`, `Bow`, `Crossbow`, `Whip`, `Whip Chain` and
+  `Slingshot` were already here. There is still no recording of a spider or of silk.
 - BeACastleLord's shard burst ice is Gamemaster `ice_spell_impact_shatter` (01, 02, 03, 05, 06, 08, 10), in this
   library too.
 - Gamemaster's sustained sci-fi files and the glitchedtones Force Field, Drone and Hover fade in and out: none is a

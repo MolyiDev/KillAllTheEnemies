@@ -30,7 +30,7 @@ MapsCore.LIST = table.freeze({
 		DisplayName = "Baseplate",
 		UnlockLevel = 0,
 		UnlockBossKills = 0,
-		Bosses = table.freeze({ EEnemiesIds.TRex, EEnemiesIds.GiantSpider }),
+		Bosses = table.freeze({ EEnemiesIds.TRex, EEnemiesIds.SpiderQueen }),
 	}),
 }) :: { TMap }
 -- The map played when nobody came from the lobby (Studio).

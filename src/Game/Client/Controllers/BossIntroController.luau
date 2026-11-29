@@ -2,7 +2,7 @@
 -- its Intro clip at full speed whatever the held clock, its camera shots in the boss's own frame
 -- (BossesCore.INTRO_SHOTS) with their handheld drift and impact jolts, a grade, the letterbox and the title card, and
 -- its beats thrown in the house look: the T-Rex's walk-in, stomp, roar and bite (the delivered scene's), the Giant
--- Spider's descent on its thread, landing, sharpening, salute and fang click. Each boss's look is its STYLES entry.
+-- Spider's descent on its thread, landing, sharpening, its rear-up and screech, its blades' slam and its jaws' snap. Each boss's look is its STYLES entry.
 -- Everything runs off BossesCore.IntroClock, the clock the server holds the match by.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -17,6 +17,7 @@ local EnemiesController = require(script.Parent.EnemiesController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
+local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(script.Parent.Parent.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
@@ -34,6 +35,7 @@ local ENEMIES = DataCore.Enemies.ById
 local create = vide.create
 local source = vide.source
 local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
 
 local GREEN = Color3.fromRGB(90, 255, 140)
 local TITLE_INK = Color3.fromRGB(10, 40, 20)
@@ -173,24 +175,33 @@ local STYLES: { [string]: TStyle } = table.freeze({
 		Line = Color3.fromRGB(120, 255, 160),
 		Subtitle = Color3.fromRGB(200, 230, 210),
 	}),
-	-- Cold and violet as its scene was delivered, flushed red on the salute.
+	-- Cold and violet as its scene was delivered, flushed red while it screeches.
 	Spider = table.freeze({
 		Handheld = table.freeze({
 			{ 0, 0.08 },
 			{ 2.9, 0.14 },
 			{ 3.3, 0.05 },
 			{ 4.8, 0.03 },
-			{ 7.3, 0.2 },
-			{ 8.4, 0.1 },
-			{ 10.6, 0.05 },
+			{ 7.3, 0.08 },
+			{ 7.95, 0.3 },
+			{ 9.9, 0.25 },
+			{ 10.55, 0.1 },
+			{ 12.6, 0.05 },
 		}),
-		Saturation = table.freeze({ { 0, -0.3 }, { 7.6, -0.25 }, { 7.75, 0.1, "Out" }, { 9.2, -0.15 }, { 10.6, -0.2 } }),
-		Contrast = table.freeze({ { 0, 0.12 }, { 7.6, 0.2 }, { 7.75, 0.35, "Out" }, { 9.2, 0.2 } }),
+		Saturation = table.freeze({
+			{ 0, -0.3 },
+			{ 7.95, -0.25 },
+			{ 8.25, 0.12, "Out" },
+			{ 9.9, 0.05 },
+			{ 10.8, -0.15 },
+			{ 12.6, -0.2 },
+		}),
+		Contrast = table.freeze({ { 0, 0.12 }, { 7.95, 0.2 }, { 8.25, 0.36, "Out" }, { 10.2, 0.34 }, { 11, 0.2 } }),
 		TintCalm = Color3.fromRGB(235, 222, 255),
 		TintPeak = Color3.fromRGB(255, 175, 165),
-		PeakAt = 7.75,
-		PeakWidth = 1,
-		TitleAt = 8.95,
+		PeakAt = 9,
+		PeakWidth = 1.3,
+		TitleAt = 10.8,
 		Glow = RED,
 		Ink = Color3.fromRGB(45, 6, 4),
 		Line = Color3.fromRGB(255, 110, 90),
@@ -198,38 +209,67 @@ local STYLES: { [string]: TStyle } = table.freeze({
 	}),
 })
 
--- The spider's beats on its Intro clip's seconds (Assets/models/Bosses/Spider/anim/spider_clips.py: TOUCH, SHARPEN,
--- the salute's keys): its thread lets go as its first feet reach the floor, each pair touches down, the body lands;
--- it studies the players, raises its blades, draws each down the other (DRAW long), salutes, bows and clicks.
+-- The spider's beats on its Intro clip's seconds (Assets/models/Bosses/Spider/anim/spider_clips.py: BOB, TOUCH,
+-- SHARP_CROSS, SHARPEN, COIL, REARED, SLAM, SNAP, FREE, BRACE_AT): its thread runs out and takes its weight (TAUT), then
+-- lets go as its first feet reach the floor, each pair touches down, the body lands; it studies the players, raises
+-- its blades and crosses them (CROSS), draws each down the other (DRAW long); then it coils with its blades planted
+-- wide and its third pair braced (left, right), flings four blades at the sky as it rears (REAR to REARED) and
+-- screeches (the clip slows there, its Intro.Roar), chops them down from SCREECH_END into the floor at SLAM, snaps its
+-- jaws, wrenches each blade out (FREE) and steps it home STEP_HOME later, the braced pair last (BRACE_HOME).
 local SPIDER = table.freeze({
+	TAUT = 1.3,
 	THREAD_SNAP = 2.75,
 	TOUCH = table.freeze({ 2.68, 2.78, 2.88, 2.97 }),
 	LANDED = 2.97,
 	STUDY = 3.3,
+	-- Its head turned to look the squad over: left, right, left (measured off the clip's head yaw).
+	LOOK = table.freeze({ 3.73, 4.4, 5.08 }),
 	RAISE = 4.7,
+	CROSS = 5.75,
 	SHARPEN = table.freeze({ 5.8, 6.35, 6.9 }),
 	DRAW = 0.4,
-	SALUTE = 7.3,
-	SALUTE_HELD = 7.7,
-	BOW = 8.45,
-	CLICK = 8.8,
-	-- The music clears room for the landing and comes back after the click.
+	COIL = 7.3,
+	PLANT = 7.66,
+	BRACE = table.freeze({ L = 7.62, R = 7.76 }),
+	REAR = 7.95,
+	REARED = 8.32,
+	SCREECH = 8.2,
+	-- Its core flushes again through the screech.
+	PULSE = table.freeze({ 8.65, 9.1, 9.55 }),
+	SCREECH_END = 9.9,
+	SLAM = 10.15,
+	SNAP = 10.55,
+	FREE = table.freeze({ ["1_L"] = 10.88, ["2_L"] = 10.94, ["1_R"] = 11.02, ["2_R"] = 11.08 }),
+	STEP_HOME = 0.42,
+	BRACE_HOME = table.freeze({ L = 11.43, R = 11.57 }),
+	-- Real seconds a blade's fling and the screech may ride at most (the clip is slowed through them; each ends on
+	-- its clip second).
+	RIDE_SECONDS = 8,
+	-- Its voice leaves its jaws this far down off level: reared, they are well over the players' heads.
+	SCREECH_DOWN = 0.3,
+	-- The four legs whose blades it raises and brings down.
+	RAISED = table.freeze({ "1_L", "1_R", "2_L", "2_R" }),
+	-- The music clears room for the landing and comes back after the snap.
 	MUSIC_DOWN = 2,
-	MUSIC_UP = 9.3,
-	-- How hard its feet and its landing come down, and its landing's wave.
-	TOUCH_STRENGTH = 1.1,
+	MUSIC_UP = 11.2,
+	-- How hard its landing and its blades' slam come down (shares of its pounce's).
 	LANDING_SIZE = 0.75,
-	LANDING_REACH = 32,
-	LANDING_SPEED = 45,
+	SLAM_SIZE = 1,
 	-- Jolts (as Tune's) and white flashes.
+	JOLT_TAUT = 0.5,
 	JOLT_TOUCH = 0.35,
 	JOLT_LANDED = 1,
 	JOLT_DRAW = 0.18,
-	JOLT_SALUTE = 0.6,
-	JOLT_CLICK = 0.55,
+	JOLT_PLANT = 0.3,
+	JOLT_SCREECH = 1.2,
+	JOLT_SCREECHING = 0.35,
+	JOLT_SLAM = 1.4,
+	JOLT_SNAP = 0.55,
+	JOLT_WRENCH = 0.25,
 	FLASH_LANDED = 0.2,
-	FLASH_SALUTE = 0.3,
-	FLASH_CLICK = 0.4,
+	FLASH_SCREECH = 0.3,
+	FLASH_SLAM = 0.45,
+	FLASH_SNAP = 0.3,
 	-- Points sampled along each blade to find where they touch.
 	BLADE_SAMPLES = 6,
 	-- The thread's sky end, this far over the body.
@@ -257,6 +297,11 @@ type TPlaying = {
 	Grade: ColorCorrectionEffect,
 	Focus: DepthOfFieldEffect,
 	IsEnding: boolean,
+	-- What stands in the camera's way, out of this client's view until the black (Utils/clearView): the view, the
+	-- frame it is stepped on, and the shot that frame was of (a new one is a cut).
+	View: clearView.TView,
+	Sight: clearView.TShot,
+	Shot: number,
 }
 
 local BossIntroController = {}
@@ -307,11 +352,13 @@ local function keyed(keys: { { any } }, t: number): number
 	return keys[#keys][2]
 end
 
--- The shot at clock `t`: (eye, look, field of view, roll), in the keys' own frame and scale.
-local function evalShot(shots: { { BossesCore.TShotKey } }, t: number): (Vector3, Vector3, number, number)
-	local shot = shots[1]
-	for _, candidate in shots do
-		if t >= candidate[1].Time then shot = candidate end
+-- The shot at clock `t`: (eye, look, field of view, roll), in the keys' own frame and scale, and which shot it is.
+local function evalShot(shots: { { BossesCore.TShotKey } }, t: number): (Vector3, Vector3, number, number, number)
+	local shot, index = shots[1], 1
+	for i, candidate in shots do
+		if t >= candidate[1].Time then
+			shot, index = candidate, i
+		end
 	end
 
 	for i = 1, #shot - 1 do
@@ -322,12 +369,13 @@ local function evalShot(shots: { { BossesCore.TShotKey } }, t: number): (Vector3
 			return catmull(before.Eye, a.Eye, b.Eye, after.Eye, u),
 				catmull(before.Look, a.Look, b.Look, after.Look, u),
 				a.Fov + (b.Fov - a.Fov) * u,
-				a.Roll + (b.Roll - a.Roll) * u
+				a.Roll + (b.Roll - a.Roll) * u,
+				index
 		end
 	end
 
 	local only = shot[1]
-	return only.Eye, only.Look, only.Fov, only.Roll
+	return only.Eye, only.Look, only.Fov, only.Roll, index
 end
 
 -- ============================== Effects ==============================
@@ -569,6 +617,33 @@ local function bladesMeet(intro: TPlaying): Vector3?
 	return bestAt
 end
 
+-- Where its voice comes from: its head, or about there while the rig has no bones to ask.
+local function headOf(intro: TPlaying): Vector3
+	return bone(intro, "Head") or intro.Stage.Position + UP * Tune.LOOK_HEIGHT
+end
+
+-- A raised blade's edge (its root and its tip) until the clip reaches `untilClock`.
+local function bladeEdge(intro: TPlaying, leg: string, untilClock: number): () -> (Vector3?, Vector3?)
+	return function()
+		if playing ~= intro or intro.Clock >= untilClock then return nil, nil end
+		return bone(intro, `Tarsus{leg}`), bone(intro, `Tip{leg}`)
+	end
+end
+
+-- Between its fangs.
+local function jaws(intro: TPlaying): Vector3?
+	local left, right = bone(intro, "Fang_L"), bone(intro, "Fang_R")
+	return if left and right then left:Lerp(right, 0.5) else bone(intro, "Head")
+end
+
+-- One foot put down: its tick and its step.
+local function footDown(intro: TPlaying, tip: string)
+	local floor, normal, color = floorUnder(bone(intro, tip) or intro.Stage.Position)
+	if not floor then return end
+	spiderFx.Tick(floor, normal, color)
+	spiderSounds.Play("Step", floor)
+end
+
 -- A pair of its feet touching down.
 local function touchDown(intro: TPlaying, pair: number)
 	local heard = false
@@ -576,7 +651,7 @@ local function touchDown(intro: TPlaying, pair: number)
 		local tip = bone(intro, `Tip{pair}_{side}`)
 		local floor, normal, color = floorUnder(tip or intro.Stage.Position)
 		if not floor then continue end
-		trexFx.Footfall(floor, normal, color, SPIDER.TOUCH_STRENGTH)
+		spiderFx.Tick(floor, normal, color)
 		if not heard then
 			heard = true
 			spiderSounds.Play("Step", floor)
@@ -585,7 +660,7 @@ local function touchDown(intro: TPlaying, pair: number)
 	intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_TOUCH)
 end
 
--- The Giant Spider's beats, each thrown once when the clock passes it.
+-- The Spider Queen's beats, each thrown once when the clock passes it.
 local function spiderBeats(intro: TPlaying, clock: number)
 	local stage = intro.Stage.Position
 	if due(intro, "Thread", clock, 0) then
@@ -598,10 +673,16 @@ local function spiderBeats(intro: TPlaying, clock: number)
 		end)
 	end
 
+	if due(intro, "Taut", clock, SPIDER.TAUT) then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_TAUT)
+		spiderFx.Taut(headOf(intro))
+		spiderSounds.Play("Taut", headOf(intro))
+	end
+
 	if due(intro, "Snap", clock, SPIDER.THREAD_SNAP) then
 		local at = spinnerets(intro)
 		if at then
-			trexFx.Snap(at)
+			spiderFx.Snap(at)
 			spiderSounds.Play("ThreadSnap", at)
 		end
 	end
@@ -620,50 +701,153 @@ local function spiderBeats(intro: TPlaying, clock: number)
 		flash(SPIDER.FLASH_LANDED)
 		local floor, normal, color = floorUnder(stage)
 		if floor then
-			trexFx.Stomp(floor, normal, color, SPIDER.LANDING_SIZE)
-			trexFx.Wave(floor, SPIDER.LANDING_REACH, SPIDER.LANDING_SPEED)
+			spiderFx.Slam(floor, normal, color, SPIDER.LANDING_SIZE)
 			spiderSounds.Play("Land", floor)
 		end
 	end
 
-	if due(intro, "Study", clock, SPIDER.STUDY) then
-		spiderSounds.Play("Study", bone(intro, "Head") or stage + UP * Tune.LOOK_HEIGHT)
+	if due(intro, "Study", clock, SPIDER.STUDY) then spiderSounds.Play("Study", headOf(intro)) end
+	for i, at in SPIDER.LOOK do
+		if due(intro, `Look{i}`, clock, at) then spiderSounds.Play("Look", headOf(intro)) end
 	end
-	if due(intro, "Raise", clock, SPIDER.RAISE) then
-		spiderSounds.Play("Whoosh", bone(intro, "Head") or stage + UP * Tune.LOOK_HEIGHT)
+	if due(intro, "Raise", clock, SPIDER.RAISE) then spiderSounds.Play("Raise", headOf(intro)) end
+	-- Steel on steel as the blades cross.
+	if due(intro, "Cross", clock, SPIDER.CROSS) then
+		local meet = bladesMeet(intro)
+		if meet then
+			spiderFx.Glint(meet)
+			spiderSounds.Play("Cross", meet)
+		end
 	end
 
-	-- Each draw: its rasp, and sparks off the blades every frame they slide.
+	-- Each draw: its rasp, and sparks thrown down the blade every frame they slide.
 	for i, at in SPIDER.SHARPEN do
 		if due(intro, `Sharpen{i}`, clock, at) then
 			spiderSounds.Play("Sharpen", bladesMeet(intro) or stage + UP * 5)
 		end
 		if clock >= at and clock <= at + SPIDER.DRAW then
 			local meet = bladesMeet(intro)
-			if meet then spiderFx.Scrape(meet) end
+			local root, tip = bone(intro, "Tarsus1_L"), bone(intro, "Tip1_L")
+			if meet and root and tip then spiderFx.Grind(meet, tip - root) end
 			intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_DRAW)
 		end
 	end
 
-	if due(intro, "Salute", clock, SPIDER.SALUTE) then
-		spiderSounds.Play("Salute", bone(intro, "Head") or stage + UP * Tune.LOOK_HEIGHT)
+	-- The last draw throws both blades apart: each tip catches the light.
+	if due(intro, "Parted", clock, SPIDER.SHARPEN[#SPIDER.SHARPEN] + SPIDER.DRAW) then
+		spiderSounds.Play("Parted", bladesMeet(intro) or stage + UP * 5)
+		for _, side in { "L", "R" } do
+			local tip = bone(intro, `Tip1_{side}`)
+			if tip then spiderFx.Glint(tip) end
+		end
 	end
-	if due(intro, "SaluteHeld", clock, SPIDER.SALUTE_HELD) then
-		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_SALUTE)
-		flash(SPIDER.FLASH_SALUTE)
+
+	if due(intro, "Coil", clock, SPIDER.COIL) then spiderSounds.Play("Crouch", headOf(intro)) end
+	if due(intro, "Plant", clock, SPIDER.PLANT) then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_PLANT)
+		for _, side in { "L", "R" } do
+			local floor, normal, color = floorUnder(bone(intro, `Tip1_{side}`) or stage)
+			if floor then spiderFx.Stab(floor, normal, color) end
+		end
+		spiderSounds.Play("BladeHit", headOf(intro))
 	end
-	if due(intro, "Bow", clock, SPIDER.BOW) then
-		spiderSounds.Play("Bow", bone(intro, "Head") or stage + UP * Tune.LOOK_HEIGHT)
+	for side, at in SPIDER.BRACE do
+		if due(intro, `Brace{side}`, clock, at) then footDown(intro, `Tip3_{side}`) end
 	end
-	if due(intro, "Click", clock, SPIDER.CLICK) then
-		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_CLICK)
-		flash(SPIDER.FLASH_CLICK)
-		local left, right = bone(intro, "Fang_L"), bone(intro, "Fang_R")
-		local at = if left and right then left:Lerp(right, 0.5) else bone(intro, "Head")
+
+	if due(intro, "Rear", clock, SPIDER.REAR) then
+		spiderSounds.Play("Rear", headOf(intro))
+		local floor, normal, color = floorUnder(stage)
+		if floor then spiderFx.Kick(floor, normal, color) end
+		-- Four blades flung at the sky, each leaving its slash.
+		for _, leg in SPIDER.RAISED do
+			spiderFx.Swing(bladeEdge(intro, leg, SPIDER.REARED), SPIDER.RIDE_SECONDS, 1)
+		end
+	end
+	-- Its voice builds before its beat (spiderSounds.Lead); the clock runs at real time there.
+	if due(intro, "ScreechVoice", clock, SPIDER.SCREECH - spiderSounds.Lead("Screech")) then
+		spiderSounds.Play("Screech", headOf(intro))
+	end
+	if due(intro, "Screech", clock, SPIDER.SCREECH) then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_SCREECH)
+		flash(SPIDER.FLASH_SCREECH)
+		-- Its core flushes, every raised blade catches the light, and its voice pours out of its jaws.
+		local core = bone(intro, "Abdomen")
+		if core then spiderFx.Flare(core) end
+		for _, leg in SPIDER.RAISED do
+			local tip = bone(intro, `Tip{leg}`)
+			if tip then spiderFx.Glint(tip) end
+		end
+		spiderFx.Screech(function()
+			if playing ~= intro or intro.Clock >= SPIDER.SCREECH_END then return nil, nil end
+			local at, thorax, head = jaws(intro), bone(intro, "Thorax"), bone(intro, "Head")
+			if not at or not thorax or not head then return nil, nil end
+			-- The way its body is turned (it sweeps the screech across the players), down at the floor they stand on.
+			local ahead = (head - thorax) * FLAT
+			if ahead.Magnitude < 1e-3 then return nil, nil end
+			return at, (ahead.Unit - UP * SPIDER.SCREECH_DOWN).Unit
+		end, SPIDER.RIDE_SECONDS)
+	end
+	for i, at in SPIDER.PULSE do
+		if due(intro, `Pulse{i}`, clock, at) then
+			local core = bone(intro, "Abdomen")
+			if core then spiderFx.Flare(core) end
+		end
+	end
+	if clock >= SPIDER.SCREECH and clock <= SPIDER.SCREECH_END then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_SCREECHING)
+	end
+
+	-- All four come down: each leaves its slash in the air, and the floor takes them at once.
+	-- The whoosh builds into the slam (spiderSounds.Lead); the clock runs at real time there.
+	if due(intro, "ChopVoice", clock, SPIDER.SLAM - spiderSounds.Lead("Whoosh")) then
+		spiderSounds.Play("Whoosh", headOf(intro))
+	end
+	if due(intro, "Chop", clock, SPIDER.SCREECH_END) then
+		for _, leg in SPIDER.RAISED do
+			spiderFx.Swing(bladeEdge(intro, leg, SPIDER.SLAM), SPIDER.SLAM - SPIDER.SCREECH_END, 1)
+		end
+	end
+	if due(intro, "Slam", clock, SPIDER.SLAM) then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_SLAM)
+		flash(SPIDER.FLASH_SLAM)
+		local feet = {}
+		for _, leg in SPIDER.RAISED do
+			local tip = bone(intro, `Tip{leg}`)
+			if tip then feet[#feet + 1] = tip end
+		end
+		local left, right = bone(intro, "Tip1_L"), bone(intro, "Tip1_R")
+		local floor, normal, color = floorUnder(if left and right then left:Lerp(right, 0.5) else stage)
+		if floor then
+			spiderFx.Slam(floor, normal, color, SPIDER.SLAM_SIZE, feet)
+			spiderSounds.Play("Land", floor)
+			spiderSounds.Play("BladeHit", floor)
+		end
+	end
+	if due(intro, "JawSnap", clock, SPIDER.SNAP) then
+		intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_SNAP)
+		flash(SPIDER.FLASH_SNAP)
+		local at = jaws(intro)
 		if at then
-			trexFx.Click(at, intro.Stage.ZVector)
+			spiderFx.Click(at, intro.Stage.ZVector)
 			spiderSounds.Play("Click", at)
 		end
+	end
+
+	-- Each stuck blade is wrenched out of the floor and stepped home, then the braced pair.
+	for leg, at in SPIDER.FREE do
+		if due(intro, `Free{leg}`, clock, at) then
+			intro.Jolt = math.max(intro.Jolt, SPIDER.JOLT_WRENCH)
+			local floor, normal, color = floorUnder(bone(intro, `Tip{leg}`) or stage)
+			if floor then
+				spiderFx.Wrench(floor, normal, color)
+				spiderSounds.Play("Wrench", floor)
+			end
+		end
+		if due(intro, `Home{leg}`, clock, at + SPIDER.STEP_HOME) then footDown(intro, `Tip{leg}`) end
+	end
+	for side, at in SPIDER.BRACE_HOME do
+		if due(intro, `BraceHome{side}`, clock, at) then footDown(intro, `Tip3_{side}`) end
 	end
 end
 
@@ -685,6 +869,8 @@ local function finish(intro: TPlaying)
 	if intro.Done.Settle then EnemiesController.PlayClip(intro.InstanceId, "Idle", { Fade = 0, IsLooped = true }) end
 	intro.Grade:Destroy()
 	intro.Focus:Destroy()
+	-- Under the black.
+	clearView.Release(intro.View, true)
 	if intro.Done.MusicDown and not intro.Done.MusicUp then MusicController.Duck(1, Tune.MUSIC_UP_SECONDS) end
 	CameraController.Script(nil, intro.Stage.Position + UP * Tune.LOOK_HEIGHT)
 	BossIntroController.IsPlaying(false)
@@ -742,9 +928,16 @@ local function cameraStep(dt: number): (CFrame, number)
 
 	-- The shot, its handheld wander and the jolt of each beat.
 	local scale = BossesCore.INTRO_KEY_SCALES[intro.Data.AnimationSet] or 1
-	local eye, look, fov, roll = evalShot(intro.Shots, clock)
-	local worldEye = intro.Frame:PointToWorldSpace(eye * scale)
+	local eye, look, fov, roll, shot = evalShot(intro.Shots, clock)
 	local worldLook = intro.Frame:PointToWorldSpace(look * scale)
+	-- Before any wall between them, with what else stands in the way of where the shot looks, of its head and under
+	-- it faded out of this client's view: across a cut at once, and nothing back before the black.
+	local sight = intro.Sight
+	local worldEye = clearView.Eye(worldLook, intro.Frame:PointToWorldSpace(eye * scale), sight.FloorY)
+	sight.Eye = worldEye
+	sight.Subjects[1], sight.Subjects[2] = worldLook, headOf(intro)
+	clearView.Step(intro.View, sight, dt, shot ~= intro.Shot)
+	intro.Shot = shot
 	local wander = keyed(style.Handheld, clock) * Tune.DRIFT_DEGREES
 	local n = os.clock()
 	local drift = CFrame.Angles(
@@ -802,8 +995,19 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		Grade = grade,
 		Focus = focus,
 		IsEnding = false,
+		-- Its own steps break the floor: those slabs are the show.
+		View = clearView.new(instanceId, true, false),
+		Sight = {
+			Eye = Vector3.zero,
+			Subjects = {},
+			Reaches = { 0, kit.UnderRadius },
+			FloorY = stage.Position.Y,
+		},
+		Shot = 0,
 	}
 	playing = intro
+	-- The match is held: a body caught falling would hang where it is through every shot.
+	EnemiesController.ClearCorpses()
 	titleText(kit.Title)
 	titleGlow(style.Glow)
 	titleInk(style.Ink)

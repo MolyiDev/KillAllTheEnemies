@@ -104,11 +104,11 @@ EquipmentService.OnDataLoaded = function(player: Player)
 	if not profile then return end
 	EquipmentService.Sync(player)
 
-	-- Nobody has drawn a piece on a player who just loaded, so wearing none needs no word.
-	sent[player] = { Worn = {}, Key = "" }
+	-- Told even when it is none: a client sets the first word it hears for a player straight on
+	-- (EquipmentWearController), so every client must hear it before any change.
 	broadcast(player, profile)
 	for other, last in sent do
-		if other == player or last.Key == "" or other.Parent ~= Players then continue end
+		if other == player or other.Parent ~= Players then continue end
 		ServerNetworkEquipment.Worn.Fire(player, other, last.Worn)
 	end
 end :: TPlayerEvents.OnDataLoaded

@@ -17,8 +17,9 @@ export type TBoss = {
 	ShieldTarget: boolean,
 	-- The floor under the bubble's middle, looked up once as it rises.
 	ShieldFloor: Vector3?,
-	-- Each guard's beam, its own phase (so beams do not pulse together) and the motes it owes.
-	Beams: { [number]: { Beam: Beam, From: Attachment, Phase: number, Owed: number } },
+	-- Each guard's beam, its own phase (so beams do not pulse together), the motes it owes, and for a spider's sac the
+	-- enemy clock its line was shot at it and where the sac last stood (its body is gone before the shield's word).
+	Beams: { [number]: { Beam: Beam, From: Attachment, Phase: number, Owed: number, LaidAt: number, At: Vector3? } },
 	Anchor: Attachment?,
 	Guards: { number },
 	LastCFrame: CFrame?,
@@ -50,13 +51,15 @@ export type TBoss = {
 	IsDead: boolean,
 }
 
--- What a child is handed of BossController's own: the timeline, the rig's bones, the shake.
+-- What a child is handed of BossController's own: the timeline, the rig's bones, the shake, and `Later` (a call
+-- `seconds` on, on the game's clock: what follows a death, when the boss's own timeline is gone).
 export type TApi = {
 	Schedule: (boss: TBoss, at: number, run: () -> ()) -> (),
 	BoneFrame: (boss: TBoss, name: string) -> CFrame?,
 	BonePosition: (boss: TBoss, name: string) -> Vector3?,
 	Shake: (at: Vector3, preset: { number }, scale: number?) -> (),
 	Facing: (boss: TBoss) -> Vector3,
+	Later: (seconds: number, run: () -> ()) -> (),
 }
 
 return {}

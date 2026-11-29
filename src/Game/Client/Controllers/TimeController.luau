@@ -1,8 +1,9 @@
 -- The client's half of the match clock: TimeCore follows the server's scale (TimeService), eased the same way, and the
 -- local body is slowed with it. The body is the one thing this side leaves to the engine's physics, so its slow
 -- motion is made here: gravity goes with the square of the scale and its speeds with the scale, which keeps every
--- fall and jump the same shape, only slower. While the upgrade cards cover the screen it neither walks nor jumps, and
--- in a spider's web patch (Utils/spiderFx) it wades. The Speed card is laid on here too: the walk is the client's.
+-- fall and jump the same shape, only slower. While the upgrade cards cover the screen, or a spider's web holds it
+-- (Bosses.Webbed), it neither walks nor jumps, and in a spider's web patch (Utils/spiderFx) it wades. The Speed card
+-- is laid on here too: the walk is the client's.
 --
 -- This is the only writer of the local Humanoid's WalkSpeed, JumpPower and JumpHeight, and of Workspace.Gravity.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -21,6 +22,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local ServerNetworkGame = Network.Server.Game
+local ServerNetworkBosses = Network.Server.Bosses
 
 -- Under this scale the body's vertical speed is too small to read its full-speed fall back from (contact noise
 -- divided by almost nothing), so the last one read is kept until the clock runs again.
@@ -43,12 +45,14 @@ local writtenJumpScale = 1
 -- The scale the body was last stepped at, and its vertical speed at full speed.
 local steppedScale = 1
 local fullFallSpeed = 0
+-- The game clock a web holds the body until (Bosses.Webbed).
+local webbedUntil = 0
 
 local function stepBody()
 	local body, part = humanoid, root
 	if not body or not part then return end
 	local scale = TimeCore.TimeScale
-	local isStill = UpgradePickController.IsCovering()
+	local isStill = UpgradePickController.IsCovering() or TimeCore.GameClock < webbedUntil
 	local speed = UpgradesCore.WalkScale(UpgradePickController.GetStat(EUpgradesIds.Speed))
 
 	local walkScale = if isStill
@@ -87,6 +91,7 @@ TimeController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	writtenJumpScale = 1
 	steppedScale = 1
 	fullFallSpeed = 0
+	webbedUntil = 0
 end :: TCharacterEvents.OnCharacterAdded
 
 TimeController.OnSelfCharacterRemoving = function()
@@ -97,6 +102,12 @@ end :: TCharacterEvents.OnCharacterRemoving
 ServerNetworkGame.TimeScale.On(function(scale: number, seconds: number, enemyScale: number)
 	TimeCore.SetEnemyTimeScale(enemyScale)
 	TimeCore.TweenTimeScale(scale, seconds)
+end)
+
+-- Caught in the middle of a Spider Queen's web: held where it stands. The body is this client's, so the server only
+-- says for how long.
+ServerNetworkBosses.Webbed.On(function(seconds: number)
+	webbedUntil = math.max(webbedUntil, TimeCore.GameClock + seconds)
 end)
 
 TimeCore.OnTimeScaleChange:Connect(function(scale: number)

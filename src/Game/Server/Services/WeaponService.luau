@@ -43,6 +43,9 @@ local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 -- Not while under the floor: nothing can hit it there.
 local PiecedQuery =
 	EnemyWorld:query(Components.Position, Components.Yaw, Components.AimPieces):without(Tags.Submerged):cached()
+-- A boss hanging shielded on its line (a Brood) is out of the spatial hash but its shield still takes shots.
+local HangingQuery =
+	EnemyWorld:query(Components.Position, Components.Yaw, Components.Data):with(Tags.Submerged, Tags.Shielded):cached()
 
 local Tune = table.freeze({
 	-- A shot is accepted this much early against the gun's interval, for the jitter between two of the client's.
@@ -146,6 +149,14 @@ function WeaponService.ResetRun()
 	end
 end
 
+-- A long body's pieces as bodies, each mapped to its entity.
+local function addPieces(enemyEntity: jecs.Entity<any>, position: vector, yaw: number, pieces: { TData.TEnemyAimPiece })
+	local first = GunsCore.AddPieces(bodies, position :: any, Vector3.new(math.sin(yaw), 0, math.cos(yaw)), pieces)
+	for index = first, bodies.Count do
+		bodyEntities[index] = enemyEntity
+	end
+end
+
 -- Every body a shot from `origin` along `direction` could reach: the box around its whole cone, out to `range`.
 local function gatherBodies(origin: Vector3, direction: Vector3, range: number, spreadDeg: number, pad: number)
 	local finish = origin + direction * range
@@ -185,10 +196,13 @@ local function gatherBodies(origin: Vector3, direction: Vector3, range: number, 
 	end
 
 	for enemyEntity, position, yaw, pieces in PiecedQuery do
-		local first = GunsCore.AddPieces(bodies, position :: any, Vector3.new(math.sin(yaw), 0, math.cos(yaw)), pieces)
-		for index = first, bodies.Count do
-			bodyEntities[index] = enemyEntity
-		end
+		addPieces(enemyEntity, position, yaw, pieces)
+	end
+
+	for enemyEntity, position, yaw, enemyData in HangingQuery do
+		local boss = enemyData.Boss
+		local pieces = if boss then boss.BroodAimPieces else nil
+		if pieces then addPieces(enemyEntity, position, yaw, pieces) end
 	end
 end
 

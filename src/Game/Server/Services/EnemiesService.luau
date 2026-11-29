@@ -394,6 +394,16 @@ function EnemiesService.KillAll(inflictorEntity: jecs.Entity<any>?, origin: vect
 	nukeInflictor = inflictorEntity
 end
 
+-- Gives a body `amount` of its health back, up to its maximum (a boss that has finished a player).
+function EnemiesService.Heal(enemyEntity: jecs.Entity<any>, amount: number)
+	if not EnemyWorld:contains(enemyEntity) then return end
+	local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
+	local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
+	if not health or not maxHealth then return end
+	EnemyWorld:set(enemyEntity, Components.CurrentHealth, math.min(health + amount, maxHealth))
+	isBossBarDirty = true
+end
+
 -- One blow on one body. `damage` is the server's figure, never the client's. Returns what landed, or nothing when
 -- it did not (gone, immune).
 function EnemiesService.Damage(

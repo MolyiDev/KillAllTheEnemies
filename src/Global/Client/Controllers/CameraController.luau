@@ -649,6 +649,10 @@ local function update(dt: number)
 		moveDot()
 		local cframe, fov = step(dt)
 		CameraController.AimCFrame = cframe
+		-- A blow's kick is laid on a scene as on the player's own view: a scene that cannot be jolted feels like film.
+		if recoilX ~= 0 or recoilY ~= 0 or recoilXVel ~= 0 or recoilYVel ~= 0 then
+			cframe *= computeRecoilOffset(dt)
+		end
 		camera.CFrame = if #activeShakes > 0 then cframe * computeShakeOffset() else cframe
 		camera.FieldOfView = fov
 		return

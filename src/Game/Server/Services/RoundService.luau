@@ -28,6 +28,7 @@ local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -382,7 +383,8 @@ local function spawnBosses()
 			continue
 		end
 
-		local bossHealth = RoundCore.GetBossHealthScale(open.Round, #Players:GetPlayers())
+		local playerCount = #Players:GetPlayers()
+		local bossHealth = RoundCore.GetBossHealthScale(open.Round, playerCount)
 		local enemyEntity = BossIntroService.Arrive(boss.Id, bossHealth, open.DamageScale)
 		if not enemyEntity then
 			-- Nowhere to stage it (nobody standing): the old way in, on the spawn ring.
@@ -393,7 +395,10 @@ local function spawnBosses()
 		end
 
 		track(open, enemyEntity)
-		if enemyEntity then bosses[enemyEntity] = true end
+		if enemyEntity then
+			bosses[enemyEntity] = true
+			EnemyWorld:set(enemyEntity, Components.SummonScale, RoundCore.GetSummonHealthScale(open.Round, playerCount))
+		end
 		open.IsBossPending = false
 	end
 end

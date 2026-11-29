@@ -38,6 +38,9 @@ local Layout = table.freeze({
 	COUNT = 98,
 	COUNT_GAP = 15,
 	COUNT_TEXT = 67,
+	-- GO is ~1.32 x its text size wide, twice a digit: at 67 it ran edge to edge and its beat threw it past the square.
+	-- At 50 it keeps about a digit's air, and its punch stays inside the face.
+	GO_TEXT = 50,
 	-- The skip block, x from the screen's right edge to each piece's left.
 	SKIP = Vector2.new(545, 15),
 	-- 12 px narrower than his 302, so it stands 19 off VOTES: at his 7, its brackets under the hand landed on VOTES.
@@ -224,6 +227,10 @@ local function plate(state: Types.THudState): { Instance }
 		return state.Countdown() <= HOT_SECONDS
 	end
 
+	local isGo = function()
+		return state.Countdown() <= 0
+	end
+
 	local beat = function(): number
 		return Motion.Fade(state.Now(), state.CountdownAt(), Timing.TICK)
 	end
@@ -387,16 +394,18 @@ local function plate(state: Types.THudState): { Instance }
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
-			TextSize = Layout.COUNT_TEXT,
+			TextSize = function()
+				return if isGo() then Layout.GO_TEXT else Layout.COUNT_TEXT
+			end,
 			ZIndex = 4,
 			Text = function()
-				local left = state.Countdown()
-				return if left > 0 then tostring(left) else "GO"
+				return if isGo() then "GO" else tostring(state.Countdown())
 			end,
 			create("UIScale")({
 				Scale = function()
 					local k = beat()
-					return 1 + (if isHot() then 0.45 else 0.3) * k * k
+					local punch = if isHot() and not isGo() then 0.45 else 0.3
+					return 1 + punch * k * k
 				end,
 			}),
 		}),

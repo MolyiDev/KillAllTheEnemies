@@ -16,6 +16,9 @@ local LEAD: { [string]: number } = table.freeze({
 	TailSweep = 0.36,
 	Snort = 0.312,
 	Rise = 0.02,
+	-- The execution's (Review/TRexExecution): the fling's and the hack's peaks.
+	Toss = 0.36,
+	Hack = 0.25,
 })
 
 type TFade = { Sound: Sound, Volume: number, StartedAt: number, Seconds: number }
@@ -28,10 +31,8 @@ function trexSounds.Lead(name: string): number
 	return LEAD[name] or 0
 end
 
--- `owner` (a boss's instance id) when the cue is one of its moves, so its death can fade what is still ringing.
-function trexSounds.Play(name: string, at: Vector3, owner: number?)
-	local _, sound = SoundsCore.PlayWorldNamed(GROUP, name, at)
-	if not sound or not owner then return end
+-- `sound`, one of `owner`'s move cues out of any boss's bank, eased out with the rest on its death (FadeOut).
+function trexSounds.Ring(owner: number, sound: Sound)
 	local list = ringing[owner]
 	if not list then
 		list = {}
@@ -46,6 +47,12 @@ function trexSounds.Play(name: string, at: Vector3, owner: number?)
 	end
 
 	list[#list + 1] = sound
+end
+
+-- `owner` (a boss's instance id) when the cue is one of its moves, so its death can fade what is still ringing.
+function trexSounds.Play(name: string, at: Vector3, owner: number?)
+	local _, sound = SoundsCore.PlayWorldNamed(GROUP, name, at)
+	if sound and owner then trexSounds.Ring(owner, sound) end
 end
 
 -- Every cue `owner` started that is still ringing eases out over `seconds` of real time, so a move cut short by its

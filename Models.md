@@ -927,7 +927,7 @@ lune run tools/lobby/range_front.luau /tmp/old.rbxl Assets/models/Lobby/Range/Ra
   authored world position, so author it in place.
 - A shell mesh (the SHOP's body) cannot be given a door: build the room behind a lifted front from Parts.
 
-## 16. A boss as rigid pieces on one skinned mesh (the Giant Spider's rig, 2026-11-26)
+## 16. A boss as rigid pieces on one skinned mesh (the Spider Queen's rig, 2026-11-26)
 
 The spider is one mirrored mesh (`Neon` in `Assets/models/Bosses/Spider/Spider.blend`, a Mirror modifier on X, four
 materials) on 70 bones, every vertex 100% on one bone, so the walk can be solved per joint in game and the death can
@@ -956,6 +956,9 @@ mesh as it stood; the backup before it is `Spider_v10_before_rig.blend`. Do not 
   own plane.
 - **The body's pieces were open shells before the rig** (rings, plates, spikes, the core open on the mirror plane):
   they were split, never capped. Cap only what was closed, and never the rims on the mirror plane.
+- **`Victim`, under `Root`** (2026-11-27): where the body in her execution is, an R6 Torso's frame carried by the
+  ExecuteKill and ExecuteEscape clips (Animations.md section 19). It rests inside the thorax and is made by the
+  clips' bake when a file has none; `export.py` gives it a sliver of skin as the Tips have.
 - **`Tip` bones carry no skin**: the in-game IK's end effectors and the measure of where a blade touches. The importer
   drops a bone with no weights (section 10, the Bloater's anchors), so `anim/export.py` gives each a 0.03-stud
   triangle inside its blade's point, weighted to it: all sixteen came through the upload.
@@ -966,7 +969,7 @@ mesh as it stood; the backup before it is `Spider_v10_before_rig.blend`. Do not 
   (`Leg{n}L` -> `Coxa{n}_L`, `Body` -> `Thorax`, `Fangs` -> both `Chelicera`) and left unassigned, so Object mode shows
   the rest pose. They turned whole legs from the hip only, and were replaced on 2026-11-26 by the clips of Animations.md
   section 19 (Attack, Jump, Walk, Run and IntroStart deleted: the walk is the game's IK).
-- **In the place (2026-11-26)**: `ReplicatedStorage.Models.Enemies.GiantSpider`, four skinned MeshParts (`Bone`
+- **In the place (2026-11-26)**: `ReplicatedStorage.Models.Enemies.SpiderQueen`, four skinned MeshParts (`Bone`
   primary, `Neon` in Neon, `Steel` in Metal, `Dark`) each joined to `Bone` by a `SkinJoint` WeldConstraint, rebuilt
   into the contract as the T-Rex was (section 16 of Animations.md, Exporting): `Root` moved under `Bone` at
   (0, -10.01, 1.45) in its frame, every part moved down 8.29 so Root sits at minus half the extents' height, the
@@ -977,8 +980,62 @@ mesh as it stood; the backup before it is `Spider_v10_before_rig.blend`. Do not 
   Blender), and exported that way the blocks came out rounded in Roblox. `anim/export.py` sets every face flat before
   the FBX; the model asset's second version is the flat one (`preview/shading_smooth_vs_flat.png`). A boss mesh in this
   game is exported with flat faces.
-- **Its egg sac** (`Spider/anim/build_sac.py`, `Spider/sac/`): a placeholder rig in the same contract (`Root` > `Sac`,
-  parts `Bone`, `Neon`, `Web`), with a pulsing `Idle` (`Animations.Enemies.EggSac`), as `Models.Enemies.SpiderEggSac`.
+- **Its egg** (2026-11-27; `Spider/anim/build_egg.py`, exported by `export_egg.py` to `fbx/egg/`): a cracked bone
+  shell over a glowing yolk on a ring of stud bricks, in the same contract (`Root` > `Sac` > `Core`, `Lower1-6`,
+  `Upper1-6`, `Cap`; `Core` > `Peek1-2`, the hatchling legs inside), every plate a rigid piece on its own bone, parts
+  `Bone`, `Neon`, `Stud` (`Stud` carries the maps' stud texture, set as its TextureID in the place), with its
+  heartbeat `Idle` (`Animations.Enemies.EggSac`), as `Models.Enemies.SpiderEggSac`. The first placeholder
+  (`build_sac.py`, `Spider/sac/`) is no longer in the place.
+- **Her young, the Spiderling** (2026-11-27; `build_spiderling.py`, `spiderling_clips.py`, `export_spiderling.py`,
+  `fbx/spiderling/`): its own body and 23-bone skeleton (`Root` > `Thorax` > `Head`, `Abdomen` > `Shell`, and per
+  leg n of three a side `Femur{n}_L` > `Tibia` > `Tarsus`), shaped after a Tripo model of its concept but every piece
+  made from measures: a lifted, decimated skin had stray triangles, a head that leaned and red that bled off the
+  eyes. Modelled at the queen's size and brought to the game's (0.22) by the exporter, clips' translations with it,
+  so it is put in the place at its own size. Parts `Bone` and `Neon`, as `Models.Enemies.Spiderling`; clips Idle, Walk, Bite and
+  Death under `Animations.Enemies.Spiderling`. No IK: the Walk's stride is made for its `BaseMovementSpeed`.
+- **Into the place by script** (`Spider/anim/place_build.py queen|egg|spiderling`): inserts an uploaded rig and
+  rebuilds it into the contract through the Tripwire daemon (Root under `Bone`, the importer's parts deleted, every
+  part down half the rig's height, `SkinJoint`s, the clips' Animations), replacing a model of the same name only
+  once the new one is whole. The queen's capped mesh (a new asset, 2026-11-27) went in this way; her bones did not change,
+  so her clips stayed. So did the rig with the `Victim` bone the same day: a bone added changes no other bone's
+  rest, so every clip already uploaded still plays. An inserted model carries its asset's display name, so the
+  script renames it before reading its parts.
 - **The front coxae sit against the head.** Swung round far enough to reach across the face, a front coxa carries
   its femur into the skull; a pose that crosses the front blades holds the coxa's swing back (Animations.md section
   19). Check a pose against the head by sampling the leg surfaces, not counting vertices.
+
+## 17. A prop of several colours, into the place with no Studio step (the dynamite, 2026-11-27)
+
+The explosives of the T-Rex's escape (`ReplicatedStorage.Models.Dynamite`; its use is Animations.md section 16, "A
+prop the player uses in a scene"). Built by `Assets/models/Bosses/TRex/anim/dynamite.py` into the open `TRex.blend`
+(a collection `Dynamite`: one mesh per colour under an Empty, as the T-Rex is `Bone` and `Neon`), every size and
+colour a constant at its top. 748 triangles; 1.22 x 1.17 x 2.45 studs with its fuse.
+
+```sh
+cd Assets/models/Bosses/TRex/anim
+blender -b <a copy>/TRex.blend --python dynamite_export.py -- ../fbx/dynamite     # Dynamite.fbx, Dynamite.json
+# Tripwire: upload_asset (Model) -> download_asset (that id) to ../fbx/dynamite/Dynamite_upload.rbxm
+python3 tools/uimatt/strip.py <upload.rbxm> <stripped.rbxm> Tags                   # from the repo root
+lune run dynamite_rbxm.luau <stripped.rbxm> ../fbx/dynamite/Dynamite.json ../fbx/Dynamite.rbxm
+```
+
+- **One FBX, one upload, every piece in place.** A static FBX of several meshes comes back as a Model of MeshParts,
+  each at the place it was exported at and at its exact size, in the `.blend`'s (x, y, z) as (-x, z, y): the half
+  turn of section 3, but of the whole model as one body, so nothing has to be turned or placed by hand. The builder
+  asserts each part is within 0.01 studs of where the export said.
+- **Downloaded and rebuilt offline, served by Rojo.** `dynamite_rbxm.luau` colours the parts (they arrive grey),
+  makes the ember Neon, welds each to an unseen `Root` at the bundle's middle (the PrimaryPart: the game moves it and
+  nothing else) and writes the `.rbxm` that `game.project.json` maps. No insert, no save of the place, and a rebuild
+  is one command. `rojo build` and a lune read of the built place prove the meshes came through.
+- **lune's names for a MeshPart**: its mesh is `MeshContent` (reading `MeshId` or `Position` throws "missing default
+  value": use `CFrame.Position`), and a downloaded model needs its `Tags` stripped first.
+- **The exporter needs object mode.** `TRex.blend` is saved posing its rig, and headless every select and export
+  operator fails its poll until `mode_set(mode="OBJECT")`.
+- **Sized in the game's studs, built at the file's.** The T-Rex's file is 0.8 of the game, so the builder writes
+  everything times 0.8 to stand beside the rig, and the export divides it back.
+- **ror cannot draw it**: the meshes are the group's, and with no `ROBLOX_ASSET_DELIVERY_API_KEY` the render is an
+  empty frame with no warning. Judged in Blender (`preview/Dynamite_sheet.png`) and filmed in the scene through the
+  game's camera; in Studio it was read as numbers only.
+- **What made it read** at the 40 pixels the scene's camera gives it: saturated red against the bone and green, two
+  dark straps, a glowing ember at the end of a curled fuse. One wide belt with a gold buckle on red and cream read
+  as a Santa suit.

@@ -337,11 +337,14 @@ BackGunController.OnPlayerDisconnected = function(player: Player)
 	worn[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
+-- The first word for a player is what they wore on joining, not a change: their character is often in before their
+-- profile loads, so it goes straight on, silently.
 ServerNetworkLoadout.Worn.On(function(player: Player, gunId: number)
 	if not player or player.Parent ~= Players then return end
+	local isChange = worn[player] ~= nil
 	worn[player] = gunId
 	for _, wearer in wearers do
-		if wearer.Player == player then refresh(wearer, true) end
+		if wearer.Player == player then refresh(wearer, isChange) end
 	end
 end)
 

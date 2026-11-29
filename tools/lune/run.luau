@@ -1,0 +1,303 @@
+-- Headless model of a whole run (Balance.md section 9): how long each wave and each boss takes, when each gun step is
+-- afforded, how hard the waves press and how many blows a player stands. One player (or a party, each with the same
+-- gun) who buys the next gun step the moment the Gold is there and takes a card after every wave. Waves are fought
+-- as guns.luau fights a crowd (crowd.luau: standing still, shooting the nearest), so the seconds are a gun's best and
+-- the share of bodies that reach the player is a worst case. Three card hands are read side by side:
+--   * none: no card ever adds damage;
+--   * average: every card picked as often as any other, at the average rarity;
+--   * gunner: Damage or Fire Rate whenever a hand shows one (53% of hands), at the average rarity.
+-- A boss is not fought here, only timed: its health over the gun's damage a second while it can be shot
+-- (BOSS_UPTIME, an estimate) plus each shield (its summons' health over the same gun, or the shield's own seconds).
+-- Run from the repo root:
+--   lune run tools/lune/run.luau "$PWD" [players] [last wave]
+local process = require("@lune/process")
+local H = require("./harness")(process.args[1])
+
+local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
+local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
+local UpgradesCore = H.require("ReplicatedStorage/Shared/Core/UpgradesCore")
+local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
+local EUpgradesIds = H.require("ReplicatedStorage/Types/Enums/Data/EUpgradesIds")
+local ERarities = H.require("ReplicatedStorage/Types/Enums/ERarities")
+local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
+local Crowd = require("./crowd")(H)
+
+local PLAYERS = tonumber(process.args[2]) or 1
+local LAST_WAVE = tonumber(process.args[3]) or 45
+local MAP = "Baseplate"
+local SEEDS = 3
+-- Seconds a player takes over a hand of cards (UpgradesCore.AUTO_PICK_SECONDS at most).
+local PICK_SECONDS = 4
+-- The share of a boss fight its body can be shot and the player is shooting it: the rest is its dives, leaps and
+-- hangs, and the player running from a warning with their back to it. An estimate, not measured.
+local BOSS_UPTIME = 0.7
+-- Seconds lost to each summon besides shooting it: turning to it, walking to it, its rise.
+local SUMMON_SECONDS = 1.5
+-- The roar that raises a shield and the body coming back from it.
+local SHIELD_EXTRA_SECONDS = 4
+-- A hand of three out of ten different cards shows Damage or Fire Rate this often: 1 - C(8,3) / C(10,3).
+local GUNNER_SHARE = 1 - 56 / 120
+-- CharacterService's Tune: health back a second, once nothing has hit for this long. Keep them in step.
+local REGEN_PER_SECOND = 5
+local REGEN_DELAY_SECONDS = 4
+
+-- The average of UpgradesCore's rarity multipliers by its weights (kept in step with RARITY_WEIGHTS there).
+local AVERAGE_RARITY = (
+	450 * UpgradesCore.MULTIPLIERS[ERarities.Common]
+	+ 250 * UpgradesCore.MULTIPLIERS[ERarities.Uncommon]
+	+ 150 * UpgradesCore.MULTIPLIERS[ERarities.Rare]
+	+ 100 * UpgradesCore.MULTIPLIERS[ERarities.Epic]
+	+ 40 * UpgradesCore.MULTIPLIERS[ERarities.Legendary]
+	+ 10 * UpgradesCore.MULTIPLIERS[ERarities.Mythic]
+) / 1000
+
+local UPGRADES = DataCore.Upgrades.ById
+local UPGRADE_COUNT = #DataCore.Upgrades.All
+
+-- What `picks` picks of a card add up to, at the average rarity.
+local function cardSum(upgradeId: number, picks: number): number
+	local data = UPGRADES[upgradeId]
+	return data.Value * AVERAGE_RARITY * math.min(picks, data.MaxLevel)
+end
+
+-- (damage, fire rate, armor) a hand adds after `cards` cards.
+local HANDS = {
+	{
+		Name = "none",
+		Of = function(_: number)
+			return 0, 0, 0
+		end,
+	},
+	{
+		Name = "average",
+		Of = function(cards: number)
+			local each = cards / UPGRADE_COUNT
+			return cardSum(EUpgradesIds.Damage, each),
+				cardSum(EUpgradesIds.FireRate, each),
+				cardSum(EUpgradesIds.Armor, each)
+		end,
+	},
+	{
+		Name = "gunner",
+		Of = function(cards: number)
+			local each = cards * GUNNER_SHARE / 2
+			return cardSum(EUpgradesIds.Damage, each), cardSum(EUpgradesIds.FireRate, each), 0
+		end,
+	},
+}
+
+local function gunWith(gun, damage: number, rate: number)
+	local out = table.clone(gun)
+	out.Damage = gun.Damage * (1 + damage)
+	out.FireInterval = gun.FireInterval / (1 + rate)
+	return out
+end
+
+-- The Gold one body of `round`'s mix pays on average, and the health of one.
+local function mixOf(round: number): (number, number)
+	local pool = {}
+	local weight = RoundCore.GetPool(round, MAP, DataCore.Enemies.All, pool)
+	local healthScale = RoundCore.GetScales(round)
+	local gold, health = 0, 0
+	for _, enemyData in pool do
+		local share = enemyData.SpawnWeight / weight
+		gold += RoundCore.GetKillGold(enemyData, round) * share
+		health += enemyData.BaseMaxHealth * healthScale * share
+	end
+
+	return gold, health
+end
+
+-- Seconds a boss of `round` lasts against `dps` a player.
+local function bossSeconds(boss, round: number, dps: number): number
+	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
+	local summonScale = RoundCore.GetSummonHealthScale(round, PLAYERS)
+	local party = dps * PLAYERS
+	local seconds = health / (party * BOSS_UPTIME)
+	for _, attack in boss.Attacks do
+		local lines = attack.HealthLines
+		local summons = attack.Summons
+		if not lines or not summons then continue end
+		local summon = DataCore.Enemies.ById[summons]
+		local count = attack.Count or 4
+		local shield = count * (summon.BaseMaxHealth * summonScale / party + SUMMON_SECONDS)
+		seconds += #lines * (math.min(shield, attack.ShieldSeconds or 25) + SHIELD_EXTRA_SECONDS)
+	end
+
+	return seconds
+end
+
+local function clock(seconds: number): string
+	return string.format("%d:%02d", seconds // 60, seconds % 60)
+end
+
+-- The hand the waves are fought with.
+local AVERAGE = HANDS[2]
+local ladder = GunsCore.STARTER_LADDER
+local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
+
+print(
+	string.format(
+		"A run of %d, %d player(s), starter guns, the average hand of cards. Ladder prices: %s. Health levels: %s (+%d each).",
+		LAST_WAVE,
+		PLAYERS,
+		table.concat(GunsCore.LADDER_PRICES, " / "),
+		table.concat(healthUpgrades.PRICES, " / "),
+		healthUpgrades.GAIN
+	)
+)
+print(
+	"\nwave  bodies  health  gun              Basic: shots, s   wave s  reach  hurt   gold: wave  held    clock   bought"
+)
+
+local gold, tier, seconds = 0, 1, 0
+local sinceBoss = 0
+local bossRows = {}
+for round = 1, LAST_WAVE do
+	local cards = round - 1
+	local damage, rate = AVERAGE.Of(cards)
+	local step = ladder[tier]
+	local base = DataCore.Guns.ById[step.Gun]
+	local gun = gunWith(base, damage, rate)
+	local count = RoundCore.GetCount(round, PLAYERS)
+	-- A party shares the wave: each fights their share of it.
+	local own = math.max(math.floor(count / PLAYERS + 0.5), 1)
+
+	local waveSeconds, reach, hurt = 0, 0, 0
+	for seed = 1, SEEDS do
+		local ran, reached, taken = Crowd.Wave(gun, round, own, seed)
+		waveSeconds += ran / SEEDS
+		reach += reached / SEEDS
+		hurt += taken / SEEDS
+	end
+
+	local killGold, bodyHealth = mixOf(round)
+	local clearGold = RoundCore.GetClearRewards(round)
+	local earned = killGold * own + clearGold
+	gold += earned
+
+	local healthScale = RoundCore.GetScales(round)
+	local basicHealth = basic.BaseMaxHealth * healthScale
+	-- A shotgun's pellets on one body at fighting distance: all of them.
+	local shots = math.ceil(basicHealth / gun.Damage)
+
+	local bought = {}
+	while ladder[tier + 1] and gold >= ladder[tier + 1].Price do
+		tier += 1
+		gold -= ladder[tier].Price
+		bought[#bought + 1] = ladder[tier].Label
+	end
+
+	seconds += RoundCore.PREPARE_SECONDS + waveSeconds + PICK_SECONDS
+	sinceBoss += RoundCore.PREPARE_SECONDS + waveSeconds + PICK_SECONDS
+	print(
+		string.format(
+			"%-5d %-7d %-7.0f %-16s %2d, %-4.2f         %-7.1f %3.0f%%   %-6.0f %-11.0f %-7.0f %-7s %s",
+			round,
+			count,
+			bodyHealth * count,
+			base.Name,
+			shots,
+			(shots - 1) * gun.FireInterval,
+			waveSeconds,
+			reach * 100,
+			hurt,
+			earned,
+			gold,
+			clock(seconds),
+			table.concat(bought, ", ")
+		)
+	)
+
+	if not RoundCore.IsBossRound(round) then continue end
+	local boss = RoundCore.GetBoss(round, MAP, DataCore.Enemies.ById)
+	if not boss then continue end
+	-- The gun held as the boss arrives: what the wave just bought counts.
+	local held = DataCore.Guns.ById[ladder[tier].Gun]
+	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
+	local row = { Round = round, Boss = boss, Gun = held, Way = sinceBoss, Health = health, Hands = {} }
+	for index, hand in HANDS do
+		local handDamage, handRate = hand.Of(round)
+		local carried = gunWith(held, handDamage, handRate)
+		local dps = carried.Damage / carried.FireInterval
+		row.Hands[index] = { Dps = dps, Seconds = bossSeconds(boss, round, dps) }
+		if hand == AVERAGE then
+			seconds += row.Hands[index].Seconds
+		end
+	end
+
+	bossRows[#bossRows + 1] = row
+	sinceBoss = 0
+	gold += RoundCore.GetKillGold(boss, round)
+end
+
+print(
+	"\nbodies: the wave's count. health: all of them together. Basic: the gun's shots and seconds on one Basic Zombie."
+)
+print("reach: the share of the wave that got to a player who never moved. hurt: the health their blows took from them")
+print(
+	string.format(
+		"(a player has %d, to %d with every level, and gets %d back a second after %d s unhurt). held: Gold after buying.",
+		healthUpgrades.BASE,
+		healthUpgrades.BASE + healthUpgrades.GAIN * healthUpgrades.MAX_LEVEL,
+		REGEN_PER_SECOND,
+		REGEN_DELAY_SECONDS
+	)
+)
+
+print(
+	"\nboss            wave  health   gun              way there  | hand: damage a second, the fight, against the way there"
+)
+for _, row in bossRows do
+	local cells = {}
+	for index, hand in HANDS do
+		local own = row.Hands[index]
+		cells[#cells + 1] =
+			string.format("%s %4.0f %s x%.2f", hand.Name, own.Dps, clock(own.Seconds), own.Seconds / row.Way)
+	end
+	print(
+		string.format(
+			"%-15s %-5d %-8.0f %-16s %-10s | %s",
+			row.Boss.Name,
+			row.Round,
+			row.Health,
+			row.Gun.Name,
+			clock(row.Way),
+			table.concat(cells, " | ")
+		)
+	)
+end
+
+print("\nblows to down a player (bare: base health, no armor | built: every health level, the average hand's armor)")
+print("wave  " .. (function()
+	local names = {}
+	for _, enemyData in DataCore.Enemies.All do
+		if enemyData.BaseDamage > 0 then names[#names + 1] = string.format("%-18s", enemyData.Name) end
+	end
+	return table.concat(names, " ")
+end)())
+local builtHealth = healthUpgrades.BASE + healthUpgrades.GAIN * healthUpgrades.MAX_LEVEL
+for _, round in { 1, 5, 10, 15, 30, 45 } do
+	if round > LAST_WAVE then continue end
+	local _, damageScale = RoundCore.GetScales(round)
+	local _, _, armor = AVERAGE.Of(round - 1)
+	local cells = {}
+	for _, enemyData in DataCore.Enemies.All do
+		if enemyData.BaseDamage <= 0 then continue end
+		-- Its hardest single blow.
+		local scale = 0
+		for _, attack in enemyData.Attacks do
+			scale = math.max(scale, attack.DamageScale)
+		end
+
+		local blow = enemyData.BaseDamage * damageScale * scale
+		cells[#cells + 1] = string.format(
+			"%3.0f: %2d | %2d       ",
+			blow,
+			math.ceil(healthUpgrades.BASE / blow),
+			math.ceil(builtHealth / (blow * (1 - math.min(armor, UpgradesCore.MAX_ARMOR))))
+		)
+	end
+	print(string.format("%-5d %s", round, table.concat(cells, " ")))
+end

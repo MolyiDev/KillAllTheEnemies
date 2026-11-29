@@ -468,7 +468,8 @@ end
 
 local function checkWiped()
 	if MatchService.State ~= EMatchState.Running or next(reviving) ~= nil or next(testDowns) ~= nil then return end
-	if CharacterService.CountAlive() > 0 then return end
+	-- A body a boss is finishing is not down for good yet: a revive bought in time breaks them out.
+	if CharacterService.CountAlive() > 0 or CharacterService.HasClaims() then return end
 	endMatch()
 end
 
@@ -619,8 +620,12 @@ CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
 			return true
 		end)
 	end
-	checkWiped()
+	-- After every other listener: a boss may claim the body to finish it (BossService), and a claimed body is not
+	-- down for good yet.
+	task.defer(checkWiped)
 end)
+
+CharacterService.OnUnclaimed:Connect(checkWiped)
 
 EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: number)
 	local score = if killerPlayer then scores[killerPlayer] else nil
@@ -689,7 +694,12 @@ PurchasesService.Register(EProducts.QuickRevive, function(player: Player)
 		reviveTargets[player] = nil
 		CharacterService.Revive(target)
 	end
-end, true)
+end, function(player: Player)
+	-- A boss is finishing the one they picked: the escape has to be settled before the scene's trigger, so that
+	-- revive does not wait for the dialog's OK.
+	local target = reviveTargets[player]
+	return not (target and CharacterService.IsClaimed(target))
+end)
 
 -- DOUBLE YOUR GEMS: as many Gems again as the buyer's play has earned this run and not doubled yet. Charged only
 -- under the results, and only for the product that amount is priced at.

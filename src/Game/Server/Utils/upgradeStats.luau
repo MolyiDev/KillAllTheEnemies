@@ -12,12 +12,16 @@ function upgradeStats.Get(player: Player, upgradeId: number): number
 end
 
 function upgradeStats.Add(player: Player, upgradeId: number, amount: number)
+	upgradeStats.Set(player, upgradeId, upgradeStats.Get(player, upgradeId) + amount)
+end
+
+function upgradeStats.Set(player: Player, upgradeId: number, amount: number)
 	local own = stats[player]
 	if not own then
 		own = {}
 		stats[player] = own
 	end
-	own[upgradeId] = (own[upgradeId] or 0) + amount
+	own[upgradeId] = amount
 end
 
 function upgradeStats.Clear(player: Player)

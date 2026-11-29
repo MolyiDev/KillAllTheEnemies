@@ -1,8 +1,8 @@
 -- A boss's body in the fight: each of its moves (Bosses.Move) played as its clip at the clip's own timing, its runs,
 -- turns and dive drawn exactly where the server moves it (EnemiesController.Drive), and the weight of a body this big:
 -- every footfall felt, its bite, tail, charge, spines, dive, roar, the shield its guards hold up and the beams that tie
--- them to it, and its fall. This says when and where off the body's own bones; Utils/trexFx draws it, and the shake is
--- this module's. The Giant Spider's own moves are its child Spider's, handed this module's timeline, bones and shake. Its ground warnings are TelegraphController's, like every enemy's. Its timing runs on
+-- them to it, its fall, and the execution of a player it killed (its child Execution). This says when and where off the body's own bones; Utils/trexFx draws it, and the shake is
+-- this module's. The Spider Queen's own moves are its child Spider's, handed this module's timeline, bones and shake. Its ground warnings are TelegraphController's, like every enemy's. Its timing runs on
 -- TimeCore.EnemyClock, so a freeze or a pause holds it with the fight.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +23,9 @@ local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local trexFx = require(script.Parent.Parent.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
+local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
+local clawFx = require(script.Parent.Parent.Utils.clawFx)
+local Execution = require(script.Execution)
 local Spider = require(script.Spider)
 local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -32,6 +35,7 @@ local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkBosses = Network.Server.Bosses
 
@@ -41,8 +45,9 @@ local UP = Vector3.yAxis
 -- Its glow: the T-Rex's neon, the shield and the beams, its spines and its crack.
 local GREEN = Color3.fromRGB(90, 255, 140)
 local PALE_GREEN = Color3.fromRGB(205, 255, 195)
--- The spider's silk.
+-- The spider's silk, and its red (its shield's).
 local SILK = Color3.fromRGB(240, 240, 246)
+local RED = Color3.fromRGB(255, 58, 42)
 
 local Tune = table.freeze({
 	-- An impact is felt in full this close to the player's body (the camera's, with none), falling off steeply (the
@@ -92,6 +97,10 @@ local Tune = table.freeze({
 	CATCH_STRENGTH = 1.3,
 	-- A quick turn onto an attack's aim, drawn before the clip leans the body.
 	AIM_TURN = 0.22,
+	-- A turn on the spot (EBossMoves.Turn): blended in over this, and the grit off the foot it pivots on this far
+	-- through the other's swing.
+	TURN_FADE = 0.15,
+	TURN_GRIT_AT = 0.45,
 	-- Under the floor it is drawn this far down, out of sight.
 	UNDER_DEPTH = 60,
 	-- Off its back: this high over Root and this far behind the chest.
@@ -141,8 +150,10 @@ local Tune = table.freeze({
 	-- An unchained skid's lurch and panting start this far in: the server decides at SkidStop (0.6) whether a turn
 	-- follows, so the turn's word has come by then and a turn never pants.
 	PANT_AT = 0.7,
-	-- Its pieces settling once the fall has rung out, this long after the killing blow.
+	-- Its pieces settling once the fall has rung out, this long after the killing blow (the Spider Queen's later: it
+	-- comes apart at 3.5).
 	SETTLE_AT = 2.4,
+	SPIDER_SETTLE_AT = 4.6,
 	-- Killed in the middle of a move: what it still had coming is dropped, and its cues still ringing ease out over
 	-- this long (real seconds: a sound plays at its own speed through the slow motion).
 	LET_GO_SOUND_SECONDS = 0.6,
@@ -158,6 +169,10 @@ local Tune = table.freeze({
 	-- holds the snout in through every move (the Chomp's lunge too), with only the tail's tip grazing the back.
 	SHIELD_SIZE = 47,
 	SHIELD_CENTER = Vector3.new(0, 8, 4.5),
+	-- A spider's floats round it through its Brood, on its Abdomen bone: every point of BroodHang's poses at most 12.4
+	-- studs from it, inside the bubble's smallest breath. Off Root (held where it rose) where the bone is not read.
+	HANG_SHIELD_SIZE = 30,
+	HANG_SHIELD_CENTER = Vector3.new(0, 23.5, 3.2),
 	SHIELD_TRANSPARENCY = 0.55,
 	SHIELD_BREATHE = 0.04,
 	SHIELD_HIT_SWELL = 0.06,
@@ -215,6 +230,17 @@ local BossController = {}
 
 -- (bossInstanceId, guardsStanding, guardsRaised), for the boss bar's marks.
 BossController.OnShield = Signal.new()
+
+-- `player`'s body is a boss's to finish (Execution): it is not burst into its pile, and a new body of theirs is the
+-- scene's to show.
+function BossController.IsExecuted(player: Player): boolean
+	return Execution.Has(player)
+end
+
+-- This client's own execution has the camera.
+function BossController.IsExecutionOn(): boolean
+	return Execution.IsWatching()
+end
 
 local bosses: { [number]: TBoss } = {}
 -- Effects due on the game clock, for a boss already gone (its fall).
@@ -425,6 +451,9 @@ local api: Types.TApi = {
 	BonePosition = bonePosition,
 	Shake = shake,
 	Facing = facing,
+	Later = function(seconds: number, run: () -> ())
+		table.insert(later, { At = TimeCore.GameClock + seconds, Run = run })
+	end,
 }
 
 -- ============================== Moves ==============================
@@ -509,6 +538,7 @@ local function onAttack(boss: TBoss, index: number, from: Vector3, yaw: number, 
 	if kind == "Charge" then
 		-- A line off its front is turned onto first, and the wind-up takes over as the turn ends.
 		EnemiesController.StopClip(id, "ChargeTurn", 0.1)
+		EnemiesController.StopClip(id, "ChargeTurnR", 0.1)
 		-- The wind-up: a foot pawing the floor back twice, a snort out of the nose each time.
 		for _, delay in { 0.35, 0.75 } do
 			schedule(boss, now + delay * tempo - trexSounds.Lead("Snort"), function()
@@ -597,6 +627,7 @@ local function onChargeRun(boss: TBoss, from: Vector3, to: Vector3, speed: numbe
 	local startedAt = TimeCore.EnemyClock
 	EnemiesController.StopClip(id, "ChargeWindup", 0.08)
 	EnemiesController.StopClip(id, "ChargeTurn", 0.08)
+	EnemiesController.StopClip(id, "ChargeTurnR", 0.08)
 	EnemiesController.PlayClip(id, "Charge", { Fade = 0.08, IsLooped = true, Speed = speed / boss.Kit.ChargeSpeed })
 	boss.StepClock.Charge = 0
 	EnemiesController.Drive(id, function(now: number): CFrame?
@@ -644,30 +675,88 @@ local function onSkid(boss: TBoss, from: Vector3, to: Vector3, speed: number)
 	end)
 end
 
--- The turn: braced on the spot, yawed at an even rate to its left onto the next line.
-local function onTurn(boss: TBoss, yaw: number)
+-- Where a turn on the spot (EBossMoves) starts from where the body is drawn, and how far round it goes: the server's
+-- turn `delta` (its side) put right by how far the drawn yaw is off, so it ends on the server's yaw, the same way
+-- round.
+local function turnFrom(here: CFrame, from: Vector3, to: Vector3, delta: number): (number, number)
+	local startYaw = yawOf(here)
+	local off = math.atan2(to.X - from.X, to.Z - from.Z) - startYaw - delta
+	return startYaw, delta + math.atan2(math.sin(off), math.cos(off))
+end
+
+-- The turn: braced on the spot, yawed at an even rate onto the next line, on the clip for its side.
+local function onTurn(boss: TBoss, from: Vector3, to: Vector3, delta: number)
 	boss.TurnedAt = TimeCore.EnemyClock
 	local id = boss.InstanceId
 	local here = EnemiesController.GetCFrame(id)
 	if not here then return end
-	local startYaw = yawOf(here)
+	local startYaw, turn = turnFrom(here, from, to, delta)
 	local position = here.Position
 	local turnLength = boss.Kit.TurnLength
 	local startedAt = TimeCore.EnemyClock
 	EnemiesController.StopClip(id, "Skid", 0.1)
-	EnemiesController.PlayClip(id, "ChargeTurn", { Fade = 0.1 })
+	EnemiesController.PlayClip(id, if turn >= 0 then "ChargeTurn" else "ChargeTurnR", { Fade = 0.1 })
 	-- Its feet scraping round, the tail swung out and whipped back: one cue as long as the turn.
 	trexSounds.Play("ChargeTurn", position, boss.InstanceId)
-	-- The way the server turns it, so a chained charge's turn never takes the short way round.
-	local delta = BossesCore.TurnDelta(startYaw, yaw)
 	EnemiesController.Drive(id, function(now: number): CFrame?
 		local u = math.min((now - startedAt) / turnLength, 1)
-		return bodyFrame(position, startYaw + delta * u)
+		return bodyFrame(position, startYaw + turn * u)
 	end)
+	local along = if turn >= 0 then here.RightVector else -here.RightVector
 	for _, delay in { 0.15, 0.5 } do
 		schedule(boss, startedAt + delay, function()
 			for _, name in { "ToeL", "ToeR" } do
-				scrape(boss, name, here.RightVector)
+				scrape(boss, name, along)
+			end
+		end)
+	end
+end
+
+-- A step round on the spot (BossesCore.TURNS): its clip for the side and size, the body yawed along the clip's own
+-- curve. The head comes round with a snort, each foot lands with its footfall and the last one heaviest, and the
+-- foot it pivots on throws grit as the other swings.
+local function onSpotTurn(boss: TBoss, from: Vector3, to: Vector3, delta: number)
+	local id = boss.InstanceId
+	local here = EnemiesController.GetCFrame(id)
+	local animationSet = boss.Data.AnimationSet
+	local angle, clip = BossesCore.TurnClip(animationSet, delta)
+	if not here or not angle or not clip then return end
+	local spec = BossesCore.TURNS[animationSet][angle]
+	local startYaw, turn = turnFrom(here, from, to, delta)
+	local position = here.Position
+	local startedAt = TimeCore.EnemyClock
+	EnemiesController.PlayClip(id, clip, { Fade = Tune.TURN_FADE })
+	EnemiesController.Drive(id, function(now: number): CFrame?
+		local elapsed = now - startedAt
+		if elapsed >= spec.Length then return nil end
+		return bodyFrame(position, startYaw + turn * BossesCore.TurnShare(animationSet, angle, elapsed))
+	end)
+
+	-- The puff on the snort's own beat.
+	trexSounds.Play("Snort", headOf(boss, position), id)
+	schedule(boss, startedAt + trexSounds.Lead("Snort"), function()
+		local head, neck = bonePosition(boss, "Head"), bonePosition(boss, "Neck3")
+		if not head or not neck then return end
+		local flat = Vector3.new(head.X - neck.X, 0, head.Z - neck.Z)
+		if flat.Magnitude < 1e-3 then return end
+		local ahead = flat.Unit
+		trexFx.Snort(head + ahead * Tune.NOSE_AHEAD - UP * Tune.NOSE_DOWN, ahead)
+	end)
+	local isLeft = turn >= 0
+	local along = if isLeft then here.RightVector else -here.RightVector
+	for i, step in spec.Steps do
+		-- The right-hand clip is the left-hand one mirrored: its feet are swapped.
+		local side = if isLeft == (step.Side == "L") then "l" else "r"
+		local pivot = if side == "l" then "ToeR" else "ToeL"
+		local isLast = i == #spec.Steps
+		schedule(boss, startedAt + step.Lift + (step.At - step.Lift) * Tune.TURN_GRIT_AT, function()
+			scrape(boss, pivot, along)
+		end)
+		schedule(boss, startedAt + step.At, function()
+			if isLast then
+				footfall(boss, side, Tune.CATCH_STRENGTH, Tune.CATCH)
+			else
+				footfall(boss, side, Tune.STEP_STRENGTH, Tune.STEP)
 			end
 		end)
 	end
@@ -827,6 +916,20 @@ end
 
 -- ============================== Shield ==============================
 
+-- Its shield's middle, size and colour: a spider's round its body in its red, nil for the kit's own green.
+local function shieldCenter(boss: TBoss, here: CFrame): Vector3
+	if boss.Data.AnimationSet ~= "Spider" then return here:PointToWorldSpace(Tune.SHIELD_CENTER) end
+	return bonePosition(boss, "Abdomen") or here:PointToWorldSpace(Tune.HANG_SHIELD_CENTER)
+end
+
+local function shieldSize(boss: TBoss): number
+	return if boss.Data.AnimationSet == "Spider" then Tune.HANG_SHIELD_SIZE else Tune.SHIELD_SIZE
+end
+
+local function shieldColor(boss: TBoss): Color3?
+	return if boss.Data.AnimationSet == "Spider" then RED else nil
+end
+
 local function setBeams(boss: TBoss, guardIds: { number })
 	local isSilk = boss.Data.AnimationSet == "Spider"
 	local anchor = boss.Anchor
@@ -844,32 +947,59 @@ local function setBeams(boss: TBoss, guardIds: { number })
 		local from = Instance.new("Attachment")
 		from.Name = "GuardBeam"
 		from.Parent = Workspace.Terrain
-		local beam = Instance.new("Beam")
+		-- A sac's line is the silk kit's own (its strand), plain white while that kit is not in the place.
+		local silk = if isSilk then spiderFx.SilkBeam() else nil
+		local beam = silk or Instance.new("Beam")
 		beam.Attachment0 = from
 		beam.Attachment1 = anchor
-		-- Straight, so the motes trexFx flows along it lie on it.
-		beam.Color = if isSilk then ColorSequence.new(SILK) else ColorSequence.new(PALE_GREEN, GREEN)
-		beam.LightEmission = if isSilk then 0.3 else 1
-		beam.LightInfluence = if isSilk then 0.6 else 0
+		if not silk then
+			-- Straight, so the motes trexFx flows along it lie on it.
+			beam.Color = if isSilk then ColorSequence.new(SILK) else ColorSequence.new(PALE_GREEN, GREEN)
+			beam.LightEmission = if isSilk then 0.3 else 1
+			beam.LightInfluence = if isSilk then 0.6 else 0
+			beam.FaceCamera = true
+			beam.Transparency = NumberSequence.new(0.1)
+		end
 		beam.Width0 = if isSilk then Tune.SILK_WIDTH else Tune.BEAM_WIDTH
 		beam.Width1 = if isSilk then Tune.SILK_WIDTH else Tune.BEAM_WIDTH * 1.6
-		beam.FaceCamera = true
-		beam.Transparency = NumberSequence.new(0.1)
 		beam.Parent = from
-		boss.Beams[guardId] = { Beam = beam, From = from, Phase = math.random(), Owed = 0 }
+		-- The kit's fine thread draws a sac's line when it is in the place (a cord with a pulse running down it),
+		-- between this Beam's ends: the Beam then only carries them.
+		local isDrawn = isSilk
+			and spiderFx.Tether(guardId, function()
+				if not from.Parent then return nil, nil end
+				return anchor.WorldPosition, from.WorldPosition
+			end)
+		if isDrawn then beam.Transparency = NumberSequence.new(1) end
+		local here = EnemiesController.GetCFrame(guardId)
+		boss.Beams[guardId] = {
+			Beam = beam,
+			From = from,
+			Phase = math.random(),
+			Owed = 0,
+			LaidAt = TimeCore.EnemyClock,
+			At = if here then here.Position else nil,
+		}
+		if isSilk then Spider.OnSacLaid(api, boss, guardId) end
 	end
 
 	for guardId, entry in boss.Beams do
 		if keep[guardId] then continue end
 		entry.From:Destroy()
 		boss.Beams[guardId] = nil
-		-- A guard falling snaps its beam: a burst where it stood, bone thrown off it.
-		local at = EnemiesController.GetCFrame(guardId)
+		-- A guard falling snaps its beam: a burst where it stood, bone thrown off it. Its kill has usually taken its
+		-- body already, so it is where it last stood; a sac's web is let go even with no spot (never left standing).
+		local here = EnemiesController.GetCFrame(guardId)
+		local at = if here then here.Position else entry.At
+		if isSilk and not at then spiderFx.SacGone(guardId) end
 		if not at then continue end
-		local chest = at.Position + UP * Tune.GUARD_CHEST
-		trexFx.Snap(chest)
-		trexSounds.Play("BeamSnap", chest)
-		if isSilk then Spider.OnSacGone(chest) end
+		local chest = at + UP * Tune.GUARD_CHEST
+		if not isSilk then trexSounds.Play("BeamSnap", chest) end
+		if isSilk then
+			Spider.OnSacGone(guardId, chest)
+		else
+			trexFx.Snap(chest)
+		end
 	end
 end
 
@@ -878,52 +1008,55 @@ local function onShield(boss: TBoss, guardIds: { number }, total: number)
 	boss.ShieldTarget = #guardIds > 0
 	setBeams(boss, guardIds)
 	BossController.OnShield:Fire(boss.InstanceId, #guardIds, total)
-	-- The spider's sacs hold no bubble up: it is out of reach on its line, tied to them by silk.
-	if boss.Data.AnimationSet == "Spider" then return end
 	local here = EnemiesController.GetCFrame(boss.InstanceId)
 	if boss.ShieldTarget and not boss.Shield then
-		local bubble = fxPart(Enum.PartType.Ball, Enum.Material.ForceField, GREEN)
-		bubble.Size = Vector3.one * Tune.SHIELD_SIZE
+		local color = shieldColor(boss)
+		local bubble = fxPart(Enum.PartType.Ball, Enum.Material.ForceField, color or GREEN)
+		bubble.Size = Vector3.one * shieldSize(boss)
 		bubble.Transparency = 1
 		bubble.Parent = Workspace
 		boss.Shield = bubble
 		if not here then return end
-		local center = here:PointToWorldSpace(Tune.SHIELD_CENTER)
-		-- Round the bubble's middle, at the feet's height.
-		boss.ShieldFloor = floorUnder(Vector3.new(center.X, here.Position.Y, center.Z))
-		trexFx.ShieldUp(center)
+		local center = shieldCenter(boss, here)
+		-- Round the bubble's middle, at the feet's height; a spider's floats, with no foot.
+		if boss.Data.AnimationSet ~= "Spider" then
+			boss.ShieldFloor = floorUnder(Vector3.new(center.X, here.Position.Y, center.Z))
+		end
+		-- The T-Rex's shield sounds are every shielded boss's, the Spider Queen's brood included.
+		trexFx.ShieldUp(center, color)
 		trexSounds.Play("ShieldUp", center)
 		shake(center, Tune.SHAKE_LOOSE)
 	elseif not boss.ShieldTarget and boss.Shield and here then
 		-- It shatters: neon shards and a burst as big as the bubble.
-		local center = here:PointToWorldSpace(Tune.SHIELD_CENTER)
-		trexFx.ShieldBreak(center, Tune.SHIELD_SIZE / 2)
+		local center = shieldCenter(boss, here)
+		trexFx.ShieldBreak(center, shieldSize(boss) / 2, shieldColor(boss))
 		trexSounds.Play("ShieldBreak", center)
 		shake(here.Position, Tune.STOMP)
 	end
 end
 
--- The silk from each of a spider's sacs up to its body on its line.
+-- The silk from each of a spider's sacs up to its body on its line: shot down from the body to the sac as it is laid.
 local function stepSilk(boss: TBoss, now: number)
 	if next(boss.Beams) == nil then return end
 	local body = bonePosition(boss, "Thorax")
 	local anchor = boss.Anchor
 	if anchor and body then anchor.WorldPosition = body end
+	local enemyNow = TimeCore.EnemyClock
 	for guardId, entry in boss.Beams do
 		local guard = EnemiesController.GetCFrame(guardId)
 		local beam = entry.Beam
 		beam.Enabled = guard ~= nil and body ~= nil
-		if not guard then continue end
-		entry.From.WorldPosition = guard.Position + UP * Tune.SAC_TOP
+		if guard then entry.At = guard.Position end
+		if not guard or not body then continue end
+		local left = 1 - math.clamp((enemyNow - entry.LaidAt) / Spider.LAY_SECONDS, 0, 1)
+		entry.From.WorldPosition = body:Lerp(guard.Position + UP * Tune.SAC_TOP, 1 - left * left)
 		beam.Width0 = Tune.SILK_WIDTH * (1 + 0.25 * math.sin(now * 5 + entry.Phase * 7))
 	end
 end
 
 local function stepShield(boss: TBoss, dt: number, now: number)
-	if boss.Data.AnimationSet == "Spider" then
-		stepSilk(boss, now)
-		return
-	end
+	local isSpider = boss.Data.AnimationSet == "Spider"
+	if isSpider then stepSilk(boss, now) end
 	local bubble = boss.Shield
 	if not bubble then return end
 	local target = if boss.ShieldTarget then 1 else 0
@@ -939,12 +1072,14 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 
 	local hit = math.max(1 - (now - boss.ShieldHitAt) / Tune.SHIELD_HIT_SECONDS, 0)
 	local breathe = math.sin(now * 2.4) * Tune.SHIELD_BREATHE
-	bubble.Size = Vector3.one * (Tune.SHIELD_SIZE * (1 + breathe + hit * Tune.SHIELD_HIT_SWELL))
-	bubble.CFrame = here * CFrame.new(Tune.SHIELD_CENTER)
+	bubble.Size = Vector3.one * (shieldSize(boss) * (1 + breathe + hit * Tune.SHIELD_HIT_SWELL))
+	bubble.CFrame = here.Rotation + shieldCenter(boss, here)
 	bubble.Transparency = 1 - (1 - Tune.SHIELD_TRANSPARENCY * (1 - hit * 0.6)) * boss.ShieldAlpha
 
 	local floor = boss.ShieldFloor
 	if floor and boss.ShieldTarget then trexFx.ShieldRim(floor, Tune.SHIELD_SIZE / 2, dt) end
+	-- A spider's sacs are tied by its silk (stepSilk), not beams.
+	if isSpider then return end
 
 	local anchor = boss.Anchor
 	local chest = here.Position + UP * Tune.BOSS_CHEST
@@ -954,6 +1089,7 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 		local beam = entry.Beam
 		beam.Enabled = guard ~= nil
 		if not guard then continue end
+		entry.At = guard.Position
 		local from = guard.Position + UP * Tune.GUARD_CHEST
 		entry.From.WorldPosition = from
 		entry.Phase += dt
@@ -995,9 +1131,16 @@ local function hurt(boss: TBoss)
 
 	EnemiesController.Flash(id)
 	local at = WeaponController.BossContact(id) or bonePosition(boss, "Chest") or (here.Position + UP * Tune.BOSS_CHEST)
-	trexFx.Shatter(at)
-	trexSounds.Play("Shatter", at)
-	trexSounds.Play("Hurt", headOf(boss, here.Position), boss.InstanceId)
+	if boss.Data.AnimationSet == "Spider" then
+		spiderFx.Shatter(at)
+		spiderSounds.Play("Shatter", at)
+		-- A take a quarter, in order: the first quarter gone plays the first.
+		spiderSounds.PlayTake("Hurt", Tune.QUARTERS - boss.Quarters, headOf(boss, here.Position), boss.InstanceId)
+	else
+		trexFx.Shatter(at)
+		trexSounds.Play("Shatter", at)
+		trexSounds.Play("Hurt", headOf(boss, here.Position), boss.InstanceId)
+	end
 	shake(at, Tune.HURT)
 
 	-- The body's left is its frame's +X (it faces its model's +Z).
@@ -1075,17 +1218,16 @@ local function update(dt: number)
 	local fxDt = if isIntro then dt else math.max(now - lastEnemyClock, 0)
 	lastEnemyClock = now
 	fxClock += fxDt
+	local fxScale = if isIntro then 1 else TimeCore.TimeScale * TimeCore.EnemyTimeScale
 	local root = selfRoot
-	local passedAt, passedStrength = trexFx.Update(
-		fxDt,
-		fxClock,
-		if isIntro then 1 else TimeCore.TimeScale * TimeCore.EnemyTimeScale,
-		if root then root.Position else nil
-	)
+	local passedAt, passedStrength = trexFx.Update(fxDt, fxClock, fxScale, if root then root.Position else nil)
 	-- The intro's camera has its own jolts.
 	if passedAt and not isIntro then shake(passedAt, Tune.WAVE_PASS, passedStrength) end
-	spiderFx.Update(fxDt, fxClock, Workspace.CurrentCamera.CFrame.Position)
+	spiderFx.Update(fxDt, fxClock, fxScale)
 	trexSounds.Update()
+	Execution.Step(api)
+	-- After the scenes have told it where each body's limbs are this frame.
+	clawFx.Update(fxClock, fxScale)
 
 	local gameNow = TimeCore.GameClock
 	for i = #later, 1, -1 do
@@ -1148,7 +1290,9 @@ ServerNetworkBosses.Move.On(
 		elseif move == EBossMoves.Skid then
 			onSkid(boss, from, to, value)
 		elseif move == EBossMoves.ChargeTurn then
-			onTurn(boss, value)
+			onTurn(boss, from, to, value)
+		elseif move == EBossMoves.Turn then
+			onSpotTurn(boss, from, to, value)
 		elseif move == EBossMoves.DiveRise then
 			onRise(boss, to, value)
 		elseif move == EBossMoves.Crack then
@@ -1159,20 +1303,35 @@ ServerNetworkBosses.Move.On(
 			onSurface(boss, index, to, value)
 		elseif move == EBossMoves.Spine then
 			local attack = boss.Data.Attacks[index]
-			if boss.Data.AnimationSet == "Spider" and attack then
-				Spider.OnGlob(api, boss, attack, to, value)
+			if boss.Data.AnimationSet == "Spider" and attack and attack.Reach then
+				Spider.OnSpray(api, boss, to, value)
+			elseif boss.Data.AnimationSet == "Spider" and attack then
+				Spider.OnGlob(api, boss, attack, to, value, tempo)
 			else
 				onSpine(boss, index, to, value)
 			end
 		elseif move == EBossMoves.Leap and boss.Data.Attacks[index] then
 			Spider.OnLeap(api, boss, boss.Data.Attacks[index], from, to, value)
 		elseif move == EBossMoves.Drop and boss.Data.Attacks[index] then
-			Spider.OnDrop(api, boss, boss.Data.Attacks[index], to, value)
+			Spider.OnDrop(api, boss, to, value)
 		elseif move == EBossMoves.Hatch then
-			Spider.OnHatch(api, to)
+			Spider.OnHatch(api, to, value == 1)
+		elseif move == EBossMoves.Webbed then
+			Spider.OnCaught(tempo, value)
+		elseif move == EBossMoves.WebWind then
+			Spider.OnWebWind(api, boss, value)
 		elseif move == EBossMoves.Pace then
 			EnemiesController.SetWalkPace(instanceId, value)
+		elseif move == EBossMoves.YoungPace then
+			EnemiesController.SetWalkPace(math.round(tempo), value)
 		end
+	end
+)
+
+-- A boss that is already gone (killed mid scene) still has its scene told off: Execution keeps what it needs.
+ServerNetworkBosses.Execution.On(
+	function(instanceId: number, player: Player?, stage: number, spot: Vector3, value: number)
+		Execution.OnStage(track(instanceId), player, stage, spot, value)
 	end
 )
 
@@ -1188,15 +1347,16 @@ ServerNetworkBosses.ShieldHit.On(function(instanceId: number)
 	boss.ShieldHitAt = os.clock()
 	local here = EnemiesController.GetCFrame(instanceId)
 	if not here or not boss.ShieldTarget then return end
-	local center = here:PointToWorldSpace(Tune.SHIELD_CENTER)
+	local center = shieldCenter(boss, here)
+	local radius = shieldSize(boss) / 2
 	local eye = Workspace.CurrentCamera.CFrame.Position
-	trexFx.ShieldHit(center, Tune.SHIELD_SIZE / 2, eye)
+	trexFx.ShieldHit(center, radius, eye, shieldColor(boss))
 
 	-- Heard on the side of the bubble this view sees, where its ring lands.
 	if boss.ShieldHitAt - boss.ShieldSoundAt < Tune.SHIELD_HIT_SOUND_GAP then return end
 	boss.ShieldSoundAt = boss.ShieldHitAt
 	local toEye = eye - center
-	local skin = if toEye.Magnitude > 1e-3 then center + toEye.Unit * (Tune.SHIELD_SIZE / 2) else center
+	local skin = if toEye.Magnitude > 1e-3 then center + toEye.Unit * radius else center
 	trexSounds.Play("ShieldHit", skin)
 end)
 
@@ -1209,6 +1369,14 @@ ServerNetworkBosses.Knocked.On(function(velocity: Vector3)
 	CameraController.Shake(Tune.RUN_OVER[1], 4 * Tune.RUN_OVER[2] / Tune.SWINGS, Tune.RUN_OVER[2])
 end)
 
+-- A spider's sac shot: what is in it squirts back at this view, and its strings twang.
+EnemiesController.OnEnemyDamaged:Connect(function(instanceId: number, _, _, at: Vector3)
+	for _, boss in bosses do
+		if boss.Data.AnimationSet ~= "Spider" or not boss.Beams[instanceId] then continue end
+		spiderFx.SacHit(instanceId, at, Workspace.CurrentCamera.CFrame.Position)
+	end
+end)
+
 -- Its fall: the overkill's burst and its bones flying whatever killed it, then the floor taking its weight as it lands
 -- (its Death clip) and its soul leaving the pile.
 EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, chest: Vector3)
@@ -1217,29 +1385,33 @@ EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, ch
 	release(boss)
 	local enemyData = ENEMIES[boss.Data.Id]
 	if enemyData then EnemyImpacts.EmitOverkill(enemyData, chest, EnemiesCore.AimShape(enemyData), nil) end
-	trexFx.Shatter(chest)
+	local isSpider = boss.Data.AnimationSet == "Spider"
+	if not isSpider then trexFx.Shatter(chest) end
 	-- The burst, its cry and its body coming apart, all on the killing blow (the cry's short build comes after it).
-	trexSounds.Play("Shatter", chest)
-	trexSounds.Play("DeathCry", chest)
-	trexSounds.Play("Collapse", chest)
+	local sounds = if isSpider then spiderSounds else trexSounds
+	if isSpider then spiderSounds.Play("Burst", chest) end
+	sounds.Play("Shatter", chest)
+	sounds.Play("DeathCry", chest)
+	sounds.Play("Collapse", chest)
 	shake(chest, Tune.STOMP)
 	local last = boss.LastCFrame
 	if not last then return end
 	local kit = boss.Kit
+	if isSpider then Spider.OnDeath(api, last, chest, kit.DeathDown) end
 	-- Game time, not enemy time: the body is no longer an enemy and falls through a freeze.
 	table.insert(later, {
 		At = TimeCore.GameClock + kit.DeathDown,
 		Run = function()
 			local floor, normal, color = floorUnder(last.Position)
-			trexSounds.Play("Fall", floor or last.Position)
+			sounds.Play("Fall", floor or last.Position)
 			shake(floor or last.Position, Tune.FALL)
-			if floor then trexFx.Fall(floor, normal, color, last, Tune.SOUL_SECONDS) end
+			if floor and not isSpider then trexFx.Fall(floor, normal, color, last, Tune.SOUL_SECONDS) end
 		end,
 	})
 	table.insert(later, {
-		At = TimeCore.GameClock + Tune.SETTLE_AT,
+		At = TimeCore.GameClock + (if isSpider then Tune.SPIDER_SETTLE_AT else Tune.SETTLE_AT),
 		Run = function()
-			trexSounds.Play("DeathSettle", last.Position)
+			sounds.Play("DeathSettle", last.Position)
 		end,
 	})
 end)
@@ -1249,6 +1421,14 @@ BossController.OnStart = function()
 	RunService.PreRender:Connect(update)
 	RunService.PreSimulation:Connect(poseHurts)
 end
+
+BossController.OnCharacterAdded = function(character)
+	Execution.OnBody(character)
+end :: TCharacterEvents.OnCharacterAdded
+
+BossController.OnPlayerDisconnected = function(player: Player)
+	Execution.OnPlayerGone(player)
+end :: TPlayerEvents.OnPlayerDisconnected
 
 BossController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	selfRoot = character.HumanoidRootPart

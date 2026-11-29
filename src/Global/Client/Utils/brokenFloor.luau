@@ -76,6 +76,8 @@ export type TPool = {
 	Clock: number,
 }
 
+-- Every pool made, for Standing.
+local pools: { TPool } = {}
 local random = Random.new()
 -- Each template's size, read once: a property read is an engine call, and a crater asks for every slab.
 local sizes: { [BasePart]: Vector3 } = {}
@@ -85,7 +87,31 @@ local clumpShifts: { Vector3 } = {}
 
 -- A pool of at most `limit` slabs, their parts under a Folder `name` in Workspace.
 function brokenFloor.NewPool(name: string, limit: number): TPool
-	return { Parts = motorParts.NewPool(name, limit), Slabs = {}, Limit = limit, LastStep = os.clock(), Clock = 0 }
+	local pool =
+		{ Parts = motorParts.NewPool(name, limit), Slabs = {}, Limit = limit, LastStep = os.clock(), Clock = 0 }
+	table.insert(pools, pool)
+	return pool
+end
+
+-- Every slab out of the floor, in every pool, written into `parts`, `spots` (where each rests) and `reaches` (half
+-- its longest side); returns how many. Nothing can query a slab, so what has to see past them (a scene's camera) asks
+-- here.
+function brokenFloor.Standing(parts: { BasePart }, spots: { Vector3 }, reaches: { number }): number
+	local count = 0
+	for _, pool in pools do
+		local now = pool.Clock
+		for _, slab in pool.Slabs do
+			if now < slab.StartsAt then continue end
+			local mover = slab.Mover
+			local size = mover.Size
+			count += 1
+			parts[count] = mover.Part
+			spots[count] = slab.Rest.Position
+			reaches[count] = math.max(size.X, size.Y, size.Z) * 0.5
+		end
+	end
+
+	return count
 end
 
 -- The floor under `at`: where and its normal, or nil.

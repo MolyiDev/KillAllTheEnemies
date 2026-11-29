@@ -12,6 +12,7 @@ local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.broke
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
+local kitLayers = require(script.Parent.kitLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 
@@ -57,6 +58,30 @@ local LAYERS = {
 }
 -- The intro's hunt, drawn when the place has them: templates pasted before them still draw the fight.
 local HUNT_LAYERS = { "Glare", "Glint", "Click", "Shake", "Inhale", "InhaleFloor" }
+-- Its executions (BossController/Execution), drawn when the place has all of them: pasted after the fight's too.
+local MEAL_LAYERS = {
+	"Strand",
+	"Drool",
+	"DroolSplat",
+	"Thud",
+	"Heave",
+	"Chomp",
+	"Crumbs",
+	"Gulp",
+	"Fed",
+	"Mend",
+	"Hack",
+	"Brace",
+	"Strain",
+	"Fuse",
+	"Blast",
+	"BlastFloor",
+	"Jet",
+	"Smoulder",
+	"Flame",
+	"Cough",
+	"Singe",
+}
 -- Layers recoloured per throw to the floor under them: the colour each is pulled toward, and how far. Dust goes to an
 -- earth midtone, so it reads darker on sand and paler on grass (pulled toward white it vanished on sand); pixels are
 -- light, a little paler than the floor.
@@ -68,6 +93,9 @@ local FLOOR_LAYERS = {
 }
 -- Of those, the ones a template has whose `Pixels` is its own green, not the floor's.
 local OWN_PIXELS = { Stomp = true, Launch = true, Bite = true, Rise = true, Rattle = true, Fall = true, Snap = true }
+
+-- The layers lying on the floor (rings and light), grown by a copy's size itself; the rest are thrown that much faster.
+local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true }
 
 local Tune = table.freeze({
 	-- Past this from the camera nothing is thrown; the body itself is still drawn.
@@ -216,6 +244,9 @@ local Tune = table.freeze({
 	BREAK_PIXELS = NumberRange.new(44, 52),
 	BREAK_FLECKS = NumberRange.new(20, 26),
 	BREAK_SHARDS = NumberRange.new(22, 28),
+	-- A shield in another colour (a spider's red) turns each of the kit's greens to its hue, this much more saturated:
+	-- the kit's deepest green (0.71) comes out the spider's red (0.84), its whites stay white.
+	SHIELD_SATURATION = 1.18,
 	-- A beam's motes a second, flowing from the guard to the boss at this many lengths a second.
 	BEAM_RATE = 34,
 	BEAM_FLOW = 1.6,
@@ -283,6 +314,136 @@ local Tune = table.freeze({
 	SCREEN_TINT = Color3.fromRGB(225, 255, 215),
 	SCREEN_NEAR = 30,
 	SCREEN_FAR = 120,
+	-- Its drool (the hungry wait). Strings hang off its lower jaw at HANG (the Jaw bone's frame, the played size: the
+	-- top rim of its sides and its chin, beside the teeth, and the lower edge under each, read off the jaw mesh's own side faces (the long slab under the teeth, not the upright at its back): the spit spills over the rim, runs down the jaw's face and hangs off its edge) and span its teeth at SPANS (an upper fang in the Head bone's frame,
+	-- a lower one in the Jaw's).
+	DROOL_HANG = table.freeze({
+		{ Vector3.new(-1.95, -1.37, 2.02), Vector3.new(-1.97, -1.99, 1.65) },
+		{ Vector3.new(-1.72, -2.27, 3.53), Vector3.new(-1.78, -3.00, 3.02) },
+		{ Vector3.new(-1.49, -3.18, 5.04), Vector3.new(-1.59, -4.01, 4.39) },
+		{ Vector3.new(1.08, -1.37, 2.02), Vector3.new(1.09, -1.99, 1.65) },
+		{ Vector3.new(0.85, -2.27, 3.53), Vector3.new(0.90, -3.00, 3.02) },
+		{ Vector3.new(0.62, -3.18, 5.04), Vector3.new(0.71, -4.01, 4.39) },
+		{ Vector3.new(-0.44, -3.79, 6.05), Vector3.new(-0.44, -4.69, 5.30) },
+	}),
+	DROOL_SPANS = table.freeze({
+		{ Vector3.new(-1.21, -3.93, 4.82), Vector3.new(-1.48, -1.31, 3.79) },
+		{ Vector3.new(0.35, -3.93, 4.82), Vector3.new(0.61, -1.31, 3.79) },
+		{ Vector3.new(-1.19, -4.23, 5.96), Vector3.new(-1.31, -1.98, 4.86) },
+		{ Vector3.new(0.31, -4.23, 5.96), Vector3.new(0.45, -1.98, 4.86) },
+	}),
+	-- A hanging string grows to REACH studs over GROW seconds, slowly at first, its end trailing the jaw's sideways
+	-- moves at SWAY a second; then it lets its drop go, whips back up over SNAP seconds and waits REST before the
+	-- next. The spit runs down it: ROOT (where it wells out of the jaw), THREAD (its thinnest) and BEAD (the drop at its end; a falling one is BEAD_LONG times as tall) are each's width new and at full stretch.
+	DROOL_REACH = NumberRange.new(2.4, 5.2),
+	DROOL_GROW = NumberRange.new(0.9, 1.8),
+	DROOL_REST = NumberRange.new(0.15, 0.9),
+	DROOL_SWAY = 5,
+	DROOL_SNAP = 0.22,
+	DROOL_ROOT = { 0.26, 0.2 },
+	DROOL_THREAD = { 0.15, 0.06 },
+	DROOL_BEAD = { 0.2, 0.36 },
+	-- It takes RUN seconds down the jaw's face before it hangs, and thickens from nothing over APPEAR.
+	DROOL_RUN = 0.7,
+	DROOL_APPEAR = 0.45,
+	-- How it is drawn: LINKS long drops end to end (SPAN_LINKS between teeth), each OVERLAP of its stretch long. Its width falls from the root at WELL a length, the drop at its end is TEAR
+	-- of its length long, and a lump LUMP wider and LUMP_LONG of it long runs down it at LUMP_SPEED lengths a
+	-- second.
+	DROOL_LINKS = 9,
+	DROOL_SPAN_LINKS = 5,
+	DROOL_OVERLAP = 1.7,
+	DROOL_LONG = 2.6,
+	DROOL_WELL = 5,
+	DROOL_TEAR = 0.16,
+	DROOL_LUMP = 0.05,
+	DROOL_LUMP_LONG = 0.1,
+	DROOL_LUMP_SPEED = 0.55,
+	-- A string between its teeth hangs slack by SAG while they are near, and is WAIST thinner in its middle.
+	DROOL_SAG = 0.35,
+	DROOL_WAIST = 0.55,
+	DROOL_BEAD_LONG = 1.35,
+	-- A drop falls at FALL studs a second squared, drawn DRAWN longer a second it has fallen; one straight off its
+	-- teeth is DRIP across.
+	DROOL_FALL = 70,
+	DROOL_DRAWN = 2.4,
+	DROOL_DRIP = 0.26,
+	-- A string between its teeth forms when they are within FORM of each other, thins as the jaw opens, and parts
+	-- past its own draw of PART.
+	DROOL_FORM = 0.7,
+	DROOL_PART = NumberRange.new(1.2, 2.6),
+	DROOL_SPAN_WIDTH = 0.15,
+	-- A drop falls as its template says (the emitter's own speed and Acceleration, read once); what it throws where
+	-- it lands. Between the strings, drops a second straight off its teeth, and breath a second in its open jaws.
+	DROOL_HOP = NumberRange.new(3, 5),
+	DROOL_DRIP_RATE = 4,
+	DROOL_BREATH_RATE = 3,
+	-- What is knocked off a body (BodyPixels) is its own colour pulled this far to white, born this much whiter.
+	BODY_PALE = 0.15,
+	BODY_HOT = 0.6,
+	-- A player's body hitting the floor at size 1, and the floor kicked up under one its stamp throws.
+	THUD_DUST = NumberRange.new(6, 8),
+	THUD_FLOOR_PIXELS = NumberRange.new(4, 6),
+	THUD_BODY_PIXELS = NumberRange.new(5, 8),
+	HEAVE_DUST = NumberRange.new(12, 15),
+	HEAVE_FLOOR_PIXELS = NumberRange.new(10, 14),
+	HEAVE_BODY_PIXELS = NumberRange.new(8, 11),
+	HEAVE_BRICKS = NumberRange.new(4, 6),
+	HEAVE_OUT = NumberRange.new(2, 8),
+	HEAVE_LIFT = NumberRange.new(34, 52),
+	-- Its jaws shut on a body at size 1; a bite this big or more lights the world.
+	CHOMP_BONE = NumberRange.new(6, 9),
+	CHOMP_BODY_PIXELS = NumberRange.new(12, 16),
+	CHOMP_SPIT = NumberRange.new(8, 12),
+	CHOMP_PIXELS = NumberRange.new(6, 9),
+	CHOMP_BRICKS = NumberRange.new(2, 3),
+	CHOMP_OUT = NumberRange.new(6, 16),
+	CHOMP_LIFT = NumberRange.new(6, 18),
+	CHOMP_LIGHT = 1.3,
+	-- What trails off a body: one of each a SPACING of studs it moves, at most TRAIL_CRUMBS a frame; shaken in its
+	-- jaws, a brick of it every WORRY_BRICK seconds it is moving faster than WORRY_FAST.
+	CRUMB_SPACING = 0.8,
+	TRAIL_CRUMBS = 6,
+	WORRY_BRICK = 0.2,
+	WORRY_FAST = 22,
+	-- The swallow: its lump a second on the way down, a knot at each of KNOTS shares of the way, the ribs taking it,
+	-- then each spike of its back in turn, MEND_STEP apart.
+	GULP_BEAD_RATE = 34,
+	GULP_BLOOM_RATE = 12,
+	GULP_KNOTS = table.freeze({ 0.3, 0.55, 0.8 }),
+	GULP_KNOT = NumberRange.new(5, 7),
+	FED_BURST = NumberRange.new(12, 16),
+	MEND_STEP = 0.07,
+	MEND_PIXELS = NumberRange.new(4, 6),
+	HACK_BREATH = NumberRange.new(6, 8),
+	HACK_SPIT = NumberRange.new(10, 14),
+	HACK_BONE = NumberRange.new(3, 5),
+	-- The escape.
+	BRACE_FLECKS = NumberRange.new(8, 11),
+	BRACE_BONE = NumberRange.new(5, 7),
+	BRACE_SPIT = NumberRange.new(8, 11),
+	STRAIN_RATES = table.freeze({ Bone = 9, Dust = 5 }),
+	FUSE_RATES = table.freeze({ Sparks = 46, Glow = 22, Smoke = 7 }),
+	FUSE_LIT = NumberRange.new(10, 14),
+	BLAST_BALL = NumberRange.new(9, 11),
+	BLAST_SPARKS = NumberRange.new(24, 30),
+	BLAST_FIRE = NumberRange.new(46, 54),
+	BLAST_EMBERS = NumberRange.new(30, 36),
+	BLAST_GREEN = NumberRange.new(16, 20),
+	BLAST_BONE = NumberRange.new(20, 26),
+	BLAST_SMOKE = NumberRange.new(16, 20),
+	BLAST_BONES = NumberRange.new(12, 15),
+	FLAME_RATES = table.freeze({ Fire = 110, Lick = 34, Smoke = 12 }),
+	COUGH_FIRE = NumberRange.new(5, 8),
+	BLAST_DUST = NumberRange.new(12, 15),
+	BLAST_FLOOR_PIXELS = NumberRange.new(10, 14),
+	BLAST_FLOOR = 14,
+	JET_FIRE = NumberRange.new(12, 16),
+	JET_SMOKE = NumberRange.new(4, 6),
+	SMOULDER_RATES = table.freeze({ Puff = 9, Ember = 6 }),
+	COUGH_PUFF = NumberRange.new(5, 7),
+	COUGH_EMBER = NumberRange.new(6, 9),
+	COUGH_BONE = NumberRange.new(2, 3),
+	FIRE_LIGHT = Color3.fromRGB(255, 190, 90),
 })
 
 -- How long before a bite its maw has to be said (Maw), so it snaps shut on the bite.
@@ -301,12 +462,12 @@ type TWave = {
 }
 -- An emitter riding something for a while: `Where` says where (and which way) every frame, nil when it is gone.
 type TRide = {
-	Layers: TLayers,
+	Name: string,
 	Where: () -> (Vector3?, Vector3?),
 	Rates: { [string]: number },
 	Owed: { [string]: number },
 	EndsAt: number,
-	Floor: TLayers?,
+	FloorName: string?,
 	FloorRate: number,
 }
 type TSpine = {
@@ -343,9 +504,73 @@ type TGlare = {
 	TrailOwed: { number },
 	EmberOwed: number,
 }
+-- A string of its spit, hanging off its jaw (`Anchor` an index into DROOL_HANG) or spanning its teeth (`Anchor` into
+-- DROOL_SPANS). Drawn while it is out as a chain of long drops overlapping end to end (motorParts), each as wide as
+-- the string is there: one unbroken, tapering, bending thing with no piece to pick out.
+type TStrand = {
+	Links: { motorParts.TMover },
+	IsSpan: boolean,
+	Anchor: number,
+	-- "Rest" (unseen, until NextAt), "Out" (growing, or spanning), "Snap" (whipping back since ChangedAt).
+	State: "Rest" | "Out" | "Snap",
+	ChangedAt: number,
+	NextAt: number,
+	Seconds: number,
+	Reach: number,
+	End: Vector3,
+}
+-- Its drool while it waits: `Jaws` says its Head and Jaw bones' frames every frame, nil once it is over.
+type TDrool = {
+	Jaws: () -> (CFrame?, CFrame?),
+	Strands: { TStrand },
+	BreathOwed: number,
+	DripOwed: number,
+	IsOver: boolean,
+	-- Told where each drop lands (its sound is the caller's).
+	Landed: ((at: Vector3) -> ())?,
+}
+-- A drop on its way to the floor: where and when it lands.
+type TDrop = {
+	Mover: motorParts.TMover?,
+	From: Vector3,
+	Size: number,
+	Floor: Vector3,
+	Normal: Vector3,
+	LetGoAt: number,
+	LandsAt: number,
+}
+-- What trails off something moving (a body shaken in its jaws, thrown, blown clear): template `Name`'s `Layers`, one
+-- of each every SPACING it moves, thrown along its way or (`IsBehind`) back down it; `Body` tints its BodyPixels.
+type TTrail = {
+	Name: string,
+	Where: () -> Vector3?,
+	Layers: { string },
+	Body: Color3,
+	EndsAt: number,
+	IsBehind: boolean,
+	HasBricks: boolean,
+	Was: Vector3?,
+	Owed: number,
+	BrickAt: number,
+}
+-- Its swallow: `Along` says where it is by how far down (0 its jaws, 1 its ribs), `Back` the spikes of its back
+-- from the neck to the tail, lit in turn once it is down.
+type TSwallow = {
+	Along: (share: number) -> Vector3?,
+	Back: () -> { Vector3 }?,
+	Seconds: number,
+	Age: number,
+	Knots: number,
+	Owed: { [string]: number },
+	IsDown: boolean,
+	Mended: number,
+}
+-- A way out of its skull for the blast in its chest: where, the way out, and how much of its jaws' share.
+export type TVent = { At: Vector3, Out: Vector3, Share: number }
 -- A breath in: `Mouth` says where the jaws are and which way they face; the floor under them and its colour.
 type TInhale = {
 	Mouth: () -> (Vector3?, Vector3?),
+	Color: Color3,
 	StartedAt: number,
 	Seconds: number,
 	Floor: Vector3?,
@@ -361,7 +586,22 @@ pieces.Landed = thrownPieces.BrickLanded
 local spineParts = motorParts.NewPool("TRexSpines", Tune.SPINES * 5)
 local slabs = brokenFloor.NewPool("TRexSlabs", Tune.SLABS)
 local templates: Instance? = nil
-local layers: { [string]: TLayers } = {}
+-- Its templates as they are thrown: a fresh copy a burst a frame, on the clock Update is given (Utils/kitLayers).
+local kit = kitLayers.New(FLOOR_SIZED)
+-- The intro's hunt templates the place has (HUNT_LAYERS).
+local hasHunt: { [string]: boolean } = {}
+-- The executions' templates are all there (MEAL_LAYERS); the Strand's Beam; a drop's fall as its emitter has it.
+local hasMeal = false
+local beadTemplate: BasePart? = nil
+local droolParts = motorParts.NewPool("TRexDrool", 120)
+-- A string's points this frame (one more than its links) and each link's width, refilled for each string in turn:
+-- no table and no closure a string a frame.
+local strandPoints: { Vector3 } = {}
+local strandWidths: { number } = {}
+local drool: TDrool? = nil
+local drops: { TDrop } = {}
+local trails: { TTrail } = {}
+local swallows: { TSwallow } = {}
 local bricks: { BasePart } = {}
 local boneBricks: { BasePart } = {}
 local shardBricks: { BasePart } = {}
@@ -369,8 +609,6 @@ local shardBricks: { BasePart } = {}
 -- Each piece's authored see-through too, given back after a spine faded in the air (trexFx.LetGo).
 local spinePieces: { { Template: BasePart, Offset: CFrame, Transparency: number } } = {}
 local rubble: { BasePart } = {}
--- Copies of a template grown or shrunk (a Quake's beats), by name and size.
-local scaled: { [string]: TLayers } = {}
 local maw: TMaw? = nil
 -- The Maw's pieces (which jaw, where each sits in its jaw's frame) and their movers, taken the first time it opens and
 -- kept: one maw at a time.
@@ -378,12 +616,12 @@ local mawPieces: { { Template: BasePart, Offset: CFrame, IsUpper: boolean } } = 
 local mawMovers: { motorParts.TMover } = {}
 local mawParts = motorParts.NewPool("TRexMaw", 64)
 local isMawShown = false
--- The Glare template twice, a socket each.
+-- The Glare template twice, a socket each: its own, never taken in turn (their light is held on them).
 local glareLayers: { TLayers } = {}
 local glare: TGlare? = nil
 local inhale: TInhale? = nil
--- Each Inhale emitter's lifetime and Drag as a decay rate (Drag halves the speed every 1 / Drag seconds), read once.
-local pulls: { [ParticleEmitter]: { Life: number, Rate: number } } = {}
+-- Each Inhale layer's lifetime and Drag as a decay rate (Drag halves the speed every 1 / Drag seconds), read once.
+local pulls: { [string]: { Life: number, Rate: number } } = {}
 local hasWarned = false
 local waves: { TWave } = {}
 local rides: { TRide } = {}
@@ -391,9 +629,9 @@ local spines: { TSpine } = {}
 -- Each floor layer's emitter, and the colour key it was last tinted to.
 local tinted: { [ParticleEmitter]: number } = {}
 local sequences: { [number]: ColorSequence } = {}
--- Every emitter of the kit and its authored TimeScale, which the clock's scale is laid over.
-local authoredScales: { [ParticleEmitter]: number } = {}
-local timeScale = 1
+-- Each shield burst's emitter, its authored colours and the hue it was last turned to (-1: as authored).
+local authoredColors: { [ParticleEmitter]: ColorSequence } = {}
+local turnedHue: { [ParticleEmitter]: number } = {}
 local light: PointLight? = nil
 local lightHolder: Attachment? = nil
 local lightPeak, lightFrom, lightSeconds = 0, 0, 1
@@ -402,34 +640,6 @@ local screenPeak, screenFrom, screenSeconds = 0, 0, 1
 local rimOwed, nextRimGlint = 0, 0
 local clock = 0
 local cameraPosition = Vector3.zero
-
--- A copy of a template ready to throw. Not burstLayers.Clone: those copies all run on the match's time scale, which is
--- held at 0 through the boss's intro, and this kit plays through it (Update's own scale).
--- `size` grows or shrinks the copy: the layers lying on the floor (its rings and light) by `size`, the rest thrown
--- `size` times as fast and as wide (square root of it as big), so a stamp twice the size reaches twice as far.
-local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true }
-local function layersOf(template: Instance, size: number?): TLayers
-	local attachment = template:Clone() :: Attachment
-	local emitters = {}
-	for _, child in attachment:GetChildren() do
-		if not child:IsA("ParticleEmitter") then continue end
-		emitters[child.Name] = child
-		authoredScales[child] = child.TimeScale
-		child.TimeScale = child.TimeScale * timeScale
-		if not size or size == 1 then continue end
-		local grow = if FLOOR_SIZED[child.Name] then size else math.sqrt(size)
-		local keys = {}
-		for i, key in child.Size.Keypoints do
-			keys[i] = NumberSequenceKeypoint.new(key.Time, key.Value * grow, key.Envelope * grow)
-		end
-		child.Size = NumberSequence.new(keys)
-		if not FLOOR_SIZED[child.Name] then
-			child.Speed = NumberRange.new(child.Speed.Min * size, child.Speed.Max * size)
-		end
-	end
-	attachment.Parent = Workspace.Terrain
-	return { Attachment = attachment, Emitters = emitters }
-end
 
 local function children(folder: Instance?, into: { BasePart })
 	if not folder then return end
@@ -459,19 +669,25 @@ local function ready(): boolean
 		return false
 	end
 
-	for _, name in LAYERS do
-		layers[name] = layersOf(found:FindFirstChild(name) :: Instance)
-	end
 	for _, name in HUNT_LAYERS do
-		local template = found:FindFirstChild(name)
-		if template then layers[name] = layersOf(template) end
+		hasHunt[name] = found:FindFirstChild(name) ~= nil
 	end
+	hasMeal = true
+	for _, name in MEAL_LAYERS do
+		if not found:FindFirstChild(name) then hasMeal = false end
+	end
+	local strandFolder = found:FindFirstChild("Strand")
+	local bead = if strandFolder then strandFolder:FindFirstChild("Bead") else nil
+	beadTemplate = if bead and bead:IsA("BasePart") then bead else nil
 	local glareTemplate = found:FindFirstChild("Glare")
-	if glareTemplate then glareLayers = { layers.Glare, layersOf(glareTemplate) } end
-	local breath = layers.Inhale
+	if glareTemplate then
+		glareLayers = { kitLayers.CopyOf(kit, glareTemplate), kitLayers.CopyOf(kit, glareTemplate) }
+	end
+	local breath = found:FindFirstChild("Inhale")
 	if breath then
-		for _, emitter in breath.Emitters do
-			pulls[emitter] = { Life = emitter.Lifetime.Min, Rate = emitter.Drag * math.log(2) }
+		for _, emitter in breath:GetChildren() do
+			if not emitter:IsA("ParticleEmitter") then continue end
+			pulls[emitter.Name] = { Life = emitter.Lifetime.Min, Rate = emitter.Drag * math.log(2) }
 		end
 	end
 	children(found:FindFirstChild("Debris"), bricks)
@@ -511,34 +727,16 @@ local function ready(): boolean
 	made.Parent = holder
 	light = made
 	templates = found
+	kit.Templates = found
 	return true
 end
 
--- `at` with +Y along `up` (any turn round it).
-local function aimed(at: Vector3, up: Vector3): CFrame
-	local y = if up.Magnitude > 1e-4 then up.Unit else UP
-	local side = if math.abs(y.Y) < 0.95 then UP else Vector3.xAxis
-	local x = y:Cross(side).Unit
-	return CFrame.fromMatrix(at, x, y, x:Cross(y))
-end
-
 local function place(name: string, at: Vector3, up: Vector3?): TLayers
-	local found = layers[name]
-	found.Attachment.CFrame = if up then aimed(at, up) else CFrame.new(at)
-	return found
+	return kitLayers.Place(kit, name, at, up)
 end
 
--- `place` of a copy grown to `size`, made the first time that size is asked for.
 local function placeSized(name: string, size: number, at: Vector3, up: Vector3?): TLayers
-	if size == 1 then return place(name, at, up) end
-	local key = `{name}{size}`
-	local found = scaled[key]
-	if not found then
-		found = layersOf((templates :: Instance):FindFirstChild(name) :: Instance, size)
-		scaled[key] = found
-	end
-	found.Attachment.CFrame = if up then aimed(at, up) else CFrame.new(at)
-	return found
+	return kitLayers.PlaceSized(kit, name, size, at, up)
 end
 
 local function colorKey(color: Color3): number
@@ -564,6 +762,26 @@ local function tint(name: string, found: TLayers, color: Color3)
 		end
 		emitter.Color = sequence
 	end
+end
+
+-- Recolours a template's BodyPixels to `color`, the body they are knocked off; skipped when unchanged.
+local function tintBody(found: TLayers, color: Color3)
+	local emitter = found.Emitters.BodyPixels
+	if not emitter then return end
+	local shade = color:Lerp(WHITE, Tune.BODY_PALE)
+	local key = -colorKey(shade) - 1
+	if tinted[emitter] == key then return end
+	tinted[emitter] = key
+	local sequence = sequences[key]
+	if not sequence then
+		sequence = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, shade:Lerp(WHITE, Tune.BODY_HOT)),
+			ColorSequenceKeypoint.new(0.2, shade),
+			ColorSequenceKeypoint.new(1, shade),
+		})
+		sequences[key] = sequence
+	end
+	emitter.Color = sequence
 end
 
 local function near(at: Vector3, reach: number): boolean
@@ -602,17 +820,19 @@ local function crater(center: Vector3, color: Color3, radius: number, hold: numb
 	brokenFloor.Crater(slabs, rubble, center, color, radius, hold)
 end
 
-local function flashLight(at: Vector3, brightness: number, range: number, seconds: number)
+-- `color`: a light that is not its own green (the escape's fire).
+local function flashLight(at: Vector3, brightness: number, range: number, seconds: number, color: Color3?)
 	local made, holder = light, lightHolder
 	if not made or not holder or not near(at, Tune.LIGHT_REACH) then return end
 	holder.WorldPosition = at + UP * 3
+	made.Color = color or Tune.LIGHT_COLOR
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
 	lightPeak, lightFrom, lightSeconds = brightness, clock, seconds
 end
 
-local function flashScreen(at: Vector3, strength: number, seconds: number)
+local function flashScreen(at: Vector3, strength: number, seconds: number, wash: Color3?)
 	local distance = (at - cameraPosition).Magnitude
 	local share = if distance <= Tune.SCREEN_NEAR
 		then 1
@@ -620,12 +840,13 @@ local function flashScreen(at: Vector3, strength: number, seconds: number)
 	if share <= 0 then return end
 	local effect = screen
 	if not effect then
-		effect = Instance.new("ColorCorrectionEffect")
-		effect.Name = "TRexFxScreen"
-		effect.TintColor = Tune.SCREEN_TINT
-		effect.Parent = Lighting
-		screen = effect
+		local made = Instance.new("ColorCorrectionEffect")
+		made.Name = "TRexFxScreen"
+		made.Parent = Lighting
+		screen = made
+		effect = made
 	end
+	(effect :: ColorCorrectionEffect).TintColor = wash or Tune.SCREEN_TINT
 	screenPeak, screenFrom, screenSeconds = strength * share, clock, seconds
 end
 
@@ -722,10 +943,10 @@ function trexFx.Bite(jaw: Vector3, forward: Vector3)
 	local found = place("Bite", jaw, forward)
 	emit(found, "Spray", roll(Tune.BITE_SPRAY))
 	emit(found, "Flecks", roll(Tune.BITE_FLECKS))
-	place("Bite", jaw)
-	emit(found, "Bloom", 1)
-	emit(found, "Core", 1)
-	emit(found, "Snap", 1)
+	local level = place("Bite", jaw)
+	emit(level, "Bloom", 1)
+	emit(level, "Core", 1)
+	emit(level, "Snap", 1)
 	emit(place("Bite", if maw then maw.At else jaw), "Bar", 1)
 	flashLight(jaw, 5, 30, 0.2)
 
@@ -776,14 +997,13 @@ local function ride(
 	floorName: string?,
 	floorRate: number?
 )
-	local floorLayers = if floorName then layers[floorName] else nil
 	rides[#rides + 1] = {
-		Layers = layers[name],
+		Name = name,
 		Where = where,
 		Rates = rates,
 		Owed = {},
 		EndsAt = clock + seconds,
-		Floor = floorLayers,
+		FloorName = floorName,
 		FloorRate = floorRate or 0,
 	}
 end
@@ -1000,10 +1220,9 @@ end
 -- The stare locking on at both sockets: a white-hot heart and a bar of light across each eye, and a light on the
 -- skull round them.
 function trexFx.Glint(left: Vector3, right: Vector3)
-	local found = layers.Glint
-	if not ready() or not found or not near(left, Tune.RANGE) then return end
+	if not ready() or not hasHunt.Glint or not near(left, Tune.RANGE) then return end
 	for _, at in { left, right } do
-		found.Attachment.CFrame = CFrame.new(at)
+		local found = place("Glint", at)
 		emit(found, "Core", 1)
 		emit(found, "Bar", 1)
 		emit(found, "Pixels", roll(Tune.GLINT_PIXELS))
@@ -1013,9 +1232,8 @@ end
 
 -- Its teeth shutting at `at`, `forward` out of the jaws.
 function trexFx.Click(at: Vector3, forward: Vector3)
-	local found = layers.Click
-	if not ready() or not found or not near(at, Tune.RANGE) then return end
-	place("Click", at, forward)
+	if not ready() or not hasHunt.Click or not near(at, Tune.RANGE) then return end
+	local found = place("Click", at, forward)
 	emit(found, "Core", 1)
 	emit(found, "Bar", 1)
 	emit(found, "Bone", roll(Tune.CLICK_BONE))
@@ -1023,13 +1241,14 @@ end
 
 -- Dust and bone shaken off its neck at `points` as it swings `along`, `size` 1 the hardest.
 function trexFx.Shake(points: { Vector3 }, along: Vector3, size: number)
-	local found = layers.Shake
-	if not ready() or not found or #points == 0 or #bricks == 0 or not near(points[1], Tune.RANGE) then return end
+	if not ready() or not hasHunt.Shake or #points == 0 or #bricks == 0 or not near(points[1], Tune.RANGE) then
+		return
+	end
 	local way = if along.Magnitude > 1e-3 then along.Unit else UP
 	local floorY = thrownPieces.FloorUnder(points[1])
 	for _, bonePoint in points do
 		local at = bonePoint + (way + UP) * Tune.SHAKE_OUT_OF
-		place("Shake", at, way + UP * 0.3)
+		local found = place("Shake", at, way + UP * 0.3)
 		emit(found, "Powder", math.round(roll(Tune.SHAKE_DUST) * size))
 		emit(found, "Bone", math.round(roll(Tune.SHAKE_BONE) * size))
 		local count = math.round(roll(Tune.SHAKE_BRICKS) * size)
@@ -1049,11 +1268,10 @@ end
 -- A breath in for `seconds`: the floor's dust and pixels, air and motes of its green pulled into the jaws (`mouth` says
 -- where they are and which way they face), a ring closing in on the `floor` under them, in its `color`.
 function trexFx.Inhale(mouth: () -> (Vector3?, Vector3?), seconds: number, floor: Vector3?, color: Color3)
-	local found = layers.Inhale
-	if not ready() or not found then return end
-	tint("Inhale", found, color)
+	if not ready() or not hasHunt.Inhale then return end
 	inhale = {
 		Mouth = mouth,
+		Color = color,
 		StartedAt = clock,
 		Seconds = seconds,
 		Floor = floor,
@@ -1065,32 +1283,59 @@ end
 
 -- ============================== Its shield and guards ==============================
 
-function trexFx.ShieldUp(center: Vector3)
+-- A shield burst's layers turned to `color`'s hue (nil: as authored), each keeping its own lightness. Written only when
+-- it changes: the T-Rex's and a spider's shields never stand at once.
+local function tintShield(found: TLayers, color: Color3?)
+	local hue = if color then (color:ToHSV()) else -1
+	for _, emitter in found.Emitters do
+		if (turnedHue[emitter] or -1) == hue then continue end
+		local authored = authoredColors[emitter] or emitter.Color
+		authoredColors[emitter] = authored
+		turnedHue[emitter] = hue
+		if not color then
+			emitter.Color = authored
+			continue
+		end
+		local keys = table.create(#authored.Keypoints)
+		for i, key in authored.Keypoints do
+			local _, saturation, value = key.Value:ToHSV()
+			local shade = Color3.fromHSV(hue, math.min(saturation * Tune.SHIELD_SATURATION, 1), value)
+			keys[i] = ColorSequenceKeypoint.new(key.Time, shade)
+		end
+		emitter.Color = ColorSequence.new(keys)
+	end
+end
+
+-- The shield's rise round `center`, in `color` (nil: the kit's green).
+function trexFx.ShieldUp(center: Vector3, color: Color3?)
 	if not ready() or not near(center, Tune.RANGE) then return end
 	local found = place("ShieldUp", center)
+	tintShield(found, color)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", roll(Tune.SHIELD_UP_PIXELS))
-	flashLight(center, 7, 50, 0.4)
+	flashLight(center, 7, 50, 0.4, color)
 end
 
--- A blow on the bubble round `center` (`radius` across half), on the side facing `from`.
-function trexFx.ShieldHit(center: Vector3, radius: number, from: Vector3)
+-- A blow on the bubble round `center` (`radius` across half), on the side facing `from`, in `color` (nil: green).
+function trexFx.ShieldHit(center: Vector3, radius: number, from: Vector3, color: Color3?)
 	if not ready() or not near(center, Tune.RANGE) then return end
 	local out = from - center
 	out = if out.Magnitude > 1e-3 then out.Unit else UP
 	out = (out + random:NextUnitVector() * 0.25).Unit
 	local found = place("ShieldHit", center + out * radius, out)
+	tintShield(found, color)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", roll(Tune.SHIELD_HIT_PIXELS))
 end
 
--- The bubble shattering round `center`.
-function trexFx.ShieldBreak(center: Vector3, radius: number)
+-- The bubble shattering round `center`, in `color` (nil: the kit's green).
+function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?)
 	if not ready() or not near(center, Tune.RANGE) then return end
 	local found = place("ShieldBreak", center)
+	tintShield(found, color)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
@@ -1100,17 +1345,19 @@ function trexFx.ShieldBreak(center: Vector3, radius: number)
 	for _ = 1, thrownPieces.Allowed(pieces, roll(Tune.BREAK_SHARDS), (center - cameraPosition).Magnitude) do
 		if #shardBricks == 0 then break end
 		local out = random:NextUnitVector()
+		local shard = shardBricks[random:NextInteger(1, #shardBricks)]
+		-- Always a colour: a pooled shard keeps the last one it was thrown in.
 		thrownPieces.Throw(
 			pieces,
-			shardBricks[random:NextInteger(1, #shardBricks)],
-			nil,
+			shard,
+			color or shard.Color,
 			center + out * radius * 0.85,
 			out * random:NextNumber(14, 30) + UP * random:NextNumber(10, 26),
 			floorY
 		)
 	end
-	flashLight(center, 10, 60, 0.45)
-	flashScreen(center, 0.3, 0.35)
+	flashLight(center, 10, 60, 0.45, color)
+	flashScreen(center, 0.3, 0.35, if color then color:Lerp(WHITE, 0.85) else nil)
 end
 
 -- One frame of the bubble standing round `center` on `floor`: motes welling up round its foot, a glint now and then.
@@ -1119,17 +1366,16 @@ function trexFx.ShieldRim(floor: Vector3, radius: number, dt: number)
 	rimOwed += Tune.RIM_RATE * dt
 	local count = math.floor(rimOwed)
 	rimOwed -= count
-	local found = layers.ShieldRim
 	for _ = 1, count do
 		local turn = random:NextNumber(0, math.pi * 2)
-		found.Attachment.CFrame = CFrame.new(floor + Vector3.new(math.cos(turn), 0, math.sin(turn)) * radius * 0.92)
-		emit(found, "Mote", 1)
+		local at = floor + Vector3.new(math.cos(turn), 0, math.sin(turn)) * radius * 0.92
+		emit(place("ShieldRim", at), "Mote", 1)
 	end
 	if clock < nextRimGlint then return end
 	nextRimGlint = clock + Tune.RIM_GLINT_SECONDS
 	local turn = random:NextNumber(0, math.pi * 2)
-	found.Attachment.CFrame = CFrame.new(floor + Vector3.new(math.cos(turn), 0.1, math.sin(turn)) * radius * 0.9)
-	emit(found, "Glint", 1)
+	local glintAt = floor + Vector3.new(math.cos(turn), 0.1, math.sin(turn)) * radius * 0.9
+	emit(place("ShieldRim", glintAt), "Glint", 1)
 end
 
 -- One frame of a guard's beam from `from` to `to`: motes flowing along it into the boss. `phase` is the beam's own
@@ -1138,11 +1384,9 @@ function trexFx.BeamFlow(from: Vector3, to: Vector3, phase: number, dt: number, 
 	if not ready() or not near(to, Tune.RANGE) then return owed end
 	owed += Tune.BEAM_RATE * dt
 	local count = math.floor(owed)
-	local found = layers.Beam
 	for i = 1, count do
 		local u = (phase * Tune.BEAM_FLOW + i / math.max(count, 1) * 0.12 + random:NextNumber() * 0.9) % 1
-		found.Attachment.CFrame = CFrame.new(from:Lerp(to, u))
-		emit(found, "Mote", 1)
+		emit(place("Beam", from:Lerp(to, u)), "Mote", 1)
 	end
 	return owed - count
 end
@@ -1155,6 +1399,11 @@ function trexFx.LetGo()
 	for _, entry in rides do
 		entry.EndsAt = math.min(entry.EndsAt, clock)
 	end
+	for _, entry in trails do
+		entry.EndsAt = math.min(entry.EndsAt, clock)
+	end
+	table.clear(swallows)
+	if drool then drool.IsOver = true end
 	local open = maw
 	if open and not open.LetGoAt then open.LetGoAt = clock end
 	for _, spine in spines do
@@ -1183,6 +1432,287 @@ function trexFx.Snap(at: Vector3)
 	emit(found, "Pixels", roll(Tune.SNAP_PIXELS))
 	emit(found, "Bone", roll(Tune.SNAP_BONE))
 	throw(boneBricks, nil, at, thrownPieces.FloorUnder(at), roll(Tune.SNAP_BONES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
+end
+
+-- ============================== Its meal ==============================
+-- A player killed while it is up, finished in a scene (BossController's Execution). What comes off the player is
+-- the player's own colour, as pixels and stud bricks; the escape's fire is the player's, not its green.
+
+local function newStrand(isSpan: boolean, anchor: number): TStrand
+	return {
+		Links = {},
+		IsSpan = isSpan,
+		Anchor = anchor,
+		State = "Rest",
+		ChangedAt = clock,
+		-- Staggered, so they do not all let go together.
+		NextAt = clock + random:NextNumber(0, Tune.DROOL_REST.Max),
+		Seconds = 1,
+		Reach = 1,
+		End = Vector3.zero,
+	}
+end
+
+-- It drools while it waits to eat: strings of spit hanging off its jaw that stretch, let a drop go and whip back,
+-- strings between its teeth that thin and part as the jaw opens, a wet spot where each drop lands, and its breath
+-- hanging in its open jaws. Until `jaws` (its Head and Jaw bones' frames) answers nil; what hangs then lets go.
+-- `landed` hears of each drop reaching the floor.
+function trexFx.Drool(jaws: () -> (CFrame?, CFrame?), landed: ((at: Vector3) -> ())?)
+	if not ready() or not hasMeal then return end
+	local running = drool
+	if running then
+		running.Jaws = jaws
+		running.Landed = landed
+		running.IsOver = false
+		return
+	end
+
+	local strands = {}
+	for index in Tune.DROOL_HANG do
+		strands[#strands + 1] = newStrand(false, index)
+	end
+	for index in Tune.DROOL_SPANS do
+		strands[#strands + 1] = newStrand(true, index)
+	end
+	drool = { Jaws = jaws, Strands = strands, BreathOwed = 0, DripOwed = 0, IsOver = false, Landed = landed }
+end
+
+-- Its wait is over: every string lets its drop go and whips back, and nothing new is drawn.
+function trexFx.DroolOver()
+	if drool then drool.IsOver = true end
+end
+
+-- A player's body hitting `floor`: `size` 1 is one landing on their feet. With `body` (its colour) it landed hard
+-- enough to shed some of itself.
+function trexFx.Dropped(floor: Vector3, normal: Vector3, color: Color3, size: number, body: Color3?)
+	if not ready() or not hasMeal or not near(floor, Tune.RANGE) then return end
+	local found = placeSized("Thud", size, floor + normal * Tune.LIFT, normal)
+	tint("Thud", found, color)
+	emit(found, "Ring", 1)
+	emit(found, "Dust", math.round(roll(Tune.THUD_DUST) * size))
+	emit(found, "FloorPixels", math.round(roll(Tune.THUD_FLOOR_PIXELS) * size))
+	if not body then return end
+	tintBody(found, body)
+	emit(found, "BodyPixels", math.round(roll(Tune.THUD_BODY_PIXELS) * size))
+end
+
+-- The floor kicking under the body (`body` coloured) its stamp throws into the air, going up after it.
+function trexFx.Tossed(floor: Vector3, normal: Vector3, color: Color3, body: Color3)
+	if not ready() or not hasMeal or not near(floor, Tune.RANGE) then return end
+	local found = place("Heave", floor + normal * Tune.LIFT, normal)
+	tint("Heave", found, color)
+	tintBody(found, body)
+	emit(found, "Dust", roll(Tune.HEAVE_DUST))
+	emit(found, "FloorPixels", roll(Tune.HEAVE_FLOOR_PIXELS))
+	emit(found, "BodyPixels", roll(Tune.HEAVE_BODY_PIXELS))
+	throw(bricks, color, floor, floor.Y, roll(Tune.HEAVE_BRICKS), Tune.HEAVE_OUT, Tune.HEAVE_LIFT, 1.5)
+end
+
+local function trail(
+	name: string,
+	layers: { string },
+	where: () -> Vector3?,
+	seconds: number,
+	body: Color3,
+	isBehind: boolean,
+	hasBricks: boolean
+)
+	trails[#trails + 1] = {
+		Name = name,
+		Where = where,
+		Layers = layers,
+		Body = body,
+		EndsAt = clock + seconds,
+		IsBehind = isBehind,
+		HasBricks = hasBricks,
+		Was = nil,
+		Owed = 0,
+		BrickAt = 0,
+	}
+end
+
+local CRUMB_LAYERS = { "BodyPixels", "Spit" }
+local SINGE_LAYERS = { "Puff", "Ember", "BodyPixels" }
+
+-- A body (`body` coloured) shaken in its jaws for `seconds`, or until `mouth` answers nil: bits of it and spit flung
+-- off along every swing, the faster the more, and a brick of it now and then.
+function trexFx.Worry(mouth: () -> Vector3?, seconds: number, body: Color3)
+	if not ready() or not hasMeal then return end
+	trail("Crumbs", CRUMB_LAYERS, mouth, seconds, body, false, true)
+end
+
+-- A body (`color`) thrown through the air for `seconds`, or until `body` answers nil: what it leaves behind it.
+function trexFx.Flung(body: () -> Vector3?, seconds: number, color: Color3)
+	if not ready() or not hasMeal then return end
+	trail("Crumbs", CRUMB_LAYERS, body, seconds, color, true, false)
+end
+
+-- Its jaws shut on a body (`body` coloured) at `at`, facing `forward`: `size` 1 is a bite of the meal.
+function trexFx.Chomp(at: Vector3, forward: Vector3, body: Color3, size: number)
+	if not ready() or not hasMeal or not near(at, Tune.RANGE) then return end
+	local found = placeSized("Chomp", size, at, forward)
+	tintBody(found, body)
+	emit(found, "Bloom", 1)
+	emit(found, "Core", 1)
+	emit(found, "Bone", math.round(roll(Tune.CHOMP_BONE) * size))
+	emit(found, "BodyPixels", math.round(roll(Tune.CHOMP_BODY_PIXELS) * size))
+	emit(found, "Spit", math.round(roll(Tune.CHOMP_SPIT) * size))
+	emit(found, "Pixels", math.round(roll(Tune.CHOMP_PIXELS) * size))
+	throw(
+		bricks,
+		body,
+		at,
+		thrownPieces.FloorUnder(at),
+		math.round(roll(Tune.CHOMP_BRICKS) * size),
+		Tune.CHOMP_OUT,
+		Tune.CHOMP_LIFT,
+		0.8
+	)
+	if size >= Tune.CHOMP_LIGHT then flashLight(at, 4, 26, 0.25) end
+end
+
+-- Its meal going down and mending it: a lump of its light run down its neck over `seconds` (`along` answers where,
+-- 0 its jaws and 1 its ribs), knocking a knot of light out of each vertebra, its ribs swelling with it, then every
+-- spike of its back (`back`, from the neck to the tail) lighting in turn.
+function trexFx.Swallow(along: (share: number) -> Vector3?, seconds: number, back: () -> { Vector3 }?)
+	if not ready() or not hasMeal then return end
+	swallows[#swallows + 1] = {
+		Along = along,
+		Back = back,
+		Seconds = math.max(seconds, 0.01),
+		Age = 0,
+		Knots = 0,
+		Owed = {},
+		IsDown = false,
+		Mended = 0,
+	}
+end
+
+-- The bricks of its meal coughed back out of `mouth`, facing `forward`, on a wet breath.
+function trexFx.Hack(mouth: Vector3, forward: Vector3)
+	if not ready() or not hasMeal or not near(mouth, Tune.RANGE) then return end
+	local found = place("Hack", mouth, forward - UP * 0.3)
+	emit(found, "Breath", roll(Tune.HACK_BREATH))
+	emit(found, "Spit", roll(Tune.HACK_SPIT))
+	emit(found, "Bone", roll(Tune.HACK_BONE))
+end
+
+-- The player landing braced in its jaws at `mouth`: teeth and spit jarred loose.
+function trexFx.Brace(mouth: Vector3, forward: Vector3)
+	if not ready() or not hasMeal or not near(mouth, Tune.RANGE) then return end
+	local found = place("Brace", mouth, forward)
+	emit(found, "Core", 1)
+	emit(found, "Flecks", roll(Tune.BRACE_FLECKS))
+	emit(found, "Bone", roll(Tune.BRACE_BONE))
+	emit(found, "Spit", roll(Tune.BRACE_SPIT))
+end
+
+-- Its jaw hinge grinding while the player holds the jaws open, for `seconds` or until `hinge` answers nil.
+function trexFx.Strain(hinge: () -> (Vector3?, Vector3?), seconds: number)
+	if not ready() or not hasMeal then return end
+	ride("Strain", hinge, seconds, Tune.STRAIN_RATES)
+end
+
+-- The explosives' fuse catching at `at`, then burning for `seconds`, or until `tip` (the fuse's end) answers nil.
+function trexFx.Fuse(tip: () -> (Vector3?, Vector3?), seconds: number)
+	if not ready() or not hasMeal then return end
+	local at = tip()
+	if at and near(at, Tune.RANGE) then
+		local found = place("Fuse", at)
+		emit(found, "Lit", 1)
+		emit(found, "Sparks", roll(Tune.FUSE_LIT))
+	end
+	ride("Fuse", tip, seconds, Tune.FUSE_RATES)
+end
+
+-- The explosives about to go off in its `chest`: a light swelling in its ribs for the blink before they do.
+function trexFx.Primed(chest: Vector3)
+	if not ready() or not hasMeal or not near(chest, Tune.RANGE) then return end
+	emit(place("Blast", chest), "Swell", 1)
+end
+
+-- The explosives going off in its `chest`: fire, smoke and chips of its ribs thrown all round, its own light knocked
+-- out of it, the floor under it shaken, and the blast finding its way out of its skull through `vents` (its jaws
+-- and each eye socket: where, the way out, and how much of the jaws' share).
+function trexFx.Blast(chest: Vector3, vents: { TVent })
+	if not ready() or not hasMeal or not near(chest, Tune.RANGE) then return end
+	local found = place("Blast", chest)
+	emit(found, "Bloom", 1)
+	emit(found, "Flash", 1)
+	emit(found, "Core", 1)
+	emit(found, "Sparks", roll(Tune.BLAST_SPARKS))
+	emit(found, "Ball", roll(Tune.BLAST_BALL))
+	emit(found, "Fire", roll(Tune.BLAST_FIRE))
+	emit(found, "Embers", roll(Tune.BLAST_EMBERS))
+	emit(found, "Green", roll(Tune.BLAST_GREEN))
+	emit(found, "Bone", roll(Tune.BLAST_BONE))
+	emit(found, "Smoke", roll(Tune.BLAST_SMOKE))
+	-- A small light and no screen blink: with its fire and its bloom, a bigger one whited the whole view out, twice.
+	flashLight(chest, 2.6, 34, 0.45, Tune.FIRE_LIGHT)
+
+	local floor, normal, color = trexFx.FloorUnder(chest)
+	throw(
+		boneBricks,
+		nil,
+		chest,
+		if floor then floor.Y else chest.Y,
+		roll(Tune.BLAST_BONES),
+		Tune.BONE_OUT,
+		Tune.BONE_LIFT,
+		2
+	)
+	if floor and chest.Y - floor.Y <= Tune.BLAST_FLOOR then
+		local under = place("BlastFloor", floor + normal * Tune.LIFT, normal)
+		tint("BlastFloor", under, color)
+		emit(under, "Ring", 1)
+		emit(under, "Scorch", 1)
+		emit(under, "Dust", roll(Tune.BLAST_DUST))
+		emit(under, "FloorPixels", roll(Tune.BLAST_FLOOR_PIXELS))
+	end
+
+	for _, vent in vents do
+		local jet = place("Jet", vent.At, vent.Out)
+		emit(jet, "Fire", math.round(roll(Tune.JET_FIRE) * vent.Share))
+		emit(jet, "Smoke", math.round(roll(Tune.JET_SMOKE) * vent.Share))
+	end
+end
+
+-- Smoke out of it after the blast, for `seconds` or until `where` answers nil: `strength` 1 is its jaws'.
+function trexFx.Smoulder(where: () -> (Vector3?, Vector3?), seconds: number, strength: number)
+	if not ready() or not hasMeal then return end
+	local rates = {}
+	for layer, rate in Tune.SMOULDER_RATES do
+		rates[layer] = rate * strength
+	end
+	ride("Smoulder", where, seconds, rates)
+end
+
+-- Fire roaring out of it for `seconds`, or until `where` (where, and the way out) answers nil: `strength` 1 is its
+-- jaws'.
+function trexFx.Flame(where: () -> (Vector3?, Vector3?), seconds: number, strength: number)
+	if not ready() or not hasMeal then return end
+	local rates = {}
+	for layer, rate in Tune.FLAME_RATES do
+		rates[layer] = rate * strength
+	end
+	ride("Flame", where, seconds, rates)
+end
+
+-- A ball of smoke coughed out of `mouth`, facing `forward`, a last lick of fire in it.
+function trexFx.Cough(mouth: Vector3, forward: Vector3)
+	if not ready() or not hasMeal or not near(mouth, Tune.RANGE) then return end
+	local found = place("Cough", mouth, forward - UP * 0.2)
+	emit(found, "Fire", roll(Tune.COUGH_FIRE))
+	emit(found, "Puff", roll(Tune.COUGH_PUFF))
+	emit(found, "Ember", roll(Tune.COUGH_EMBER))
+	emit(found, "Bone", roll(Tune.COUGH_BONE))
+end
+
+-- The player (`color`) blown clear of it for `seconds`, or until `body` answers nil: smoke, embers and bits of them
+-- left down their way.
+function trexFx.Blown(body: () -> Vector3?, seconds: number, color: Color3)
+	if not ready() or not hasMeal then return end
+	trail("Singe", SINGE_LAYERS, body, seconds, color, true, false)
 end
 
 -- ============================== Its end ==============================
@@ -1244,7 +1774,6 @@ end
 
 -- Rolls each wave on; answers where and how strong one went under `body` this frame, if one did.
 local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
-	local found = layers.Front
 	local rays = Tune.FRONT_RAYS
 	local passedAt, passedStrength = nil, 0
 	for i = #waves, 1, -1 do
@@ -1268,7 +1797,7 @@ local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
 			local point = wave.Center + Vector3.new(math.cos(turn), 0, math.sin(turn)) * wave.Radius
 			local floor, normal, color = trexFx.FloorUnder(point)
 			if not floor then continue end
-			found.Attachment.CFrame = aimed(floor + normal * Tune.LIFT, normal)
+			local found = place("Front", floor + normal * Tune.LIFT, normal)
 			tint("Front", found, color)
 			emit(found, "Lick", 1)
 			emit(found, "Stand", random:NextInteger(1, 2))
@@ -1302,8 +1831,7 @@ local function stepRides(dt: number)
 		local entry = rides[i]
 		local at, forward = entry.Where()
 		if at and clock < entry.EndsAt then
-			local found = entry.Layers
-			found.Attachment.CFrame = if forward then aimed(at, forward) else CFrame.new(at)
+			local found = place(entry.Name, at, forward)
 			for layer, rate in entry.Rates do
 				local total = (entry.Owed[layer] or 0) + rate * dt
 				local count = math.floor(total)
@@ -1311,8 +1839,8 @@ local function stepRides(dt: number)
 				emit(found, layer, count)
 			end
 
-			local floorLayers = entry.Floor
-			if floorLayers then
+			local floorName = entry.FloorName
+			if floorName then
 				local total = (entry.Owed.Floor or 0) + entry.FloorRate * dt
 				local count = math.floor(total)
 				entry.Owed.Floor = total - count
@@ -1321,8 +1849,8 @@ local function stepRides(dt: number)
 					floor, normal, color = trexFx.FloorUnder(at)
 				end
 				if floor and at.Y - floor.Y <= Tune.TAIL_FLOOR then
-					floorLayers.Attachment.CFrame = aimed(floor + normal * 0.3, normal)
-					tint("TailFloor", floorLayers, color)
+					local floorLayers = place(floorName, floor + normal * 0.3, normal)
+					tint(floorName, floorLayers, color)
 					emit(floorLayers, "Dust", count)
 					emit(floorLayers, "FloorPixels", count)
 				end
@@ -1493,9 +2021,9 @@ local function glareSocket(entry: TGlare, i: number, at: Vector3?, shown: number
 	local count = math.floor(owed)
 	entry.TrailOwed[i] = owed - count
 	count = math.min(count, Tune.TRAIL_MAX)
+	-- The streak from copies taken in turn: the socket's own is moved once a frame, onto the socket.
 	for k = 1, count do
-		found.Attachment.CFrame = CFrame.new(was:Lerp(here, k / count))
-		emit(found, "Trail", 1)
+		emit(place("Glare", was:Lerp(here, k / count)), "Trail", 1)
 	end
 
 	found.Attachment.CFrame = CFrame.new(here)
@@ -1569,25 +2097,22 @@ local function stepInhale(dt: number)
 	local velocity = if dt > 0 then (at - was) / dt else Vector3.zero
 
 	local floor = entry.Floor
-	local rings = layers.InhaleFloor
-	if floor and rings then
+	if floor and hasHunt.InhaleFloor then
 		local share = (clock - entry.StartedAt) / entry.Seconds
 		while entry.Rings < #Tune.INHALE_RINGS and share >= Tune.INHALE_RINGS[entry.Rings + 1] do
 			entry.Rings += 1
-			rings.Attachment.CFrame = CFrame.new(Vector3.new(at.X, floor.Y + Tune.LIFT, at.Z))
-			emit(rings, "Ring", 1)
+			emit(place("InhaleFloor", Vector3.new(at.X, floor.Y + Tune.LIFT, at.Z)), "Ring", 1)
 		end
 	end
 
 	-- Each aimed at where the jaws will be as it dies, its speed set so it gets there then (gaining on a negative Drag).
-	local found = layers.Inhale
+	-- A copy each: its place, its aim and its speed are its own.
 	for layer, rate in Tune.INHALE_RATES do
 		local total = (entry.Owed[layer] or 0) + rate * dt
 		local count = math.floor(total)
 		entry.Owed[layer] = total - count
-		local emitter = found.Emitters[layer]
-		local pull = if emitter then pulls[emitter] else nil
-		if not emitter or not pull then continue end
+		local pull = pulls[layer]
+		if not pull then continue end
 		if clock + pull.Life * Tune.INHALE_LAST > entry.StartedAt + entry.Seconds then continue end
 		local to = at + velocity * pull.Life * Tune.INHALE_LEAD
 		local isOffFloor = layer == "Dust" or layer == "Pixels"
@@ -1597,12 +2122,378 @@ local function stepInhale(dt: number)
 			local way = to - from
 			local distance = way.Magnitude
 			local k = pull.Rate
-			found.Attachment.CFrame = aimed(from, way)
+			local found = place("Inhale", from, way)
+			tint("Inhale", found, entry.Color)
+			local emitter = found.Emitters[layer]
 			emitter.Speed = NumberRange.new(
 				if math.abs(k) < 1e-4 then distance / pull.Life else distance * k / (1 - math.exp(-k * pull.Life))
 			)
 			fxBudget.Emit(emitter, 1, from)
 		end
+	end
+end
+
+-- A string's drop let go at `from`: it falls as its template says, and lands.
+local function freePiece(mover: motorParts.TMover?)
+	if mover then motorParts.Release(droolParts, mover) end
+end
+
+-- A blob of spit at `at`, `size` across and `long` times that tall.
+local function drawBlob(mover: motorParts.TMover?, at: Vector3, size: number, long: number)
+	local mesh = if mover then mover.Mesh else nil
+	if not mover or not mesh then return end
+	mover.Joint.Transform = CFrame.new(at)
+	mesh.Scale = Vector3.new(size, size * long, size)
+end
+
+-- A drop let go at `from`, `size` across: it falls, and lands when the fall says so.
+local function letDrop(from: Vector3, size: number)
+	local floor, normal = trexFx.FloorUnder(from)
+	local template = beadTemplate
+	if not floor or not template or not near(from, Tune.RANGE) then return end
+	drops[#drops + 1] = {
+		Mover = motorParts.Take(droolParts, template),
+		From = from,
+		Size = size,
+		Floor = floor,
+		Normal = normal,
+		LetGoAt = clock,
+		LandsAt = clock + math.sqrt(2 * math.max(from.Y - floor.Y, 0) / Tune.DROOL_FALL),
+	}
+end
+
+local function restStrand(strand: TStrand)
+	strand.State = "Rest"
+	strand.NextAt = clock + between(Tune.DROOL_REST)
+	for _, link in strand.Links do
+		motorParts.Release(droolParts, link)
+	end
+	table.clear(strand.Links)
+end
+
+-- A string's links taken as it comes out; false with the pool empty, when it is not drawn this time.
+local function takeStrand(strand: TStrand, count: number): boolean
+	local template = beadTemplate
+	if not template then return false end
+	for index = 1, count do
+		local link = motorParts.Take(droolParts, template)
+		if not link then return false end
+		strand.Links[index] = link
+	end
+	return true
+end
+
+-- The string drawn through strandPoints: each link a long drop from its point to the next, DROOL_OVERLAP longer
+-- so it runs into its neighbours, strandWidths across.
+local function drawStrand(strand: TStrand)
+	for index, link in strand.Links do
+		local from, to = strandPoints[index], strandPoints[index + 1]
+		local along = to - from
+		local length = along.Magnitude
+		local mesh = link.Mesh
+		if not mesh then continue end
+		if length < 0.01 then
+			link.Joint.Transform = motorParts.PARK
+			continue
+		end
+		local across = strandWidths[index]
+		-- Never rounder than LONG: a short string of round links is a string of beads.
+		local long = math.max(length * Tune.DROOL_OVERLAP, across * Tune.DROOL_LONG)
+		-- Its first link starts where the string does (overlapping back past it, it stood up over the jaw's rim),
+		-- less its own width: a long drop comes to a point, and from its very end it seemed to start lower.
+		local middle = if index == 1 then from + along * ((long * 0.5 - across) / length) else from + along * 0.5
+		link.Joint.Transform = kitLayers.Aimed(middle, along)
+		mesh.Scale = Vector3.new(across, long, across)
+	end
+end
+
+-- How wide a hanging string is at `share` of the way down it, `u` of the way through its stretch: wide where it
+-- wells out of the jaw, drawn thin between, swelling into the drop gathering at its end, with a lump of spit
+-- running down it. `pulled` (0 to 1) is how far it has whipped back up after letting go, fattening as it gathers.
+local function hangWidth(share: number, u: number, pulled: number, lump: number): number
+	local root, thread, bead = Tune.DROOL_ROOT, Tune.DROOL_THREAD, Tune.DROOL_BEAD
+	local thin = thread[1] + (thread[2] - thread[1]) * u
+	local wells = (root[1] + (root[2] - root[1]) * u - thin) * math.exp(-share * Tune.DROOL_WELL)
+	local toEnd = (1 - share) / Tune.DROOL_TEAR
+	local gathers = (bead[1] + (bead[2] - bead[1]) * u - thin) * math.exp(-toEnd * toEnd) * (1 - pulled)
+	local toLump = (share - lump) / Tune.DROOL_LUMP_LONG
+	local runs = Tune.DROOL_LUMP * math.exp(-toLump * toLump)
+	return thin + wells + gathers + runs
+end
+
+-- One string spilling over the jaw's rim at `rim`, running down its face to its lower edge at `edge`, and hanging
+-- off that.
+local function stepHang(strand: TStrand, rim: Vector3, edge: Vector3, dt: number, isOver: boolean)
+	if strand.State == "Rest" then
+		if isOver or clock < strand.NextAt then return end
+		if not takeStrand(strand, Tune.DROOL_LINKS) then
+			restStrand(strand)
+			return
+		end
+		strand.State = "Out"
+		strand.ChangedAt = clock
+		strand.Seconds = between(Tune.DROOL_GROW)
+		strand.Reach = between(Tune.DROOL_REACH)
+		strand.End = edge
+	end
+
+	-- Its head: down the jaw's face first, then off its edge, slow at first and faster as its weight gathers, its
+	-- end trailing the jaw's sideways moves. It thickens from nothing, and thins away to nothing once its drop has
+	-- gone: nothing of it comes or goes in a frame.
+	local age = clock - strand.ChangedAt
+	local u, pulled, shown = 0, 0, 1
+	local tip
+	local hasLeft = true
+	if strand.State == "Snap" then
+		u = 1
+		pulled = math.min(age / Tune.DROOL_SNAP, 1)
+		tip = strand.End:Lerp(edge, pulled)
+		shown = 1 - pulled
+	elseif age < Tune.DROOL_RUN then
+		hasLeft = false
+		tip = rim:Lerp(edge, age / Tune.DROOL_RUN)
+		shown = math.min(age / Tune.DROOL_APPEAR, 1)
+		strand.End = edge
+	else
+		u = math.min((age - Tune.DROOL_RUN) / strand.Seconds, 1)
+		local hangs = edge - UP * (strand.Reach * u * u)
+		local sway = 1 - math.exp(-dt * Tune.DROOL_SWAY)
+		local last = strand.End
+		tip = Vector3.new(last.X + (hangs.X - last.X) * sway, hangs.Y, last.Z + (hangs.Z - last.Z) * sway)
+		strand.End = tip
+	end
+
+	-- Its points, evenly along its way: the rim, the edge once it is past it, its head.
+	local count = #strand.Links
+	local onFace = if hasLeft then (edge - rim).Magnitude else (tip - rim).Magnitude
+	local total = onFace + (if hasLeft then (tip - edge).Magnitude else 0)
+	for index = 0, count do
+		local along = total * index / count
+		if along <= onFace or not hasLeft then
+			strandPoints[index + 1] = rim:Lerp(if hasLeft then edge else tip, along / math.max(onFace, 1e-3))
+		else
+			-- Off the edge it hangs straight down, bending over to wherever its end has been left behind.
+			local share = (along - onFace) / math.max(total - onFace, 1e-3)
+			local bend = share * share
+			strandPoints[index + 1] = Vector3.new(
+				edge.X + (tip.X - edge.X) * bend,
+				edge.Y + (tip.Y - edge.Y) * share,
+				edge.Z + (tip.Z - edge.Z) * bend
+			)
+		end
+	end
+	local lump = (clock * Tune.DROOL_LUMP_SPEED + strand.Anchor * 0.37) % 1.4 - 0.2
+	for index = 1, count do
+		strandWidths[index] = hangWidth((index - 0.5) / count, u, pulled, lump) * shown
+	end
+	drawStrand(strand)
+	if strand.State == "Snap" then
+		if pulled >= 1 then restStrand(strand) end
+		return
+	end
+	if hasLeft and (u >= 1 or isOver) then
+		letDrop(tip, Tune.DROOL_BEAD[1] + (Tune.DROOL_BEAD[2] - Tune.DROOL_BEAD[1]) * u)
+	elseif not isOver then
+		return
+	end
+	strand.State = "Snap"
+	strand.ChangedAt = clock
+end
+
+-- One string between an upper fang at `upper` and a lower one at `lower`.
+local function stepSpan(strand: TStrand, upper: Vector3, lower: Vector3, isOver: boolean)
+	local gap = (upper - lower).Magnitude
+	if strand.State == "Rest" then
+		if isOver or clock < strand.NextAt or gap > Tune.DROOL_FORM then return end
+		if not takeStrand(strand, Tune.DROOL_SPAN_LINKS) then
+			restStrand(strand)
+			return
+		end
+		strand.State = "Out"
+		strand.Reach = between(Tune.DROOL_PART)
+	end
+
+	local pulled = 0
+	local to = lower
+	if strand.State == "Snap" then
+		pulled = math.min((clock - strand.ChangedAt) / Tune.DROOL_SNAP, 1)
+		to = strand.End:Lerp(upper, pulled * pulled)
+	end
+	-- Slack while the teeth are near, drawn straight as they part; the same spit drawn longer is drawn thinner,
+	-- thinnest in its middle, where it will break.
+	local count = #strand.Links
+	local sag = Tune.DROOL_SAG * math.max(1 - gap / strand.Reach, 0) * (1 - pulled)
+	for index = 0, count do
+		local share = index / count
+		strandPoints[index + 1] = upper:Lerp(to, share) - UP * (sag * 4 * share * (1 - share))
+	end
+	local thick = Tune.DROOL_SPAN_WIDTH * math.min(math.sqrt(Tune.DROOL_FORM / math.max(gap, 0.05)), 1)
+	for index = 1, count do
+		strandWidths[index] = thick * (1 - Tune.DROOL_WAIST * math.sin(math.pi * (index - 0.5) / count)) * (1 - pulled)
+	end
+	drawStrand(strand)
+	if strand.State == "Snap" then
+		if pulled >= 1 then restStrand(strand) end
+		return
+	end
+	if gap <= strand.Reach and not isOver then return end
+
+	strand.End = lower
+	letDrop(upper:Lerp(lower, 0.5), Tune.DROOL_DRIP)
+	strand.State = "Snap"
+	strand.ChangedAt = clock
+end
+
+local function endDrool(running: TDrool)
+	for _, strand in running.Strands do
+		restStrand(strand)
+	end
+	if drool == running then drool = nil end
+end
+
+local function stepDrool(dt: number)
+	for i = #drops, 1, -1 do
+		local drop = drops[i]
+		if clock < drop.LandsAt then
+			-- Falling, drawn out longer the faster it goes.
+			local fallen = clock - drop.LetGoAt
+			local at = drop.From - UP * (0.5 * Tune.DROOL_FALL * fallen * fallen)
+			drawBlob(drop.Mover, at, drop.Size, Tune.DROOL_BEAD_LONG + fallen * Tune.DROOL_DRAWN)
+			continue
+		end
+		freePiece(drop.Mover)
+		local found = place("DroolSplat", drop.Floor + drop.Normal * Tune.LIFT, drop.Normal)
+		emit(found, "Pool", 1)
+		emit(found, "Ring", 1)
+		emit(found, "Hop", roll(Tune.DROOL_HOP))
+		if drool and drool.Landed then drool.Landed(drop.Floor) end
+		drops[i] = drops[#drops]
+		drops[#drops] = nil
+	end
+
+	local running = drool
+	if not running then return end
+	local head, jaw = running.Jaws()
+	if not head or not jaw then
+		-- Over with nothing to hang from: what was out is gone with it.
+		endDrool(running)
+		return
+	end
+
+	local isOver = running.IsOver
+	local isOut = false
+	for _, strand in running.Strands do
+		if strand.IsSpan then
+			local span = Tune.DROOL_SPANS[strand.Anchor]
+			stepSpan(strand, head:PointToWorldSpace(span[1]), jaw:PointToWorldSpace(span[2]), isOver)
+		else
+			local hang = Tune.DROOL_HANG[strand.Anchor]
+			stepHang(strand, jaw:PointToWorldSpace(hang[1]), jaw:PointToWorldSpace(hang[2]), dt, isOver)
+		end
+		isOut = isOut or strand.State ~= "Rest"
+	end
+	if isOver then
+		-- Let go: done once every string has dropped and whipped back.
+		if not isOut then endDrool(running) end
+		return
+	end
+
+	local drips = running.DripOwed + Tune.DROOL_DRIP_RATE * dt
+	if drips >= 1 then
+		drips -= 1
+		local hang = Tune.DROOL_HANG
+		letDrop(jaw:PointToWorldSpace(hang[random:NextInteger(1, #hang)][2]), Tune.DROOL_DRIP)
+	end
+	running.DripOwed = drips
+
+	local total = running.BreathOwed + Tune.DROOL_BREATH_RATE * dt
+	local count = math.floor(total)
+	running.BreathOwed = total - count
+	if count <= 0 then return end
+	local mouth = head:PointToWorldSpace(Tune.DROOL_SPANS[1][1])
+		:Lerp(jaw:PointToWorldSpace(Tune.DROOL_SPANS[2][2]), 0.5)
+	emit(place("Drool", mouth, head.ZVector), "Breath", count)
+end
+
+local function stepTrails(dt: number)
+	for i = #trails, 1, -1 do
+		local entry = trails[i]
+		local at = entry.Where()
+		if not at or clock >= entry.EndsAt then
+			trails[i] = trails[#trails]
+			trails[#trails] = nil
+			continue
+		end
+
+		local was = entry.Was
+		entry.Was = at
+		if not was then continue end
+		local moved = at - was
+		local distance = moved.Magnitude
+		local total = entry.Owed + distance / Tune.CRUMB_SPACING
+		local count = math.min(math.floor(total), Tune.TRAIL_CRUMBS)
+		entry.Owed = total - math.floor(total)
+		if count <= 0 or distance < 1e-4 then continue end
+		local way = moved / distance
+		local found = place(entry.Name, at, if entry.IsBehind then -way else way)
+		tintBody(found, entry.Body)
+		for _, layer in entry.Layers do
+			emit(found, layer, count)
+		end
+		if not entry.HasBricks or clock < entry.BrickAt or distance < Tune.WORRY_FAST * dt then continue end
+		entry.BrickAt = clock + Tune.WORRY_BRICK
+		throw(bricks, entry.Body, at, thrownPieces.FloorUnder(at), 1, Tune.CHOMP_OUT, Tune.CHOMP_LIFT, 0.5)
+	end
+end
+
+-- Each swallow on its way down, then the spikes of its back in turn.
+local function stepSwallows(dt: number)
+	for i = #swallows, 1, -1 do
+		local entry = swallows[i]
+		entry.Age += dt
+		if not entry.IsDown then
+			local share = math.min(entry.Age / entry.Seconds, 1)
+			local at = entry.Along(share)
+			if not at then
+				swallows[i] = swallows[#swallows]
+				swallows[#swallows] = nil
+				continue
+			end
+			local found = place("Gulp", at)
+			local owed = entry.Owed
+			local beads = (owed.Bead or 0) + Tune.GULP_BEAD_RATE * dt
+			local blooms = (owed.Bloom or 0) + Tune.GULP_BLOOM_RATE * dt
+			emit(found, "Bead", math.floor(beads))
+			emit(found, "Bloom", math.floor(blooms))
+			owed.Bead, owed.Bloom = beads % 1, blooms % 1
+			local knot = Tune.GULP_KNOTS[entry.Knots + 1]
+			if knot and share >= knot then
+				entry.Knots += 1
+				emit(found, "Knot", roll(Tune.GULP_KNOT))
+			end
+			if share < 1 then continue end
+
+			entry.IsDown = true
+			entry.Age = 0
+			local ribs = place("Fed", at)
+			emit(ribs, "Bloom", 1)
+			emit(ribs, "Core", 1)
+			emit(ribs, "Burst", roll(Tune.FED_BURST))
+			flashLight(at, 2.5, 20, 0.4)
+			continue
+		end
+
+		local back = entry.Back()
+		local due = math.floor(entry.Age / Tune.MEND_STEP) + 1
+		while back and entry.Mended < due and entry.Mended < #back do
+			entry.Mended += 1
+			local spike = place("Mend", back[entry.Mended], UP)
+			emit(spike, "Core", 1)
+			emit(spike, "Pixels", roll(Tune.MEND_PIXELS))
+		end
+		if back and entry.Mended < #back then continue end
+		swallows[i] = swallows[#swallows]
+		swallows[#swallows] = nil
 	end
 end
 
@@ -1633,13 +2524,7 @@ function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): 
 	thrownPieces.Step(pieces, scale)
 	brokenFloor.Step(slabs, scale)
 	clock = now
-	local clamped = math.clamp(scale, 0, 1)
-	if clamped ~= timeScale then
-		timeScale = clamped
-		for emitter, authored in authoredScales do
-			emitter.TimeScale = authored * clamped
-		end
-	end
+	kitLayers.SetTimeScale(kit, scale)
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
 	if not templates then return nil, 0 end
 	local passedAt, passedStrength = stepWaves(dt, body)
@@ -1648,7 +2533,11 @@ function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): 
 	stepInhale(dt)
 	stepSpines(now)
 	stepMaw()
+	stepDrool(dt)
+	stepTrails(dt)
+	stepSwallows(dt)
 	stepFlashes()
+	kitLayers.EndFrame(kit)
 
 	return passedAt, passedStrength
 end

@@ -2,12 +2,12 @@
 -- is held at once while its intro plays (BossIntroController), every time a boss comes on. Nobody can be hurt while
 -- it plays (CharacterService), and anyone joining meanwhile is simply held with the rest.
 --
--- The stage is picked here, not kept per map: a spot round the party with floor for the walk-in and the body, whose
--- intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro frames it.
+-- The stage is picked here, not kept per map: a spot round the party with floor for the walk-in and the body, nobody
+-- standing in it, whose intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro
+-- frames it. What still stands in a shot, each client takes out of its own view (Client/Utils/clearView).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
-local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -40,10 +40,13 @@ local Tune = table.freeze({
 	ROOM_X = table.freeze({ -10, 0, 10 }),
 	ROOM_Z = table.freeze({ -32.5, -20, -7.5, 5, 17.5, 25 }),
 	FLOOR_MATCH = 2.5,
-	-- A shot whose camera the arena hides from the boss's head (this high) costs this many floor samples.
-	HEAD = 8.75,
+	-- The arena in every key of every shot (BossesCore.ShotsBlocked) costs this many floor samples a shot.
 	SHOT_COST = 3,
-	-- Only the arena blocks a shot.
+	-- A player standing in the body's room (ROOM_X, ROOM_Z), or within ROOM_CLEAR of it, is walked through: each
+	-- costs this many.
+	ROOM_CLEAR = 4,
+	PLAYER_COST = 6,
+	-- A stage's floor is looked for from this far over the party's.
 	PROBE_UP = 20,
 })
 
@@ -51,28 +54,27 @@ local BossIntroService = {}
 
 -- Real seconds the hold has left; 0 for none.
 local holdLeft = 0
-local sightParams = RaycastParams.new()
-sightParams.FilterType = Enum.RaycastFilterType.Include
+-- Where everyone standing has their feet, as PickStage last found them.
+local party: { vector } = {}
 
--- Where the party stands: the middle of everyone standing, nil for nobody.
+-- Where the party stands: the middle of everyone standing (kept in `party`), nil for nobody.
 local function partyMiddle(): vector?
 	local sum = vector.zero
 	local count = 0
+	table.clear(party)
 	for _, rootPart, humanoid in CharactersQuery do
-		sum += getCharacterFeet(rootPart, humanoid, 0)
+		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		sum += feet
 		count += 1
+		party[count] = feet
 	end
 
 	return if count > 0 then sum / count else nil
 end
 
-local function scoreStage(
-	stage: CFrame,
-	floorY: number,
-	shots: { { BossesCore.TShotKey } }?,
-	keyScale: number,
-	intro: TData.TEnemyBossIntro?
-): number
+-- How good a stage `enemyData` has at `stage` (its floor at `floorY`): the floor its room has, less the players in
+-- it and the arena in its shots.
+local function scoreStage(stage: CFrame, floorY: number, enemyData: TData.TEnemy): number
 	local score = 0
 	for _, x in Tune.ROOM_X do
 		for _, z in Tune.ROOM_Z do
@@ -84,28 +86,29 @@ local function scoreStage(
 		end
 	end
 
-	local arena = Workspace:FindFirstChild("Arena")
-	if not shots or not intro or not arena then return score end
-	sightParams.FilterDescendantsInstances = { arena }
-	local frame = BossesCore.IntroFrame(stage, intro)
-	local head = stage.Position + Vector3.new(0, Tune.HEAD, 0)
-	for _, shot in shots do
-		local eye = frame:PointToWorldSpace(shot[1].Eye * keyScale)
-		if Workspace:Raycast(head, eye - head, sightParams) then
-			score -= Tune.SHOT_COST
+	local roomX, roomZ = Tune.ROOM_X, Tune.ROOM_Z
+	local side = roomX[#roomX] + Tune.ROOM_CLEAR
+	local back, front = roomZ[1] - Tune.ROOM_CLEAR, roomZ[#roomZ] + Tune.ROOM_CLEAR
+	for _, feet in party do
+		local at = stage:PointToObjectSpace(feet :: any)
+		if math.abs(at.X) <= side and at.Z >= back and at.Z <= front then
+			score -= Tune.PLAYER_COST
 		end
 	end
 
-	return score
+	local kit = enemyData.Boss
+	local shots = BossesCore.INTRO_SHOTS[enemyData.AnimationSet]
+	if not shots or not kit then return score end
+	local keyScale = BossesCore.INTRO_KEY_SCALES[enemyData.AnimationSet] or 1
+	local frame = BossesCore.IntroFrame(stage, kit.Intro)
+
+	return score - Tune.SHOT_COST * #shots * BossesCore.ShotsBlocked(shots, frame, keyScale)
 end
 
 -- (feet, yaw) for `enemyData`'s stage: facing the party from round it, where the most room and the clearest shots are.
 function BossIntroService.PickStage(enemyData: TData.TEnemy): (vector?, number)
 	local middle = partyMiddle()
 	if not middle then return nil, 0 end
-	local kit = enemyData.Boss
-	local shots = BossesCore.INTRO_SHOTS[enemyData.AnimationSet]
-	local keyScale = BossesCore.INTRO_KEY_SCALES[enemyData.AnimationSet] or 1
 	local best: vector? = nil
 	local bestYaw, bestScore = 0, -math.huge
 
@@ -119,7 +122,7 @@ function BossIntroService.PickStage(enemyData: TData.TEnemy): (vector?, number)
 			local yaw = math.atan2(middle.x - x, middle.z - z)
 			local stage = CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
 			-- Ties go to the first distance tried.
-			local score = scoreStage(stage, y, shots, keyScale, if kit then kit.Intro else nil)
+			local score = scoreStage(stage, y, enemyData)
 			if score <= bestScore then continue end
 			bestScore = score
 			best = vector.create(x, y, z)

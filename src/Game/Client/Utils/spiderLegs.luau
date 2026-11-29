@@ -2,8 +2,10 @@
 -- A spider rig's legs stood and walked by IK (TEnemy.HasLegIK): every blade planted on the floor where it stands, and
 -- stepped onto a new spot ahead of the body when the body has carried it too far, in two groups that take turns (the
 -- front and third legs of one side with the second and rear of the other). The body rides the feet: raised, pitched
--- and rolled to their heights. EnemiesController steps it after the Animator and its blends, over its Idle; the
--- weight hands the legs back to the clips for every other move, whose first and last frames are this stance.
+-- and rolled to their heights. EnemiesController steps it after the Animator and its blends, over its Idle. For
+-- every other move the weight hands the legs to the clips, whose first and last frames are this stance on a flat
+-- floor: the body goes on riding the floor under its legs, and each blade the clip has near the floor is kept as
+-- far over the real floor as the clip has it over the flat one, by the least change to the clip's pose.
 --
 -- Bones (Models.md section 16): `Thorax` > `Coxa{n}_{side}` > `Femur` > `Tibia` > `Metatarsus` > `Tarsus` > `Tip`, every
 -- rest rotation the identity, so a bone's Transform is a turn in Root's axes about its own pivot. A leg is solved as
@@ -38,18 +40,34 @@ local Tune = table.freeze({
 	-- A step landing dips the body this much (a share of the arc) and lets it back up.
 	LAND_DIP = 0.12,
 	LAND_SECONDS = 0.18,
+	-- Under a clip: a blade follows the floor wholly at the flat floor's height and not at all this far over it, a
+	-- body with this many legs' worth of blades down rides the floor wholly, the floor's height under a blade is
+	-- eased over this long (a blade swung across a step's edge), and looked for again once the blade has moved this far.
+	GROUND_REACH = 10,
+	SUPPORT_LEGS = 4,
+	FLOOR_SMOOTHING = 0.08,
+	PROBE_MOVE = 0.05,
+	-- A blade the clip has this near its place over the real floor is left to the clip: on a flat floor every one is
+	-- (the stream's height is a step of 0.05 studs), and nothing is solved or written.
+	NEAR = 0.02,
+	-- A body carried through the air (Fly) lets the floor go, and takes it back once down, over this long (seconds).
+	AIR_SECONDS = 0.15,
 })
 
 local SIDES = { "L", "R" }
 -- The two groups: legs 1 and 3 of one side with 2 and 4 of the other.
 local GROUP_OF = { L = { 1, 2, 1, 2 }, R = { 2, 1, 2, 1 } }
+-- A leg's joints in TLeg.Joints, hip to blade.
+local COXA, FEMUR, TIBIA, METATARSUS, TARSUS = 1, 2, 3, 4, 5
+-- Nowhere: a floor not looked for yet.
+local UNPROBED = Vector3.new(math.huge, math.huge, math.huge)
 
 type TLeg = {
-	Coxa: Bone,
-	Femur: Bone,
-	Tibia: Bone,
-	Metatarsus: Bone,
-	Tarsus: Bone,
+	Joints: { Bone },
+	-- What this module wrote on each joint last and the clips' pose under it, so a frame where no clip rewrote a
+	-- joint is not corrected twice.
+	Written: { CFrame },
+	Poses: { CFrame },
 	Group: number,
 	IsFront: boolean,
 	Side: number,
@@ -59,6 +77,13 @@ type TLeg = {
 	K: Vector3,
 	Tip: Vector3,
 	Home: Vector3,
+	-- Each joint's rest pivot from its parent's, and the tip's from the tarsus.
+	CoxaAt: Vector3,
+	FemurAt: Vector3,
+	TibiaAt: Vector3,
+	MetatarsusAt: Vector3,
+	TarsusAt: Vector3,
+	TipAt: Vector3,
 	-- Where its blade is (world), how far it trails its spot (startSteps), and its step when in the air.
 	Foot: Vector3,
 	Trail: number,
@@ -67,6 +92,20 @@ type TLeg = {
 	StepAt: number,
 	StepSeconds: number,
 	StepFloor: number,
+	-- Under a clip (readClip), this frame: the femur's and tibia's frames and the tip in the thorax's, the tip in
+	-- Root's space as the clip has it over its flat floor, and how far the blade follows the real one (0 to 1).
+	FemurFrame: CFrame,
+	TibiaFrame: CFrame,
+	TipLocal: Vector3,
+	Flat: Vector3,
+	Grip: number,
+	-- The real floor's height over the flat one under the clip's tip: where it was looked for, what was found, and
+	-- that eased in time.
+	Probed: Vector3,
+	Floor: number,
+	Rise: number,
+	-- The floor's height under the leg that the body rides this frame.
+	Height: number,
 }
 
 export type TLegs = {
@@ -91,6 +130,9 @@ export type TLegs = {
 	LandedGroup: number,
 	Landings: number,
 	Weight: number,
+	-- Carried through the air until then (Fly, on Clock), and how much of the floor the body has under a clip (0 to 1).
+	AirUntil: number,
+	Grounded: number,
 	-- The thorax turn written last frame and the clip's pose under it, so a frame where no clip rewrote it is not
 	-- turned twice.
 	ThoraxWritten: CFrame?,
@@ -158,6 +200,38 @@ local function solve(leg: TLeg, target: Vector3): (CFrame, CFrame, CFrame)
 	return coxa, femur, tibia
 end
 
+-- The (femur, tibia) Transforms that take the leg's tip from where its clip has it (readClip) onto `goal` (the
+-- thorax's frame) by the least change to the clip's pose: the knee opened or closed in the plane it is bent in, then
+-- the whole leg turned at the femur. Solved from rest instead, a leg the clip has raised or twisted would lose its
+-- pose for the walk's.
+local function settle(leg: TLeg, goal: Vector3): (CFrame, CFrame)
+	local femur, tibia = leg.Poses[FEMUR], leg.Poses[TIBIA]
+	local femurFrame, tibiaFrame = leg.FemurFrame, leg.TibiaFrame
+	local F, K, tip = femurFrame.Position, tibiaFrame.Position, leg.TipLocal
+	local toGoal = goal - F
+	local reach = toGoal.Magnitude
+	if reach < 1e-3 then return femur, tibia end
+
+	local u, v = F - K, tip - K
+	local cross = u:Cross(v)
+	local sine = cross.Magnitude
+	local knee = CFrame.identity
+	local bent = tip
+	if sine > 1e-6 then
+		local upper, lower = u.Magnitude, v.Magnitude
+		reach = math.clamp(reach, math.abs(upper - lower) + 1e-3, upper + lower - 1e-3)
+		local was = math.atan2(sine, u:Dot(v))
+		local bend = math.acos(math.clamp((upper * upper + lower * lower - reach * reach) / (2 * upper * lower), -1, 1))
+		knee = rotation(cross / sine, bend - was)
+		bent = K + knee:VectorToWorldSpace(v)
+	end
+	local aim = align(bent - F, toGoal)
+
+	-- Each turn is in the thorax's axes: taken into the joint's own, after the pose its clip gave it.
+	local femurTurn, tibiaTurn = femurFrame.Rotation, tibiaFrame.Rotation
+	return femur * (femurTurn:Inverse() * aim * femurTurn), tibia * (tibiaTurn:Inverse() * knee * tibiaTurn)
+end
+
 -- ============================== Rig ==============================
 
 local function child(parent: Instance, name: string): Bone?
@@ -181,18 +255,18 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 			local tarsus = metatarsus and child(metatarsus, `Tarsus{n}_{side}`)
 			local tip = tarsus and child(tarsus, `Tip{n}_{side}`)
 			if not coxa or not femur or not tibia or not metatarsus or not tarsus or not tip then return nil end
-			local C = thoraxAt + coxa.CFrame.Position
-			local F = C + femur.CFrame.Position
-			local K = F + tibia.CFrame.Position
-			local tipAt = K + metatarsus.CFrame.Position + tarsus.CFrame.Position + tip.CFrame.Position
+			local coxaAt, femurAt, tibiaAt = coxa.CFrame.Position, femur.CFrame.Position, tibia.CFrame.Position
+			local metatarsusAt, tarsusAt = metatarsus.CFrame.Position, tarsus.CFrame.Position
+			local C = thoraxAt + coxaAt
+			local F = C + femurAt
+			local K = F + tibiaAt
+			local tipAt = K + metatarsusAt + tarsusAt + tip.CFrame.Position
 			minX, maxX = math.min(minX, tipAt.X), math.max(maxX, tipAt.X)
 			minZ, maxZ = math.min(minZ, tipAt.Z), math.max(maxZ, tipAt.Z)
 			table.insert(legs, {
-				Coxa = coxa,
-				Femur = femur,
-				Tibia = tibia,
-				Metatarsus = metatarsus,
-				Tarsus = tarsus,
+				Joints = { coxa, femur, tibia, metatarsus, tarsus },
+				Written = {},
+				Poses = table.create(5, CFrame.identity),
 				Group = GROUP_OF[side][n],
 				IsFront = n <= 2,
 				Side = if side == "L" then 1 else -1,
@@ -201,6 +275,12 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 				K = K,
 				Tip = tipAt,
 				Home = Vector3.new(tipAt.X, 0, tipAt.Z),
+				CoxaAt = coxaAt,
+				FemurAt = femurAt,
+				TibiaAt = tibiaAt,
+				MetatarsusAt = metatarsusAt,
+				TarsusAt = tarsusAt,
+				TipAt = tip.CFrame.Position,
 				Foot = Vector3.zero,
 				Trail = 0,
 				IsStepping = false,
@@ -208,6 +288,15 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 				StepAt = 0,
 				StepSeconds = 0,
 				StepFloor = 0,
+				FemurFrame = CFrame.identity,
+				TibiaFrame = CFrame.identity,
+				TipLocal = Vector3.zero,
+				Flat = Vector3.zero,
+				Grip = 0,
+				Probed = UNPROBED,
+				Floor = 0,
+				Rise = 0,
+				Height = 0,
 			})
 		end
 	end
@@ -230,6 +319,8 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 		LandedGroup = 0,
 		Landings = 0,
 		Weight = 0,
+		AirUntil = -math.huge,
+		Grounded = 1,
 		ThoraxWritten = nil,
 		ThoraxBase = nil,
 	}
@@ -331,13 +422,67 @@ local function moveFeet(rig: TLegs, body: CFrame)
 	end
 end
 
--- The thorax raised, pitched and rolled to its feet, and dipped as a group lands: in Root's axes about its pivot.
--- Sums over the eight legs, each half of them on one side of the pitch or the roll.
-local function ride(rig: TLegs, rootWorld: CFrame): CFrame
+-- A leg joint's pose from its clips this frame: not this module's own write of the last, on a frame no clip rewrote it.
+local function poseOf(leg: TLeg, joint: number): CFrame
+	local current = leg.Joints[joint].Transform
+	if current == leg.Written[joint] then return leg.Poses[joint] end
+	-- Forgotten once a clip has written over it: a joint left alone since is not taken for this module's old write.
+	leg.Written[joint] = nil
+	leg.Poses[joint] = current
+	return current
+end
+
+local function write(leg: TLeg, joint: number, pose: CFrame)
+	leg.Written[joint] = pose
+	leg.Joints[joint].Transform = pose
+end
+
+-- Under a clip: where it has each leg (`clipFrame`: the thorax's frame in Root's space as the clip poses it), how
+-- far each blade follows the floor, and the floor's height under it. Returns how much of the floor the body rides
+-- (0: every blade in the air, or the body carried through it).
+local function readClip(rig: TLegs, rootWorld: CFrame, clipFrame: CFrame, dt: number): number
+	local reach = Tune.GROUND_REACH * rig.Scale
+	local probeMove = Tune.PROBE_MOVE * rig.Scale
+	local grounded = rig.Grounded
+	-- In the air the floor is not looked for: a body leaving it would hold its blades down on it as it rose.
+	local ease = if dt > 0 and rig.Clock >= rig.AirUntil then 1 - math.exp(-dt / Tune.FLOOR_SMOOTHING) else 0
+	local down = 0
+	for _, leg in rig.Legs do
+		local femurFrame = (poseOf(leg, COXA) + leg.CoxaAt) * (poseOf(leg, FEMUR) + leg.FemurAt)
+		local tibiaFrame = femurFrame * (poseOf(leg, TIBIA) + leg.TibiaAt)
+		local tarsusFrame = tibiaFrame
+			* (poseOf(leg, METATARSUS) + leg.MetatarsusAt)
+			* (poseOf(leg, TARSUS) + leg.TarsusAt)
+		local tip = tarsusFrame * leg.TipAt
+		local flat = clipFrame * tip
+		leg.FemurFrame = femurFrame
+		leg.TibiaFrame = tibiaFrame
+		leg.TipLocal = tip
+		leg.Flat = flat
+
+		local share = math.clamp(flat.Y / reach, 0, 1)
+		local low = 1 - share * share * (3 - 2 * share)
+		down += low
+		leg.Grip = low * grounded
+		if ease <= 0 or leg.Grip <= 0 then continue end
+		local under = rootWorld * Vector3.new(flat.X, 0, flat.Z)
+		if (under - leg.Probed).Magnitude > probeMove then
+			leg.Probed = under
+			leg.Floor = floorAt(rig, under.X, under.Y, under.Z) - under.Y
+		end
+		leg.Rise += (leg.Floor - leg.Rise) * ease
+	end
+
+	return grounded * math.min(down / Tune.SUPPORT_LEGS, 1)
+end
+
+-- The thorax raised, pitched and rolled to the floor under its legs (TLeg.Height) by `share` of it, and dipped as a
+-- group lands by `walk`: in Root's axes about its pivot. Sums over the eight legs, each half of them on one side of
+-- the pitch or the roll.
+local function ride(rig: TLegs, share: number, walk: number): CFrame
 	local front, rear, left, right = 0, 0, 0, 0
 	for _, leg in rig.Legs do
-		local height = rootWorld:PointToObjectSpace(leg.Foot).Y
-		if leg.IsStepping then height = math.min(height, 0) end
+		local height = leg.Height
 		if leg.IsFront then
 			front += height
 		else
@@ -356,12 +501,77 @@ local function ride(rig: TLegs, rootWorld: CFrame): CFrame
 	local roll = math.clamp(math.atan2((left - right) / half, rig.Width), -Tune.TILT_MAX, Tune.TILT_MAX)
 	local since = (rig.Clock - rig.LandedAt) / Tune.LAND_SECONDS
 	local dip = if since < 1 then -Tune.LAND_DIP * Tune.ARC * rig.Scale * math.sin(math.pi * since) else 0
-	return CFrame.new(0, rise + dip, 0) * CFrame.Angles(pitch, 0, roll)
+	return CFrame.new(0, rise * share + dip * walk, 0) * CFrame.Angles(pitch * share, 0, roll * share)
+end
+
+-- Walking: every leg solved onto its foot. `deform`: Root's rest space into the world through the thorax's pose, so
+-- the legs follow it.
+local function walkLegs(rig: TLegs, deform: CFrame)
+	for _, leg in rig.Legs do
+		local coxa, femur, tibia = solve(leg, deform:PointToObjectSpace(leg.Foot))
+		local joints = leg.Joints
+		joints[COXA].Transform = coxa
+		joints[FEMUR].Transform = femur
+		joints[TIBIA].Transform = tibia
+		joints[METATARSUS].Transform = CFrame.identity
+		joints[TARSUS].Transform = CFrame.identity
+		-- No clip's pose was read under these (five reads a leg, every frame of the walk), so they are not kept as
+		-- writes over one: the Idle rewrites every joint before a clip's first frame reads them.
+		table.clear(leg.Written)
+	end
+end
+
+-- A leg's (femur, tibia) under a clip (after readClip), and whether they are other than the clip's: a blade in the
+-- air is the clip's, carried by the ridden body; one near the floor is taken to the clip's own height over the real
+-- floor. `frame`: the ridden thorax's frame in Root's space.
+local function floored(leg: TLeg, frame: CFrame): (CFrame, CFrame, boolean)
+	local grip = leg.Grip
+	if grip > 0 then
+		local tip = leg.TipLocal
+		local goal = tip:Lerp(frame:PointToObjectSpace(leg.Flat + Vector3.new(0, leg.Rise, 0)), grip)
+		if (goal - tip).Magnitude > Tune.NEAR then
+			local femur, tibia = settle(leg, goal)
+			return femur, tibia, true
+		end
+	end
+
+	return leg.Poses[FEMUR], leg.Poses[TIBIA], false
+end
+
+-- Under a clip: each leg the clip's, its blade kept on the floor.
+local function floorLegs(rig: TLegs, frame: CFrame)
+	for _, leg in rig.Legs do
+		local femur, tibia, isMoved = floored(leg, frame)
+		if not isMoved then continue end
+		write(leg, FEMUR, femur)
+		write(leg, TIBIA, tibia)
+	end
+end
+
+-- Between the two (a hand-over): each joint `weight` of the way from the clip's leg on the floor to the walk's.
+local function blendLegs(rig: TLegs, frame: CFrame, deform: CFrame, weight: number)
+	for _, leg in rig.Legs do
+		local femur, tibia = floored(leg, frame)
+		local coxa, walkFemur, walkTibia = solve(leg, deform:PointToObjectSpace(leg.Foot))
+		local poses = leg.Poses
+		write(leg, COXA, poses[COXA]:Lerp(coxa, weight))
+		write(leg, FEMUR, femur:Lerp(walkFemur, weight))
+		write(leg, TIBIA, tibia:Lerp(walkTibia, weight))
+		write(leg, METATARSUS, poses[METATARSUS]:Lerp(CFrame.identity, weight))
+		write(leg, TARSUS, poses[TARSUS]:Lerp(CFrame.identity, weight))
+	end
+end
+
+-- The body is carried through the air for the next `seconds` (a leap): its clip is shown as it is, with no floor
+-- under it, until it is down.
+function spiderLegs.Fly(rig: TLegs, seconds: number)
+	rig.AirUntil = rig.Clock + seconds
 end
 
 -- One frame. `dt`: the body's clip time this frame (0 holds the feet where they are); `weight`: 1 to stand and walk
--- the legs here, 0 to leave them to the clips, eased between by the caller.
+-- the legs here, 0 to leave them to the clips (kept on the floor the body stands on), eased between by the caller.
 function spiderLegs.Step(rig: TLegs, dt: number, weight: number)
+	local isTakingOver = weight > 0 and rig.Weight <= 0
 	rig.Weight = weight
 	local rootWorld = rig.RootRest * rig.Root.Transform
 	local at = rootWorld.Position
@@ -369,7 +579,13 @@ function spiderLegs.Step(rig: TLegs, dt: number, weight: number)
 	rig.LastRoot = at
 	rig.Clock += dt
 
-	if not rig.IsPlanted or (last and (at - last).Magnitude > Tune.TELEPORT * rig.Scale) then
+	-- Taking the legs back from a clip, every foot is put down in the stance the clip ended in, where the body is now:
+	-- the body may have been moved under a clip (an intro's stage given back to the server's spot, a turn onto an aim),
+	-- and feet left where they were stepped home in turn as the clip handed over.
+	if isTakingOver then
+		plantAll(rig, rootWorld)
+		rig.Velocity = Vector3.zero
+	elseif not rig.IsPlanted or (last and (at - last).Magnitude > Tune.TELEPORT * rig.Scale) then
 		plantAll(rig, rootWorld)
 	end
 	if dt > 0 and last then
@@ -377,40 +593,43 @@ function spiderLegs.Step(rig: TLegs, dt: number, weight: number)
 		rig.Velocity += ((at - last) / dt - rig.Velocity) * blend
 	end
 	local speed = Vector3.new(rig.Velocity.X, 0, rig.Velocity.Z).Magnitude
-	if dt > 0 then
+	-- No steps under a clip: every foot is put down again as the legs are taken back.
+	if dt > 0 and weight > 0 then
 		startSteps(rig, rootWorld, speed)
 		moveFeet(rig, rootWorld)
 	end
-	if weight <= 0 then return end
+	local landing = if rig.Clock < rig.AirUntil then -dt else dt
+	rig.Grounded = math.clamp(rig.Grounded + landing / Tune.AIR_SECONDS, 0, 1)
 
-	-- The thorax: the clip's pose (or what was under last frame's write, when no clip rewrote it) with the ride on top.
+	-- The thorax's pose from its clips (or what was under last frame's write, when no clip rewrote it).
 	local thorax = rig.Thorax
 	local current = thorax.Transform
 	local base = if current == rig.ThoraxWritten then rig.ThoraxBase or current else current
-	local ridden = base:Lerp(ride(rig, rootWorld) * base, weight)
+	local rest = rig.ThoraxRest
+
+	-- The floor under each leg: under its planted foot walking, under the clip's tip under a clip. Walking, the
+	-- clip's side is kept on the walk's, so a clip starts from the floor the body stands on.
+	local support = if weight < 1 then readClip(rig, rootWorld, rest * base, dt) else 1
+	for _, leg in rig.Legs do
+		local planted = rootWorld:PointToObjectSpace(leg.Foot).Y
+		if leg.IsStepping then planted = math.min(planted, 0) end
+		if weight >= 1 then leg.Rise = planted end
+		leg.Height = leg.Rise + (planted - leg.Rise) * weight
+	end
+
+	-- The ride on top, whoever has the legs: a body level over a slope would hang its blades in the air or the floor.
+	local ridden = ride(rig, support + (1 - support) * weight, weight) * base
 	rig.ThoraxBase = base
 	rig.ThoraxWritten = ridden
 	thorax.Transform = ridden
 
-	-- Targets go into Root's rest space through the thorax's deform, so the legs follow its pose.
-	local rest = rig.ThoraxRest
-	local deform = rootWorld * rest * ridden * rest:Inverse()
-	for _, leg in rig.Legs do
-		local target = deform:PointToObjectSpace(leg.Foot)
-		local coxa, femur, tibia = solve(leg, target)
-		if weight >= 1 then
-			leg.Coxa.Transform = coxa
-			leg.Femur.Transform = femur
-			leg.Tibia.Transform = tibia
-			leg.Metatarsus.Transform = CFrame.identity
-			leg.Tarsus.Transform = CFrame.identity
-		else
-			leg.Coxa.Transform = leg.Coxa.Transform:Lerp(coxa, weight)
-			leg.Femur.Transform = leg.Femur.Transform:Lerp(femur, weight)
-			leg.Tibia.Transform = leg.Tibia.Transform:Lerp(tibia, weight)
-			leg.Metatarsus.Transform = leg.Metatarsus.Transform:Lerp(CFrame.identity, weight)
-			leg.Tarsus.Transform = leg.Tarsus.Transform:Lerp(CFrame.identity, weight)
-		end
+	local frame = rest * ridden
+	if weight <= 0 then
+		floorLegs(rig, frame)
+	elseif weight >= 1 then
+		walkLegs(rig, rootWorld * frame * rest:Inverse())
+	else
+		blendLegs(rig, frame, rootWorld * frame * rest:Inverse(), weight)
 	end
 end
 

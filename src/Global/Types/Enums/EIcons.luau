@@ -79,4 +79,9 @@ return table.freeze({
 	UpgradeDiscount = "UpgradeDiscount",
 	UpgradeSpeed = "UpgradeSpeed",
 	UpgradeOvercharge = "UpgradeOvercharge",
+	SkeletonTRex = "SkeletonTRex",
+	SpiderQueen = "SpiderQueen",
+	BossSigil = "BossSigil",
+	MonsterHorde = "MonsterHorde",
+	WaveFlag = "WaveFlag",
 })

@@ -47,6 +47,14 @@ event Reset {
 	data: ()
 }
 
+-- A console command set what the run's picks of an upgrade add up to: (the upgrade, its new sum).
+event Stat {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type, f32)
+}
+
 -- To everybody: a player has a hand up or the card they took is still on their screen (true), or neither now
 -- (false). Rarity is the ERarities of the card just taken, 0 when none was. (player, is picking, rarity)
 event Picking {

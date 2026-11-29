@@ -7,7 +7,7 @@
 -- announcements (Nuke, Heal), a bought Gold pack (GoldPack, GoldPackBig), CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a quest finished (Quest, QuestWeekly,
--- QuestLong) and the squad screen's (Squad opens it,
+-- QuestLong), the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it) start 0.2 s in, for
 -- `rur-native sequence`. The squad's four are his render's numbers; their faces cannot be fetched offline. The boss's
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
@@ -92,6 +92,7 @@ local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
@@ -121,6 +122,7 @@ local SWAPS = {
 	[Icons.Pictures.Pointer.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures3.png",
 	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
 	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
+	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -386,6 +388,7 @@ local function state(phase: string, moment: string)
 			DropWonAt = { source(-math.huge), source(-math.huge), source(-math.huge), source(-math.huge) },
 		},
 		NextBossName = source("The Cove King"),
+		NextBossIcon = source(EIcons.SkeletonTRex),
 		NextBossRound = source(15),
 		Gold = source(60),
 		GoldShown = source(60),
@@ -563,6 +566,7 @@ return {
 			"Quest",
 			"QuestWeekly",
 			"QuestLong",
+			"Go",
 		},
 	},
 	story = function(props)
@@ -683,6 +687,22 @@ return {
 					downed.DiedAt(os.clock())
 				end)
 			end
+		elseif moment == "Go" then
+			-- The countdown's last beats in the Preparing phase: 1, then GO, then the wave starts and the square is
+			-- swallowed, as the server's phase lands a beat after the count runs out.
+			hudState.Phase("Preparing")
+			hudState.PreviousPhase("Fighting")
+			hudState.Countdown(1)
+			hudState.CountdownAt(startedAt)
+			task.delay(MOMENT_AT, function()
+				hudState.Countdown(0)
+				hudState.CountdownAt(os.clock())
+			end)
+			task.delay(MOMENT_AT + 0.6, function()
+				hudState.PreviousPhase("Preparing")
+				hudState.Phase("Fighting")
+				hudState.PhaseAt(os.clock())
+			end)
 		elseif moment == "SquadClose" then
 			hudState.RunSeconds(19)
 			hudState.IsSquadOpen(true)

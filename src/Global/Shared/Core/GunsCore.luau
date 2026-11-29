@@ -42,7 +42,7 @@ local lineDistances: { number } = {}
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
 -- buy moves one step on.
-GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 450, 1000 })
+GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1000, 4000 })
 
 -- Step `index` of a ladder, holding `gun`.
 function GunsCore.LadderStep(gun: TData.TGun, index: number): TLadderStep

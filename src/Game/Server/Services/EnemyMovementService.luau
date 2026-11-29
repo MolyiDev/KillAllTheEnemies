@@ -78,6 +78,9 @@ local tick: enemiesUpdate.TTick = {
 	Dt = TimeCore.FIXED_DT,
 	CharacterFeet = {},
 	Lures = {},
+	Focuses = {},
+	Veers = {},
+	Ways = {},
 	BarricadeIds = {},
 	BarricadeCenters = {},
 	BarricadeHalves = {},
@@ -107,7 +110,7 @@ local tick: enemiesUpdate.TTick = {
 		end
 
 		local characterEntity = CharacterCore.GetCharacterByInstanceId(targetId)
-		if characterEntity then CharacterService.Damage(characterEntity, damage) end
+		if characterEntity then CharacterService.Damage(characterEntity, damage, enemy) end
 	end,
 	OnFellOut = function(enemy: any)
 		if EnemyWorld:contains(enemy) then EnemiesService.Remove(enemy, true) end
@@ -172,6 +175,27 @@ end
 function EnemyMovementService.CrushLure(id: number, crusher: any)
 	local lure = lures[id]
 	if lure then lure.OnStruck(crusher) end
+end
+
+-- Sends body `enemyEntity` after character `characterId` whatever the others cost, for as long as they are a target;
+-- nil lets it choose again.
+function EnemyMovementService.SetFocus(enemyEntity: any, characterId: number?)
+	tick.Focuses[enemyEntity] = characterId :: number
+end
+
+-- Walks boss `enemyEntity` in darts (enemiesUpdate.TTick.Veers): `radians` off its way while it faces its target, 0
+-- for straight on; nil for its plain walk.
+function EnemyMovementService.SetVeer(enemyEntity: any, radians: number?)
+	tick.Veers[enemyEntity] = radians :: number
+end
+
+-- The way boss `enemyEntity` wanted to walk at the last tick that walked it (a yaw), taken: nil until a tick walks
+-- it again, so a way from before a move it made is never acted on.
+function EnemyMovementService.TakeWay(enemyEntity: any): number?
+	local ways = tick.Ways :: { [any]: number }
+	local way = ways[enemyEntity]
+	ways[enemyEntity] = nil
+	return way
 end
 
 -- This tick's part of every shove, written as the Force the movement update reads (a velocity, for a Mass of 1).
@@ -259,6 +283,14 @@ local function gatherTargets()
 
 	tick.BarricadeCount = DefenseService.GetBarricades(tick.BarricadeIds, tick.BarricadeCenters, tick.BarricadeHalves)
 end
+
+-- Entity ids are used again: what was asked of a body goes with it.
+EnemiesService.OnEnemyRemoving:Connect(function(entity)
+	tick.Focuses[entity] = nil
+	tick.Veers[entity] = nil
+	local ways = tick.Ways :: { [any]: number }
+	ways[entity] = nil
+end)
 
 RunService.Heartbeat:Connect(function(dt: number)
 	if not EnemyMovementService.IsRunning or TimeCore.IsPaused then return end

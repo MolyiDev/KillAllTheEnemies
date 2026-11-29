@@ -280,7 +280,7 @@ local function row(
 			ZIndex = 12,
 			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 		}),
-		Components.Picture(if slot == 1 then EIcons.Rank else EIcons.ZombieKing, {
+		Components.Picture(if slot == 1 then EIcons.Rank else EIcons.BossSigil, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(26, size.Y / 2),
 			Size = Components.PictureBox(Layout.ROW_GLYPH),

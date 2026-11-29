@@ -1577,7 +1577,7 @@ function BossBar.Build(state: Types.THudState): Frame
 				end,
 				ZIndex = 2,
 				Components.Brackets(nil, nil, 21),
-				Components.Picture(EIcons.ZombieKing, {
+				Components.Picture(state.NextBossIcon, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
 					-- The boss feeds on the kills, and rises as it comes.

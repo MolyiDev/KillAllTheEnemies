@@ -117,12 +117,37 @@ export type TEnemyAttack = {
 	-- landing at its own clip second and shown Delay before it. Spots are in the body's frame, studs: +X its left,
 	-- +Z ahead. Its Shape and Width are each strike's.
 	Strikes: { TEnemyStrike }?,
+	-- Strikes thrown at their target's distance (a spray): they are authored round `At` studs from Root, and each is
+	-- moved along its own bearing by how far the nearest target stands from that as its warning shows, between Min
+	-- and Max (BossesCore.ReachedSpot). Every client is told each one as it is shown (EBossMoves.Spine).
+	Reach: { At: number, Min: number, Max: number }?,
 	-- A Volley's glob leaves a web patch this wide for this long where it lands, slowing whoever walks in it.
 	PatchRadius: number?,
 	PatchSeconds: number?,
 	-- Brood: how many bodies of HatchType each sac still standing at the end lets out.
 	Hatch: number?,
 	HatchType: number?,
+	-- Brood: the webs it throws at the players while it hangs; nil for none.
+	Web: TEnemyWeb?,
+}
+
+-- What a Brood throws from its line: one web at one standing player in turn, every Every seconds from First after its
+-- sacs are laid. Its circle (Radius, worth DamageScale of the body's Damage) shows Delay before it lands, Lead of
+-- the way to where its target is running. Whoever stands in its middle (StunRadius) as it lands is held where they
+-- are for StunSeconds, and its young go for them (BossService's sendYoung). It leaves the attack's patch.
+-- With Speed the web flies that many studs a second over the floor, so a target nearer the boss has a shorter warning
+-- (BossesCore.WebDelay): never under MinDelay, and Delay at most.
+export type TEnemyWeb = {
+	Radius: number,
+	StunRadius: number,
+	StunSeconds: number,
+	Delay: number,
+	Speed: number?,
+	MinDelay: number?,
+	First: number,
+	Every: number,
+	DamageScale: number,
+	Lead: number,
 }
 
 -- One shape of a Slam's Strikes: a Line from From to To, or a Circle round From.
@@ -182,9 +207,6 @@ export type TEnemy = {
 	AnimationSet: string,
 	-- A boss's fight past its attacks (BossService, BossController); nil for an ordinary body.
 	Boss: TEnemyBoss?,
-	-- Its rig played at this size (the template ScaleTo'd once on each client, clips with it): a small kind of a big
-	-- rig. nil: as put in the place.
-	ModelScale: number?,
 	-- Its legs are stood and walked by the game's IK (Client/Utils/spiderLegs) wherever its Idle is all it plays: no
 	-- walk clip, each foot steps onto the floor where it is.
 	HasLegIK: boolean?,
@@ -265,8 +287,10 @@ export type TEnemyBoss = {
 	-- The Death clip: on the floor at DeathDown, and lasting DeathLength (then held on its last frame).
 	DeathDown: number,
 	DeathLength: number,
-	-- A Pounce's clips: PounceCrouch leaves the floor at PounceLeave; PounceLand lasts PounceLandLength from the landing.
+	-- A Pounce's clips: PounceCrouch leaves the floor at PounceLeave; PounceAir is the whole flight in
+	-- PounceFlightLength, played over the leap's own seconds; PounceLand lasts PounceLandLength from the landing.
 	PounceLeave: number?,
+	PounceFlightLength: number?,
 	PounceLandLength: number?,
 	-- A Brood's clips: BroodRise shoots its line up at BroodShoot and is out of reach from BroodUp, lasting
 	-- BroodRiseLength; BroodDrop lands at BroodLand and lasts BroodDropLength. Its line hangs from BroodThread over
@@ -276,11 +300,97 @@ export type TEnemyBoss = {
 	BroodRiseLength: number?,
 	BroodLand: number?,
 	BroodDropLength: number?,
+	-- Its BroodWeb clip throws the web it winds this long in, as the web's warning shows.
+	BroodWebThrow: number?,
 	BroodThread: Vector3?,
+	-- What a gun hits of it while it hangs shielded on its line (its own frame, studs, as TEnemy.AimPieces): there the
+	-- shot lands on the shield. nil: nothing reaches it up there.
+	BroodAimPieces: { TEnemyAimPiece }?,
 	-- Its spinnerets, in the Tail bone's frame (studs): where its line and its globs come out.
 	Spinnerets: Vector3?,
+	-- It walks in darts and holds rather than at one pace (BossService's stepWalk); nil for a plain walk. Only for a
+	-- body on leg IK: a walk clip cannot go sideways.
+	Skitter: TEnemySkitter?,
+	-- With no health left it walks this many times as fast and its web patches last this many times as long, each
+	-- growing evenly from 1 at full health. nil: 1. LateWalkScale is for a body on leg IK: no walk clip is sped by it.
+	LateWalkScale: number?,
+	LatePatchScale: number?,
+	-- How it finishes a player killed while it is up; nil for a boss with no such scene.
+	Execution: TEnemyExecution?,
 	-- The intro (its Intro clip): how long the match is held for it, and its beats.
 	Intro: TEnemyBossIntro,
+}
+
+-- A walk in darts: Dart times its speed for DartSeconds (fewest, most), then Hold times it for HoldSeconds, facing
+-- its target. With its target within Range studs on its level a dart goes round them, Circle degrees off the straight
+-- line (now and then Lunge degrees, to close), and BackOff degrees off it when they are nearer than Near.
+export type TEnemySkitter = {
+	Dart: number,
+	DartSeconds: { number },
+	Hold: number,
+	HoldSeconds: { number },
+	Range: number,
+	Near: number,
+	Circle: number,
+	Lunge: number,
+	BackOff: number,
+}
+
+-- A boss finishing a player killed while it is up (BossService's executions, PlanBosses.md). Its two endings are a
+-- clip each, ExecuteKill and ExecuteEscape, the same frame for frame up to Trigger, so the one playing is swapped
+-- for the other anywhere before it. Seconds are the clips'. A frame is an R6 Torso's CFrame against the boss's Root
+-- (+X its left, +Z ahead): the clips carry the body on the rig's `Victim` bone.
+export type TEnemyExecution = {
+	Trigger: number,
+	-- The server settles the ending this long before Trigger: no client can know it, so it has to reach them first.
+	Lock: number,
+	KillLength: number,
+	EscapeLength: number,
+	-- The body as it lies waiting, which is the clips' first frame.
+	Lie: CFrame,
+	-- The kill: the boss gets Heal of its max health back at HealAt, and the body's pile lies on Land from LandAt.
+	Heal: number,
+	HealAt: number,
+	LandAt: number,
+	Land: CFrame,
+	-- A body thrown aside (the Spider Queen): its head comes off at Tear and bursts between the fangs at Snap, and
+	-- the body bursts into its pile as it lands.
+	Tear: number?,
+	Snap: number?,
+	-- A body eaten (the T-Rex): it is gone down the throat at Gone, and its bricks are hacked back out of the mouth
+	-- at Spit, onto Land.
+	Gone: number?,
+	Spit: number?,
+	-- The escape: the player's feet are down at Landing and they stand on Stand from StandAt.
+	Landing: number,
+	StandAt: number,
+	Stand: CFrame,
+	-- An escape with the player's gun (the Spider Queen): out at Draw, fired at each of Shots, the blades open at Free.
+	Draw: number?,
+	Shots: { number }?,
+	Free: number?,
+	-- Inside its mouth, in its Head bone's frame: where the head is held and the shots go in, or the bricks come out.
+	Mouth: Vector3,
+	-- The body crawls on into the scene until the first of these (the scene's clock) and is the rig's `Victim`
+	-- bone's from the second; nil: 0.35 and 0.75.
+	Take: { number }?,
+	-- It does not go to the body: it brings the body to where it stands.
+	Snare: TEnemySnare?,
+	-- A blow of its fight landed in the scene, so players near the body still have something to dodge: the attack
+	-- whose clip is Attack, its warning shown as the scene starts and landing At seconds in, on Spot (the boss's frame).
+	Stamp: { At: number, Spot: Vector3, Attack: string }?,
+}
+
+-- A body brought to the boss on a line (the Spider Queen): a net thrown from its spinnerets (its ExecuteWeb clip,
+-- let go at Spit, in the air by its distance as its Brood's web is), then a line spat onto it and hauled in. The
+-- scene starts Haul seconds after the net lands. It throws from Reach studs off the body when it has to move, and
+-- from where it stands when the body will be between Near and Far studs ahead on a clear level line.
+export type TEnemySnare = {
+	Spit: number,
+	Haul: number,
+	Near: number,
+	Reach: number,
+	Far: number,
 }
 
 export type TEnemyBossIntro = {

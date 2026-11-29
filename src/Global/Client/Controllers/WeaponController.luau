@@ -484,6 +484,17 @@ local function muzzleFlash(gun: TData.TGun, muzzle: Attachment, isClose: boolean
 	flash(muzzle, isClose)
 end
 
+-- One shot of `gun` drawn out of `muzzle` at `to` with nothing behind it: its sound, its flash and one bullet, ending
+-- in a boss's own light when `bossHit` says it goes into one. For a scene that fires a gun (a boss's execution
+-- escaped); a player's own shots are drawn by the trigger and the server's word.
+function WeaponController.ShowShot(gun: TData.TGun, muzzle: Attachment, to: Vector3, bossHit: EnemyImpacts.TBossHit?)
+	local from = muzzle.WorldPosition
+	playSound(gun.Sound, from, false)
+	muzzleFlash(gun, muzzle, false)
+	if gun.Fx and gunFx.Shot(gun.Fx, from, to, nil, bossHit ~= nil, false, bossHit) then return end
+	tracers.Fire(from, to, false, bossHit)
+end
+
 -- A pellet going into the boss `entity` (castLine's) at `at`: what its light shows there. The player's own is kept as
 -- the boss's contact.
 local function bossHitOn(entity: unknown, at: Vector3, damage: number, isOwn: boolean): EnemyImpacts.TBossHit?

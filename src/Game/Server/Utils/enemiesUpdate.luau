@@ -52,6 +52,9 @@ local LEDGE_DROP = 0.5
 local FALL_OUT_DEPTH = 40
 -- A boss turning (TEnemyBoss.TurnRate) walks at least this share of its speed while it faces away from its way.
 local BOSS_TURN_CRAWL = 0.25
+-- A boss walking in darts (TTick.Veers) takes this share of the way to its new speed a tick, where VEL_ALPHA would
+-- have a dart over before it got going.
+local DART_ALPHA = 0.5
 local TAU = 2 * math.pi
 
 -- Separation steering (Fieldrunners-style): a soft push from neighbours in a ring past hard contact,
@@ -90,6 +93,15 @@ export type TTick = {
 	CharacterFeet: { [number]: vector },
 	-- Which of those are lures (EnemyMovementService.SetLure), by the square of how far each draws bodies from.
 	Lures: { [number]: number },
+	-- Bodies sent after one character whatever the others cost (EnemyMovementService.SetFocus), by that character's
+	-- id: while they are a target at all.
+	Focuses: { [any]: number },
+	-- Bosses walking in darts (EnemyMovementService.SetVeer): each picks its speed up at once rather than easing into
+	-- it, and with an angle other than 0 (radians) walks that far off its way while it faces its target.
+	Veers: { [any]: number },
+	-- Each walking boss's way this tick (the yaw it wants to face), for BossService to step round onto on its turn clips
+	-- when it is far off it. Optional: a harness's tick leaves it out.
+	Ways: { [any]: number }?,
 	-- Barricades, parallel arrays: id, centre (feet level), half-size (x, height, z).
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
@@ -387,6 +399,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local hasBarricadeField = barricadeField ~= nil and barricadeField.IsReady
 	local charFeet = tick.CharacterFeet
 	local lures = tick.Lures
+	local focuses = tick.Focuses
+	local hasFocuses = next(focuses) ~= nil
+	local veers = tick.Veers
+	local ways = tick.Ways
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
 	local dt = tick.Dt
@@ -457,6 +473,15 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				targetId = id
 				targetX, targetY, targetZ = feet.x, feet.y, feet.z
 			end
+		end
+
+		-- Sent after one character: them, ahead of anyone nearer and of any barricade.
+		local focusId = if hasFocuses then focuses[entity] else nil
+		local focusFeet = if focusId then charFeet[focusId] else nil
+		if focusId and focusFeet then
+			bestScore = 0
+			targetId = focusId
+			targetX, targetY, targetZ = focusFeet.x, focusFeet.y, focusFeet.z
 		end
 
 		if barricadeCount > 0 then
@@ -537,12 +562,25 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- player can get round to its tail.
 		local bossKit = data.Boss
 		local turnedYaw = yaw
+		-- In a dart off its way it goes sideways or backwards on its legs, its face kept on its target.
+		local veer = if bossKit then veers[entity] else nil
+		local isSideways = veer ~= nil and veer ~= 0 and toLen > 1e-6
+		if veer and isSideways then
+			local c, s = cos(veer), math.sin(veer)
+			walkDirX, walkDirZ = walkDirX * c + walkDirZ * s, walkDirZ * c - walkDirX * s
+		end
 		if bossKit and not isHeld then
-			local wanted = atan2(walkDirX, walkDirZ)
+			local wanted = if isSideways then atan2(toX, toZ) else atan2(walkDirX, walkDirZ)
+			if ways and hasTargets then ways[entity] = wanted end
 			local diff = (wanted - yaw + math.pi) % TAU - math.pi
 			local maxTurn = math.rad(bossKit.TurnRate) * dt
 			turnedYaw = yaw + clamp(diff, -maxTurn, maxTurn)
-			walkSpeed *= max(cos(wanted - turnedYaw), BOSS_TURN_CRAWL)
+			if not isSideways then
+				walkSpeed *= max(cos(wanted - turnedYaw), BOSS_TURN_CRAWL)
+				-- It goes the way it faces: down the field's way while its face lags it reads as a slide off its walk
+				-- (the field's gradient swings between its 8 links from cell to cell).
+				walkDirX, walkDirZ = math.sin(turnedYaw), cos(turnedYaw)
+			end
 		end
 		local walkVelX = walkDirX * walkSpeed
 		local walkVelZ = walkDirZ * walkSpeed
@@ -573,8 +611,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		local hasForce = force.x ~= 0 or force.y ~= 0 or force.z ~= 0
 		local forward = max(0, velocity.x * walkDirX + velocity.z * walkDirZ)
 		if not hasForce then forward = min(forward, speed) end
-		walkVelX = walkDirX * forward * (1 - VEL_ALPHA) + walkVelX * VEL_ALPHA
-		walkVelZ = walkDirZ * forward * (1 - VEL_ALPHA) + walkVelZ * VEL_ALPHA
+		local alpha = if veer then DART_ALPHA else VEL_ALPHA
+		walkVelX = walkDirX * forward * (1 - alpha) + walkVelX * alpha
+		walkVelZ = walkDirZ * forward * (1 - alpha) + walkVelZ * alpha
 		local preCap = speed * 1.5
 		local preMag = sqrt(walkVelX * walkVelX + walkVelZ * walkVelZ)
 		if preMag > preCap then
