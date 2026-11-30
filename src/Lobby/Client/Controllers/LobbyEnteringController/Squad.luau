@@ -10,6 +10,7 @@ local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local Scrim = require(script.Parent.Scrim)
@@ -85,9 +86,10 @@ end
 local function measureInfo(member: Types.TMember, className: string)
 	local params = Instance.new("GetTextBoundsParams")
 	params.Font = Font.Display
+	local boost = TextSizeBoost()
 	local function width(text: string, size: number): number
 		params.Text = text
-		params.Size = size
+		params.Size = math.max(1, size - boost)
 		local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
 		return if isMeasured then bounds.X else 0
 	end

@@ -150,6 +150,8 @@ local function equip(rig: Types.TRig, handle: BasePart?)
 	local tool = if handle then handle.Parent else nil
 	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
 	rig.Grips = if gun and handle and tool then gunGrips(gun, handle, tool) else nil
+	rig.Tool = if tool and tool:IsA("Tool") then tool else nil
+	rig.LeftHandOn = if gun then gun.LeftHandOn else nil
 	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
 	rig.Raise = 0
 end

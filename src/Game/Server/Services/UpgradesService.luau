@@ -295,10 +295,19 @@ CharacterService.OnStood:Connect(function(player: Player)
 	releaseRoundIfDone()
 end)
 
--- A body revived mid-pick is as safe as the one it replaces.
+-- A body revived mid-pick is as safe as the one it replaces. A first body (a friend who came into the run as a wave's
+-- kills were made) is dealt the hand it was owed meanwhile, which the countdown is waiting for; a revived one is dealt
+-- once it stands (OnStood).
 CharacterService.OnCharacterReady:Connect(function(characterEntity, player: Player)
 	local run = runs[player]
-	if run and run.IsPicking then benchForPick(characterEntity) end
+	if not run then return end
+	if run.IsPicking then
+		benchForPick(characterEntity)
+		return
+	end
+
+	dealNext(player)
+	releaseRoundIfDone()
 end)
 
 UpgradesService.OnPlayerConnected = function(player: Player)

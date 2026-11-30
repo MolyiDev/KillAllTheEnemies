@@ -14,6 +14,7 @@ local fxBudget = require(script.Parent.Parent.Utils.fxBudget)
 local tracers = require(script.Parent.Parent.Utils.tracers)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -88,7 +89,7 @@ end
 
 local state: DebugInfoUI.TDebugInfoState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsShown = source(false),
 	ToggledAt = source(-math.huge),
 	Lift = source(0),
@@ -97,8 +98,7 @@ local state: DebugInfoUI.TDebugInfoState = {
 }
 
 local isShown = false
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 local nextSampleAt = -math.huge
 -- Frames counted since fpsFrom, and the last whole count's rate. Counted while the column is down too (one add a
 -- frame), so it shows a real number the moment it is up.
@@ -114,12 +114,12 @@ local DebugInfoController = {}
 function DebugInfoController.SetShown(shown: boolean)
 	if isShown == shown then return end
 	isShown = shown
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsShown(shown)
 		state.ToggledAt(now)
 	end)
-	motionUntil = now + DebugInfoUI.SettleSeconds(#lines)
+	stir(now + DebugInfoUI.SettleSeconds(#lines))
 	nextSampleAt = -math.huge
 end
 
@@ -177,7 +177,6 @@ end
 
 local function update()
 	local now = os.clock()
-	if now < motionUntil then state.Now(now) end
 
 	frames += 1
 	local elapsed = now - fpsFrom
@@ -194,7 +193,7 @@ end
 
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	state.Scale(math.clamp(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE))
+	state.Scale(Theme.HudScale(viewport.Y))
 end
 
 -- The body's speed over the ground, studs a second.

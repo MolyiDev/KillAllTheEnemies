@@ -3,6 +3,7 @@
 Tripwire daemon on this machine: the guns' meshes are private, so the offline renderer cannot fetch them itself.
     python3 tools/ree/gunmeshes.py <asset id> ...
 Ids already on disk are skipped. Tripwire must be running (its daemon listens on 127.0.0.1:44331)."""
+import gzip
 import json
 import os
 import sys
@@ -43,6 +44,14 @@ def main():
         reply = rpc("tools/call", {"name": "download_asset", "arguments": {"assetId": asset, "outPath": f"{OUT}/{asset}"}}, 10 + n)
         if not reply or reply.get("error") or reply["result"].get("isError"):
             failed.append(asset)
+            continue
+        # A freshly uploaded mesh comes down gzipped (2026-11-29), which the renderer reads as "not a Roblox mesh"
+        path = os.path.join(OUT, asset)
+        with open(path, "rb") as handle:
+            content = handle.read()
+        if content[:2] == b"\x1f\x8b":
+            with open(path, "wb") as handle:
+                handle.write(gzip.decompress(content))
     print(f"downloaded {len(wanted) - len(failed)}, failed {len(failed)} {' '.join(failed)}")
     sys.exit(1 if failed else 0)
 

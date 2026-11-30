@@ -1,5 +1,5 @@
 -- The weapons screen's purchases (TProfile.Loadout, LoadoutCore): buying a gun with Gems, putting an owned one in its
--- tier, raising one a level, and wearing one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout (Loadout.Sync), a refused
+-- tier in one of its owned looks, raising one a level, and wearing one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout (Loadout.Sync), a refused
 -- one too, so the screen waiting on it always hears back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -10,6 +10,7 @@ local RangeService = require(script.Parent.RangeService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
@@ -23,14 +24,23 @@ function LoadoutService.Sync(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 
-	local owned, levels = {}, {}
+	local loadout = profile.Loadout
+	local owned, levels, looks, ownedLooks = {}, {}, {}, {}
 	local count = 0
 	for _, gun in DataCore.Guns.All do
-		local level = LoadoutCore.LevelOf(profile.Loadout.Owned, gun)
+		local level = LoadoutCore.LevelOf(loadout.Owned, gun)
 		if not level then continue end
+		local has = 0
+		for look in gun.Skins or {} do
+			if LoadoutCore.OwnsLook(loadout, gun, look) then
+				has += 2 ^ (look - 1)
+			end
+		end
 		count += 1
 		owned[count] = gun.Id
 		levels[count] = level
+		looks[count] = LoadoutCore.LookOf(loadout, gun)
+		ownedLooks[count] = has
 	end
 
 	local equipped = table.create(LoadoutCore.TIERS)
@@ -39,7 +49,35 @@ function LoadoutService.Sync(player: Player)
 	end
 
 	local shown = BackGunService.ShownOf(profile)
-	ServerNetworkLoadout.Sync.Fire(player, owned, levels, equipped, if shown then shown.Id else 0)
+	ServerNetworkLoadout.Sync.Fire(player, owned, levels, equipped, if shown then shown.Id else 0, looks, ownedLooks)
+end
+
+-- Gives `player` `gun`'s look number `look` (one of its skins) and holds the gun in it, or holds it in its own
+-- again for 0. False when the gun has no such look, is not owned, or nothing changed. Only the console asks for this
+-- (`weapons skin`): no skin is sold or given yet.
+function LoadoutService.GiveLook(player: Player, gun: TData.TGun, look: number): boolean
+	local skin = if gun.Skins then gun.Skins[look] else nil
+	if look ~= 0 and not skin then return false end
+
+	local hasChanged = DatabaseService.Update(player, function(profile)
+		local loadout = profile.Loadout
+		if not LoadoutCore.LevelOf(loadout.Owned, gun) then return false end
+		if LoadoutCore.LookOf(loadout, gun) == look and LoadoutCore.OwnsLook(loadout, gun, look) then return false end
+		local skins = loadout.Skins or {}
+		skins[gun.Name] = if skin then skin.Name else nil
+		loadout.Skins = skins
+		if skin then
+			local ownedSkins = loadout.SkinsOwned or {}
+			local ofGun = ownedSkins[gun.Name] or {}
+			ofGun[skin.Name] = true
+			ownedSkins[gun.Name] = ofGun
+			loadout.SkinsOwned = ownedSkins
+		end
+		return true
+	end)
+	if hasChanged then RangeService.LookChanged(player) end
+
+	return hasChanged == true
 end
 
 LoadoutService.OnDataLoaded = function(player: Player)
@@ -64,19 +102,30 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 	LoadoutService.Sync(player)
 end)
 
-ClientNetworkLoadout.Equip.On(function(player: Player, gunId: number)
+ClientNetworkLoadout.Equip.On(function(player: Player, gunId: number, look: number)
 	local gun = DataCore.Guns.ById[gunId]
 	local hasEquipped = gun ~= nil
 		and DatabaseService.Update(player, function(profile)
-			if not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
-			local tier = tostring(gun.Tier)
-			if LoadoutCore.EquippedOf(profile.Loadout.Equipped, gun.Tier) == gun then return false end
+			local loadout = profile.Loadout
+			if not LoadoutCore.LevelOf(loadout.Owned, gun) then return false end
+			if not LoadoutCore.OwnsLook(loadout, gun, look) then return false end
+			local isHeld = LoadoutCore.EquippedOf(loadout.Equipped, gun.Tier) == gun
+			local isInLook = LoadoutCore.LookOf(loadout, gun) == look
+			if isHeld and isInLook then return false end
 			-- A starter is what an empty tier holds, so putting one back is clearing the tier.
-			profile.Loadout.Equipped[tier] = if gun.Price == 0 then nil else gun.Name
+			loadout.Equipped[tostring(gun.Tier)] = if gun.Price == 0 then nil else gun.Name
+			if not isInLook then
+				local skins = loadout.Skins or {}
+				skins[gun.Name] = if look == 0 then nil else (gun.Skins :: { TData.TGunSkin })[look].Name
+				loadout.Skins = skins
+			end
 			return true
 		end)
 
-	if hasEquipped then RangeService.LoadoutChanged(player) end
+	if hasEquipped then
+		RangeService.LoadoutChanged(player)
+		RangeService.LookChanged(player)
+	end
 	LoadoutService.Sync(player)
 end)
 

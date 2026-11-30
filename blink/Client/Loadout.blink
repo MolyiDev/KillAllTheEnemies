@@ -9,12 +9,12 @@ event Buy {
 	data: u8
 }
 
--- Put an owned gun in its tier.
+-- Put an owned gun in its tier, held in an owned look of it (0 its own, or the number of one of its skins).
 event Equip {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: u8
+	data: (u8, u8)
 }
 
 -- Raise an owned gun a level with Gems.

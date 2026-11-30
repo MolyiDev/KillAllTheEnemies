@@ -9,11 +9,11 @@
 -- the light runs along it; on show it catches the light every CALL_PERIOD, the ribbons on one screen one after
 -- another; taken off, it flashes and is pulled out through the corner.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local UiClock = require(script.Parent.UiClock)
 
 local create = vide.create
 local derive = vide.derive
@@ -98,11 +98,11 @@ local Call = table.freeze({
 -- The share of each period the clock ticks for the calls: every ribbon's call and a frame or two past the last.
 local CALL_WINDOW = Call.SECONDS + Call.MAX_DELAY + 0.05
 
--- One clock for every ribbon: os.clock(), written only while one slaps in, leaves or calls.
-local clock = vide.source(os.clock())
+-- One clock for every ribbon (UiClock time), written only while one slaps in, leaves or calls, and once after.
+local clock = vide.source(UiClock.Now())
 local motionUntil = -math.huge
 local callers = 0
-local connection: RBXScriptConnection? = nil
+local isTicking = false
 
 -- The smallest Along at which a word `wordWidth` px wide fits on a band `thickness` thick: inside its short side, with
 -- a thickness of room at each end where the side meets the card's edge at 45 degrees.
@@ -118,18 +118,18 @@ local function isCalling(now: number): boolean
 	return callers > 0 and now % Call.PERIOD < CALL_WINDOW
 end
 
-local function tick()
-	local now = os.clock()
-	if now < motionUntil or isCalling(now) then clock(now) end
-	if now < motionUntil or callers > 0 then return end
-	if connection then connection:Disconnect() end
-	connection = nil
+-- The last write is at or past what it was ticking for, so a call or a slap lands on its rest after a hitch.
+local function step(now: number): boolean
+	local isOn = now < motionUntil or isCalling(now)
+	if isOn or isTicking then clock(now) end
+	isTicking = isOn
+	return isOn or callers > 0
 end
 
 -- Keeps the clock ticking until `untilAt`.
 local function wake(untilAt: number)
 	motionUntil = math.max(motionUntil, untilAt)
-	if not connection then connection = RunService.Heartbeat:Connect(tick) end
+	UiClock.Wake(step)
 end
 
 -- The thickness's swell, 0 to 1: up fast to its peak, then back down easing onto 0.
@@ -167,7 +167,7 @@ function Ribbon.Build(spec: TSpec): Frame
 			isBuilding = false
 			if up == wasShown then return end
 			wasShown = up
-			local now = os.clock()
+			local now = UiClock.Now()
 			if up then
 				shownAt(now + hold)
 				wake(now + hold + Arrive.SECONDS)
@@ -182,7 +182,7 @@ function Ribbon.Build(spec: TSpec): Frame
 			if not isShown() then return end
 			vide.untrack(function()
 				callers += 1
-				wake(os.clock())
+				wake(UiClock.Now())
 			end)
 			vide.cleanup(function()
 				callers -= 1

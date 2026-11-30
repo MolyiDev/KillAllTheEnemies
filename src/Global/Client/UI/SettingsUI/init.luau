@@ -1,5 +1,5 @@
 --!nonstrict
--- The settings screen (UIMatt.md, Settings), in both places: the audio sliders, the camera, interface and debug
+-- The settings screen (UIMatt.md, Settings), in both places: the audio sliders, the camera and interface
 -- switches, each row ending in its own reset, and RESET ALL behind a confirm (Confirm.luau). The world dims, the panel
 -- rises into place, the rules draw themselves out and the rows are dealt in one after another, each slider running up
 -- to its value as it lands, and EXIT rises in under the panel. The rows scroll between the header and the footer, which
@@ -48,6 +48,12 @@ local Layout = table.freeze({
 	SECTION_TITLE_X = 32,
 	SECTION_TITLE_SIZE = 24,
 	SECTION_RULE_Y = 37,
+	-- Down the panel, as he spaced them: the first section's header, a section's first row under its header, one row
+	-- under the next, and the next header under a section's last row.
+	FIRST_SECTION_Y = 119,
+	SECTION_ROW = 54,
+	ROW_PITCH = 82,
+	SECTION_GAP = 92,
 	ROW_X = 40,
 	-- 2 px shorter than his, so two rows stand 13 apart: a row's brackets open to 6 px out under the hand.
 	ROW_SIZE = Vector2.new(959, 69),
@@ -85,16 +91,13 @@ local Layout = table.freeze({
 	ROW_MARGIN = 28,
 })
 
--- Where each section's header and each row stands, down the panel.
+-- The sections, top to bottom: the first holds the volumes, each other the toggles naming it (TToggleRow.Section). A
+-- section with no rows (a place or a device that has none of its toggles) is left out.
 local SECTIONS = table.freeze({
-	table.freeze({ Text = "AUDIO", Icon = EIcons.Music, IconSize = 18, Y = 119 }),
-	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera, IconSize = 18, Y = 429 }),
-	table.freeze({ Text = "INTERFACE", Icon = EIcons.HudScreen, IconSize = 18, Y = 657 }),
-	table.freeze({ Text = "DEBUG", Icon = EIcons.Chart, IconSize = 18, Y = 803 }),
+	table.freeze({ Text = "AUDIO", Icon = EIcons.Music, IconSize = 18 }),
+	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera, IconSize = 18 }),
+	table.freeze({ Text = "INTERFACE", Icon = EIcons.HudScreen, IconSize = 18 }),
 })
-local VOLUME_YS = table.freeze({ 173, 255, 337 })
-local TOGGLE_YS = table.freeze({ 483, 565, 711, 857 })
-local CANVAS_HEIGHT = TOGGLE_YS[#TOGGLE_YS] + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
 
 local Timing = table.freeze({
 	-- The panel decelerates up into place and accelerates down out of it, the exit the faster. Its fade runs on the
@@ -180,6 +183,33 @@ local function rule(position: UDim2, width: number, drawn: () -> number): Frame
 	})
 end
 
+-- Where each section's header and each row stands down the panel, from the rows there are (by section, by volume and
+-- by toggle), and the height of the scroll's canvas under them.
+local function placeRows(state: Types.TSettingsState): ({ [number]: number }, { number }, { number }, number)
+	local sectionYs: { [number]: number } = {}
+	local volumeYs = table.create(#state.Volumes)
+	local toggleYs = table.create(#state.Toggles)
+	-- The row above the first header, as if there were one.
+	local lastY = Layout.FIRST_SECTION_Y - Layout.SECTION_GAP
+	for index in SECTIONS do
+		local isVolumes = index == 1
+		local members: { any } = if isVolumes then state.Volumes else state.Toggles
+		local rowYs = if isVolumes then volumeYs else toggleYs
+		for rowIndex, member in members do
+			if not isVolumes and member.Section ~= index then continue end
+			if sectionYs[index] then
+				lastY += Layout.ROW_PITCH
+			else
+				sectionYs[index] = lastY + Layout.SECTION_GAP
+				lastY = sectionYs[index] + Layout.SECTION_ROW
+			end
+			rowYs[rowIndex] = lastY
+		end
+	end
+
+	return sectionYs, volumeYs, toggleYs, lastY + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
+end
+
 function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions): Frame
 	-- Seconds since the screen was opened or shut, held once every gesture is over, so that the clock ticking for a
 	-- row's own gesture works none of the open out again.
@@ -213,6 +243,8 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		return false
 	end)
 
+	local sectionYs, volumeYs, toggleYs, canvasHeight = placeRows(state)
+
 	local function section(index: number): Frame
 		local data = SECTIONS[index]
 		local delay = Timing.SECTION_DELAY + Timing.SECTION_STAGGER * (index - 1)
@@ -222,7 +254,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 
 		return create("Frame")({
 			Name = data.Text,
-			Position = UDim2.fromOffset(Layout.SECTION_X, data.Y - Layout.LIST_TOP),
+			Position = UDim2.fromOffset(Layout.SECTION_X, sectionYs[index] - Layout.LIST_TOP),
 			Size = UDim2.fromOffset(Layout.SECTION_WIDTH, Layout.SECTION_RULE_Y + 1),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
@@ -250,7 +282,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles)
 
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
-	-- the deal), Y, Text, Description (nil for none), ResetAt (the os.clock its reset last sent it home) and Build,
+	-- the deal), Y, Text, Description (nil for none), ResetAt (the UiClock time its reset last sent it home) and Build,
 	-- which is handed the row's count-up and whether the pad's selection is on it, and returns what stands on the
 	-- right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
 	-- its control (SettingsController).
@@ -374,7 +406,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	for index, volume in state.Volumes do
 		rows[index] = row({
 			Order = index,
-			Y = VOLUME_YS[index],
+			Y = volumeYs[index],
 			Text = volume.Label,
 			ResetAt = volume.ResetAt,
 			Build = function(counted: () -> number, isPicked: () -> boolean)
@@ -400,7 +432,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	for index, toggle in state.Toggles do
 		rows[volumeCount + index] = row({
 			Order = volumeCount + index,
-			Y = TOGGLE_YS[index],
+			Y = toggleYs[index],
 			Text = toggle.Label,
 			Description = toggle.Description,
 			ResetAt = toggle.ResetAt,
@@ -430,7 +462,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end)
 	local scrolled = source(0)
 	local range = derive(function(): number
-		return math.max(CANVAS_HEIGHT - listHeight(), 0)
+		return math.max(canvasHeight - listHeight(), 0)
 	end)
 	-- A slider under the hand holds the scroll, or a finger dragging it sideways scrolls the page as well.
 	local isSliding = derive(function(): boolean
@@ -452,9 +484,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			NumberSequenceKeypoint.new(1, math.clamp((range() - y) / Layout.EDGE_FADE, 0, 1)),
 		})
 	end)
-	local sections = table.create(#SECTIONS)
+	local sections = {}
 	for index in SECTIONS do
-		sections[index] = section(index)
+		if sectionYs[index] then table.insert(sections, section(index)) end
 	end
 	-- CanvasPosition is in screen px, the rows in design px (Scrollbar.Units).
 	local list: ScrollingFrame
@@ -465,7 +497,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		end,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		CanvasSize = UDim2.fromOffset(0, CANVAS_HEIGHT),
+		CanvasSize = UDim2.fromOffset(0, canvasHeight),
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 0,
 		ElasticBehavior = Enum.ElasticBehavior.Never,

@@ -1,6 +1,7 @@
 -- The gun's part of the run, which the lobby's range has none of: buying the next step of the player's ladder (V) and
 -- the step landing in the hands, and the run's rules on the trigger (WeaponController.CanFire / GetFireRateBonus):
--- no shot while picking an upgrade or paused, and the Fire Rate upgrade. WeaponService holds the same rules.
+-- no shot while picking an upgrade or paused, and the Fire Rate upgrade. WeaponService holds the same rules. The Eye
+-- Book runs on the match's clock (EyeBookController.GetDeltaTime).
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -10,6 +11,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local EyeBookController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EyeBookController)
 local ViewmodelController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ViewmodelController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local MatchController = require(script.Parent.MatchController)
@@ -108,6 +110,8 @@ WeaponRunController.OnStart = function()
 	WeaponController.GetFireRateBonus = function(): number
 		return UpgradePickController.GetStat(EUpgradesIds.FireRate)
 	end
+	-- The book's motion and shots hold with the match.
+	EyeBookController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	ContextActionService:BindAction("UpgradeWeapon", function(_, state)
 		if state == Enum.UserInputState.Begin then WeaponRunController.Upgrade() end

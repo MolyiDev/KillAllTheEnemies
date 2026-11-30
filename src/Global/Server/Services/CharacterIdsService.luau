@@ -28,7 +28,8 @@ local IdEntityGen = IdGenerator.new(EGenerator.CharacterEntities, 0, 1000)
 -- Matches CharacterController's MAP_TIMEOUT_SECONDS: past it the clients have stopped trying too.
 local ACK_TIMEOUT_SECONDS = 5
 
-type TPendingAck = { remaining: number, acked: { [Player]: boolean }, signal: Signal.Signal<> }
+-- `owner` is the character's player; `remaining` counts the clients here when it was announced.
+type TPendingAck = { owner: Player, remaining: number, acked: { [Player]: boolean }, signal: Signal.Signal<> }
 
 local CharacterIdsService = {}
 
@@ -45,10 +46,16 @@ local function releaseAck(instanceId: number)
 end
 
 CharacterIdsService.OnPlayerConnected = function(player: Player)
-	-- Late joiners learn the characters that already exist.
+	-- Late joiners learn the characters that already exist, and those still being announced (a body spawning or
+	-- revived as they arrive). The wait for those was counted before they came, so their answer is not counted.
 	for characterEntity, instanceId in World:query(Components.InstanceId):with(Tags.Character) do
 		local owner = getPlayerFromCharacterEntity(characterEntity)
 		if owner and owner ~= player then ServerNetworkCharacters.Added.Fire(player, owner, instanceId) end
+	end
+	for instanceId, pending in pendingAcks do
+		pending.acked[player] = true
+		if pending.owner == player or not pending.owner.Parent then continue end
+		ServerNetworkCharacters.Added.Fire(player, pending.owner, instanceId)
 	end
 end :: TPlayerEvents.OnPlayerConnected
 
@@ -73,7 +80,7 @@ CharacterIdsService.OnCharacterAdded = function(character, characterEntity)
 		end
 
 		local players = Players:GetPlayers()
-		local pending: TPendingAck = { remaining = #players, acked = {}, signal = Signal.new() }
+		local pending: TPendingAck = { owner = player, remaining = #players, acked = {}, signal = Signal.new() }
 		pendingAcks[instanceId] = pending
 		ServerNetworkCharacters.Added.FireAll(player, instanceId)
 		task.delay(ACK_TIMEOUT_SECONDS, releaseAck, instanceId)

@@ -23,6 +23,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local BarJuice = require(script.Parent.BarJuice)
 local Types = require(script.Parent.Types)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
@@ -235,6 +236,8 @@ local OTHER_INK = Palette.Steel
 local BossBar = {}
 
 BossBar.MOST_DROPS = MOST_DROPS
+-- The boss's bar, the widest piece at the top of the screen's middle, in px at 1080.
+BossBar.WIDTH = Boss.SIZE.X
 
 -- One of the two who have taken the most off the boss: their UserId (0 for nobody), name, and the health they took
 -- as a share of its max.
@@ -257,7 +260,7 @@ export type TBossSeen = {
 	-- The way to the next boss: bodies killed on it, and how many it takes.
 	WayKills: number,
 	WayNeeded: number,
-	-- What the boss up drops, read as it comes on; and the os.clock each piece was last won by the local player, by
+	-- What the boss up drops, read as it comes on; and the os.clock() each piece was last won by the local player, by
 	-- equipment Id.
 	Drops: { Types.TDropRow },
 	WonAt: { [number]: number },
@@ -368,8 +371,8 @@ local function updateShares(bar: Types.TBossBar, memory: TBossMemory, seen: TBos
 	return isMoving
 end
 
--- The way to the next boss, one frame: its chase, what its kills complete, and their pressure. Returns the os.clock the
--- HUD's clock must run until (-math.huge for nothing).
+-- The way to the next boss, one frame: its chase, what its kills complete, and their pressure. Returns the UiClock time
+-- the HUD's clock must run until (-math.huge for nothing).
 local function updateWay(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSeen, now: number, dt: number): number
 	local kills, needed = seen.WayKills, seen.WayNeeded
 	local share = if needed > 0 then math.clamp(kills / needed, 0, 1) else 0
@@ -423,7 +426,7 @@ local function updateDrops(bar: Types.TBossBar, seen: TBossSeen, now: number): b
 		local wonAt = bar.DropWonAt[index]
 		if not wonAt or row.IsOwned or wonAt() ~= -math.huge then continue end
 		local at = seen.WonAt[row.Id]
-		if not at or at < bar.AppearedAt() then continue end
+		if not at or UiClock.FromOs(at) < bar.AppearedAt() then continue end
 		wonAt(now)
 		isWon = true
 	end
@@ -431,7 +434,7 @@ local function updateDrops(bar: Types.TBossBar, seen: TBossSeen, now: number): b
 	return isWon
 end
 
--- One frame of the bar: writes `bar` from `seen`. Returns the os.clock the HUD's clock must run until for what this
+-- One frame of the bar: writes `bar` from `seen`. Returns the UiClock time the HUD's clock must run until for what this
 -- frame started (-math.huge for nothing).
 function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSeen, now: number, dt: number): number
 	local runUntil = updateWay(bar, memory, seen, now, dt)

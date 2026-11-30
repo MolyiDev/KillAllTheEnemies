@@ -25,6 +25,7 @@ local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.L
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parts)
@@ -84,7 +85,7 @@ local ShopController = {}
 
 local state: Types.TShopState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Owned = source({} :: { [string]: boolean }),
@@ -113,14 +114,15 @@ local state: Types.TShopState = {
 	MessageAt = source(-math.huge),
 	Receipt = source(nil :: Types.TReceipt?),
 	ReceiptPlan = source(nil :: Types.TReceiptPlan?),
-	ReceiptNow = source(os.clock()),
+	ReceiptNow = source(UiClock.Now()),
 	ReceiptLeftAt = source(math.huge),
 	ReceiptCalledAt = source(-math.huge),
 }
 
--- os.clock until which Now keeps ticking, and of the last frame stepped (the hero's page counts the time between).
-local motionUntil = -math.huge
-local lastStep = os.clock()
+local stir = UiClock.Motion(state.Now)
+local stirReceipt = UiClock.Motion(state.ReceiptNow)
+-- The last frame stepped (the hero's page counts the time between).
+local lastStep = UiClock.Now()
 -- The scroll and each section's top in it, and a glide in progress, in design px (CanvasPosition is in screen px:
 -- Scrollbar.Units).
 local scroll: ScrollingFrame? = nil
@@ -137,8 +139,7 @@ local isLandingGems = source(false)
 local queue: { { Receipt: Types.TReceipt, At: number } } = {}
 -- How dim the screen was under the dialog when that last changed, so a turn mid-fade carries on from there.
 local promptDimFrom = 0
--- os.clock until which the receipt's clock keeps ticking, and when the light next crosses its card.
-local receiptUntil = -math.huge
+-- When the light next crosses the receipt's card.
 local nextCall = math.huge
 -- The beats of the receipt on show that have played: its landing and ribbon, each line's print and stamp,
 -- and how many times each line's count has ticked.
@@ -172,16 +173,13 @@ function ShopController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 -- Stamps `name` in a per-offer stamp table and keeps Now ticking for it.
 local function stampOffer(stamps: Types.Source<{ [string]: number }>, name: string, at: number?)
 	local copy = table.clone(stamps())
-	copy[name] = at or os.clock()
+	local now = UiClock.Now()
+	copy[name] = at or now
 	stamps(copy)
-	stir(Tune.MOTION_SECONDS)
+	stir(now + Tune.MOTION_SECONDS)
 end
 
 local function clearOffer(stamps: Types.Source<{ [string]: number }>, name: string)
@@ -195,9 +193,9 @@ local function say(text: string, color: Color3)
 	vide.batch(function()
 		state.Message(text)
 		state.MessageColor(color)
-		state.MessageAt(os.clock())
+		state.MessageAt(UiClock.Now())
 	end)
-	stir(4)
+	stir(UiClock.Now() + 4)
 end
 
 -- 0 to 1: how far the screen has sunk under Roblox's dialog. Reads vide sources.
@@ -213,9 +211,9 @@ local function setPrompting(isOn: boolean)
 	promptDimFrom = promptDim()
 	vide.batch(function()
 		state.IsPrompting(isOn)
-		state.PromptToggledAt(os.clock())
+		state.PromptToggledAt(UiClock.Now())
 	end)
-	stir(math.max(Tune.PROMPT_DIM_IN, Tune.PROMPT_DIM_OUT) + 0.1)
+	stir(UiClock.Now() + math.max(Tune.PROMPT_DIM_IN, Tune.PROMPT_DIM_OUT) + 0.1)
 end
 
 local function refuse(name: string)
@@ -227,8 +225,8 @@ local function glideTo(section: ShopCore.TSection)
 	local frame, top = scroll, sectionTops[section]
 	if not frame or not top then return end
 	local most = math.max(frame.CanvasSize.Y.Offset - frame.Size.Y.Offset, 0)
-	glide = { From = frame.CanvasPosition.Y / Scrollbar.Units(frame), To = math.min(top, most), At = os.clock() }
-	stir(Tune.GLIDE_SECONDS + 0.1)
+	glide = { From = frame.CanvasPosition.Y / Scrollbar.Units(frame), To = math.min(top, most), At = UiClock.Now() }
+	stir(UiClock.Now() + Tune.GLIDE_SECONDS + 0.1)
 end
 
 function ShopController.Open(section: ShopCore.TSection?)
@@ -240,7 +238,7 @@ function ShopController.Open(section: ShopCore.TSection?)
 	-- The screen opens its scroll on the section it is built on.
 	vide.batch(function()
 		state.IsOpen(true)
-		state.ToggledAt(os.clock())
+		state.ToggledAt(UiClock.Now())
 		state.Section(section or "Featured")
 		state.Clock(os.time())
 		state.Page(1)
@@ -249,7 +247,7 @@ function ShopController.Open(section: ShopCore.TSection?)
 		state.PageShown(0)
 		state.IsHeroHeld(false)
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Shop", true)
 	BlurController.SetBlurred("Shop", true)
 end
@@ -258,9 +256,9 @@ local function closeGift()
 	if not state.GiftOffer() then return end
 	vide.batch(function()
 		state.GiftOffer(nil)
-		state.GiftToggledAt(os.clock())
+		state.GiftToggledAt(UiClock.Now())
 	end)
-	stir(0.5)
+	stir(UiClock.Now() + 0.5)
 end
 
 function ShopController.Close()
@@ -268,9 +266,9 @@ function ShopController.Close()
 	closeGift()
 	vide.batch(function()
 		state.IsOpen(false)
-		state.ToggledAt(os.clock())
+		state.ToggledAt(UiClock.Now())
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Shop", false)
 	BlurController.SetBlurred("Shop", false)
 end
@@ -296,10 +294,10 @@ local function turnTo(page: number, step: number)
 		state.PagePrev(state.Page())
 		state.Page(page)
 		state.PageStep(step)
-		state.PageAt(os.clock())
+		state.PageAt(UiClock.Now())
 		state.PageShown(0)
 	end)
-	stir(Tune.PAGE_SETTLE)
+	stir(UiClock.Now() + Tune.PAGE_SETTLE)
 end
 
 local actions: Types.TShopActions = {
@@ -314,7 +312,7 @@ local actions: Types.TShopActions = {
 		SoundsCore.PlayClick()
 	end,
 	PickSection = function(section: ShopCore.TSection)
-		state.SectionAt(os.clock())
+		state.SectionAt(UiClock.Now())
 		glideTo(section)
 		SoundsCore.PlayClick()
 	end,
@@ -347,9 +345,9 @@ local actions: Types.TShopActions = {
 		vide.batch(function()
 			state.GiftPlayers(giftPlayers())
 			state.GiftOffer(name)
-			state.GiftToggledAt(os.clock())
+			state.GiftToggledAt(UiClock.Now())
 		end)
-		stir(1)
+		stir(UiClock.Now() + 1)
 	end,
 	CloseGift = closeGift,
 	-- The server checks the pick and prompts the gift product; its answer comes back as GiftResult.
@@ -367,10 +365,12 @@ local actions: Types.TShopActions = {
 	MarkScroll = function(frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }, startY: number)
 		scroll = frame
 		sectionTops = tops
-		glide = { From = startY, To = startY, At = os.clock() }
-		stir(Tune.GLIDE_SECONDS + 0.1)
+		glide = { From = startY, To = startY, At = UiClock.Now() }
+		stir(UiClock.Now() + Tune.GLIDE_SECONDS + 0.1)
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
 -- The section `step` on from the one in view, round past the end (the pad's shoulders).
@@ -385,10 +385,6 @@ function ShopController.TurnTab(step: number)
 end
 
 -- ============================== The receipt ==============================
-
-local function stirReceipt(seconds: number)
-	receiptUntil = math.max(receiptUntil, os.clock() + seconds)
-end
 
 -- Queues a receipt; the Gems it will fly are held back from the pill from now, the frame the server paid them.
 local function enqueue(receipt: Types.TReceipt)
@@ -423,7 +419,7 @@ local function showReceipt(receipt: Types.TReceipt, now: number)
 		state.Receipt(receipt)
 	end)
 	nextCall = plan.ButtonAt + Tune.CALL_EVERY
-	stirReceipt(plan.ButtonAt - now + Tune.RECEIPT_SETTLE)
+	stirReceipt(plan.ButtonAt + Tune.RECEIPT_SETTLE)
 	SoundsCore.SetMuffled("Receipt", true)
 	BlurController.SetBlurred("Receipt", true)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
@@ -446,21 +442,21 @@ local function hurryReceipt(now: number)
 	local hurried = Receipts.Hurry(plan, now)
 	state.ReceiptPlan(hurried)
 	nextCall = hurried.ButtonAt + Tune.CALL_EVERY
-	stirReceipt(hurried.ButtonAt - now + Tune.RECEIPT_SETTLE)
+	stirReceipt(hurried.ButtonAt + Tune.RECEIPT_SETTLE)
 end
 
 local function continueReceipt()
-	local now = os.clock()
+	local now = UiClock.Now()
 	if not isWaiting(now) then return end
 	state.ReceiptLeftAt(now)
-	stirReceipt(Receipt.LEAVE_SECONDS + 0.1)
+	stirReceipt(now + Receipt.LEAVE_SECONDS + 0.1)
 	SoundsCore.SetMuffled("Receipt", false)
 	BlurController.SetBlurred("Receipt", false)
 end
 
 local receiptActions: Types.TReceiptActions = {
 	Press = function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		if isRevealing(now) then
 			hurryReceipt(now)
 		else
@@ -533,7 +529,7 @@ local function stepReceipt(now: number)
 	if leftAt == math.huge and now >= nextCall then
 		nextCall = now + Tune.CALL_EVERY
 		state.ReceiptCalledAt(now)
-		stirReceipt(Tune.CALL_SECONDS)
+		stirReceipt(now + Tune.CALL_SECONDS)
 	end
 	if now < leftAt + Receipt.LEAVE_SECONDS then return end
 
@@ -549,7 +545,7 @@ local function pump(now: number)
 	if not LoadingGate.IsLifted then return end
 	if state.Receipt() or #queue == 0 or LobbyEnteringController.IsOpen() then return end
 	local entry = queue[1]
-	if state.IsPrompting() and now - entry.At < Tune.MAX_DIALOG_WAIT then return end
+	if state.IsPrompting() and os.clock() - entry.At < Tune.MAX_DIALOG_WAIT then return end
 	table.remove(queue, 1)
 	showReceipt(entry.Receipt, now)
 end
@@ -558,7 +554,7 @@ end
 local function onInput(input: InputObject, isTaken: boolean)
 	-- Typed into chat, or taken by a focused button (AWESOME! answers its own press).
 	if isTaken then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	local key = input.KeyCode
 	if isRevealing(now) then
 		local kind = input.UserInputType
@@ -828,14 +824,10 @@ ShopController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now (and the receipt's own clock) is written only while something moves, so a screen at rest, open or shut,
-	-- redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
-			if now < motionUntil then state.Now(now) end
-			if now < receiptUntil then state.ReceiptNow(now) end
 		end)
 
 		local current = payout

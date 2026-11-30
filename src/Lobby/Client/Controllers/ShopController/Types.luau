@@ -49,7 +49,7 @@ export type TReceipt = {
 	Tier: string,
 }
 
--- When each beat of a receipt plays, in os.clock. Replaced whole (never changed in place) when a press hurries it.
+-- When each beat of a receipt plays, in UiClock time. Replaced whole (never changed in place) when a press hurries it.
 export type TReceiptRowPlan = {
 	-- It starts sliding out from under the card, lands home (its count starts rolling), and stamps.
 	PrintAt: number,
@@ -73,7 +73,7 @@ export type TReceiptPlan = {
 export type TShopState = {
 	-- Screen px per design px.
 	Scale: Source<number>,
-	-- os.clock, written only while something moves.
+	-- UiClock time, written only while something moves.
 	Now: Source<number>,
 	IsOpen: Source<boolean>,
 	ToggledAt: Source<number>,
@@ -87,7 +87,7 @@ export type TShopState = {
 	FeaturedEndsAt: Source<number>,
 	Clock: Source<number>,
 	-- The hero card's page (an index in Parts.HERO), the one it turned from and which way (1 on, -1 back), when it
-	-- turned (os.clock), and the seconds it has been on show, which stand still while the hand is on the card
+	-- turned (UiClock time), and the seconds it has been on show, which stand still while the hand is on the card
 	-- (IsHeroHeld) or anything is over the shop. That count is the shop's idle clock: the calls run off it too.
 	Page: Source<number>,
 	PagePrev: Source<number>,
@@ -98,7 +98,7 @@ export type TShopState = {
 	-- The section the scroll is in: the lit tab.
 	Section: Source<ShopCore.TSection>,
 	SectionAt: Source<number>,
-	-- Per offer Name, os.clock stamps: the price pressed (a prompt is up), the offer granted (the card cheers), a buy
+	-- Per offer Name, UiClock stamps: the price pressed (a prompt is up), the offer granted (the card cheers), a buy
 	-- refused (the price shakes).
 	PressedAt: Source<{ [string]: number }>,
 	GrantedAt: Source<{ [string]: number }>,
@@ -114,7 +114,7 @@ export type TShopState = {
 	Message: Source<string>,
 	MessageColor: Source<Color3>,
 	MessageAt: Source<number>,
-	-- The receipt on show (nil while none is), its beats, and its own clock (os.clock, written only while it moves),
+	-- The receipt on show (nil while none is), its beats, and its own clock (UiClock time, written only while it moves),
 	-- so the shop behind it redraws nothing while it plays. Left: when CONTINUE was pressed, math.huge while it is
 	-- up. Called: the last time the light crossed its card while it waits.
 	Receipt: Source<TReceipt?>,

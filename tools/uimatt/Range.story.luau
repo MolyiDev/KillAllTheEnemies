@@ -2,9 +2,9 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Range.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (walked in, a loadout of four, the Desert Eagle in hand), Enter (walking in 0.2 s in: the strip rising
+-- Moment: Rest (walked in, a loadout of four, the Revolver in hand), Enter (walking in 0.2 s in: the strip rising
 -- from the middle out), Pick (the third slot, the Starter Smg, the minigun, picked 0.2 s in), Try (brought by TRY:
--- only the Desert Eagle, the cover closing and opening). The group-owned images 403
+-- only the Revolver, the cover closing and opening). The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from. The guns' meshes are private, so the pictures
 -- come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -61,14 +61,14 @@ return {
 			IsInside = source(true),
 			InsideAt = source(if moment == "Enter" then at else -math.huge),
 			Shown = source(if moment == "Try"
-				then { EGunsIds.DesertEagle }
+				then { EGunsIds.Revolver }
 				else {
-					EGunsIds.DesertEagle,
-					EGunsIds.StarterRifle,
+					EGunsIds.Revolver,
+					EGunsIds.M16,
 					EGunsIds.StarterSmg,
-					EGunsIds.RpgBazooka,
+					EGunsIds.M107,
 				}),
-			Held = source(EGunsIds.DesertEagle),
+			Held = source(EGunsIds.Revolver),
 			HeldAt = source(-math.huge),
 			CoverAt = source(if moment == "Try" then at else -math.huge),
 			UncoverAt = source(if moment == "Try" then at + 0.3 else -math.huge),

@@ -27,6 +27,7 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -40,6 +41,7 @@ local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Bar = require(script.Bar)
 local Classes = require(script.Classes)
 local WeaponsController = require(script.Parent.WeaponsController)
@@ -208,7 +210,7 @@ local state: Types.TLobbyState = {
 	InvitationAnswer = source(""),
 	InvitationSeconds = source(0),
 	InvitationCallAt = source(-math.huge),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	EnteredAt = source(math.huge),
 	XpFrom = source(0),
 	XpTo = source(0),
@@ -256,8 +258,7 @@ local state: Types.TLobbyState = {
 	Doll = source(nil :: Model?),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 local isProfileShown = false
 -- The ability upgrade asked for, and its level then: the answer is a Sync, granted when that level rose.
 local pendingUpgrade: { Class: number, Slot: number, Level: number }? = nil
@@ -267,7 +268,7 @@ local nextDailyCall = math.huge
 local nextGemGlint = math.huge
 local nextPlayCall = math.huge
 local nextPartyCall = math.huge
--- A map's unlock's sounds still to play, each at its os.clock moment.
+-- A map's unlock's sounds still to play, each at its UiClock moment.
 local dueSounds: { { At: number, Group: string, Name: string } } = {}
 -- The local body's root, while it has one.
 local selfRoot: BasePart? = nil
@@ -296,7 +297,7 @@ local shotAspect = 0
 local ghosts: { Ghosts.TGhost } = {}
 local ghostPad = 0
 local hoveredGhost: Ghosts.TGhost? = nil
-local ghostsAt = os.clock()
+local ghostsAt = UiClock.Now()
 local ghostFolder: Folder? = nil
 local ghostLayer: ScreenGui? = nil
 -- Every other player in this server as the invite list shows them, by user id: one table each while they are here.
@@ -311,15 +312,10 @@ function LobbyController.IsPageOpen(): boolean
 	return state.IsClassesOpen() or WeaponsController.IsOpen()
 end
 
--- Keeps Now ticking until os.clock reaches `moment`.
-local function stir(moment: number)
-	motionUntil = math.max(motionUntil, moment)
-end
-
 -- Rolls the HUD's level and Gems to the profile's. The first time, the bar fills from the start of the level and the
 -- Gems count up from 0, after the HUD has landed; after that each rolls on from where it stands.
 local function showProfile()
-	local now = os.clock()
+	local now = UiClock.Now()
 	local xp = ProfileController.Level + (ProfileController.Xp - state.XpHeld()) / 100
 	local at = math.max(now, state.EnteredAt() + ROLL_DELAY)
 	vide.batch(function()
@@ -423,7 +419,7 @@ end
 -- Sets a HUD flag and stamps when it changed, keeping Now ticking while the HUD slides. Whether it changed.
 local function restamp(flag: vide.Source<boolean>, at: vide.Source<number>, value: boolean): boolean
 	if flag() == value then return false end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		flag(value)
 		at(now)
@@ -453,6 +449,7 @@ local function updateCover()
 	if not restamp(state.IsCovered, state.CoveredAt, isCovered) then return end
 
 	RangeController.SetCovered(isCovered)
+	DebugInfoController.SetCovered(isCovered)
 	updateControls()
 end
 
@@ -475,7 +472,7 @@ end
 local function setClassesOpen(isOpen: boolean)
 	if state.IsClassesOpen() == isOpen then return end
 	if isOpen then takeAvatar() end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsClassesOpen(isOpen)
 		state.ClassesToggledAt(now)
@@ -520,7 +517,7 @@ local function swapTo(open: () -> (), isOpen: () -> boolean)
 	end
 
 	pendingOpen = open
-	pendingOpenAt = os.clock() + SWAP_SECONDS
+	pendingOpenAt = UiClock.Now() + SWAP_SECONDS
 end
 
 local function showToast(text: string)
@@ -558,7 +555,7 @@ end
 
 -- Whether a map's unlock holds the host on it: no other map, no EXIT, no CREATE.
 local function isHeldByUnlock(): boolean
-	return os.clock() < state.UnlockAt() + PartyParts.Unlock.HOLD
+	return UiClock.Now() < state.UnlockAt() + PartyParts.Unlock.HOLD
 end
 
 -- Plays map `index`'s unlock on the party screen from `at`, if it is due: marked played at once, here and on the
@@ -591,7 +588,7 @@ local function updateChoosing()
 	local padState = latest[state.CurrentPad()]
 	local isChoosing = padState ~= nil and padState.Phase == EPhase.Choosing and padState.HostId == LocalPlayer.UserId
 	if state.IsChoosing() == isChoosing then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	-- It opens on the newest map, after the one played last.
 	local opening = if isChoosing then openingMap() else state.PickMap()
 	vide.batch(function()
@@ -700,7 +697,7 @@ end
 -- plays its unlock as it lands if one is due.
 local function setMap(index: number, step: number)
 	if index < 1 or index > PartyParts.PathCount(state) or index == state.PickMap() or isHeldByUnlock() then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	local difficulty = difficultyFor(index)
 	vide.batch(function()
 		state.MapFrom(state.PickMap())
@@ -717,7 +714,7 @@ end
 local function pickDifficulty(difficulty: string)
 	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
 	if not index or difficulty == state.PickDifficulty() then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	stir(now + Party.SETTLE_SECONDS)
 	if not PartyParts.IsDifficultyOpen(state, PartyParts.PickedMap(state), index) then
 		state.PartyRefusedAt(now)
@@ -732,7 +729,7 @@ local function pickDifficulty(difficulty: string)
 end
 
 local function refuseUpgrade()
-	local now = os.clock()
+	local now = UiClock.Now()
 	state.UpgradeRefusedAt(now)
 	stir(now + Classes.SETTLE_SECONDS)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
@@ -812,7 +809,7 @@ local function setInviteOpen(isOpen: boolean)
 		lookOnPads()
 		nextOnPadLook = os.clock() + InviteTune.ON_PAD_SECONDS
 	end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsInviteOpen(isOpen)
 		state.InviteAt(now)
@@ -829,14 +826,14 @@ local function setInviteResult(userId: number, result: number?)
 end
 
 -- The next party's invite in line comes on, once the one before has gone.
-local function showInvitation(now: number)
+local function showInvitation(now: number, realNow: number)
 	local invitation = table.remove(invitationQueue, 1)
 	if not invitation then return end
 	vide.batch(function()
 		state.Invitation(invitation)
 		state.InvitationAt(now)
 		state.InvitationAnswer("")
-		state.InvitationSeconds(math.ceil(math.max(invitation.EndsAt - now, 0)))
+		state.InvitationSeconds(math.ceil(math.max(invitation.EndsAt - realNow, 0)))
 	end)
 	nextInvitationCall = now + InviteTune.CALL_SECONDS
 	stir(now + Invitation.ARRIVE_SECONDS)
@@ -846,7 +843,7 @@ end
 -- The invite on show goes: "Join" lifts it away, "Decline" and "Lapse" slide it back out.
 local function dismissInvitation(answer: string)
 	if state.InvitationGoneAt() >= state.InvitationAt() or not state.Invitation() then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.InvitationAnswer(answer)
 		state.InvitationGoneAt(now)
@@ -887,12 +884,12 @@ end
 
 -- The party's invite on show counts down, calls on JOIN and lapses; once it has gone, the next in line comes on, those
 -- that lapsed while waiting dropped unseen.
-local function updateInvitation(now: number)
+local function updateInvitation(now: number, realNow: number)
 	local invitation = state.Invitation()
 	if invitation and state.InvitationGoneAt() < state.InvitationAt() then
-		local seconds = math.ceil(math.max(invitation.EndsAt - now, 0))
+		local seconds = math.ceil(math.max(invitation.EndsAt - realNow, 0))
 		if seconds ~= state.InvitationSeconds() then state.InvitationSeconds(seconds) end
-		if not isInvitationLive(invitation, now) then dismissInvitation("Lapse") end
+		if not isInvitationLive(invitation, realNow) then dismissInvitation("Lapse") end
 		if now < nextInvitationCall then return end
 		nextInvitationCall = now + InviteTune.CALL_SECONDS
 		state.InvitationCallAt(now)
@@ -903,15 +900,15 @@ local function updateInvitation(now: number)
 	-- None comes on under the loading screen.
 	if not LoadingGate.IsLifted then return end
 	if #invitationQueue == 0 or now < state.InvitationGoneAt() + Invitation.LEAVE_SECONDS then return end
-	while invitationQueue[1] and not isInvitationLive(invitationQueue[1], now) do
+	while invitationQueue[1] and not isInvitationLive(invitationQueue[1], realNow) do
 		table.remove(invitationQueue, 1)
 	end
-	showInvitation(now)
+	showInvitation(now, realNow)
 end
 
 local actions: Types.TLobbyActions = {
 	Play = function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		state.PlayAt(now)
 		stir(now + Hud.PLAY_SECONDS)
 		ClientNetworkLobby.Play.Fire()
@@ -935,7 +932,7 @@ local actions: Types.TLobbyActions = {
 	InvitePlayer = function(userId: number)
 		if not state.IsInviteOpen() or state.InviteResults()[userId] then return end
 		setInviteResult(userId, EInvite.Sent)
-		stir(os.clock() + Invite.SETTLE_SECONDS)
+		stir(UiClock.Now() + Invite.SETTLE_SECONDS)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "PickRare")
 		ClientNetworkLobby.InvitePlayer.Fire(userId)
 	end,
@@ -951,7 +948,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	StartParty = function()
 		if isHeldByUnlock() then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		local map = MapsCore.LIST[state.PickMap()]
 		stir(now + Party.SETTLE_SECONDS)
 		local difficulty = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
@@ -972,7 +969,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	PickPlayers = function(count: number)
 		if count == state.PickPlayers() or count < 1 or count > PadsCore.MAX_PLAYERS then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.PlayersFrom(state.PickPlayers())
 			state.PickPlayers(count)
@@ -982,7 +979,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	PickFriendsOnly = function(isFriendsOnly: boolean)
 		if isFriendsOnly == state.PickFriendsOnly() then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.PickFriendsOnly(isFriendsOnly)
 			state.AccessAt(now)
@@ -1038,7 +1035,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	PickClassesPage = function(page: Types.TClassesPage)
 		if not state.IsClassesOpen() or state.ClassesPage() == page then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.ClassesPage(page)
 			state.ClassesPageAt(now)
@@ -1047,7 +1044,7 @@ local actions: Types.TLobbyActions = {
 		stir(now + Classes.SETTLE_SECONDS)
 	end,
 	PickAbility = function(index: number)
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.ShownAbility(index)
 			state.AbilityPickedAt(now)
@@ -1056,7 +1053,7 @@ local actions: Types.TLobbyActions = {
 	end,
 	UpgradeAbility = upgradeAbility,
 	Stir = function(seconds: number)
-		stir(os.clock() + seconds)
+		stir(UiClock.Now() + seconds)
 	end,
 }
 
@@ -1148,7 +1145,7 @@ end
 
 -- A body pressed: it sinks and punches as the invite list rises over it.
 local function pressGhost(ghost: Ghosts.TGhost)
-	Ghosts.Press(ghost, os.clock())
+	Ghosts.Press(ghost, UiClock.Now())
 	SoundsCore.PlayClick()
 	setInviteOpen(true)
 end
@@ -1243,8 +1240,8 @@ local function canUpgradeClasses(): boolean
 end
 
 local function update()
-	local now = os.clock()
-	if now < motionUntil then state.Now(now) end
+	local now = UiClock.Now()
+	local realNow = os.clock()
 	local open = pendingOpen
 	if open and now >= pendingOpenAt then
 		pendingOpen = nil
@@ -1291,7 +1288,7 @@ local function update()
 	end
 	for index, pad in pads do
 		local ending = endsAt[index]
-		local seconds = if ending then math.ceil(math.max(ending - now, 0)) else -1
+		local seconds = if ending then math.ceil(math.max(ending - realNow, 0)) else -1
 		if pad.Seconds() ~= seconds then pad.Seconds(seconds) end
 	end
 	for index = #dueSounds, 1, -1 do
@@ -1300,14 +1297,14 @@ local function update()
 		table.remove(dueSounds, index)
 		SoundsCore.PlayUINamed(due.Group, due.Name)
 	end
-	stunOnPad(now)
+	stunOnPad(realNow)
 	frameShot()
 	updateGhosts(now)
-	expireInviteResults(now)
-	updateInviteList(now)
-	updateInvitation(now)
+	expireInviteResults(realNow)
+	updateInviteList(realNow)
+	updateInvitation(now, realNow)
 	-- A stun the server never answered lets go.
-	if stunnedUntil > -math.huge and now >= stunnedUntil then
+	if stunnedUntil > -math.huge and realNow >= stunnedUntil then
 		stunnedUntil = -math.huge
 		unansweredPad = stunnedPad
 		updateControls()
@@ -1319,7 +1316,7 @@ local function syncLevel()
 	if state.Level() == ProfileController.Level then return end
 	state.Level(ProfileController.Level)
 	tintPads()
-	playUnlock(state.PickMap(), os.clock())
+	playUnlock(state.PickMap(), UiClock.Now())
 end
 
 local function applyPad(index: number)
@@ -1389,7 +1386,7 @@ end)
 ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 	-- Only PLAY is refused this way: it shakes its head.
 	if reason == ERefusal.NoFreePad then
-		local now = os.clock()
+		local now = UiClock.Now()
 		state.PlayRefusedAt(now)
 		stir(now + Hud.PLAY_SECONDS)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
@@ -1443,7 +1440,7 @@ ServerNetworkLobby.InviteAnswered.On(function(userId: number, result: number)
 	local last = state.InviteResults()[userId]
 	if last and last.Result == result then return end
 	setInviteResult(userId, result)
-	stir(os.clock() + Invite.SETTLE_SECONDS)
+	stir(UiClock.Now() + Invite.SETTLE_SECONDS)
 	if result == EInvite.Joined then
 		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
 	elseif result ~= EInvite.Sent then
@@ -1464,7 +1461,7 @@ ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { numb
 	local isGranted = pending ~= nil and levels ~= nil and (levels[pending.Slot] or 1) > pending.Level
 	-- Granted, the level is shown only as its Gems land in its star (Classes' Flight, which sounds the landings).
 	if isGranted then
-		local now = os.clock()
+		local now = UiClock.Now()
 		local landsAt = now + Classes.FLIGHT_SECONDS
 		heldLevels = byClass
 		vide.batch(function()
@@ -1503,7 +1500,7 @@ ServerNetworkLobby.MapRecords.On(
 		end)
 		tintPads()
 		-- A map opened while the screen is up plays its unlock there and then.
-		playUnlock(state.PickMap(), os.clock())
+		playUnlock(state.PickMap(), UiClock.Now())
 	end
 )
 
@@ -1548,6 +1545,7 @@ end :: TPlayerEvents.OnPlayerDisconnected
 LobbyController.OnStart = function()
 	CameraController.UseRobloxMouse()
 	SettingsController.SetTopReach(panelTop.Reach)
+	DebugInfoController.SetClear(Hud.RAIL_CLEAR)
 
 	for index, part in PadsCore.GetPads() do
 		pads[index] = {
@@ -1871,7 +1869,7 @@ LobbyController.OnStart = function()
 	if ProfileController.IsLoaded then LoadingGate.MarkReady() end
 	ProfileController.OnChanged:Connect(LoadingGate.MarkReady)
 	LoadingGate.OnLifted(function()
-		state.EnteredAt(os.clock() + ENTER_DELAY)
+		state.EnteredAt(UiClock.Now() + ENTER_DELAY)
 		stir(state.EnteredAt() + Hud.ARRIVE_SECONDS)
 		nextDailyCall = state.EnteredAt() + Hud.ARRIVE_SECONDS
 		nextGemGlint = state.EnteredAt() + Hud.ARRIVE_SECONDS + GEM_GLINT_SECONDS
@@ -1890,8 +1888,11 @@ LobbyController.OnStart = function()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			ghost = hoveredGhost
 		elseif input.UserInputType == Enum.UserInputType.Touch and ghostPad ~= 0 then
-			local point = input.Position
-			ghost = ghostAlong(Workspace.CurrentCamera:ScreenPointToRay(point.X, point.Y))
+			-- A touch on a button comes through unprocessed (TouchPassController): the button is its target.
+			local point = Vector2.new(input.Position.X, input.Position.Y)
+			if not isButtonAt(point) then
+				ghost = ghostAlong(Workspace.CurrentCamera:ScreenPointToRay(point.X, point.Y))
+			end
 		end
 		if ghost then pressGhost(ghost) end
 	end)

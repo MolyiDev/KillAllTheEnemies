@@ -421,7 +421,7 @@ end
 local function refreshViewportScale()
 	local height = Camera.ViewportSize.Y
 	if height <= 0 then return end
-	viewportScale = math.clamp(height / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	viewportScale = Theme.HudScale(height)
 end
 
 local function update(dt: number)

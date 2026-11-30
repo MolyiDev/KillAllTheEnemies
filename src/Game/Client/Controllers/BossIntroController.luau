@@ -1054,7 +1054,8 @@ local function overlay()
 	return create("ScreenGui")({
 		Name = "BossIntro",
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		-- The bars cross the whole screen, a phone's notch side included.
+		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = 50,
 		Enabled = function()
 			return BossIntroController.IsPlaying() or isOverlayUp()

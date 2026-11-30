@@ -20,6 +20,7 @@ local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local CodesUI = require(script.CodesUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Types = require(script.CodesUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -86,7 +87,7 @@ local function buildState(): Types.TCodesState
 
 	return {
 		Scale = source(1),
-		Now = source(os.clock()),
+		Now = source(UiClock.Now()),
 		IsOpen = source(false),
 		ToggledAt = source(-math.huge),
 		Text = source(""),
@@ -109,9 +110,8 @@ local function buildState(): Types.TCodesState
 end
 
 local state = buildState()
+local stir = UiClock.Motion(state.Now)
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
 -- The server's answer waiting for the wind-up to finish: (status, gems, xp) and when it is let go.
 local pending: { Status: number, Gems: number, Xp: number }? = nil
 local releaseAt = math.huge
@@ -119,7 +119,7 @@ local releaseAt = math.huge
 local clearAt = math.huge
 local burstAt = math.huge
 local xpBurstAt = math.huge
--- os.clock of the last key, for the caret's blink.
+-- UiClock time of the last key, for the caret's blink.
 local typedAt = -math.huge
 local nextGhost = 1
 
@@ -172,10 +172,6 @@ function CodesController.SetXpTarget(bar: GuiObject)
 	xpTarget = bar
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 local function say(text: string, kind: "Hint" | "Bad" | "Good", now: number)
 	if state.Message() == text and state.MessageKind() == kind then return end
 	state.Message(text)
@@ -195,7 +191,7 @@ end
 
 function CodesController.Open()
 	if state.IsOpen() then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsOpen(true)
 		state.ToggledAt(now)
@@ -209,17 +205,17 @@ function CodesController.Open()
 		end
 	end)
 	CameraController.SetMouseFreed("Codes", true)
-	stir(Tune.MOTION_SECONDS)
+	stir(now + Tune.MOTION_SECONDS)
 end
 
 function CodesController.Close()
 	if not state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(false)
-		state.ToggledAt(os.clock())
+		state.ToggledAt(UiClock.Now())
 	end)
 	CameraController.SetMouseFreed("Codes", false)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 end
 
 -- The box's text, normalized by the field. Each new letter pops in its cell (a paste's a beat apart), each one gone
@@ -227,7 +223,7 @@ end
 local function typeText(text: string)
 	local old = state.Text()
 	if text == old then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 
 	local same = 0
 	while same < #old and same < #text and string.byte(old, same + 1) == string.byte(text, same + 1) do
@@ -251,7 +247,7 @@ local function typeText(text: string)
 	end)
 	typedAt = now
 	clearAt = math.huge
-	stir(0.5 + Tune.PASTE_STAGGER * added)
+	stir(now + 0.5 + Tune.PASTE_STAGGER * added)
 	SoundsCore.PlayHover()
 end
 
@@ -261,7 +257,7 @@ local function refuse(text: string, now: number)
 		state.AnsweredAt(now)
 		say(text, "Bad", now)
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(now + Tune.MOTION_SECONDS)
 	if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "Denied") end
 end
 
@@ -296,7 +292,7 @@ local function answer(status: number, gems: number, xp: number, now: number)
 		barFrom = before % 1
 		barTo = if before < 0 then 1 else ProfileController.Xp / 100
 	end
-	stir(Tune.CLEAR_DELAY + Tune.MOTION_SECONDS)
+	stir(now + Tune.CLEAR_DELAY + Tune.MOTION_SECONDS)
 	if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary") end
 end
 
@@ -305,25 +301,25 @@ local actions: Types.TCodesActions = {
 	Type = typeText,
 	Focus = function(isFocused: boolean)
 		if state.IsFocused() == isFocused then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.IsFocused(isFocused)
 			state.IsCaretOn(true)
 			if isFocused then state.FocusedAt(now) end
 		end)
 		typedAt = now
-		stir(0.6)
+		stir(now + 0.6)
 	end,
 	-- Checked here first only to answer at once: the server checks it all again.
 	Redeem = function()
 		if state.Status() == "Checking" then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		if state.Text() == "" then
 			vide.batch(function()
 				state.NudgedAt(now)
 				say(MESSAGES.Empty, "Bad", now)
 			end)
-			stir(0.8)
+			stir(now + 0.8)
 			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 			return
 		end
@@ -335,7 +331,7 @@ local actions: Types.TCodesActions = {
 		pending = nil
 		releaseAt = math.huge
 		clearAt = math.huge
-		stir(Tune.WIND_UP)
+		stir(now + Tune.WIND_UP)
 		ClientNetworkCodes.Redeem.Fire(state.Text())
 	end,
 }
@@ -373,7 +369,7 @@ local function step(now: number)
 		if now - state.AskedAt() > Tune.ANSWER_TIMEOUT then
 			refuse(MESSAGES.NoAnswer, now)
 		else
-			motionUntil = math.max(motionUntil, now + 0.05)
+			stir(now + 0.05)
 		end
 	end
 
@@ -457,12 +453,10 @@ CodesController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
-			if now < motionUntil then state.Now(now) end
 		end)
 
 		local current, currentXp = payout, xpPayout

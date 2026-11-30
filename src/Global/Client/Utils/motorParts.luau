@@ -70,12 +70,27 @@ local function build(pool: TPool, template: BasePart): TMover
 	}
 end
 
--- A copy of `template`, parked; nil once the pool's limit is out, so past it the piece is simply not drawn.
+-- A part parked for another template, destroyed to make room. True when there was one.
+local function reclaim(pool: TPool): boolean
+	for _, free in pool.Free do
+		local mover = table.remove(free)
+		if not mover then continue end
+		(mover.Joint.Parent :: Instance):Destroy()
+		pool.Count -= 1
+		return true
+	end
+
+	return false
+end
+
+-- A copy of `template`, parked; nil once every part of the pool is out, so past it the piece is simply not drawn. At
+-- the limit a part parked for another template is rebuilt as this one, or the templates used first keep the pool
+-- for good (a minigun's casings left the other guns' first-person casings, each a scaled template, with none).
 function motorParts.Take(pool: TPool, template: BasePart): TMover?
 	local free = pool.Free[template]
 	local pooled = if free then table.remove(free) else nil
 	if pooled then return pooled end
-	if pool.Count >= pool.Limit then return nil end
+	if pool.Count >= pool.Limit and not reclaim(pool) then return nil end
 
 	pool.Count += 1
 	return build(pool, template)

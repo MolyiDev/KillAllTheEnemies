@@ -10,7 +10,8 @@ mkdir -p "$REC"
 FILES=$(find "$(pwd)/Assets/models/Guns" -path '*/preview' -prune -o -path '*/meshes' -prune -o -type f \( -name '*.rbxm' -o -name '*.rbxmx' \) -print \
 	| awk '{n=$0; sub(".*/","",n); sub("\\.rbxmx?$","",n); printf "%s\"%s\":\"%s\"", (c++ ? "," : ""), n, $0}')
 CTX="{\"Files\":{$FILES}}"
-COUNT=$(grep -l "Tier = " src/Global/Data/Guns/*.luau | wc -l)
+# Every gun and every skin of one: each names a model of its own.
+COUNT=$(cat src/Global/Data/Guns/*.luau | grep -c "ModelName = ")
 MOUNTS="--mount ReplicatedStorage/Packages=Packages --mount ReplicatedStorage/Types=src/Global/Types
 	--mount ReplicatedStorage/Data=src/Global/Data --mount ReplicatedStorage/GlobalShared=src/Global/Shared
 	--mount StarterPlayer/StarterPlayerScripts/GlobalClient=src/Global/Client

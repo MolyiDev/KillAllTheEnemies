@@ -1,7 +1,7 @@
 --!nonstrict
--- The surprise gift's toast on the right of the lobby, a sibling of a party's invite card: a green card under
--- SURPRISE GIFT, the friend's head and name, INVITE and what their first join pays, and an X on its corner. It slides in
--- from the right edge with one flash and one ring, its pieces dealt onto it, the Gems stamping down last; while it waits
+-- The surprise gift's toast on the left of the lobby (the HUD's rail has the right), a sibling of a party's invite
+-- card: a green card under SURPRISE GIFT, the friend's head and name, INVITE and what their first join pays, and an X on
+-- its corner. It slides in from the left edge with one flash and one ring, its pieces dealt onto it, the Gems stamping down last; while it waits
 -- the light crosses INVITE and its time drains along its bottom. INVITE lifts it away with a flash, swelling as it
 -- fades; the X, its time running out and standing aside slide it back out. Nothing is decided here: the controller
 -- sends the invite.
@@ -24,9 +24,10 @@ local Progress = Motion.Progress
 local BAR_TRACK = Color3.fromRGB(58, 50, 86)
 
 -- Px at 1080: the card from the screen's top left, the rest from the card's. Its size and place are the reference's
--- prompt measured on a 1080 screenshot (392 x 97, its right edge 38 px in, its top just under the middle).
+-- prompt measured on a 1080 screenshot (392 x 97, its top just under the middle), on the left: its left edge 38 px in,
+-- as his right edge was.
 local Layout = table.freeze({
-	CARD = Vector2.new(1490, 530),
+	CARD = Vector2.new(38, 530),
 	SIZE = Vector2.new(392, 100),
 	-- SURPRISE GIFT, his flat tag over the top edge.
 	TAG = Vector2.new(12, -12),
@@ -68,7 +69,7 @@ local Layout = table.freeze({
 })
 
 local Gesture = table.freeze({
-	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
+	-- In: from TRAVEL px out to the left, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and INVITE dealt onto it growing from FROM; the Gems last: the gem grows in from nothing and the count stamps down
 	-- from STAMP_FROM, both punched as it lands.
 	IN = 0.42,
@@ -94,7 +95,7 @@ local Gesture = table.freeze({
 	PUNCH_SECONDS = 0.3,
 	-- The count lands gold and cools to white.
 	STAMP_GLOW = 0.45,
-	-- Out: INVITE swells it as it fades; the X and standing aside slide it back to the right.
+	-- Out: INVITE swells it as it fades; the X and standing aside slide it back out to the left.
 	INVITED = 0.3,
 	INVITED_SWELL = 0.08,
 	OUT = 0.24,
@@ -148,7 +149,7 @@ local function plaque(edge: Color3, props: { [any]: any }): Frame
 	})
 end
 
--- How far it is in (0 to 1), how far right of its place it stands, how much it has swelled leaving by INVITE, and the
+-- How far it is in (0 to 1), how far out past its place (to the left) it stands, how much it has swelled leaving by INVITE, and the
 -- seconds since it came in.
 local function motionOf(state: Types.TToastState): (() -> number, () -> number, () -> number, () -> number)
 	local elapsed = derive(function(): number
@@ -602,12 +603,12 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 		Enabled = function()
 			return shown() > 0
 		end,
-		-- His 1920 x 1080 held to the screen's right edge, so on a wide screen the card keeps its place off that edge, as
-		-- the HUD's buttons keep theirs off the left.
+		-- His 1920 x 1080 held to the screen's left edge, so on a wide screen the card keeps its place off that edge, as
+		-- the HUD's rail keeps its own off the right.
 		create("Frame")({
 			Name = "Root",
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.fromScale(1, 0.5),
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.Scale }),
@@ -616,7 +617,7 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(
-						Layout.CARD.X + size.X / 2 + math.round(Gesture.TRAVEL * away()),
+						Layout.CARD.X + size.X / 2 - math.round(Gesture.TRAVEL * away()),
 						Layout.CARD.Y + size.Y / 2
 					)
 				end,

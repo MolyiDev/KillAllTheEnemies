@@ -17,10 +17,12 @@ local CameraController = require(script.Parent.CameraController)
 local DamageNumbersController = require(script.Parent.DamageNumbersController)
 local DebugInfoController = require(script.Parent.DebugInfoController)
 local GamepadController = require(script.Parent.GamepadController)
+local TouchFireController = require(script.Parent.TouchFireController)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local Types = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Types)
@@ -86,10 +88,11 @@ local function volumeRow(id: number, text: string): Types.TVolumeRow
 	}
 end
 
-local function toggleRow(id: number, text: string, description: string): Types.TToggleRow
+local function toggleRow(id: number, section: number, text: string, description: string): Types.TToggleRow
 	local default = SettingsCore.Toggles[id].Default
 	return {
 		Id = id,
+		Section = section,
 		Label = text,
 		Description = description,
 		Default = default,
@@ -99,10 +102,28 @@ local function toggleRow(id: number, text: string, description: string): Types.T
 	}
 end
 
+-- Drag Fire To Aim works the touch fire button, so only a device with a touch screen lists it.
+local function toggleRows(): { Types.TToggleRow }
+	local rows = {
+		toggleRow(ESettings.IsCameraShakeReduced, 2, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays"),
+		toggleRow(ESettings.ShouldShowDamageNumbers, 3, "DAMAGE NUMBERS", "Show the damage each hit deals"),
+		toggleRow(ESettings.ShouldShowDebugInfo, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner"),
+	}
+	if UserInputService.TouchEnabled then
+		table.insert(
+			rows,
+			2,
+			toggleRow(ESettings.IsDragFireToAim, 2, "DRAG FIRE TO AIM", "Drag the fire button to look around")
+		)
+	end
+
+	return rows
+end
+
 local state: Types.TSettingsState = {
 	Scale = source(1),
 	Height = source(SettingsUI.HeightFor(Theme.DESIGN_HEIGHT, 0)),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	IsConfirmOpen = source(false),
@@ -112,18 +133,11 @@ local state: Types.TSettingsState = {
 		volumeRow(ESettings.SoundEffectsVolume, "SOUND EFFECTS"),
 		volumeRow(ESettings.MenuSoundsVolume, "MENU SOUNDS"),
 	},
-	Toggles = {
-		toggleRow(ESettings.IsCameraShakeReduced, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays"),
-		toggleRow(ESettings.IsDragFireToAim, "DRAG FIRE TO AIM", "Drag the fire button to look around"),
-		toggleRow(ESettings.ShouldShowDamageNumbers, "DAMAGE NUMBERS", "Show the damage each hit deals"),
-		toggleRow(ESettings.ShouldShowDebugInfo, "DEBUG INFO", "FPS, ping, enemies and more in the corner"),
-	},
+	Toggles = toggleRows(),
 	PickedRow = source(0),
 	SavedAt = source(-math.huge),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
 -- The value each slider had when the hand took its knob.
 local draggedFrom: { [Types.TVolumeRow]: number } = {}
 -- The pad's left (-1) or right (1) held on a row, when it next steps, and the slider it holds.
@@ -143,23 +157,26 @@ function SettingsController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
+-- Now runs only while something moves, so a screen at rest, open or shut, redraws nothing.
+local stir = UiClock.Motion(state.Now)
+
 -- Stamps a gesture's start and keeps Now ticking for it. `at` may be a moment still to come.
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 local function setConfirmOpen(isOpen: boolean)
 	if state.IsConfirmOpen() == isOpen then return end
 	state.IsConfirmOpen(isOpen)
-	stamp(state.ConfirmToggledAt, os.clock())
+	stamp(state.ConfirmToggledAt, UiClock.Now())
 end
 
 function SettingsController.Open()
 	if state.IsOpen() then return end
 	state.IsOpen(true)
 	CameraController.SetMouseFreed("Settings", true)
-	stamp(state.ToggledAt, os.clock())
+	stamp(state.ToggledAt, UiClock.Now())
 end
 
 function SettingsController.Close()
@@ -167,7 +184,7 @@ function SettingsController.Close()
 	setConfirmOpen(false)
 	state.IsOpen(false)
 	CameraController.SetMouseFreed("Settings", false)
-	stamp(state.ToggledAt, os.clock())
+	stamp(state.ToggledAt, UiClock.Now())
 end
 
 local function applyVolume(row: Types.TVolumeRow)
@@ -178,13 +195,14 @@ local function applyVolume(row: Types.TVolumeRow)
 end
 
 local function applyToggle(row: Types.TToggleRow)
-	-- Drag Fire To Aim is kept and saved here; nothing reads it until there is a touch fire button.
 	if row.Id == ESettings.IsCameraShakeReduced then
 		CameraController.ShakeMultiplier = if row.IsOn() then 0 else 1
 	elseif row.Id == ESettings.ShouldShowDamageNumbers then
 		DamageNumbersController.IsDamageShown = row.IsOn()
 	elseif row.Id == ESettings.ShouldShowDebugInfo then
 		DebugInfoController.SetShown(row.IsOn())
+	elseif row.Id == ESettings.IsDragFireToAim then
+		TouchFireController.IsDragToAim = row.IsOn()
 	end
 end
 
@@ -224,22 +242,22 @@ local actions: Types.TActions = {
 		-- A knob put back where it was picked up changed nothing.
 		if row.Value() == draggedFrom[row] then return end
 		ClientNetworkSettings.SetVolume.Fire(row.Id, row.Value())
-		markSaved(os.clock())
+		markSaved(UiClock.Now())
 	end,
 	ResetVolume = function(row: Types.TVolumeRow)
-		local now = os.clock()
+		local now = UiClock.Now()
 		setVolume(row, row.Default)
 		stamp(row.ResetAt, now)
 		markSaved(now)
 	end,
 	SetToggle = function(row: Types.TToggleRow, isOn: boolean)
-		local now = os.clock()
+		local now = UiClock.Now()
 		setToggle(row, isOn)
 		stamp(row.ChangedAt, now)
 		markSaved(now)
 	end,
 	ResetToggle = function(row: Types.TToggleRow)
-		local now = os.clock()
+		local now = UiClock.Now()
 		setToggle(row, row.Default)
 		stamp(row.ResetAt, now)
 		markSaved(now)
@@ -252,7 +270,7 @@ local actions: Types.TActions = {
 	end,
 	-- Every changed row goes home, each a beat after the one above it. One event: the server clears them together.
 	ConfirmResetAll = function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		local at = now
 		for _, row in state.Volumes do
 			if row.Value() == row.Default then continue end
@@ -394,11 +412,9 @@ SettingsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
+	-- The pad's held step repeats on real time.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
-		stepNudge(now)
-		if now < motionUntil then state.Now(now) end
+		stepNudge(os.clock())
 	end)
 
 	-- On a pad the selection comes onto the first row and walks whole rows, B shuts the screen (or the confirm over it
@@ -450,15 +466,20 @@ ServerNetworkSettings.Sync.On(
 		shouldShowDebug: boolean
 	)
 		local volumes = { music, effects, menu }
-		local toggles = { isShakeReduced, isDragFire, shouldShowDamage, shouldShowDebug }
+		local toggles = {
+			[ESettings.IsCameraShakeReduced] = isShakeReduced,
+			[ESettings.IsDragFireToAim] = isDragFire,
+			[ESettings.ShouldShowDamageNumbers] = shouldShowDamage,
+			[ESettings.ShouldShowDebugInfo] = shouldShowDebug,
+		}
 		vide.batch(function()
 			for index, row in state.Volumes do
 				if row.IsDragging() then continue end
 				row.Value(volumes[index])
 				applyVolume(row)
 			end
-			for index, row in state.Toggles do
-				row.IsOn(toggles[index])
+			for _, row in state.Toggles do
+				row.IsOn(toggles[row.Id])
 				applyToggle(row)
 			end
 		end)

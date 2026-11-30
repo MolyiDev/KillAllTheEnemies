@@ -16,7 +16,9 @@ local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 
 local BackGunService = {}
 
--- Each loaded player's gun Id as everybody last heard it, 0 for none.
+-- Each loaded player's gun Id and the look it is held in as everybody last heard them, 0 for none: packed as
+-- Id * LOOKS + look, so one number says whether either changed.
+local LOOKS = 256
 local sent: { [Player]: number } = {}
 
 -- The gun `profile` wears, nil for none. A gun no longer owned, or no longer in the data, is not worn.
@@ -30,9 +32,11 @@ end
 local function broadcast(player: Player, profile: TProfile.TProfile)
 	local gun = BackGunService.ShownOf(profile)
 	local gunId = if gun then gun.Id else 0
-	if sent[player] == gunId then return end
-	sent[player] = gunId
-	ServerNetworkLoadout.Worn.FireAll(player, gunId)
+	local look = if gun then LoadoutCore.LookOf(profile.Loadout, gun) else 0
+	local packed = gunId * LOOKS + look
+	if sent[player] == packed then return end
+	sent[player] = packed
+	ServerNetworkLoadout.Worn.FireAll(player, gunId, look)
 end
 
 BackGunService.OnDataLoaded = function(player: Player)
@@ -41,8 +45,9 @@ BackGunService.OnDataLoaded = function(player: Player)
 	-- Told even when it is none: a client sets the first word it hears for a player straight on (BackGunController), so
 	-- every client must hear it before any change.
 	broadcast(player, profile)
-	for other, gunId in sent do
-		if other ~= player and other.Parent == Players then ServerNetworkLoadout.Worn.Fire(player, other, gunId) end
+	for other, packed in sent do
+		if other == player or other.Parent ~= Players then continue end
+		ServerNetworkLoadout.Worn.Fire(player, other, packed // LOOKS, packed % LOOKS)
 	end
 end :: TPlayerEvents.OnDataLoaded
 

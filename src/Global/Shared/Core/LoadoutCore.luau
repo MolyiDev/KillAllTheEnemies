@@ -3,6 +3,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+type TLoadout = typeof((({} :: any) :: TProfile.TProfile).Loadout)
 
 local Tune = table.freeze({
 	-- Each level past the first adds this share of the gun's base damage.
@@ -57,6 +60,27 @@ function LoadoutCore.EquippedOf(equipped: { [string]: string }, tier: number): T
 	local name = equipped[tostring(tier)]
 	local gun = if name then LoadoutCore.ByName[name] else nil
 	return if gun and gun.Tier == tier then gun else LoadoutCore.Starters[tier]
+end
+
+-- Whether the loadout owns `gun`'s look number `look`: 0 is the gun's own, everybody's; 1 on are its skins in order
+-- (GunsCore.Look).
+function LoadoutCore.OwnsLook(loadout: TLoadout, gun: TData.TGun, look: number): boolean
+	if look == 0 then return true end
+	local skin = if gun.Skins then gun.Skins[look] else nil
+	local owned = if loadout.SkinsOwned then loadout.SkinsOwned[gun.Name] else nil
+	return skin ~= nil and owned ~= nil and owned[skin.Name] == true
+end
+
+-- The look `gun` is held in: the number of the skin the loadout names for it, 0 for its own. A skin no longer owned,
+-- or no longer in the data, is not held.
+function LoadoutCore.LookOf(loadout: TLoadout, gun: TData.TGun): number
+	local name = if loadout.Skins then loadout.Skins[gun.Name] else nil
+	if not name then return 0 end
+	for look, skin in gun.Skins or {} do
+		if skin.Name == name then return if LoadoutCore.OwnsLook(loadout, gun, look) then look else 0 end
+	end
+
+	return 0
 end
 
 -- Gems from `level` to the next one of something bought for `price` Gems (0: free, priced as a starter). The class

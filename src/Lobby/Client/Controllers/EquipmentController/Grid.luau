@@ -11,6 +11,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -286,7 +287,7 @@ local function card(
 		local at = state.ChangedAt()
 		vide.untrack(function()
 			local isPutOn = state.ChangedItem() == item.Id and state.Change() == "Equip"
-			if isPutOn and os.clock() - at < Timing.TICK then strikePop(Timing.POP) end
+			if isPutOn and UiClock.Now() - at < Timing.TICK then strikePop(Timing.POP) end
 		end)
 	end)
 	-- The lock shakes its head when a press on this picked piece is refused.
@@ -376,7 +377,7 @@ local function page(
 	filter: Types.TFilter,
 	present: () -> boolean
 )
-	local builtAt = os.clock()
+	local builtAt = UiClock.Now()
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
 	local function dealt(order: number): () -> number
 		return derive(function(): number

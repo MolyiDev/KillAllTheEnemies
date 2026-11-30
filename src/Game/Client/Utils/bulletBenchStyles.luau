@@ -10,7 +10,7 @@ local bulletBenchStyles = {}
 bulletBenchStyles.STYLES = table.freeze({ "Dart", "Bolt", "Pixel", "Train", "Spiral", "Gate" })
 
 -- How long the Dart's streak ran behind it, by kit, as the game drew it before the Comet.
-local DART_LENGTH = table.freeze({ PistolFx = 6, RifleFx = 9, SniperFx = 22, MinigunFx = 5, ShotgunFx = 3.5 })
+local DART_LENGTH = table.freeze({ PistolFx = 6, RifleFx = 9, SniperFx = 22, ShotgunFx = 3.5 })
 -- Radians a second a Spiral's pixels circle: about six turns, so a 60 stud shot shows one.
 local ORBIT_SPEED = 40
 

@@ -16,6 +16,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -137,7 +138,7 @@ local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 	end
 
 	local function frame()
-		local now = os.clock()
+		local now = UiClock.Now()
 		for index = #moving, 1, -1 do
 			local entry = moving[index]
 			local elapsed = now - entry.At
@@ -163,7 +164,7 @@ local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 	end
 
 	local function move(entry: TDressed)
-		entry.At = os.clock()
+		entry.At = UiClock.Now()
 		if not table.find(moving, entry) then table.insert(moving, entry) end
 		if not stepper then stepper = RunService.PreRender:Connect(frame) end
 	end
@@ -219,7 +220,7 @@ local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 			if not model then return end
 
 			-- A piece changed by the hand moves; anything else (a copy just taken, a Sync) is set straight there.
-			local isByHand = os.clock() - state.ChangedAt() < Timing.BY_HAND
+			local isByHand = UiClock.Now() - state.ChangedAt() < Timing.BY_HAND
 			local wanted = {}
 			for _, itemId in equipped do
 				if not hidden[itemId] then wanted[itemId] = PIECES[itemId] end

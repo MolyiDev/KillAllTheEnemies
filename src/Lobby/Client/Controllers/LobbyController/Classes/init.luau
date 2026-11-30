@@ -22,6 +22,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -1019,7 +1020,7 @@ local function descriptionHeights(abilities: { TData.TAbility }): () -> { number
 	task.spawn(function()
 		local params = Instance.new("GetTextBoundsParams")
 		params.Font = Font.DisplayBold
-		params.Size = Layout.DESCRIPTION_TEXT
+		params.Size = math.max(1, Layout.DESCRIPTION_TEXT - TextSizeBoost())
 		params.Width = Layout.DESCRIPTION_WIDTH - 2 * Layout.DESCRIPTION_PAD
 
 		local measured = table.create(#abilities)

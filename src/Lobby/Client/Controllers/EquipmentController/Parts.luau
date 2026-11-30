@@ -12,6 +12,7 @@ local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WeaponsParts = require(script.Parent.Parent.WeaponsController.Parts)
 local Types = require(script.Parent.Types)
@@ -73,7 +74,7 @@ function Parts.TextBounds<K>(texts: { [K]: string }, font: Font, size: number, w
 	task.spawn(function()
 		local params = Instance.new("GetTextBoundsParams")
 		params.Font = font
-		params.Size = size
+		params.Size = math.max(1, size - TextSizeBoost())
 		if width then params.Width = width end
 		local result = {}
 		for key, text in texts do

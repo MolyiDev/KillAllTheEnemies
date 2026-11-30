@@ -8,6 +8,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -20,6 +21,13 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 
 local Parts = {}
+
+-- The most looks any gun has, its own counted: how many swatches the stage builds.
+local mostLooks = 1
+for _, gun in DataCore.Guns.All do
+	mostLooks = math.max(mostLooks, 1 + #(gun.Skins or {}))
+end
+Parts.MAX_LOOKS = mostLooks
 
 -- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
 -- faster; every fade runs on its own clock.
@@ -160,12 +168,23 @@ function Parts.Ring(outset: number, props: { [any]: any }): Frame
 end
 
 -- A gun's own model, side on, the barrel to the right and turned as on the match's weapon card (GunPicture.CARD_TILT).
--- `spec` is GunPicture.Build's.
-function Parts.Gun(gunId: () -> number, spec: { [any]: any }, props: { [any]: any }): Frame
+-- `spec` is GunPicture.Build's; `look` is the look it is drawn in (GunsCore.Look), its own without one.
+function Parts.Gun(gunId: () -> number, spec: { [any]: any }, props: { [any]: any }, look: (() -> number)?): Frame
 	if spec.Rotation == nil then spec.Rotation = GunPicture.CARD_TILT end
 	return GunPicture.Build(function()
-		return GunPicture.FromGun(gunId())
+		return GunPicture.FromGun(gunId(), if look then look() else 0)
 	end, spec, props)
+end
+
+-- Whether the player owns gun `gunId`'s look number `look` (0, its own, always). Reads a vide source.
+function Parts.OwnsLook(state: Types.TWeaponsState, gunId: number, look: number): boolean
+	if look == 0 then return true end
+	return bit32.btest(state.OwnedLooks()[gunId] or 0, bit32.lshift(1, look - 1))
+end
+
+-- The look gun `gunId` is held in. Reads a vide source.
+function Parts.HeldLook(state: Types.TWeaponsState, gunId: number): number
+	return state.Looks()[gunId] or 0
 end
 
 return Parts

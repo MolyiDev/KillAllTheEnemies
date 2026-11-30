@@ -7,6 +7,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -229,10 +230,10 @@ function Parts.IsPotionShown(state: Types.TIndexState, recipeId: number): boolea
 end
 
 -- How far into its reveal a thing shown found is, `at` its reveal's moment (nil: none, so known). Reads the clock only
--- while the reveal is due or running: one over is told by os.clock, so a card revealed long ago is not worked out
+-- while the reveal is due or running: one over is told by UiClock.Now(), so a card revealed long ago is not worked out
 -- again on every tick of the screen's clock.
 local function revealed(state: Types.TIndexState, at: number?): number
-	if not at or os.clock() >= at + Parts.REVEAL_SECONDS then return 1 end
+	if not at or UiClock.Now() >= at + Parts.REVEAL_SECONDS then return 1 end
 	return Progress(state.Now(), at, Parts.REVEAL_SECONDS)
 end
 
@@ -256,9 +257,9 @@ function Parts.PotionKnown(state: Types.TIndexState, recipeId: () -> number): ()
 end
 
 -- Whether a thing shown found counts yet, `at` as in revealed: once it starts coming through. A reveal over is told
--- by os.clock, as there.
+-- by UiClock.Now(), as there.
 local function isCounted(state: Types.TIndexState, at: number?): boolean
-	return not at or os.clock() >= at + Parts.REVEAL_LIT or state.Now() >= at + Parts.REVEAL_LIT
+	return not at or UiClock.Now() >= at + Parts.REVEAL_LIT or state.Now() >= at + Parts.REVEAL_LIT
 end
 
 -- How many of `enemies` show as found now: a reveal counts once its enemy starts coming through.
@@ -293,8 +294,8 @@ end
 local function sinceLit(state: Types.TIndexState, revealAt: () -> { [number]: number }, id: () -> number)
 	return derive(function(): number?
 		local at = revealAt()[id()]
-		-- A reveal over is told by os.clock, as in Known.
-		if not at or os.clock() >= at + Parts.REVEAL_LIT + 1 then return nil end
+		-- A reveal over is told by UiClock.Now(), as in Known.
+		if not at or UiClock.Now() >= at + Parts.REVEAL_LIT + 1 then return nil end
 		local since = state.Now() - at - Parts.REVEAL_LIT
 		return if since >= 0 and since < 1 then since else nil
 	end)

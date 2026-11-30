@@ -14,6 +14,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
@@ -56,8 +57,8 @@ local QuestsController = {}
 
 local state: Types.TQuestsState = {
 	Scale = source(1),
-	Now = source(os.clock()),
-	Pulse = source(os.clock()),
+	Now = source(UiClock.Now()),
+	Pulse = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	OpenedAt = source(-math.huge),
@@ -79,8 +80,7 @@ local isLanding = source(false)
 -- What each card's payout still owes the pill, by slot.
 local owed: { number } = table.create(QuestsCore.BOARD_SIZE, 0)
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
 local latest: { TWireBoard }? = nil
@@ -125,14 +125,10 @@ function QuestsController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 -- Stamps a gesture's start and keeps Now ticking for it. `moment` may be still to come.
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 local function updateShownReady()
@@ -147,13 +143,13 @@ end
 function QuestsController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, now)
 		state.OpenedAt(now)
 		state.SecondsLeft(secondsLeftOf(state.Board()))
 	end)
-	stir(Screen.DEAL_SECONDS)
+	stir(UiClock.Now() + Screen.DEAL_SECONDS)
 	SoundsCore.SetMuffled("Quests", true)
 	BlurController.SetBlurred("Quests", true)
 end
@@ -161,7 +157,7 @@ end
 function QuestsController.Close()
 	if not state.IsOpen() then return end
 	state.IsOpen(false)
-	stamp(state.ToggledAt, os.clock())
+	stamp(state.ToggledAt, UiClock.Now())
 	SoundsCore.SetMuffled("Quests", false)
 	BlurController.SetBlurred("Quests", false)
 end
@@ -169,7 +165,7 @@ end
 local function refuse(slot: number)
 	vide.batch(function()
 		state.RefusedSlot(slot)
-		stamp(state.RefusedAt, os.clock())
+		stamp(state.RefusedAt, UiClock.Now())
 	end)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
@@ -180,7 +176,7 @@ local actions: Types.TQuestsActions = {
 		if state.Board() == board then return end
 		vide.batch(function()
 			state.Board(board)
-			stamp(state.BoardAt, os.clock())
+			stamp(state.BoardAt, UiClock.Now())
 			state.SecondsLeft(secondsLeftOf(board))
 		end)
 		updateShownReady()
@@ -200,7 +196,7 @@ local actions: Types.TQuestsActions = {
 		vide.batch(function()
 			state.PendingBoard(board)
 			state.PendingSlot(slot)
-			stamp(state.PressedAt, os.clock())
+			stamp(state.PressedAt, UiClock.Now())
 		end)
 		ClientNetworkQuests.Claim.Fire(board, slot)
 	end,
@@ -215,14 +211,16 @@ local actions: Types.TQuestsActions = {
 		vide.batch(function()
 			state.PendingBoard(board)
 			state.PendingSlot(0)
-			stamp(state.PressedAt, os.clock())
+			stamp(state.PressedAt, UiClock.Now())
 		end)
 		ClientNetworkQuests.ClaimAll.Fire(board)
 	end,
 	MarkGem = function(board: number, slot: number, glyph: GuiObject)
 		gems[board][slot] = glyph
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
 -- The board `step` on from the one up, round past the end (the pad's shoulders): DAILY and WEEKLY.
@@ -362,13 +360,11 @@ QuestsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		while bursts[1] and now >= bursts[1].At do
 			burst(table.remove(bursts, 1) :: TBurst, now)
 		end
-		if now < motionUntil then state.Now(now) end
 
 		local isUp = state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS
 		if isUp then
@@ -397,7 +393,7 @@ end)
 
 -- Always after the State it changed (QuestsService), so `latest` is the claim's own.
 ServerNetworkQuests.Claimed.On(function(board: number, slots: { number }, paid: number)
-	local now = os.clock()
+	local now = UiClock.Now()
 	local pressed = state.PendingSlot()
 	vide.batch(function()
 		state.PendingBoard(0)
@@ -427,7 +423,7 @@ ServerNetworkQuests.Claimed.On(function(board: number, slots: { number }, paid: 
 		strikes[board] = onBoard
 		state.Strikes(strikes)
 		hold(isLanding())
-		motionUntil = math.max(motionUntil, release + Tune.CASCADE * #slots + Card.STRIKE_SECONDS + Tune.MOTION_SECONDS)
+		stir(release + Tune.CASCADE * #slots + Card.STRIKE_SECONDS + Tune.MOTION_SECONDS)
 	end)
 end)
 

@@ -20,13 +20,22 @@ event Ladder {
 	data: (DataId.Type[])
 }
 
--- To everybody else: a shot, for its tracers, flash and sound. (shooter, aim point, seed). The pellets are re-derived
--- from the seed, so a shotgun blast is one message, not eighteen end points.
+-- To everybody else: a shot, for its tracers, flash and sound. (shooter, aim point, seed, focused). The pellets are
+-- re-derived from the seed and the cone the focus leaves, so a shotgun blast is one message, not eighteen end points.
 event Shot {
 	from: Server,
 	type: Unreliable,
 	call: SingleAsync,
-	data: (CharacterInstanceId.Type, Vec.Type, u16)
+	data: (CharacterInstanceId.Type, Vec.Type, u16, boolean)
+}
+
+-- To everybody else: a character's aim button held or let go (Weapons.Focus), so its minigun's barrels wind up before
+-- the first shot as they do in the shooter's hands. (shooter, focused)
+event Focused {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, boolean)
 }
 
 -- Every armed character's aim, for the arms that point where they look: (character, pitch, yaw), angles as i16 over

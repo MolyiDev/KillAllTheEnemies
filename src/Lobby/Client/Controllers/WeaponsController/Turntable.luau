@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local create = vide.create
 local source = vide.source
@@ -74,7 +75,7 @@ local Feel = table.freeze({
 -- One angle's way home: a cubic from `From`, leaving at `Slope` (degrees over the whole glide), to `To`, arriving still.
 type TCurve = { From: number, Slope: number, To: number }
 
--- The glide home: when it starts (os.clock), how long it takes, and its two curves.
+-- The glide home: when it starts (UiClock time), how long it takes, and its two curves.
 type TGlide = { At: number, Seconds: number, Turn: TCurve, Tip: TCurve }
 
 export type TTurntable = {
@@ -101,7 +102,7 @@ local function along(curve: TCurve, s: number): (number, number)
 	return at, slope
 end
 
--- `clock` is the stage's (os.clock, ticking while it is drawn), `scale` the screen's UIScale (pointer px to design
+-- `clock` is the stage's (UiClock time, ticking while it is drawn), `scale` the screen's UIScale (pointer px to design
 -- px), `isActive` whether the screen is open and `reset` changes when another gun comes on: each lets go and puts it
 -- home at once. `props` place the grab button over the gun.
 function Turntable.Build(
@@ -166,7 +167,7 @@ function Turntable.Build(
 	local function sendHome(target: number, seconds: number, waitSeconds: number)
 		local tipSlope = math.clamp(tipSpeed * seconds, -Drag.TIP_LIMIT, Drag.TIP_LIMIT)
 		glide = {
-			At = os.clock() + waitSeconds,
+			At = UiClock.Now() + waitSeconds,
 			Seconds = seconds,
 			Turn = { From = turnDeg, Slope = turnSpeed * seconds, To = target },
 			Tip = { From = tipDeg, Slope = tipSlope, To = 0 },
@@ -179,7 +180,7 @@ function Turntable.Build(
 	end
 
 	local function throw()
-		local isStill = os.clock() - dragAt > Drag.STILL_SECONDS
+		local isStill = UiClock.Now() - dragAt > Drag.STILL_SECONDS
 		if isStill then
 			turnSpeed, tipSpeed = 0, 0
 			local target = 360 * math.round(turnDeg / 360)
@@ -233,7 +234,7 @@ function Turntable.Build(
 
 		local at = Vector2.new(moved.Position.X, moved.Position.Y) / scale()
 		local delta = at - dragFrom
-		local now = os.clock()
+		local now = UiClock.Now()
 		local dt = math.max(now - dragAt, 1 / 240)
 		dragFrom = at
 		dragAt = now
@@ -262,7 +263,7 @@ function Turntable.Build(
 		local share = math.clamp(tipDeg / Drag.TIP_LIMIT, -0.999, 0.999)
 		rawTip = Drag.TIP_LIMIT * 0.5 * math.log((1 + share) / (1 - share))
 		dragFrom = Vector2.new(input.Position.X, input.Position.Y) / scale()
-		dragAt = os.clock()
+		dragAt = UiClock.Now()
 		dragMoved = 0
 		grabX = fromMiddleX
 		isHeld(true)

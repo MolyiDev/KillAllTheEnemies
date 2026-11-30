@@ -58,22 +58,32 @@ GunPicture.CARD_TILT = -18
 GunPicture.SHADOW_DROP = SHADOW_DROP
 GunPicture.SHADOW_TRANSPARENCY = SHADOW_TRANSPARENCY
 
+-- By gun Id and look, as Id * LOOKS + look.
+local LOOKS = 256
 local fromGunCache: { [number]: TPicture | false } = {}
 
--- The picture of gun `gunId`'s model, or nil when the place has no model for it.
-function GunPicture.FromGun(gunId: number): TPicture?
-	local cached = fromGunCache[gunId]
+-- The picture of gun `gunId`'s model in its look number `look` (GunsCore.Look; its own without one), or nil when the
+-- place has no model for it.
+function GunPicture.FromGun(gunId: number, look: number?): TPicture?
+	local key = gunId * LOOKS + (look or 0)
+	local cached = fromGunCache[key]
 	if cached ~= nil then return cached or nil end
 
-	local gun = GUNS[gunId]
+	local base = GUNS[gunId]
+	local gun = if base then GunsCore.Look(base, look or 0) else nil
 	local model = if gun then GunsCore.GetModel(gun) else nil
 	local picture: TPicture | false = false
 	if gun and model then
-		local axes = GunsCore.FindAxes(model, gun)
-		picture = { Model = model, Origin = axes.Position, Barrel = axes.XVector, Up = axes.YVector }
+		local view = gun.PictureView
+		if view then
+			picture = GunPicture.FromModel(model, view.YawDeg, view.PitchDeg)
+		else
+			local axes = GunsCore.FindAxes(model, gun)
+			picture = { Model = model, Origin = axes.Position, Barrel = axes.XVector, Up = axes.YVector }
+		end
 	end
 
-	fromGunCache[gunId] = picture
+	fromGunCache[key] = picture
 	return picture or nil
 end
 

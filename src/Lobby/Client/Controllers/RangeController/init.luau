@@ -33,6 +33,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local Strip = require(script.Strip)
@@ -44,6 +45,8 @@ local LocalPlayer = Players.LocalPlayer
 local source = vide.source
 
 local TAU = math.pi * 2
+-- The engine's field of view, which nothing in the lobby changes but the focus's push in (frame).
+local BASE_FOV = 70
 local V3_YAXIS = Vector3.yAxis
 local FLAT_XZ = Vector3.new(1, 0, 1)
 -- Called per dummy every frame, so hoisted out of its module.
@@ -112,7 +115,7 @@ local RangeController = {}
 
 local state: Types.TRangeState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsInside = source(false),
 	IsUp = source(false),
 	UpAt = source(-math.huge),
@@ -122,12 +125,13 @@ local state: Types.TRangeState = {
 	CoverAt = source(-math.huge),
 	UncoverAt = source(-math.huge),
 }
+local stir = UiClock.Motion(state.Now)
 
 local bodies: { TBody } = {}
 local nextGatherAt = 0
+-- The last FieldOfView written (frame).
+local fovWritten = BASE_FOV
 local selfRoot: BasePart? = nil
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
 -- The gun WeaponController last said is in hand, so the strip follows the server's word, and when the strip last
 -- showed one in hand ahead of it.
 local lastGun: TData.TGun? = nil
@@ -135,6 +139,7 @@ local heldAheadAt = -math.huge
 -- TRY's trip while one runs (tryGun 0 between trips): the gun, when to ask for it (the cover closed), whether it was
 -- asked for, and when to stop waiting for the player to stand in a booth.
 local tryGun = 0
+local tryLook = 0
 local tryAskAt = 0
 local hasAskedTry = false
 local tryGiveUpAt = 0
@@ -153,7 +158,7 @@ end
 
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Strip.SETTLED)
+	stir(moment + Strip.SETTLED)
 end
 
 -- The strip is up while the player stands in the range and no lobby screen covers it, so a screen shut after walking
@@ -170,14 +175,14 @@ end
 -- A lobby screen opened or shut: the strip drops away under it as the lobby HUD does, and rises again as it shuts.
 function RangeController.SetCovered(isCoveredNow: boolean)
 	isCovered = isCoveredNow
-	updateUp(os.clock())
+	updateUp(UiClock.Now())
 end
 
 local function hold(gunId: number)
 	if state.Held() == gunId then return end
 	vide.batch(function()
 		state.Held(gunId)
-		stamp(state.HeldAt, os.clock())
+		stamp(state.HeldAt, UiClock.Now())
 	end)
 end
 
@@ -187,10 +192,12 @@ local function holdAhead(gunId: number)
 	hold(gunId)
 end
 
--- Takes the local player to a free booth of the range holding `gunId`, any gun (RangeService decides).
-function RangeController.Try(gunId: number)
-	local now = os.clock()
+-- Takes the local player to a free booth of the range holding `gunId`, any gun, in its look number `look`, owned or
+-- not (GunsCore.Look; its own without one). RangeService decides.
+function RangeController.Try(gunId: number, look: number?)
+	local now = UiClock.Now()
 	tryGun = gunId
+	tryLook = look or 0
 	tryAskAt = now + Strip.COVER_IN
 	hasAskedTry = false
 	stamp(state.CoverAt, now)
@@ -361,7 +368,7 @@ end
 
 -- ============================== The trip and the strip ==============================
 
-local function updateInside(now: number)
+local function updateInside(now: number, realNow: number)
 	local root = selfRoot
 	local isInside = root ~= nil and root.Parent ~= nil and RangeCore.IsInside(root.Position)
 	if isInside ~= state.IsInside() then
@@ -373,7 +380,7 @@ local function updateInside(now: number)
 	-- unanswered.
 	local gun = WeaponController.Gun
 	if not isInside or not gun then return end
-	local isStale = state.Held() ~= gun.Id and now - heldAheadAt >= Tune.PICK_ANSWER_SECONDS
+	local isStale = state.Held() ~= gun.Id and realNow - heldAheadAt >= Tune.PICK_ANSWER_SECONDS
 	if gun ~= lastGun or isStale then hold(gun.Id) end
 	lastGun = gun
 end
@@ -386,22 +393,22 @@ local function isAtBooth(position: Vector3): boolean
 	return false
 end
 
-local function updateTrip(now: number)
+local function updateTrip(now: number, realNow: number)
 	if tryGun == 0 then return end
 	if not hasAskedTry then
 		if now < tryAskAt then return end
 		hasAskedTry = true
-		tryGiveUpAt = now + Tune.TRY_TIMEOUT
+		tryGiveUpAt = realNow + Tune.TRY_TIMEOUT
 		-- The server offers only the tried gun too (Range.Offer); shown at once so the strip rises with it.
 		state.Shown({ tryGun })
 		holdAhead(tryGun)
-		ClientNetworkRange.Try.Fire(tryGun)
+		ClientNetworkRange.Try.Fire(tryGun, tryLook)
 		return
 	end
 
 	local root = selfRoot
 	local hasArrived = root ~= nil and isAtBooth(root.Position)
-	if not hasArrived and now < tryGiveUpAt then return end
+	if not hasArrived and realNow < tryGiveUpAt then return end
 	tryGun = 0
 
 	-- The view behind the player, down the range, as the cover opens.
@@ -416,9 +423,10 @@ end
 
 local function frame()
 	local now = os.clock()
+	local uiNow = UiClock.Now()
 	EnemyImpacts.BeginFrame()
-	updateTrip(now)
-	updateInside(now)
+	updateTrip(uiNow, now)
+	updateInside(uiNow, now)
 
 	if #bodies == 0 and now >= nextGatherAt then
 		nextGatherAt = now + Tune.GATHER_RETRY_SECONDS
@@ -429,12 +437,17 @@ local function frame()
 		drawBodies(now)
 	end
 
-	if isOfferWithdrawn and not state.IsUp() and now - state.UpAt() >= Strip.SETTLED then
+	-- The view pushes in while the aim is held (WeaponController's focus): nothing else in the lobby writes it.
+	local fov = BASE_FOV - WeaponController.FocusFov()
+	if fov ~= fovWritten then
+		fovWritten = fov
+		camera.FieldOfView = fov
+	end
+
+	if isOfferWithdrawn and not state.IsUp() and uiNow - state.UpAt() >= Strip.SETTLED then
 		isOfferWithdrawn = false
 		state.Shown({})
 	end
-
-	if now < motionUntil then state.Now(now) end
 end
 
 -- The design's 1080 tall to the screen's height under the top bar, and never wider than the screen.
@@ -442,7 +455,7 @@ local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	-- The lobby HUD's scale (LobbyController), so the strip keeps its place over the HUD's bottom row.
 	local inset = GuiService:GetGuiInset().Y
-	local byHeight = math.clamp((viewport.Y - inset) / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	local byHeight = Theme.HudScale(viewport.Y - inset)
 	local byWidth = (viewport.X - 2 * Theme.EDGE) / Strip.WIDTH
 	state.Scale(math.max(math.min(byHeight, byWidth), 0.01))
 end

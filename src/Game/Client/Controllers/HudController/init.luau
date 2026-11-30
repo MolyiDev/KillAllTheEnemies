@@ -9,6 +9,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SocialService = game:GetService("SocialService")
 local StarterGui = game:GetService("StarterGui")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
@@ -41,6 +42,7 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -69,6 +71,7 @@ local Results = require(script.Results)
 local Shop = require(script.Shop)
 local Squad = require(script.Squad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local Upgrades = require(script.Upgrades)
 local Wave = require(script.Wave)
@@ -138,6 +141,20 @@ local Tune = table.freeze({
 	AUTO_SKIP_PAD_KEY = Enum.KeyCode.DPadLeft,
 	-- SKIP WAVE's cooldown fill moves in this many steps, about one a pixel across the button.
 	SKIP_FILL_STEPS = 300,
+	-- RETURN TO LOBBY: held this long it sends the player off, with a tick at each of LEAVE_TICKS steps on the way; let
+	-- go early it drains in LEAVE_DRAIN and says HOLD TO LEAVE for LEAVE_HINT (a tap does nothing else, so a stray one
+	-- never ends a run); once sent it reads LEAVING for LEAVE_WAIT and can be held again after that (a return that
+	-- failed, or Studio, which cannot teleport). Its fill moves in LEAVE_FILL_STEPS, about one a pixel.
+	LEAVE_HOLD_SECONDS = 0.9,
+	LEAVE_TICKS = 4,
+	LEAVE_TICK_PITCH = 0.12,
+	LEAVE_DRAIN_SECONDS = 0.35,
+	LEAVE_WAIT_SECONDS = 10,
+	LEAVE_HINT_SECONDS = 1.6,
+	LEAVE_FILL_STEPS = 400,
+	-- Full, it thumps in the hands.
+	LEAVE_RUMBLE = 0.4,
+	LEAVE_RUMBLE_SECONDS = 0.12,
 	-- An ability's cooldown shade and the ultimate's charge bar move in this many steps, about one a pixel.
 	COOLDOWN_STEPS = 96,
 	CHARGE_STEPS = 114,
@@ -190,8 +207,9 @@ end
 
 local state: Types.THudState = {
 	Scale = source(1),
-	Now = source(os.clock()),
-	Breath = source(os.clock()),
+	TopbarRight = source(0),
+	Now = source(UiClock.Now()),
+	Breath = source(UiClock.Now()),
 	Phase = source("Waiting" :: Types.TPhase),
 	PhaseAt = source(-math.huge),
 	PreviousPhase = source("Waiting" :: Types.TPhase),
@@ -278,6 +296,14 @@ local state: Types.THudState = {
 	Squad = source(table.freeze({}) :: { Types.TSquadMember }),
 	IsSquadOpen = source(false),
 	SquadToggledAt = source(-math.huge),
+	CanInvite = source(false),
+	InvitedAt = source(-math.huge),
+	Leave = {
+		Fill = source(0),
+		TappedAt = source(-math.huge),
+		SentAt = source(-math.huge),
+		Word = source("Rest"),
+	},
 	RunSeconds = source(0),
 	EnemyCount = source(0),
 	IsNukePrompted = source(false),
@@ -395,12 +421,27 @@ end
 local squadMembers: { [Player]: Types.TSquadMember } = {}
 -- The Gold each squad row shows, before it is floored: it rolls toward the real amount.
 local squadCash: { [Player]: number } = {}
+-- Whether Roblox lets this player send invites (asked once, as the HUD starts), and the players already here when it
+-- did: anyone else is news.
+local canSendInvites = false
+local presentAtStart: { [Player]: boolean } = {}
+for _, player in Players:GetPlayers() do
+	presentAtStart[player] = true
+end
+-- RETURN TO LOBBY's hold: when it went down (nil while not held), how full it is, and the ticks played on the way.
+local leaveHeldAt: number? = nil
+local leaveFill = 0
+local leaveTicks = 0
 local squadIcon: any = nil
 local settingsIcon: any = nil
--- os.clock until which Now keeps ticking (Tune.MOTION_SECONDS past the last gesture that started).
-local motionUntil = -math.huge
--- os.clock until which the squad's announcement is up.
-local announceUntil = -math.huge
+-- The HudLive root's gui, the space the top bar's icons are measured against (updateTopbarRoom).
+local liveGui: ScreenGui? = nil
+-- Whether SQUAD wears its word, and where its right edge stood when it last did (screen px).
+local isSquadLabelled = true
+local squadLabelRight = 0
+-- Now runs while a gesture moves (Tune.MOTION_SECONDS past the last one that started) or the squad's announcement is
+-- up.
+local stir = UiClock.Motion(state.Now)
 -- CHARGE NOW's bolts (Shop), the last bought fill seen, the share of the meter still flying into the bar, and the last
 -- time the meter filled that the ULT card has answered: a bought fill's answer waits for its last bolt.
 local chargeFlight: Shop.TChargeFlight? = nil
@@ -413,8 +454,8 @@ local questUntil = -math.huge
 -- Seconds the HUD has been drawn: a card on show stands still while the HUD is hidden (the upgrade cards over it), so
 -- it is never missed.
 local questClock = 0
--- os.clock until which the results' clock runs (the last of their one-off gestures to end), and whether a purchase
--- prompt opened from them is up.
+-- The UiClock time until which the results' clock runs (the last of their one-off gestures to end), and whether a
+-- purchase prompt opened from them is up.
 local resultsUntil = -math.huge
 local isBuyingFromResults = false
 local runStartedAt = 0
@@ -427,7 +468,7 @@ local lastUpgradedAt = -math.huge
 local lastAskedAt = -math.huge
 local lastDeniedAt = -math.huge
 local wasAffordable = false
--- os.clock until which the weapon card or its show is moving (state.Weapon.Clock runs till then).
+-- The UiClock time until which the weapon card or its show is moving (state.Weapon.Clock runs till then).
 local weaponUntil = -math.huge
 -- The same for the HEALTH card: HealthController's stamps as last seen, whether the next level was affordable last
 -- frame, and until when the card or its show is moving.
@@ -479,7 +520,7 @@ end
 -- Stamps a gesture's start and keeps Now ticking for it.
 local function stamp(at: vide.Source<number>, now: number)
 	at(now)
-	motionUntil = now + Tune.MOTION_SECONDS
+	stir(now + Tune.MOTION_SECONDS)
 end
 
 local function updateRound(now: number, gameNow: number)
@@ -594,7 +635,7 @@ local function updateBoss(now: number, dt: number)
 		end
 		bossSeen.Drops = drops
 	end
-	motionUntil = math.max(motionUntil, BossBar.Update(state.Boss, bossMemory, bossSeen, now, dt))
+	stir(BossBar.Update(state.Boss, bossMemory, bossSeen, now, dt))
 end
 
 local function updateWallet(now: number, dt: number)
@@ -605,7 +646,7 @@ local function updateWallet(now: number, dt: number)
 	local target = math.max(gold - pending, 0)
 	if target > goldTarget then
 		goldInAt = now
-		motionUntil = now + Tune.MOTION_SECONDS
+		stir(now + Tune.MOTION_SECONDS)
 	end
 	goldTarget = target
 	-- A coin landing puts its Gold on in one tick, so the count climbs coin by coin.
@@ -644,7 +685,7 @@ local function updateHealth(now: number, dt: number)
 	local barHealth = math.max(health - (maxHealth - barMax), 0)
 	-- While the bar grows into a bought level its health rises with its max, which is not a heal.
 	local bite = BarJuice.Step(healthChase, barHealth, barMax, dt, now, barMax ~= maxHealth)
-	if bite > 0 then motionUntil = now + Tune.MOTION_SECONDS end
+	if bite > 0 then stir(now + Tune.MOTION_SECONDS) end
 	BarJuice.Write(state.HealthTrack, healthChase, bite, if barMax > 0 then barHealth / barMax else 0, now)
 
 	local isDown = MatchController.IsRunning and DownedController.IsDown
@@ -658,7 +699,7 @@ local function updateHealth(now: number, dt: number)
 		head ~= nil and (Workspace.CurrentCamera.CFrame.Position - head.Position).Magnitude < Tune.FIRST_PERSON_STUDS
 	)
 
-	local hurt = Tune.HURT_PEAK * fade(HealthController.HurtAt, Tune.HURT_SECONDS, now)
+	local hurt = Tune.HURT_PEAK * fade(UiClock.FromOs(HealthController.HurtAt), Tune.HURT_SECONDS, now)
 	local share = if maxHealth > 0 then health / maxHealth else 1
 	-- The edge draws over the upgrade cards (to greet the wave they came with), where low health's red was never shown.
 	local low = if not isDown
@@ -667,19 +708,19 @@ local function updateHealth(now: number, dt: number)
 		then Tune.LOW_HEALTH_EDGE * (0.75 + 0.25 * math.sin(now * 4))
 		else 0
 	local red = math.max(hurt, low)
-	local waveDone = Tune.WAVE_DONE_PEAK * fade(MatchController.WaveDoneAt, Tune.WAVE_DONE_SECONDS, now)
+	local waveDone = Tune.WAVE_DONE_PEAK * fade(UiClock.FromOs(MatchController.WaveDoneAt), Tune.WAVE_DONE_SECONDS, now)
 	-- Down: the blow's red held, cooling into the dark frame that stays until the rebuild starts.
 	local downEdge, downColor = 0, Theme.Color.Hurt
 	if isDown then
-		local cooled = Motion.Out(Motion.Progress(now, DownedController.DownAt, Tune.DOWN_COOL))
-		local gone = Motion.Decelerate(Motion.Progress(now, DownedController.RebuildAt, Tune.DOWN_OUT))
+		local cooled = Motion.Out(Motion.Progress(now, UiClock.FromOs(DownedController.DownAt), Tune.DOWN_COOL))
+		local gone = Motion.Decelerate(Motion.Progress(now, UiClock.FromOs(DownedController.RebuildAt), Tune.DOWN_OUT))
 		local isGoing = DownedController.RebuildAt > DownedController.DownAt
 		downEdge = (Tune.DOWN_PEAK + (Tune.DOWN_HOLD - Tune.DOWN_PEAK) * cooled) * (if isGoing then 1 - gone else 1)
 		downColor = Theme.Color.Hurt:Lerp(Tune.DOWN_EDGE, cooled)
 	end
 	local edge = math.max(red, downEdge)
 	state.Vignette(math.max(edge, waveDone))
-	local shock = DownedController.Shock(now)
+	local shock = DownedController.Shock(os.clock())
 	if shock ~= state.Shock() then state.Shock(shock) end
 	state.VignetteColor(
 		if waveDone > edge then Theme.Palette.Green elseif downEdge > red then downColor else Theme.Color.Hurt
@@ -825,17 +866,19 @@ local function updateGun(now: number, isBought: boolean)
 end
 
 -- Mirrors one of AbilityController's stamps, and keeps Now ticking for the gesture it starts.
+-- `value` is AbilityController's (os.clock()).
 local function mirrorStamp(at: vide.Source<number>, value: number, now: number)
-	if at() == value then return end
-	at(value)
-	motionUntil = now + Tune.MOTION_SECONDS
+	local stamped = UiClock.FromOs(value)
+	if at() == stamped then return end
+	at(stamped)
+	stir(now + Tune.MOTION_SECONDS)
 end
 
 -- Each bolt of a bought fill landing in the bar: a tick, and on the last the ULT card's moment of filling (stamped by
 -- updateAbilities once nothing is owed).
 local function landCharge(owed: number)
 	owedShare = owed
-	stamp(state.Ultimate.LandedAt, os.clock())
+	stamp(state.Ultimate.LandedAt, UiClock.Now())
 	SoundsCore.PlayUINamed("UI.UpgradePick", if owed > 0 then "Tick" else "RevealLegendary")
 end
 
@@ -895,6 +938,9 @@ end
 -- for the row's answer to it; with the screen shut nothing rolls and nothing is stamped.
 local function updateSquad(now: number, dt: number)
 	local isOpen = state.IsSquadOpen()
+	state.CanInvite(
+		canSendInvites and MatchController.Results == nil and #state.Squad() < InvitesCore.MATCH_MAX_PLAYERS
+	)
 	local scores = MatchController.Scores
 	for player, member in squadMembers do
 		local score = scores[player]
@@ -919,6 +965,39 @@ local function updateSquad(now: number, dt: number)
 		squadCash[player] = shown
 		member.Cash(math.floor(shown))
 	end
+end
+
+-- RETURN TO LOBBY's hold: it fills while held, ticking up on the way, and sends the player off when full. Shut, the
+-- squad screen lets go of it.
+local function updateLeave(now: number, dt: number)
+	local leave = state.Leave
+	if leaveHeldAt and not state.IsSquadOpen() then leaveHeldAt = nil end
+
+	local isSent = now - leave.SentAt() < Tune.LEAVE_WAIT_SECONDS
+	if leaveHeldAt then
+		leaveFill = math.clamp((now - leaveHeldAt) / Tune.LEAVE_HOLD_SECONDS, 0, 1)
+		local ticks = math.floor(leaveFill * Tune.LEAVE_TICKS)
+		if ticks > leaveTicks then
+			leaveTicks = ticks
+			if ticks < Tune.LEAVE_TICKS then
+				SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Tune.LEAVE_TICK_PITCH * ticks)
+			end
+		end
+		if leaveFill >= 1 then
+			leaveHeldAt = nil
+			isSent = true
+			stamp(leave.SentAt, now)
+			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			GamepadController.Rumble(Tune.LEAVE_RUMBLE, Tune.LEAVE_RUMBLE_SECONDS)
+			MatchController.LeaveToLobby()
+		end
+	elseif not isSent and leaveFill > 0 then
+		leaveFill = math.max(leaveFill - dt / Tune.LEAVE_DRAIN_SECONDS, 0)
+	end
+
+	leave.Fill(math.ceil(leaveFill * Tune.LEAVE_FILL_STEPS) / Tune.LEAVE_FILL_STEPS)
+	local isHinting = leaveHeldAt ~= nil or now - leave.TappedAt() < Tune.LEAVE_HINT_SECONDS
+	leave.Word(if isSent then "Sent" elseif isHinting then "Hold" else "Rest")
 end
 
 local function updateResults(now: number)
@@ -1024,10 +1103,12 @@ local downedList: { Player } = {}
 local function updateDown(now: number)
 	local down = state.Down
 	local isDown = state.IsDown()
-	if down.At() ~= DownedController.DownAt then down.At(DownedController.DownAt) end
-	if down.SwitchedAt() ~= DownedController.SwitchedAt then down.SwitchedAt(DownedController.SwitchedAt) end
-	if down.RebuildAt() ~= DownedController.RebuildAt then down.RebuildAt(DownedController.RebuildAt) end
-	if down.StoodAt() ~= DownedController.StoodAt then down.StoodAt(DownedController.StoodAt) end
+	local downAt, switchedAt = UiClock.FromOs(DownedController.DownAt), UiClock.FromOs(DownedController.SwitchedAt)
+	local rebuildAt, stoodAt = UiClock.FromOs(DownedController.RebuildAt), UiClock.FromOs(DownedController.StoodAt)
+	if down.At() ~= downAt then down.At(downAt) end
+	if down.SwitchedAt() ~= switchedAt then down.SwitchedAt(switchedAt) end
+	if down.RebuildAt() ~= rebuildAt then down.RebuildAt(rebuildAt) end
+	if down.StoodAt() ~= stoodAt then down.StoodAt(stoodAt) end
 	local isRebuilding = isDown and DownedController.RebuildAt > DownedController.DownAt
 	if down.IsRebuilding() ~= isRebuilding then down.IsRebuilding(isRebuilding) end
 	local watched = DownedController.Watched
@@ -1038,7 +1119,7 @@ local function updateDown(now: number)
 		if down.WatchedHealth() ~= health then down.WatchedHealth(health) end
 		if down.WatchedMax() ~= max then down.WatchedMax(max) end
 	end
-	if isDown or now - DownedController.StoodAt < Tune.DOWN_CLOCK_AFTER then down.Clock(now) end
+	if isDown or now - stoodAt < Tune.DOWN_CLOCK_AFTER then down.Clock(now) end
 
 	local count = 0
 	local isChanged = false
@@ -1059,11 +1140,33 @@ local function updateDown(now: number)
 	if isChanged then state.Downed(table.freeze(table.clone(downedList))) end
 end
 
+-- The top bar's icons keep their own size while the HUD scales with the screen: on a phone SQUAD (after Roblox's own
+-- buttons) ran into the wave plate, and Settings into SKIP WAVE's vote count. SQUAD drops its word while its worded
+-- width would reach the widest middle piece (the boss's bar), and the skip block steps left (state.TopbarRight).
+local function updateTopbarRoom()
+	local gui = liveGui
+	if not gui or not squadIcon or not settingsIcon then return end
+	local scale = state.Scale()
+	local left, width = gui.AbsolutePosition.X, gui.AbsoluteSize.X
+
+	local right = math.max(0, math.round((left + width - settingsIcon.widget.AbsolutePosition.X) / scale))
+	if state.TopbarRight() ~= right then state.TopbarRight(right) end
+
+	local squad = squadIcon.widget
+	if isSquadLabelled then squadLabelRight = squad.AbsolutePosition.X + squad.AbsoluteSize.X end
+	local middleLeft = left + width / 2 - (BossBar.WIDTH / 2 + Theme.EDGE) * scale
+	local shouldLabel = squadLabelRight <= middleLeft
+	if shouldLabel == isSquadLabelled then return end
+	isSquadLabelled = shouldLabel
+	squadIcon:setLabel(if shouldLabel then "SQUAD" else "")
+end
+
 local function update(dt: number)
-	local now = os.clock()
+	local now = UiClock.Now()
 	local gameNow = TimeCore.GameClock
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	state.Scale(math.clamp(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE))
+	state.Scale(Theme.HudScale(viewport.Y))
+	updateTopbarRoom()
 	updateRound(now, gameNow)
 	updateBoss(now, dt)
 	updateWallet(now, dt)
@@ -1074,10 +1177,10 @@ local function update(dt: number)
 	if chargeFlight then chargeFlight.Step(now) end
 	updateAbilities(now, gameNow)
 	updateSquad(now, dt)
+	updateLeave(now, dt)
 	updateResults(now)
 	updateQuest(dt)
 	updateDown(now)
-	if now < motionUntil or now < announceUntil then state.Now(now) end
 	-- A prompted item breathes for as long as it asks, and a full ultimate for as long as it waits.
 	if state.IsNukePrompted() or state.IsHealPrompted() or state.Ultimate.IsReady() then state.Breath(now) end
 end
@@ -1119,7 +1222,7 @@ local actions: Types.TActions = {
 		local data = DEFENSES[dataId]
 		if not data then return end
 		if DefensePlacementController.PlacingId ~= dataId and MatchController.Gold < data.Cost then
-			local now = os.clock()
+			local now = UiClock.Now()
 			goldDeniedAt = now
 			for _, defense in defenses do
 				if defense.DataId == dataId then stamp(defense.DeniedAt, now) end
@@ -1145,6 +1248,26 @@ local actions: Types.TActions = {
 	CloseSquad = function()
 		if squadIcon then squadIcon:deselect() end
 	end,
+	InviteFriend = function()
+		stamp(state.InvitedAt, UiClock.Now())
+		local options = Instance.new("ExperienceInviteOptions")
+		options.LaunchData = InvitesCore.MatchLaunchData(game.JobId)
+		options.PromptMessage = "Bring a friend into this run"
+		local ok, err = pcall(SocialService.PromptGameInvite, SocialService, LocalPlayer, options)
+		if not ok then warn("[HudController] PromptGameInvite failed:", err) end
+	end,
+	HoldLeave = function(isHeld: boolean)
+		local now = UiClock.Now()
+		if now - state.Leave.SentAt() < Tune.LEAVE_WAIT_SECONDS then return end
+		if isHeld then
+			leaveHeldAt = now
+			leaveTicks = 0
+			return
+		end
+		if not leaveHeldAt then return end
+		leaveHeldAt = nil
+		stamp(state.Leave.TappedAt, now)
+	end,
 	PlayAgain = MatchController.VotePlayAgain,
 	LeaveToLobby = MatchController.LeaveToLobby,
 	WatchAd = MatchController.WatchAd,
@@ -1154,14 +1277,16 @@ local actions: Types.TActions = {
 	end,
 }
 
+-- Open, the squad screen hands the mouse back, as the settings screen does: the plain pointer, to click with.
 local function setSquadOpen(isOpen: boolean)
 	state.IsSquadOpen(isOpen)
-	stamp(state.SquadToggledAt, os.clock())
+	stamp(state.SquadToggledAt, UiClock.Now())
+	CameraController.SetMouseFreed("Squad", isOpen)
 end
 
 -- A top bar press keeps Now ticking until it has come back.
 local function holdMotion(settledAt: number)
-	motionUntil = math.max(motionUntil, settledAt)
+	stir(settledAt)
 end
 
 -- The icons step aside while a cutscene hides every screen's UI.
@@ -1218,7 +1343,7 @@ end
 -- LB / RB turn the hotbar's slot in hand. The gun is all it holds so far, so the slot swings and settles in place.
 local function turnHotbar()
 	if not state.GunModel() then return end
-	stamp(state.GunAt, os.clock())
+	stamp(state.GunAt, UiClock.Now())
 	SoundsCore.PlayHover()
 	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
 end
@@ -1275,10 +1400,11 @@ local function padWindow(layer: string, name: string): () -> GuiObject?
 	end
 end
 
--- Puts the banner up: `buyer` used the item `kind` ("Nuke" or "Heal"); `count` is the bodies a nuke kills.
+-- Puts the banner up: `buyer` used the item `kind` ("Nuke" or "Heal") or came in ("Joined"); `count` is the bodies a
+-- nuke kills.
 local function announce(kind: string, buyer: Player, count: number)
-	local now = os.clock()
-	announceUntil = now + Announce.SECONDS
+	local now = UiClock.Now()
+	stir(now + Announce.SECONDS)
 	vide.batch(function()
 		state.Announce.Kind(kind)
 		state.Announce.Name(buyer.DisplayName)
@@ -1323,8 +1449,8 @@ end)
 -- coins leave him.
 MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 	if buyer ~= LocalPlayer then return end
-	local now = os.clock()
-	motionUntil = math.max(motionUntil, now + Hotbar.GOLD_PACK_SECONDS)
+	local now = UiClock.Now()
+	stir(now + Hotbar.GOLD_PACK_SECONDS)
 	vide.batch(function()
 		state.GoldPack.Amount(amount)
 		state.GoldPack.At(now)
@@ -1343,14 +1469,22 @@ HudController.OnPlayerConnected = function(player: Player)
 		Cash = source(0),
 		KilledAt = source(-math.huge),
 		DiedAt = source(-math.huge),
+		JoinedAt = source(-math.huge),
 	}
 	rebuildSquad()
+
+	-- Somebody new in a run already going: their row deals in, and the squad hears it.
+	if presentAtStart[player] or not MatchController.IsRunning then return end
+	local now = UiClock.Now()
+	stamp(squadMembers[player].JoinedAt, now)
+	announce("Joined", player, 0)
 end :: TPlayerEvents.OnPlayerConnected
 
 HudController.OnPlayerDisconnected = function(player: Player)
 	if not squadMembers[player] then return end
 	squadMembers[player] = nil
 	squadCash[player] = nil
+	presentAtStart[player] = nil
 	rebuildSquad()
 end :: TPlayerEvents.OnPlayerDisconnected
 
@@ -1438,6 +1572,11 @@ HudController.OnStart = function()
 
 	createTopbarIcons()
 	update(0)
+	-- Studio says no, but draws the squad screen's INVITE as a live server does.
+	task.spawn(function()
+		local ok, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, LocalPlayer)
+		canSendInvites = RunService:IsStudio() or (ok and canInvite == true)
+	end)
 
 	-- The pad (GamepadController): the hotbar's shoulders, Select's cursor, and the windows that take the selection.
 	ContextActionService:BindAction("HotbarTurn", function(_, inputState)
@@ -1519,6 +1658,9 @@ HudController.OnStart = function()
 		local results = Results.Build(state, actions)
 		local questToast = QuestToast.Build(state)
 
+		local live = hudRoot("HudLive", HUD_DISPLAY_ORDERS.Live, { stepsAside("Fight", { wave, items }), down })
+		liveGui = live
+
 		-- A list: mount keeps only the first value a component returns.
 		return {
 			hudRoot("Hud", HUD_DISPLAY_ORDERS.Base, {
@@ -1529,7 +1671,7 @@ HudController.OnStart = function()
 					{ upgrades, abilitySlots, hotbar }
 				),
 			}),
-			hudRoot("HudLive", HUD_DISPLAY_ORDERS.Live, { stepsAside("Fight", { wave, items }), down }),
+			live,
 			hudRoot(
 				"HudTop",
 				HUD_DISPLAY_ORDERS.Top,

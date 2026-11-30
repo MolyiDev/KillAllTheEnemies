@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local avatarTurntable = require(script.Parent.Parent.Parent.Parent.Utils.avatarTurntable)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
@@ -105,7 +106,7 @@ function Stage.Build(
 	local cheeredAt = source(-math.huge)
 	local function celebrate()
 		celebrateAvatar()
-		cheeredAt(os.clock())
+		cheeredAt(UiClock.Now())
 	end
 
 	-- The art behind the avatar, and the look's particles over it.

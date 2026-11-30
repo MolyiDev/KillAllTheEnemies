@@ -22,6 +22,8 @@ local function isPadInput(input: InputObject): boolean
 end
 
 Pad.IsActive = source(isGamepad())
+-- Whether the player is on a touch screen, where a keyboard's keys mean nothing: a key badge is not drawn.
+Pad.IsTouch = source(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 -- What the pad calls its A button: a pad answers the Xbox labels until one of its buttons is pressed, and a DualSense
 -- then calls it ButtonCross, so every glyph is looked up again when this changes.
 Pad.Brand = source(UserInputService:GetStringForKeyCode(Enum.KeyCode.ButtonA))
@@ -57,6 +59,7 @@ end
 
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
 	Pad.IsActive(isGamepad())
+	Pad.IsTouch(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 end)
 
 UserInputService.InputBegan:Connect(function(input: InputObject)

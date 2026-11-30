@@ -17,6 +17,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
+local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -24,6 +25,7 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -400,39 +402,13 @@ function LobbyService.SendMapRecords(player: Player)
 	ServerNetworkLobby.MapRecords.Fire(player, records)
 end
 
--- Stores the payload and reserves a server at the same time, returning the access code. Errors re-raise so the
--- caller's pcall treats either failing as the teleport failing.
-local function storeAndReserve(token: string, message: any, placeId: number): string
-	local reserveOk, reserveResult
-	local storeOk, storeResult
-	local remaining = 2
-	local done = Instance.new("BindableEvent")
-	task.spawn(function()
-		reserveOk, reserveResult = pcall(TeleportService.ReserveServer, TeleportService, placeId)
-		remaining -= 1
-		if remaining == 0 then done:Fire() end
-	end)
-
-	task.spawn(function()
-		storeOk, storeResult = pcall(JoinData.StoreAsync, token, message)
-		remaining -= 1
-		if remaining == 0 then done:Fire() end
-	end)
-
-	if remaining > 0 then done.Event:Wait() end
-	done:Destroy()
-	if not storeOk then error(storeResult, 0) end
-	if not reserveOk then error(reserveResult, 0) end
-	return reserveResult
-end
-
 local function startTeleport(pad: TPad)
 	pad.Phase = EPhase.Teleporting
 	pad.EndsAt = nil
 
 	-- Read everything before the first yield: a member leaving mid-teleport can empty the pad.
 	local players = table.clone(pad.Members)
-	local message = {
+	local message: TJoinData.TMessage = {
 		SupposedPlayers = #players,
 		PadName = pad.Part.Name,
 		MapName = pad.Map.Name,
@@ -446,13 +422,10 @@ local function startTeleport(pad: TPad)
 		if RunService:IsStudio() then error("Studio cannot teleport: play the lobby in a live server", 0) end
 		if placeId == 0 then error("no arena place id (EPlaceIds)", 0) end
 		local token = HttpService:GenerateGUID(false)
-		local code: string
-		if reservedCode then
-			code = reservedCode
-			JoinData.StoreAsync(token, message)
-		else
-			code = storeAndReserve(token, message, placeId)
-		end
+		-- The match is told its own code, to list itself for friends its players invite (JoinData.OpenAsync).
+		local code = reservedCode or TeleportService:ReserveServer(placeId)
+		message.AccessCode = code
+		JoinData.StoreAsync(token, message)
 
 		TeleportService:TeleportToPrivateServer(placeId, code, players, nil, { SecureToken = token })
 	end)
@@ -578,10 +551,38 @@ LobbyService.OnStart = function()
 	end)
 end
 
+-- A friend invited from inside a match lands here (an invite cannot reach a reserved server): on to that match, with
+-- a token of their own, if it still takes friends. If it does not, or the hop fails, they simply stay in the lobby.
+local function sendToMatch(player: Player, jobId: string)
+	if RunService:IsStudio() or EPlaceIds.Game == 0 then return end
+	local match = JoinData.FindOpenAsync(jobId)
+	if not match or not player.Parent then return end
+
+	local token = HttpService:GenerateGUID(false)
+	local ok, err = pcall(function()
+		JoinData.StoreAsync(token, {
+			SupposedPlayers = 0,
+			PadName = "",
+			MapName = match.MapName,
+			Difficulty = match.Difficulty,
+			IsInvited = true,
+		})
+		if not player.Parent then return end
+		TeleportService:TeleportToPrivateServer(EPlaceIds.Game, match.AccessCode, { player }, nil, {
+			SecureToken = token,
+		})
+	end)
+	if not ok then warn(`[LobbyService] sending {player.Name} on to their friend's match failed: {err}`) end
+end
+
 LobbyService.OnPlayerConnected = function(player: Player)
 	for _, pad in pads do
 		sendState(pad, player)
 	end
+
+	local joinData = player:GetJoinData() :: TJoinData.TJoin
+	local jobId = InvitesCore.MatchOf(joinData.LaunchData)
+	if jobId then task.spawn(sendToMatch, player, jobId) end
 end :: TPlayerEvents.OnPlayerConnected
 
 LobbyService.OnDataLoaded = function(player: Player)

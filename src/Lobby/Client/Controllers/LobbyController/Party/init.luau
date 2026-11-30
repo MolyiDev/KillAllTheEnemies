@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Map = require(script.Map)
@@ -254,7 +255,7 @@ local function chip(state: Types.TLobbyState, elapsed: () -> number, order: numb
 	local word = derive(text)
 	Parts.OnChange(word, function()
 		strikePunch(Gesture.CHIP_PUNCH)
-		changedAt(os.clock())
+		changedAt(UiClock.Now())
 	end)
 
 	-- The word's width as drawn, read off a hidden copy: a slot sized by children sized by it would never settle.

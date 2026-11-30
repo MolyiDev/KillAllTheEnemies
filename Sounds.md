@@ -327,7 +327,7 @@ the cast raised to the ultimate tier, -7).
 ### Layered cues and alternate takes (how Guns N Goblins does it)
 
 GnG's FMOD bank builds each big sound from layers, and a frequent layer rolls one take per play.
-`python3 Assets/Sounds/Review/gng_bank_layers.py [regex]` prints every GnG event whose samples match, with its
+`python3 Assets/Sounds/Review/gng_bank_layers.py [regex]` (in `../Ballarc`, run from there) prints every GnG event whose samples match, with its
 layers and takes; its header records the bank layout it relies on. Look there first when the user points at GnG. Its fireball explosion is one of five Gamemaster
 fireball blasts over one of three grenade explosions. Its large explosions stack two to five sounds. Use the same
 recipe here when one take repeated is noticeable:
@@ -664,6 +664,15 @@ failed, and change the rule/selection at its owner so the next session does not 
 
 ### This repo's bank and review pipeline
 
+- **The guns, 2026-11-29**: only the four starters have sounds (Pistol `Starter`, Double Barrel `TerminatorGun`
+  and `TerminatorGunPump`, Assault Rifle `StarterRifle`, the minigun's `StarterMinigun` sets). The nine paid guns have no
+  `Sound` in their data and fire silently until their round: the user asked for no starter's sound to stand in
+  for another gun, and for the old place's library sets to go (Bolt, Explosion, Launcher, Magnum, Minigun, Pistol,
+  Pump, ReloadIn, ReloadOut, Rifle, Shotgun, SMG, Sniper: out of `Sounds.txt`). `StarterSniper` is still in the
+  bank and nothing plays it. A round for a gun is judged on a film of it working: `tools/ree/viewmodel.sh` and
+  `bodypose.sh` now move each gun's slide, bolt, pump or break on every shot, and the pump and the break land
+  their far end 0.32 s after it (`gunAction.MOTIONS`, the cycle sound's delay).
+
 - **The bank** is `tools/sounds/Sounds.txt`, one Sound a line (`path|SoundId|Volume|PlaybackSpeed|bus|flags`, flags
   `Looped`, `PlayOnRemove`, `RollOff=<mode>`, `Min=`, `Max=`), built by `lune run tools/sounds/build.luau "$PWD"` into
   `sounds/Sounds.rbxmx` (Rojo's `ReplicatedStorage.Sounds`). A folder of Sounds is a bag of takes and `SoundsCore`
@@ -818,8 +827,8 @@ Four rounds for the Decoy, Foam Cannon and Orbital Cannon, 14 cues and 25 files 
 - **A charge that builds into a beat is cut under it.** The mark's rise is cut 80 ms after the beam lands, faded
   over 100 ms, so it never outlasts the second it fills.
 - **A volley is heard once.** `SoundsCore`'s 35 ms merge still lets a nearer play through, so N bodies letting go on
-  one frame can sound N times. Keep the first position in the loop and play once after it (`AbilityController`'s
-  `Foamed` handler and `stepFoamed`).
+  one frame can sound N times. Keep the first position in the loop and play once after it (the Foam Cannon's
+  `Foamed` handler and `Step` in `AbilityController/Kinds/FoamCannon`).
 - **An effect module plays the beats it draws** (`decoyFx`: a blow, the call, the pop), as section 3's Yo-Yo does.
   The decoy's first ping is on the landing, which the throw cue already carries, so the call starts from the second.
 
@@ -1213,6 +1222,33 @@ held trigger of every gun with its hits and kills (`beds`), the boss's cues at t
   read off the trace (the chip's punch), and the sounds are laid on there.
 - Levels: the banner -11 (a UI confirmation once a run), a soul -15 (the kill coin's, 2 dB under a kill).
 
+### The Eye Book (2026-11-30, `Assets/sounds/Review/EyeBook/`, set F shipped)
+
+Seven moments (the book out, each cast, each small eye's burst, the big eye full, the hole thrown, the hole's open /
+pull / collapse as one file, its burst), two rounds; the README has every candidate, the pick and where each is
+played. What it added to the method:
+
+- **A spell has no gun sound.** WeaponController hands a spell's shot to `CastSpell` and plays none of `TGun.Sound`:
+  the book's controller plays its sounds (`Sounds.Guns.EyeBook`), the cast and the eye's burst pooled like a gun's
+  shot and a blow (one's own burst heard from the camera, as `enemyImpacts` plays one's own blows), the hole's 3D at
+  the hole with a Min of 50, the rest on the holder.
+- **Film a weapon on its own beats.** The review's `scene.luau` is the effect's preview scene with the game's cadence
+  and a `BEAT <name>|<x,y,z>` print on every beat a sound can sit on; the mixer lays each candidate on its beat.
+  The preview's `enemyImpacts.EmitHit` / `EmitKill` play nothing (the game calls `PlayHit` / `PlayDeath` apart):
+  call those too, or the film has no hit and kill bed under the candidates.
+- **Once shipped, the film logs the shipped cues.** A re-rendered round laid the bank's Eye Book sounds from the film
+  under its own candidates, 3-4 dB hotter; a review's bed skips the cues it reviews.
+- **A take cut for a stream dies away, never fades at the end.** Casts and bursts cut to 0.34-0.6 s with an end fade
+  still ended 2-7 dB under their peak (a snap); held for the hit, then falling evenly to -42 dB (`decayed`), they end
+  30 dB and more under.
+- **A cue on a scheduled beat can lead it.** The eye's burst comes 0.3 s after it lands, known at the cast, so a rise
+  can be the gather and its hit the burst; a moment the player decides (the full, a tap) cannot lead.
+- **Guns N Goblins' magic is Gamemaster's.** The event names are in `Master.strings.bank` (`strings`): its fireball
+  weapon has Launch, Travel, Explosion, and the explosion uses `fireball_blast_projectile_spell` as the HIT (round 1
+  had used it as a cast). Its grenades are in no library folder (0.4 at best by sample cross-correlation); Gamemaster's
+  `explosion_small` 01, 03, 04 measure like them. Its LargeExplosion is Gamemaster's `explosion_large_08`. The
+  library's `Maybe/` folder is GnG's extracted samples byte for byte, Epidemic ones included: never shipped.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,
@@ -1232,6 +1268,10 @@ held trigger of every gun with its hits and kills (`beds`), the boss's cues at t
   (designed and recorded sword, axe, dagger, mace and rapier draws, blocks, hits, scrapes; each file holds several
   takes in a row). Forge & Fantasy's `IMPACTS/Powerful`, `Axe`, `Bow`, `Crossbow`, `Whip`, `Whip Chain` and
   `Slingshot` were already here. There is still no recording of a spider or of silk.
+- On 2026-11-29, for the minigun's spin: `Vacuum/` (zapsplat's vacuum cleaner pack, a Dyson V7 stick close up: motor
+  and brush-head bursts each with their own power-on, run and power-off; and the robot vacuum pack, mostly room
+  perspective). The only minigun-specific files in the library are Gamemaster's `gun_auto_barrel_spin_*` (slow, med,
+  fast: start, loop, stops); there are no minigun shots.
 - BeACastleLord's shard burst ice is Gamemaster `ice_spell_impact_shatter` (01, 02, 03, 05, 06, 08, 10), in this
   library too.
 - Gamemaster's sustained sci-fi files and the glitchedtones Force Field, Drone and Hover fade in and out: none is a

@@ -1,0 +1,28 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local data: TData.TGun = {
+	Id = EGunsIds.Revolver,
+	Name = "Revolver",
+	ModelName = "Revolver",
+	Rarity = "Uncommon",
+	Tier = 1,
+	Price = 900,
+	Damage = 30,
+	FireInterval = 0.55,
+	Pellets = 1,
+	SpreadDeg = 0.8,
+	Range = 300,
+	Pierce = 1,
+	HitRadius = 0.35,
+	Length = 2.1,
+	IsPixelArt = true,
+	Hold = "Pistol",
+	Hands = { Right = Vector2.new(0.167, 0.436), Left = Vector2.new(0.16, 0.342) },
+	Barrel = 0.728,
+	Sound = "Revolver",
+	HasCasing = false,
+}
+
+return table.freeze(data)

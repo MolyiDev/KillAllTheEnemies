@@ -92,6 +92,30 @@ local function clearGuns(profile: TProfile.TProfile)
 	profile.Loadout = { Owned = {}, Equipped = {} }
 end
 
+-- Owns the skin named `look`, whatever its case, of the gun named `target` (a lowercased EGunsIds key) and holds the
+-- gun in it; for nil, holds it in its own look again.
+local function skinGun(target: string, look: string?)
+	local player = getContextPlayer()
+	local gun: TData.TGun? = nil
+	for name, gunId in EGunsIds :: { [string]: number } do
+		if string.lower(name) == target then gun = DataCore.Guns.ById[gunId] end
+	end
+	if not player or not gun then return end
+
+	local number = 0
+	for index, skin in gun.Skins or {} do
+		if look and string.lower(skin.Name) == string.lower(look) then number = index end
+	end
+	if look and number == 0 then
+		Conch.log("error", `{gun.Name} has no skin named {look}.`)
+		return
+	end
+
+	local hasChanged = LoadoutService.GiveLook(player, gun, number)
+	if hasChanged then LoadoutService.Sync(player) end
+	Conch.log("normal", if hasChanged then `{gun.Name}: {look or "its own look"}.` else "Nothing changed.")
+end
+
 -- Owns `target`'s classes (a lowercased EClassesIds key, or all) with every ability at the top level. Returns how many
 -- changed.
 local function giveClasses(profile: TProfile.TProfile, target: string): number
@@ -196,7 +220,9 @@ local function clearAll(profile: TProfile.TProfile)
 	clearEquipment(profile)
 end
 
--- `weapons give <gun|all>` owns guns at the top level; `weapons clear` takes the loadout back to a new player's.
+-- `weapons give <gun|all>` owns guns at the top level; `weapons clear` takes the loadout back to a new player's;
+-- `weapons skin <gun> [look]` owns one of a gun's skins (TData.TGunSkin) and holds the gun in it, or holds it in its
+-- own look without one.
 local function registerWeapons()
 	Conch.register("weapons", {
 		permissions = { PERMISSION_DEV },
@@ -211,11 +237,24 @@ local function registerWeapons()
 					description = "Clear your guns",
 					arguments = { args.literal("clear") },
 				},
+				{
+					description = "Own one of a gun's skins and hold it in it, or hold it in its own look",
+					arguments = {
+						args.literal("skin"),
+						CommandTypes.gunName("gun", "The gun."),
+						args.optional(args.string("look", "The skin's name (the gun's own look without one).")),
+					},
+				},
 			})
 		end,
-		callback = function(verb: string, target: string?)
+		callback = function(verb: string, target: string?, look: string?)
 			if verb == "clear" then
 				if commit(clearGuns, syncGuns) then Conch.log("normal", "Guns cleared.") end
+				return
+			end
+
+			if verb == "skin" then
+				skinGun(target or "", look)
 				return
 			end
 

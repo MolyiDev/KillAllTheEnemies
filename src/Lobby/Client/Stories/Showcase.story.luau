@@ -23,6 +23,7 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local source = vide.source
 local create = vide.create
@@ -317,10 +318,10 @@ end
 -- The six looks for `spot`, playing `moment` over `floorPick`, scaled down to fit `target`.
 local function gallery(target: Frame, spotName: string, moment: string, floorPick: string, isOffline: boolean): Frame
 	local spot = SPOTS[spotName]
-	local start = os.clock()
+	local start = UiClock.Now()
 	local now = source(start)
 	local ticker = RunService.Heartbeat:Connect(function()
-		now(os.clock())
+		now(UiClock.Now())
 	end)
 	vide.cleanup(function()
 		ticker:Disconnect()

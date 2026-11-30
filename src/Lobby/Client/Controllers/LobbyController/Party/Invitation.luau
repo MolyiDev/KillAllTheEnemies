@@ -1,7 +1,8 @@
 --!nonstrict
--- A party's invite, as the player it was sent to sees it, on the right of the lobby over whatever is up: a pink card
+-- A party's invite, as the player it was sent to sees it, on the left of the lobby over whatever is up (the HUD's rail
+-- has the right, and its sibling the surprise gift's toast stands on the left too): a pink card
 -- under PARTY INVITE, the inviter's head and name, the party's map, difficulty and room, the time left draining under
--- them, and DECLINE | JOIN. It slides in from the right edge with one flash and one ring, its pieces dealt onto it, and
+-- them, and DECLINE | JOIN. It slides in from the left edge with one flash and one ring, its pieces dealt onto it, and
 -- calls in light on JOIN while it waits. JOIN sends it off with a flash, swelling as it fades (the server then puts the
 -- player on the pad); DECLINE and running out slide it back out. Nothing is decided here: JOIN asks the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,7 +27,7 @@ local Label = Parts.Label
 
 -- Px at 1080: the card from the screen's top left, the rest from the card's.
 local Layout = table.freeze({
-	CARD = Vector2.new(1440, 400),
+	CARD = Vector2.new(40, 400),
 	SIZE = Vector2.new(440, 252),
 	-- PARTY INVITE, his flat tag over the top edge.
 	TAG = Vector2.new(20, -15),
@@ -58,7 +59,7 @@ local Layout = table.freeze({
 })
 
 local Gesture = table.freeze({
-	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
+	-- In: from TRAVEL px out to the left, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and the chips dealt onto it, the buttons growing from FROM.
 	IN = 0.42,
 	TRAVEL = 140,
@@ -76,7 +77,7 @@ local Gesture = table.freeze({
 	DEAL = 0.32,
 	FROM = 0.6,
 	SLIDE = 18,
-	-- Out: JOIN swells it as it fades; DECLINE and running out slide it back to the right.
+	-- Out: JOIN swells it as it fades; DECLINE and running out slide it back out to the left.
 	JOINED = 0.3,
 	JOINED_SWELL = 0.08,
 	OUT = 0.24,
@@ -531,7 +532,7 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 				Name = "Holder",
 				Position = function()
 					return UDim2.fromOffset(
-						Layout.CARD.X - margin + math.round(Gesture.TRAVEL * away()),
+						Layout.CARD.X - margin - math.round(Gesture.TRAVEL * away()),
 						Layout.CARD.Y - margin
 					)
 				end,

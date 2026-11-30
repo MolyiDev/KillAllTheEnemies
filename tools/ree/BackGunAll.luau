@@ -29,6 +29,7 @@ end
 return function(Context)
 	local client = StarterPlayer.StarterPlayerScripts.Client
 	local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+	local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 	local backGunModel = require(client.Utils.backGunModel)
 
 	local floor =
@@ -47,6 +48,12 @@ return function(Context)
 	table.sort(order, function(a, b)
 		return a.Id < b.Id
 	end)
+	-- Each gun's skins after the guns: a look is a model of its own on the back, fitted under its Tool's name.
+	for _, gun in table.clone(order) do
+		for look in gun.Skins or {} do
+			table.insert(order, GunsCore.Look(gun, look))
+		end
+	end
 	for index, gun in order do
 		local folderName = gun.Rarity
 		local folder = folders[folderName]
@@ -84,13 +91,13 @@ return function(Context)
 		body.Parent = Workspace
 
 		local built, fit = backGunModel.Build(gun)
-		assert(built and fit, `no model for {gun.Name}`)
+		assert(built and fit, `no model for {GunsCore.ToolName(gun)}`)
 		for _, part in built:GetDescendants() do
 			if part:IsA("BasePart") then part.Anchored = true end
 		end
 		built:PivotTo(torso.CFrame * backGunModel.Slot(fit, torso))
 		built.Parent = body
-		print(`GUN {index} {gun.Name}`)
+		print(`GUN {index} {GunsCore.ToolName(gun)}`)
 	end
 
 	local camera = Workspace.CurrentCamera

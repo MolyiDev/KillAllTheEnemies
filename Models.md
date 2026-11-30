@@ -869,6 +869,9 @@ added round a pad (a sign, a floor trim) goes into the same check.
 
 ## 14. A gun out of native Parts: the Starter Pistol (2026-11-20)
 
+> The Starter Pistol left the game on 2026-11-29 (its file is in `Assets/models/GunsOld`), and `gunSlide` became
+> `gunAction` (section 20). The method below still makes a gun of plain Parts.
+
 The brick-toy guns (a slide with a diamond lattice, a grip with rows of stud bumps) are plain Parts written by a
 generator, no mesh and no upload: `Assets/models/GunSources/StarterPistol/make_pistol.py` writes
 `Assets/models/Guns/Common/1.rbxmx`, and Rojo serves `Assets/models/Guns` into
@@ -1040,73 +1043,225 @@ lune run dynamite_rbxm.luau <stripped.rbxm> ../fbx/dynamite/Dynamite.json ../fbx
   dark straps, a glowing ember at the end of a curled fuse. One wide belt with a gold buckle on red and cream read
   as a Santa suit.
 
-## 18. A gun in the BlockyGunz style, baked crisp, with a piece that spins and glows (the Starter Minigun, 2026-11-29)
+## 18. Guns in the blocky pack style, drawn with sharp pixels (the Starter Minigun, 2026-11-29)
 
-The gun pack the starters will come from is `Assets/models/GunSources/BlockyGunz` (ThePebblePrince's BlockyGunz
-Basic: 12 guns as `.bbmodel` / FBX / OBJ / glTF, its licence in `ReadMe.txt`: commercial use and changes allowed, no
-resale of the files). It has no minigun, so one was built in its style: `Assets/models/GunSources/StarterMinigun/`.
+The starters' guns come from `Assets/models/GunSources/BlockyGunz` (ThePebblePrince's BlockyGunz Basic: 12 guns as
+`.bbmodel` / FBX / OBJ / glTF, its licence in `ReadMe.txt`: commercial use and changes allowed, no resale of the
+files). It has no minigun, so one was built in its style: `Assets/models/GunSources/StarterMinigun/`. This section is
+everything learned doing it, so the next gun in this style starts here and not from the packs again.
 
 ```sh
 cd Assets/models/GunSources/StarterMinigun
-python3 make_minigun.py                     # StarterMinigun.bbmodel (+ texture): boxes, paint (pack_paint.py)
-python3 paint_check.py                      # its faces against the pack's, measured the same way
-python3 bake.py                             # bake/: Body.json, Barrels.json, color.png, emissive.png, bake.json
+python3 make_minigun.py           # StarterMinigun.bbmodel (+ texture): boxes, paint, the z-fight and symmetry checks
+python3 bbrender.py               # preview/v9_*.png: it, the round before and the pack's M249, without Blockbench
+python3 paint_check.py            # its small faces against the pack's, measured the same way
+python3 bake.py                   # bake/: Body.json, Barrels.json, color.png, emissive.png, bake.json
 blender -b --factory-startup --python export.py -- bake [heat 0..1]   # bake/StarterMinigun.fbx + previews
-# Tripwire: upload_asset the FBX (Model), color_rgb.png and emissive_rgb.png (Decal); download_asset each Decal and
-# read its file's `id=`: that is the Image id (asset_ids.json). download_asset the Model to bake/upload.rbxm.
+# Tripwire: upload_asset the FBX (Model), color.png and emissive.png (Decal); download_asset each Decal and read its
+# file's `id=`: that is the Image id (asset_ids.json). download_asset the Model to bake/upload.rbxm.
 python3 ../../../../tools/uimatt/strip.py bake/upload.rbxm bake/upload_stripped.rbxm Tags
 lune run build_rbxm.luau bake/upload_stripped.rbxm bake/bake.json asset_ids.json ../../Guns/Common/4.rbxm
+# then, from the repo root: the hold and the back fit ("The hold" below)
 ```
 
-### Matching a pack: measure it, then paint by its rules
+### The style, from eight packs
 
-Two rounds built from taste and photo references were sent back ("too different from them, from size, texture, how
-you use the blocks"), and a third for its texture ("study it thoroughly"). What the pack does, measured over its
-twelve files:
+Studied on 2026-11-29 (the user's `~/Downloads/models`): every model drawn from five sides with `bbrender.py`, its
+boxes dumped, its faces cut out by their UVs. All eight are Blockbench box models with pixel textures; they differ in
+detail, not in craft.
 
-- **Shape:** 1.25 to 1.75 units thick (an ammo can hung on one side is the only wider part), rifles about 20 x 7,
-  8 to 22 boxes, grips and stocks tipped a few degrees (12.5 and -7.5 most), the trigger guard a zero-thickness plane
-  with a see-through loop, muzzle toward -X, barrel axis at y 2.25, 4 texture pixels a unit. Its guns share a kit
-  (the M16's and AK's barrel, front sight, grip and trigger plane are the same boxes): reuse it.
-- **Paint, by face kind** (`pack_paint.py`): long sides are rows lighter toward the top, most broken into dashes of
+| Pack | What | Boxes a model | Longest side | Pixels a unit | Angles used | Colours a texture |
+| --- | --- | --- | --- | --- | --- | --- |
+| BlockyGunz (ours) | 12 modern guns | 8 to 22 | 6 to 30 | 4 | 12.5, -7.5, -45, 25 | 13 to 39 |
+| GunsPackVol1Gold | 15 guns, gold and steel | 10 to 55 | 39 to 48 | 1 to 2.5 | 45, 22.5 | 9 to 19 |
+| voxelspawns megaflintlocks | 21 flintlocks | 8 to 20 | 12 to 30 | about 1 | 45, 22.5 | about 20 |
+| samus2002 Gunslinger / Mage | a blaster, a staff, effects | 11, 38 | 36, 47 | 2 | 22.5, 45 | 10 |
+| Tugkandeman Weaponry | 25 melee weapons | 3 to 40 | 24 to 50 | 1 to 4 | 45, 22.5 | 7 to 24 |
+| Grimoire Magic Books | 12 books | 6 to 38 | 10 to 16 | 1 to 2 | few | few |
+
+What every one of them does:
+
+- **The outline carries the model.** Steps, cut-outs you can see through (skeleton stocks, loops), things that stick
+  out (sights, levers, bipods), and a few parts tipped off square. A gun that is one block with a stick on it reads
+  as a toy.
+- **Thin strips, stacked, at different thicknesses.** BlockyGunz never has a metal box taller than 2.75 units: a
+  receiver is a 1.5 to 2 tall strip, a thinner strip under it (0.625 tall, 1.15 thick), a wider one beside it (the
+  Spas-12's pump is 2.25 thick on a 2 thick body). The steps between them are the detail.
+- **Round is made of boxes.** The gold pack and the flintlocks cross a box with its copy turned 45 degrees about
+  the barrel (an eight-pointed end, read as round at their size; 22.5 for a finer one). BlockyGunz turns nothing
+  about the barrel and paints the round instead (a 1 x 1 barrel, light on top, dark under, a 2 x 2 bore). A wide
+  round thing on the pixel grid is a stepped octagon (below).
+- **Two or three materials with clearly different values, and one small bright accent.** Gold with steel grey; wood,
+  iron and brass; near-black with a green can and brass rounds. The accent sits where the thing works (a muzzle
+  cap, bands on a shaft, a gem, a lamp) and covers a tenth of the model or less.
+- **Tiny palettes.** 10 to 40 colours a texture, each material a ramp of 3 to 5 tones. Never noise, never a
+  gradient, never an outline drawn round a face.
+- **Lit from above, in the paint.** Tops lightest, sides stepping darker downward, undersides one dark tone.
+- **Big faces are designed panels.** A frame, an inset plate, slots, a seam, rivets, a stamp: each a deliberate
+  motif on a flat field. The gold pack nests rectangles (a drum's face is three rings of them), the blaster lays
+  plates like bricks with dark seams between, BlockyGunz draws the motifs listed below.
+- **Zero-thickness planes** for what is thin (a trigger loop, a belt of rounds), see-through between the solid
+  pixels.
+
+Main colours, to start a palette from: gold `#6c4e28 #896533 #a67e3e #bd964f #c8aa6c` with steel
+`#5b5f67 #6f737c #838891 #999da4 #adb0b6`; flintlock brass `#d89325 #f6bf12 #fdeb61`, wood
+`#613c32 #7f523f #9d684b #bc8157`, iron `#616675 #8b96a1`; the blaster's `#313036 #444444 #585858` over seams
+`#1a282b` with copper `#835641 #be8350 #e69937`.
+
+### BlockyGunz in numbers (what ours must match)
+
+- **Frame:** muzzle toward -X, barrel axis at y 2.25 and z 0, 4 texture pixels a unit, a rifle about 20 x 7 units,
+  1.25 to 1.75 thick (an ammo can hung on one side is the only wider part).
+- **Kit, shared between its guns** (reuse the sizes): barrel 6.75 or 9.75 x 1 x 1; grip 1.5 x 3.75 x 1 tipped 12.5
+  (the M249's 25); grip foot 1.625 x 0.75 x 1.25 or 2.25 x 1 x 1.5; trigger plane 2 x 2.5 x 0 tipped with the grip;
+  belly strip 5.25 to 6 x 0.625 x 1.15; sight wedges 1 x 1 x 0.5 turned -45; stocks tipped -7.5 or -12.5; the M249's
+  can 2.25 x 3.5 x 2.25 with a belt plane 1.75 x 2.25.
+- **Greys** (R = G = B): dark metal field 28 to 35, its top bar 40 to 43, recess 22 to 25, slots 15 to 20; barrels
+  51 / 38 / 25, top 61 / 51; the lighter second metal (magazines, handguard ribs, vent slats) 53 to 84
+  (58 / 63 / 69 / 84); silver stamps and rivets 107 / 117 / 132; white rail dots 204 over 178; a polished stripe
+  124 / 140; bore 0. Other guns in the pack are wood (`#6b312c #773f34 #865141`), tan (`#ccae9f` to `#f0e3d7`) and
+  white steel (`#bdc1c1` to `#ffffff`).
+- **Small faces** (`pack_paint.grey_face`): long sides are rows lighter toward the top, most broken into dashes of
   1 to 5 pixels of the next tone, often lined up with the row above (neighbours differ about 0.41 across, 0.52
-  down); tall sides (grips, magazines) streak down the columns (0.75 to 0.92 across, 0.14 to 0.29 down); ends are one
-  tone a row; tops are stripes along the part, lightest in the middle; bottoms one flat tone. Metal 48/40/33/25,
-  barrels 51/38/25, the M249's can a grey rim (53 at the corners, 76 between) over greens dripping from 143 to 107.
-  No noise, no outlines.
-- **Cut faces out by their own UVs before judging them.** A crop of the texture that crossed several faces read as
-  "flat" and cost a round. `paint_check.py` prints the per-kind numbers for the pack and the model side by side.
-- **Pixel-exact symmetry is checked, not eyeballed.** The muzzle's six bores were sent back for being off centre and
-  unevenly spaced: 0.75-unit barrels at 0.875 offsets land on half pixels. Every barrel is now the pack's 1 x 1 (a 4 x
-  4 end, its 2 x 2 bore centred), three columns two pixels apart, the side pairs two apart, and `make_minigun.py`
-  asserts each lands on the grid and prints the face as characters.
+  down); tall sides streak down the columns; ends are one tone a row; tops are stripes, lightest in the middle;
+  bottoms one flat tone. `paint_check.py` prints these for the pack and a model side by side.
+- **Big faces are panels**, read off the pack pixel by pixel and kept as data in `pack_paint.py`:
 
-### The bake: crisp pixels on a mesh, and an exact emissive mask
+| Motif (`pack_paint`) | From | What it is |
+| --- | --- | --- |
+| `FINS` | M16 handguard | raised bars two pixels wide, the gaps between darkening down the face |
+| `SEAM` | Spas-12 body | a dark line and its lit edge, the full height of a panel |
+| `STAMP` | UZI receiver | a silver trapezoid, the maker's plate |
+| `RIVET` | UZI receiver | a silver head with a two-pixel lead-in, three in a row along the bottom |
+| `LAMP` | M249 | a red pixel beside a silver pin |
+| `PUMP_SLOT` | Spas-12 pump | light steel with a row of dark slots under its top edge, a highlight line below |
+| `VENT_FACE`, `VENT_UNDER` | UZI magazine well | a dark top over lit slats (53 / 73 and 66 / 84 alternating) |
+| `RIBS` | M249 handguard | vertical ribs in the lighter metal (a grip sleeve) |
+| `BELLY` | M249 | the thin strip under a receiver |
+| `BARREL_SIDE`, `BARREL_TOP` | M249 barrel | teeth every five pixels on the side, long dashes on top |
+| `GRIP_SIDE`, `GRIP_END`, `PAD` | M249 grip | two raised pads in a dark frame |
+| the feed window | M249 | a lit frame round a dark opening, a round showing in it, a sill |
+| the can | M249 | a grey rim (53 at the corners, 76 between) over greens dripping down, a yellow stencil |
 
-- **One quad per texel, its four UVs on the texel's centre** (the mcmodel-to-roblox skill's method, in
-  `../BeACastleLord/.claude/skills/mcmodel-to-roblox`), greedy-merged where colour AND mask value match: Body 1,552
-  triangles, Barrels 2,986. `bake.py` reads the `.bbmodel` itself: the skill's `bake_gltf.py` on Blockbench's glTF of
-  this model read the UVs at the wrong scale (37,000 triangles, more texels than the texture has).
-- **Blockbench's face UV directions** (as `bake.py` lays them): north seen from -Z (u runs -X), south from +Z (u +X),
-  east from +X (u -Z), west from -X (u +Z), up from above (u +X, v +Z), v always down the face. Checked by Blender
-  renders against Blockbench: the vent, the red dot and the stencil land where Blockbench shows them.
-- **The emissive mask is the colour map's twin**, the same size on the same UVs, so it is exact per texel: the
-  barrels glow in four bands brightening toward the muzzle, the barrel ends on the muzzle at full, the block round
-  them at half, the bores dark. See-through texels are flooded from their neighbours in both images so mipmaps at a
-  distance do not darken edges.
-- **Export:** `export.py` builds both meshes in Blender at (-x, z, y) of the game's frame (section 17's mapping) and
-  writes one FBX; both MeshParts came back exactly where `bake.json` put them, unrotated. Its previews sample the
-  texture Linear, as Roblox does, and light the mask at a given heat.
+- **Read a face as numbers.** Near-black greys enlarged on screen look flat, and a crop that crosses several faces
+  reads as noise. Cut each face out by its own UVs and print its pixel values in a grid: that is how the panels were
+  found, after three rounds of concluding "rows of dashes".
 
-### Emissive masks (SurfaceAppearance, live since 2026-02)
+### Studying a pack again (`Assets/models/GunSources/study/`)
 
-- `EmissiveMaskContent` reads only the RED channel (upload an RGB copy). It is set at edit time or when the
+Kept from the study, so the next pack takes minutes. Run with `python3 -I` on downloaded files (they are not ours).
+
+```sh
+cd Assets/models/GunSources/study
+python3 -I stats.py <pack folder>                         # every .bbmodel in numbers: the table above
+python3 sheets.py <out prefix> [--textures <folder>] <models...>   # contact sheets, three models a sheet
+python3 -I boxes.py <model.bbmodel>                       # its boxes: sizes, places, angles (the kit to reuse)
+python3 -I face_sheet.py <out.png> 8 <model.bbmodel>      # every face cut out and enlarged, a row a box
+python3 -I face_grid.py <model.bbmodel> 13,2,2:north      # one face as pixel values: how the paint is read
+```
+
+- Order that worked: `stats.py` for the numbers, `sheets.py` to see every model, `boxes.py` on the two or three
+  nearest to what is being built, `face_sheet.py` to find the faces worth reading, `face_grid.py` on those.
+- A Java item `.json` (resource packs: the flintlocks, the books, the blaster) has its textures as files somewhere
+  in the pack: `--textures` is the folder they are found under by name. A tall strip is an animated texture; its
+  first frame is drawn.
+- Packs ship the same models several times over (one folder a server plugin): read one copy.
+
+### What the user sent back, round by round
+
+1. Built from taste and photo references: "too different from them, from size, texture, how you use the blocks".
+   Measure the pack first; photos only decide WHICH parts exist.
+2. 39 boxes, 7.5 units wide, mid grey, noisy texture: same answer.
+3. Its texture: "study it thoroughly". I had sampled regions that crossed faces.
+4. The muzzle's bores off centre and unevenly spaced: sizes on half pixels. Everything symmetric goes on the pixel
+   grid and is asserted (`check_symmetry` prints the muzzle as characters).
+5. "Make it better" after the eight packs: one block with sticks became strips, a round cluster and designed
+   panels. "Pretty good".
+6. **A minigun has no grip or trigger under it.** It is held from behind: the grip stands off the back of the
+   housing, leaning 20 degrees back from upright (70 from the barrel's line; 35 was sent back as too flat).
+7. **The trigger is a small thumb button** on the grip's side that faces the muzzle, past the middle of the grip,
+   with no guard round it. The pack's trigger loop under the grip was sent back.
+8. **Z-fighting** between the three overlapping boxes of a round part, seen as soon as one was selected in
+   Blockbench. Same colours on both faces hides it in a render and nowhere else.
+
+What makes it a minigun, for the next heavy: six barrels in a ring, clamps round them, a rotor, a carry handle on
+top, the rear grip, a feeder and its belt down to a can on one side, a motor on the other.
+
+### Building it (`make_minigun.py`)
+
+- **A generator, not hand edits.** Every box is a line of `cube(name, from, to, paint)` on the 0.25 grid (one
+  pixel); the texture is packed and painted by the script, so a change of shape cannot leave a face unpainted.
+  `pack_faces` asserts every face is whole pixels.
+- **A round part is a stepped octagon of five boxes that only touch** (`disc`): a square core and a thinner cap on
+  each of its four sides (half 2.5: core 4 x 4, caps 3 wide and 0.5 deep). Three overlapping boxes look the same and
+  z-fight on their shared ends.
+- **`check_coplanar` fails the build** if two drawn faces lie in one plane, face the same way and share a pixel that
+  nothing covers. Boxes may touch and may cross. A face pressed against another box is left out with `hide=`
+  (Blockbench: its texture is null). The one overlap allowed is buried: a barrel's side inside a clamp, under the
+  clamp's cap, and the bake drops those pixels.
+- **A part that spins is lit from its axis, not from above** (`barrel_face`): each barrel's outward face takes the
+  pack's top paint, its inward face the underside's, the two between take the side paint with the lit edge
+  outward. Painted from above, the light would turn with the barrels. The rings round the clamps are the same all
+  the way round for the same reason.
+- **Panels are drawn muzzle-left and mirrored for the north face** (`from_muzzle`), so both sides carry a motif at
+  the same place on the gun. The two sides differ by what sits on them: the feeder covers the fins, the motor
+  covers the stamp.
+- **Blockbench's face UV directions:** north seen from -Z (u runs -X), south from +Z (u +X), east from +X (u -Z),
+  west from -X (u +Z), up from above (u +X, v +Z), down (u +X, v -Z); v always down the face.
+- **Looking at it:** `bbrender.py <model> <out.png>` draws any `.bbmodel` or Java item `.json` (give a folder for a
+  json's textures) with no Blockbench; its picture of the minigun matched Blockbench's viewport. Straight-on views
+  flicker by a pixel along box seams between two versions: compare on the three-quarter views.
+- **Into an open Blockbench tab without closing it** (the Blockbench MCP's `risky_eval`): read the generator's file
+  with `require('fs')`, `Undo.initEdit({elements: Cube.all.slice(), outliner: true, textures, bitmap: true})`,
+  remove every cube, make each again with its uuid under its group (`new Cube({...}, uuid).addTo(group).init()`, a
+  hidden face's texture `null`), `texture.fromDataURL(source)`, `Undo.finishEdit(name, {elements: made, ...})`. One
+  undo step for the user. Then compare `Codecs.project.compile()` with the file, cube by cube, and only then set
+  `Project.saved = true`. Take screenshots from an offscreen view: the active view's camera is the user's.
+- **The loader is kept:** `blockbench_load.js` beside the generator is that whole expression (strip its comment
+  lines: `risky_eval` takes none). For a change to one box, `cube.extend({from, to, origin, rotation})` and
+  `cube.faces[f].extend({uv, texture})` inside an `Undo.initEdit({elements: [cube]})`; a locator moves by writing
+  its `position` and calling `preview_controller.updateTransform(it)`. `Project.saved`, `Cube.all`, `Group.all`,
+  `Texture.all` and `Locator.all` are the tab's state; `Codecs.project.compile()` is what a save would write.
+- **Never look through the user's viewport.** `create_offscreen_view`, then `set_camera_angle` and
+  `capture_screenshot` with that view's id. Read `Project.saved` and compare the tab with the file before the first
+  edit: unsaved work in the tab is the user's.
+- **Blockbench 5 saves groups apart from the outliner** (`groups` beside `outliner`, whose nodes are then
+  `{uuid, isOpen, children}`): `bake.py` reads both, so the model can be saved from Blockbench.
+
+### Sharp pixels: `ResampleMode = Pixelated` (Roblox, 2026-11-24)
+
+- `SurfaceAppearance.ResampleMode`, `Decal.ResampleMode` and `Texture` take `Enum.ResamplerMode.Pixelated`: each
+  source pixel is drawn as a crisp square. Scriptable; `Default` until set. Not on `MeshPart.TextureID`, terrain or
+  `MaterialVariant`. [Announcement](https://devforum.roblox.com/t/keep-pixel-art-sharp-on-meshes-decals-and-textures/5003488).
+- **Upload the texture at its own size.** A Pixelated texture keeps its uploaded size, any size (ours is 255 x 89),
+  uncompressed and always fully loaded. Never upscale.
+- **Every map is sampled on the colour map's grid**, so the emissive mask is the same size on the same UVs.
+- **Far away it is still mipmapped**, which averages neighbours: leave a pixel of air between faces in the texture
+  and flood it with the nearest face's colour (`bake.flood`), or dark seams creep in at a distance. Staff were still
+  fixing it on iOS when this was written.
+- **The game sets it, the model file cannot carry it yet.** lune 0.10.4 says "ResampleMode is not a valid member"
+  (whether Rojo 7.6.1 would pass it on from a file was not tested). A gun's data says `IsPixelArt = true` and
+  `GunsCore.GetModel` switches the source model's SurfaceAppearances once; every copy (the Tool, the first-person
+  copy, the back gun, the pictures) is a clone of it. Checked in ree on the real Tool: both come out Pixelated.
+- **So a face is ONE quad with real UVs** (`bake.py`). Before this mode every texel had to be its own quad with its
+  UVs on the texel's centre (the `mcmodel-to-roblox` skill's method, `../BeACastleLord/.claude/skills`): the same gun
+  was 6,900 triangles that way and is 756 now (Body 326, Barrels 430). The model in the game before this one, a
+  simpler shape, was 4,538. What is still cut up: a face with see-through pixels becomes the rectangles of its solid ones
+  (no alpha in the game), a pixel wholly under another box of the same part is left out, and UVs stop 0.02 of a
+  pixel inside their rectangle so an edge never samples the pixel next door.
+- **ror does not draw Pixelated** (0.6.0): its pictures of this gun are blurred or, offline, untextured. Judge the
+  look in Blender (`export.py` samples Closest) and in Studio.
+
+### The emissive mask (SurfaceAppearance, live since 2026-02)
+
+- `EmissiveMaskContent` reads only the RED channel (upload RGB). It is set at edit time or when the
   SurfaceAppearance is made: no script can change it. `EmissiveStrength` (0 to 40 in Studio's slider) and
   `EmissiveTint` are scriptable at runtime: that is the heat. The glow is (mask x strength x tint + light) x colour
   map, so a near-black part needs a high strength: 18 reads red on the 25-51 barrels.
+- **The mask is the colour map's twin** (`bake.glow`): the barrels in four bands brightening toward the muzzle,
+  their ends at full round a dark bore, the front clamp at half.
 - **Writing them:** lune writes `ColorMapContent` / `EmissiveMaskContent` (as `Content.fromUri`), strength and tint;
-  Tripwire's `create_instance` / `set_property` cannot ("Content expected, got string"). ror draws the mask
-  (`preview/ror/heat_sheet.png`); how close that is to Studio's is not yet measured.
+  Tripwire's `create_instance` / `set_property` cannot ("Content expected, got string").
 
 ### The model, the frame and the moving piece
 
@@ -1116,18 +1271,565 @@ twelve files:
   long axis the barrel's, and the volume test then points the muzzle at -X with no `IsFlipped`.
 - **lune does not save an Attachment's `Position`**: set its `CFrame`. The first build had the muzzle at the
   Frame's middle, 0.65 studs ahead of the hand instead of 2.45; caught by a ree run that builds the real Tool.
+- **The bake's length is the gun as it stands.** A turned part (the grip) reaches where its corners end up, not
+  where its box was drawn: measured flat, the gun came out 8% too small.
 - `buildGunTool` hangs a `Slide` or a `Spin` piece on a Weld of that name; `Client/Utils/gunSpin` turns `Spin` about
   the piece's own X (each shot drives it, up in 0.3 s, coasting down over 1.1 s; 900 degrees a second at most, since
   six barrels repeat every 60 degrees and past about 30 a frame they read as turning backwards) and raises
   `EmissiveStrength` with heat (80 shots to the hottest, cooling after 0.35 s with a 0.9 s half-life). Every client
-  runs it for every gun it sees fire; the first-person copy reads `gunSpin.Get`. Checked in ree on the built Tool:
-  the turn is about X only and never moves the piece, the strength climbs to 18 and falls back.
-- New model, new hold: `Hands`, `Barrel` read off `tools/ree/gunsheet.sh`'s side view, and the back fit from
-  `tools/ree/backgunfits.sh` (take only the changed gun's entry: a full pass nudges every gun and may not converge).
+  runs it for every gun it sees fire; the first-person copy reads `gunSpin.Get`.
+- **The model reaches the place through Rojo** (`Assets/models/Guns` is mapped in both project files), with no
+  Studio step. Rojo has to be connected to that Studio: on 2026-11-29 neither open Studio had the new file or the
+  new code until it was.
+
+### The hold (Viewmodel.md sections 3, 7 and 8)
+
+- **Work `Hands` and `Barrel` out from the model's own coordinates**, then confirm on the side view: with the gun's
+  box taken over every box's turned corners, a point is (xmax - x) / length from the back and (y - ymin) / height
+  from the bottom. The rear grip's middle gave Right (0.06, 0.81), the carry handle's sleeve Left (0.26, 0.89), the
+  barrel axis 0.546. `tools/ree/gunsheet.sh "Starter Minigun" Assets/models/Guns/Common/4.rbxm <out>` then showed
+  each ball on its grip.
+- `Hold = "Heavy"` is right for it: right hand on the rear handle, left on the top one, carried at the hip
+  (`tools/ree/bodyposeall.sh "Starter Minigun"`).
+- **`Length` is 4.5** (the uploaded meshes are 3.6 studs long; `buildGunTool` scales the model). At 3.6 it read as
+  "a little bit too tiny" in third person. The shares in `Hands` and `Barrel` do not change with it; the back fit
+  does, so it was measured again.
+- **The muzzle is the top barrel's bore, not the axle** (`FIRING` in `make_minigun.py`): a minigun fires the barrel
+  passing the top. With the muzzle on the axle the flash and the tracers left from the hub between the barrels,
+  which the user saw at once ("the bullets come out from a different place from where they are in the model").
+- **The back fit:** `tools/ree/backgunfits.sh <work dir>` rewrites every gun's entry and nudges all of them. Copy
+  `src/Lobby/Client/Utils/backGunFits.luau` aside first, run it (four passes for this gun), put only the changed
+  gun's entry into the copy, write it back, and run StyLua on it. Then look: `tools/ree/backgunall.sh`.
+- **A freshly uploaded mesh comes down gzipped**, which ror reads as "not a Roblox mesh" and draws nothing:
+  `tools/ree/gunmeshes.py` now unzips what it fetches. A freshly uploaded Decal's file can be too: unzip it before
+  looking for its `id=`.
+- **A change of paint alone is one upload.** The meshes and the mask are a function of the boxes: `bake.py` writes
+  the same `Body.json`, `Barrels.json` and `emissive.png` (compare them with `cmp`), so only `color.png` goes up
+  again and `build_rbxm.luau` is run with its new id.
+- **First person** is the Heavy hold's (Viewmodel.md section 4): seen from above and behind, because this gun's rear
+  grip stands up in front of the eye. `tools/ree/viewmodel.sh` failed for every gun that day until its harness set
+  the camera's focus (Viewmodel.md section 6).
 
 | Asset | Id |
 | --- | --- |
-| Meshes (Body, Barrels) | 127000369471256 (mesh ids 81194654407204, 132624038781387) |
-| Colour map | Image 131507156579195 (Decal 97844895704818) |
-| Emissive mask | Image 105206010432912 (Decal 115971087702343) |
-| A check upload of `4.rbxm` (not used by the game) | 77890138368028 |
+| Meshes (Body, Barrels), one quad a face | 114937094788925 (mesh ids 87586293435420, 131854963500234) |
+| Colour map, 255 x 89, with the skull (2026-11-29, the one in the game) | Image 78519333027973 (Decal 123922433888519) |
+| Colour map before the skull | Image 138427589373094 (Decal 127282854634559) |
+| Emissive mask, 255 x 89 | Image 121920890906182 (Decal 119841615015589) |
+| A check upload of `4.rbxm` (not used by the game) | 71385200512381 |
+| The model before this one (a quad a texel; kept in `v5/in_game/`) | 127000369471256, Images 131507156579195 and 105206010432912 |
+
+- **Checking an upload:** `get_asset <image id>` says `moderationState`; a playtest minutes after an upload can
+  still warn "Asset content representation is being generated" for an id that is in no file of ours (the engine's
+  own copy of the new image), which clears by itself.
+- **Seeing the real thing in Studio without Rojo** (it needs the window on screen): upload the built `4.rbxm` as a
+  Model, Tripwire `insert_model` it into Workspace by that id, `set_property` each SurfaceAppearance's
+  `ResampleMode` to the EnumItem `ResamplerMode.Pixelated`, point `Workspace.Camera` at it (read its CFrame first
+  and put it back), take the picture, delete the model.
+- **What the game's own code does to the model** is checked in ree: mount the model file where `GunsCore.GetModel`
+  looks, run `buildGunTool`, and print the copies' `ResampleMode`, the muzzle's place off the Handle and the `Spin`
+  weld (ree knows the property; lune and ror do not).
+
+Not seen in Studio: both Studio windows were on a hidden desktop that day. Studio did accept `ResampleMode` on a
+SurfaceAppearance (set through Tripwire with no error). The look was judged in Blender on the uploaded mesh's source
+and the same maps, and the hold on ror's untextured renders.
+
+## 19. Guns in the hand-painted pack style, built in Blender (the Heavy Minigun, 2026-11-29)
+
+A second style tried beside section 18's blocky one: the user's pack in `models/fbx` (four guns, each an FBX and a
+1024 PNG: `AssaultRifle`, `MachineGun`, `MicroUzi`, `Shotgun`). Chamfered blocks, eight-sided barrels, one painted
+sheet with light lines along its edges. It has no minigun, so the Starter Minigun's parts were built in its style and
+put in the game as a second tier 4 gun, the **Heavy Minigun**. This section is the whole method, so the next gun in
+this style is one short file and one pass.
+
+```sh
+G=Assets/models/GunSources
+# 1. the pack in numbers (only when a new pack arrives)
+blender -b --python $G/painted/study/pack_stats.py -- models/fbx/*.fbx        # sizes, triangles, angles, texel density
+python3 $G/painted/study/sheet_stats.py models/fbx/*.png                       # colours, line widths, how hard the lines are
+blender -b --python $G/painted/study/edge_lines.py -- models/fbx/*.fbx        # which edges carry a line
+# 2. the gun: copy HeavyMinigun/heavy_minigun.py, change its pieces, run it inside Blender
+blender -b --factory-startup --python $G/HeavyMinigun/heavy_minigun.py         # 8 s; or in the open Blender (below)
+python3 $G/painted/paint.py $G/HeavyMinigun                                    # the paint alone, after a paint change
+# 3. hold it against the pack before showing it
+blender -b --python $G/painted/study/edge_lines.py -- $G/HeavyMinigun/roblox/HeavyMinigun.fbx=$G/HeavyMinigun/color.png
+python3 $G/painted/study/sheet_stats.py $G/HeavyMinigun/color.png
+# 4. into the game: "Into the game" below
+```
+
+In the user's open Blender (they watch it change; never a new file, never a factory reset):
+
+```python
+P = "/home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/HeavyMinigun/heavy_minigun.py"
+exec(compile(open(P).read(), P, "exec"), {"__file__": P, "__name__": "__main__"})
+```
+
+It removes what its last run left (objects named `HeavyMinigun...`) and builds again. Keep the pack's guns in the
+scene beside it and look with the Blender MCP's `look` (`mode="angles"`, `shading="material"`, a `distance` for a
+close-up): the user judges it against them.
+
+### The style, measured
+
+| Model | Size (long, across, tall) | Triangles | Shells | Pixels a unit | UV area | Edges lined: both faces / one / broken / none | Line across, texels (median) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| AssaultRifle | 5.91 x 0.61 x 2.50 | 4,254 | 1 | 262 | 1.40 | 35 / 28 / 15 / 23 % | 2.5 |
+| MachineGun | 6.84 x 1.25 x 2.05 | 5,758 | 7 | 243 | 1.88 | 47 / 18 / 16 / 19 % | 2.0 |
+| MicroUzi | 3.20 x 0.66 x 2.30 | 3,330 | 5 | 331 | 1.47 | 31 / 26 / 24 / 19 % | 2.3 |
+| Shotgun | 4.18 x 0.51 x 1.82 | 1,658 | 10 | 331 | 1.48 | 13 / 15 / 14 / 58 % | 3.2 |
+| **Heavy Minigun** (ours) | 6.99 x 2.15 x 2.92 | 3,128 | 81 pieces | 227 | shared | 47 / 19 / 5 / 28 % | 2.7 |
+
+- **Frame:** muzzle toward -X, Z up, Y across, centred. A rifle is 6 to 7 units long and 0.5 to 0.7 thick.
+- **Shape:** blocks stacked at slightly different widths, their long edges cut by 45 degree chamfers (most face
+  angles are 45 or 90); barrels and round things are eight-sided, bolts and rounds six-sided; a rail is a row of
+  small blocks; slots are sunk in. Separate shells pass through each other (a belt of rounds, an ammo box, a chain).
+- **One mesh, one material, one 1024 sheet.** Flat-shaded (every face smooth with sharp edges and custom normals),
+  roughness 0.8, no metal.
+- **A UV area over 1 means shared texels:** mirrored halves and repeated pieces are painted once, which is how a
+  7 unit gun reaches 243 to 331 pixels a unit on one sheet. Their logos read mirrored on the far side for it.
+- **One accent a gun** on its furniture (tan, olive, or orange with a bone wrap), brass rounds with grey links.
+- **The paint**, in sRGB: a flat field (dark metal 53, 51, 48; the greys' middle is 46, from 31 to 60), darker in
+  the corners (a baked shade down to about 32), light warm lines along edges (150, 141, 132: 2.1 to 3 times the
+  field), sparse dark smudges (0.64 of the field), near-black specks and hairline scratches, dashed panel outlines,
+  flat white stencil marks (205). Olive 64, 65, 38; tan 99, 81, 63; orange 81, 39, 15; bone 207, 177, 147; brass
+  142, 100, 38.
+- **The lines are the style, and they are not on every edge.** Measured with `edge_lines.py`: an inward edge never
+  has one; under 35 degrees rarely (6 to 20% of face sides); otherwise about half the edges are lined on both
+  faces, a fifth on one face only, a fifth broken, a fifth bare. A line is 1 texel a face (2 on a third, 3 now and
+  then: 2 to 3 across both), swells and thins, stops short of corners, breaks every 25 texels or so, tails off in
+  dashes. Accent-coloured parts are lined faintly or in dashes; rounds, links and rivets not at all.
+- **Their edge is hard:** 60 to 143 in one texel. Nothing on the sheet is anti-aliased but the stencil marks.
+
+### What the user sent back, round by round
+
+1. **"The grip is z-fighting with the grip mount":** both were 0.30 wide, their sides in one plane. `gunkit`
+   now stops the build on any two pieces' faces that overlap in a plane (`check_planes`); it found a second pair
+   nobody had seen (neighbouring belt links).
+2. **"The box of the bullets is just floating with nothing holding it":** the pack's own box floats under its gun,
+   and copying that was wrong. Anything hung off the gun gets a visible holder (a chute the belt runs in, open on
+   the outside so the rounds still show, and a bracket to the belly).
+3. **"The texture looks blurry compared to the other guns":** two causes. Lines painted at 2048 and reduced peaked
+   at 92 where the pack's are 141 with a hard edge (paint at the sheet's own size, no smoothing); and islands packed
+   with wide gaps filled 59% of the sheet (a margin of 0.0015 fills 71 to 78%).
+4. **"Too thick, in ALL corners with the same thickness, the others are more hand painted":** one line of one width
+   on every hard edge is what reads as generated. The rules above were measured after this and the painter draws by
+   them. Measure a painted detail's coverage, width and breaks on the pack, and run the same measurement on ours,
+   before showing it.
+
+### Building it (`painted/gunkit.py`, a gun's own file)
+
+- **A gun is a list of pieces.** `kit.extrude(outline, x0, x1, material, ...)` pushes a convex outline along its
+  local X: `rect(y0, y1, z0, z1, corner cuts)` for a chamfered block, `ngon(8, r)` for a barrel. A matrix places a
+  piece that is not along the barrel (`ALONG_Z` for an upright box, `T(...) @ rot_y(...)` for a leaning grip).
+  `ch0` / `ch1` chamfer its ends, `hole` bores a muzzle. `heavy_minigun.py` is 157 lines for 81 pieces.
+- **`sym` is what buys the texel density.** `sym="y"` for a piece the same left and right, a list of mirror planes
+  for a box the same four ways, `sym=6` for a drum the same every sixth of a turn; `kit.instance(group, M, build)`
+  for a piece repeated (six barrels, rivets, a belt's rounds, a mirrored pair). One share is painted, the rest
+  borrow its texels: 1,026 of the minigun's 1,467 faces borrow.
+- **Share only where the surroundings repeat too.** The shared paint carries the shared shading. The housing could
+  be mirrored only once the motor's side got a pod the same shape as the feeder's: otherwise the feeder's contact
+  shadow would show on the bare side.
+- **`weight` and `squash`** give fewer texels to what is rarely seen (the belly 0.65, the axle 0.5) and along a long
+  plain piece (the barrels 0.4): the build prints which pieces take most of the sheet with `sheet_shares=True`.
+  Islands more than half buried are shrunk on their own.
+- **The number to watch** is "pixels a unit on full-weight faces": 227 here against the pack's 243 to 331. Under
+  about 200 the lines get soft whatever the painter does.
+- **Buried faces are dropped** (a face wholly inside another piece), tested at points scattered over the face: at
+  its centre and corners alone, a housing's whole side was dropped, because that is exactly where its rivets and a
+  cover plate sat.
+- **Repeatable to the byte.** The same file gives the same sheet, the same UVs and the same FBX mesh every run,
+  headless or in the open Blender, so a refactor is checked with `cmp` on `paint.json`, `color.png`, `emissive.png`
+  and `roblox/bake.json`. Change a piece and the UVs move: the mesh and both maps go up again together.
+- **A minigun's parts** (section 18 lists them) and their rules carry over: the grip stands off the back at 70
+  degrees with a thumb button and no guard.
+
+### Painting it (`painted/paint.py`)
+
+- It reads `paint.json` (each face's place on the sheet and its material, each hard edge as each of its faces sees
+  it, the marks) and `ao.png` (Cycles' ambient occlusion, 96 samples, reach 0.7), and paints in this order: flat
+  fields, the shade, a slow drift of value, smudges and specks, edge lines, dashes, stencil marks. 0.6 s.
+- **Materials** are `gunkit.ZONES` and `paint.PALETTE` together: add a material in both.
+- **Edge lines** are strips of whole texels drawn per face side, each edge's style drawn from dice seeded by the
+  edge so its two faces agree: `line_style` holds the shares. Three special cases, each from a picture that looked
+  wrong: a line never crosses onto a neighbouring island (islands are 3 texels apart); a strip a few texels across
+  (a small chamfer) takes one texel from one edge only, or it fills into a fat bar; a squashed piece (the barrels)
+  is lined end to end or not at all, since a break in stretched texels reads as a row of dashes.
+- **Stencil marks and dashed panels** are asked for by a model point on a face (`kit.decal`, `kit.stitch`); the
+  shapes are `paint.MARKS` (ours: a horned skull, three slashes, chevrons; never the pack's own logos). On a mirrored
+  piece a mark shows on both sides.
+- **The emissive mask** (`emissive.png`) is the colour map's twin: a piece's `glow=("ramp", x at full, x at none)`
+  or `("flat", value)`. The minigun's barrels ramp over their front 39% (the Starter Minigun's share) and the front
+  clamp is at half. The preview material lights it: raise its Emission Strength to 18 to see the game's hottest.
+
+### Into the game
+
+- **Which side is which.** The pack's machine gun has its box on its left; the game's minigun carries feeder and
+  can on the shooter's RIGHT, clear of the body at the hip. `build(game={"mirror": True})` finishes the gun as the
+  mirror image. With the muzzle toward -X and Z up, the shooter's right is +Y.
+- **The export** (`roblox/<name>.fbx`, written by the build): Roblox's importer takes Blender's x, y, z as the
+  game's -x, z, y, so a model point (x, y, z) is written as (-x, -y, z) and arrives as (x, z, -y), in studs at the
+  data's `Length` (`game["length"]`). `roblox/bake.json` holds each mesh's centre and size and the muzzle (the top
+  barrel's bore, not the axle) in that frame.
+- **Upload, as section 18:** Tripwire `upload_asset` the FBX as a Model and `color.png`, `emissive.png` as Decals;
+  `download_asset` each Decal and read its file's `id=` (the Image id); `download_asset` the Model to
+  `roblox/upload.rbxm`; write the ids in `roblox/asset_ids.json`; then
+
+  ```sh
+  python3 tools/uimatt/strip.py $G/HeavyMinigun/roblox/upload.rbxm $G/HeavyMinigun/roblox/upload_stripped.rbxm Tags
+  cd $G/StarterMinigun && lune run build_rbxm.luau ../HeavyMinigun/roblox/upload_stripped.rbxm \
+    ../HeavyMinigun/roblox/bake.json ../HeavyMinigun/roblox/asset_ids.json ../../Guns/Common/HeavyMinigun.rbxm HeavyMinigun
+  ```
+
+  The fifth argument names the model (the gun's `ModelName`). The file has the same shape as `4.rbxm`: `Frame` with
+  `Muzzle`, `Body`, and `Spin` holding `Barrels` with the emissive mask at strength 0. No `IsPixelArt`: this sheet
+  is meant to be filtered.
+- **The data file** (`src/Global/Data/Guns/HeavyMinigun.luau`, a new `EGunsIds` entry). A second gun in a tier needs
+  a `Price` above 0: `LoadoutCore` takes a tier's free gun as its starter, and two free guns would fight for it.
+- **Its effects** are the Starter Minigun's kit under a look of its own (`gunFx`'s `HeavyMinigunFx`:
+  `Templates = "MinigunFx"`), because where the casing leaves and where the flash sits belong to the model. Both are
+  in the muzzle's space (+X the shooter's right, +Y up, +Z back along the barrel), in studs at the data's `Length`:
+  `FlashOffset` is from the muzzle to the barrels' axis (0, -0.19, 0); `Port` is the feeder's outer face (0.62 right,
+  0.12 under the muzzle, 2.69 back). Read them off `bake.json` and the pieces' numbers times its `Scale`.
+- **The hold** (Viewmodel.md sections 3, 7, 8): `Hands` and `Barrel` are shares of the gun's box, (xmax - x) / length
+  from the back and (z - zmin) / height from the bottom in the model's own units: the rear grip's middle gave Right
+  (0.054, 0.767), the carry handle's sleeve Left (0.245, 0.888), the barrel axis 0.52. Then `tools/ree/guns.sh
+  "Heavy Minigun" "Starter Minigun"` (the two side by side), `tools/ree/bodyposeall.sh` with the same names, and
+  the back fit as section 18 says (copy `backGunFits.luau` aside, run `tools/ree/backgunfits.sh` until it converges,
+  keep only the new gun's entry, StyLua, look with `tools/ree/backgunall.sh`).
+- **What the game's own code makes of the model** was read in ree (`tools/ree/GunTool.luau`, its command in its
+  header: it mounts the model, runs `buildGunTool` and prints the `Spin` weld, the muzzle in the Handle's space and
+  each SurfaceAppearance's mask and strength; run it for the Starter Minigun too and compare), then in a lobby
+  playtest at the range: the server owned and equipped the gun on the profile
+  (`DatabaseService.Update`, put back before stopping), stood the body at `RangeCore.BOOTHS[1]`, `Four` tapped,
+  `ButtonR2` held three seconds, and a client probe printed on change: the barrels turned, the spin's Start, Loop
+  and Stop played, the heat rose to 18 and cooled. In the lobby `weapons give heavyminigun` owns it; in a match
+  `gun heavyminigun` holds it.
+- **A script cannot read `SurfaceAppearance.ColorMap`** ("lacking capability Plugin"): a probe that did threw every
+  frame. Read `EmissiveMaskContent ~= Content.none` and `EmissiveStrength`, and wrap a probe's read in `pcall`.
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Barrels) | Model 75302465386991 (mesh ids 119297949161184, 135300496088596) |
+| Colour map, 1024 | Image 75354855131928 (Decal 126696777181737) |
+| Emissive mask, 1024 | Image 99036536401552 (Decal 114698022235609) |
+
+Not seen in Studio: its window was off screen that day, so the sheet in the engine's own filtering (3 texels between
+islands, mipmapped at a distance) is unjudged. Not played in a match: the Game place's Studio had no `rojo serve`
+running. The look was judged in Blender beside the pack, the hold on ree and ror's untextured renders.
+
+## 20. The pack's own twelve guns, each with a piece that works (2026-11-29)
+
+The twelve BlockyGunz models themselves became the game's guns that day, replacing the old place's twenty (their
+model files are in `Assets/models/GunsOld`, outside what Rojo serves). The Starter Minigun (section 18) stayed, its
+paint changed to carry the skull, and the Heavy Minigun (section 19) became a look of it (`TGun.Skins`, below). The
+whole pipeline is `Assets/models/GunSources/BlockyPack/`:
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py [gun ...]         # out/<Model>/: Body.json and a .json a moving piece, color.png, emissive.png, bake.json
+blender -b --factory-startup --python export.py -- [Model ...]   # out/<Model>/<Model>.fbx and six previews a gun
+python3 sheet.py                  # preview/rest.png and peak.png: every gun at rest, then worked and hot
+python3 upload.py [Model ...]     # through Tripwire: the FBX and both maps up, the Image ids, upload.rbxm back
+./build.sh [Model ...]            # Assets/models/Guns/<rarity>/<Model>.rbxm
+# then, from the repo root: tools/ree/guns.sh, tools/ree/bodyposeall.sh, the back fits (Viewmodel.md)
+```
+
+`bake.py` also writes `bbmodel/<Model>.bbmodel`: the model as it was baked (a group a piece, the bolt handles in,
+the finished texture with their paint), to open in Blockbench and try a change in. `guns.py` and the pack's own file
+stay the source; a change tried there goes back into `guns.py`.
+
+`guns.py` is the one file a gun is described in: its model name and rarity folder, its length in the hand, its
+muzzle and casing port, the cubes that heat, the pieces that move, and where its hands go. `bake.py` prints each
+gun's `Hands` and `Barrel` for its data file. It keys a gun by the pack's own name (`Glock-19`, `M107`), which is
+not what players see: the data's `Name` is (`Pistol`, `Heavy Sniper`; CLAUDE.md, "Data").
+
+### What the pack's files needed
+
+- **The colour is `textures/<gun>_texture.png`, not the picture inside the `.bbmodel`.** Three of the twelve (M107,
+  M16, SCAR) still carry Blockbench's blue, pink and green template squares in their embedded copy, on faces that
+  show (the M16's stock, the M107's bipod). The files beside them are the finished paint, same size and layout.
+  (The reverse of section 4's lesson, where the glTF's embedded picture was the right one: compare the two before
+  trusting either. `ImageChops.difference(...).getbbox()` on RGBA images looks only at alpha and said "same".)
+- **Two faces of every cube have their UVs backwards** (u1 < u0): the texel grid is walked in the texture and laid
+  on the face mirrored. None is turned (`rotation`), none shares texels with another, all sit on whole pixels, so a
+  face's glow can be painted by its own texels.
+- **A flat cube (a trigger loop) has four zero-size faces**: skipped.
+- **A pack texture holds stray texels no face shows** (the UMP45's reach x 196 of 256 where its faces end at 128):
+  the maps are cropped to the faces' UVs, not to what is painted.
+- **Every cube is named "cube"**: `guns.py` names them by their index in `elements` (`study/boxes.py` lists them in
+  that order).
+- **The upload's MeshParts come back with their pivot turned**: each carries a `PivotOffset` a quarter turn about X
+  (the FBX's Z-up into Roblox's Y-up). Anything that reads the model's pivot sees it turned. The Eye Book's Tool hangs
+  its Handle on the model's pivot (`buildGunTool`'s book path) and turns its covers about it, so the whole book lay
+  flat in the hand until `build_book.luau` set every piece's `PivotOffset` back onto the hinge, unturned (2026-11-30).
+  Reset it in the build script of any model whose pivot is used.
+
+### The pieces that move
+
+| Gun | Piece | What it does |
+| --- | --- | --- |
+| Glock-19 | `Slide` (its top and both sights) | runs back 1.25 units over the barrel, which stays |
+| Revolver | `Hammer`, `Cylinder` | the hammer tips back 35 degrees about its foot; the cylinder turns a quarter a shot and stays |
+| UZI, UMP45, M16, AK-47, SCAR, Dragunov, M249 SAW | `Bolt` (made: a handle each side of the receiver) | runs back 2 to 2.5 units |
+| M107 | `Barrel` (the barrel and its brake), `Bolt` | the barrel recoils 1.25 units into the handguard and comes home slowly |
+| Double Barrel | `Break` (both barrels, the rib, the fore-end) | drops open 24 degrees about the hinge, the left hand with it |
+| SPAS-12 | `Pump` | worked back 2 units and home by the left hand |
+
+- **Where a piece goes is on the model; how it gets there is its name's.** Each piece is a child Model named in
+  `GunsCore.PIECES`, its PrimaryPart the piece's one mesh, carrying two attachments: `Pivot`, and `Peak`, which is
+  Pivot at the end of the travel (moved back for a slide, turned about its own X for a turn). `buildGunTool` hangs
+  it on a Weld of its name; `Client/Utils/gunAction` reads the travel once (`Travel`) and moves the piece in the
+  Pivot's frame, so a turn is about the hinge and a scaled copy (first person) uses its own, scaled, attachments.
+  The timing is `gunAction.MOTIONS[name]`: a snapped piece (thrown by the shot) is out in a blink and coasts home,
+  a worked one (a hand moves it) eases both ways and lands its far end on the cycle sound, a stepped one (the
+  cylinder) never comes home.
+- **A piece on its way home goes back out from where it is** (`From`), never from rest: a bolt on a gun that fires
+  faster than its cycle would snap otherwise.
+- **The bolt handles are the only boxes added** (0.75 x 0.5 x 0.5, the pack's lighter metal 84 / 69 / 63 / 53, its
+  barrel greys on the tan SCAR), on BOTH sides: first person sees a gun's left side and top, so a handle on the
+  right alone (where an AK's is) would never be seen by the player holding it. They are painted into empty texture
+  right of the pack's faces by `bake.paint_added`.
+- **The left hand goes with the piece it holds** (`TGun.LeftHandOn = "Pump"` or `"Break"`): first person moves the
+  hand's point by the piece's own transform, third person by `gunAction.Shift` (the piece off its rest in the
+  Handle's space).
+- **lune writes a CFrame's twelve numbers, not its maths**: `build_rbxm.luau` writes Pivot and Peak's rotation
+  matrices out by hand (`CFrame.lookAt` faced backwards in lune once). Checked in ree on the built Tool: the hammer
+  turns 35 degrees with its pivot still to 0.0000 studs, the break 24.
+
+### Heat on every gun
+
+- Every mesh of a pack gun carries the emissive mask; `gunSpin` and the first-person copy raise `EmissiveStrength`
+  only on the SurfaceAppearances that have one (`EmissiveMaskContent ~= Content.none`, read once when the gun first
+  fires), so a minigun's body is never written. A LocalScript can make that read: checked live on 2026-11-29, all 30
+  gun surfaces, no error. A shot adds its `FireInterval`'s share of four seconds, so every gun is at its hottest
+  after four seconds of its own steady fire, and a slow gun's heat holds for one and a half of its intervals before
+  it cools.
+- **The mask is banded back from the muzzle** over `hot.reach` units on the barrel's cubes, at half on the `warm`
+  ones (a sight on the barrel, the housing round a short barrel), the bore left dark.
+- **A light texel is masked down** (`GLOW_GREY` 51 over its brightness): the game draws mask x strength x the colour
+  map, and the strength is tuned for the pack's near-black barrels, so the white Revolver's burned out to yellow in
+  the first render and now glows as the black guns do.
+
+### What a frame costs
+
+- **A gun with nothing to turn is asleep unless it is hot.** `gunSpin.Drive` is called every frame the aim is held,
+  on every gun: it returns at once for one with no `Spin` Weld, and `Step` works a speed, an angle and the sounds
+  out only for one that has it. A pack gun is in the step list from its first shot until it has cooled.
+- **A piece's place is worked out once a frame and kept** (`gunAction`'s `Placed`): the Weld is written with it, and
+  a hand that goes with the piece reads it back (`Shift`) instead of reading the Weld's `C0`, a property read each
+  frame for every body holding a shotgun. The travel's frame in the Handle's space (`Rest * Pivot`) is made when
+  the gun first fires, so a moving piece is two multiplies a frame.
+- **A swatch that is not on show draws no gun.** The stage builds a swatch for as many looks as the gun with the
+  most has; a hidden one asked for gun 0, or it would copy a model into its ViewportFrame each time another gun
+  was picked.
+
+### What the game needed
+
+- **`GunsCore.FindAxes` points the barrel at the model's `Muzzle` attachment** when it has one. The volume test (the
+  heavier end is the stock) is decided by a few small pieces on a model whose body is one mesh the size of the
+  gun.
+- **A model's `Port` attachment is where its casing leaves** (`buildGunTool` copies it onto the Handle, `gunFx`
+  reads it in the muzzle's space), so six guns share `RifleFx` with no look of their own. `TGun.HasCasing = false`
+  (the Revolver) throws none.
+- **A first-person casing is a template of its own**: the copy is drawn at its hold's scale, so `gunFx` throws the
+  kit's casing scaled to it (`casingAt`), and the casing pool keeps parts per template. With the pool at its cap a
+  new template got none (2026-11-30: after the minigun, no first-person casings on the UZI or Double Barrel and
+  only some on the AK-47), so `motorParts.Take` rebuilds a parked part of another template. A new gun, kit or hold
+  scale needs nothing for it; a new pool that keeps parts per template gives parked ones up the same way.
+- **A skin is the gun's own record with another model's look** (`TGun.Skins`, `GunsCore.Look(gun, look)`: look 0
+  is the gun, 1 on are its skins in order): the same Id, Name and numbers, the skin's `ModelName`, `Hands`,
+  `Barrel` and `Fx`. Its Tool is named `<gun> (<skin>)` (`GunsCore.ToolName`), so every client finds the grips and
+  the kit from the Tool alone (`GunsCore.FromToolName`), and its back fit is under that name. A profile names the
+  skin a gun is held in and the skins owned by Name (`TProfile.Loadout.Skins`, `SkinsOwned`;
+  `LoadoutCore.LookOf`, `OwnsLook`); the wire carries the look's number (`Loadout.Sync`, `Loadout.Equip`,
+  `Loadout.Worn`, `Range.Try`). The match, the range and the back all hold the gun in it.
+- **The weapons screen's skin strip is the picker** (`WeaponsController/Stage`): a swatch a look under the plate,
+  the one on show ringed, the one held ticked, one not owned wearing the lock. Any swatch can be pressed: the gun
+  on the stage, the plate's name and count and TRY follow the look on show, owned or not. EQUIP holds the gun in
+  it (the same button, which reads LOCKED on a look not owned); L2 / R2 step through them on a pad.
+  **No skin is sold or given yet**: `weapons skin startersmg stylized` in the lobby's console owns the Stylized and
+  holds the gun in it, `weapons skin startersmg` goes back to its own look.
+- **The UZI is held as a pistol**: shouldered as a rifle, a gun that short sat against the chest.
+
+### Checked, and not
+
+- **Named `Minigun` since 2026-11-29**: another session renamed the Starter Minigun in its data that evening, so
+  its Tool is `Minigun`, its skin's `Minigun (Stylized)`, and those are the names the tools and the back fits
+  take. The text above and Balance.md still say Starter Minigun.
+- `tools/ree/GunTool.luau` on five of the built files (muzzle out of the barrel, each piece's Weld, every surface
+  Pixelated); `tools/ree/guns.sh` for all thirteen (side views: every hand on its grip, every barrel line on its
+  barrel; first person: every muzzle under and right of the crosshair); `tools/ree/bodyposeall.sh`; the back fits
+  from scratch (seven passes) and `tools/ree/backgunall.sh`.
+- Both render harnesses now work the held Tool on each shot (`gunAction.Kick`, `gunSpin.Kick`), so a film of a gun
+  shows its pieces move.
+- A lobby playtest with a probe that takes each gun at the range (`RangeController.Try`), holds the trigger
+  (`WeaponController.IsTouchTriggerDown`: a simulated `ButtonR2` did not reach the game that day) and prints each
+  Weld's furthest travel and the glow: Glock slide 0.42 studs, hammer 35 degrees, cylinder stepping, break 24
+  degrees, pump 0.44 studs, every surface Pixelated.
+- **A solid box with see-through texels is a hole in the game.** The Double Barrel's fore-end had its top face
+  rubbed out under the barrels, the 1-texel gap between them included: Blockbench draws a face from both sides, so
+  the gap showed the box's far wall; a MeshPart is drawn from one, and the user saw straight through the gun.
+  `bake.fill_holes` paints such texels with the nearest painted one of the same face; a flat cube (a trigger loop)
+  and a plate a texel thick (the SCAR's sight, holed on both faces) keep theirs.
+- **Sounds**: only the starters have their own (Glock-19, Double Barrel, M16, Starter Minigun). The nine paid guns
+  fire silently (`TGun.Sound` is nil) until their sound round; the old place's library gun sounds are out of the
+  bank.
+- The skin picker in a lobby playtest (simulated clicks did not reach the game that day, so a probe sent what the
+  buttons send): the server giving the skin unlocked its swatch and moved the tick; the screen opens on the look
+  held; `Loadout.Equip` in each look answered EQUIPPED / EQUIP; TRY held the gun's Tool in its skin (`<gun> (Stylized)`), then
+  `Starter Minigun`. The strip's states are drawn by `tools/uimatt/Weapons.story.luau` (moments Skin, SkinOwned).
+  **Not done by hand: a click on a swatch itself.**
+- **Not seen in Studio**: both windows were on a hidden desktop, so the textures, the sharp pixels and the glow's
+  look in the engine are unjudged. The look was judged in Blender (`preview/rest.png`, `preview/peak.png`), which
+  samples the maps texel by texel as Pixelated does. Not played in a match: the Game place's Studio had no
+  `rojo serve`.
+
+| Model | FBX (Model asset) | Colour map (Image) | Emissive mask (Image) |
+| --- | --- | --- | --- |
+| Ak47 | 113218435058289 | 100036537405007 | 77173688407421 |
+| DoubleBarrel | 124231297955272 | 72555406239655 | 120597088774160 |
+| Dragunov | 137529231837880 | 109360408598305 | 128374742361722 |
+| Glock19 | 117594778531259 | 122200788575353 | 96330761270693 |
+| M107 | 107509288654534 | 84528452383930 | 95224444944145 |
+| M16 | 103938959930883 | 97882098715787 | 116588303518920 |
+| M249 | 131939024611473 | 133912397940449 | 120722127115812 |
+| Revolver | 88135536444722 | 135043427823637 | 123830179489355 |
+| Scar | 137822258457945 | 94039838974705 | 94826480777660 |
+| Spas12 | 107181028706728 | 111427357403165 | 72328412829398 |
+| Ump45 | 82476351704942 | 123853532110115 | 75991462807625 |
+| Uzi | 115492588240871 | 128290269736946 | 133552465800752 |
+| Starter Minigun's colour map with the skull, 255 x 89 | | 78519333027973 (Decal 123922433888519) | |
+
+## 21. A gun of ours in the pack's kit, in colour (the Multi Pistol, 2026-11-30)
+
+The Multi Pistol first went into the game as the voxelspawns flintlock (`vs_pistol_multi`: one pixel a unit, flat
+saturated blocks). The user: "doesn't go with the style of the blockygunz, remake it so it goes with its style, it's
+the first rare weapon so its colors should be a little bit different rather than gray / black". It was rebuilt by a
+generator in the pack's kit: `Assets/models/GunSources/MultiPistol/`. Section 18 is the style and section 20 the way
+into the game; this section is what a COLOURED gun of ours, a second moving piece and five rounds of feedback added.
+
+```sh
+cd Assets/models/GunSources/MultiPistol
+python3 make_multipistol.py preview   # MultiPistol.bbmodel (+ texture), the z-fight and muzzle checks, preview/*.png
+# into the user's open Blockbench: the first time loadModelFile({path, content, name}) through risky_eval, after
+# that blockbench_load.js (one undo step; it stops if the tab has unsaved work)
+# ONLY WHEN THE USER ASKS FOR IT IN THE GAME:
+cd ../BlockyPack
+python3 bake.py Multi_Pistol          # out/MultiPistol/: a mesh a piece, color.png, emissive.png, bake.json
+blender -b --factory-startup --python export.py -- MultiPistol   # the FBX and preview_*_rest / _peak.png
+python3 upload.py MultiPistol         # through Tripwire (what needs an upload: the table below)
+./build.sh MultiPistol                # Assets/models/Guns/Rare/MultiPistol.rbxm
+# then, from the repo root: the data's Hands and Barrel (bake.py prints them), and the checks under "Into the game"
+```
+
+### The shape
+
+- **A real thing, looked up first**: a box-lock "duck's foot" pistol, the three-barrelled volley pistol. A box-lock
+  has its hammer on top in the middle (so it reads from both sides and from behind, where first person looks) and
+  no wood under the barrels, only the grip.
+- **The pack's kit, measured again** (`study/boxes.py` on the Glock, the Revolver and the Double Barrel): its
+  1 x 1 barrel, its sight wedge, its 2 x 2.5 trigger plane tipped 12.5, its grip foot as the butt cap, its belly
+  strip. What is the gun's own: the outer barrels turned 12.5 degrees about their breech ends (the pack's angle; at
+  22.5, the flintlock pack's, it came out 7 wide on 9 long), a collar the three barrels leave, and a curved butt of
+  two boxes tipped 25 and 45 (the Double Barrel's stock is two tipped boxes too).
+- **A muzzle ring is 6 x 6 pixels** (1.5 units) on the 4 x 4 barrel, so its 2 x 2 bore sits in the middle; at 1.25
+  the bore would be half a pixel off (section 18, round 4). `check_muzzles` asserts it and prints one.
+- **In numbers**: 16 boxes, 9.7 long, 5.3 tall, 5.5 wide, 21 colours, 250 triangles, maps 128 x 41. The Glock is
+  5.9 long and the Revolver 6.9, so at the data's Length 2.4 a unit is 0.25 studs where the Glock's is 0.32. The
+  pack's own guns already differ as much (a rifle's unit is 0.20 studs).
+
+### The colours
+
+- **Every grey the pack paints goes through one function** (`steel(v)`: a step lighter, and blue), so
+  `pack_paint`'s motifs (the barrel's teeth and dashes, the belly, the stamp, a rivet) are reused as they are and
+  come out as blued steel: field `#283652`, barrel `#3b4d72`. The pack's silver (107 / 117 / 132) is mapped to brass,
+  so its stamp is a brass maker's plate and its rivets brass heads.
+- **Three materials and where each goes**: blued steel (barrels, collar, lock, hammer), the pack's wood on the grip,
+  brass where the gun works (muzzle rings, the collar's front band, the plate, the trigger guard, the butt cap).
+  Brass `#fae282 #ecbe46 #cd962c #a06c20 #704818`, light to dark.
+- **The pack's wood, read off the Double Barrel's grip** (`#91604e #865141 #773f34 #6b312c`): bands of the four
+  tones across the grain (`GRAIN`), drifting a pixel across every row or two down the grip. An end face is one tone
+  a row, in runs of two or three.
+- **A part that moves takes the tones of what is round it.** The hammer in the pack's lighter metal (84 to 58) was
+  sent back: "too light compared to what is around it". It is 51 / 40 / 33 / 25 now, the lock's own.
+
+### What the user sent back, round by round
+
+1. **I uploaded it without being asked.** The request was the model, with Blockbench open; I ran the bake, the
+   upload and the build on my own. "I didn't said to upload." An upload makes permanent assets (Open Cloud cannot
+   delete them) and a model is reviewed in rounds. A model request ends at the generator, the tab in Blockbench and
+   the renders; the game's file, the data and the uploads wait for the user's word. Unused uploads are listed in
+   `MultiPistol/unused_uploads.json`.
+2. **A command the user stops may already have run its first steps.** The stopped one had written the first
+   draft's `Hands` into the gun's data before its render began, and I reported the file as untouched. Read the files
+   back before saying what a stopped command changed.
+3. **"What is this button on the top? It shouldn't be like a hammer of a revolver?"** A flintlock's cock, flint,
+   frizzen and pan, correct for the real thing, read as unknown blocks. The hammer is a revolver's now (an arm and a
+   thumb spur) and nothing else stands on the lock. A block I then put under it as a striker was the same mistake:
+   a small cube on top of a gun is a button.
+4. **A locator is drawn as an icon on the model** (an anchor on the pan, another in the bore): it read as a mark
+   painted on the gun. The generator writes none; the muzzle and the port are constants it hands to `guns.py`.
+5. **"The thing on the top of the middle barrel is going through it."** The pack's sight wedge (1 x 1 x 0.5 turned
+   45) sunk to its middle in a 0.75-long ring came out through the ring's front and back. It is the wedge at half
+   size standing on the ring, only its lower corner in it.
+6. **"The hammer goes up instead of down like a normal hammer"** was about the ANIMATION: cocked at rest and
+   thrown forward by the shot, the hammer rose. I changed its pose at rest and uploaded a new mesh; "I was only
+   talking about the animation, not the model". A complaint about how a piece moves changes its travel only. The
+   hammer now leans back 35 degrees at rest and a shot tips it 25 further back and down, then home: the Revolver's
+   motion. 25 is as far as the spur goes before it sinks into the lock's back.
+
+### Two checks the generator added
+
+- **`check_sides`**: `make_minigun.check_coplanar` only compares boxes turned the same way. Two boxes tipped by
+  different angles about Z still share a side plane when they are as thick as each other, and z-fight where their
+  outlines cross: the grip and the butt did, as speckles in `bbrender`'s side view. The butt is a pixel thicker each
+  side now, the cap another.
+- **Outputs compared by checksum** after a tidy-up of the generator: `MultiPistol.bbmodel`, the texture and
+  `out/MultiPistol/*.json`, `color.png` and `emissive.png` came out byte for byte the same (the FBX carries a
+  time, so it never does).
+
+### Into the game
+
+- **`guns.py` takes a model of ours with `made`** (the folder beside `BlockyPack` that holds `<made>.bbmodel`):
+  `bake.made_source` reads the texture inside the file and the cubes by NAME. The Multi Pistol's entry takes its
+  muzzle, port, recoil, hammer travel, pivot and cube names from the generator's constants, so a change of shape
+  cannot leave them behind. A hidden face (`texture: null`) is skipped, a texel under another box of the same piece
+  is left out.
+- **Two pieces**: `Barrel` (the three barrels, their rings and the sight) runs 0.75 back into the collar, which is
+  long enough to keep their ends inside; `Hammer` turns -25 about Z through its foot. A positive turn about Z is
+  counter-clockwise seen from +Z with the muzzle on the left: the top goes toward the muzzle. The Revolver's is -35.
+- **The heat mask is read off a texel's RED** (`bake.glow_of`, was its strongest channel): the glow's tint is red,
+  so a blue barrel glows by its red alone, and masked by its blue it came out at half. Greys are unchanged. On blued
+  steel the heat still reads salmon, not red, because the blue of the lit colour map stays under it; the brass rings
+  (warm, at half) glow orange. A bore must be 14 or darker in every channel to stay dark (`BORE_GREY`).
+- **What a change costs:**
+
+| What changed | What goes up again | Then |
+| --- | --- | --- |
+| A box's place, size or pose at rest | the FBX (take `model` out of the gun's entry in `asset_ids.json`) | `build.sh`, the data's `Hands` and `Barrel`, the back fit |
+| Paint only | the two maps (`upload.py --maps`) | `build.sh` |
+| A piece's travel, the muzzle, the port | nothing: they are attachments in the `.rbxm` | `bake.py`, `build.sh` |
+
+- **`upload.py` skips a gun that is in `asset_ids.json`**: a replaced model's entry moves to `asset_ids_old.json`
+  first. To build from a mesh already uploaded, Tripwire `download_asset` it to `out/<Model>/upload.rbxm` and
+  gunzip it (a fresh download is gzipped).
+- **`bake.py` prints the data's `Hands` and `Barrel`**: they are shares of the gun's box, so a hammer that stands
+  higher at rest changes both.
+- **The checks, from the repo root**: `tools/ree/GunTool.luau` (each piece's Weld, the mask on every surface,
+  Pixelated); `tools/ree/guns.sh "Multi Pistol"` (the hand marks on the grip, the barrel line, first person);
+  `tools/ree/bodyposeall.sh "Multi Pistol"`; a `tools/ree/Viewmodel.luau` run with `"Only":"Shoot","Debug":true`
+  prints each piece's travel a frame (hammer 25 degrees, barrels back and home).
+- **The back fit**: copy `backGunFits.luau` aside, run `tools/ree/backgunfits.sh`, put only this gun's block from
+  the new file into the copy, write it back, StyLua. Check with `diff` against the copy, not `git diff`: other
+  sessions' uncommitted work is in that file. The gun lies on its side, so the fan stands off the back (the old
+  model's did too).
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body, Barrel, Hammer) | 97276443157626 |
+| Colour map, 128 x 41 | Image 118799712711918 (Decal 90411270120572) |
+| Emissive mask, 128 x 41 | Image 89466835375305 (Decal 79573729818256) |
+| The voxelspawns model it replaced | `BlockyPack/asset_ids_old.json` |
+
+Not seen in Studio and not playtested: the look was judged in `bbrender`, in the user's Blockbench and in Blender
+(`out/MultiPistol/preview_*.png`), the hold and the pieces in ror and ree. The gun's sound and effects were made for
+the flintlock (a flint, a pan's flash) and were not changed.

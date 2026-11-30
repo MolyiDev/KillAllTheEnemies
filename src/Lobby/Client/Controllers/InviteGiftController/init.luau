@@ -13,8 +13,9 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
-local InvitesCore = require(ReplicatedStorage.Shared.Core.InvitesCore)
+local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Toast = require(script.Toast)
 local Types = require(script.Types)
 
@@ -37,7 +38,7 @@ local InviteGiftController = {}
 
 local state: Types.TToastState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	Friend = source(nil :: Types.TFriend?),
 	Gems = source(0),
 	ShownAt = source(-math.huge),
@@ -46,12 +47,14 @@ local state: Types.TToastState = {
 	CallAt = source(-math.huge),
 }
 
+-- Now is written only while something moves, so the toast at rest redraws nothing.
+local stir = UiClock.Motion(state.Now)
+
 -- When the toast is due (os.clock; math.huge once answered, or while none is offered), whether the lobby covers it,
--- until when Now ticks, when the light next crosses INVITE, and when its Gems stamp down (math.huge once sounded).
+-- when the light next crosses INVITE, and when its Gems stamp down (UiClock time; math.huge once sounded).
 -- Offers: counts Invites.Gift, so a friend still being picked for one the server has since taken back is dropped.
 local dueAt = math.huge
 local isBlocked = false
-local motionUntil = -math.huge
 local nextCall = math.huge
 local stampAt = math.huge
 local offers = 0
@@ -61,10 +64,6 @@ local releasePadKey: (() -> ())? = nil
 -- Whether anything covers the lobby (a screen, a pad, a party's invite): the toast slides out and comes back after.
 function InviteGiftController.SetBlocked(isBlockedNow: boolean)
 	isBlocked = isBlockedNow
-end
-
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
 end
 
 local function isUp(): boolean
@@ -79,7 +78,7 @@ local function show(now: number)
 	nextCall = now + Tune.CALL_EVERY
 	stampAt = now + Toast.STAMP_SECONDS
 	-- Its bar drains the whole time it is up.
-	stir(math.max(Toast.ARRIVE_SECONDS, Toast.LAPSE_SECONDS))
+	stir(now + math.max(Toast.ARRIVE_SECONDS, Toast.LAPSE_SECONDS))
 	-- It comes in as the quest card does; its Gems stamp with their own sound (Assets/sounds/Review/InviteGift).
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 end
@@ -91,7 +90,7 @@ local function hide(now: number, answer: string)
 	end)
 	nextCall = math.huge
 	stampAt = math.huge
-	stir(Toast.LEAVE_SECONDS)
+	stir(now + Toast.LEAVE_SECONDS)
 end
 
 -- Roblox's invite screen for the friend named (any friend when none is), tagged so their first join pays the gift.
@@ -107,13 +106,13 @@ local actions: Types.TToastActions = {
 	Invite = function()
 		if not isUp() then return end
 		dueAt = math.huge
-		hide(os.clock(), "Invite")
+		hide(UiClock.Now(), "Invite")
 		sendInvite(state.Friend())
 	end,
 	Close = function()
 		if not isUp() then return end
 		dueAt = math.huge
-		hide(os.clock(), "Close")
+		hide(UiClock.Now(), "Close")
 		ClientNetworkInvites.DeclineGift.Fire()
 	end,
 }
@@ -173,7 +172,7 @@ end
 -- has run, the stamp's sound and the light's calls.
 local function step(now: number)
 	if isUp() and now >= state.ShownAt() + Toast.LAPSE_SECONDS then dueAt = math.huge end
-	local isWanted = now >= dueAt and not isBlocked
+	local isWanted = os.clock() >= dueAt and not isBlocked
 	if isWanted and not isUp() then
 		show(now)
 	elseif not isWanted and isUp() then
@@ -201,7 +200,7 @@ local function step(now: number)
 	if now >= nextCall then
 		nextCall = now + Tune.CALL_EVERY
 		state.CallAt(now)
-		stir(Toast.CALL_SECONDS)
+		stir(now + Toast.CALL_SECONDS)
 	end
 end
 
@@ -215,12 +214,10 @@ InviteGiftController.OnStart = function()
 		return Toast.Build(state, actions)
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so the toast at rest redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
-			if now < motionUntil then state.Now(now) end
 		end)
 	end)
 

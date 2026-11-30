@@ -11,7 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local burstLayers = require(script.Parent.burstLayers)
+local burstLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 

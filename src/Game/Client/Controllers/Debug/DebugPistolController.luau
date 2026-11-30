@@ -54,7 +54,7 @@ type TCell = {
 	light: PointLight?,
 }
 
-local pistol = DataCore.Guns.ById[EGunsIds.StarterPistol]
+local pistol = DataCore.Guns.ById[EGunsIds.Glock19]
 local selfCharacter: Model? = nil
 local selfRoot: BasePart? = nil
 local benchFolder: Folder? = nil

@@ -4,6 +4,10 @@
 -- body, as the aim assist does, and lined up through the bodies behind it as the game lines them up (GunsCore.LineUp).
 -- A shove is only a step back here: the second a shoved body then takes to get back up to speed (enemiesUpdate) is not
 -- modelled, so a shoving gun holds a crowd off better than this shows.
+-- A spell (TGun.Spell, the Eye Book's) is dealt on EyeBookCore's beats as WeaponService deals it: a small eye lands
+-- after its flight, drags the bodies round its point in for its gather (Push: slowed by Mass, never a boss) and
+-- bursts; every HOLE_EVERY-th shot is the hole, which drags its reach in (a body once pulled is spared it for the
+-- respite) and bursts.
 --   local Crowd = require("./crowd")(H)
 local roblox = require("@lune/roblox")
 
@@ -31,6 +35,9 @@ return function(H)
 	local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 	local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 	local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
+	local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
+	local Eye = EyeBookCore.Tune
+	local PULL_AT, _, HOLE_BURST_AT = EyeBookCore.HoleBeats()
 
 	local LAG_PAD = GunsCore.Tune.LAG_PAD
 	local EYE = Vector3.new(0, ROOT_HEIGHT + GunsCore.Tune.EYE_HEIGHT, 0)
@@ -53,7 +60,7 @@ return function(H)
 		local pad = gun.HitRadius + LAG_PAD
 		local pierce = gun.Pierce or 0
 		local damage = {}
-		GunsCore.PelletDirections(direction, seed, gun.SpreadDeg, pellets, directions)
+		GunsCore.PelletDirections(direction, seed, gun.SpreadDeg, pellets, directions, gun.FanDeg)
 		for pellet = 1, pellets do
 			local unit = directions[pellet]
 			local index, distance = GunsCore.CastBodies(bodies, EYE, unit, gun.Range, pad, -1)
@@ -166,6 +173,94 @@ return function(H)
 
 		local kills, overkills, shots, nextShotAt = 0, 0, 0, 0
 		local reached, hurt, windowUntil, windowBlow = 0, 0, 0, 0
+		-- A spell's shots in the air or gathering: { Kind, X, Z, LandAt, EndAt }.
+		local spells = {}
+
+		-- The damage a shot or a spell dealt, taken off the bodies: a kill counted (and replaced while holding a
+		-- count), a survivor shoved by a shoving gun.
+		local function land(damage, direction)
+			for index = #crowd, 1, -1 do
+				local body = crowd[index]
+				local taken = damage[body]
+				if not taken then continue end
+				body.hp -= taken
+				if body.hp <= 0 then
+					kills += 1
+					if body.reached then
+						reached += 1
+					end
+					if taken >= body.max * OVERKILL_RATIO then
+						overkills += 1
+					end
+					if count then
+						table.remove(crowd, index)
+					else
+						crowd[index] = spawn(RING_MIN)
+					end
+				elseif direction and gun.Knockback and taken >= gun.Damage * KNOCKBACK_MIN_SHARE then
+					local push = gun.Knockback * math.min(taken / gun.Damage, 1) / body.mass
+					body.x += direction.X * push
+					body.z += direction.Z * push
+				end
+			end
+		end
+
+		-- Drags the bodies within `radius` of (x, z) in at `speedOf(distance)` for a step, as Push moves them.
+		local function drag(spell, radius, speedOf, stop, now)
+			for _, body in crowd do
+				if body.data.IsBoss then continue end
+				if spell.Kind == "Hole" and (body.sparedUntil or 0) > now and not spell.Pulled[body] then continue end
+				local dx, dz = spell.X - body.x, spell.Z - body.z
+				local distance = math.sqrt(dx * dx + dz * dz)
+				if distance > radius or distance <= stop then continue end
+				if spell.Kind == "Hole" and not spell.Pulled[body] then
+					spell.Pulled[body] = true
+					body.sparedUntil = spell.EndAt + Eye.PULL_RESPITE
+				end
+				local move = math.min(speedOf(distance) * DT / body.mass, distance - stop)
+				body.x += dx / distance * move
+				body.z += dz / distance * move
+			end
+		end
+
+		local function eyeSpeed()
+			return Eye.GATHER_SPEED
+		end
+
+		-- Each spell's step: dragging while it gathers or pulls, its burst once due.
+		local function stepSpells(now)
+			for index = #spells, 1, -1 do
+				local spell = spells[index]
+				if now < spell.LandAt then continue end
+				-- A small eye homes on the body it was aimed at: it lands where that body is (WeaponService).
+				local mark = spell.Mark
+				if mark then
+					spell.Mark = nil
+					if mark.hp > 0 then
+						spell.X, spell.Z = mark.x, mark.z
+					end
+				end
+				local isHole = spell.Kind == "Hole"
+				if now < spell.EndAt then
+					if not isHole then
+						drag(spell, Eye.GATHER_RADIUS, eyeSpeed, Eye.GATHER_STOP, now)
+					elseif now >= spell.LandAt + PULL_AT and now < spell.EndAt - Eye.COLLAPSE_SECONDS then
+						drag(spell, Eye.PULL_RADIUS, EyeBookCore.PullSpeed, Eye.PULL_STOP, now)
+					end
+					continue
+				end
+
+				table.remove(spells, index)
+				local radius = if isHole then Eye.HOLE_BURST_RADIUS else Eye.BURST_RADIUS
+				local figure = if isHole then gun.HoleDamage or gun.Damage else gun.Damage
+				local damage = {}
+				for _, body in crowd do
+					local dx, dz = body.x - spell.X, body.z - spell.Z
+					if dx * dx + dz * dz <= radius * radius then damage[body] = figure end
+				end
+				land(damage, nil)
+			end
+		end
 		local seconds = if count then WAVE_SECONDS_MAX else SECONDS
 		local ran = seconds
 		for step = 1, seconds / DT do
@@ -225,8 +320,10 @@ return function(H)
 				windowBlow = blow
 			end
 
+			if #spells > 0 then stepSpells(now) end
+
 			if #crowd == 0 then
-				if toSpawn == 0 then
+				if toSpawn == 0 and #spells == 0 then
 					ran = now
 					break
 				end
@@ -239,39 +336,57 @@ return function(H)
 			nextShotAt = math.max(nextShotAt + gun.FireInterval, now - DT)
 			shots += 1
 
+			-- A spell's aim passes over a body an eye up (flying or gathering) will burst on, unless every body is one
+			-- (WeaponController's spellPoint).
+			local taken = nil
+			if gun.Spell then
+				taken = {}
+				for _, spell in spells do
+					if spell.Kind ~= "Eye" then continue end
+					local mark = spell.Mark
+					local cx, cz = if mark then mark.x else spell.X, if mark then mark.z else spell.Z
+					for _, body in crowd do
+						local dx, dz = body.x - cx, body.z - cz
+						if dx * dx + dz * dz <= Eye.BURST_RADIUS * Eye.BURST_RADIUS then taken[body] = true end
+					end
+				end
+			end
 			local target, best = nil, math.huge
+			local fallback, fallbackBest = nil, math.huge
 			for _, body in crowd do
 				local distanceSq = body.x * body.x + body.z * body.z
+				if distanceSq < fallbackBest then
+					fallback, fallbackBest = body, distanceSq
+				end
+				if taken and taken[body] then continue end
 				if distanceSq < best then
 					target, best = body, distanceSq
 				end
 			end
+			target = target or fallback
+
+			if gun.Spell == "Eye" then
+				-- Aimed at the nearest body's chest, as the aim assist picks it; the hole hangs over the floor there.
+				local chest = Crowd.ChestOf(target)
+				local isHole = EyeBookCore.IsHole(shots)
+				local landAt = now
+					+ if isHole
+						then EyeBookCore.HoleFlight(EYE, Vector3.new(target.x, Eye.HOLE_HEIGHT, target.z))
+						else EyeBookCore.EyeFlight(EYE, chest)
+				spells[#spells + 1] = {
+					Kind = if isHole then "Hole" else "Eye",
+					Mark = if isHole then nil else target,
+					X = target.x,
+					Z = target.z,
+					LandAt = landAt,
+					EndAt = landAt + if isHole then HOLE_BURST_AT else Eye.GATHER_SECONDS,
+					Pulled = {},
+				}
+				continue
+			end
 
 			local damage, direction = Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots)
-			for index = #crowd, 1, -1 do
-				local body = crowd[index]
-				local taken = damage[body]
-				if not taken then continue end
-				body.hp -= taken
-				if body.hp <= 0 then
-					kills += 1
-					if body.reached then
-						reached += 1
-					end
-					if taken >= body.max * OVERKILL_RATIO then
-						overkills += 1
-					end
-					if count then
-						table.remove(crowd, index)
-					else
-						crowd[index] = spawn(RING_MIN)
-					end
-				elseif gun.Knockback and taken >= gun.Damage * KNOCKBACK_MIN_SHARE then
-					local push = gun.Knockback * math.min(taken / gun.Damage, 1) / body.mass
-					body.x += direction.X * push
-					body.z += direction.Z * push
-				end
-			end
+			land(damage, direction)
 		end
 
 		return kills / ran, overkills / ran, ran, reached / math.max(kills, 1), hurt

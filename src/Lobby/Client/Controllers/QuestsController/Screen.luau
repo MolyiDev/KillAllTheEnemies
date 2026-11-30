@@ -10,6 +10,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Card = require(script.Parent.Card)
@@ -328,7 +329,7 @@ end
 -- One board's five cards, for vide.switch: dealt in when the board comes up and shrunk away when another does.
 local function page(state: Types.TQuestsState, actions: Types.TQuestsActions, board: number, present: () -> boolean)
 	-- When this page's cards start growing in: the later of the open and the pick of the board.
-	local builtAt = os.clock()
+	local builtAt = UiClock.Now()
 	actions.Stir(Screen.DEAL_SECONDS)
 	local function startsAt(order: number): number
 		local from = math.max(state.OpenedAt() + Timing.DEAL_DELAY, builtAt + Timing.SWEEP)

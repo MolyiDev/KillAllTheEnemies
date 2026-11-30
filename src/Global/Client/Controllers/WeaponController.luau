@@ -1,8 +1,10 @@
 -- The gun in the local player's hands, in both places (the match, and the lobby's shooting range): the trigger, what
 -- the crosshair is over (or the aim assist's pick), and everything a shot shows (tracers, the muzzle flash and sparks
--- or the gun's own effect kit through gunFx, the sound, the camera kick, the arms' jolt). It tells the server only
--- where it aimed (Weapons.Fire); hits and damage are the server's, and the bodies' flashes and numbers come from its
--- damage events. Other players' shots arrive as Weapons.Shot and are drawn here the same way.
+-- or the gun's own effect kit through gunFx, the sound, the camera kick, the arms' jolt), and the focus (the aim held).
+-- It tells the server only where it aimed and whether focused (Weapons.Fire); hits and damage are the server's, and
+-- the bodies' flashes and numbers come from its damage events. Other players' shots arrive as Weapons.Shot and are
+-- drawn here the same way. A spell (TGun.Spell, a book) draws no bullet, flash or tracer: its shots go to CastSpell,
+-- which EyeBookController sets.
 --
 -- What a gun can hit is every EnemyWorld row tagged Enemy with a CFrame (its feet) and an AimShape: the match's
 -- enemies (EnemiesController) and the range's dummies (RangeController) alike.
@@ -19,12 +21,13 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local BodyPoseController = require(script.Parent.BodyPoseController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
-local gunSlide = require(script.Parent.Parent.Utils.gunSlide)
+local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local tracers = require(script.Parent.Parent.Utils.tracers)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -61,7 +64,7 @@ local Tune = table.freeze({
 	CYCLE_DELAY = 0.32,
 	-- A gun's release after its last shot: its shot takes are cut this long after their hit and fade out as the
 	-- release fades in (Assets/sounds/Review/Starters, round 3). Longer than the gun's FireInterval, or a held stream
-	-- would ring between shots.
+	-- would ring between shots: a gun firing this fast or slower names its own (TGun.ReleaseDelay).
 	RELEASE_DELAY = 0.12,
 	SOUND_VOICES = 4,
 	-- Camera kick: studs at its peak against the gun's kick in degrees, and the sideways share of it, on this spring
@@ -78,7 +81,7 @@ local Tune = table.freeze({
 	POSE_KICK_MAX = 2.2,
 	-- A heavy shot shakes the view too: a gun kicking SHAKE_FROM_DEG or more shakes SHAKE_PER_KICK_DEG per degree of
 	-- kick (at most SHAKE_MAX, a blast's), over SHAKE_SECONDS at SHAKE_SWINGS. A gun that fires again sooner than that
-	-- never shakes: its shakes would run together into a buzz.
+	-- is a stream: a shake a shot would run together into a buzz, so it rumbles instead (STREAM_SHAKE).
 	SHAKE_FROM_DEG = 1.5,
 	SHAKE_PER_KICK_DEG = 0.8,
 	SHAKE_MAX = 3,
@@ -103,6 +106,10 @@ local Tune = table.freeze({
 	ASSIST_STICKY = 0.2,
 	ASSIST_CHECKS = 4,
 	ASSIST_SIGHT_SLACK = 1,
+	-- Auto-fire (the touch fire button locked on): any body on screen in the gun's range counts, the nearest weighed
+	-- over the one nearest the crosshair, and it holds its pick the same way.
+	AUTO_SCREEN = 0.25,
+	AUTO_DISTANCE = 0.75,
 	-- A new gun handed over (not a step up the match's ladder, which WeaponRunController celebrates): the arms hoist
 	-- it with this many shots' jolt and the camera dips this many studs at its peak, on the upgrade's soft spring.
 	SWAP_POSE_KICK = 1.6,
@@ -112,6 +119,30 @@ local Tune = table.freeze({
 	-- Where the player's last bullet went into a boss stands for its blows' numbers this long: the server's word on
 	-- that blow comes a round trip after the shot.
 	BOSS_CONTACT_SECONDS = 0.6,
+	-- Focus (the aim held: the right mouse button, or L2): the shot's cone closes (GunsCore.SpreadDeg), the gun
+	-- comes to the middle of the view (ViewmodelController), a gun with barrels that turn winds them up
+	-- (gunSpin.Drive), the view pushes in by FOCUS_FOV degrees and its edges dim (CrosshairController). It follows a
+	-- critically damped spring, so a press let go half way turns back with no jump in speed: coming on at
+	-- FOCUS_IN_RATE (90% in 0.32 s), or FOCUS_IN_RATE_HEAVY for a gun carried low (90% in 0.78 s), letting go at
+	-- FOCUS_OUT_RATE (90% in 0.16 s). The heavy and the let-go rates are measured off a reference clip's minigun.
+	-- A shot is a focused one from FOCUS_SHOT of the way, so the cone closes as the crosshair draws it.
+	FOCUS_IN_RATE = 12,
+	FOCUS_IN_RATE_HEAVY = 5,
+	FOCUS_OUT_RATE = 25,
+	-- Closer to rest than this in both place and speed, the spring is at rest.
+	FOCUS_SETTLE = 1e-3,
+	FOCUS_SHOT = 0.5,
+	FOCUS_FOV = 4.5,
+	-- A stream (a gun firing again sooner than SHAKE_SECONDS) rumbles instead: one small shake every
+	-- STREAM_SHAKE_EVERY seconds it fires, each fading over STREAM_SHAKE_SECONDS, so they overlap into a steady
+	-- shiver that starts and stops with the trigger. In first person it is smaller (the eye is the gun), and a
+	-- focused stream shivers STREAM_SHAKE_FOCUS as much: the gun is braced.
+	STREAM_SHAKE = 0.34,
+	STREAM_SHAKE_CLOSE = 0.2,
+	STREAM_SHAKE_FOCUS = 0.5,
+	STREAM_SHAKE_EVERY = 0.1,
+	STREAM_SHAKE_SECONDS = 0.2,
+	STREAM_SHAKE_SWINGS = 4,
 })
 
 local RECOIL_PEAK_PER_IMPULSE = CameraController.RecoilPeakPerImpulse(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING)
@@ -119,6 +150,7 @@ local SWAP_KICK_IMPULSE = Tune.SWAP_KICK_PEAK
 	/ CameraController.RecoilPeakPerImpulse(Tune.SWAP_RECOIL_FREQUENCY, Tune.SWAP_RECOIL_DAMPING)
 -- CameraController.Shake makes 4 swings every `roughness` seconds.
 local SHAKE_ROUGHNESS = 4 * Tune.SHAKE_SECONDS / Tune.SHAKE_SWINGS
+local STREAM_SHAKE_ROUGHNESS = 4 * Tune.STREAM_SHAKE_SECONDS / Tune.STREAM_SHAKE_SWINGS
 
 type TPendingSound = { At: number, Node: string, Position: Vector3, IsOwn: boolean }
 
@@ -135,6 +167,15 @@ WeaponController.IsArmed = false
 WeaponController.IsOnEnemy = false
 -- os.clock of the local player's last shot.
 WeaponController.FiredAt = -math.huge
+-- The touch fire button (TouchFireController): held down, and locked on, when the gun aims at the best body on screen
+-- by itself and fires whenever it has one.
+WeaponController.IsTouchTriggerDown = false
+WeaponController.IsAutoFire = false
+-- This frame, while auto-fire has a body: where its shot goes. Nil otherwise.
+WeaponController.AutoTarget = nil :: Vector3?
+-- How far into focus the player is, 0 to 1 on its spring (Tune.FOCUS_IN_RATE): what the shot's cone, the gun's pose,
+-- the crosshair, the dimmed edges and the view's push read.
+WeaponController.Focus = 0
 
 -- The place's rules on the trigger, which only the match has (WeaponRunController sets them): whether a shot may be
 -- drawn now, and the share its rate is raised by. The server holds the same rules.
@@ -147,6 +188,10 @@ end
 -- What a shot stops on: nil for sightCast's default, Workspace.Arena. The lobby has no arena, so its range names its
 -- own hall (RangeController); the server casts against the same.
 WeaponController.SightParams = nil :: RaycastParams?
+-- A spell's shot, own or another's: the gun, its holder, where it was aimed and its count since the gun was handed
+-- over (the server's, which picks EyeBookCore's hole).
+WeaponController.CastSpell =
+	nil :: ((gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> ())?
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -154,8 +199,21 @@ local selfCharacter: Model? = nil
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 local isTriggerDown = false
+local isFocusDown = false
+-- The focus spring's speed, shares a second.
+local focusVelocity = 0
+-- Whether the server was last told the aim is held (Weapons.Focus).
+local isFocusSent = false
+-- Other characters holding their aim (Weapons.Focused): their gun's barrels are driven every frame, as the shooter's
+-- own are.
+local focusedOthers: { [Model]: true } = {}
 local nextShotAt = 0
 local shotCount = 0
+-- Every small eye up (TGun.Spell), own and others': where it was cast and the os.clock it bursts (EyeBookCore's beats).
+-- A spell's aim passes over the bodies one of them will already take (spellPoint).
+local eyesUp: { { At: Vector3, EndAt: number } } = {}
+-- os.clock of the stream's last rumble (shoot).
+local streamShakeAt = -math.huge
 -- This controller has turned AutoRotate off to face the body to the aim.
 local isFacingAim = false
 -- By bag. The player's own gun has pools of its own: SoundsCore merges a cue's repeats, and an ally's shot must never
@@ -174,6 +232,11 @@ local bodyEntities: { unknown } = {}
 -- One ray's hits, nearest first (GunsCore.CastBodiesAll).
 local castIndices: { number } = {}
 local castDistances: { number } = {}
+-- What castLine last went on through: each body's distance down the line, nearest first.
+local passDistances: { number } = {}
+local passCount = 0
+-- The bodies a shot's pellets have shoved so far, so each shows its shove once.
+local shovedBodies: { [unknown]: true } = {}
 local pelletDirections: { Vector3 } = {}
 -- The enemy the aim was on last frame, under the crosshair or assisted, and the assist's best few, best first.
 local heldEntity: unknown = nil
@@ -201,6 +264,11 @@ local assistScores: { number } = table.create(Tune.ASSIST_CHECKS)
 -- Where the player's last bullet went into each boss, and the os.clock it did (BossContact).
 local bossContacts: { [number]: Vector3 } = {}
 local bossContactAt: { [number]: number } = {}
+
+-- Degrees the field of view closes by now, for whoever writes it (the match's TweensController, the lobby's range).
+function WeaponController.FocusFov(): number
+	return WeaponController.Focus * Tune.FOCUS_FOV
+end
 
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
 -- direction, from the view before shake and recoil (CameraController.AimCFrame), as the gun's own aim is.
@@ -276,6 +344,7 @@ local function castLine(
 	range: number,
 	pierce: number
 ): (Vector3, RaycastResult?, number, number, number)
+	passCount = 0
 	local wall, length = sightCast(origin, unit * range, WeaponController.SightParams)
 	-- The aim's ray every frame: the nearest body is all it needs.
 	if pierce == 0 then
@@ -295,8 +364,10 @@ local function castLine(
 		end
 		if piercesLeft == 0 then return origin + unit * distance, nil, body, bossBody, bossDistance end
 		-- The next piece of the same long body is no new body to pierce.
-		if hit < hitCount and bodyEntities[castIndices[hit + 1]] ~= bodyEntities[body] then
+		if hit == hitCount or bodyEntities[castIndices[hit + 1]] ~= bodyEntities[body] then
 			piercesLeft -= 1
+			passCount += 1
+			passDistances[passCount] = distance
 		end
 	end
 
@@ -329,7 +400,13 @@ end
 --
 -- The view is CameraController.AimCFrame, the camera before shake, recoil and bob: through the rendered camera every
 -- shake would carry the shot off the crosshair's mark, and a roll would swing a free cursor's.
-local function gatherAim(camera: Camera, pointer: Vector2, origin: Vector3, range: number): (Vector3, Vector3)
+local function gatherAim(
+	camera: Camera,
+	pointer: Vector2,
+	origin: Vector3,
+	range: number,
+	isAuto: boolean
+): (Vector3, Vector3)
 	local view = CameraController.AimCFrame
 	local eye = view.Position
 	local look, right, up = view.LookVector, view.RightVector, view.UpVector
@@ -343,6 +420,8 @@ local function gatherAim(camera: Camera, pointer: Vector2, origin: Vector3, rang
 	local nearSq = Tune.ASSIST_NEAR * Tune.ASSIST_NEAR
 	local rangeSq = range * range
 	local aimRangeSq = Tune.AIM_RANGE * Tune.AIM_RANGE
+	local screenWeight = if isAuto then Tune.AUTO_SCREEN else Tune.ASSIST_SCREEN
+	local distanceWeight = if isAuto then Tune.AUTO_DISTANCE else Tune.ASSIST_DISTANCE
 
 	bodies.Count = 0
 	assistCount = 0
@@ -362,9 +441,9 @@ local function gatherAim(camera: Camera, pointer: Vector2, origin: Vector3, rang
 		if screenX < 0 or screenY < 0 or screenX > size.X or screenY > size.Y then continue end
 		local dx, dy = screenX - pointer.X, screenY - pointer.Y
 		local pixelsSq = dx * dx + dy * dy
-		if pixelsSq > pullSq and distanceSq > nearSq then continue end
-		local score = math.sqrt(pixelsSq) / pull * Tune.ASSIST_SCREEN
-			+ math.sqrt(distanceSq) / range * Tune.ASSIST_DISTANCE
+		if not isAuto and pixelsSq > pullSq and distanceSq > nearSq then continue end
+		local score = math.sqrt(pixelsSq) / pull * screenWeight
+			+ math.sqrt(distanceSq) / range * distanceWeight
 			- (if entity == heldEntity then Tune.ASSIST_STICKY else 0)
 		rankCandidate(entity, point, score)
 	end
@@ -391,8 +470,8 @@ end
 
 -- Where this frame's shot goes: the first thing under the crosshair, or, over no enemy, the assisted chest. `head` is
 -- where the server shoots from.
-local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: Vector3): Vector3
-	local eye, direction = gatherAim(camera, pointer, head, gun.Range)
+local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: Vector3, isAuto: boolean): Vector3
+	local eye, direction = gatherAim(camera, pointer, head, gun.Range, isAuto)
 	local target, _, body = castLine(eye, direction, Tune.AIM_RANGE, 0)
 	WeaponController.IsOnEnemy = body > 0
 	aimBody = body
@@ -429,13 +508,52 @@ local function lineUp(gun: TData.TGun, head: Vector3, aimPoint: Vector3): Vector
 	return GunsCore.LineUp(lineUpShot)
 end
 
+-- An eye cast by any character at `target` from `from`: up until it bursts. Spent ones are dropped here.
+local function noteEye(from: Vector3, target: Vector3, count: number, now: number)
+	if EyeBookCore.IsHole(count) then return end
+	for index = #eyesUp, 1, -1 do
+		if eyesUp[index].EndAt > now then continue end
+		eyesUp[index] = eyesUp[#eyesUp]
+		eyesUp[#eyesUp] = nil
+	end
+	local endAt = now + EyeBookCore.EyeFlight(from, target) + EyeBookCore.Tune.GATHER_SECONDS
+	eyesUp[#eyesUp + 1] = { At = target, EndAt = endAt }
+end
+
+-- Whether an eye up will burst on `point` (flat, within its burst).
+local function isTaken(point: Vector3, now: number): boolean
+	local reachSq = EyeBookCore.Tune.BURST_RADIUS * EyeBookCore.Tune.BURST_RADIUS
+	for _, eye in eyesUp do
+		if eye.EndAt <= now then continue end
+		local dx, dz = eye.At.X - point.X, eye.At.Z - point.Z
+		if dx * dx + dz * dz <= reachSq then return true end
+	end
+	return false
+end
+
+-- Where a spell's shot goes: the aim, unless an eye up will already burst there; then the aim assist's best body in
+-- sight of `head` that none will (Balance.md section 3: piled on one body, the eyes after the first were spent). The
+-- server marks the body under it, so both sides home on the same one.
+local function spellPoint(head: Vector3, aimPoint: Vector3, now: number): Vector3
+	if EyeBookCore.IsHole(shotCount + 1) or not isTaken(aimPoint, now) then return aimPoint end
+	for index = 1, assistCount do
+		local point = assistPoints[index]
+		if isTaken(point, now) then continue end
+		local offset = point - head
+		local wall, distance = sightCast(head, offset, WeaponController.SightParams)
+		if not wall or distance >= offset.Magnitude - Tune.ASSIST_SIGHT_SLACK then return point end
+	end
+	return aimPoint
+end
+
 local function getMuzzle(tool: Tool): Attachment?
 	local handle = tool:FindFirstChild("Handle")
 	local muzzle = if handle then handle:FindFirstChild("Muzzle") else nil
 	return if muzzle and muzzle:IsA("Attachment") then muzzle else nil
 end
 
-local function playSound(node: string, position: Vector3, isOwn: boolean)
+local function playSound(node: string?, position: Vector3, isOwn: boolean)
+	if not node then return end
 	local cache = if isOwn then ownSoundPools else soundPools
 	local pools = cache[node]
 	if not pools then
@@ -468,7 +586,7 @@ end
 
 -- A gun with an effect kit draws its own muzzle; the rest, or one whose kit is not in the place, the plain flash.
 local function muzzleFlash(gun: TData.TGun, muzzle: Attachment, isClose: boolean)
-	if gun.Fx and gunFx.Muzzle(gun.Fx, muzzle, isClose) then return end
+	if gunFx.Muzzle(gunFx.KitFor(gun), muzzle, isClose, gun.HasCasing) then return end
 	flash(muzzle, isClose)
 end
 
@@ -479,7 +597,7 @@ function WeaponController.ShowShot(gun: TData.TGun, muzzle: Attachment, to: Vect
 	local from = muzzle.WorldPosition
 	playSound(gun.Sound, from, false)
 	muzzleFlash(gun, muzzle, false)
-	if gun.Fx and gunFx.Shot(gun.Fx, from, to, nil, bossHit ~= nil, false, bossHit) then return end
+	if gunFx.Shot(gunFx.KitFor(gun), from, to, nil, bossHit ~= nil, false, bossHit) then return end
 	tracers.Fire(from, to, false, bossHit)
 end
 
@@ -501,7 +619,8 @@ local function bossHitOn(entity: unknown, at: Vector3, damage: number, isOwn: bo
 end
 
 -- The sound, the cycle after it, the shooter's release, and the pellets' tracers from the muzzle at `from`. The pellets
--- are the server's: from the shooter's head (`eye`) toward `target`, each drawn from the muzzle to where it stops.
+-- are the server's: from the shooter's head (`eye`) toward `target` in the cone its focus leaves, each drawn from the
+-- muzzle to where it stops.
 local function drawShot(
 	gun: TData.TGun,
 	shooter: Model,
@@ -509,7 +628,8 @@ local function drawShot(
 	eye: Vector3,
 	target: Vector3,
 	seed: number,
-	isClose: boolean
+	isClose: boolean,
+	isFocused: boolean
 )
 	local isOwn = shooter == selfCharacter
 	playSound(gun.Sound, from, isOwn)
@@ -524,7 +644,7 @@ local function drawShot(
 			release = { At = 0, Node = releaseNode, Position = from, IsOwn = isOwn }
 			pendingReleases[shooter] = release
 		end
-		release.At = os.clock() + Tune.RELEASE_DELAY
+		release.At = os.clock() + (gun.ReleaseDelay or Tune.RELEASE_DELAY)
 		release.Node = releaseNode
 		release.Position = from
 	end
@@ -534,17 +654,37 @@ local function drawShot(
 	local direction = toTarget.Unit
 	local pellets = math.min(gun.Pellets, GunsCore.Tune.MAX_PELLETS)
 	gatherDrawnBodies(eye, direction, gun.Range)
-	GunsCore.PelletDirections(direction, seed, gun.SpreadDeg, pellets, pelletDirections)
-	local kit = gun.Fx
+	GunsCore.PelletDirections(
+		direction,
+		seed,
+		GunsCore.SpreadDeg(gun, isFocused),
+		pellets,
+		pelletDirections,
+		GunsCore.FanDeg(gun, isFocused)
+	)
+	local kit = gunFx.KitFor(gun)
 	local pierce = gun.Pierce or 0
 	local pelletDamage = gun.Damage / gun.Pellets
+	local isShoving = (gun.Knockback or 0) > 0
+	table.clear(shovedBodies)
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
 		local to, wall, body, bossBody, bossDistance = castLine(eye, unit, gun.Range, pierce)
 		local bossHit = if bossBody > 0
 			then bossHitOn(bodyEntities[bossBody], eye + unit * bossDistance, pelletDamage, isOwn)
 			else nil
-		if kit and gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit) then continue end
+		local passes: { Vector3 }? = nil
+		if passCount > 0 then
+			local points = table.create(passCount)
+			for index = 1, passCount do
+				points[index] = eye + unit * passDistances[index]
+			end
+			passes = points
+		end
+		local entity = if body > 0 then bodyEntities[body] else nil
+		local isShove = isShoving and entity ~= nil and not shovedBodies[entity]
+		if isShove then shovedBodies[entity] = true end
+		if gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit, passes, isShove) then continue end
 		tracers.Fire(from, to, isClose, bossHit)
 	end
 end
@@ -556,36 +696,64 @@ local function kickOf(gun: TData.TGun): (number, number)
 	return kickDeg, poseKick
 end
 
+-- One shot's shake, for a gun that is no stream (shakeView): the data's when it names one.
 local function shakeOf(gun: TData.TGun, kickDeg: number): number
 	if gun.Shake then return gun.Shake end
-	if kickDeg < Tune.SHAKE_FROM_DEG or gun.FireInterval < Tune.SHAKE_SECONDS then return 0 end
+	if kickDeg < Tune.SHAKE_FROM_DEG then return 0 end
 	return math.min(kickDeg * Tune.SHAKE_PER_KICK_DEG, Tune.SHAKE_MAX)
+end
+
+-- The view's answer to a shot past its kick: a heavy shot's one shake (never in first person, where the eye is the
+-- gun: it moved the view 0.7 studs on average, several times the kick), or a stream's steady rumble.
+local function shakeView(gun: TData.TGun, kickDeg: number, isClose: boolean, isFocused: boolean, now: number)
+	if gun.Shake or gun.FireInterval >= Tune.SHAKE_SECONDS then
+		local shake = if isClose then 0 else shakeOf(gun, kickDeg)
+		if shake > 0 then CameraController.Shake(shake, SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS) end
+		return
+	end
+	if now - streamShakeAt < Tune.STREAM_SHAKE_EVERY then return end
+
+	streamShakeAt = now
+	local rumble = if isClose then Tune.STREAM_SHAKE_CLOSE else Tune.STREAM_SHAKE
+	if isFocused then
+		rumble *= Tune.STREAM_SHAKE_FOCUS
+	end
+	CameraController.Shake(rumble, STREAM_SHAKE_ROUGHNESS, Tune.STREAM_SHAKE_SECONDS)
 end
 
 -- `target` is where this shot goes (lineUp).
 local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3)
-	ClientNetworkWeapons.Fire.Fire(target)
+	local now = os.clock()
+	local isFocused = WeaponController.Focus >= Tune.FOCUS_SHOT
+	ClientNetworkWeapons.Fire.Fire(target, isFocused)
 	shotCount = (shotCount + 1) % 65536
-	WeaponController.FiredAt = os.clock()
+	WeaponController.FiredAt = now
+	if gun.Spell then
+		noteEye(head, target, shotCount, now)
+		local cast = WeaponController.CastSpell
+		if cast then cast(gun, character, target, shotCount, true) end
+		local kickDeg = kickOf(gun)
+		local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
+		CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
+		CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
+		return
+	end
 
 	local isClose = ViewmodelController.IsActive
 	local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
 	local from = if muzzle then muzzle.WorldPosition else head
-	drawShot(gun, character, from, head, target, shotCount, isClose)
+	drawShot(gun, character, from, head, target, shotCount, isClose, isFocused)
 	if muzzle then muzzleFlash(gun, muzzle, isClose) end
 
 	local kickDeg, poseKick = kickOf(gun)
 	local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
 	CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
 	CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
-	-- Never in first person, where the eye is the gun: a shot's shake moved it 0.7 studs on average, several times the
-	-- kick itself.
-	local shake = if isClose then 0 else shakeOf(gun, kickDeg)
-	if shake > 0 then CameraController.Shake(shake, SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS) end
+	shakeView(gun, kickDeg, isClose, isFocused, now)
 
 	BodyPoseController.Kick(selfCharacter, poseKick)
 	ViewmodelController.Kick(poseKick)
-	gunSlide.Kick(tool)
+	gunAction.Kick(tool)
 	gunSpin.Kick(tool)
 end
 
@@ -621,7 +789,11 @@ end
 local function stepEffects(now: number)
 	tracers.Step()
 	gunFx.Step()
-	gunSlide.Step(now)
+	gunAction.Step(now)
+	for model in focusedOthers do
+		local tool = model:FindFirstChildOfClass("Tool")
+		if tool then gunSpin.Drive(tool) end
+	end
 	gunSpin.Step(now)
 	for light, offAt in flashOffAt do
 		if now < offAt then continue end
@@ -644,6 +816,45 @@ local function stepEffects(now: number)
 	end
 end
 
+-- Focus comes on while the aim is held with a gun in living hands, the view in first person or on the shoulder lock and
+-- the mouse the game's, and lets go otherwise. Held, it keeps a gun's barrels turning.
+local function stepFocus(isArmed: boolean, tool: Tool?, dt: number)
+	local isHeld = isArmed
+		and isFocusDown
+		and (ViewmodelController.IsActive or CameraController.IsShoulderLocked())
+		and not CameraController.IsMouseFreed()
+	if isHeld ~= isFocusSent then
+		isFocusSent = isHeld
+		ClientNetworkWeapons.Focus.Fire(isHeld)
+	end
+	if isHeld and tool then gunSpin.Drive(tool) end
+	local focus = WeaponController.Focus
+	local goal = if isHeld then 1 else 0
+	if focus == goal and focusVelocity == 0 then return end
+
+	-- The spring's exact step (stable at any frame time): offset and speed decay together at `rate`.
+	local gun = WeaponController.Gun
+	local rate = if not isHeld
+		then Tune.FOCUS_OUT_RATE
+		elseif gun and gun.Hold == "Heavy" then Tune.FOCUS_IN_RATE_HEAVY
+		else Tune.FOCUS_IN_RATE
+	local offset = focus - goal
+	local carry = focusVelocity + rate * offset
+	local decay = math.exp(-rate * dt)
+	offset = (offset + carry * dt) * decay
+	focusVelocity = (focusVelocity - rate * carry * dt) * decay
+	focus = goal + offset
+	if math.abs(offset) < Tune.FOCUS_SETTLE and math.abs(focusVelocity) < Tune.FOCUS_SETTLE then
+		focus, focusVelocity = goal, 0
+	elseif focus < 0 or focus > 1 then
+		-- A gun swapped mid-way changes the rate under a speed the new one cannot hold, which carries past the end.
+		focus, focusVelocity = math.clamp(focus, 0, 1), 0
+	end
+
+	WeaponController.Focus = focus
+	ViewmodelController.Focus = focus
+end
+
 local function step(dt: number)
 	local now = os.clock()
 	stepEffects(now)
@@ -655,8 +866,11 @@ local function step(dt: number)
 	local isArmed = gun ~= nil and tool ~= nil and root ~= nil and humanoid ~= nil and humanoid.Health > 0
 	BodyPoseController.IsFirstPerson = ViewmodelController.IsActive
 	WeaponController.IsArmed = isArmed
+	CameraController.IsArmed = isArmed
+	stepFocus(isArmed, tool, dt)
 	if not isArmed then
 		WeaponController.IsOnEnemy = false
+		WeaponController.AutoTarget = nil
 		BodyPoseController.Target = nil
 		ViewmodelController.Target = nil
 		heldEntity = nil
@@ -666,20 +880,32 @@ local function step(dt: number)
 	end
 
 	local head = (root :: BasePart).Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head)
+	local isAuto = WeaponController.IsAutoFire
+	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
 	BodyPoseController.Target = aimPoint
 	ViewmodelController.Target = aimPoint
 	faceAim(root :: BasePart, humanoid :: Humanoid, aimPoint, dt)
+	-- Auto-fire shoots only at a body: with none in sight it holds, rather than spending shots on the floor.
+	local hasAutoTarget = isAuto and aimBody > 0
+	WeaponController.AutoTarget = if hasAutoTarget then aimPoint else nil
 
-	if isTriggerDown and now >= nextShotAt and WeaponController.CanFire() then
+	local isFiring = isTriggerDown or WeaponController.IsTouchTriggerDown or hasAutoTarget
+	if isFiring and now >= nextShotAt and WeaponController.CanFire() then
 		nextShotAt = now + (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
-		local shotPoint = lineUp(gun :: TData.TGun, head, aimPoint)
+		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
+		local shotPoint = if (gun :: TData.TGun).Spell
+			then spellPoint(head, aimPoint, now)
+			else lineUp(gun :: TData.TGun, head, aimPoint)
 		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint)
 	end
 end
 
 local function isTrigger(input: InputObject): boolean
 	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2
+end
+
+local function isFocusKey(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2
 end
 
 -- A step up the ladder is stamped for WeaponRunController to celebrate. Any other change of gun is a swap, hoisted
@@ -702,22 +928,36 @@ ServerNetworkWeapons.Equipped.On(function(gunId: number, ladderStep: number)
 	CameraController.AddRecoil(SWAP_KICK_IMPULSE, 0)
 end)
 
-ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed: number)
+ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed: number, isFocused: boolean)
 	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
 	local model = if entity then World:get(entity, Components.Model) else nil
 	local tool = if model then model:FindFirstChildOfClass("Tool") else nil
 	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	if gun and gun.Spell then
+		local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
+		if root then noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock()) end
+		local cast = WeaponController.CastSpell
+		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false) end
+		return
+	end
 	local muzzle = if tool then getMuzzle(tool) else nil
 	local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
 	if not gun or not muzzle or not root or model == LocalPlayer.Character then return end
 
 	local eye = root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	drawShot(gun, model :: Model, muzzle.WorldPosition, eye, target, seed, false)
+	drawShot(gun, model :: Model, muzzle.WorldPosition, eye, target, seed, false, isFocused)
 	muzzleFlash(gun, muzzle, false)
 	local _, poseKick = kickOf(gun)
 	BodyPoseController.Kick(model, poseKick)
-	gunSlide.Kick(tool :: Tool)
+	gunAction.Kick(tool :: Tool)
 	gunSpin.Kick(tool :: Tool)
+end)
+
+ServerNetworkWeapons.Focused.On(function(characterId: number, isFocused: boolean)
+	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
+	local model = if entity then World:get(entity, Components.Model) else nil
+	if not model then return end
+	focusedOthers[model] = if isFocused then true else nil
 end)
 
 WeaponController.OnSelfCharacterAdded = function(character)
@@ -733,6 +973,13 @@ WeaponController.OnSelfCharacterRemoving = function()
 	selfRoot = nil
 	selfHumanoid = nil
 	isTriggerDown = false
+	isFocusDown = false
+	-- The server forgets the hold with the character too.
+	isFocusSent = false
+end :: TCharacterEvents.OnCharacterRemoving
+
+WeaponController.OnCharacterRemoving = function(character)
+	focusedOthers[character] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 WeaponController.OnStart = function()
@@ -741,11 +988,20 @@ WeaponController.OnStart = function()
 	tracers.Init(Workspace:WaitForChild("Temporal"))
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
-		if not isProcessed and isTrigger(input) then isTriggerDown = true end
+		if isProcessed then return end
+		if isTrigger(input) then
+			isTriggerDown = true
+		elseif isFocusKey(input) then
+			isFocusDown = true
+		end
 	end)
 
 	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if isTrigger(input) then isTriggerDown = false end
+		if isTrigger(input) then
+			isTriggerDown = false
+		elseif isFocusKey(input) then
+			isFocusDown = false
+		end
 	end)
 
 	-- After CameraController's PreRender, so the aim is the view as shown.

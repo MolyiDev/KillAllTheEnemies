@@ -1,5 +1,6 @@
 --!nonstrict
--- The lobby's HUD (UIMatt.md, Lobby HUD), on the designer's drawn rects at 1080: the rail of four cards on the left and
+-- The lobby's HUD (UIMatt.md, Lobby HUD), on the designer's drawn rects at 1080: the rail of five cards on the right
+-- (he drew it on the left, which a touch screen's thumbstick takes: one place on every device) and
 -- WEAPONS / PLAY / CLASSES along the bottom, and the top row (BuildTop, a gui of its own over the lobby's screens): the
 -- Gems counter top centre, docked at the right on the classes and weapons pages, and the level plate left of it. The screens not
 -- built yet (and the counter's +) are drawn and answer the hand but do nothing; INVITE FRIENDS opens Roblox's invite,
@@ -67,13 +68,17 @@ local Layout = table.freeze({
 	PLUS_GAP = 16,
 	PLUS_SIZE = 67,
 	PLUS_ARM = Vector2.new(24, 8),
-	-- The rail: each card's left and its drawn top from the screen's middle. Five (SHOP, QUESTS, INDEX, LAB, INVITE
-	-- FRIENDS: the daily ones went to the top bar), his width and taller than his square for the word on the band (it
-	-- stood under the card), 160 apart, centred on the screen's middle: 32 px between cards, past the bracket check's
-	-- 18 and the Notice's 20 over a card's top corner.
-	CARD_LEFT = 48,
+	-- The rail: each card's right edge from the screen's right and its drawn top from the screen's middle. Five (SHOP,
+	-- QUESTS, INDEX, LAB, INVITE FRIENDS: the daily ones went to the top bar), his width and taller than his square for
+	-- the word on the band (it stood under the card), 160 apart, centred on the screen's middle: 32 px between cards,
+	-- past the bracket check's 18 and the Notice's 20 over a card's top corner.
+	CARD_RIGHT = 48,
 	CARD = Vector2.new(119, 128),
 	CARD_TOPS = { -384, -224, -64, 96, 256 },
+	-- On a touch screen the rail hangs from the top of the HUD (under Roblox's top bar), 148 apart (20 between cards, the
+	-- Notice's overhang), so the last ends at 728 of 1080, over Roblox's jump button, whose top stands at about 760 to
+	-- 790 of it on phones and tablets.
+	TOUCH_CARD_TOPS = { 8, 156, 304, 452, 600 },
 	-- A card's picture's longer side.
 	CARD_PICTURE = 64,
 	-- The action row: each slab's left from the screen's middle, their bottom from the screen's bottom.
@@ -95,9 +100,11 @@ local Layout = table.freeze({
 	CARD_NOTICE_SIZE = 40,
 	SLAB_NOTICE = Vector2.new(0, 0),
 	SLAB_NOTICE_SIZE = 48,
-	-- On a pad, the button that opens it: its middle on the top right corner (the notice has the top left), on a rail
-	-- card and on a slab (at the slab's scale).
-	CARD_PAD_KEY = 34,
+	-- On a pad, the button that opens it: inside a rail card's top right corner, as the match's cards wear their keys (a
+	-- sticker standing out past the card would hang off the screen's edge), and on a slab its middle on the top right
+	-- corner (at the slab's scale). The notice has the top left.
+	CARD_PAD_KEY = 28,
+	CARD_PAD_INSET = 7,
 	SLAB_PAD_KEY = 40,
 })
 
@@ -253,7 +260,7 @@ local Arrive = table.freeze({
 	-- How far each piece starts past its rest, in px: off the screen's edge, glow included.
 	FROM_BOTTOM = 220,
 	FROM_TOP = 190,
-	FROM_LEFT = 230,
+	FROM_SIDE = 230,
 	-- A screen opening over the HUD sends the pieces it covers off the way they came, accelerating, LEAVE_STAGGER of
 	-- their entrance delays apart. Once it starts to shut they come back decelerating, after its own pieces have cleared
 	-- the edges, RETURN_STAGGER apart: the player is waiting on them, so the return is quicker than the entrance.
@@ -387,10 +394,12 @@ for _, spec in SLABS do
 	if spec.Action then table.insert(padKeys, table.freeze({ Key = spec.PadKey, Action = spec.Action })) end
 end
 Hud.PAD_KEYS = table.freeze(padKeys)
+-- Design px off the screen's right edge the rail takes, for the debug readout to stand left of.
+Hud.RAIL_CLEAR = Layout.CARD_RIGHT + Layout.CARD.X
 
 -- The HUD's scale, its top row's included: his 1080 fitted to the height under Roblox's inset, within Theme's bounds.
 function Hud.ScaleFor(viewportHeight: number, inset: number): number
-	return math.clamp((viewportHeight - inset) / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	return Theme.HudScale(viewportHeight - inset)
 end
 
 -- Where a roll from `from` to `to` stamped at `at` stands at `now`.
@@ -1135,7 +1144,7 @@ local function railCard(
 	spec: TCardSpec
 ): TextButton
 	local delay = Arrive.CARDS[index]
-	local arrive = arrival(state, delay, Vector2.new(-Arrive.FROM_LEFT, 0), "Covered")
+	local arrive = arrival(state, delay, Vector2.new(Arrive.FROM_SIDE, 0), "Covered")
 	local landed = landing(state, delay)
 	local hand = Hand.React("Operate")
 	local action = if spec.Action then (actions :: any)[spec.Action] else nil
@@ -1146,7 +1155,9 @@ local function railCard(
 		Name = spec.Picture,
 		Size = size,
 		Position = function()
-			return UDim2.new(0, Layout.CARD_LEFT + size.X / 2, 0.5, Layout.CARD_TOPS[index] + size.Y / 2) + arrive()
+			local x = -(Layout.CARD_RIGHT + size.X / 2)
+			if Pad.IsTouch() then return UDim2.new(1, x, 0, Layout.TOUCH_CARD_TOPS[index] + size.Y / 2) + arrive() end
+			return UDim2.new(1, x, 0.5, Layout.CARD_TOPS[index] + size.Y / 2) + arrive()
 		end,
 		Hand = hand,
 		Accent = spec.Accent,
@@ -1168,8 +1179,8 @@ local function railCard(
 		Children = {
 			waits.Chip,
 			Components.PadGlyph(spec.PadKey, Layout.CARD_PAD_KEY, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(1, 0),
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -Layout.CARD_PAD_INSET, 0, Layout.CARD_PAD_INSET),
 				ZIndex = 20,
 			}),
 		},

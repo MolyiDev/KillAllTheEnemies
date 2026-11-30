@@ -25,10 +25,10 @@ local function send(player: Player, profile: TProfile.TProfile)
 		saved.MusicVolume or VOLUMES[ESettings.MusicVolume].Default,
 		saved.SoundEffectsVolume or VOLUMES[ESettings.SoundEffectsVolume].Default,
 		saved.MenuSoundsVolume or VOLUMES[ESettings.MenuSoundsVolume].Default,
-		-- Each is false by default; `or false` only makes a boolean of a missing key.
+		-- False by default; `or false` only makes a boolean of a missing key.
 		saved.IsCameraShakeReduced or false,
-		saved.IsDragFireToAim or false,
 		-- True by default: false is saved, so `or` cannot stand in for the missing key.
+		if saved.IsDragFireToAim == nil then TOGGLES[ESettings.IsDragFireToAim].Default else saved.IsDragFireToAim,
 		if saved.ShouldShowDamageNumbers == nil
 			then TOGGLES[ESettings.ShouldShowDamageNumbers].Default
 			else saved.ShouldShowDamageNumbers,

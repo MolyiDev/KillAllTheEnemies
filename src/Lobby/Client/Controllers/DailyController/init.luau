@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -13,6 +14,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
 local Shell = require(script.Shell)
@@ -43,7 +45,7 @@ local DailyController = {}
 
 local state: Types.TDailyScreenState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Tab = source(DAILY),
@@ -53,8 +55,7 @@ local state: Types.TDailyScreenState = {
 	RefusedAt = source(-math.huge),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 local nextCall = math.huge
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
@@ -69,7 +70,7 @@ end
 
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 -- Each page on show or off as the screen and its tab say; a page picked comes in `delay` seconds after the other
@@ -103,7 +104,7 @@ end
 -- Opens on `tab`, or on the page with something waiting.
 function DailyController.Open(tab: number?)
 	if state.IsOpen() then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsOpen(true)
 		state.Tab(tab or waitingTab())
@@ -120,7 +121,7 @@ function DailyController.Close()
 	if not state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(false)
-		stamp(state.ToggledAt, os.clock())
+		stamp(state.ToggledAt, UiClock.Now())
 	end)
 	showPages()
 	SoundsCore.SetMuffled("Daily", false)
@@ -133,7 +134,7 @@ local function pickTab(tab: number)
 	if SpinsController.IsSpinning() then
 		vide.batch(function()
 			state.Refused(tab)
-			stamp(state.RefusedAt, os.clock())
+			stamp(state.RefusedAt, UiClock.Now())
 		end)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 		return
@@ -141,7 +142,7 @@ local function pickTab(tab: number)
 
 	vide.batch(function()
 		state.Tab(tab)
-		stamp(state.TabAt, os.clock())
+		stamp(state.TabAt, UiClock.Now())
 	end)
 	showPages(Tune.SWITCH_DELAY)
 end
@@ -275,18 +276,16 @@ DailyController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		if state.IsOpen() and now >= nextCall then
 			nextCall = now + Tune.CALL_EVERY
 			-- The call keeps the clock ticking only while its light crosses.
 			if isWaiting(if state.Tab() == DAILY then SPIN else DAILY) then
 				state.CallAt(now)
-				motionUntil = math.max(motionUntil, now + Shell.CALL_SECONDS)
+				stir(now + Shell.CALL_SECONDS)
 			end
 		end
-		if now < motionUntil then state.Now(now) end
 	end)
 
 	local camera = Workspace.CurrentCamera

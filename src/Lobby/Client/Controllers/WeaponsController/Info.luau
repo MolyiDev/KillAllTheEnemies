@@ -12,11 +12,13 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
+local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -85,6 +87,9 @@ local Layout = table.freeze({
 	SMALL_SIZE = Vector2.new(187, 64),
 	SMALL_TEXT = 25,
 	EQUIP = Vector2.new(23, 749),
+	-- The trait tags: their side padding (narrower than the rarity's, so three fit a row) and gap, both ways.
+	TRAIT_PAD = 14,
+	TRAIT_GAP = 10,
 })
 
 local Timing = table.freeze({
@@ -139,6 +144,51 @@ local STAR_OFF = Color3.fromRGB(61, 57, 76)
 -- and so does the button under the cost; TRY, SHOW and EQUIP keep their place.
 local lift = panelTop.Lift(Layout.PANEL_Y)
 
+-- What a gun's bullets do that its three numbers do not show, each an outlined tag as the index's attack tags are:
+-- its word, and whether this gun has it.
+local TRAITS = table.freeze({
+	{
+		Word = function(gun: TData.TGun): string
+			return `{gun.Pellets} PELLETS`
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return gun.Pellets > 1
+		end,
+	},
+	{
+		Word = function(): string
+			return "FANS OUT"
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return (gun.FanDeg or 0) > 0
+		end,
+	},
+	{
+		Word = function(gun: TData.TGun): string
+			return `PIERCES {gun.Pierce}`
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return (gun.Pierce or 0) > 0
+		end,
+	},
+	{
+		Word = function(): string
+			return "KNOCKBACK"
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return (gun.Knockback or 0) > 0
+		end,
+	},
+	{
+		Word = function(): string
+			return "EXPLODES"
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return (gun.SplashRadius or 0) > 0
+		end,
+	},
+})
+
 local Info = {}
 
 -- The middle of the star for `level`, in his 1920 x 1080: Flight pours a level's Gems into it.
@@ -165,7 +215,7 @@ local function rolled(state: Types.TWeaponsState, actions: Types.TWeaponsActions
 		local opened = state.ToggledAt()
 		local isOpen = state.IsOpen()
 		vide.untrack(function()
-			local now = os.clock()
+			local now = UiClock.Now()
 			local current = Motion.Lerp(from(), to(), Motion.Out(Progress(now, at(), Timing.ROLL)))
 			if isOpen and opened ~= lastOpen then
 				lastOpen = opened
@@ -324,6 +374,45 @@ local function slab(
 	}) :: TextButton
 end
 
+-- One trait's tag, outlined in the gun's rarity colour and shown only on a gun that has it.
+local function trait(order: number, gun: () -> TData.TGun, accent: () -> Color3, fade: () -> number): Frame
+	local spec = TRAITS[order]
+	return create("Frame")({
+		Name = "Trait",
+		LayoutOrder = order,
+		Visible = function()
+			return spec.Has(gun())
+		end,
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+		create("UIStroke")({
+			Color = accent,
+			Thickness = 1.5,
+			Transparency = fade,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+		create("UIPadding")({
+			PaddingLeft = UDim.new(0, Layout.TRAIT_PAD),
+			PaddingRight = UDim.new(0, Layout.TRAIT_PAD),
+		}),
+		Label({
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromScale(0, 1),
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextSize = Layout.TAG_TEXT,
+			TextColor3 = accent,
+			TextTransparency = fade,
+			Text = function()
+				return spec.Word(gun())
+			end,
+			ZIndex = 5,
+		}),
+	})
+end
+
 function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, elapsed: () -> number): Frame
 	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
 	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
@@ -345,10 +434,14 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		local price = cost()
 		return price ~= nil and state.Gems() >= price and state.Pending() == nil
 	end)
-	-- Loadout.Sync names every tier's gun, a starter too.
+	-- Loadout.Sync names every tier's gun, a starter too. A gun is equipped as it is shown only in the look it is
+	-- held in: with another look of it on show, EQUIP is the way to hold it in that one.
 	local isEquipped = derive(function(): boolean
 		local current = gun()
-		return state.Equipped()[current.Tier] == current.Id
+		return state.Equipped()[current.Tier] == current.Id and Parts.HeldLook(state, current.Id) == state.Look()
+	end)
+	local ownsLook = derive(function(): boolean
+		return Parts.OwnsLook(state, gun().Id, state.Look())
 	end)
 	local picked = derive(function(): number
 		return Progress(state.Now(), state.SelectedAt(), Timing.PICK)
@@ -450,10 +543,10 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Rank, Word = "UPGRADE" }
 	end)
 	local equipHand = Hand.React("Operate", function()
-		return level() ~= nil and not isEquipped() and state.Pending() == nil
+		return level() ~= nil and ownsLook() and not isEquipped() and state.Pending() == nil
 	end)
 	local equipLook = derive(function()
-		if not level() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
+		if not level() or not ownsLook() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
 		if isEquipped() then return { Kind = "Go", Picture = EIcons.Check, Word = "EQUIPPED" } end
 		return { Kind = "Violet", Word = "EQUIP" }
 	end)
@@ -461,7 +554,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	vide.effect(function()
 		state.EquippedAt()
 		vide.untrack(function()
-			if math.abs(os.clock() - state.EquippedAt()) < 0.1 then strikeTick(Timing.TICK_POP) end
+			if math.abs(UiClock.Now() - state.EquippedAt()) < 0.1 then strikeTick(Timing.TICK_POP) end
 		end)
 	end)
 
@@ -559,7 +652,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		vide.effect(function()
 			state.ShownAt()
 			vide.untrack(function()
-				if os.clock() - state.ShownAt() > 0.1 then return end
+				if UiClock.Now() - state.ShownAt() > 0.1 then return end
 				strikeKick(if state.Shown() ~= 0 then Timing.SHOW_KICK else Timing.HIDE_KICK)
 			end)
 		end)
@@ -666,6 +759,15 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		})
 	end
 
+	local accent = function(): Color3
+		return rarity().Accent
+	end
+	local traitTags = table.create(#TRAITS)
+
+	for order in TRAITS do
+		traitTags[order] = trait(order, gun, accent, pickFade)
+	end
+
 	local margin = Layout.MARGIN
 	local size = function(): UDim2
 		return UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y + lift())
@@ -742,20 +844,30 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 							ZIndex = 5,
 						}),
 					}),
-					Label({
-						Name = "Type",
-						LayoutOrder = 2,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.TAG_TEXT),
-						TextSize = Layout.TAG_TEXT,
-						TextColor3 = function()
-							return rarity().Accent
-						end,
-						TextTransparency = pickFade,
-						Text = function()
-							return string.upper(gun().Hold)
-						end,
+				}),
+				create("Frame")({
+					Name = "Traits",
+					-- In the middle of the band between the big slab's bottom and TRY / SHOW, which drops away from it
+					-- as the panel is raised: two rows stay clear of either's brackets under a press.
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = function()
+						local top = Layout.ACTION.Y + Layout.SLAB_SIZE.Y
+						return UDim2.fromOffset(
+							Layout.TAG.X + pickSlide(),
+							math.round((top + Layout.TRY.Y + lift()) / 2)
+						)
+					end,
+					Size = UDim2.fromOffset(Layout.NAME_SIZE.X, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						Wraps = true,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, Layout.TRAIT_GAP),
 					}),
+					traitTags,
 				}),
 				Label({
 					Name = "Name",

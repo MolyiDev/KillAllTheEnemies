@@ -178,7 +178,7 @@ return {
 				state.IsClaimable(false)
 				state.ClaimedDay(day)
 				state.ClaimedGems(gems)
-				state.ClaimedGun(if moment == "Prize" then EGunsIds.RpgBazooka else 0)
+				state.ClaimedGun(if moment == "Prize" then EGunsIds.M107 else 0)
 				state.ClaimedAt(math.max(now, at + 0.14))
 			end
 			if isAnswered and not isReleased and now >= state.ClaimedAt() and gems > 0 then

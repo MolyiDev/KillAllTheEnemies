@@ -1,6 +1,7 @@
 -- Where a body aims and how its hands hold the gun there: the smoothed pitch and yaw, the shot's kick spring, and the
 -- arms (the gun placed by its hold and turned onto the target, then both arms on its own grips, TGun.Hands). Plain
 -- functions over a rig; init owns the rigs and calls these once a frame.
+local gunAction = require(script.Parent.Parent.Parent.Utils.gunAction)
 local Tune = require(script.Parent.Tune)
 local Types = require(script.Parent.Types)
 
@@ -177,7 +178,12 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	local leftFrame = torsoCFrame * left.C0
 	local slideIn = Tune.ARM_SLIDE_IN + math.max(rig.Kick, 0) * Tune.KICK_SLIDE
 	local rightPoint = handPoint(gun * grips.Right, rightFrame.Position, gun.UpVector, hold.Drop.X)
-	local leftPoint = handPoint(gun * grips.Left, leftFrame.Position, gun.UpVector, hold.Drop.Y)
+	-- A left hand on a piece the gun works (a pump, a break-action's barrels) goes with it.
+	local leftGrip = grips.Left
+	local leftOn, tool = rig.LeftHandOn, rig.Tool
+	local worked = if leftOn and tool then gunAction.Shift(tool, leftOn) else nil
+	if worked then leftGrip = worked * leftGrip end
+	local leftPoint = handPoint(gun * leftGrip, leftFrame.Position, gun.UpVector, hold.Drop.Y)
 	local shift = Vector3.zero
 	if not isFirstPerson then
 		for _ = 1, Tune.SETTLE_ROUNDS do

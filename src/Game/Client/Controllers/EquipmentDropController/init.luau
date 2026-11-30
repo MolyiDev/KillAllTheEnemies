@@ -13,6 +13,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UpgradePickController = require(script.Parent.UpgradePickController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -35,13 +36,15 @@ local REVEAL_SOUNDS = table.freeze({
 
 local EquipmentDropController = {}
 
--- The pieces this player owns (Equipment.Sync), Id -> true, and the os.clock each piece was last won here, for the
+-- The pieces this player owns (Equipment.Sync), Id -> true, and the os.clock() each piece was last won here, for the
 -- boss bar's drops.
 EquipmentDropController.Owned = {} :: { [number]: boolean }
 EquipmentDropController.WonAt = {} :: { [number]: number }
 
 local scale = source(1)
-local now = source(os.clock())
+-- The card's clock, run while a drop is up.
+local now = source(UiClock.Now())
+local stir = UiClock.Motion(now)
 -- The piece on show (0 for none) and when it went up.
 local shownItem = source(0)
 local shownAt = source(-math.huge)
@@ -55,16 +58,18 @@ end
 -- Puts the next drop up, if one waits and the screen is free for it.
 local function showNext()
 	if #queue == 0 or UpgradePickController.IsCovering() then return end
-	if os.clock() - shownAt() < Card.SECONDS then return end
+	local at = UiClock.Now()
+	if at - shownAt() < Card.SECONDS then return end
 	local itemId = table.remove(queue, 1)
 	local item = PIECES[itemId]
 	if not item then return end
 
 	vide.batch(function()
 		shownItem(itemId)
-		shownAt(os.clock())
-		now(os.clock())
+		shownAt(at)
+		now(at)
 	end)
+	stir(at + Card.SECONDS)
 	SoundsCore.PlayUINamed("UI.UpgradePick", REVEAL_SOUNDS[item.Rarity])
 end
 
@@ -73,15 +78,8 @@ EquipmentDropController.OnStart = function()
 		return Card.Build({ Scale = scale, Now = now, Item = shownItem, At = shownAt })
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- The clock runs only while a drop is up; between, the next one is looked for each frame (a table read).
-	RunService.PreRender:Connect(function()
-		local clock = os.clock()
-		if clock - shownAt() < Card.SECONDS then
-			now(clock)
-		else
-			showNext()
-		end
-	end)
+	-- Between drops, the next one is looked for each frame (a table read).
+	RunService.PreRender:Connect(showNext)
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

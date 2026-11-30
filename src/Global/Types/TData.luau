@@ -478,10 +478,32 @@ export type TDefense = {
 export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
 
 -- How the arms hold it, first and third person (ViewmodelController, BodyPoseController).
-export type TGunHold = "Rifle" | "Pistol" | "Heavy" | "Launcher"
+-- "Book": a grimoire, floating over the right palm, the left hand casting (Client/Utils/eyeBookMotion), never a gun's hold.
+export type TGunHold = "Rifle" | "Pistol" | "Heavy" | "Launcher" | "Book"
+
+-- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
+-- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
+-- own record in that look (GunsCore.Look).
+export type TGunSkin = {
+	-- Shown on the gun, and the key saved in the profile: changing it renames it in every save.
+	Name: string,
+	-- In the gun's own rarity folder.
+	ModelName: string,
+	IsPixelArt: boolean?,
+	Hands: { Right: Vector2, Left: Vector2 },
+	Barrel: number,
+	-- Its model's own, as the gun's (TGun's).
+	FlashOffset: Vector3?,
+	CasingPort: Vector3?,
+}
+
+-- A gun that shoots no bullet: its shots are dealt by WeaponService/Spells/<name>.
+export type TGunSpell = "Eye"
 
 export type TGun = {
 	Id: number,
+	-- What players read: plain words a kid knows (CLAUDE.md, "Data"). Also the key saved in the profile
+	-- (TProfile.Loadout) and what ShopCore and DailyRewardsCore name a gun by: a rename changes them too.
 	Name: string,
 	-- ReplicatedStorage.Models.Guns.<rarity folder>.<ModelName> (GunsCore.GetModel).
 	ModelName: string,
@@ -494,6 +516,9 @@ export type TGun = {
 	FireInterval: number,
 	Pellets: number,
 	SpreadDeg: number,
+	-- Degrees between neighbouring pellets laid in a flat row across the view (GunsCore.PelletDirections), each
+	-- then thrown off its place in the SpreadDeg cone: a gun of fanned barrels.
+	FanDeg: number?,
 	Range: number,
 	-- Added to every enemy's aim shape for this gun's bullets: a fat rocket hits what a sniper round misses.
 	HitRadius: number,
@@ -503,6 +528,12 @@ export type TGun = {
 	IsFlipped: boolean?,
 	-- Roll about the barrel, for a model built on its side.
 	PitchDeg: number?,
+	-- Its picture on a card or the hotbar (GunPicture) seen from this far round its model's own +Z and this far over
+	-- it, in degrees (GunPicture.FromModel), instead of side on along its barrel: a book shows its cover.
+	PictureView: { YawDeg: number, PitchDeg: number }?,
+	-- The model's texture is pixel art uploaded one pixel a texel: each texel is drawn as a crisp square
+	-- (GunsCore.GetModel). Without it a small texture is filtered into a blur.
+	IsPixelArt: boolean?,
 	-- Blast radius where a bullet stops; everything in it takes GunsCore's share of the damage.
 	SplashRadius: number?,
 	-- Bodies a bullet goes on through after the first it hits, each hurt in full.
@@ -515,28 +546,52 @@ export type TGun = {
 	-- X of its length from its back, Y of its height from its bottom. Picked and checked on the gun's side view
 	-- (tools/ree/gunsheet.sh).
 	Hands: { Right: Vector2, Left: Vector2 },
+	-- The moving piece (Client/Utils/gunAction) the left hand holds and goes with: a pump, a break-action's barrels.
+	LeftHandOn: string?,
 	-- Share of that box's height, from its bottom, where the barrel's axis runs: first person puts every gun's barrel
 	-- on the same line under the crosshair, whatever hangs under it or stands on top (a magazine, a scope).
 	Barrel: number,
-	-- Sound bank nodes under ReplicatedStorage.Sounds.Guns: the shot, and the pump / bolt after it.
-	Sound: string,
+	-- Sound bank nodes under ReplicatedStorage.Sounds.Guns: the shot, and the pump / bolt after it. A gun with no
+	-- Sound yet fires silently until its sound round.
+	Sound: string?,
 	CycleSound: string?,
 	-- The last shot's ring when a stream of shots stops: for a gun whose shot takes are cut short so a fast stream
 	-- stays a run of hits, the release continuing where they fade (WeaponController's Tune.RELEASE_DELAY).
 	ReleaseSound: string?,
-	-- Its effect kit under ReplicatedStorage.Effects (Client/Utils/gunFx); without one it draws the plain tracers.
-	Fx: string?,
+	-- Seconds from the last shot to its ring, for a gun whose shots are cut longer than Tune.RELEASE_DELAY (it must
+	-- pass the gun's FireInterval, or a held stream rings between shots).
+	ReleaseDelay: number?,
+	-- A gun with a spinning piece (Client/Utils/gunSpin): a folder holding the barrels' Start, Loop and Stop as they
+	-- are driven and let go.
+	SpinSound: string?,
+	-- Where its flash sits off the muzzle, in the muzzle's space (+Y up), for a model firing from one barrel of a
+	-- cluster, which flashes from the cluster's middle; and where its casing leaves (+Z back along the barrel), for a
+	-- model with no `Port` attachment. Its look is worked out from the rest (Client/Utils/gunFx's KitFor).
+	FlashOffset: Vector3?,
+	CasingPort: Vector3?,
+	-- false for a gun that keeps its spent cases (a revolver): its kit throws none.
+	HasCasing: boolean?,
 	-- Camera kick in degrees, when not worked out from Damage (GunsCore.KickDeg).
 	RecoilDeg: number?,
 	-- How hard the arms jolt, when not worked out from the kick.
 	PoseKick: number?,
 	-- Camera shake a shot (CameraController.Shake magnitude), when not worked out from the kick; 0 for none.
 	Shake: number?,
+	-- A spell instead of a bullet (PlanWeapons.md): "Eye" is the Eye Book's (EyeBookCore), a small eye that flies to
+	-- the aim, gathers the bodies round it and bursts on them for Damage, every EyeBookCore HOLE_EVERY-th shot the hole,
+	-- bursting for HoleDamage. Dealt by its module in WeaponService/Spells on EyeBookCore's beats, drawn by
+	-- EyeBookController; no bullet, muzzle flash or tracer.
+	Spell: TGunSpell?,
+	HoleDamage: number?,
+	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
+	Skins: { TGunSkin }?,
+	Skin: string?,
 }
 
 -- ============================== Classes ==============================
 
--- What an ability does, which picks the code that casts it (AbilityService) and draws it (AbilityController).
+-- What an ability does, which picks the code that casts it (AbilityService/Kinds) and draws it
+-- (AbilityController/Kinds): one module a kind on each side, named as here.
 --   Decoy          a doll thrown to a spot: every enemy within Radius of it goes for it until it pops, and the pop
 --                  blasts what is round it.
 --   FoamCannon     a cone of foam: what it catches is held where it stands and takes more damage.
@@ -564,7 +619,9 @@ export type TAbilityLevelStat = {
 	Value: number,
 }
 
+-- One file a record in Data/Abilities; a class lists the ones it plays.
 export type TAbility = {
+	Id: number,
 	Kind: TAbilityKind,
 	Name: string,
 	-- What it does, in a line, for the lobby's classes screen.

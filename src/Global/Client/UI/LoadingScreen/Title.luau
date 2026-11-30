@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 
@@ -94,7 +95,7 @@ Title.LANDED_AT = LAST_LINE_TIMES[#LAST_LINE_TIMES]
 function Title.Measure(): Types.TMetrics
 	local params = Instance.new("GetTextBoundsParams")
 	params.Font = FONT
-	params.Size = MEASURE_SIZE
+	params.Size = math.max(1, MEASURE_SIZE - TextSizeBoost())
 	params.Width = 100000
 	local metrics = table.create(#LINES)
 	for lineIndex, line in LINES do

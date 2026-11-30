@@ -16,9 +16,9 @@ export type TBoardView = {
 
 export type TQuestsState = {
 	Scale: Source<number>,
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
-	-- os.clock(), written every frame while the screen is up and something on it can be claimed: the idle sheens.
+	-- UiClock time, written every frame while the screen is up and something on it can be claimed: the idle sheens.
 	Pulse: Source<number>,
 	IsOpen: Source<boolean>,
 	ToggledAt: Source<number>,

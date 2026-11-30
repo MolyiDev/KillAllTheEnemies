@@ -207,6 +207,12 @@ do
 		return kKeyboard * ZOOM_SPEED_KEYS + kMouse * ZOOM_SPEED_MOUSE + kTouch * ZOOM_SPEED_TOUCH
 	end
 
+	-- Local change: a drag the GUI took (the touch fire button's, with Drag Fire To Aim) turns the view as a drag on the
+	-- open screen does, at the same sensitivity. `delta` is the touch's movement in screen px since its last change.
+	function CameraInput.addTouchPan(delta: Vector2)
+		touchState.Move += delta
+	end
+
 	do
 		-- A binding over the stick (a menu's sink) sends Cancel, then takes every later change, the release included: the
 		-- last tilt kept would turn the view until the menu let go.

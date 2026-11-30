@@ -8,7 +8,7 @@ export type Source<T> = vide.Source<T>
 export type TRangeState = {
 	-- The design's 1080 tall fitted to the screen's height.
 	Scale: Source<number>,
-	-- os.clock(), written only while a gesture runs.
+	-- UiClock time, written only while a gesture runs.
 	Now: Source<number>,
 	-- The local player stands in the range.
 	IsInside: Source<boolean>,

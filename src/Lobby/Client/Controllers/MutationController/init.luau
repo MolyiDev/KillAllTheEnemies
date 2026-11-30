@@ -22,6 +22,7 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local Brew = require(script.Brew)
@@ -94,7 +95,7 @@ local SLOT_KINDS = table.freeze({ Free = 1, Pass = 2, Gems = 3 })
 
 local state: Types.TLabState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Tab = source(1),
@@ -142,8 +143,7 @@ local state: Types.TLabState = {
 	SlottedAt = source(-math.huge),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- Sounds still to play: each one's moment, group, name and speed.
 local dueSounds: { { At: number, Group: string, Name: string, Speed: number? } } = {}
 -- What the next Brewed answers: the picks it was asked with.
@@ -200,18 +200,14 @@ function MutationController.MarkSeen(recipeIds: { number })
 	ClientNetworkMutation.Seen.Fire(recipeIds)
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 local function refuse(who: string, text: string)
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.Refused(who)
 		state.RefusedAt(now)
 		state.RefusedText(text)
 	end)
-	stir(3)
+	stir(now + 3)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
@@ -234,29 +230,29 @@ local function setMenu(isOpen: boolean)
 	if state.IsMenuOpen() == isOpen then return end
 	vide.batch(function()
 		state.IsMenuOpen(isOpen)
-		state.MenuAt(os.clock())
+		state.MenuAt(UiClock.Now())
 	end)
-	stir(0.6)
+	stir(UiClock.Now() + 0.6)
 end
 
 local function setDissolving(isDissolving: boolean)
 	if state.IsDissolving() == isDissolving then return end
 	vide.batch(function()
 		state.IsDissolving(isDissolving)
-		state.DissolveAt(os.clock())
+		state.DissolveAt(UiClock.Now())
 		state.DissolvePicks({})
 	end)
-	stir(0.6)
+	stir(UiClock.Now() + 0.6)
 end
 
 function MutationController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(true)
-		state.ToggledAt(os.clock())
+		state.ToggledAt(UiClock.Now())
 		state.Clock(os.time())
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Mutation", true)
 	BlurController.SetBlurred("Mutation", true)
 end
@@ -267,9 +263,9 @@ function MutationController.Close()
 	setMenu(false)
 	vide.batch(function()
 		state.IsOpen(false)
-		state.ToggledAt(os.clock())
+		state.ToggledAt(UiClock.Now())
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Mutation", false)
 	BlurController.SetBlurred("Mutation", false)
 end
@@ -280,10 +276,10 @@ local function pickTab(tab: number)
 	setDissolving(false)
 	vide.batch(function()
 		state.Tab(tab)
-		state.TabAt(os.clock())
+		state.TabAt(UiClock.Now())
 		if tab == 2 then state.Unseen(0) end
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.PlayClick()
 end
 
@@ -295,7 +291,7 @@ end
 
 local function setPicks(picks: { number }, pickedId: number?)
 	if not Brew.IsBusy(state) and state.Shown() then settleBrew() end
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.Picks(picks)
 		if pickedId then
@@ -304,7 +300,7 @@ local function setPicks(picks: { number }, pickedId: number?)
 			state.PickedAt(pickedAt)
 		end
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(now + Tune.MOTION_SECONDS)
 end
 
 local function potionById(potionId: number): Types.TPotion?
@@ -333,7 +329,7 @@ end
 local function dissolvePicked()
 	local picks = state.DissolvePicks()
 	local equipped = state.Equipped()
-	local now = os.clock()
+	local now = UiClock.Now()
 	local throwAt = now + Potions.CRUNCH * Tune.SOULS_LEAVE
 	local leaving = table.clone(state.Leaving())
 	local ids = {}
@@ -376,7 +372,7 @@ local function dissolvePicked()
 		state.Gained(`+{total} SOULS`)
 		state.GainedAt(lastLanding)
 	end)
-	stir(lastLanding + 2 - now)
+	stir(lastLanding + 2)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
 	ClientNetworkMutation.Dissolve.Fire(ids)
 end
@@ -434,7 +430,7 @@ local actions: Types.TLabActions = {
 		end
 		local picks = state.Picks()
 		local count = Mutate.Count(state)
-		local now = os.clock()
+		local now = UiClock.Now()
 		isAsking = true
 		vide.batch(function()
 			state.Shown(nil)
@@ -444,7 +440,7 @@ local actions: Types.TLabActions = {
 			state.Asked(count)
 			state.BrewAt(now)
 		end)
-		stir(Brew.WINDUP + 4)
+		stir(now + Brew.WINDUP + 4)
 		SoundsCore.PlayUINamed("Craft", "Forge")
 		ClientNetworkMutation.Brew.Fire(picks[1], picks[2], count)
 	end,
@@ -455,7 +451,7 @@ local actions: Types.TLabActions = {
 	PickCount = function(count: number)
 		state.BrewCount(count)
 		setMenu(false)
-		stir(0.6)
+		stir(UiClock.Now() + 0.6)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 	end,
 	Dissolve = function()
@@ -473,7 +469,7 @@ local actions: Types.TLabActions = {
 	TogglePotion = function(potionId: number)
 		local potion = potionById(potionId)
 		if not potion then return end
-		local now = os.clock()
+		local now = UiClock.Now()
 		if state.IsDissolving() then
 			if table.find(state.Equipped(), potionId) then
 				refuse(`Potion{potionId}`, "TAKE IT OUT OF ITS SLOT TO DISSOLVE IT")
@@ -482,7 +478,7 @@ local actions: Types.TLabActions = {
 			local picks = table.clone(state.DissolvePicks())
 			picks[potionId] = if picks[potionId] then nil else true
 			state.DissolvePicks(picks)
-			stir(1)
+			stir(now + 1)
 			if picks[potionId] then
 				SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 			else
@@ -519,7 +515,7 @@ local actions: Types.TLabActions = {
 			state.SlottedId(potionId)
 			state.SlottedAt(now)
 		end)
-		stir(1)
+		stir(now + 1)
 	end,
 	BuySlot = function(kind: number)
 		local index = 0
@@ -545,7 +541,9 @@ local actions: Types.TLabActions = {
 		end
 		MarketplaceService:PromptGamePassPurchase(LocalPlayer, passId)
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
 local function updateScale()
@@ -594,7 +592,7 @@ local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 		local planned = Flight.Plan({ look }, Tray.CardAt(index, count), Tune.POTIONS_TAB, at, 0, random)
 		lastLanding = math.max(lastLanding, launch(planned, at))
 	end
-	stir(lastLanding + 0.8 - os.clock())
+	stir(lastLanding + 0.8)
 end
 
 local function scheduleReveal()
@@ -624,7 +622,7 @@ local function scheduleReveal()
 		}
 	end
 	local planned = Flight.Plan(looks, Mutate.FlaskAt(), Tune.POTIONS_TAB, times.FlyAt, Brew.FLY_STAGGER, random)
-	stir(launch(planned, times.FlyAt) + 0.8 - os.clock())
+	stir(launch(planned, times.FlyAt) + 0.8)
 end
 
 -- Every flight that lands ticks once, a step higher for each before it in the stream, and punches its tab; a potion
@@ -768,26 +766,23 @@ MutationController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
+		local realNow = os.clock()
 		-- While BREW can go, the light crosses it now and then: its clock wakes for the crossing.
 		if state.IsOpen() and state.Tab() == 1 and now >= nextCallAt then
 			nextCallAt = now + Tune.CALL_PERIOD
 			if Mutate.Mode(state) == "Brew" then
 				state.CalledAt(now)
-				stir(1)
+				stir(now + 1)
 			end
 		end
-		if now < motionUntil then
-			state.Now(now)
-			landFlights(now)
-			releaseLeaving(now)
-		end
+		landFlights(now)
+		releaseLeaving(now)
 		if #dueSounds > 0 then playDueSounds(now) end
-		if isAwaitingPurchase then brewBought(now) end
-		if state.IsOpen() and now >= nextClockAt then
-			nextClockAt = now + 1
+		if isAwaitingPurchase then brewBought(realNow) end
+		if state.IsOpen() and realNow >= nextClockAt then
+			nextClockAt = realNow + 1
 			state.Clock(os.time())
 		end
 	end)
@@ -885,7 +880,7 @@ ServerNetworkMutation.Brewed.On(function(potionIds: { number })
 		state.Shown(best)
 		state.Batch(batch)
 		state.IsShownNew(found ~= nil and found.Brewed == #batch)
-		state.AnsweredAt(os.clock())
+		state.AnsweredAt(UiClock.Now())
 	end)
 	scheduleReveal()
 end)

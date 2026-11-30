@@ -123,7 +123,7 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 		end
 	end
 
-	local measured = backGunFits[gun.Name]
+	local measured = backGunFits[GunsCore.ToolName(gun)]
 	local visible = partsOf(model, true)
 	local barrel, top
 	if measured then

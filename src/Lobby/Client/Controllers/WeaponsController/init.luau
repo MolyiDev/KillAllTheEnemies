@@ -20,6 +20,7 @@ local RangeController = require(script.Parent.RangeController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
@@ -43,20 +44,33 @@ local Tune = table.freeze({
 	GEMS_FROM = Vector2.new(1627, 44),
 })
 
+-- What a Loadout.Sync says, by gun Id.
+type TLoadout = {
+	Levels: { [number]: number },
+	Equipped: { number },
+	Shown: number,
+	Looks: { [number]: number },
+	OwnedLooks: { [number]: number },
+}
+
 local WeaponsController = {}
 
 local state: Types.TWeaponsState = {
 	Scale = source(1),
-	Now = source(os.clock()),
-	StageClock = source(os.clock()),
+	Now = source(UiClock.Now()),
+	StageClock = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Tier = source(1),
 	TierAt = source(-math.huge),
 	Selected = source(LoadoutCore.Starters[1].Id),
 	SelectedAt = source(-math.huge),
+	Look = source(0),
+	LookAt = source(-math.huge),
 	Levels = source({} :: { [number]: number }),
 	Equipped = source({} :: { number }),
+	Looks = source({} :: { [number]: number }),
+	OwnedLooks = source({} :: { [number]: number }),
 	Shown = source(0),
 	ShownAt = source(-math.huge),
 	ShownFor = source(0),
@@ -73,10 +87,9 @@ local state: Types.TWeaponsState = {
 	RefusedAt = source(-math.huge),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- A Sync held until its purchase's Gems have landed, and the moment they land.
-local heldSync: { Levels: { [number]: number }, Equipped: { number }, Shown: number }? = nil
+local heldSync: TLoadout? = nil
 local heldUntil = math.huge
 -- The gun the pending press was made on: the hand may pick another before the answer comes.
 local pendingGun = 0
@@ -89,7 +102,7 @@ function WeaponsController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- The os.clock it last opened or shut at. Reads a vide source.
+-- The UiClock time it last opened or shut at. Reads a vide source.
 function WeaponsController.ToggledAt(): number
 	return state.ToggledAt()
 end
@@ -105,29 +118,43 @@ function WeaponsController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 -- Stamps a gesture's start and keeps Now ticking for it. `at` may be a moment still to come.
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 local function selectGun(gunId: number)
 	if state.Selected() == gunId then return end
 	vide.batch(function()
 		state.Selected(gunId)
-		stamp(state.SelectedAt, os.clock())
+		state.Look(Parts.HeldLook(state, gunId))
+		stamp(state.SelectedAt, UiClock.Now())
 	end)
+end
+
+-- Puts look number `look` of the gun on show. False when it has no such look or it is the one on show.
+local function pickLook(look: number): boolean
+	local gun = DataCore.Guns.ById[state.Selected()]
+	if not gun or state.Look() == look or look < 0 or look > #(gun.Skins or {}) then return false end
+	vide.batch(function()
+		state.Look(look)
+		stamp(state.LookAt, UiClock.Now())
+	end)
+
+	return true
+end
+
+-- The pad's L2 / R2: the look `by` on from the one on show, with a swatch's own click.
+local function stepLook(by: number)
+	if pickLook(state.Look() + by) then SoundsCore.PlayClick() end
 end
 
 local function pickTier(tier: number)
 	if state.Tier() == tier and state.TierAt() > -math.huge then return end
 	vide.batch(function()
 		state.Tier(tier)
-		stamp(state.TierAt, os.clock())
+		stamp(state.TierAt, UiClock.Now())
 		selectGun(state.Equipped()[tier] or LoadoutCore.Starters[tier].Id)
 	end)
 end
@@ -142,10 +169,12 @@ function WeaponsController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(true)
-		stamp(state.ToggledAt, os.clock())
+		stamp(state.ToggledAt, UiClock.Now())
 		-- It opens where it was left, on the gun that tier holds now.
 		local tier = state.Tier()
-		state.Selected(state.Equipped()[tier] or LoadoutCore.Starters[tier].Id)
+		local gunId = state.Equipped()[tier] or LoadoutCore.Starters[tier].Id
+		state.Selected(gunId)
+		state.Look(Parts.HeldLook(state, gunId))
 	end)
 	SoundsCore.SetMuffled("Weapons", true)
 	BlurController.SetBlurred("Weapons", true)
@@ -154,13 +183,13 @@ end
 function WeaponsController.Close()
 	if not state.IsOpen() then return end
 	state.IsOpen(false)
-	stamp(state.ToggledAt, os.clock())
+	stamp(state.ToggledAt, UiClock.Now())
 	SoundsCore.SetMuffled("Weapons", false)
 	BlurController.SetBlurred("Weapons", false)
 end
 
 local function refuse()
-	stamp(state.RefusedAt, os.clock())
+	stamp(state.RefusedAt, UiClock.Now())
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
@@ -168,10 +197,19 @@ local function selectedGun()
 	return DataCore.Guns.ById[state.Selected()]
 end
 
+-- Whether the gun on show has a look besides its own.
+local function hasLooks(): boolean
+	local gun = selectedGun()
+	return gun ~= nil and gun.Skins ~= nil and #gun.Skins > 0
+end
+
 local actions: Types.TWeaponsActions = {
 	Close = WeaponsController.Close,
 	PickTier = pickTier,
 	Select = selectGun,
+	PickLook = function(look: number)
+		pickLook(look)
+	end,
 	-- Each press is checked here first only to answer at once: the server checks it again.
 	Buy = function()
 		local gun = selectedGun()
@@ -200,11 +238,16 @@ local actions: Types.TWeaponsActions = {
 	end,
 	Equip = function()
 		local gun = selectedGun()
+		local look = state.Look()
 		if state.Pending() or not gun or not state.Levels()[gun.Id] then return end
-		if state.Equipped()[gun.Tier] == gun.Id then return end
+		if not Parts.OwnsLook(state, gun.Id, look) then
+			refuse()
+			return
+		end
+		if state.Equipped()[gun.Tier] == gun.Id and Parts.HeldLook(state, gun.Id) == look then return end
 		state.Pending("Equip")
 		pendingGun = gun.Id
-		ClientNetworkLoadout.Equip.Fire(gun.Id)
+		ClientNetworkLoadout.Equip.Fire(gun.Id, look)
 	end,
 	Show = function()
 		local gun = selectedGun()
@@ -221,15 +264,19 @@ local actions: Types.TWeaponsActions = {
 		local gun = selectedGun()
 		if not gun then return end
 		WeaponsController.Close()
-		RangeController.Try(gun.Id)
+		RangeController.Try(gun.Id, state.Look())
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
-local function apply(levels: { [number]: number }, equipped: { number }, shown: number)
-	state.Levels(levels)
-	state.Equipped(equipped)
-	state.Shown(shown)
+local function apply(loadout: TLoadout)
+	state.Levels(loadout.Levels)
+	state.Equipped(loadout.Equipped)
+	state.Shown(loadout.Shown)
+	state.Looks(loadout.Looks)
+	state.OwnedLooks(loadout.OwnedLooks)
 end
 
 -- A purchase's Gems set off now, from where the HUD's glyph stands: both are measured from under the top bar, so the
@@ -244,16 +291,17 @@ local function pay(kind: Types.TRequest, now: number)
 end
 
 -- The answer to whatever was pending, as a gesture: what changed for the selected gun.
-local function answer(levels: { [number]: number }, equipped: { number }, shown: number)
+local function answer(loadout: TLoadout)
+	local levels, equipped, shown = loadout.Levels, loadout.Equipped, loadout.Shown
 	local pending = state.Pending()
 	state.Pending(nil)
 	local gun = DataCore.Guns.ById[pendingGun]
 	if not pending or not gun then
-		apply(levels, equipped, shown)
+		apply(loadout)
 		return
 	end
 
-	local now = os.clock()
+	local now = UiClock.Now()
 	local before = state.Levels()[gun.Id]
 	local after = levels[gun.Id]
 	if pending == "Buy" and not before and after then
@@ -262,24 +310,24 @@ local function answer(levels: { [number]: number }, equipped: { number }, shown:
 		heldUntil = now + Screen.FLIGHT_SECONDS
 		stamp(state.BoughtAt, heldUntil)
 		stamp(state.EquippedAt, heldUntil)
-		heldSync = { Levels = levels, Equipped = equipped, Shown = shown }
+		heldSync = loadout
 	elseif pending == "Upgrade" and before and after and after > before then
 		pay("Upgrade", now)
 		state.UpgradedGun(gun.Id)
 		heldUntil = now + Screen.FLIGHT_SECONDS
 		stamp(state.UpgradedAt, heldUntil)
-		heldSync = { Levels = levels, Equipped = equipped, Shown = shown }
+		heldSync = loadout
 	elseif pending == "Equip" and equipped[gun.Tier] == gun.Id then
-		apply(levels, equipped, shown)
+		apply(loadout)
 		stamp(state.EquippedAt, now)
 		SoundsCore.PlayClick()
 	elseif pending == "Show" and shown ~= state.Shown() then
-		apply(levels, equipped, shown)
+		apply(loadout)
 		state.ShownFor(gun.Id)
 		stamp(state.ShownAt, now)
 		SoundsCore.PlayClick()
 	else
-		apply(levels, equipped, shown)
+		apply(loadout)
 		refuse()
 	end
 end
@@ -292,8 +340,8 @@ end
 WeaponsController.OnStart = function()
 	-- On a pad: the selection on the picked gun's card as it opens, B shuts it, LB / RB turn its tiers. The pad walks
 	-- the gun cards alone (walking onto one picks it); the info panel's buttons are keys, from anywhere on the page: A
-	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not. L2 / R2 are kept
-	-- for the skins; the right stick turns the gun (Turntable).
+	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not. L2 / R2 step
+	-- through its looks (while it has more than one); the right stick turns the gun (Turntable).
 	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
 	GamepadController.Screen({
 		IsOpen = WeaponsController.IsOpen,
@@ -329,6 +377,22 @@ WeaponsController.OnStart = function()
 			},
 			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, Press = actions.Try },
 			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, Press = actions.Show },
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "Look1" },
+				When = hasLooks,
+				Press = function()
+					stepLook(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { `Look{Parts.MAX_LOOKS}` },
+				When = hasLooks,
+				Press = function()
+					stepLook(1)
+				end,
+			},
 		},
 	})
 	state.Gems(ProfileController.Gems)
@@ -364,15 +428,13 @@ WeaponsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		if heldSync and now >= heldUntil then
 			local held = heldSync
 			heldSync = nil
-			apply(held.Levels, held.Equipped, held.Shown)
+			apply(held)
 		end
-		if now < motionUntil then state.Now(now) end
 		if state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS then state.StageClock(now) end
 	end)
 
@@ -381,20 +443,37 @@ WeaponsController.OnStart = function()
 	updateScale()
 end
 
-ServerNetworkLoadout.Sync.On(function(owned: { number }, levels: { number }, equipped: { number }, shown: number)
-	local byId = {}
-	for index, gunId in owned do
-		byId[gunId] = levels[index]
-	end
+ServerNetworkLoadout.Sync.On(
+	function(
+		owned: { number },
+		levels: { number },
+		equipped: { number },
+		shown: number,
+		looks: { number },
+		ownedLooks: { number }
+	)
+		local byId, lookById, ownedLooksById = {}, {}, {}
+		for index, gunId in owned do
+			byId[gunId] = levels[index]
+			lookById[gunId] = looks[index]
+			ownedLooksById[gunId] = ownedLooks[index]
+		end
 
-	-- A Sync while an earlier one is still held replaces it: the newer one is the truth.
-	if heldSync then
-		heldSync = nil
-		heldUntil = math.huge
+		-- A Sync while an earlier one is still held replaces it: the newer one is the truth.
+		if heldSync then
+			heldSync = nil
+			heldUntil = math.huge
+		end
+		vide.batch(function()
+			answer({
+				Levels = byId,
+				Equipped = equipped,
+				Shown = shown,
+				Looks = lookById,
+				OwnedLooks = ownedLooksById,
+			})
+		end)
 	end
-	vide.batch(function()
-		answer(byId, equipped, shown)
-	end)
-end)
+)
 
 return Ignis.Register(WeaponsController)

@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parent.WeaponsController.Parts)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -226,7 +227,7 @@ local function slot(
 			Components.KeyBadge(Strip.SLOT_KEYS[index], Layout.KEY_SIZE, {
 				Position = UDim2.fromOffset(Layout.KEY, Layout.KEY),
 				Visible = function()
-					return count() > 1
+					return count() > 1 and not Pad.IsTouch()
 				end,
 				ZIndex = 6,
 			}),

@@ -16,6 +16,7 @@ local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
 
@@ -48,7 +49,7 @@ local DailyRewardsController = {}
 
 local state: Types.TDailyState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	CallAt = source(-math.huge),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
@@ -79,8 +80,7 @@ local isPayingOut = source(false)
 -- How many claims have finished showing: the daily screen moves on after each.
 local claimsShown = source(0)
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
 -- applied with it).
 local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: { number } }? = nil
@@ -135,7 +135,7 @@ end
 
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 -- The week of the next reward: today's, or tomorrow's once today's is claimed, so a finished week shows the one coming
@@ -150,7 +150,7 @@ local function showWeek(week: number)
 	vide.batch(function()
 		state.WeekFrom(state.Week())
 		state.Week(week)
-		stamp(state.WeekAt, os.clock())
+		stamp(state.WeekAt, UiClock.Now())
 	end)
 end
 
@@ -159,7 +159,7 @@ end
 function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	if state.IsOpen() == isShown then return end
 	if not isShown then
-		local now = os.clock()
+		local now = UiClock.Now()
 		state.IsOpen(false)
 		-- Taken off before it came in: it stays out, rather than showing up to fade.
 		stamp(state.ToggledAt, if now < state.ToggledAt() then -math.huge else now)
@@ -167,7 +167,7 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	end
 
 	local week = nextWeek()
-	local at = os.clock() + (delay or 0)
+	local at = UiClock.Now() + (delay or 0)
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, at)
@@ -183,7 +183,7 @@ end
 local function refuse(which: number)
 	vide.batch(function()
 		state.Refused(which)
-		stamp(state.RefusedAt, os.clock())
+		stamp(state.RefusedAt, UiClock.Now())
 	end)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
@@ -194,7 +194,7 @@ local actions: Types.TDailyActions = {
 		if state.IsPending() or not state.IsClaimable() then return end
 		vide.batch(function()
 			state.IsPending(true)
-			stamp(state.PressedAt, os.clock())
+			stamp(state.PressedAt, UiClock.Now())
 		end)
 		ClientNetworkDailyRewards.Claim.Fire()
 	end,
@@ -229,7 +229,7 @@ local function apply()
 	state.Day(current.Day)
 	state.IsClaimable(current.IsClaimable)
 	if isNewlyReady and state.IsOpen() then
-		stamp(state.ReadyAt, os.clock())
+		stamp(state.ReadyAt, UiClock.Now())
 		local week = DailyRewardsCore.WeekOf(current.Day)
 		if state.Week() ~= week then showWeek(week) end
 	end
@@ -301,9 +301,8 @@ local function updateScale()
 end
 
 DailyRewardsController.OnStart = function()
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		if now >= releaseAt then release(now) end
 		if now >= impactAt then
 			impactAt = math.huge
@@ -313,17 +312,16 @@ DailyRewardsController.OnStart = function()
 			turnAt = math.huge
 			if state.IsOpen() and state.Week() == turnWeek - 1 then showWeek(turnWeek) end
 		end
-		if now < motionUntil then state.Now(now) end
 
 		local isUp = state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS
 		if isUp then
-			local left = math.max(0, math.ceil(state.NextDayAt() - now))
+			local left = math.max(0, math.ceil(state.NextDayAt() - os.clock()))
 			if left ~= state.SecondsLeft() then state.SecondsLeft(left) end
 			-- The call keeps the clock ticking only while its light crosses, so a screen waiting redraws nothing between.
 			if now >= nextCall and state.IsClaimable() and not state.IsPending() then
 				nextCall = now + Tune.CALL_EVERY
 				state.CallAt(now)
-				motionUntil = math.max(motionUntil, now + Screen.CALL_SECONDS)
+				stir(now + Screen.CALL_SECONDS)
 			end
 		end
 
@@ -349,7 +347,7 @@ end)
 
 -- Always after the State it changed (DailyRewardsService), so `latest` is the claim's own.
 ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: number)
-	local now = os.clock()
+	local now = UiClock.Now()
 	vide.batch(function()
 		state.IsPending(false)
 		apply()
@@ -365,7 +363,7 @@ ServerNetworkDailyRewards.Claimed.On(function(day: number, gems: number, gunId: 
 		state.ClaimedGun(gunId)
 		releaseAt = math.max(now, state.PressedAt() + Screen.WIND_UP_SECONDS)
 		stamp(state.ClaimedAt, releaseAt)
-		motionUntil = math.max(motionUntil, releaseAt + Screen.CLAIM_SECONDS + Tune.MOTION_SECONDS)
+		stir(releaseAt + Screen.CLAIM_SECONDS + Tune.MOTION_SECONDS)
 		shownAt = releaseAt + Screen.CLAIM_SECONDS + Tune.SHOWN_AFTER
 		-- A week's last day: once the card has settled, the screen turns to the week coming, so it reads as going on.
 		if day % DailyRewardsCore.WEEK == 0 and day < DailyRewardsCore.DAYS then

@@ -16,6 +16,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
@@ -138,7 +139,7 @@ export type TCardSpec = {
 	Deal: () -> number,
 	-- Whether its art is drawn moving: the screen is up and the card is in the window.
 	IsActive: () -> boolean,
-	-- os.clock when it was first seen this visit (its deal starting, or scrolled into the window); math.huge before.
+	-- UiClock time when it was first seen this visit (its deal starting, or scrolled into the window); math.huge before.
 	Seen: () -> number,
 	IsWide: boolean?,
 }
@@ -191,7 +192,7 @@ local function hover(state: Types.TShopState, actions: Types.TShopActions, onHov
 	local events = {
 		MouseEnter = function()
 			isHovered(true)
-			glintAt(os.clock())
+			glintAt(UiClock.Now())
 			actions.Stir(Timing.GLINT + 0.1)
 			if onHover then onHover(true) end
 		end,

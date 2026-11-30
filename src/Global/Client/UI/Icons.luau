@@ -176,9 +176,10 @@ Icons.Pictures = table.freeze({
 	UpgradeOvercharge = table.freeze({ Image = "rbxassetid://91545896495335", Offset = Vector2.new(256, 768) }),
 	SkeletonTRex = table.freeze({ Image = "rbxassetid://91545896495335", Offset = Vector2.new(512, 768) }),
 	SpiderQueen = table.freeze({ Image = "rbxassetid://91545896495335", Offset = Vector2.new(768, 768) }),
-	BossSigil = table.freeze({ Image = "rbxassetid://91501787574058", Offset = Vector2.new(0, 0) }),
-	MonsterHorde = table.freeze({ Image = "rbxassetid://91501787574058", Offset = Vector2.new(256, 0) }),
-	WaveFlag = table.freeze({ Image = "rbxassetid://91501787574058", Offset = Vector2.new(512, 0) }),
+	BossSigil = table.freeze({ Image = "rbxassetid://137085242694528", Offset = Vector2.new(0, 0) }),
+	MonsterHorde = table.freeze({ Image = "rbxassetid://137085242694528", Offset = Vector2.new(256, 0) }),
+	WaveFlag = table.freeze({ Image = "rbxassetid://137085242694528", Offset = Vector2.new(512, 0) }),
+	Home = table.freeze({ Image = "rbxassetid://137085242694528", Offset = Vector2.new(768, 0) }),
 })
 -- END Pictures
 

@@ -663,9 +663,16 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 	}) :: TextButton
 end
 
+-- The block steps left as far as the top bar's right icons need: on a phone they reached into the vote count.
 local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
+	-- The block's right edge (VOTES') from the screen's right.
+	local clear = Layout.VOTES.X - Layout.VOTES_SIZE.X
+
 	return create("Frame")({
 		Name = "Skip",
+		Position = function()
+			return UDim2.fromOffset(-math.max(0, state.TopbarRight() + Theme.EDGE - clear), 0)
+		end,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		Visible = function()

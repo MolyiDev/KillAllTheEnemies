@@ -9,10 +9,11 @@ event Pick {
 	data: (DataId.Type)
 }
 
--- The weapons screen's TRY: be taken to a free booth of the range holding this gun.
+-- The weapons screen's TRY: be taken to a free booth of the range holding this gun, in this look of it (0 its own,
+-- or the number of one of its skins: one not owned can be tried).
 event Try {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (DataId.Type)
+	data: (DataId.Type, u8)
 }

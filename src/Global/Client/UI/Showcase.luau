@@ -2,7 +2,7 @@
 -- The art behind a thing on show (the weapons and classes stages, the index's stage, day 7's prize): one of a few
 -- looks, each its own drawing with its own idle motion, way in and cheer. Drawn from one white atlas
 -- (Icons.SHOWCASE, icons.py's showcase()), tinted with the owner's accent, and over a floor of its own
--- (Icons.SHOWCASE_FLOOR) where the owner gives it one. Its clock is os.clock, read on Heartbeat only while the owner
+-- (Icons.SHOWCASE_FLOOR) where the owner gives it one. Its clock is UiClock's, read on Heartbeat only while the owner
 -- says the art is up, so a closed screen writes nothing.
 --
 -- Particles are glowing pixels: plain squares, never turned, swelling in and shrinking away rather than blinking.
@@ -15,6 +15,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local create = vide.create
 local derive = vide.derive
@@ -56,7 +57,7 @@ export type TSpec = {
 	Accent: () -> Color3,
 	-- 0 gone, 1 in: its way in, and out backwards.
 	Shown: () -> number,
-	-- When the thing on show was last cheered (bought, raised, claimed, revealed), in os.clock; -math.huge for never.
+	-- When the thing on show was last cheered (bought, raised, claimed, revealed), in UiClock time; -math.huge for never.
 	CheeredAt: () -> number,
 	-- Whether the screen is up: the idle clock ticks only then.
 	IsActive: () -> boolean,
@@ -805,15 +806,15 @@ function Showcase.Build(spec: TSpec, props: { [any]: any }, frontProps: { [any]:
 	local look = LOOKS[spec.Look]
 	if not look then return nil, nil end
 
-	local clock = source(os.clock())
+	local clock = source(UiClock.Now())
 	local stepper: RBXScriptConnection? = nil
 	vide.effect(function()
 		local isActive = spec.IsActive()
 		vide.untrack(function()
 			if isActive and not stepper then
-				clock(os.clock())
+				clock(UiClock.Now())
 				stepper = RunService.Heartbeat:Connect(function()
-					clock(os.clock())
+					clock(UiClock.Now())
 				end)
 			elseif not isActive and stepper then
 				stepper:Disconnect()

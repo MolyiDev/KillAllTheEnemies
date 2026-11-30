@@ -222,7 +222,7 @@ local actions: Types.TActions = {
 
 local function update()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local scale = math.clamp(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	local scale = Theme.HudScale(viewport.Y)
 	state.Scale(scale)
 	state.Width(viewport.X / scale)
 

@@ -84,4 +84,5 @@ return table.freeze({
 	BossSigil = "BossSigil",
 	MonsterHorde = "MonsterHorde",
 	WaveFlag = "WaveFlag",
+	Home = "Home",
 })

@@ -17,6 +17,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
@@ -313,7 +314,7 @@ local function page(
 	shown: () -> number
 )
 	-- When this page's cards start growing in: the later of the open and the pick of the page.
-	local builtAt = os.clock()
+	local builtAt = UiClock.Now()
 	local size = Parts.Size(category)
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL + Timing.DEAL_STAGGER * size)
 	local function dealt(order: number): () -> number

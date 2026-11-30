@@ -1262,7 +1262,7 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 			BackgroundTransparency = 1,
 			Components.KeyBadge(key, size, {
 				Visible = function()
-					return not Pad.IsActive() and read(key) ~= nil
+					return not Pad.IsActive() and not Pad.IsTouch() and read(key) ~= nil
 				end,
 			}),
 			Components.PadGlyph(padKey, size),
@@ -1279,11 +1279,9 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 		else ""
 	return Components.Plaque({
 		Size = UDim2.fromOffset(size, size),
-		Visible = if type(key) == "function"
-			then function()
-				return key() ~= nil
-			end
-			else key ~= nil,
+		Visible = function()
+			return read(key) ~= nil and not Pad.IsTouch()
+		end,
 		create("TextLabel")({
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,

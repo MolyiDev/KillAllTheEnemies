@@ -8,7 +8,9 @@
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a quest finished (Quest, QuestWeekly,
 -- QuestLong), the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
--- SquadKill opens it and scores on the second row a second later, SquadClose shuts it) start 0.2 s in, for
+-- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
+-- a third comes in a second later, SquadInvite presses INVITE, SquadLeave holds RETURN TO LOBBY until it sends, and
+-- SquadTap lets go of it too soon) start 0.2 s in, for
 -- `rur-native sequence`. The squad's four are his render's numbers; their faces cannot be fetched offline. The boss's
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
 -- BossShare (the damage share from nobody: a squadmate comes onto it, then the local player, who streams hits past
@@ -94,6 +96,7 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
 
@@ -296,20 +299,28 @@ local function avatar(): Model
 end
 
 -- His render's four rows, the first the local player's.
+local SQUAD_ROWS = { { 42, 3, 1250 }, { 35, 5, 980 }, { 61, 2, 2400 }, { 18, 7, 420 } }
+
+local function member(index: number)
+	local row = SQUAD_ROWS[index]
+	return {
+		Name = "Username",
+		UserId = 0,
+		IsSelf = index == 1,
+		ClassName = source("Human"),
+		Kills = source(row[1]),
+		Deaths = source(row[2]),
+		Cash = source(row[3]),
+		KilledAt = source(-math.huge),
+		DiedAt = source(-math.huge),
+		JoinedAt = source(-math.huge),
+	}
+end
+
 local function squad()
 	local members = {}
-	for index, row in { { 42, 3, 1250 }, { 35, 5, 980 }, { 61, 2, 2400 }, { 18, 7, 420 } } do
-		members[index] = {
-			Name = "Username",
-			UserId = 0,
-			IsSelf = index == 1,
-			ClassName = source("Human"),
-			Kills = source(row[1]),
-			Deaths = source(row[2]),
-			Cash = source(row[3]),
-			KilledAt = source(-math.huge),
-			DiedAt = source(-math.huge),
-		}
+	for index in SQUAD_ROWS do
+		members[index] = member(index)
 	end
 
 	return members
@@ -334,6 +345,7 @@ local function state(phase: string, moment: string)
 
 	return {
 		Scale = source(1),
+		TopbarRight = source(0),
 		Now = source(os.clock()),
 		Breath = source(os.clock()),
 		Phase = source(phase),
@@ -410,6 +422,14 @@ local function state(phase: string, moment: string)
 		Squad = source(squad()),
 		IsSquadOpen = source(false),
 		SquadToggledAt = source(-math.huge),
+		CanInvite = source(false),
+		InvitedAt = source(-math.huge),
+		Leave = {
+			Fill = source(0),
+			TappedAt = source(-math.huge),
+			SentAt = source(-math.huge),
+			Word = source("Rest"),
+		},
 		RunSeconds = source(0),
 		EnemyCount = source(0),
 		IsNukePrompted = source(false),
@@ -508,6 +528,14 @@ local function state(phase: string, moment: string)
 		},
 		Avatar = source(avatar()),
 		Keys = { Skip = Enum.KeyCode.N, Turn = Enum.KeyCode.T, Upgrade = Enum.KeyCode.V, Health = Enum.KeyCode.C },
+		PadKeys = {
+			Skip = Enum.KeyCode.DPadRight,
+			AutoSkip = Enum.KeyCode.DPadLeft,
+			Upgrade = Enum.KeyCode.DPadDown,
+			Health = Enum.KeyCode.DPadUp,
+			Previous = Enum.KeyCode.ButtonL1,
+			Next = Enum.KeyCode.ButtonR1,
+		},
 	}
 end
 
@@ -523,12 +551,16 @@ local ACTIONS = {
 	Revive = noop,
 	BuyProduct = noop,
 	CloseSquad = noop,
+	InviteFriend = noop,
+	HoldLeave = noop,
 }
 
 return {
 	vide = vide,
 	controls = {
 		Phase = { "Preparing", "Fighting" },
+		-- Drawn as on a touch screen (Pad.IsTouch): no key badges, the Gold packs beside the UPGRADES column.
+		Touch = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
 		Moment = {
@@ -563,6 +595,10 @@ return {
 			"Squad",
 			"SquadKill",
 			"SquadClose",
+			"SquadJoin",
+			"SquadInvite",
+			"SquadLeave",
+			"SquadTap",
 			"Quest",
 			"QuestWeekly",
 			"QuestLong",
@@ -571,6 +607,7 @@ return {
 	},
 	story = function(props)
 		standIns()
+		Pad.IsTouch(props.controls.Touch())
 		local moment = props.controls.Moment()
 		local hudState = state(props.controls.Phase(), moment)
 		-- Built with the column below; the moments that throw it run later.
@@ -703,6 +740,53 @@ return {
 				hudState.Phase("Fighting")
 				hudState.PhaseAt(os.clock())
 			end)
+		elseif moment == "SquadJoin" or moment == "SquadInvite" or moment == "SquadLeave" or moment == "SquadTap" then
+			-- Two in the run and room for more: the open place under them.
+			hudState.Round(7)
+			hudState.RunSeconds(312)
+			hudState.Squad({ member(1), member(2) })
+			hudState.CanInvite(true)
+			task.delay(MOMENT_AT, function()
+				hudState.IsSquadOpen(true)
+				hudState.SquadToggledAt(os.clock())
+			end)
+			local leave = hudState.Leave
+			if moment == "SquadJoin" then
+				task.delay(MOMENT_AT + 1.2, function()
+					local joined = member(3)
+					joined.JoinedAt(os.clock())
+					hudState.Squad({ member(1), member(2), joined })
+				end)
+			elseif moment == "SquadInvite" then
+				task.delay(MOMENT_AT + 1.2, function()
+					hudState.InvitedAt(os.clock())
+				end)
+			elseif moment == "SquadLeave" or moment == "SquadTap" then
+				-- The hold as HudController steps it: a fill on the clock, then sent (or let go at a third).
+				local holdSeconds = if moment == "SquadLeave" then 0.9 else 0.3
+				task.delay(MOMENT_AT + 1.2, function()
+					local heldAt = os.clock()
+					leave.Word("Hold")
+					while os.clock() - heldAt < holdSeconds do
+						leave.Fill(math.clamp((os.clock() - heldAt) / 0.9, 0, 1))
+						task.wait()
+					end
+					if moment == "SquadLeave" then
+						leave.Fill(1)
+						leave.SentAt(os.clock())
+						leave.Word("Sent")
+						return
+					end
+					leave.TappedAt(os.clock())
+					local from, at = leave.Fill(), os.clock()
+					while leave.Fill() > 0 do
+						leave.Fill(math.max(from - (os.clock() - at) / 0.35, 0))
+						task.wait()
+					end
+					task.wait(1.2)
+					leave.Word("Rest")
+				end)
+			end
 		elseif moment == "SquadClose" then
 			hudState.RunSeconds(19)
 			hudState.IsSquadOpen(true)

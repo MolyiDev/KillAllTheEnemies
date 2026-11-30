@@ -9,6 +9,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
@@ -127,7 +128,7 @@ end
 function Parts.Unlocking(state: Types.TLobbyState, index: number): number?
 	if state.UnlockMap() ~= index then return nil end
 	local at = state.UnlockAt()
-	if os.clock() - at > Parts.Unlock.SECONDS then return nil end
+	if UiClock.Now() - at > Parts.Unlock.SECONDS then return nil end
 	return state.Now() - at
 end
 

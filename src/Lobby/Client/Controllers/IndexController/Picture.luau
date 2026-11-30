@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TData = require(ReplicatedStorage.Types.TData)
 local Parts = require(script.Parent.Parts)
 
@@ -444,7 +445,7 @@ function Picture.Build(enemy: () -> TData.TEnemy?, spec: { [any]: any }, props: 
 		vide.effect(function()
 			local at = poke()
 			vide.untrack(function()
-				if os.clock() - at > POKE_WINDOW then return end
+				if UiClock.Now() - at > POKE_WINDOW then return end
 				for _, each in layers do
 					if each.Attack and each.Blend then each.Blend:PlayOneShot(each.Attack, ATTACK_BLEND) end
 				end

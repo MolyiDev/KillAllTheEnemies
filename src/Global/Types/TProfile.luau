@@ -128,11 +128,15 @@ export type TProfile = {
 	SelectedClass: number,
 	-- The guns (LoadoutCore), by data Name. Owned: Name -> level (1 to LoadoutCore.MAX_LEVEL); a starter is only in it
 	-- once upgraded. Equipped: tier ("1".."4") -> Name; a tier never picked holds its starter. Shown: the owned gun worn
-	-- on the back (BackGunService), nil for none, so adding it needed no store wipe.
+	-- on the back (BackGunService), nil for none, so adding it needed no store wipe. Skins: gun Name -> the Name of
+	-- the skin it is held in (TData.TGunSkin; none for the gun's own look). SkinsOwned: gun Name -> skin Name -> true.
+	-- Both nil until the first skin is got or picked, so adding them needed none either.
 	Loadout: {
 		Owned: { [string]: number },
 		Equipped: { [string]: string },
 		Shown: string?,
+		Skins: { [string]: string }?,
+		SkinsOwned: { [string]: { [string]: boolean } }?,
 	},
 	-- The class abilities' levels (AbilitiesCore), by "Class.Ability" Name (2 to AbilitiesCore.MAX_LEVEL); an ability
 	-- is only in it once upgraded. Nil until the first upgrade, so adding it needed no store wipe.

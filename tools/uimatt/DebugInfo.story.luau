@@ -45,6 +45,7 @@ return {
 			IsShown = source(moment ~= "Show"),
 			ToggledAt = source(-math.huge),
 			Lift = source(0),
+			Clear = source(0),
 			Lines = {
 				line("ENEMIES", "212", nil, not isLobby),
 				line("PROJECTILES", if isLobby then "0" else "31"),

@@ -350,7 +350,7 @@ function Controls.Switch(
 end
 
 -- The reset button a row ends in: his small dark panel with the turning arrow, dim while the row is at its default
--- and gold once it has left it. `isChanged` is whether there is anything to reset, `resetAt` the os.clock it last
+-- and gold once it has left it. `isChanged` is whether there is anything to reset, `resetAt` the UiClock time it last
 -- was. `props` places its middle. On a pad it is pressed by Y while its row is picked (`isPicked`), and wears Y then.
 function Controls.Reset(
 	state: Types.TSettingsState,

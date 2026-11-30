@@ -1,7 +1,8 @@
--- Studio and test places only: every starting gun's shot side by side (VFX.md section 32). The console's `gunbench`
--- stands one gun a kit in a row in front of the player, each firing on its own interval, pellets and spread at its own
--- brick wall, then the floor, then a body. A gun whose templates are not in the place is left out. `bulletbench`
--- stands one gun's bullet, the Comet, beside the styles that lost to it the same way (Assets/effects/bullets).
+-- Studio and test places only: every gun's shot side by side (VFX.md section 46). The console's `gunbench` stands
+-- every gun in a row in front of the player in the ladder's order, each firing on its own interval, pellets and spread
+-- at its own brick wall, then the floor, then a body with another behind it (a pierce goes on into it). A gun whose
+-- kit is not in the place is left out. `bulletbench` stands one gun's bullet, the Comet, beside the styles that lost
+-- to it the same way (Assets/effects/bullets).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -21,19 +22,11 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local DebugGunsController = {}
 
--- The run's ladder in order, then the sniper.
-local GUNS = table.freeze({
-	EGunsIds.StarterPistol,
-	EGunsIds.TerminatorGun,
-	EGunsIds.StarterRifle,
-	EGunsIds.StarterSmg,
-	EGunsIds.StarterShotgun,
-})
 -- Studs: the first gun ahead of the player, between guns, chest height over the feet, and where each target stands
 -- ahead of its gun (and to its right).
 local Layout = table.freeze({
 	AHEAD = 10,
-	SPACING = 13,
+	SPACING = 9,
 	HEIGHT = 4.2,
 	WALL_AHEAD = 24,
 	WALL_SIZE = Vector3.new(11, 9, 1),
@@ -43,6 +36,8 @@ local Layout = table.freeze({
 	BODY_RIGHT = 2.2,
 	BODY_SIZE = Vector3.new(2, 5, 1.2),
 })
+-- Studs behind the body that a pierce goes on into.
+local SECOND_BODY_BEHIND = 4
 -- The bullet bench's row: narrower, and its targets far enough out that a bullet is seen for a few frames.
 local BulletLayout = table.freeze({
 	AHEAD = 8,
@@ -56,7 +51,7 @@ local BulletLayout = table.freeze({
 	BODY_RIGHT = 1.6,
 	BODY_SIZE = Vector3.new(2, 5, 1.2),
 })
-local BULLET_GUN = EGunsIds.StarterPistol
+local BULLET_GUN = EGunsIds.Glock19
 -- Seconds on each target before the next.
 local TARGET_SECONDS = 1.6
 local TARGETS = table.freeze({ "Wall", "Floor", "Body" })
@@ -76,9 +71,11 @@ type TCell = {
 	wall: BasePart,
 	floorPoint: Vector3,
 	body: BasePart,
+	secondBody: BasePart,
 	nextShotAt: number,
 	shots: number,
-	sounds: { SoundsCore.TSoundPool },
+	-- nil for a gun with no sound yet.
+	sounds: { SoundsCore.TSoundPool }?,
 }
 
 local selfRoot: BasePart? = nil
@@ -174,10 +171,17 @@ local function standRow(root: BasePart, stands: { TStand }, layout: typeof(Layou
 				BODY_COLOR,
 				folder
 			),
+			secondBody = newPart(
+				"Body",
+				layout.BODY_SIZE,
+				CFrame.lookAt(bodyAt + forward * SECOND_BODY_BEHIND, Vector3.new(at.X, bodyAt.Y, at.Z)),
+				BODY_COLOR,
+				folder
+			),
 			-- Staggered, so the row does not fire as one.
 			nextShotAt = 0.1 * i,
 			shots = 0,
-			sounds = SoundsCore.CreateVariantPools("Guns", gun.Sound, SOUND_VOICES),
+			sounds = if gun.Sound then SoundsCore.CreateVariantPools("Guns", gun.Sound, SOUND_VOICES) else nil,
 		}
 	end
 
@@ -198,15 +202,17 @@ function DebugGunsController.PutUp()
 	local stands: { TStand } = {}
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	table.clear(leftOut)
-	for _, id in GUNS do
-		local gun = DataCore.Guns.ById[id]
-		local kit = if gun then gun.Fx else nil
-		if not gun or not kit then continue end
-		if not effects or not effects:FindFirstChild(kit) then
+	local guns = table.clone(DataCore.Guns.All)
+	table.sort(guns, function(a, b)
+		if a.Tier ~= b.Tier then return a.Tier < b.Tier end
+		return a.Price < b.Price
+	end)
+	for _, gun in guns do
+		if not effects or not effects:FindFirstChild(gunFx.FamilyOf(gun)) then
 			leftOut[#leftOut + 1] = gun.Name
 			continue
 		end
-		stands[#stands + 1] = { gun = gun, kit = kit, label = gun.Name }
+		stands[#stands + 1] = { gun = gun, kit = gunFx.KitFor(gun), label = gun.Name }
 	end
 	if #stands == 0 then return end
 
@@ -218,7 +224,8 @@ function DebugGunsController.PutUpBullets(gunId: number)
 	DebugGunsController.TakeDown()
 	local root = selfRoot
 	local gun = DataCore.Guns.ById[gunId]
-	local kit = if gun then gun.Fx else nil
+	-- The styles are drawn one a kit, at the kit's own size.
+	local kit = if gun then gunFx.FamilyOf(gun) else nil
 	if not root or not gun or not kit then return end
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	table.clear(leftOut)
@@ -262,16 +269,30 @@ local function fire(cell: TCell, kind: string)
 	local from = cell.muzzle.WorldPosition
 	local pellets = math.min(gun.Pellets, GunsCore.Tune.MAX_PELLETS)
 	cell.shots += 1
-	GunsCore.PelletDirections((target - from).Unit, cell.shots, gun.SpreadDeg, pellets, pelletDirections)
-	SoundsCore.PlayPooledRandom(cell.sounds, from)
+	GunsCore.PelletDirections((target - from).Unit, cell.shots, gun.SpreadDeg, pellets, pelletDirections, gun.FanDeg)
+	if cell.sounds then SoundsCore.PlayPooledRandom(cell.sounds, from) end
 
 	local kit = cell.kit
+	local isShoving = (gun.Knockback or 0) > 0
+	local hasShoved = false
 	for pellet = 1, pellets do
 		local direction = pelletDirections[pellet]
 		local result = sightCast(from, direction * gun.Range, castParams)
 		local to = if result then result.Position else from + direction * gun.Range
-		local isBody = result ~= nil and result.Instance == cell.body
-		gunFx.Shot(kit, from, to, if isBody then nil else result, isBody, false)
+		local isBody = result ~= nil and (result.Instance == cell.body or result.Instance == cell.secondBody)
+		local passes: { Vector3 }? = nil
+		-- A pierce goes on through the first body into the one behind it.
+		if isBody and result and result.Instance == cell.body and (gun.Pierce or 0) > 0 then
+			local onward = to + direction * (Layout.BODY_SIZE.Z + 0.2)
+			local behind = sightCast(onward, direction * SECOND_BODY_BEHIND * 2, castParams)
+			if behind and behind.Instance == cell.secondBody then
+				passes = { to }
+				to = behind.Position
+			end
+		end
+		local isShove = isShoving and isBody and not hasShoved
+		if isShove then hasShoved = true end
+		gunFx.Shot(kit, from, to, if isBody then nil else result, isBody, false, nil, passes, isShove)
 	end
 	gunFx.Muzzle(kit, cell.muzzle, false)
 end
@@ -316,8 +337,8 @@ DebugGunsController.OnStart = function()
 			if #leftOut > 0 then
 				Conch.log(
 					"warn",
-					`Not in the place: {table.concat(leftOut, ", ")}. Paste Assets/effects/guns/gun_effects.luau`
-						.. " into the command bar."
+					`Not in the place: {table.concat(leftOut, ", ")}. Paste Assets/effects/guns/gun_effects_1.luau`
+						.. " and gun_effects_2.luau into the command bar."
 				)
 			end
 		end,

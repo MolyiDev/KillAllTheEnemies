@@ -32,6 +32,12 @@ return function(Context)
 	table.sort(order, function(a, b)
 		return a.Id < b.Id
 	end)
+	-- Each gun's skins after the guns: a look is a model of its own on the back, fitted under its Tool's name.
+	for _, gun in table.clone(order) do
+		for look in gun.Skins or {} do
+			table.insert(order, GunsCore.Look(gun, look))
+		end
+	end
 	for index, gun in order do
 		local folderName = gun.Rarity
 		local folder = folders[folderName]
@@ -56,11 +62,11 @@ return function(Context)
 		-- The Handle's axes in FindAxes's frame as they are built now: the measure corrects them from there.
 		local frame = GunsCore.FindAxes(source, gun)
 		local built = backGunModel.Build(gun)
-		assert(built, `no model for {gun.Name}`)
+		assert(built, `no model for {GunsCore.ToolName(gun)}`)
 		local handle = built.PrimaryPart :: BasePart
 		local barrel = frame:VectorToObjectSpace(handle.CFrame.XVector)
 		local top = frame:VectorToObjectSpace(handle.CFrame.YVector)
-		print(`AXES {index}|{gun.Name}|{barrel.X},{barrel.Y},{barrel.Z}|{top.X},{top.Y},{top.Z}`)
+		print(`AXES {index}|{GunsCore.ToolName(gun)}|{barrel.X},{barrel.Y},{barrel.Z}|{top.X},{top.Y},{top.Z}`)
 
 		for view, turn in VIEWS do
 			local copy = built:Clone()

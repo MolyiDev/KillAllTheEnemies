@@ -40,6 +40,10 @@ local candidateFacings: { number } = {}
 local lineIndices: { number } = {}
 local lineDistances: { number } = {}
 
+-- The child Models of a gun's model that move on their own Weld, named the same (buildGunTool): `Spin` turns while
+-- the gun fires (Client/Utils/gunSpin), the others work on each shot (Client/Utils/gunAction).
+GunsCore.PIECES = table.freeze({ "Slide", "Bolt", "Barrel", "Hammer", "Cylinder", "Pump", "Break", "Spin" })
+
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
 -- buy moves one step on.
 GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1000, 4000 })
@@ -88,29 +92,77 @@ GunsCore.Tune = table.freeze({
 	LINE_UP_EDGE = 0.5,
 	LINE_UP_CHECKS = 12,
 	LINE_UP_NEAREST = 0.5,
+	-- A focused shot (the aim button held) keeps this share of the gun's cone: the crosshair draws the cone, so it
+	-- closes to this.
+	FOCUS_SPREAD = 0.4,
 })
 
+-- Every gun by its Tool's name, each of its looks too, and each gun's looks by the skin's Name.
 local byName: { [string]: TData.TGun } = {}
-for _, gun in DataCore.Guns.All do
-	byName[gun.Name] = gun
+local skinned: { [TData.TGun]: { [string]: TData.TGun } } = {}
+-- The pixel art models already switched to Pixelated (GetModel). Weak: a model Rojo replaces is done again.
+local sharpened: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
+
+-- What a gun's Tool is called (buildGunTool): the gun's Name, with its look's when it is held in one, so every
+-- client finds the model's own grips and kit from the Tool alone (FromToolName).
+function GunsCore.ToolName(gun: TData.TGun): string
+	return if gun.Skin then `{gun.Name} ({gun.Skin})` else gun.Name
 end
 
--- The gun a Tool was built from: tools are named after their gun (buildGunTool).
+for _, gun in DataCore.Guns.All do
+	byName[gun.Name] = gun
+	local looks = {}
+	skinned[gun] = looks
+	for _, skin in gun.Skins or {} do
+		local worn = table.clone(gun)
+		worn.ModelName = skin.ModelName
+		worn.IsPixelArt = skin.IsPixelArt
+		worn.Hands = skin.Hands
+		worn.Barrel = skin.Barrel
+		worn.FlashOffset = skin.FlashOffset
+		worn.CasingPort = skin.CasingPort
+		worn.Skin = skin.Name
+		table.freeze(worn)
+		looks[skin.Name] = worn
+		byName[GunsCore.ToolName(worn)] = worn
+	end
+end
+
+-- The gun a Tool was built from, in the look it was built in.
 function GunsCore.FromToolName(name: string): TData.TGun?
 	return byName[name]
 end
 
+-- `gun` in its look number `look`: 0 is the gun itself, 1 on are its Skins in order (the wire and the weapons screen
+-- name a look by this number, a profile by the skin's Name: LoadoutCore.LookOf). The record differs only in what is
+-- drawn: its Id, Name and every number are the gun's.
+function GunsCore.Look(gun: TData.TGun, look: number): TData.TGun
+	local skin = if gun.Skins then gun.Skins[look] else nil
+	return (if skin then skinned[gun][skin.Name] else nil) or gun
+end
+
 -- A model sits in the folder named for its gun's rarity: ReplicatedStorage.Models.Guns.<Rarity>.<ModelName>.
+-- A pixel art model's SurfaceAppearances are switched to Pixelated here, on the model every copy is cloned from (the
+-- Tool, the first-person copy, the back gun, the pictures): the model files cannot carry the setting yet (lune,
+-- which writes them, does not know the property, 2026-11-29).
 function GunsCore.GetModel(gun: TData.TGun): Model?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local guns = if models then models:FindFirstChild("Guns") else nil
 	local folder = if guns then guns:FindFirstChild(gun.Rarity) else nil
 	local model = if folder then folder:FindFirstChild(gun.ModelName) else nil
-	return if model and model:IsA("Model") then model else nil
+	if not model or not model:IsA("Model") then return nil end
+	if not gun.IsPixelArt or sharpened[model] then return model end
+
+	sharpened[model] = true
+	for _, descendant in model:GetDescendants() do
+		if descendant:IsA("SurfaceAppearance") then descendant.ResampleMode = Enum.ResamplerMode.Pixelated end
+	end
+
+	return model
 end
 
--- A gun model's frame: X out of the barrel, Y up, at the model's centre. The models are the old Game place's as they
--- were (no handle, any orientation), so the barrel is found from the parts: the biggest part's long axis, pointing
+-- A gun model's frame: X out of the barrel, Y up, at the model's centre. The barrel is the biggest part's long axis
+-- (a model's unseen `Frame`, spanning it), pointing at the model's `Muzzle` attachment; a model with none points it
 -- away from where most of the volume sits (the stock). A gun this reads wrongly is fixed in its data (IsFlipped,
 -- PitchDeg).
 function GunsCore.FindAxes(model: Model, gun: TData.TGun): CFrame
@@ -150,6 +202,8 @@ function GunsCore.FindAxes(model: Model, gun: TData.TGun): CFrame
 
 	-- The heavier end is the stock, so the barrel points the other way. A tie keeps the biggest part's own axis.
 	local isStockAlongAxis = total > 0 and weighted / total > TIE_LEAN * size:Dot(side)
+	local muzzle = model:FindFirstChild("Muzzle", true)
+	if muzzle and muzzle:IsA("Attachment") then isStockAlongAxis = (muzzle.WorldPosition - center):Dot(axis) < 0 end
 	local forward = if isStockAlongAxis then -axis else axis
 	if gun.IsFlipped then forward = -forward end
 
@@ -168,28 +222,64 @@ function GunsCore.KickDeg(gun: TData.TGun): number
 		or math.clamp(tune.KICK_BASE_DEG + gun.Damage * tune.KICK_PER_DAMAGE_DEG, tune.KICK_MIN_DEG, tune.KICK_MAX_DEG)
 end
 
+-- The half-angle of `gun`'s cone, degrees, for a shot that is focused or not. Both sides and every drawing of the
+-- shot read it, so a focused shot's pellets are the same everywhere.
+function GunsCore.SpreadDeg(gun: TData.TGun, isFocused: boolean): number
+	return if isFocused then gun.SpreadDeg * GunsCore.Tune.FOCUS_SPREAD else gun.SpreadDeg
+end
+
+-- Degrees between neighbouring pellets of `gun`'s fan (TGun.FanDeg), focused or not: the aim held closes the fan as it
+-- closes the cone.
+function GunsCore.FanDeg(gun: TData.TGun, isFocused: boolean): number
+	local fanDeg = gun.FanDeg or 0
+	return if isFocused then fanDeg * GunsCore.Tune.FOCUS_SPREAD else fanDeg
+end
+
+-- The widest any pellet of `gun`'s shot goes off the aim, degrees: its cone, round the outer pellets of a fan. What
+-- a shot can reach (the server's gather) and what the crosshair shows.
+function GunsCore.ReachDeg(gun: TData.TGun, isFocused: boolean): number
+	local pellets = math.min(gun.Pellets, GunsCore.Tune.MAX_PELLETS)
+	return GunsCore.SpreadDeg(gun, isFocused) + GunsCore.FanDeg(gun, isFocused) * (pellets - 1) / 2
+end
+
 -- The `count` pellets of the shot seeded `seed` into `out[1..count]`: `direction` turned a random way by up to
 -- `spreadDeg`, thick in the middle of the cone and thin at its rim (the angle is drawn evenly, not the disc's area):
 -- evenly over the disc, a shotgun put too few pellets on the body aimed at past 35 studs and killed slower than the
 -- pistol (tools/lune/guns.luau). One generator a shot, drawn in pellet order, so the same seed gives the same pattern
--- on every machine.
-function GunsCore.PelletDirections(direction: Vector3, seed: number, spreadDeg: number, count: number, out: { Vector3 })
+-- on every machine. With `fanDeg`, each pellet's cone is first turned across the view to its own place in a flat fan
+-- that many degrees apart, the first on the left: a row of shots rather than a cloud.
+function GunsCore.PelletDirections(
+	direction: Vector3,
+	seed: number,
+	spreadDeg: number,
+	count: number,
+	out: { Vector3 },
+	fanDeg: number?
+)
 	local unit = direction.Unit
-	if spreadDeg <= 0 then
-		for pellet = 1, count do
-			out[pellet] = unit
-		end
-		return
-	end
-
-	local random = Random.new(seed)
-	local maxCone = math.rad(spreadDeg)
 	local side = if math.abs(unit.Y) < 0.99 then unit:Cross(Vector3.yAxis).Unit else unit:Cross(Vector3.xAxis).Unit
+	local fan = if fanDeg and fanDeg > 0 and count > 1 then math.rad(fanDeg) else 0
+	local up = side:Cross(unit)
+	local middle = (count + 1) / 2
+	local random = if spreadDeg > 0 then Random.new(seed) else nil
+	local maxCone = math.rad(spreadDeg)
 	for pellet = 1, count do
+		-- The pellet's own aim, and a side square to it to turn its cone from.
+		local aim, across = unit, side
+		if fan > 0 then
+			local turnAcross = CFrame.fromAxisAngle(up, (middle - pellet) * fan)
+			aim = turnAcross:VectorToWorldSpace(unit)
+			across = turnAcross:VectorToWorldSpace(side)
+		end
+		if not random then
+			out[pellet] = aim
+			continue
+		end
+
 		local turn = random:NextNumber(0, math.pi * 2)
 		local cone = maxCone * random:NextNumber()
-		local axis = CFrame.fromAxisAngle(unit, turn):VectorToWorldSpace(side)
-		out[pellet] = CFrame.fromAxisAngle(axis, cone):VectorToWorldSpace(unit)
+		local axis = CFrame.fromAxisAngle(aim, turn):VectorToWorldSpace(across)
+		out[pellet] = CFrame.fromAxisAngle(axis, cone):VectorToWorldSpace(aim)
 	end
 end
 

@@ -40,7 +40,8 @@ function Overlays.Vignette(state: Types.THudState): ScreenGui
 	return create("ScreenGui")({
 		Name = "Vignette",
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		-- The whole screen, not the safe area: IgnoreGuiInset alone stops at a phone's notch and rounded corners.
+		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = VIGNETTE_DISPLAY_ORDER,
 		Enabled = UiFade.IsUp,
 		UiFade.Group({
@@ -66,7 +67,7 @@ function Overlays.Shock(state: Types.THudState): ScreenGui
 	return create("ScreenGui")({
 		Name = "Shock",
 		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
+		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = SHOCK_DISPLAY_ORDER,
 		Enabled = function()
 			return UiFade.IsUp() and state.Shock() > 0

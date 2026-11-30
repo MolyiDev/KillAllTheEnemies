@@ -3,11 +3,12 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Weapons.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (everything landed: tier 1, the Desert Eagle picked and held, 48,250 Gems), Enter (the screen opening
+-- Moment: Rest (everything landed: tier 1, the Revolver picked and held, 48,250 Gems), Enter (the screen opening
 -- 0.2 s in), Buy (the Freeze Pistol bought 0.2 s in: the Gems fly into the stage, then it unlocks and crosses into
--- OWNED), Upgrade (the Desert Eagle raised to level 2), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
--- pay for), Show / Hide (the Desert Eagle put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
--- everything has landed), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
+-- OWNED), Upgrade (the Revolver raised to level 2), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
+-- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
+-- everything has landed), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
+-- owned and not yet held), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
 -- they were made from. The guns' meshes are private and rur cannot be pointed at local copies of them, so the gun
 -- pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +17,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.WeaponsController.Screen)
 
@@ -59,24 +61,30 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Buy", "Upgrade", "Tier", "Refused", "Show", "Hide", "Close" },
+		Moment = { "Rest", "Enter", "Buy", "Upgrade", "Tier", "Refused", "Show", "Hide", "Close", "Skin", "SkinOwned" },
 		-- The art behind the gun (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
+		-- On Rest: the gun picked (EGunsIds's key), on its own tier; Moment's own gun when Default.
+		Gun = { "Default", "Glock19", "Uzi", "Ump45", "Spas12", "DoubleBarrel", "Ak47", "Dragunov", "M107", "M249" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local look = props.controls.Look()
+		local gunId = if moment == "Rest" and props.controls.Gun() ~= "Default"
+			then EGunsIds[props.controls.Gun()]
+			else nil
 		Showcase.Looks.Weapons = if look == "Game" then Showcase.GAME_LOOKS.Weapons else look
 		local at = os.clock() + MOMENT_AT
 		local levels = {
-			[EGunsIds.StarterPistol] = 2,
-			[EGunsIds.AaMitra] = 1,
-			[EGunsIds.DesertEagle] = 1,
-			[EGunsIds.StarterRifle] = 1,
-			[EGunsIds.StarterShotgun] = 1,
+			[EGunsIds.Glock19] = 2,
+			[EGunsIds.Revolver] = 1,
+			[EGunsIds.M16] = 1,
+			[EGunsIds.DoubleBarrel] = 1,
 			[EGunsIds.StarterSmg] = 1,
 		}
-		local equipped = { EGunsIds.DesertEagle, EGunsIds.StarterRifle, EGunsIds.StarterShotgun, EGunsIds.StarterSmg }
+		local equipped = { EGunsIds.Revolver, EGunsIds.DoubleBarrel, EGunsIds.M16, EGunsIds.StarterSmg }
+		-- The Minigun's skin on show: locked (Skin), or owned with the gun held in its own look (SkinOwned).
+		local isSkin = moment == "Skin" or moment == "SkinOwned"
 		local isBuy = moment == "Buy"
 		local isUpgrade = moment == "Upgrade"
 		local isShow = moment == "Show"
@@ -90,20 +98,32 @@ return {
 			StageClock = source(os.clock()),
 			IsOpen = source(true),
 			ToggledAt = source(if moment == "Enter" then at else -math.huge),
-			Tier = source(if moment == "Tier" then 3 else 1),
+			Tier = source(
+				if gunId then DataCore.Guns.ById[gunId].Tier elseif moment == "Tier" then 3 elseif isSkin then 4 else 1
+			),
 			TierAt = source(if moment == "Tier" then at else -math.huge),
-			Selected = source(if isBuy or moment == "Refused" then EGunsIds.FreezePistol else EGunsIds.DesertEagle),
+			Selected = source(
+				if gunId
+					then gunId
+					elseif isBuy or moment == "Refused" then EGunsIds.Uzi
+					elseif isSkin then EGunsIds.StarterSmg
+					else EGunsIds.Revolver
+			),
 			SelectedAt = source(-math.huge),
+			Look = source(if isSkin then 1 else 0),
+			LookAt = source(-math.huge),
+			Looks = source({}),
+			OwnedLooks = source(if moment == "SkinOwned" then { [EGunsIds.StarterSmg] = 1 } else {}),
 			Levels = source(levels),
 			Equipped = source(equipped),
-			Shown = source(if isHide then EGunsIds.DesertEagle else 0),
+			Shown = source(if isHide then EGunsIds.Revolver else 0),
 			ShownAt = source(-math.huge),
 			ShownFor = source(0),
 			Gems = source(GEMS),
 			Pending = source(nil),
-			BoughtGun = source(if isBuy then EGunsIds.FreezePistol else 0),
+			BoughtGun = source(if isBuy then EGunsIds.Uzi else 0),
 			BoughtAt = source(if isBuy then at + FLIGHT else -math.huge),
-			UpgradedGun = source(if isUpgrade then EGunsIds.DesertEagle else 0),
+			UpgradedGun = source(if isUpgrade then EGunsIds.Revolver else 0),
 			UpgradedAt = source(if isUpgrade then at + FLIGHT else -math.huge),
 			PaidAt = source(if isBuy or isUpgrade then at else -math.huge),
 			PaidFor = source(if isUpgrade then "Upgrade" else "Buy"),
@@ -117,13 +137,13 @@ return {
 		local held = nil
 		if isBuy then
 			held = table.clone(levels)
-			held[EGunsIds.FreezePistol] = 1
+			held[EGunsIds.Uzi] = 1
 		elseif isUpgrade then
 			held = table.clone(levels)
-			held[EGunsIds.DesertEagle] = 2
+			held[EGunsIds.Revolver] = 2
 		end
 		local heldEquipped = table.clone(equipped)
-		if isBuy then heldEquipped[1] = EGunsIds.FreezePistol end
+		if isBuy then heldEquipped[1] = EGunsIds.Uzi end
 
 		-- The answer to SHOW or HIDE, written on the frame it comes, as the controller writes it.
 		local isAnswerDue = isShow or isHide
@@ -134,8 +154,8 @@ return {
 			if isAnswerDue and now >= at then
 				isAnswerDue = false
 				vide.batch(function()
-					state.Shown(if isShow then EGunsIds.DesertEagle else 0)
-					state.ShownFor(EGunsIds.DesertEagle)
+					state.Shown(if isShow then EGunsIds.Revolver else 0)
+					state.ShownFor(EGunsIds.Revolver)
 					state.ShownAt(now)
 				end)
 			end
@@ -161,6 +181,7 @@ return {
 				Close = noop,
 				PickTier = noop,
 				Select = noop,
+				PickLook = noop,
 				Buy = noop,
 				Upgrade = noop,
 				Equip = noop,

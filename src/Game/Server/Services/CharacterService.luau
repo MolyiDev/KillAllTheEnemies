@@ -269,6 +269,21 @@ function CharacterService.CountAlive(): number
 	return count
 end
 
+-- Catches `player`'s client up on every body's health and every bought HEALTH level, which go out only as they
+-- change: a friend coming into a run would otherwise see a squadmate who is down standing, with an empty bar. Sent once
+-- their client is listening and knows the bodies (Characters.Added goes out first, on the same network).
+function CharacterService.SendAll(player: Player)
+	for _, instanceId, current, max in
+		World:query(Components.InstanceId, Components.CurrentHealth, Components.MaxHealth):with(Tags.Character)
+	do
+		ServerNetworkCharacters.Health.Fire(player, instanceId, current, max)
+	end
+
+	for owner, level in healthLevels do
+		ServerNetworkCharacters.HealthLevel.Fire(player, owner, level)
+	end
+end
+
 -- Toggles the `god` command's immunity to every blow. Returns whether it is now on.
 function CharacterService.ToggleGod(player: Player): boolean
 	local isGod = not godPlayers[player]

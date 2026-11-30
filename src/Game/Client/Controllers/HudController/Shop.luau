@@ -5,6 +5,7 @@
 -- Each card draws its ability as AbilityPicture does, as the lobby's classes screen does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -13,11 +14,13 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Upgrades = require(script.Parent.Upgrades)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 
@@ -59,6 +62,12 @@ local CHARGE_BAR_SIZE = Vector2.new(26, 118)
 local CHARGE_TAG = Vector2.new(38, 26)
 local CHARGE_TEXT = 16
 local CHARGE_EDGE = Color3.fromRGB(144, 109, 44)
+-- A finger on the ULT card casts it as it lifts, and is let off when it lifts this far (a share of the card) outside
+-- it: the card goes red and reads CANCEL from there. The hold and the slide off are springs.
+local CANCEL_MARGIN = 0.15
+local HOLD_PERIOD = 0.12
+local HOLD_DAMPING = 0.8
+local CANCEL_RED = Color3.fromRGB(230, 60, 72)
 -- A bolt landing whitens the bar's fill and its tag this much, falling off over LANDED_SECONDS: landings 30 to 70 ms
 -- apart keep it hot for the whole stream, a colour and never a kick.
 local LANDED_SECONDS = 0.22
@@ -318,15 +327,71 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 		return k * k
 	end
 
+	-- A finger on the card: lifted on it, the ultimate goes; slid off it first, it is called off, so a thumb brushing the
+	-- card in a fight costs nothing. A click and the keys cast it at once.
+	local cardButton: GuiObject? = nil
+	local touch: InputObject? = nil
+	local isHeld = source(false)
+	local isOff = source(false)
+	local held = Hand.Spring(function(): number
+		return if isHeld() and not isOff() then 1 else 0
+	end, HOLD_PERIOD, HOLD_DAMPING)
+	local off = Hand.Spring(function(): number
+		return if isOff() then 1 else 0
+	end, HOLD_PERIOD, HOLD_DAMPING)
+
+	local function isOnCard(input: InputObject): boolean
+		local button = cardButton
+		if not button then return false end
+		local size = button.AbsoluteSize
+		local margin = size.X * CANCEL_MARGIN
+		local at = Vector2.new(input.Position.X, input.Position.Y) - button.AbsolutePosition
+		return at.X >= -margin and at.Y >= -margin and at.X <= size.X + margin and at.Y <= size.Y + margin
+	end
+
+	vide.cleanup(UserInputService.InputChanged:Connect(function(input: InputObject)
+		if input ~= touch then return end
+		local isNowOff = not isOnCard(input)
+		if isNowOff == isOff() then return end
+		isOff(isNowOff)
+		SoundsCore.PlayHover()
+	end))
+	vide.cleanup(UserInputService.InputEnded:Connect(function(input: InputObject)
+		if input ~= touch then return end
+		touch = nil
+		local isCast = isOnCard(input)
+		isHeld(false)
+		isOff(false)
+		if not isCast then
+			SoundsCore.PlayClick()
+			return
+		end
+		hand.Commit()
+		actions.CastAbility(ult.Slot)
+	end))
+
 	local card = Components.Button({
 		Name = "Ultimate",
 		Position = UDim2.new(1, -RIGHT, 0, top),
 		Size = UDim2.fromOffset(CARD, CARD),
 		BackgroundTransparency = 1,
-		Activated = function()
+		Activated = function(input: InputObject?)
+			-- A finger's lift is heard above, where sliding off calls it off.
+			if input and input.UserInputType == Enum.UserInputType.Touch then return end
 			hand.Commit()
 			actions.CastAbility(ult.Slot)
 		end,
+		vide.action(function(instance: Instance)
+			local button = instance :: GuiObject
+			cardButton = button
+			button.InputBegan:Connect(function(input: InputObject)
+				if touch or input.UserInputType ~= Enum.UserInputType.Touch then return end
+				if input.UserInputState ~= Enum.UserInputState.Begin then return end
+				touch = input
+				isHeld(true)
+				isOff(false)
+			end)
+		end),
 		hand.Events,
 		Components.Card({
 			Accent = function()
@@ -351,7 +416,7 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 			create("UIScale")({
 				Scale = function()
 					local pop = 1 - charged()
-					return hand.Scale() + 0.1 * used() + 0.14 * pop * pop
+					return hand.Scale() + 0.1 * used() + 0.14 * pop * pop + 0.06 * held() - 0.08 * off()
 				end,
 			}),
 			modelPicture(ult.Kind, {
@@ -384,9 +449,11 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 				TextSize = PRICE_TEXT,
 				ZIndex = 3,
 				TextColor3 = function()
+					if isOff() then return CANCEL_RED end
 					return if isLit() then Palette.Gold else Palette.Lavender
 				end,
 				Text = function()
+					if isOff() then return "CANCEL" end
 					return if ult.IsReady() then "READY" else "ULT"
 				end,
 			}),
@@ -417,9 +484,41 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 				ZIndex = 4,
 				BackgroundTransparency = function()
 					local pop = 1 - charged()
-					return 1 - math.max(0.6 * used(), 0.5 * pop * pop, hand.Wash())
+					return 1 - math.max(0.6 * used(), 0.5 * pop * pop, hand.Wash(), 0.25 * held())
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+			-- Slid off: the card goes red under a cross, the way it will not go.
+			create("Frame")({
+				Name = "Cancel",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = CANCEL_RED,
+				BorderSizePixel = 0,
+				ZIndex = 4,
+				Visible = function()
+					return off() > 0.01
+				end,
+				BackgroundTransparency = function()
+					return 1 - 0.45 * off()
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+				create("TextLabel")({
+					Name = "Cross",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.4),
+					Size = UDim2.fromScale(1, 0.6),
+					BackgroundTransparency = 1,
+					FontFace = Font.Display,
+					Text = "X",
+					TextSize = function()
+						return math.round(CARD * 0.42 * (0.6 + 0.4 * off()))
+					end,
+					TextColor3 = Palette.White,
+					TextTransparency = function()
+						return 1 - off()
+					end,
+					ZIndex = 5,
+				}),
 			}),
 		}),
 	})

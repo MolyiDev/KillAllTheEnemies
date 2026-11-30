@@ -670,7 +670,7 @@ local function step(dt: number)
 	if phase == "Closed" then return end
 	local now = os.clock()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local scale = math.clamp(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	local scale = Theme.HudScale(viewport.Y)
 	local since = now - phaseAt
 	screen.Scale(scale)
 
@@ -781,7 +781,7 @@ end
 local function stepTags(now: number)
 	if not isAnyTagUp then return end
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	tagScale(math.clamp(viewport.Y / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE))
+	tagScale(Theme.HudScale(viewport.Y))
 
 	local isUp = false
 	for _, tag in tags do

@@ -2010,6 +2010,10 @@ that chase the player come toward the camera.
   landed 30% off its point), so place by share of the screen, `UDim2.fromScale(x / 1920, y / 1080)`, which lands
   exactly, and scale a label by 1 / 1.307 to stand as big as at 1080p.
 - **ree fires PreSimulation after the Animator**, as the engine does: a pose written there over a playing clip draws.
+- **ror's `--camera` only renders: the script's `Workspace.CurrentCamera` is ree's default one** (2026-11-30). Code
+  that reads the camera while the scene runs (a size from the distance to the eye, a cull behind it) sees that one
+  and is wrong in the film with no warning: a first-person flash sized by its distance came out ten times too big.
+  Set the camera in the script to where `--camera` puts it.
 
 ### What 27 open-source anime VFX packs do (4,778 emitters measured)
 
@@ -2502,6 +2506,10 @@ What section 30 did not already say:
 
 ## 32. Kill All The Monsters: the other starting guns (built 2026-11-20 from section 30, unjudged, unplayed)
 
+**Superseded by section 46** (2026-11-30): the hues below were the agent's pick and every paid gun took the nearest
+kit; a gun's kit, size and flicker are now worked out from its data, cyan is gone (the rifles are red) and
+`MinigunFx` with it. The shapes and the lessons below still hold.
+
 `RifleFx`, `SniperFx`, `MinigunFx` and `ShotgunFx` (the ladder's shotgun is the Terminator Gun), through the same
 `gunFx` as the pistol; sources, the table of what each draws and every number in `Assets/effects/guns/` (its README).
 No sprite was drawn: the five of section 30 and the pistol generator's helpers. Bench: `gunbench` (every starting gun in a
@@ -2604,8 +2612,8 @@ in `Assets/effects/bullets/` (its README).
   that much earlier: the taper is by distance.
 - **A still at 30 frames a second is not the game**: gunFx steps once a rendered frame, so ror's default 30 drops a
   fast gun's trail twice as far apart as the game would. Render stills with `--fps 60`.
-- **A bench never shares the game's part pool**: `motorParts` never frees a part for another template, so a shotgun
-  bench in five-part bullets would have filled the 256 and left the game's guns nothing to draw.
+- **A bench never shares the game's part pool**: `motorParts` gives another template only parts that are parked, so
+  a shotgun bench's five-part bullets in flight would hold the 256 and leave the game's guns nothing to draw.
 - **Measured at four miniguns** (ree `--profile boundary`): all of gunFx is 5.2 ms of engine calls a second, the
   Comet's trail 0.6 of it (the attachment's move and `Emit(1)` a pixel); a bullet is one part, half the dart's.
 - **ror shows a bullet only side-on**: from behind the row (the shooter's view) the muzzle flashes cover it. The
@@ -2707,7 +2715,7 @@ game's; `itembench off` takes it down.
 ## 37. Kill All The Monsters: the Human's abilities (built 2026-11-21 from section 30, unjudged, unplayed)
 
 Decoy, Foam Cannon and Orbital Cannon: `src/Game/Client/Utils/decoyFx.luau`, `foamFx.luau`, `orbitalFx.luau`, said
-when and stepped by `AbilityController`. Templates `ReplicatedStorage.Effects.HumanFx`, sources, what each template is
+when and stepped by each ability's kind (`AbilityController/Kinds/`). Templates `ReplicatedStorage.Effects.HumanFx`, sources, what each template is
 for and every number in `Assets/effects/abilities/` (its README). No sprite was drawn: the pistol kit's five. No bench.
 
 - **Three hues, one a gadget**: the decoy a squeaky toy's pink, the foam cream (pale light, so the blocks and the
@@ -3492,3 +3500,56 @@ fight), the table in `Assets/effects/trex/README.md`. **The templates are not in
 - **Not seen in game**: how any of it looks. The strings' colour and shine under the place's lighting (ror tints
   them blue), the drool over the Walk (the preview stands him on the whole clip), the real avatar's colours, the
   real explosives (a red box in the preview), the scorch under the smoke, the cost.
+
+## 46. Kill All The Monsters: every gun's look worked out from its data (built 2026-11-30, seen in ror, unplayed)
+
+The user (2026-11-30): "I don't know why a weapon has a blue, purple, red or other color type effects, I don't know
+why one has more echoes than other". The five kits had been made for the five starting guns, their hues picked by
+the agent (section 32), and each paid gun was then pointed at the nearest kit: the UZI (5 damage) and the Machine Gun
+(42) drew the same cyan, the Revolver the Pistol's gold at 2.5 times its damage, and the rifles' and snipers' wall
+echo meant nothing. The user kept the gold, violet, pink and red ("the only one that is like standing too much is
+the cyan") and said the effects took too much of the screen in first person. `gunFx.KitFor(gun)` now works every
+look out of `TGun`; no gun names one (`TGun.Fx` is gone).
+
+| What the data says | What it draws |
+|---|---|
+| How it fires (`FamilyOf`): `Pellets` over 1, else `Pierce` 3 or more, else a shot every 0.2 s or faster, else | the kit, so the colour: pink a spread (`ShotgunFx`), violet a line through the crowd (`SniperFx`), red a stream (`RifleFx`), gold single shots (`PistolFx`) |
+| The damage a bullet does (`Damage / Pellets`) against its kit's own (`LOOKS.Damage`: 12, 24, 11, 160) | every template, the bullet, the casing, the light's reach drawn at the cube root of that ratio, held to 0.55 to 1.45 (the volume follows the damage) |
+| `FireInterval` under 0.2 s | the layers past the punch and the pool of light (`ALWAYS`: Bloom, Core, Wash) thrown only that share of shots (never under 0.25), pixels and bricks that share of their count (never under 0.4): a hose flickers instead of strobing and puts out about one gun's light a second |
+| `Pierce` | a thin ring across the shot and a few pixels out of the far side of every body a bullet goes on through (`Pass`): the rings count the pierces, thrown every time |
+| `Knockback` | two fat rings thrown on along the shot off each body a shot shoves, stopping 2.6 and 5 studs past it (`Shove`), once a body a shot |
+| `CycleSound` (a pump, a break-action) | the casing leaves with the cycle (0.32 s, WeaponController's CYCLE_DELAY); every other gun's at once |
+| `FlashOffset`, `CasingPort` | where the model's flash sits and its casing leaves, when its own `Port` does not say (the miniguns' barrel clusters) |
+
+Each gun today: the Pistol gold 1.00; the Revolver gold 1.36; the UZI red 0.59, flickering 0.45; the SMG red 0.79,
+0.50; the Assault Rifle red 1.00, 0.75; the AK-47 red 1.12, 0.80; the SCAR red 1.08, 0.60; the Machine Gun red 1.21,
+0.50; the Minigun red 0.84, 0.25; the Double Barrel pink 1.00 with a shove; the Pump Shotgun pink 1.03 with a shove
+and two pierce rings; the Sniper violet 0.84 and three; the Heavy Sniper violet 1.14 and six.
+
+- **A colour is a way of firing, nothing else.** A new plain gun gets its colour from its numbers. A special weapon
+  (PlanWeapons.md) draws its own kit in its element's colour, never one of these four: gold, red, pink and violet
+  already say how a gun fires. MinigunFx went; the Minigun draws the stream's kit at its own size.
+- **First person draws the same effects at a quarter of their size** (`Tune.CLOSE_SCALE`, the user's number,
+  2026-11-30), on top of the size by damage; the bullet starts `CLOSE_SKIP` studs out. The rounds that got there the
+  same day: taking the rings, gates and puffs out of first person ("the solution should not be remove them"), a
+  share of the screen ("you made them tinier"), the full size (the Revolver's, the snipers' and the shotguns' rings
+  filled the screen), then a quarter. Before today it was a fixed 0.45 (0.28 for the sniper and the shotgun), which
+  the user found too big.
+- **The kit's `Damage` is what its templates were made for**, not the cheapest gun of the kit: the violet kit was
+  made for the 160 damage starting sniper, and measured against the Sniper's 95 the Heavy Sniper's muzzle was 11
+  studs of white.
+- **Additive light over a bright floor washes white**, more so as a look grows: watch the biggest guns (the
+  Revolver, the Machine Gun, the Heavy Sniper) under the place's bloom first.
+- **A look sized by data is a clone per gun**: each gun's kit clones its family's templates once at its own size
+  (bursts, bullet parts, trail, casing), so the scaling costs nothing a shot. Nothing about a kit is resized at run
+  time beyond that.
+- **A stand-in box hides its own muzzle**: from first person's camera, just over and behind the gun, a muzzle on the
+  box's front face is behind its top. The preview's muzzle sits on the box's top front edge.
+- **The command bar and a big kit**: the four kits are 95 KB in one snippet; the pistol's README records the bar
+  taking 67 KB, so `make_gun_effects_luau.py` writes two of two kits each rather than finding the limit in Studio.
+- **Seeing it**: `Assets/effects/guns/preview.sh [data files]` renders each gun from the side, its two bodies at a
+  quarter speed (`_bodies`: the hit, a pierce's ring, a shove), first person (`_close`), and the ladder in two rows.
+  In Studio: `gunbench` stands every gun in the ladder's order, with a second body behind the first.
+- **Not seen in game yet**: the kits need `gun_effects_1.luau` and `gun_effects_2.luau` pasted (they build `PistolFx`
+  too and take out `MinigunFx`); the first person from the real viewmodel (the preview's gun is a box at full size, so its
+  casings look far bigger than the game's); the flicker at a held stream's real rate.

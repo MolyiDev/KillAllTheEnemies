@@ -33,11 +33,34 @@ local UserGameSettings = UserSettings():GetService("UserGameSettings")
 local VRService = game:GetService("VRService")
 
 -- Roblox User Input Control Modules - each returns a new() constructor function used to create controllers as needed
--- Touch input is handled by Survivors.Client.Controllers.MobileControlsController; the stock
--- DynamicThumbstick / TouchThumbstick / TouchJump modules have been removed from this fork.
+local CommonUtils = script.Parent:WaitForChild("CommonUtils")
+
 local Keyboard = require(script:WaitForChild("Keyboard"))
 local Gamepad = require(script:WaitForChild("Gamepad"))
+local DynamicThumbstick = require(script:WaitForChild("DynamicThumbstick"))
+
+local FFlagUserDynamicThumbstickSafeAreaUpdate
+do
+	local success, result = pcall(function()
+		return UserSettings():IsUserFeatureEnabled("UserDynamicThumbstickSafeAreaUpdate")
+	end)
+	FFlagUserDynamicThumbstickSafeAreaUpdate = success and result
+end
+
+local TouchThumbstick = require(script:WaitForChild("TouchThumbstick"))
+
+-- These controllers handle only walk/run movement, jumping is handled by the
+-- TouchJump controller if any of these are active
 local ClickToMove = require(script:WaitForChild("ClickToMoveController"))
+local TouchJump = require(script:WaitForChild("TouchJump"))
+
+local FFlagUserPlayerScriptsSupportMicroGamepad
+do
+	local success, result = pcall(function()
+		return UserSettings():IsUserFeatureEnabled("UserPlayerScriptsSupportMicroGamepad")
+	end)
+	FFlagUserPlayerScriptsSupportMicroGamepad = success and result
+end
 
 local CONTROL_ACTION_PRIORITY = Enum.ContextActionPriority.Medium.Value
 local NECK_OFFSET = -0.7
@@ -45,6 +68,20 @@ local FIRST_PERSON_THRESHOLD_DISTANCE = 5
 
 -- Mapping from movement mode enum values to control modules to avoid huge if elseif switching
 local movementEnumToModuleMap = {
+	[Enum.TouchMovementMode.DPad] = DynamicThumbstick,
+	[Enum.DevTouchMovementMode.DPad] = DynamicThumbstick,
+	[Enum.TouchMovementMode.Thumbpad] = DynamicThumbstick,
+	[Enum.DevTouchMovementMode.Thumbpad] = DynamicThumbstick,
+	[Enum.TouchMovementMode.Thumbstick] = TouchThumbstick,
+	[Enum.DevTouchMovementMode.Thumbstick] = TouchThumbstick,
+	[Enum.TouchMovementMode.DynamicThumbstick] = DynamicThumbstick,
+	[Enum.DevTouchMovementMode.DynamicThumbstick] = DynamicThumbstick,
+	[Enum.TouchMovementMode.ClickToMove] = ClickToMove,
+	[Enum.DevTouchMovementMode.ClickToMove] = ClickToMove,
+
+	-- Current default
+	[Enum.TouchMovementMode.Default] = DynamicThumbstick,
+
 	[Enum.ComputerMovementMode.Default] = Keyboard,
 	[Enum.ComputerMovementMode.KeyboardMouse] = Keyboard,
 	[Enum.DevComputerMovementMode.KeyboardMouse] = Keyboard,
@@ -76,7 +113,8 @@ function ControlModule.new()
 
 	self.inputMoveVector = Vector3.new(0, 0, 0)
 
-	self.vehicleController = nil
+	-- Local change: no vehicles in this game, so the stock VehicleController is left out of this fork (and
+	-- OnHumanoidSeated does nothing).
 
 	Players.LocalPlayer.CharacterAdded:Connect(function(char)
 		self:OnCharacterAdded(char)
@@ -213,14 +251,32 @@ function ControlModule:UpdateActiveControlModuleEnabled()
 	end
 
 	local enable = function()
+		if
+			self.touchControlFrame
+			and (UserInputService.PreferredInput == Enum.PreferredInput.Touch)
+			and (
+				self.activeControlModule == ClickToMove
+				or self.activeControlModule == TouchThumbstick
+				or self.activeControlModule == DynamicThumbstick
+			)
+		then
+			if not self.controllers[TouchJump] then self.controllers[TouchJump] = TouchJump.new() end
+			self.touchJumpController = self.controllers[TouchJump]
+			self.touchJumpController:Enable(true, self.touchControlFrame)
+		else
+			if self.touchJumpController then self.touchJumpController:Enable(false) end
+		end
+
 		if self.activeControlModule == ClickToMove then
 			-- For ClickToMove, when it is the player's choice, we also enable the full keyboard controls.
-			-- When the developer is forcing click to move, most keyboard controls (WASD) are not available, only jump.
+			-- When the developer is forcing click to move, the most keyboard controls (WASD) are not available, only jump.
 			self.activeController:Enable(
 				true,
 				Players.LocalPlayer.DevComputerMovementMode == Enum.DevComputerMovementMode.UserChoice,
 				self.touchJumpController
 			)
+		elseif self.touchControlFrame then
+			self.activeController:Enable(true, self.touchControlFrame)
 		else
 			self.activeController:Enable(true)
 		end
@@ -231,6 +287,21 @@ function ControlModule:UpdateActiveControlModuleEnabled()
 
 	-- developer called ControlModule:Disable(), don't turn back on
 	if not self.controlsEnabled then
+		disable()
+		return
+	end
+
+	-- GuiService.TouchControlsEnabled == false and the active controller is a touch controller,
+	-- disable controls
+	if
+		not GuiService.TouchControlsEnabled
+		and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+		and (
+			self.activeControlModule == ClickToMove
+			or self.activeControlModule == TouchThumbstick
+			or self.activeControlModule == DynamicThumbstick
+		)
+	then
 		disable()
 		return
 	end
@@ -262,7 +333,13 @@ function ControlModule:SelectComputerMovementModule(): ({}?, boolean)
 	local DevMovementMode = Players.LocalPlayer.DevComputerMovementMode
 
 	if DevMovementMode == Enum.DevComputerMovementMode.UserChoice then
-		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad then
+		local preferMicroGamepad = false
+		if FFlagUserPlayerScriptsSupportMicroGamepad then
+			pcall(function()
+				preferMicroGamepad = UserInputService.PreferredInput == Enum.PreferredInput.MicroGamepad
+			end)
+		end
+		if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad or preferMicroGamepad then
 			computerModule = Gamepad
 		elseif UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse then
 			computerModule = Keyboard
@@ -297,10 +374,19 @@ function ControlModule:SelectComputerMovementModule(): ({}?, boolean)
 	end
 end
 
--- Touch input is owned by the project's MobileControlsController. PlayerScripts has nothing to
--- mount on touch devices.
+-- Choose current Touch control module based on settings (user, dev)
+-- Returns module (possibly nil) and success code to differentiate returning nil due to error vs Scriptable
 function ControlModule:SelectTouchModule(): ({}?, boolean)
-	return nil, true
+	local touchModule
+	local DevMovementMode = Players.LocalPlayer.DevTouchMovementMode
+	if DevMovementMode == Enum.DevTouchMovementMode.UserChoice then
+		touchModule = movementEnumToModuleMap[UserGameSettings.TouchMovementMode]
+	elseif DevMovementMode == Enum.DevTouchMovementMode.Scriptable then
+		return nil, true
+	else
+		touchModule = movementEnumToModuleMap[DevMovementMode]
+	end
+	return touchModule, true
 end
 
 local function getGamepadRightThumbstickPosition(): Vector3
@@ -456,8 +542,19 @@ function ControlModule:OnCharacterRemoving(char)
 	self:UpdateMovementMode()
 end
 
--- The default touch UI is replaced by Survivors.Client.UI.MobileControlsUI; this is a no-op.
-function ControlModule:UpdateTouchGuiVisibility() end
+function ControlModule:UpdateTouchGuiVisibility()
+	local doShow = self.humanoid
+		and GuiService.TouchControlsEnabled
+		and UserInputService.PreferredInput == Enum.PreferredInput.Touch
+	if doShow and not self.touchGui then
+		-- lazy load the UI
+		self:CreateTouchGuiContainer()
+	end
+
+	if self.touchGui then
+		self.touchGui.Enabled = not not doShow -- convert to bool
+	end
+end
 
 -- Helper function to lazily instantiate a controller if it does not yet exist,
 -- disable the active controller if it is different from the on being switched to,
@@ -516,7 +613,27 @@ function ControlModule:UpdateMovementMode()
 	end
 end
 
-function ControlModule:CreateTouchGuiContainer() end
+function ControlModule:CreateTouchGuiContainer()
+	if not self.playerGui then return end
+
+	if self.touchGui then self.touchGui:Destroy() end
+
+	-- Container for all touch device guis
+	self.touchGui = Instance.new("ScreenGui")
+	self.touchGui.Name = "TouchGui"
+	self.touchGui.ResetOnSpawn = false
+	self.touchGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+	if FFlagUserDynamicThumbstickSafeAreaUpdate then self.touchGui.ClipToDeviceSafeArea = false end
+
+	self.touchControlFrame = Instance.new("Frame")
+	self.touchControlFrame.Name = "TouchControlFrame"
+	self.touchControlFrame.Size = UDim2.new(1, 0, 1, 0)
+	self.touchControlFrame.BackgroundTransparency = 1
+	self.touchControlFrame.Parent = self.touchGui
+
+	self.touchGui.Parent = self.playerGui
+end
 
 function ControlModule:GetClickToMoveController()
 	if not self.controllers[ClickToMove] then

@@ -2,7 +2,8 @@
 -- revive picks it back up, PLAY AGAIN starts it over), send them back to the lobby.
 -- The first round waits for every player the pad sent (JoinData) to be loaded and known to every client, or until
 -- WAIT_FOR_PARTY_SECONDS. A join with no token (Studio, a follow) is a party of one on the easy map. The first
--- arrival's token picks the map (arenaMap), so every map is played in this one place.
+-- arrival's token picks the map (arenaMap), so every map is played in this one place. While the run takes friends it
+-- is listed for the lobby (JoinData.OpenAsync), which sends on whoever its players invite.
 local AdService = game:GetService("AdService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -29,6 +30,7 @@ local UpgradesService = require(script.Parent.UpgradesService)
 local WeaponService = require(script.Parent.WeaponService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
@@ -50,7 +52,6 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 local ServerNetworkGame = Network.Server.Game
 local ClientNetworkCharacters = Network.Client.Characters
 local ServerNetworkEnemies = Network.Server.Enemies
-local ServerNetworkRounds = Network.Server.Rounds
 local ClientNetworkGame = Network.Client.Game
 
 local Tune = table.freeze({
@@ -70,6 +71,10 @@ local Tune = table.freeze({
 	RETURN_RETRY_SECONDS = 2,
 	-- Each player's line on the squad screen goes out at most this often, and only when it has changed.
 	SCORE_INTERVAL = 0.25,
+	-- How often the listing for invited friends is checked against the run, and written again while it stands
+	-- (inside JoinData.OPEN_SECONDS).
+	LISTING_POLL_SECONDS = 1,
+	LISTING_REFRESH_SECONDS = 60,
 })
 
 type TScore = {
@@ -100,6 +105,8 @@ type TRun = {
 	XpWaves: number,
 	XpBosses: number,
 	HasTrophy: boolean,
+	-- Came into the run after its first wave (RoundService.IsLateJoiner): no trophy, record or NEW BEST from it.
+	IsLate: boolean,
 }
 
 local RUN_STUB: TRun = table.freeze({
@@ -109,6 +116,7 @@ local RUN_STUB: TRun = table.freeze({
 	XpWaves = 0,
 	XpBosses = 0,
 	HasTrophy = false,
+	IsLate = false,
 })
 
 local EMatchState = table.freeze({
@@ -142,6 +150,11 @@ local teleportTries: { [Player]: number } = {}
 -- Players whose return to the lobby is on its way. A second TeleportAsync for one of them errors ("already in
 -- progress"), so LEAVE pressed again, or the countdown running out after it, asks for nothing.
 local returning: { [Player]: boolean } = {}
+-- Players who asked to leave a run that goes on without them (RETURN TO LOBBY on the squad screen). A return of
+-- theirs that fails is not retried past RETURN_RETRIES and never kicks: they are still in the run, and may ask again.
+local leaving: { [Player]: boolean } = {}
+-- This server's reserved access code, from the party's token: set, the run lists itself for invited friends.
+local accessCode: string? = nil
 local scores: { [Player]: TScore } = {}
 -- TimeCore.GameClock the squad screen's lines next go out at.
 local nextScoresAt = 0
@@ -205,7 +218,7 @@ end
 
 -- Where the player stands as this run begins: their best wave on its map, which the results' NEW BEST is measured
 -- against, and the rest of what the lobby's record compares the run with.
-local function beginRun(player: Player)
+local function beginRun(player: Player, isLate: boolean)
 	local profile = DatabaseService.Get(player)
 	local record = if profile then profile.Records[RoundService.RecordKey] else nil
 	bestAtStart[player] = if record then record.HighestReached else 0
@@ -216,6 +229,7 @@ local function beginRun(player: Player)
 		run.XpBefore = profile.Xp
 	end
 	run.BestSecondsBefore = if record then record.BestSeconds or 0 else 0
+	run.IsLate = isLate
 	runs[player] = run
 end
 
@@ -232,7 +246,7 @@ local function startMatch()
 	table.clear(bestAtStart)
 	table.clear(runs)
 	for _, player in players do
-		beginRun(player)
+		beginRun(player, false)
 	end
 
 	TimeService.Reset()
@@ -333,6 +347,11 @@ local function countFailedReturn(player: Player): boolean
 	local tries = (teleportTries[player] or 0) + 1
 	teleportTries[player] = tries
 	if tries <= Tune.RETURN_RETRIES then return true end
+	if leaving[player] and not isRunOver() then
+		leaving[player] = nil
+		teleportTries[player] = nil
+		return false
+	end
 	player:Kick("Could not get you back to the lobby. Please rejoin.")
 	return false
 end
@@ -340,7 +359,8 @@ end
 -- One player at a time, so one who cannot be teleported does not hold back the rest. A call that errors is tried
 -- again a moment later, as is one that fails after it returned (TeleportInitFailed).
 local function teleportToLobby(player: Player)
-	if not player.Parent or returning[player] or not isRunOver() then return end
+	if not player.Parent or returning[player] then return end
+	if not isRunOver() and not leaving[player] then return end
 	returning[player] = true
 	local ok, err = pcall(TeleportService.TeleportAsync, TeleportService, EPlaceIds.Lobby, { player })
 	if ok then return end
@@ -361,6 +381,13 @@ local function returnToLobby()
 	for _, player in players do
 		task.spawn(teleportToLobby, player)
 	end
+end
+
+-- A friend who came in after the run ended: back to the lobby. Studio cannot teleport, and its loop starts the run over
+-- with everybody in it.
+local function sendLateArrivalBack(player: Player)
+	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
+	task.spawn(teleportToLobby, player)
 end
 
 local function sendReturnTimer()
@@ -392,7 +419,9 @@ local function saveRun(player: Player, wave: number, seconds: number)
 		}
 	end
 
-	local isTrophy = not run.HasTrophy and wave > (bestAtStart[player] or 0)
+	-- A friend who came in part way through gets no trophy and no record for a run they did not play from the start.
+	local isLate = run.IsLate
+	local isTrophy = not isLate and not run.HasTrophy and wave > (bestAtStart[player] or 0)
 	if isTrophy then run.HasTrophy = true end
 	local gems = EconomyService.GetRunGems(player) + (bonusGems[player] or 0)
 	local key = RoundService.RecordKey
@@ -413,9 +442,11 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			Squad = squad,
 		}
 
-		local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
-		record.BestSeconds = math.max(record.BestSeconds or 0, seconds)
-		profile.Records[key] = record
+		if not isLate then
+			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
+			record.BestSeconds = math.max(record.BestSeconds or 0, seconds)
+			profile.Records[key] = record
+		end
 
 		if isTrophy then
 			local stats = profile.Stats or { Deaths = 0, Trophies = 0 }
@@ -452,9 +483,10 @@ local function endMatch()
 		local bonus = bonusGems[player] or 0
 		local earned = EconomyService.GetRunGems(player)
 		local tier = doubleGems.GetTier(earned - bonus)
+		local run = runs[player]
 		ServerNetworkGame.MatchEnded.Fire(player, {
 			Wave = wave,
-			IsNewBest = wave > (bestAtStart[player] or 0),
+			IsNewBest = not (run and run.IsLate) and wave > (bestAtStart[player] or 0),
 			SquadKills = squadKills,
 			SecondsSurvived = seconds,
 			Gems = earned + bonus,
@@ -474,12 +506,14 @@ local function checkWiped()
 	endMatch()
 end
 
--- Starts the run over once everybody here has voted and nobody is in the middle of buying something from this one;
--- otherwise tells everyone the count.
+-- Starts the run over once everybody who played it has voted and nobody is in the middle of buying something from this
+-- one; otherwise tells everyone the count. Somebody who arrived after it ended is on their way back to the lobby, with
+-- no results to vote on.
 local function checkPlayAgain()
 	if MatchService.State ~= EMatchState.Ended then return end
 	local count, needed = 0, 0
 	for _, player in Players:GetPlayers() do
+		if not runs[player] then continue end
 		needed += 1
 		if playAgainVotes[player] then
 			count += 1
@@ -516,6 +550,46 @@ local function leaveResults()
 	returnToLobby()
 end
 
+-- Whether a friend invited now may come in: the run has not ended and there is room in the squad.
+local function isListable(): boolean
+	if not accessCode then return false end
+	local state = MatchService.State
+	if state ~= EMatchState.Waiting and state ~= EMatchState.Running then return false end
+	return #Players:GetPlayers() < InvitesCore.MATCH_MAX_PLAYERS
+end
+
+-- Keeps the listing in step with the run for as long as the server is up. A write that fails is tried on the next
+-- poll.
+local function keepListed()
+	local isListed = false
+	local listedAt = -math.huge
+	while true do
+		local shouldList = isListable()
+		local now = os.clock()
+		if shouldList and (not isListed or now - listedAt >= Tune.LISTING_REFRESH_SECONDS) then
+			local ok, err = pcall(JoinData.OpenAsync, game.JobId, {
+				AccessCode = accessCode :: string,
+				MapName = MatchService.MapName,
+				Difficulty = MatchService.Difficulty,
+			})
+			if ok then
+				isListed = true
+				listedAt = now
+			else
+				warn("[MatchService] listing the match failed:", err)
+			end
+		elseif not shouldList and isListed then
+			local ok, err = pcall(JoinData.CloseAsync, game.JobId)
+			if ok then
+				isListed = false
+			else
+				warn("[MatchService] unlisting the match failed:", err)
+			end
+		end
+		task.wait(Tune.LISTING_POLL_SECONDS)
+	end
+end
+
 -- Yields while it bakes.
 local function placeArena()
 	if isArenaPlaced then return end
@@ -527,6 +601,11 @@ local function placeArena()
 end
 
 MatchService.OnStart = function()
+	-- A server shutting down takes nobody else.
+	game:BindToClose(function()
+		if accessCode then pcall(JoinData.CloseAsync, game.JobId) end
+	end)
+
 	waitThread = task.delay(Tune.WAIT_FOR_PARTY_SECONDS, function()
 		waitThread = nil
 		isWaitOver = true
@@ -547,9 +626,14 @@ MatchService.OnPlayerConnected = function(player: Player)
 			takenTokens[token] = message
 			MatchService.SupposedPlayers = math.max(MatchService.SupposedPlayers, message.SupposedPlayers)
 			if MapsCore.MAPS[message.MapName] and not isArenaPlaced then MatchService.MapName = message.MapName end
+			-- A friend invited in joins the run as it is set up.
 			local difficulty = message.Difficulty
-			if difficulty and table.find(MapsCore.DIFFICULTIES, difficulty) then
+			if not message.IsInvited and difficulty and table.find(MapsCore.DIFFICULTIES, difficulty) then
 				MatchService.Difficulty = difficulty
+			end
+			if type(message.AccessCode) == "string" and not accessCode then
+				accessCode = message.AccessCode
+				task.spawn(keepListed)
 			end
 			task.spawn(placeArena)
 		end
@@ -562,15 +646,19 @@ MatchService.OnPlayerConnected = function(player: Player)
 	tryStart()
 end :: TPlayerEvents.OnPlayerConnected
 
--- Their profile is open. A late joiner into a running match is caught up on the round.
+-- Their profile is open. A late joiner into a running match is caught up on the round and drinks their potions; one
+-- who arrives after it ended (a teleport already on its way as the last of the squad went down) has nothing to play
+-- and goes back to the lobby.
 MatchService.OnDataLoaded = function(player: Player)
 	dataPlayers[player] = true
 	if MatchService.State == EMatchState.Running then
-		beginRun(player)
+		beginRun(player, RoundService.IsLateJoiner(player))
+		MutationService.Drink(player)
 		ServerNetworkEnemies.TypesForMatch.Fire(player, getAllEnemyIds())
 		ServerNetworkGame.MatchStarted.Fire(player, MapsCore.INDEX[MatchService.MapName] or 0)
-		ServerNetworkRounds.Started.Fire(player, RoundService.Round, 0)
-		RoundService.SendWay(player)
+		RoundService.SendState(player)
+	elseif isRunOver() and not runs[player] then
+		sendLateArrivalBack(player)
 	end
 
 	tryStart()
@@ -588,6 +676,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	readyPlayers[player] = nil
 	teleportTries[player] = nil
 	returning[player] = nil
+	leaving[player] = nil
 	scores[player] = nil
 	bestAtStart[player] = nil
 	bonusGems[player] = nil
@@ -797,6 +886,7 @@ end)
 ClientNetworkGame.GameLoaded.On(function(player: Player)
 	loadedPlayers[player] = true
 	resendScores()
+	CharacterService.SendAll(player)
 	tryStart()
 end)
 
@@ -837,9 +927,12 @@ end)
 
 -- Only under the results, where there is no run left to walk out of. Studio cannot teleport, and a place with no
 -- lobby yet has nowhere to go.
+-- LOBBY on the results, or RETURN TO LOBBY on the squad screen while the run goes on: this player leaves now. Their
+-- run is saved as it stood when they go (OnPlayerDisconnected).
 ClientNetworkGame.LeaveToLobby.On(function(player: Player)
-	if MatchService.State ~= EMatchState.Ended then return end
+	if MatchService.State == EMatchState.Returning then return end
 	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
+	if not isRunOver() then leaving[player] = true end
 	task.spawn(teleportToLobby, player)
 end)
 
@@ -879,7 +972,7 @@ TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum
 	warn(`[MatchService] teleport of {player.Name} failed: {result.Name} {message}`)
 	if not returning[player] then return end
 	-- A revive picked the run back up meanwhile: they stay, and may leave again from the next results.
-	if not isRunOver() then
+	if not isRunOver() and not leaving[player] then
 		returning[player] = nil
 		return
 	end

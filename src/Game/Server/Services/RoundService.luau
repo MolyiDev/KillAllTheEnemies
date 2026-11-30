@@ -117,6 +117,9 @@ local skipOpensAt = 0
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
 local wasSkippable = false
 local votes: { [Player]: boolean } = {}
+-- Players who came into this run after its first wave: they are paid each wave they help clear, but the records, the
+-- difficulty unlocks and NEW BEST are only for a run played from the start.
+local lateJoiners: { [Player]: true } = {}
 -- Oldest first. More than one only after a skip.
 local openRounds: { TOpenRound } = {}
 local roundOf: { [jecs.Entity<any>]: TOpenRound } = {}
@@ -235,6 +238,7 @@ local function fight()
 	-- Reaching a round is recorded too: the hard map's gate may be set on reaching rather than clearing (GDD 8).
 	local key = RoundService.RecordKey
 	for _, player in Players:GetPlayers() do
+		if lateJoiners[player] then continue end
 		DatabaseService.Update(player, function(profile)
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			if record.HighestReached >= round then return false end
@@ -245,7 +249,7 @@ local function fight()
 	end
 
 	sentRemaining = countRemaining()
-	ServerNetworkRounds.Started.FireAll(round, sentRemaining)
+	ServerNetworkRounds.Started.FireAll(round, sentRemaining, RoundCore.GetSkipAfterSeconds(round))
 	RoundService.OnRoundStarted:Fire(round)
 	-- A wave everyone skips as it opens (an early one, on auto-skip) goes into the next countdown on this frame: both
 	-- events reach clients in one packet, so the HUD never drops the boss strip in for a wave gone a frame later.
@@ -296,15 +300,40 @@ function RoundService.HoldForBoss(enemyEntity: jecs.Entity<any>)
 	loneBosses[enemyEntity] = true
 end
 
+-- Whether `player` came into this run after its first wave (lateJoiners).
+function RoundService.IsLateJoiner(player: Player): boolean
+	return lateJoiners[player] == true
+end
+
 -- Catches a late joiner up on the way to the next boss, which is otherwise sent only as it moves.
 function RoundService.SendWay(player: Player)
 	if sentWayNeeded < 0 then return end
 	ServerNetworkRounds.BossWay.Fire(player, sentWayRound, sentWayKills, sentWayNeeded)
 end
 
+-- Catches a player who came into a running match up on the round: the countdown with what is left of it, or the
+-- fight with the bodies still to kill, and the way to the next boss. The skip vote's count, which now needs them too,
+-- goes to everybody.
+function RoundService.SendState(player: Player)
+	local state = RoundService.State
+	if state == ERoundState.Idle then return end
+	local round = RoundService.Round
+	if state == ERoundState.Preparing then
+		local left = math.max(prepareEndsAt - TimeCore.GameClock, 0)
+		ServerNetworkRounds.Preparing.Fire(player, round, left, RoundCore.IsBossRound(round))
+	else
+		local skipIn = math.max(skipOpensAt - TimeCore.GameClock, 0)
+		ServerNetworkRounds.Started.Fire(player, round, countRemaining(), skipIn)
+	end
+
+	RoundService.SendWay(player)
+	checkVotes()
+end
+
 -- A new run, from round 1.
 function RoundService.Begin()
 	RoundService.LastCleared = 0
+	table.clear(lateJoiners)
 	RoundService.Prepare(1)
 end
 
@@ -446,6 +475,7 @@ local function payClear(round: number)
 		EconomyService.AddGold(player, paidGold)
 		local paidGems = EconomyService.AddGameplayGems(player, gems)
 		local paidXp = xpPercent
+		local isLate = lateJoiners[player] == true
 		DatabaseService.Update(player, function(profile)
 			paidXp = xpPercent * ShopCore.RunXpScale(profile)
 			profile.Xp += paidXp
@@ -453,6 +483,7 @@ local function payClear(round: number)
 				profile.Xp -= 100
 				profile.Level += 1
 			end
+			if isLate then return true end
 
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			record.HighestCompleted = math.max(record.HighestCompleted, round)
@@ -558,8 +589,14 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 	end
 end)
 
+RoundService.OnPlayerConnected = function(player: Player)
+	if RoundService.State == ERoundState.Idle or RoundService.Round <= 1 then return end
+	lateJoiners[player] = true
+end :: TPlayerEvents.OnPlayerConnected
+
 RoundService.OnPlayerDisconnected = function(player: Player)
 	votes[player] = nil
+	lateJoiners[player] = nil
 	-- Leaving can be what makes the rest of the party "everyone".
 	task.defer(checkVotes)
 end :: TPlayerEvents.OnPlayerDisconnected

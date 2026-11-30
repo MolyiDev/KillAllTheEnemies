@@ -577,6 +577,11 @@ local function stepNuke()
 	nukeInflictor = nil
 end
 
+-- The boss bar goes out only as it changes: a friend coming into a boss fight is sent it on the next tick.
+EnemiesService.OnPlayerConnected = function()
+	isBossBarDirty = true
+end :: TPlayerEvents.OnPlayerConnected
+
 EnemiesService.OnPlayerDisconnected = function(player: Player)
 	bossDamage[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected

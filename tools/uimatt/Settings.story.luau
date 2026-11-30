@@ -75,9 +75,17 @@ return {
 				ResetAt = source(-math.huge),
 			}
 		end
-		local function toggle(id: number, text: string, description: string, isOn: boolean, default: boolean?)
+		local function toggle(
+			id: number,
+			section: number,
+			text: string,
+			description: string,
+			isOn: boolean,
+			default: boolean?
+		)
 			return {
 				Id = id,
+				Section = section,
 				Label = text,
 				Description = description,
 				Default = default == true,
@@ -102,10 +110,10 @@ return {
 				volume(3, "MENU SOUNDS", 0),
 			},
 			Toggles = {
-				toggle(4, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays", false),
-				toggle(5, "DRAG FIRE TO AIM", "Drag the fire button to look around", true),
-				toggle(6, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
-				toggle(7, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
+				toggle(4, 2, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays", false),
+				toggle(5, 2, "DRAG FIRE TO AIM", "Drag the fire button to look around", true),
+				toggle(6, 3, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
+				toggle(7, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
 			},
 			PickedRow = source(0),
 			SavedAt = source(-math.huge),

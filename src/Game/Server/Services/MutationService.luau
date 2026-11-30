@@ -42,36 +42,41 @@ for _, potion in DataCore.Potions.All do
 	potionsByName[potion.Name] = potion
 end
 
--- Each player drinks what is in their slots: its effects go on the run's sums, and the match it costs is spent later
--- (spendAll). Called as a run starts, after the run upgrades are cleared.
+-- `player` drinks what is in their slots: its effects go on the run's sums, and the match it costs is spent later
+-- (spendAll). Called for a friend who comes into a running match; once a run, so their potions never add twice.
+function MutationService.Drink(player: Player)
+	if unspent[player] then return end
+	local profile = DatabaseService.Get(player)
+	local mutation = if profile then profile.Mutation else nil
+	if not mutation then return end
+
+	local ids: { number }, recipeIds: { number }, rarities: { number } = {}, {}, {}
+	local count = 0
+	for _, potion in mutation.Potions do
+		local data = potionsByName[potion.Name]
+		if not data or not table.find(mutation.Equipped, potion.Id) then continue end
+		local rarity = (ERarities :: any)[potion.Rarity] or ERarities.Common
+		-- Through SetStat so the client is told: it works its ultimate's kills, cooldowns and prices from its own sums.
+		for _, effect in PotionsCore.Effects(data, rarity) do
+			local sum = upgradeStats.Get(player, effect.Upgrade) + effect.Amount
+			UpgradesService.SetStat(player, effect.Upgrade, sum)
+		end
+		count += 1
+		ids[count] = potion.Id
+		recipeIds[count] = data.Id
+		rarities[count] = rarity
+	end
+
+	if count == 0 then return end
+	unspent[player] = ids
+	ServerNetworkMutation.Drunk.Fire(player, recipeIds, rarities)
+end
+
+-- Every player drinks what is in their slots (Drink). Called as a run starts, after the run upgrades are cleared.
 function MutationService.DrinkAll(players: { Player })
 	table.clear(unspent)
 	for _, player in players do
-		local profile = DatabaseService.Get(player)
-		local mutation = if profile then profile.Mutation else nil
-		if not mutation then continue end
-
-		local ids: { number }, recipeIds: { number }, rarities: { number } = {}, {}, {}
-		local count = 0
-		for _, potion in mutation.Potions do
-			local data = potionsByName[potion.Name]
-			if not data or not table.find(mutation.Equipped, potion.Id) then continue end
-			local rarity = (ERarities :: any)[potion.Rarity] or ERarities.Common
-			-- Through SetStat so the client is told: it works its ultimate's kills, cooldowns and prices from its
-			-- own sums.
-			for _, effect in PotionsCore.Effects(data, rarity) do
-				local sum = upgradeStats.Get(player, effect.Upgrade) + effect.Amount
-				UpgradesService.SetStat(player, effect.Upgrade, sum)
-			end
-			count += 1
-			ids[count] = potion.Id
-			recipeIds[count] = data.Id
-			rarities[count] = rarity
-		end
-
-		if count == 0 then continue end
-		unspent[player] = ids
-		ServerNetworkMutation.Drunk.Fire(player, recipeIds, rarities)
+		MutationService.Drink(player)
 	end
 end
 

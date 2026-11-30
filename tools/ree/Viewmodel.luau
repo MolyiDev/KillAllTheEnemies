@@ -1,7 +1,7 @@
 -- The first-person gun run offline, for ror to film: the real ViewmodelController on a stand-in body holding a real
 -- gun built by the server's buildGunTool, through a script of the things it answers (the raise, looking round, shots,
--- a walk, a jump, a free cursor's aim swinging off the crosshair, an upgrade's flourish).
---   tools/ree/viewmodel.sh "Starter Pistol" Assets/models/Guns/preview/pistol
+-- a walk, a jump, a free cursor's aim swinging off the crosshair, an upgrade's flourish, the aim held and let go).
+--   tools/ree/viewmodel.sh "Pistol" Assets/models/Guns/Common/Glock19.rbxm Assets/models/Guns/preview/pistol
 -- Context: Gun (a gun's Name), Model (the absolute path of its model file), Only (one act's name, for a closer look).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,6 +46,9 @@ end
 return function(Context)
 	local scripts = StarterPlayer.StarterPlayerScripts
 	Context.StandIn(ReplicatedStorage.Packages.Ignis, "return { Register = function(module) return module end }")
+	-- gunSpin plays the barrels' sounds through SoundsCore, which waits for ReplicatedStorage.Sounds when it loads:
+	-- there is no bank here, so the controller's require never came back and no viewmodel was built.
+	Context.StandIn(ReplicatedStorage.GlobalShared.Core.SoundsCore, "return { FindNamed = function() return nil end }")
 	-- The camera's controller, stood in: the script below is the camera, and writes the view it would publish.
 	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts") or Instance.new("Folder")
 	playerScripts.Name = "PlayerScripts"
@@ -68,7 +71,7 @@ return function(Context)
 
 	-- The gun's model where GunsCore.GetModel looks for it.
 	local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
-	local gun = GunsCore.FromToolName(Context.Gun or "Starter Pistol")
+	local gun = GunsCore.FromToolName(Context.Gun or "Pistol")
 	assert(gun, "no such gun")
 	local models = Instance.new("Folder")
 	models.Name = "Models"
@@ -83,15 +86,21 @@ return function(Context)
 	local model = if mounted:IsA("Model") then mounted else mounted:FindFirstChildWhichIsA("Model", true)
 	model.Name = gun.ModelName
 	model.Parent = rarity
-	-- The guns' meshes are private: each MeshPart goes flat under the model with a name of its own, and its id is
-	-- printed, so viewmodel.sh can point it at a local copy.
+	-- The guns' meshes are private: each MeshPart gets a name of its own, and its path under the model and its id
+	-- are printed, so viewmodel.sh can point it at a local copy. It stays where it is: the first-person copy tells a
+	-- moving piece's parts by the piece they sit in (flattened, no piece of a mesh gun moved in these films).
 	local meshes = 0
 	for _, part in model:GetDescendants() do
 		if not part:IsA("MeshPart") then continue end
 		meshes += 1
 		part.Name = `m{meshes}`
-		part.Parent = model
-		print(`MESHPART {part.Name} {part.MeshId}`)
+		local path = part.Name
+		local parent = part.Parent
+		while parent and parent ~= model do
+			path = `{parent.Name}.{path}`
+			parent = parent.Parent
+		end
+		print(`MESHPART {path} {part.MeshId}`)
 	end
 
 	-- The body: what the controller reads off a character (the arms it copies, the Tool, the root's speed).
@@ -139,13 +148,17 @@ return function(Context)
 	camera.CFrame = CFrame.new(EYE)
 
 	local Viewmodel = require(running.Controllers.ViewmodelController)
+	-- What WeaponController does with a shot: the Tool's moving pieces, its spin and its heat (the copy reads them).
+	local gunAction = require(running.Utils.gunAction)
+	local gunSpin = require(running.Utils.gunSpin)
 	Viewmodel.OnSelfCharacterAdded(body)
 	Viewmodel.OnStart()
 
 	-- The script: each act is { from, to, step(share 0..1, seconds in) }.
 	local yaw, pitch = 0, 0
 	local aim: Vector3? = nil
-	local shots = { 2.2, 2.6, 3.0, 3.4 }
+	local focus = 0
+	local shots = { 2.2, 2.6, 3.0, 3.4, 10.7, 10.9, 11.1 }
 	local fired = 0
 	local acts = {
 		Raise = { 0, 0.9, function() end },
@@ -185,7 +198,48 @@ return function(Context)
 			end,
 		},
 		Flourish = { 8.4, 9.6, function() end },
+		-- The aim held for 1.5 s (three shots land in it), then let go: WeaponController's spring from rest, coming on
+		-- at its FOCUS_IN_RATE (FOCUS_IN_RATE_HEAVY for a Heavy hold) and letting go at FOCUS_OUT_RATE.
+		Focus = {
+			10.0,
+			11.9,
+			function(_, seconds: number)
+				local rate = if gun.Hold == "Heavy" then 5 else 12
+				local held = math.min(seconds, 1.5)
+				local into = 1 - (1 + rate * held) * math.exp(-rate * held)
+				local out = math.max(0, seconds - 1.5) * 25
+				focus = into * (1 + out) * math.exp(-out)
+			end,
+		},
 	}
+
+	-- With "Debug":true in the context: how far each moving piece of the first-person copy is off its rest, in the
+	-- copy's Handle's space, printed while any is (the copy is placed a frame behind the Tool's state).
+	local pieceRests: { [BasePart]: CFrame } = {}
+	local function debugPieces(at: number)
+		local view = camera:FindFirstChild("Viewmodel")
+		local viewHandle = if view then view:FindFirstChild("Handle") else nil
+		if not viewHandle then return end
+		local moved = {}
+		for _, name in GunsCore.PIECES do
+			local piece = view:FindFirstChild(name, true)
+			local body = if piece and piece:IsA("Model") then piece.PrimaryPart else nil
+			if not body then continue end
+			local frame = viewHandle.CFrame:ToObjectSpace(body.CFrame)
+			local rest = pieceRests[body]
+			if not rest then
+				rest = frame
+				pieceRests[body] = rest
+			end
+			local off = rest:ToObjectSpace(frame)
+			local _, angle = off:ToAxisAngle()
+			if off.Position.Magnitude > 1e-3 or math.abs(angle) > 1e-3 then
+				moved[#moved + 1] =
+					string.format("%s %.3f studs %.0f deg", name, off.Position.Magnitude, math.deg(angle))
+			end
+		end
+		if #moved > 0 then print(string.format("DEBUG t=%.2f %s", at, table.concat(moved, ", "))) end
+	end
 
 	local only = Context.Only
 	local clock = 0
@@ -193,7 +247,7 @@ return function(Context)
 	tool.Parent = character
 	RunService:BindToRenderStep("Bench", Enum.RenderPriority.Camera.Value, function(dt: number)
 		clock += dt
-		yaw, pitch, aim = 0, 0, nil
+		yaw, pitch, aim, focus = 0, 0, nil, 0
 		root.AssemblyLinearVelocity = Vector3.zero
 		humanoid.FloorMaterial = Enum.Material.Plastic
 		for name, act in acts do
@@ -203,11 +257,20 @@ return function(Context)
 
 		camera.CFrame = CFrame.new(EYE) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
 		CameraController.AimCFrame = camera.CFrame
+		-- The controller calls it first person while the view is at the camera's focus: the eye is its own focus here.
+		camera.Focus = camera.CFrame
 		Viewmodel.Target = aim or camera.CFrame * Vector3.new(0, 0, -60)
-		if (not only or only == "Shoot") and shots[fired + 1] and clock >= shots[fired + 1] then
+		Viewmodel.Focus = focus
+		if (not only or only == "Shoot" or only == "Focus") and shots[fired + 1] and clock >= shots[fired + 1] then
 			fired += 1
 			Viewmodel.Kick(Context.Kick or 1)
+			gunAction.Kick(tool)
+			gunSpin.Kick(tool)
 		end
+
+		gunAction.Step(os.clock())
+		gunSpin.Step(os.clock())
+		if Context.Debug then debugPieces(clock) end
 
 		if (not only or only == "Flourish") and not hasFlourished and clock >= acts.Flourish[1] then
 			hasFlourished = true

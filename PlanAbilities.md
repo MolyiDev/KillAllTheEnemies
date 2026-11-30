@@ -1,7 +1,8 @@
 # Classes and abilities (plan)
 
 Each class has **2 abilities and 1 ultimate**. **Human is built** (2026-11-21, unplayed) and is every player's
-class: `AbilityService`, `AbilityController`, `Data/Classes/Human.luau`; Q Decoy ($40 a use), E Foam Cannon ($50), G Orbital Cannon
+class: `Data/Classes/Human.luau` listing `Data/Abilities/`, each ability's code in `AbilityService/Kinds/` and
+`AbilityController/Kinds/`; Q Decoy ($40 a use), E Foam Cannon ($50), G Orbital Cannon
 (free, filled by kills; the console's `ult` fills it). The defenses are hidden from the HUD and their keys unbound. The other classes are design only.
 
 ## The old Game place
@@ -95,6 +96,15 @@ Combo: Decoy clumps the crowd, Foam Cannon locks it, Orbital Cannon deletes it.
   get). Every claw swipe mows an arc out of the crowd, **each kill resets Lunge**, and **Howl's buff is doubled**.
 
 ## What it costs to build
+
+- **How a class is added** (2026-11-30): each ability is a data file in `Data/Abilities/` (an `EAbilitiesIds` id, a
+  `Kind`, its numbers and level steps), and a class is a file in `Data/Classes/` listing two of them and an ultimate.
+  An ability that behaves like one already built is only a data file; a new behaviour is a new `TAbilityKind`, a
+  module in `AbilityService/Kinds/` (the rules) and one in `AbilityController/Kinds/` (what every client sees), and
+  its line in both `KINDS` tables. Nothing in a kind knows its class, so two classes can share one, and a mode that
+  deals abilities at random only builds a different loadout.
+- **Still to do for a random-ability mode**: `Abilities.State` names the class, not the abilities in each slot, and
+  ability levels are saved by class and ability name (`AbilitiesCore.LevelKey`), which assumes one class an ability.
 
 - **Haunt** is cheap: the monsters walk up their flowfield instead of down it.
 - **Outbreak** needs monsters that can fight monsters: new targeting work.

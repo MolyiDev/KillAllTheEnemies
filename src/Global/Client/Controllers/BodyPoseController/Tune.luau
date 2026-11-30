@@ -87,7 +87,7 @@ local Tune = {
 Tune.HOLDS = table.freeze({
 	Rifle = { Grip = Vector3.new(0.65, 0.85, -0.9), Blade = math.rad(65), Drop = Vector2.new(0.25, 0.45) },
 	Pistol = { Grip = Vector3.new(0.7, 0.75, -1.5), Blade = math.rad(25), Drop = Vector2.new(0.15, 0.35) },
-	Heavy = { Grip = Vector3.new(0.8, -0.7, -1.0), Blade = math.rad(55), Drop = Vector2.new(-0.3, -0.3) },
+	Heavy = { Grip = Vector3.new(0.8, -0.7, -1.0), Blade = math.rad(55), Drop = Vector2.new(-0.3, -0.45) },
 	Launcher = { Grip = Vector3.new(1.0, 1.35, -1.0), Blade = math.rad(40), Drop = Vector2.new(0.25, 0.25) },
 }) :: { [TData.TGunHold]: Types.THold }
 

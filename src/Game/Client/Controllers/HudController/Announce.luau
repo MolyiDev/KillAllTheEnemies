@@ -1,5 +1,5 @@
 --!nonstrict
--- The squad's announcement: who used NUKE ALL or HEAL ALL, on a banner under the wave plate, in the item's colour with
+-- The squad's announcement: who used NUKE ALL or HEAL ALL, or came into the run, on a banner under the wave plate, in the item's colour with
 -- its glyph. It lands hard (a white face, one ring thrown off it, the glyph punched in), holds while the light runs
 -- across it, and leaves by fading and shrinking. The nuke's counts its kills up as the blast rolls out
 -- (EnemiesCore.NUKE_SECONDS). Not in the designer's set: built from his panel, his fonts and his two item colours.
@@ -72,6 +72,13 @@ local KINDS = table.freeze({
 		Icon = EIcons.Potion,
 		Accent = Palette.Green,
 		Words = "HEALED ALL PLAYERS",
+		IsCounted = false,
+	}),
+	-- A friend came into the run.
+	Joined = table.freeze({
+		Icon = EIcons.AddFriend,
+		Accent = Palette.Green,
+		Words = "JOINED THE SQUAD",
 		IsCounted = false,
 	}),
 })

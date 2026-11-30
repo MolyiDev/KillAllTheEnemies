@@ -35,7 +35,7 @@ export type TMode = "Spin" | "Buy" | "None" | "Busy"
 
 export type TSpinsState = {
 	Scale: Source<number>,
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
 	-- Whether the page is on show in the daily screen, and when that last changed (a moment to come, for a page let in
 	-- once the other has cleared).

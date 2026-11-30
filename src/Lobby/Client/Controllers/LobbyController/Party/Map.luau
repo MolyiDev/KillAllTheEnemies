@@ -14,6 +14,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local Parts = require(script.Parent.Parts)
 local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
@@ -734,7 +735,7 @@ local function point(
 	local litAt = vide.source(-math.huge)
 	local function light()
 		strikePunch(Timing.NODE_PUNCH)
-		litAt(os.clock())
+		litAt(UiClock.Now())
 	end
 	Parts.OnChange(lit, function(current: number, last: number)
 		if last < 1 and current >= 1 and Parts.Unlocking(state, index) then light() end

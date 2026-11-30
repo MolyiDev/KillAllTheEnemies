@@ -7,7 +7,7 @@ export type Source<T> = vide.Source<T>
 
 export type TDailyState = {
 	Scale: Source<number>,
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
 	-- When the light last crossed today's card to call for it, every few seconds while it waits on the screen.
 	CallAt: Source<number>,

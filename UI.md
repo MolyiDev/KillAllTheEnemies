@@ -84,9 +84,103 @@ Notice's first round was sent back as "too childish when the UI is modern-lookin
   (`vide.changed("TextBounds", ...)`) is divided by the root's scale (`vide.untrack(state.Scale)` or `PageScale`), or
   on any screen under 1080 the slot comes out too narrow: every receipt's count overlapped its word on a 960 x 540
   render until it was. Check a measured layout at 960 x 540 (`--viewport 960x540 --scale 1`), not only at 1080.
+- **What a button sinks is `InputSink`, not `Active`** (`None`, `Activate`, the GuiButton default, or `All`). The docs
+  say `Active = false` on a GuiButton also stops `Activated`; `InputSink = None` keeps it (measured in Studio
+  2026-11-30: a mouse click fired `Activated`). Under a mouse, `UserInputService` reports every press over any GUI as
+  processed, sink or not, so how a touch passes can only be judged on a phone.
 - **`Motion.Progress` reads 0 before its start**, so a landing flash written as `1 - Progress(t, LAND, FLASH)` flashes
   for the whole way in, not from the landing. Gate it: `if t < LAND then 1 else Progress(...)` (the gift toast and the
   party invite card both shipped that bug; `Ribbon` had the gate).
+
+### Phones: what broke on a real one, and the rules that keep it fixed (2026-11-29)
+
+The user's first phone round (an Android, about 880 x 394 points at 1.8 px a point, so the HUD's UIScale is about
+0.36 and the lobby's 0.31) sent back 35 screenshots. Almost all of them were one bug.
+
+- **Roblox's Text Size setting grew every label.** It adds a fixed number of px to every label that is not
+  `TextScaled`, and on a phone it follows the phone's own font size, so it was on although the Roblox menu read Medium.
+  Measured in Studio at Large: +4 px at every size. Under a 0.3 UIScale a 20 px label draws 6 px, +4 is 10, half again
+  as big, while PLAY grew 15%. Every fixed box overflowed: settings values under the knob, WEAPONS out of its slab,
+  EQUIPPED out of its tag, the debug column into the abilities. Labels that looked off-centre were the same growth. The
+  section of this name below (Ballarc's, "The player's Text Size setting") is where it was first met.
+- **`TextSizeController` (global) caps every PlayerGui label.** The constraint bounds the size AFTER every UIScale
+  above the label, so the cap is `round(TextSize x every UIScale)`, followed as those scales spring. Measured: a cap of
+  the bare TextSize let 6 px grow to 10 at 0.3 and shrank 26 px to 20 at 1.3, while the scaled cap held 6, 18, 26 and 78
+  exactly. `MaxTextSize` stops at 100 here (not Ballarc's 1000): a label drawn over 100 px goes uncapped. A label
+  destroyed with its screen has its constraint's Parent locked, so the cap skips a label with no Parent.
+- **A text measure carries the boost; a capped label does not.** `TextService:GetTextBoundsAsync` and `GetTextSize`
+  measure at size + 4, so a box sized from a measure comes out too big. Measure at `size - TextSizeBoost()`
+  (`GlobalClient.UI.TextSizeBoost`), as the class descriptions, equipment, the squad tags and the loading title do.
+- **To see it in Studio**, set Text Size in the playtest's Roblox menu: it stays for later playtests.
+  `GuiService.PreferredTextSize` is read-only to scripts, and rur draws at Medium, so offline renders cannot show it.
+- **Render at the phone's density, not only at 1080**: a story at its 1080 design scale with `--viewport 2400x1080
+  --scale 0.566` draws its pieces at the phone's real pixel sizes (the Game project's stories need
+  `.game.plain.project.json`).
+- **A full-screen overlay sets `ScreenInsets = None` and nothing else.** `IgnoreGuiInset = true` alone switches to
+  DeviceSafeInsets, so the hurt edge, the going-down dim, a boss intro's bars and the aim dim stopped short of a
+  phone's notch side. Setting both through vide is order-dependent.
+- **The top bar's icons keep their own size while the HUD scales.** On a phone Roblox's buttons and SQUAD reached the
+  WAVE plate, and the settings gear reached SKIP WAVE's vote count. `HudController`'s `updateTopbarRoom` drops SQUAD's
+  word while its worded width would reach the boss's bar (`BossBar.WIDTH`), and slides the skip block left by
+  `state.TopbarRight`. The top bar is 58 points tall, so on a phone it covers about the top 160 design px: anything new
+  placed there has to clear the icons at phone scale.
+- **The Gold packs stay under the UPGRADES column on a touch screen** (the user's call): a version that moved them
+  beside it for the thumb was sent back.
+- **A button never takes the finger from the stick** (the user's rule, from Survive a Million Monkeys, 2026-11-30): a
+  Gold pack touched on the way to the thumbstick held the player still, because a button sinks the touch that starts
+  on it and Roblox's stick never saw it. `TouchPassController` (global) sets every PlayerGui button left at the
+  default `InputSink` (Activate) to `None` while the input is touch: the touch reaches the stick and the camera, and a
+  tap let go on the button still activates it (`Activated` fires under `None`, measured in Studio with a mouse). It
+  leaves Roblox's TouchGui and any button that set its own sink (the fire button's `InputSink = All`). Such a touch
+  reaches `UserInputService` unprocessed, so a listener acting on the world at a touch checks `isButtonAt` first
+  (the lobby's ghosts). A new button needs nothing; one whose drag is its own sets `InputSink` itself.
+- **The fire button (`TouchFireController`), round 2:**
+  - **The lock is an offer for a finger holding still.** It rose 0.12 s into any hold, so it popped up while the
+    finger dragged the view. Now it waits for the finger (within 0.15 of the button's diameter) and the view (within
+    2 degrees) to hold still for 0.4 s, and goes down when either moves on. A finger sliding toward the lock keeps it
+    up, and the view does not turn under that finger.
+  - **A part of a split picture moved off its whole shows the cut.** The open shackle was lifted straight up, 9% of the
+    picture, past the 4.6% its legs overlap the body, so it floated over two empty sockets. An open padlock swings on
+    its long leg's foot (`padlock.luau`'s pivot), which stays in its socket.
+  - **A world point drawn on the screen is projected after the camera's step** (`BindToRenderStep` at
+    `Enum.RenderPriority.Camera.Value + 2`), through the camera the frame is drawn with. The lock-on mark was placed
+    at PreRender, in a gui that set both `IgnoreGuiInset` and `ScreenInsets`, and missed its body. Both are fixed.
+    Neither is confirmed on a phone as the cause.
+  - **On a phone it was shown at nothing** (it came up a while into a match, then not at all): a hitch stranded its
+    clock. The cause and the rule that keeps it from coming back are the next section. The client still prints
+    `[TouchFire] <reason>` as the reason it is hidden changes, and a report of how it is drawn after it shows; take
+    them out once the phone confirms the fix.
+
+### UI time is `UiClock`, never `os.clock()` (2026-11-30)
+
+- **What broke.** Every screen drew its gestures off a `Now` written only while `now < motionUntil`, a window ending a
+  little past the last gesture. A frame longer than what was left of the window (a phone froze 3 s as a match began)
+  left the last write before the gesture's end. The fire button had just been stamped shown, so its last tick sat at
+  the stamp and it was drawn at scale 0 all match. Studio's phone emulator never froze, so there it drew; the phone's
+  developer console told it (`clock 3.82 drawn 0.00`: 3.8 s of real time in 1 s of game time).
+- **The clock** (`GlobalClient.UI.UiClock`, as Ballarc's `pixelMotion`). `Now()` is the frame's time with every frame
+  counted as at most `MAX_STEP` (0.1 s), so after a hitch a gesture goes on from where it was instead of skipping.
+  `Motion(clock)` returns `stir(untilAt)`: the clock is written every frame up to `untilAt` and once at or past it, so
+  a gesture always lands. `Wake(stepper)` is for a clock that also runs for its own reasons (Ribbon's calls): write
+  first, answer whether to go on after, and write once more when it stops.
+- **Stamps and clocks are UiClock time**: every `...At`, every clock source, `stir(UiClock.Now() + seconds)`. A child
+  module comparing a time with a state stamp reads `UiClock.Now()` too: Index's Parts, Weapons' Info and Turntable,
+  Equipment's Grid and Stage compared `os.clock()` with state stamps.
+- **Real time stays on `os.clock()`**: a countdown from server seconds (pads, quests, the daily and spin timers,
+  invite lapses), a purchase dialog's wait, input repeat, the range's dummies. UiClock falls behind it by every
+  hitch, so the two are never subtracted: a countdown label reads `endsAt - os.clock()`, not `state.Now()`.
+- **Another system's `os.clock()` stamp drawn against a UI clock goes through `UiClock.FromOs`** (the HUD's
+  DownedController, HealthController and AbilityController stamps, the boss bar's drops won). A shared piece fed
+  stamps by many owners (Showcase's `CheeredAt`, Topbar's press) is on UiClock with them.
+- **Test a gesture under a freeze.** A probe busy-waits 1.5 s on the frame after the gesture starts, then compares
+  every element's AbsolutePosition, AbsoluteSize, Visible and transparencies with an unfrozen run; elements that move
+  between two plain snapshots 0.5 s apart are idle loops and are left out (Showcase art, sheens, and card streaks,
+  whose texture offset changes with every build). Settings, Daily, Codes, Shop, Quests, the Mutation Lab, Index and
+  Weapons came out identical.
+- **A bug on a phone that the emulator does not show: suspect a hitch**, and have the client print what it draws (its
+  clock against `time()`, its position and size, what keeps it off, the first opaque piece over it) to the developer
+  console. A connected pad makes the emulator's input Gamepad, which hides the fire button until a click comes in as a
+  touch.
 
 ### Icons: every one is a rendered picture, named in EIcons
 
@@ -400,8 +494,8 @@ Previews in `Assets/ui/showcase/preview`.
 - **One white atlas, tinted** (`Icons.SHOWCASE`, `icons.py`'s `showcase()`): rays, a halftone disc, a reticle, a soft
   glow, a pulse ring and a beam. A soft or fanned drawing is a texture; a UIGradient cannot make a radial falloff.
 - **Each look owns its way in, idle and cheer**, keyed off `Shown` (0 to 1), its own clock and `CheeredAt` (an
-  os.clock stamp from the owner: a purchase, a claim, a reveal, a click). The clock reads os.clock on Heartbeat only
-  while `IsActive`, so stamps from any owner compare with it.
+  UiClock stamp from the owner: a purchase, a claim, a reveal, a click). The clock reads `UiClock.Now()` on Heartbeat
+  only while `IsActive`, so stamps from any owner compare with it.
 - **Particles go over the thing on show.** `Build` returns two layers: the art behind, and the pixels (motes, orbits,
   dust, bursts) for the owner to put over the gun, the avatar or the enemy (inside the same clip on a card; on day 7
   among the effects, over the gun that stands over the card's group). What goes round the thing (Orbit's satellites
@@ -1459,7 +1553,8 @@ screen's chips read "LED BY SLI", the buttons "ESTART", the debug lines ran into
 watches `PlayerGui` and gives each fixed-size `TextLabel` / `TextButton` / `TextBox` a `UITextSizeConstraint` with
 `MaxTextSize = ceil(TextSize)`. It follows the label's `TextSize` writes, so the cap is always the size the code asked
 for, at any resolution (4K included: `MaxTextSize` defaults to 1000; the 100 limit is `TextScaled`'s). It skips
-`TextScaled` labels and labels that already carry a `UITextSizeConstraint`.
+`TextScaled` labels and labels that already carry a `UITextSizeConstraint`. **Kill All The Monsters' version differs**
+(its labels sit under UIScales, and `MaxTextSize` measured at most 100): "Phones" at the top of this file.
 
 - **New UI needs nothing.** Set `TextSize` as usual and parent into `PlayerGui` (billboards included).
 - **Decided once, on arrival.** Turning `TextScaled` on later, or adding your own constraint after the label is in
@@ -13537,8 +13632,56 @@ beats are in `Assets/effects/items/README.md`).
   the same constant the coins land by and the cue was baked to, not a second number in the HUD.
 - **A swelling button is anchored at its centre first.** The pack slabs were placed by their corner; they are placed
   by their centre now, so the bought one grows from its middle.
-- **The show's length keeps the clock running.** `stamp` only holds `Now` for 1.6 s; a longer gesture raises
-  `motionUntil` itself (`Hotbar.GOLD_PACK_SECONDS`).
+- **The show's length keeps the clock running.** `stamp` only holds `Now` for 1.6 s; a longer gesture stirs its own
+  end (`Hotbar.GOLD_PACK_SECONDS`).
+
+## Kill All The Monsters: the weapons screen's skin strip (`WeaponsController/Stage`, 2026-11-29, rendered in rur, its requests played in the Lobby)
+
+His plate and swatch under the stage were drawn for one skin a gun ("DEFAULT 1 / 1"). They are now the picker: I
+had told the user the screen had no place for one, and it was already on it. **Read the screen's own pieces before
+saying a control is missing.**
+
+- **A swatch a look**, in a row centred on his one swatch's place (`SWATCH_GAP` 16 apart): the look on show wears
+  his ring, the look the gun is held in his tick, a look not owned his lock in the tick's place and the gun drawn
+  dim (`Parts.LOCKED_TINT`), as a gun not owned is on its card.
+- **A locked swatch is still a button.** Pressing any swatch puts that look on the stage (the gun turns in again,
+  on its own stamp `LookAt`, so the info panel's slide does not replay), in the plate's name and count, and TRY
+  takes it to the range, owned or not. Only EQUIP asks for ownership: it reads LOCKED on a look not owned, EQUIPPED
+  only when the gun is in its tier AND held in the look on show, EQUIP otherwise. One button, as the user asked: no
+  second "use skin" control.
+- **The screen opens a gun on the look it is held in** (`Parts.HeldLook`), not on its own look.
+- **What a look is called where**: a number on the screen and the wire (0 the gun's own, 1 on its skins in
+  order), the skin's Name in the profile (`TProfile.Loadout.Skins`, `SkinsOwned`). `Loadout.Sync` carries, for each
+  owned gun, the look held and the looks owned as bits.
+- **On a pad** L2 / R2 step through the looks (their stickers sit on the first and last swatch, and show only for a
+  gun with more than one look: `When`).
+- **Build for the most, show what there is.** The row is built once with as many swatches as the gun with the most
+  looks has (`Parts.MAX_LOOKS`); a gun with fewer hides the rest, and a hidden swatch draws no gun at all.
+- **Seeing it:** `tools/uimatt/Weapons.story.luau`, moments `Skin` (the skin on show, locked) and `SkinOwned`. A
+  Lobby story needs the project file without its comments: strip the `//` lines of `lobby.project.json` into a
+  scratch file for `--rojo` and delete it after (the Game place's is kept as `.game.plain.project.json`). The gun
+  pictures are empty in rur (private meshes).
+- **Not built: how a skin is got.** Nothing sells or gives one; `weapons skin <gun> <skin>` in the lobby's console
+  owns it for a test.
+
+## Kill All The Monsters: the weapons screen's trait tags (`WeaponsController/Info`, 2026-11-30, rendered in rur, not playtested)
+
+His word beside the rarity chip printed the gun's `Hold`, so both shotguns read RIFLE. A kind word in its place
+(SHOTGUN, SNIPER, MACHINE GUN) was tried and removed: the model sits big on the stage and now the name says it
+(CLAUDE.md, "Data"), and a kind does not help the choice. **In a horde shooter a tier's guns are told apart by what
+they do to a crowd and to a boss**, so the panel says what the bullets do that its three numbers cannot.
+
+- **One outlined tag a trait, in the rarity's accent**, as the index's attack tags are outlined in the threat colour
+  (the filled tag is the category, here the rarity): `8 PELLETS` (`Pellets` over 1), `PIERCES n` (`Pierce`),
+  `KNOCKBACK`, `EXPLODES` (`SplashRadius`). Words a kid reads, the index's verbs. A gun with none (the Pistol, the
+  UZI) shows nothing. A new mechanic on `TGun` gets its entry in `Info`'s `TRAITS`.
+- **Where:** centred in the empty band between the big slab and TRY / SHOW. Beside the rarity chip three tags need
+  about 580 px of his 392. Padding 14 (the rarity's is 22) fits three in one row; a fourth wraps (`UIListLayout.Wraps`,
+  which rur draws), and two rows stay clear of both buttons' brackets under a press.
+- **Left out, on purpose:** the snipers' wide `HitRadius` (0.8 and 2.0 against 0.45) is real but reads as nothing to
+  a player; offered as "BIG BULLETS" if it is wanted. `Range` and fire rate are numbers, not traits.
+- **Seeing it:** `tools/uimatt/Weapons.story.luau` takes a `Gun` control (EGunsIds key) on the Rest moment. A gun with
+  no splash yet: give one a `SplashRadius` for the render and put it back.
 
 ## Kill All The Monsters: enemies drawn in their rigs (`IndexController`, 2026-11-22, playtested in the Lobby)
 
@@ -13562,8 +13705,8 @@ as a flat silhouette that a discovery burns white and comes through. What the ro
 - **`vide.show` ends the scope but leaves the instances.** A hidden screen's rigs would go on animating: destroy what
   the branch built in its `cleanup`.
 - **A gesture that is over stops reading the clock.** A reveal's progress, its flash and the counts read `state.Now`
-  only while the reveal runs; one that is over is told by `os.clock()` first, so a card revealed long ago is not worked
-  out again on every tick of a later gesture.
+  only while the reveal runs; one that is over is told by `UiClock.Now()` first, so a card revealed long ago is not
+  worked out again on every tick of a later gesture.
 - **The Lobby place needs the Game place's rigs and clips.** `Models.Enemies` and `Animations.Enemies` are Studio-owned
   in both places; a missing rig draws nothing and warns once. A new boss's clip folder goes into the Lobby too (the
   T-Rex stood in its rest pose until `Animations.Enemies.TRex` was added, 2026-11-26).

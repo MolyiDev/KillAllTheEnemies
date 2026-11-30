@@ -25,7 +25,7 @@ export type TFoundPotion = {
 
 export type TIndexState = {
 	Scale: Source<number>,
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
 	IsOpen: Source<boolean>,
 	ToggledAt: Source<number>,
@@ -39,7 +39,7 @@ export type TIndexState = {
 	Kills: Source<{ [number]: number }>,
 	-- Discoveries whose reveal has not played yet: drawn as unknown until their page is on show.
 	Hidden: Source<{ [number]: boolean }>,
-	-- The os.clock each reveal plays at, stamped as its page comes up (it may be still to come).
+	-- The UiClock time each reveal plays at, stamped as its page comes up (it may be still to come).
 	RevealAt: Source<{ [number]: number }>,
 	-- Revealed this session and not picked since: their cards carry NEW.
 	Unread: Source<{ [number]: boolean }>,
@@ -50,7 +50,7 @@ export type TIndexState = {
 	SelectedPotion: Source<number>,
 	-- The Mutation Lab's word on the recipes found: data Id -> TFoundPotion.
 	Potions: Source<{ [number]: TFoundPotion }>,
-	-- The os.clock each recipe's reveal plays at, as RevealAt. One the lab calls new with none is drawn unknown.
+	-- The UiClock time each recipe's reveal plays at, as RevealAt. One the lab calls new with none is drawn unknown.
 	PotionsRevealAt: Source<{ [number]: number }>,
 	-- Recipes shown found this session and not picked since: their cards carry NEW.
 	PotionsUnread: Source<{ [number]: boolean }>,

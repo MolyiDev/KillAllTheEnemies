@@ -35,6 +35,9 @@ export type TRig = {
 	-- The held gun's grips and hold, measured once per Handle (GripsHandle), and how far it has come up (0 to 1).
 	Grips: gunGrips.TGunGrips?,
 	GripsHandle: BasePart?,
+	-- The held Tool and the moving piece of it the left hand goes with (TGun.LeftHandOn), when it has one.
+	Tool: Tool?,
+	LeftHandOn: string?,
 	-- The Tool's weld into the right hand, found once per gun.
 	GripWeld: Weld?,
 	Hold: THold?,

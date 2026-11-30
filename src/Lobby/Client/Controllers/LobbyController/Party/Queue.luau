@@ -10,6 +10,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -121,7 +122,7 @@ local function slot(
 	local hand = Hand.React("Operate", isInviting)
 	local filledAt = source(-math.huge)
 	Parts.OnChange(filled, function(isFilled: boolean)
-		if isFilled then filledAt(os.clock()) end
+		if isFilled then filledAt(UiClock.Now()) end
 	end)
 	local popped = Parts.Since(state, filledAt, Timing.JOIN)
 	local flashed = Parts.Since(state, filledAt, Timing.JOIN_FLASH)
@@ -345,15 +346,15 @@ local function clock(
 		if current < 0 then return end
 		local isLate = current <= Timing.LATE_SECONDS
 		strikePunch(if isLate then Timing.TICK_LATE else Timing.TICK)
-		if isLate and current > 0 then ringAt(os.clock()) end
+		if isLate and current > 0 then ringAt(UiClock.Now()) end
 		if current > 0 and current <= Timing.TICK_SOUND_SECONDS then SoundsCore.PlayUINamed("UI", "CountdownTick") end
 		actions.Stir(Timing.RING)
 	end)
 	-- The pad filling, or the party going: a flash, a ring and a harder punch.
 	local function strikeMoment(isNow: boolean)
 		if not isNow then return end
-		flashAt(os.clock())
-		ringAt(os.clock())
+		flashAt(UiClock.Now())
+		ringAt(UiClock.Now())
 		strikePunch(Timing.MOMENT_PUNCH)
 		actions.Stir(Timing.FLASH + 0.1)
 	end
@@ -518,7 +519,7 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 		local queued = isQueued()
 		vide.untrack(function()
 			if queued == isShown() then return end
-			local now = os.clock()
+			local now = UiClock.Now()
 			local isAfterCreate = queued and now - state.CreatedAt() < 2
 			isShown(queued)
 			toggledAt(now + (if isAfterCreate then Timing.AFTER_CREATE else 0))

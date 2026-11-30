@@ -1,0 +1,32 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local data: TData.TAbility = {
+	Id = EAbilitiesIds.FoamCannon,
+	Kind = "FoamCannon",
+	Name = "Foam Cannon",
+	Description = "Spray a cone of foam that locks enemies in place. Foamed enemies take more damage.",
+	Cost = 50,
+	CostStep = 6,
+	Cooldown = 11,
+	Range = 30,
+	Radius = 0,
+	Duration = 4.5,
+	AngleDeg = 60,
+	DamageTaken = 1.6,
+	Levels = {
+		{ { Stat = "Duration", Label = "HOLD", Value = 5.5 } },
+		{
+			{ Stat = "AngleDeg", Label = "SPRAY WIDTH", Value = 80 },
+			{ Stat = "Range", Label = "RANGE", Value = 36 },
+		},
+		{ { Stat = "DamageTaken", Label = "EXTRA DAMAGE", Value = 1.8 } },
+		{
+			{ Stat = "Duration", Label = "HOLD", Value = 7 },
+			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 9 },
+		},
+	},
+}
+
+return table.freeze(data)

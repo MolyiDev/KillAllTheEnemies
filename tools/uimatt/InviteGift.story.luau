@@ -1,4 +1,4 @@
--- The surprise gift's toast on the right of the lobby (InviteGiftController/Toast), for rur to render beside its
+-- The surprise gift's toast on the left of the lobby (InviteGiftController/Toast), for rur to render beside its
 -- previews (Assets/ui/lobby/preview/invite_gift):
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/InviteGift.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \

@@ -3,7 +3,9 @@
 -- stage and WEARING in the middle (Stage), the picked piece on the right (Info). Drawn only while on show or leaving.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Grid = require(script.Parent.Grid)
 local Info = require(script.Parent.Info)
 local Parts = require(script.Parent.Parts)
@@ -26,9 +28,9 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		local isShown = state.IsShown()
 		vide.untrack(function()
 			if isShown and not ticker then
-				local from = os.clock()
+				local from = UiClock.Now()
 				ticker = RunService.PreRender:Connect(function()
-					sway(os.clock() - from)
+					sway(UiClock.Now() - from)
 				end)
 			elseif not isShown and ticker then
 				ticker:Disconnect()

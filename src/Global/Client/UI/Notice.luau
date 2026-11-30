@@ -34,7 +34,7 @@ export type TSpec = {
 	IsShown: (() -> boolean)?,
 	-- How many wait (New only): worn instead of "!", and up while above 0. Read as a vide source.
 	Count: (() -> number)?,
-	-- The caller's clock and its call stamp (an os.clock moment): each stamp, `CallDelay` later, the chip calls. The
+	-- The caller's clock and its call stamp (UiClock time): each stamp, `CallDelay` later, the chip calls. The
 	-- caller keeps Now ticking for Notice.CALL_SECONDS past the stamp and the delay. Read as vide sources.
 	Now: (() -> number)?,
 	CallAt: (() -> number)?,

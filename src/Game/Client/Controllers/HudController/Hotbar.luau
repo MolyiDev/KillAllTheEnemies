@@ -541,9 +541,9 @@ local function gunSlot(state: Types.THudState): Frame
 		Components.KeyBadge(GUN_KEY, Layout.KEY_SIZE, {
 			Position = UDim2.fromOffset(Layout.KEY, Layout.KEY),
 			ZIndex = 3,
-			-- A pad turns the slots with its shoulders, not a key per slot.
+			-- A pad turns the slots with its shoulders, not a key per slot; a touch screen taps them.
 			Visible = function()
-				return not Pad.IsActive()
+				return not Pad.IsActive() and not Pad.IsTouch()
 			end,
 		}),
 		Components.Sheen(function()

@@ -19,12 +19,9 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 
 local LocalPlayer = Players.LocalPlayer
 local UserGameSettings = UserSettings():GetService("UserGameSettings")
-local ZoomController = require(
-	LocalPlayer:WaitForChild("PlayerScripts")
-		:WaitForChild("PlayerModule")
-		:WaitForChild("CameraModule")
-		:WaitForChild("ZoomController") :: ModuleScript
-) :: any
+local CameraModule = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"):WaitForChild("CameraModule")
+local ZoomController = require(CameraModule:WaitForChild("ZoomController") :: ModuleScript) :: any
+local CameraInput = require(CameraModule:WaitForChild("CameraInput") :: ModuleScript) :: any
 
 local clamp = math.clamp
 local sin = math.sin
@@ -135,6 +132,8 @@ CameraController.IsFacingAim = false
 CameraController.ShakeMultiplier = 1
 -- The camera as framed, before the cosmetic layers: where the player is actually looking.
 CameraController.AimCFrame = CFrame.identity
+-- A gun is in the local player's living hands (WeaponController, each frame).
+CameraController.IsArmed = false
 
 local accumulatedTime = 0
 local activeShakes: { TShake } = {}
@@ -252,6 +251,18 @@ function CameraController.IsPadAim(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 end
 
+-- Whether the player aims by touch: the aim is the middle of the screen, under the crosshair.
+function CameraController.IsTouchAim(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+-- The shoulder lock: Left Shift's toggle, and always on a pad, where the right stick aims through the middle of the
+-- screen and a body off to one side of it would stand in the shot. A place with no guns (the lobby) has no Shift, but
+-- a pad keeps the lock there too, as in the run.
+function CameraController.IsShoulderLocked(): boolean
+	return CameraController.IsLocked or CameraController.IsPadAim()
+end
+
 -- Where the aim is on the screen, in raw viewport px: a free mouse on the screen, else the middle (a lock holds the
 -- mouse there, and a pad or a touch screen has none to follow).
 function CameraController.Pointer(): Vector2
@@ -263,6 +274,12 @@ function CameraController.Pointer(): Vector2
 	local mouse = UserInputService:GetMouseLocation()
 	if mouse.X < 0 or mouse.Y < 0 or mouse.X > size.X or mouse.Y > size.Y then return center end
 	return mouse
+end
+
+-- Turns the view by a touch's drag (screen px) the GUI took, as the same drag on the open screen would: the touch fire
+-- button's, with Drag Fire To Aim.
+function CameraController.Pan(delta: Vector2)
+	CameraInput.addTouchPan(delta)
 end
 
 function CameraController.SetMouseFreed(key: string, isFreed: boolean)
@@ -470,13 +487,6 @@ local function computeFirstPersonOffset(dt: number, blend: number, cameraCFrame:
 	return CFrame.new(x, y, 0) * CFrame.Angles(0, 0, roll)
 end
 
--- The shoulder lock: Left Shift's toggle, and always on a pad, where the right stick aims through the middle of the
--- screen and a body off to one side of it would stand in the shot. A place with no guns (the lobby) has no Shift, but
--- a pad keeps the lock there too, as in the run.
-local function isShoulderLocked(): boolean
-	return CameraController.IsLocked or CameraController.IsPadAim()
-end
-
 -- Roblox's own shift lock is off (EnableMouseLockOption in the project files), so Shift is this one only. First person
 -- is always locked: the PlayerModule turns the view only while the mouse is captured or right-dragged. The mouse is
 -- handed back only on the frame the lock ends, so a right-drag's capture is left alone.
@@ -487,7 +497,7 @@ local function applyLock()
 	local isFirstPerson = firstPersonBlend > 0.5
 	local isFreed = CameraController.IsMouseFreed()
 	-- A held shot frames something to look at, usually with a screen over it: the pointer is free.
-	local shouldLockMouse = (isShoulderLocked() or isFirstPerson) and not isFreed and not held.IsActive
+	local shouldLockMouse = (CameraController.IsShoulderLocked() or isFirstPerson) and not isFreed and not held.IsActive
 	if shouldLockMouse then
 		if UserInputService.MouseBehavior ~= Enum.MouseBehavior.LockCenter then
 			UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
@@ -749,7 +759,11 @@ local function update(dt: number)
 	local targetFirstPerson = if isFirstPerson then 1 else 0
 	firstPersonBlend += (targetFirstPerson - firstPersonBlend) * clamp(dt * Tune.FIRST_PERSON_BLEND_SPEED, 0, 1)
 	-- The head fade never reaches zero, so a lock left on in first person would still nudge the view to the shoulder.
-	local targetLock = if isShoulderLocked() and not isFirstPerson then 1 else 0
+	-- A touch screen aims through the middle too, where the head would stand in the shot: armed, the view goes to the
+	-- shoulder as the lock's does, but the mouse and the body are left alone (WeaponController turns it to the aim).
+	local isAtShoulder = CameraController.IsShoulderLocked()
+		or (CameraController.IsArmed and CameraController.IsTouchAim())
+	local targetLock = if isAtShoulder and not isFirstPerson then 1 else 0
 	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
 	applyLock()
 	moveDot()

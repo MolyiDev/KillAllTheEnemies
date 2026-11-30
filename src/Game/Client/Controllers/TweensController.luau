@@ -1,9 +1,12 @@
--- The camera's field of view: a boost with the character's speed, and punches. This module is the only writer of
--- FieldOfView: it writes it every frame, so a second writer would fight it.
+-- The camera's field of view: a boost with the character's speed, punches, and the push in while the aim is held
+-- (WeaponController's focus). This module is the match's only writer of FieldOfView: it writes it every frame, so a
+-- second writer would fight it.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -52,7 +55,7 @@ local function updateFov(dt: number)
 		if fovPunch < 0.01 then fovPunch = 0 end
 	end
 
-	local fov = Tune.BASE_FOV + fovBoost + fovPunch
+	local fov = Tune.BASE_FOV + fovBoost + fovPunch - WeaponController.FocusFov()
 	if fov == fovWritten then return end
 	fovWritten = fov
 	Workspace.CurrentCamera.FieldOfView = fov

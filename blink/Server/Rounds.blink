@@ -8,12 +8,13 @@ event Preparing {
 	data: (u16, f32, boolean)
 }
 
--- (round, bodies still to kill across every open round: more than this round's after a skip)
+-- (round, bodies still to kill across every open round: more than this round's after a skip, seconds until its SKIP
+-- WAVE vote opens: the whole wait as it opens, what is left of it for a player who comes in during the wave)
 event Started {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u16, u16)
+	data: (u16, u16, f32)
 }
 
 -- Bodies still to kill this round, spawned or still to come (the boss included), at most ten times a second while

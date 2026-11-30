@@ -35,7 +35,7 @@ SettingsCore.Toggles = table.freeze({
 	[ESettings.IsDragFireToAim] = table.freeze({
 		Id = ESettings.IsDragFireToAim,
 		Key = "IsDragFireToAim",
-		Default = false,
+		Default = true,
 	}),
 	[ESettings.ShouldShowDamageNumbers] = table.freeze({
 		Id = ESettings.ShouldShowDamageNumbers,

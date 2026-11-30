@@ -12,6 +12,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Parts = require(script.Parent.Parts)
@@ -292,7 +293,7 @@ local function tierPage(
 		return arrange(guns, state.Levels(), held())
 	end)
 	-- When this page's cards start growing in: the later of the open and the pick of the tier.
-	local builtAt = os.clock()
+	local builtAt = UiClock.Now()
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
 	local function dealt(order: number): () -> number
 		return derive(function(): number

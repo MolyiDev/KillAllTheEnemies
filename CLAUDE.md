@@ -98,7 +98,9 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   from `tools/oldplaces/assets.luau`). Grep them instead of reading scripts one at a time through Tripwire; regenerate
   with `tools/oldplaces/dump.luau` (command in its header). `research/Review-*.md` review what to port.
 - **Assets:** the source of every sound, image, animation, effect and model the game uses lives under `Assets/`
-  (listed in `Assets/README.md`), to be uploaded by group 34796361. Anything new or ported goes there too.
+  (listed in `Assets/README.md`), to be uploaded by group 34796361. Anything new or ported goes there too. **An
+  upload waits for the user's word**: it makes a permanent asset (Open Cloud cannot delete one), and a model, a
+  sound or an image is reviewed in rounds first. "Make" or "remake" ends at the source file and its previews.
 - **Enemy rigs:** `tools/rig/` builds R6 enemy rigs into `Assets/models/Enemies/` (gitignored); Models.md sections
   7-8 for the contract and the upload. The scripts still paint the anime zombie: the stud look is a new paint pass.
 - **Seeing effects and UI offline:** `ror` (model or effect to PNGs and MP4), `ree` (Luau against an emulated engine)
@@ -106,7 +108,23 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   (ror, ree) **and** `RUR_ROBLOX_CONTENT` (rur) at Vinegar's Studio `content` folder, or built-in fonts and textures
   silently draw nothing. Group-owned images 403: swap ids for local PNG paths, or set
   `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY` cookie or `ROR_STUDIO_COOKIE=1`. Workflow: VFX.md
-  section 25.
+  section 25. ror does not draw `ResampleMode = Pixelated` (pixel art guns come out blurred or untextured): judge
+  those in Blender and in Studio.
+- **Blockbench models offline:** `Assets/models/GunSources/StarterMinigun/bbrender.py` draws any `.bbmodel` or Java
+  item `.json` with no Blockbench; `Assets/models/GunSources/study/` measures a pack (boxes, sizes, a face as pixel
+  values, contact sheets). The Blockbench MCP edits the user's open tab (`blockbench_load.js` beside the minigun
+  loads a generated file into it as one undo step). Models.md section 18 is the whole method.
+- **The pack's guns into the game:** `Assets/models/GunSources/BlockyPack/` (`guns.py` describes each gun, then
+  `bake.py`, `export.py` in Blender, `upload.py` through Tripwire, `build.sh`): Models.md section 20. A gun of
+  ours built in the pack's kit goes through the same files (`made` in `guns.py`; its generator in its own folder,
+  `GunSources/MultiPistol/`): Models.md section 21, with what each kind of change has to upload again.
+- **Hand-painted guns, built in Blender** (the pack in `models/fbx`): a gun is one short file of pieces on
+  `Assets/models/GunSources/painted/gunkit.py` (unwrap with shared texels, bake, `paint.py` for the colour map and
+  the emissive mask, the upload files), run inside the user's open Blender; `painted/study/` measures a pack and a
+  finished gun the same way (texel density, how hard the lines are, which edges carry one). Models.md section 19 is
+  the whole method and what the user sent back; `GunSources/HeavyMinigun/` is the example.
+- **A reference clip's camera shake:** `python3 tools/clipshake.py <clip> <start s> <seconds> [crop]` prints the
+  whole-frame shift between frames for every fifth of a second. Measure the reference before tuning ours.
 
 ## Architecture
 
@@ -225,9 +243,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   Circle, Ring, Cone or Line over its FOOTPRINT: the nav nodes flooded from the floor under its centre through
   step-sized links, so it runs up a stair but never onto a deck over it, off a ledge or through a wall). Both sides
   flood the same grid, so `TelegraphController` draws exactly what hits.
-- **WeaponService** + **GunsCore**: guns (`Data/Guns`, the old Game place's 20; models in
+- **WeaponService** + **GunsCore**: guns (`Data/Guns`: the BlockyGunz pack's twelve and the Starter Minigun; models in
   `ReplicatedStorage.Models.Guns` from `Assets/models/Guns`). A gun is a Tool built from its model
-  (`GlobalServer.Utils.buildGunTool`). The client sends only its aim point (`Weapons.Fire`); the server shoots from the
+  (`GlobalServer.Utils.buildGunTool`). The client sends only its aim point and whether the aim is held
+  (`Weapons.Fire`; held, the cone is `GunsCore.SpreadDeg`'s focused one); the server shoots from the
   character's head with its own seed and spread, tests the arena and the enemies' aim shapes (`GunsCore.RayCylinder`
   over the spatial hash; no rewind yet, `GunsCore.Tune.LAG_PAD` instead) and pays one `DamageMultiple` per damage
   figure. Bullets can go on through bodies (`TGun.Pierce`) and a shot can shove survivors (`TGun.Knockback`,
@@ -235,20 +254,46 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   shot from the head, climbs over the bodies behind or digs into the floor, so every gun's shot is lined up on the
   client (`GunsCore.LineUp`: still into the aimed body, through as many as its pierce allows, past floors and ledges,
   judged with the server's pad), and tracers are the head's line drawn from the muzzle. Client: `WeaponController`
-  (trigger, tracers, flash, sound, kick; holding a gun, the body faces the aim with the cursor free too),
+  (trigger, tracers, flash, sound, kick; holding a gun, the body faces the aim with the cursor free too; the focus
+  while the right mouse button or L2 is held, which everything else reads: Viewmodel.md section 9),
   `BodyPoseController` (every R6 body's sprung lean, legs turned toward the walk, a backwards walk clip when
   backpedalling, an armed body's arms and torso on its aim; others' aim relayed by `Weapons.Aims` from the camera sync),
   `ViewmodelController` (first person; `Viewmodel.md` is how to add or fix a gun's hold and measure it for the back).
-  A model's child Model `Spin` turns on its own Weld while the gun fires and its emissive mask heats red
-  (`Client/Utils/gunSpin`: the Starter Minigun); a new gun model in the pack's style follows Models.md section 18.
+  A model's child Models named in `GunsCore.PIECES` each move on a Weld of their own: `Spin` turns while the gun
+  fires (and, cold, while its holder focuses: `Client/Utils/gunSpin`, the Starter Minigun), the others work on each
+  shot (`Client/Utils/gunAction`: a slide, a bolt, a hammer, a revolver's cylinder, a pump, a break-action's
+  barrels, a recoiling barrel), going where the piece's own `Pivot` and `Peak` attachments say, the left hand with
+  a piece it holds (`TGun.LeftHandOn`). **Every gun heats**: `gunSpin` raises the emissive mask on the front of its
+  barrel the longer it fires. A gun whose texture is pixel art at its own size says `IsPixelArt` and is drawn with
+  crisp texels (`GunsCore.GetModel` sets `ResampleMode = Pixelated` on the model every copy is cloned from). A
+  model says where its shot leaves and its casing with `Muzzle` and `Port` attachments. A new gun model follows
+  Models.md section 20 (a pack gun: one entry in `GunSources/BlockyPack/guns.py`), sections 18 and 21 (a new gun
+  built in the pack's style, grey or in colour) or section 19 (the hand-painted pack, built in Blender). A second gun in a loadout tier needs a
+  `Price` above 0 (the free one is the tier's starter). **A skin** is the gun's own record with another model's
+  look (`TGun.Skins`, `GunsCore.Look`; owned and picked per player in `TProfile.Loadout.SkinsOwned` and `Skins`,
+  on the weapons screen's skin strip): the Heavy Minigun is the Starter Minigun's "Stylized"; its Tool is named
+  `<gun> (<skin>)` so clients find its grips and kit (`GunsCore.FromToolName`), and its own `FlashOffset` and
+  `CasingPort` say where its flash sits and its casing leaves. **A gun's effects are worked out from its data**
+  (`gunFx.KitFor`, VFX.md 46): its colour is how it fires, its size its bullet's damage; never pick a look for one. Every gun's shot is
+  its `TGun.Sound` bag under `Sounds.Guns`; a spell plays none of it: its own controller plays its sounds
+  (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). A spell's aim passes over a body an eye already up
+  will burst on (`WeaponController`'s `spellPoint`; the balance tool aims the same, Balance.md section 3), and a
+  tool that poses itself (the book) is drawn in first person by `ViewmodelController` through its `Pose` hook, never a
+  view of its own (Viewmodel.md section 4).
+  A gun that fires no bullet names its spell (`TGun.Spell`): its shots are dealt by `WeaponService/Spells/<name>`
+  (one module a `TGunSpell`, the Eye Book's `Eye`), and every other gun is data alone.
   Console: `gun <name>` swaps the gun.
-- **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each; everybody is
-  Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and its aim (`Abilities.Cast`);
-  cooldowns, the ultimate's meter (kills, never time) and every effect are the server's. A Decoy is a lure
+- **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each, listed from
+  `Data/Abilities`; everybody is Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and
+  its aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and every effect are the server's.
+  **What a cast does is its kind's**: one module a `TAbilityKind` in `AbilityService/Kinds` and one in
+  `AbilityController/Kinds` (the contracts are each folder's `Types.luau`), so any class or a mode dealing abilities
+  at random plays any ability from its data. A new ability with new behaviour is a `TAbilityKind`, a module on each
+  side and its line in both `KINDS` tables; one that only changes numbers is a data file. A Decoy is a lure
   (`EnemyMovementService.SetLure`: a target with its own flowfield that bodies in its reach prefer to any player);
   foam holds a body and makes it `Components.Brittle`; the Orbital Cannon lands where aimed, then goes after the
   nearest boss in its reach or the thickest crowd at a capped speed, and overkills what it touches. Client:
-  `AbilityController` and `Utils/decoyFx`, `foamFx`, `orbitalFx`. Console: `ult` fills the meter.
+  `AbilityController` and its kinds over `Utils/decoyFx`, `foamFx`, `orbitalFx`. Console: `ult` fills the meter.
 - **DefenseService**: placement validated on the nav grid; barricades block nodes and are the barricade field's
   targets; turrets shoot the nearest enemy and credit their owner.
 - **EquipmentService** (global) + **EquipmentCore**: pieces kept for good (`Data/Equipment`, `TProfile.Equipment` by
@@ -363,6 +408,23 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
 - Corner brackets stand one distance off everything (`Components.Brackets`, never a number per screen), a picked piece
   closes its own brackets into an outline, and two pieces stand far enough apart for the worst case (a press with the
   hand on one): `UI.md`, "Brackets, picked and side by side", is the check every new piece passes.
+- **A phone draws the UI at about 0.3 and grows every label** (Roblox's Text Size setting follows the phone's font
+  size): `TextSizeController` caps each PlayerGui label at `TextSize x` its UIScales, a text measure asks for
+  `size - TextSizeBoost()`, a full-screen overlay sets `ScreenInsets = None` (never `IgnoreGuiInset` alone), and the
+  top bar's icons keep their size, so a piece in the top band must clear them at phone scale. A button never takes the
+  finger from the thumbstick (`TouchPassController`: touch passes through, a tap still activates), so a touch reaches
+  `UserInputService` unprocessed and a listener acting on the world at a touch checks for a button at the point first. Render a UI change at
+  the phone's density too (`--viewport 2400x1080 --scale 0.566`): `UI.md`, "Phones".
+- **Every UI gesture is timed on `UiClock`** (`GlobalClient.UI.UiClock`), never `os.clock()`: stamps and clock
+  sources read `UiClock.Now()`, and a clock that runs only while something moves is `UiClock.Motion(clock)`
+  (`stir(untilAt)`), never `if now < motionUntil then clock(now) end`. A clock stopped by the frame's time leaves its
+  last write short of the gesture's end when one frame outlasts the window: a phone's 3 s hitch at a match's start drew
+  the fire button at nothing all match (2026-11-30). Real time (a countdown from server seconds, an expiry, a dialog's
+  wait, input repeat) stays on `os.clock()` and is never compared with UI time; another system's `os.clock()` stamp
+  drawn on a UI clock goes through `UiClock.FromOs`. Check a gesture under a 1.5 s freeze: UI.md, "UI time is
+  `UiClock`".
+- A world point drawn on the screen (a lock-on mark) is projected in a `BindToRenderStep` after the camera's
+  (`Enum.RenderPriority.Camera.Value + 2`), through the camera the frame is drawn with, never at PreRender.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD is three
   ScreenGuis by how often they are written (`HudController`'s `hudRoot`: calm `Hud`, `HudLive` for Wave, Items and
@@ -404,6 +466,15 @@ are `Types/CommandTypes`, which both sides require.
 checks it against `TData`. Registered by `DataCore` (`Enemies`, `Defenses`: `ById` / `All`). Ids in
 `src/Global/Types/Enums/Data`, never reused. Enemies and defenses name their models (`ModelName`) rather than holding
 them, so data loads before the art is in the place.
+
+**A gun's `Name` is plain words a kid reads at a glance** (the user's rule, 2026-11-30, after Survive a Million
+Monkeys' list): what it is (`Pistol`, `SMG`, `Pump Shotgun`, `Assault Rifle`, `Sniper`, `Heavy Sniper`, `Machine
+Gun`), or a real name only when players already know it (`AK-47`, `SCAR`, `UZI`, `Revolver`); never a model number
+(`M107`, `UMP45`, `SPAS-12`). The name says what kind of gun it is, so the weapons screen shows no type word: it shows
+what the bullets do instead (UI.md, "the weapons screen's trait tags"). The `Name` is also the save key
+(`TProfile.Loadout`) and what `ShopCore`, `DailyRewardsCore`, `backGunFits` and `gun <name>` look a gun up by: a
+rename changes them all, and a migration once the game is live. The EGunsIds keys, file names and `ModelName` keep
+the pack's names.
 
 ## Performance Rules
 
@@ -581,6 +652,13 @@ A system that grows a second concern gets a folder: `FooService/init.luau` is st
 - Children are plain modules: no lifecycles, connections or module-level state; they take what they need as
   arguments. They may require pure siblings and a shared `Types.luau`, never `init.luau`, never in a cycle.
 
+**A kind module is the one exception** (`AbilityService/Kinds`, `AbilityController/Kinds`, `WeaponService/Spells`):
+the code behind one value of a data field (`TAbility.Kind`, `TGun.Spell`), picked by `init.luau` from a table of them
+and answering a contract in the folder's `Types.luau`. It owns its own state (what of its kind is out) and listens to
+its own network events and the signals only it needs; `init.luau` still owns every Ignis lifecycle and the frame step,
+and hands them on through the contract (`Step`, `Clear`, `PlayerLeft`). A kind never requires `init.luau` or another
+kind; what kinds share goes in a leaf beside them (`AbilityController/Local`, `Cues`).
+
 This is the rule for new splits. The 1000-line Controllers already in the tree (`EnemiesController`) are not a bug to
 fix in passing.
 
@@ -657,8 +735,9 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
 - A pad that reaches the scripts but never moves or jumps the body = `StarterPlayer.CreateDefaultPlayerModule` left on
   in the saved place (Roblox injects its own PlayerModule beside ours; Rojo did not apply the project's false). Only a
   client probe can read it; the user turns it off and saves.
-- Rojo can stop syncing without a word (it did twice on 2026-11-26): before a playtest that checks a change, look for a
-  line of it in Studio (`grep_scripts`), and push the files with
+- Rojo can stop syncing without a word (it did twice on 2026-11-26), and each place has its own `rojo serve`
+  (`pgrep -a rojo`: on 2026-11-29 only the lobby's ran, and the Game place's Studio was a day stale): before a
+  playtest that checks a change, look for a line of it in Studio (`grep_scripts`), and push the files with
   `performance/optimization-2026-11-26/harness/studio_sync.py <repo files>` (compares with disk). Never create a new
   module by hand in Studio: Rojo adds its own copy once it syncs, and two modules of one name break Ignis ("already
   registered") and every controller requiring them. Never push files another session is editing.
@@ -667,10 +746,31 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   nothing without an error (`boss` before the run is ready): do it from the server with `run_luau_live` (Animations.md
   section 19, "Reading a clip back in a playtest").
 - Tripwire cannot start a playtest while Studio is minimized: `start_playtest` answers `started` and every later call
-  says "No live server peer". Ask the user to bring Studio up, and delete the probe you created meanwhile.
+  says "No live server peer". Ask the user to bring Studio up, and delete the probe you created meanwhile. A window
+  on a HIDDEN desktop is different (2026-11-29): playtests, `run_luau_live` and simulated input all work, only
+  pictures do not (`capture_screenshot` times out, `studio-shot` says "not on screen"). The windows are titled
+  "Kill All The Monsters - Roblox Studio" (the lobby) and "Game - Roblox Studio".
+- **Input can be played into a playtest** (Tripwire `simulate_keyboard_input`): press and release by KeyCode name,
+  pad keys included (`ButtonR2` is the trigger, `ButtonL2` the aim, `Four` the range's fourth gun), except the ones
+  Roblox keeps for its menus: `ButtonA`, `ButtonB` and the d-pad answer "permanently bound to a CoreGUI core action"
+  (`ButtonL1` / `ButtonR1` open the lobby's screens). A simulated mouse click is pressed and let go inside one frame,
+  too short to fire a shot but enough for a button's `Activated`. A touch cannot be played: touch behaviour is judged
+  on a phone. To hold a gun in the lobby: from
+  the server, put the root at a booth (`RangeCore.BOOTHS[1]`, `CFrame.lookAlong(Vector3.new(48.5, 3, -20.5),
+  Vector3.xAxis)`), wait two seconds for the range to hand the loadout over, then tap a slot key. Read the client
+  with a probe that prints on change (Viewmodel.md section 9 has what it printed). **When simulated input does not
+  arrive** (2026-11-29: no key, pad button or click reached the game all evening, with no error), have the probe do
+  what the input does: `RangeController.Try(gunId, look)` takes a gun at the range,
+  `WeaponController.IsTouchTriggerDown = true` holds the trigger, `GuiService.SelectedObject = <a card>` picks a
+  card as the pad's selection does, and a button's request is sent through the network module required by its
+  `StarterPlayer` path. Say that the press itself was not made.
+- **A probe that keeps a maximum counts what came before it.** One that tracked the hottest glow across a gun swap
+  read 18 where the heat rule gave 12 (2026-11-29): count the cause too (shots, off `WeaponController.FiredAt`)
+  and read the value at named moments, before trusting or doubting the game.
 - An error thrown every frame fills `get_playtest_output` the same way (a new effect's step, 2026-11-28): read it
   with the `since` cursor of the last read, and stop the playtest at the first such error instead of waiting out the
-  scene.
+  scene. A probe wraps its read in `pcall` and stops at its first failure: one that read
+  `SurfaceAppearance.ColorMap` ("lacking capability Plugin") threw 543 times in a few seconds (2026-11-29).
 - What Tripwire creates or sets in a place (an Animation and its id, a model) lives in the open Studio until the
   user saves: say so when handing over, and keep it re-creatable by a script (`place_build.py clips` for the
   executions' clips). The Studio connected at the end of a task may not be the one it started on: `list_studios`

@@ -18,7 +18,16 @@ Judge every gun against these, on the straight-ahead frame:
   is mostly hidden under the gun.
 - **Hands on the model's real grips.** The user checks each gun's handles. Never place a hand by a guess from the
   bounding box.
-- Arms are blocks 0.3 studs wide (`Tune.ARM_WIDTH`). Thinner reads as sticks.
+- **An arm is one fixed block, the same on screen in every hold** (2026-11-30, off BeACastleLord's Minecraft arm,
+  0.64 studs at its guns' 1.5 studs and FOV 90): `ARM_THICKNESS` (0.3) studs across for every stud its hand sits from
+  the eye at the hold's rest, and `ARM_LENGTH_RATIO` (3) times as long. It hangs off the hand toward its shoulder,
+  which only gives it a direction: it is never stretched to reach it. Running back toward the eye, its cut end leaves
+  the view under it. One width in studs for every hold made the far holds' arms look thin (the Pistol's at 1.65 studs,
+  the Eye Book's at 4.4) beside the Rifle's at 0.63.
+- **A thicker arm still lands on the grip**: the holds' grips were placed for a 0.3 stud arm whose hand end sat 0.1
+  past the hand point (`PLACED_ARM_THICKNESS`, `PLACED_ARM_REACH`). Every arm keeps that hand end and stands off the
+  barrel's line by its extra half-thickness, so its face toward the gun is where the thin arm's was. Change a gun's
+  `Hands` for the gun, never to fit an arm's size.
 
 ## 2. What each gun carries (its data file)
 
@@ -29,13 +38,16 @@ Judge every gun against these, on the straight-ahead frame:
 | `Hold` | `Rifle`, `Pistol`, `Heavy` (handles on top, carried low) or `Launcher` (on the shoulder) |
 | `Hands.Right`, `Hands.Left` | where each hand closes: X = share of the length from the BACK, Y = share of the height from the BOTTOM |
 | `Barrel` | share of the height, from the bottom, where the barrel's axis runs |
-| `IsFlipped` | the model's long axis points backwards |
+| `LeftHandOn` | the moving piece the left hand holds and goes with (`"Pump"`, `"Break"`): Models.md section 20 |
+| `Skins` | its other looks, each a model with its own `Hands`, `Barrel` and `Fx` (Models.md section 20): check each as a gun of its own, by its Tool's name |
+| `IsFlipped` | the model's long axis points backwards (a model with a `Muzzle` attachment points at it and needs none) |
 | `PitchDeg` | roll about the barrel, for a model built on its side |
 
 Which grip each hand takes:
 
 - **Rifle:** right on the pistol grip, left under the handguard (the hold lowers it by `LeftDrop`).
-- **Pistol:** both on the grip, left a little lower.
+- **Pistol:** both on the grip, left a little lower. A gun as short as the UZI is a pistol here even with a stock:
+  shouldered, it sat against the chest.
 - **Heavy:** right on the rear handle, left on the TOP carry handle. A handle that runs across the gun looks like a
   thin post from the side: look at a three-quarter view before deciding it is a sight.
 - **Launcher:** right on the front (trigger) grip, left on the rear grip.
@@ -43,7 +55,11 @@ Which grip each hand takes:
 ## 3. Adding or fixing a gun
 
 1. Put the model in `Assets/models/Guns/<Rarity folder>/<ModelName>.rbxm` and write its data file with a first guess
-   for `Hands` and `Barrel` (copy a gun of the same hold).
+   for `Hands` and `Barrel` (copy a gun of the same hold; for a model we built, work them out from its own numbers:
+   Models.md sections 18 and 19, "The hold"; a pack gun's are printed by `GunSources/BlockyPack/bake.py` from the
+   points its `guns.py` entry names). A second gun in a tier needs a `Price` above 0, or it takes the tier's
+   starter's place. A gun firing another gun's effect kit from a different model needs its own look in `gunFx`
+   (`Templates`, with its `Port` and `FlashOffset`): Models.md section 19.
 2. Run `tools/ree/guns.sh "<gun Name>"` from the repo root. It fetches the model's meshes through Tripwire if they
    are missing (they are private; Tripwire must be running), and writes
    `Assets/models/Guns/preview/viewmodel/check/<Name>.png`: the side view on top, two first-person frames under it.
@@ -56,7 +72,9 @@ Which grip each hand takes:
    Check what else uses that hold before changing it (`tools/ree/guns.sh` with no names renders every gun).
 6. For motion (raise, look, shots, walk, jump, a free cursor's aim, the upgrade flourish):
    `MESHES=Assets/models/Guns/meshes tools/ree/viewmodel.sh "<gun Name>" <model file> <out dir>` writes a clip and a
-   frame sheet.
+   frame sheet. Each shot works the gun's moving pieces; with `'"Debug":true'` as the fifth argument the harness
+   prints how far each piece of the copy is off its rest. A skin is filmed by its Tool's name
+   (`"Minigun (Stylized)"`) and its own model file.
 7. Measure it for the back (section 7). Do it again whenever its model or its `Length` changes.
 8. Look at it in third person (section 8): `tools/ree/bodyposeall.sh "<gun Name>"`.
 
@@ -70,19 +88,42 @@ Camera space: +X right, +Y up, -Z forward. At FOV 70 a point is on screen while 
 | `Scale` | the copy's size against the Tool |
 | `Grip` | where the barrel line passes at the right hand's depth |
 | `Cant` | resting pitch (X, up), yaw (Y, inward) and roll (Z), radians |
+| `FocusGrip`, `FocusCant` | `Grip` and `Cant` with the aim held (section 9): nearer the middle, squarer to the view |
 | `Right`, `Left` | the shoulders. Keep Z positive (behind the camera) and Y near -1, or an arm's cut end shows |
 | `LeftDrop`, `LeftSide` | lower the left hand, or move it left of the gun's middle, so the arm sits beside the gun |
 | `Back`, `Climb` | how far a shot pushes the gun back and tips it up |
+| `Reach` | (optional) the hold is drawn this many times as far from the eye as a gun's, at full size: its sway, bob and raise grow by it, so on screen they are a gun's, and so do the placed arm's thickness and hand end the grips assume (the arms themselves are sized by their hands' depth) |
+| `ArmLength` | (optional) its arms this many times as long as they are thick, for a hand that reaches far past its rest |
+
+**A tool that poses itself** (`Hold = "Book"`, the Eye Book, 2026-11-30) goes through this same controller, never a
+first-person view of its own: its game controller sets `ViewmodelController.Pose`, which hands back its Handle's frame
+and both hands' points in the view's space each frame, and the copy follows the held tool's own Welds, transparency and
+glow (`TMirror`). Its `Grip` is only where its palm rests (the point the rig turns about and the depth its arms are
+sized at). It is drawn at full size 4 to 5 studs out (`Reach` 2.67), not shrunk near the eye like a gun: its effects
+start on its pages, and a near, shrunk copy hid them behind it. Its casting hand reaches 7.7 studs out, so its arms are
+`ArmLength` 6: at 3 the left arm's cut end was on screen in half of a casting run's frames, at 6 in none (measured over
+the run in lune from `eyeBookMotion`). `ViewmodelController.GetHandle()` is where the copy was drawn, for the effects.
 
 How to move things:
 
 - Muzzle too low on screen: raise `Grip.Y`, or add `Cant.X` (0.05 is 3 degrees). Too far right: lower `Grip.X`.
 - Gun too small: raise `Scale`, or bring `Grip.Z` toward 0. Nothing nearer than depth 0.5 should be on screen (the
-  near plane can clip it): that is why the Heavy hold sits at -0.7.
+  near plane can clip it): that is why the Heavy hold sits at -0.75.
+- **Heavy is seen from above and behind** (2026-11-29, laid out off Rivals' minigun). A minigun's rear grip stands up
+  off its back: with the eye level with it, the grip filled the middle of the screen and hid the whole gun. The
+  barrel line now starts under the bottom edge (`Grip.Y` -1.12) and climbs 8.6 degrees (`Cant.X` 0.15) to put the
+  muzzle's top about one muzzle's width (7% of the screen) under the crosshair, and focused 10%: a fat muzzle right
+  under it read as too close (2026-11-29); the carry handle and the left arm
+  are in view, the right arm under the screen. Work it out the same way for another such gun: the grip's top and
+  the muzzle as `y / depth` at their own depths, then the pitch between them.
 - An arm covers the gun: move the hand to the side (`LeftSide`), or push the gun further so the arm is smaller, or
   move that shoulder out and down. For a hand on a rear handle near the camera, lower the gun until the hand is at
   the bottom edge.
-- The left arm crosses the gun: move `Left.X` further left, so it comes in diagonally from the bottom left.
+- The left arm crosses the gun: move `Left.X` further left, so it comes in diagonally from the bottom left. On the
+  Heavy hold the shoulder went out and down (`Left` (-0.45, -1.0, 0.4) to (-0.8, -1.3, 0.3)). Moving the hand off
+  the handle as well (`LeftSide` 0.3, `LeftDrop` 0.1) left it holding nothing (2026-11-29): the minigun's bar is
+  0.1 studs wide on screen. On a top handle `LeftSide` and `LeftDrop` stay 0, and the arm comes over the gun.
+- A hold is shared: after moving one, render every gun that uses it (`grep -l 'Hold = "Heavy"' src/Global/Data/Guns`).
 
 ## 5. Mistakes already made
 
@@ -97,17 +138,33 @@ How to move things:
 - Coins homing on the chest in first person fly through the view: each homes on a point beside the body
   (`CoinsController`'s `FIRST_PERSON_SIDE`).
 
+- 2026-11-30: a second first-person view for the Eye Book (its own copy and arms in its controller): the arms came out
+  plain, thin and unlike every gun's. A new hold kind gets a hold here and, if it moves itself, the `Pose` hook.
+- 2026-11-30: one arm width in studs for every hold. The same block reads thinner the further its hand is from the
+  eye: size it by the hand's depth.
+- 2026-11-30: an arm sized from the right hand's depth and used for both: the rifle's left hand sits twice as far out
+  on the handguard, and its fixed-length arm ended in the middle of the screen. Each arm is sized at its own hand.
+
 ## 6. Known rough spots
 
-- Only the Starter Pistol's model has a `Muzzle` attachment; on the others the Tool's muzzle is the middle of the
-  gun's front, so tracers leave under or over the barrel. `Barrel` could place it in `buildGunTool`.
-- The Starter Sniper's model is tilted inside its file (10.6 degrees, measured by `tools/ree/backgunfits.py` for the
-  back), so its barrel dips. The back corrects it; the hand does not.
+- Every model now names its `Muzzle` (2026-11-29); a model without one gets the middle of its front, under or over
+  the barrel.
+- 2026-11-29: no moving piece of a mesh gun moved in `tools/ree/viewmodel.sh`'s films, though the held Tool's did.
+  The harness moved every MeshPart flat under the model (to give `ror --set` a short path), and the first-person
+  copy tells a piece's parts by the piece they sit in. It now leaves them in place and prints each one's path. A
+  harness that rearranges the model changes what the controller reads off it.
 - The offline renders have bare arms and untextured guns: sleeves and skins are only seen in a playtest.
-- 2026-11-29: `tools/ree/viewmodel.sh` records no viewmodel for any MESH gun (the Starter Rifle and the old minigun
-  too; `ror` then fails 'no instance "Viewmodel.Model.m1"'), while the part-built pistol records. Not caused by the
-  committed ViewmodelController; the side view (`gunsheet.sh`) and `backgunfits.sh` still work.
+- 2026-11-29: `tools/ree/viewmodel.sh` recorded no viewmodel for a mesh gun (`ror` then failed 'no instance
+  "Viewmodel.Model.m1"'). The controller calls it first person while the view is within 1.2 studs of
+  `camera.Focus`, and the harness never set a focus (it stayed at the origin, 5.5 studs under the eye). The harness
+  now sets `camera.Focus` to the eye each frame. A harness that stands in for the camera has to keep up with what
+  the controller reads off it.
 - A gun with a `Spin` piece (Models.md section 18) turns it in first person from `gunSpin.Get`, after the slide's parts.
+- 2026-11-29, the same symptom again (no viewmodel recorded, for every gun): `gunSpin` had begun to play the
+  barrels' sounds through `SoundsCore`, which waits for `ReplicatedStorage.Sounds` when it loads, so the
+  controller's `require` never came back and the harness sat yielded with no error. The harness now stands
+  `SoundsCore` in. When a harness records nothing and reports `"status":"yielded"`, look for a module the
+  controller newly requires that waits for something the emulator does not have.
 
 ## 7. The gun on the back (`BackGunController`, `Utils/backGunModel`)
 
@@ -127,7 +184,8 @@ it. It leaves the back while that same gun is held in hand (the range).
 ### Adding a gun, or changing its model or `Length`
 
 1. Get its hold right first (section 3). That also puts its meshes in `Assets/models/Guns/meshes`.
-2. From the repo root, run `tools/ree/backgunfits.sh`. It measures every gun and rewrites
+2. From the repo root, run `tools/ree/backgunfits.sh`. It measures every gun, and every skin of one under its Tool's
+   name (`"Minigun (Stylized)"`), and rewrites
    `src/Lobby/Client/Utils/backGunFits.luau` (generated: never edit it by hand), one line per gun:
    `lean` and `roll` (the correction this pass, degrees), `ratio` (how much taller than wide the gun is seen down its
    barrel), `near` and the outline's point count. It runs again until every correction is under 0.3 degrees, which
@@ -220,8 +278,9 @@ Every R6 body holding a gun puts its hands on the same grips as first person: bo
    ```
 
    `off` is each hand's end from its grip: when it lands it is exactly `HAND_INSET` and `Drop` together (0.32 and
-   0.49 on a rifle, 0.25 and 0.40 on a pistol, 0.33 on a heavy). Bigger means the hand fell short. `slides` is how
-   far each arm came out of its shoulder: at 0.50 that arm is at its limit and the gun was moved to meet it.
+   0.49 on a rifle, 0.25 and 0.40 on a pistol, 0.34 and 0.48 on a heavy: its left hand sits over the top handle,
+   the posts running up into it). Bigger means the hand fell short. `slides` is how far each arm came out of its
+   shoulder: at 0.50 that arm is at its limit and the gun was moved to meet it.
 4. Fix by the table below, and render again. For motion (the raise, an aim sweep, a burst), one gun:
    `VIDEO=1 tools/ree/bodypose.sh "<gun Name>" <model file> <out dir>` writes `<out>/video/sheet.png` and a clip.
 5. A hold change moves every gun of that hold: run `tools/ree/bodyposeall.sh` with no names and look at all of them.
@@ -270,3 +329,45 @@ Every R6 body holding a gun puts its hands on the same grips as first person: bo
   RPG looked to go through it. The stand-in's head is 1.25.
 - **Not looking from behind on the left and from the side.** The reported bugs (a hand through the gun, the gun in the
   body) show there; the front-right view hides them.
+
+## 9. Focus: the aim held (2026-11-29)
+
+Holding the right mouse button or L2 with a gun in hand: every gun, in both views. `WeaponController` owns it
+(`Focus`, 0 to 1 on a critically damped spring: 90% in 0.32 s, 0.78 s for a Heavy hold, let go in 0.16 s) and
+everything else reads it. Touch has no aim button (the one-button rule).
+
+| What | Where | Number |
+| --- | --- | --- |
+| The shot's cone closes, for real | `GunsCore.SpreadDeg(gun, isFocused)`: `Weapons.Fire` carries the flag, both servers and `Weapons.Shot` use it | `FOCUS_SPREAD` 0.4 of the cone |
+| The crosshair closes with it | `CrosshairController.spreadOf`: it draws the cone, so it cannot shrink unless the cone does | |
+| The gun comes to the middle | `ViewmodelController`: `Grip` to `FocusGrip`, `Cant` to `FocusCant` | per hold |
+| Barrels that turn wind up, cold | `gunSpin.Drive(tool)` each frame it is held: no heat, only a shot heats | full speed in 0.3 s |
+| The view pushes in | `WeaponController.FocusFov()`, subtracted by the match's `TweensController` and the lobby's `RangeController` (each is its place's only FieldOfView writer) | 4.5 degrees off 70 |
+| The screen's edges dim | `CrosshairController`'s `FocusDim` ScreenGui, four gradients under the HUD, off when not focused | 0.5 at the edge |
+| A stream shivers half as much | `WeaponController.shakeView` | `STREAM_SHAKE_FOCUS` 0.5 |
+
+- **Measured off the reference, not felt** (a clip of Rivals' minigun, phase correlation between frames at 1080p):
+  aiming pushes the view in about 8% (ours: 70 to 65.5 degrees is 7.6%); firing from the hip the whole view jitters
+  about 3 pixels a frame, changing direction 15 to 25 times a second; aimed, about half that; it fades in and out
+  over 0.2 s.
+- **A stream's rumble** (a gun firing again sooner than `SHAKE_SECONDS`, which used to get no shake at all): one small
+  `CameraController.Shake` every 0.1 s it fires, each fading over 0.2 s at 4 swings (20 a second), so they overlap
+  into a steady shiver that starts and stops with the trigger. 0.34 in third person, 0.2 in first. It is positional,
+  as every shake here is, so far walls move less than Rivals' (theirs turns the view): what reads at range is the
+  gun's own rattle and the flash.
+- **The flag is the client's word.** It is a held button with nothing on the server to check it against, and it only
+  narrows the cone; both `Fire` handlers say so.
+- **Checked in a lobby playtest** with simulated keys (Tripwire `simulate_keyboard_input` press / release of
+  `ButtonL2` and `ButtonR2`; a simulated mouse click is too short to fire a shot) and a probe printing on change:
+  focus 0 to 1, FieldOfView 70 to 65.5, the dim on and its edge at 0.5, the barrels at full speed, shots fired
+  focused with no error on either side, and everything back at rest on release (the barrels coast down over 1.1 s).
+- **Rendering it:** the harness has a `Focus` act from 10.0 s (on the same spring, three shots at 10.7, 10.9 and 11.1,
+  out from 11.5). Rest, a shot, focused and a focused shot as four frames:
+  `MESHES=Assets/models/Guns/meshes TIMES=2.0,2.25,10.6,10.75 SIZE=960x540 tools/ree/viewmodel.sh "<gun Name>"
+  <model file> <out dir> 12.2` (the last number is the seconds recorded: the default 9.8 stops before the act).
+  The sheets kept: `Assets/models/Guns/preview/viewmodel/focus/`.
+- **Measuring a reference's shake:** `python3 tools/clipshake.py minigun.mp4 3.4 2.2` (the hip stream) printed 2 to
+  3.7 pixels a frame; the crop must be far background with no gun, flash or HUD in it.
+- **Not done:** a spin-up sound (it needs its own listening round), other players seeing the barrels wind up before
+  the first shot (the focus is not replicated; they see them turn from the first shot), and a cost for holding it
+  (nothing stops a player holding the aim all match).

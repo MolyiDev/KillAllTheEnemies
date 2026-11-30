@@ -12,7 +12,7 @@ export type TFilter = "All" | "Head" | "Torso" | "Legs"
 export type TRequest = "Equip" | "Unequip" | "Show"
 
 export type TEquipmentState = {
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
 	-- The page on show (the classes screen up on its EQUIPMENT tab), when it last came or went, and whether that was
 	-- the screen opening or shutting rather than a tab: a tab fades the page over the other one in place, the screen

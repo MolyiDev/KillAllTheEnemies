@@ -23,6 +23,7 @@ local H = require("./harness")(process.args[1])
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
+local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
 local Crowd = require("./crowd")(H)
 
 local SEEDS = 4
@@ -49,6 +50,12 @@ local function timeToKill(gun, round, distance)
 		local shots = 0
 		while body.hp > 0 and shots < 200 do
 			shots += 1
+			if gun.Spell then
+				-- Its burst lands on the body it is aimed at; the flight's wait is not counted.
+				local isHole = EyeBookCore.IsHole(shots)
+				body.hp -= if isHole then gun.HoleDamage or gun.Damage else gun.Damage
+				continue
+			end
 			local damage = Crowd.Resolve(gun, crowd, Crowd.ChestOf(body), trial * 977 + shots)
 			body.hp -= damage[body] or 0
 		end
@@ -130,6 +137,11 @@ for _, enemyData in DataCore.Enemies.All do
 end
 
 local function bossDps(gun): number
+	-- A spell's every burst lands on the boss it is aimed at.
+	if gun.Spell then
+		local every = EyeBookCore.Tune.HOLE_EVERY
+		return (gun.Damage * (every - 1) + (gun.HoleDamage or gun.Damage)) / every / gun.FireInterval
+	end
 	local total, count = 0, 0
 	for _, enemyData in bossBodies do
 		for _, distance in BOSS_DISTANCES do

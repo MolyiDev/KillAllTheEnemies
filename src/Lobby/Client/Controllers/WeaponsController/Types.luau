@@ -10,9 +10,9 @@ export type TRequest = "Buy" | "Upgrade" | "Equip" | "Show"
 
 export type TWeaponsState = {
 	Scale: Source<number>,
-	-- os.clock(), written only while a timed gesture runs.
+	-- UiClock time, written only while a timed gesture runs.
 	Now: Source<number>,
-	-- os.clock(), written every frame while the screen is drawn: only the stage reads it (the idle sway and the gun
+	-- UiClock time, written every frame while the screen is drawn: only the stage reads it (the idle sway and the gun
 	-- in the hand).
 	StageClock: Source<number>,
 	IsOpen: Source<boolean>,
@@ -23,9 +23,17 @@ export type TWeaponsState = {
 	-- The gun on the stage and in the info panel (a gun Id), and when it changed.
 	Selected: Source<number>,
 	SelectedAt: Source<number>,
+	-- The look of it on show (GunsCore.Look: 0 its own, or the number of one of its skins), owned or not, and when
+	-- the hand last picked another. It starts on the look the gun is held in each time a gun comes on.
+	Look: Source<number>,
+	LookAt: Source<number>,
 	-- From Loadout.Sync: owned gun Id -> level, and the gun each tier holds.
 	Levels: Source<{ [number]: number }>,
 	Equipped: Source<{ number }>,
+	-- From Loadout.Sync too, by owned gun Id: the look it is held in, and the looks owned of it (a bit each, the
+	-- first skin's the lowest).
+	Looks: Source<{ [number]: number }>,
+	OwnedLooks: Source<{ [number]: number }>,
 	-- The gun worn on the back (a gun Id, 0 for none), when a SHOW or HIDE was last answered and for which gun.
 	Shown: Source<number>,
 	ShownAt: Source<number>,
@@ -53,12 +61,15 @@ export type TWeaponsActions = {
 	Close: () -> (),
 	PickTier: (tier: number) -> (),
 	Select: (gunId: number) -> (),
+	-- Puts another look of the selected gun on show.
+	PickLook: (look: number) -> (),
 	Buy: () -> (),
 	Upgrade: () -> (),
+	-- Puts the selected gun in its tier, held in the look on show; refused for a look not owned.
 	Equip: () -> (),
 	-- Wears the selected gun on the back, or takes it off when it is the one worn.
 	Show: () -> (),
-	-- Shuts the screen and takes the selected gun to the shooting range, owned or not.
+	-- Shuts the screen and takes the selected gun to the shooting range in the look on show, owned or not.
 	Try: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),

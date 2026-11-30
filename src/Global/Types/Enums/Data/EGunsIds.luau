@@ -1,24 +1,20 @@
--- Data ids for guns. Never reused: a saved loadout names a gun by its Data Name, not this.
+-- Data ids for guns. Never reused: a saved loadout names a gun by its Data Name, not this. 1 to 3 and 5 to 21 were
+-- the old place's guns and the Heavy Minigun (now a skin of the Minigun).
 return table.freeze({
-	StarterPistol = 1,
-	StarterRifle = 2,
-	-- Named as the old place had them; their models are a sniper (Starter Sniper) and a minigun (Starter Minigun).
-	StarterShotgun = 3,
+	-- Named as the old place had it; the gun is the Minigun.
 	StarterSmg = 4,
-	AaMitra = 5,
-	AwpPrintstream = 6,
-	FreezePistol = 7,
-	DesertEagle = 8,
-	FlameGatling = 9,
-	AwpThePrince = 10,
-	CelebrationGun = 11,
-	TerminatorGun = 12,
-	RpgBazooka = 13,
-	PoisonPistol = 14,
-	SnowyRifle = 15,
-	HackerDrum = 16,
-	UfoBullpup = 17,
-	SandanGun = 18,
-	Lavaforge = 19,
-	CorruptedRunesAk = 20,
+	Glock19 = 22,
+	Revolver = 23,
+	Uzi = 24,
+	DoubleBarrel = 25,
+	Spas12 = 26,
+	Ump45 = 27,
+	M16 = 28,
+	Ak47 = 29,
+	Scar = 30,
+	Dragunov = 31,
+	M249 = 32,
+	M107 = 33,
+	EyeBook = 34,
+	MultiPistol = 35,
 })

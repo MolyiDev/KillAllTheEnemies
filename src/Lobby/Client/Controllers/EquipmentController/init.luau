@@ -5,7 +5,6 @@
 -- it is on show (SetShown); the page builds itself into that screen (BuildPage).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -14,6 +13,7 @@ local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Ut
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
@@ -42,7 +42,7 @@ local EquipmentController = {}
 EquipmentController.FADE_SECONDS = Parts.Timing.COVER
 
 local state: Types.TEquipmentState = {
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsShown = source(false),
 	ShownAt = source(-math.huge),
 	IsByScreen = source(true),
@@ -63,19 +63,15 @@ local state: Types.TEquipmentState = {
 	Avatar = source(nil :: Model?),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- The piece the pending press was made on: the hand may pick another before the answer comes.
 local pendingItem = 0
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 -- Stamps a gesture's start and keeps Now ticking for it.
 local function stamp(at: Types.Source<number>)
-	at(os.clock())
-	stir(Parts.Timing.SETTLED)
+	local now = UiClock.Now()
+	at(now)
+	stir(now + Parts.Timing.SETTLED)
 end
 
 -- A fresh copy of the avatar for the stage, as it looks now, without the pieces it wears: the stage puts on what the
@@ -179,7 +175,9 @@ local actions: Types.TEquipmentActions = {
 	ToggleHelp = function()
 		setHelpOpen(not state.IsHelpOpen())
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
 -- The answer to whatever was pending, as a gesture on the piece it was about.
@@ -212,14 +210,6 @@ local function answer(owned: { [number]: boolean }, equipped: { [string]: number
 	else
 		SoundsCore.PlayClick()
 	end
-end
-
-EquipmentController.OnStart = function()
-	-- Now is written only while something moves, so a page at rest, up or not, redraws nothing.
-	RunService.PreRender:Connect(function()
-		local now = os.clock()
-		if now < motionUntil then state.Now(now) end
-	end)
 end
 
 -- Builds the page into the classes screen (its root is his 1920 x 1080, scaled), drawn only while on show or leaving.

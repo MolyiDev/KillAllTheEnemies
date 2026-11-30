@@ -95,6 +95,8 @@ return function(Context)
 		"return { Server = { Weapons = { Aims = { On = function() end } } } }"
 	)
 	Context.StandIn(ReplicatedStorage.GlobalShared.Core.CharacterCore, "return {}")
+	-- gunSpin plays the barrels' sounds through SoundsCore, which waits for a sound bank this scene does not have.
+	Context.StandIn(ReplicatedStorage.GlobalShared.Core.SoundsCore, "return { FindNamed = function() return nil end }")
 	Context.StandIn(ReplicatedStorage.GlobalShared.ECS.Components, "return {}")
 	Context.StandIn(ReplicatedStorage.GlobalShared.ECS.Worlds.World, "return {}")
 	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts") or Instance.new("Folder")
@@ -112,7 +114,7 @@ return function(Context)
 
 	-- The gun's model where GunsCore.GetModel looks for it, its MeshParts flat under it with names of their own.
 	local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
-	local gun = GunsCore.FromToolName(Context.Gun or "Starter Pistol")
+	local gun = GunsCore.FromToolName(Context.Gun or "Pistol")
 	assert(gun, "no such gun")
 	local models = Instance.new("Folder")
 	models.Name = "Models"
@@ -145,6 +147,9 @@ return function(Context)
 	local tool = buildGunTool(gun)
 	assert(tool, "no tool")
 	local BodyPose = require(running.Controllers.BodyPoseController)
+	-- What WeaponController does with a shot: the Tool's moving pieces, its spin and its heat.
+	local gunAction = require(running.Utils.gunAction)
+	local gunSpin = require(running.Utils.gunSpin)
 	BodyPose.OnCharacterAdded(character)
 	BodyPose.OnStart()
 
@@ -226,7 +231,12 @@ return function(Context)
 			if clock >= next then
 				shots += 1
 				BodyPose.Kick(character, Context.Kick or 1.2)
+				gunAction.Kick(tool)
+				gunSpin.Kick(tool)
 			end
 		end
+
+		gunAction.Step(os.clock())
+		gunSpin.Step(os.clock())
 	end)
 end

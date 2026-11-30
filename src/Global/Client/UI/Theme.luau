@@ -5,6 +5,7 @@
 -- Text contrast was measured (WCAG): white on defense blue and on boss red is 3.95, so those carry only LARGE letters
 -- (keys, initials) and names sit on ink bars; muted on the locked grey is 3.9, so locked faces use white.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local Theme = {}
@@ -93,6 +94,16 @@ Theme.INK_SHARE = 0.07
 Theme.DESIGN_HEIGHT = 1080
 Theme.MIN_SCALE = 0.6
 Theme.MAX_SCALE = 1.3
+
+-- A HUD's scale for a screen `height` px tall (its own design height, 1080 unless given): within MIN_SCALE and
+-- MAX_SCALE, except on a touch screen, where it is never held up. A phone is about 390 px tall, and held at 0.6 a 1080
+-- layout spills a third past its bottom and runs into Roblox's thumbstick and jump button; scaled down whole, it lays
+-- out as on a PC.
+function Theme.HudScale(height: number, designHeight: number?): number
+	local scale = height / (designHeight or Theme.DESIGN_HEIGHT)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return math.min(scale, Theme.MAX_SCALE) end
+	return math.clamp(scale, Theme.MIN_SCALE, Theme.MAX_SCALE)
+end
 -- Distance from the screen's edges, and between stacked pieces.
 Theme.EDGE = 16
 Theme.GAP = 8

@@ -20,6 +20,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
@@ -56,7 +57,7 @@ local RECIPES = DataCore.Potions.All
 
 local state: Types.TIndexState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Category = source(1),
@@ -74,8 +75,7 @@ local state: Types.TIndexState = {
 	PotionsUnread = source({} :: { [number]: boolean }),
 }
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
+local stir = UiClock.Motion(state.Now)
 -- Reveal sounds still to play: each one's moment and its sound.
 local dueSounds: { { At: number, Group: string, Name: string, Speed: number? } } = {}
 
@@ -100,14 +100,10 @@ function IndexController.NewCount(): number
 	return count
 end
 
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
-end
-
 -- Stamps a gesture's start and keeps Now ticking for it. `at` may be a moment still to come.
 local function stamp(at: Types.Source<number>, moment: number)
 	at(moment)
-	motionUntil = math.max(motionUntil, moment + Tune.MOTION_SECONDS)
+	stir(moment + Tune.MOTION_SECONDS)
 end
 
 local function isFound(enemyId: number): boolean
@@ -129,13 +125,13 @@ local function choose(enemyId: number)
 	if state.Selected() == enemyId then return end
 	vide.batch(function()
 		state.Selected(enemyId)
-		stamp(state.SelectedAt, os.clock())
+		stamp(state.SelectedAt, UiClock.Now())
 	end)
 end
 
 -- When the page on show's reveals start: once its cards are dealt, or now for one found while it is already up.
 local function revealStart(): number
-	return math.max(math.max(state.ToggledAt(), state.CategoryAt()) + Tune.REVEAL_DELAY, os.clock())
+	return math.max(math.max(state.ToggledAt(), state.CategoryAt()) + Tune.REVEAL_DELAY, UiClock.Now())
 end
 
 -- Queues the sounds of reveal `order` (from 0) of a run starting at `start`, and returns its moment: its padlock's
@@ -179,7 +175,7 @@ local function revealPage()
 		state.RevealAt(revealAt)
 		state.Unread(unread)
 	end)
-	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS - os.clock())
+	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS)
 	ClientNetworkIndex.Seen.Fire(ids)
 end
 
@@ -199,7 +195,7 @@ local function choosePotion(recipeId: number)
 	if state.SelectedPotion() == recipeId then return end
 	vide.batch(function()
 		state.SelectedPotion(recipeId)
-		stamp(state.SelectedAt, os.clock())
+		stamp(state.SelectedAt, UiClock.Now())
 	end)
 end
 
@@ -229,7 +225,7 @@ local function revealPotions()
 		state.PotionsUnread(unread)
 		state.PotionsRevealAt(revealAt)
 	end)
-	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS - os.clock())
+	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS)
 	MutationController.MarkSeen(ids)
 end
 
@@ -237,9 +233,9 @@ local function pickCategory(key: number)
 	if state.Category() == key then return end
 	vide.batch(function()
 		state.Category(key)
-		stamp(state.CategoryAt, os.clock())
+		stamp(state.CategoryAt, UiClock.Now())
 		-- A page's words come in again even when its pick is the one already on the stage.
-		stamp(state.SelectedAt, os.clock())
+		stamp(state.SelectedAt, UiClock.Now())
 		if key == Parts.POTIONS then
 			local recipe = firstNewPotion() or RECIPES[1]
 			if recipe then choosePotion(recipe.Id) end
@@ -262,14 +258,14 @@ function IndexController.Open()
 	if state.IsOpen() then return end
 	vide.batch(function()
 		state.IsOpen(true)
-		stamp(state.ToggledAt, os.clock())
+		stamp(state.ToggledAt, UiClock.Now())
 		-- It opens on a page with something to reveal, on the first of them; otherwise where it was left.
 		local hasHidden = false
 		for key in Parts.CATEGORIES do
 			local enemy = firstHidden(key)
 			if not enemy then continue end
 			state.Category(key)
-			state.CategoryAt(os.clock())
+			state.CategoryAt(UiClock.Now())
 			choose(enemy.Id)
 			hasHidden = true
 			break
@@ -277,7 +273,7 @@ function IndexController.Open()
 		local recipe = if hasHidden then nil else firstNewPotion()
 		if recipe then
 			state.Category(Parts.POTIONS)
-			state.CategoryAt(os.clock())
+			state.CategoryAt(UiClock.Now())
 			choosePotion(recipe.Id)
 		end
 	end)
@@ -290,7 +286,7 @@ end
 function IndexController.Close()
 	if not state.IsOpen() then return end
 	state.IsOpen(false)
-	stamp(state.ToggledAt, os.clock())
+	stamp(state.ToggledAt, UiClock.Now())
 	SoundsCore.SetMuffled("Index", false)
 	BlurController.SetBlurred("Index", false)
 end
@@ -329,7 +325,7 @@ local actions: Types.TIndexActions = {
 		SoundsCore.PlayClick()
 	end,
 	Poke = function()
-		stamp(state.PokedAt, os.clock())
+		stamp(state.PokedAt, UiClock.Now())
 		if state.Category() == Parts.POTIONS then
 			if Parts.IsPotionShown(state, state.SelectedPotion()) then
 				SoundsCore.PlayClick()
@@ -345,7 +341,9 @@ local actions: Types.TIndexActions = {
 			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 		end
 	end,
-	Stir = stir,
+	Stir = function(seconds: number)
+		stir(UiClock.Now() + seconds)
+	end,
 }
 
 local function updateScale()
@@ -427,11 +425,8 @@ IndexController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
-		if now < motionUntil then state.Now(now) end
-		if #dueSounds > 0 then playDueSounds(now) end
+		if #dueSounds > 0 then playDueSounds(UiClock.Now()) end
 	end)
 
 	local camera = Workspace.CurrentCamera

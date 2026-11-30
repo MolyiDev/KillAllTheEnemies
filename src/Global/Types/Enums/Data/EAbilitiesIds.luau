@@ -1,0 +1,7 @@
+-- Ability ids (Data/Abilities): never reused. A class names its abilities by their data, so any class or mode can
+-- deal any of them.
+return table.freeze({
+	Decoy = 1,
+	FoamCannon = 2,
+	OrbitalCannon = 3,
+})

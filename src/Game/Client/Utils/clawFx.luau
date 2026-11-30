@@ -10,8 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local burstLayers = require(script.Parent.burstLayers)
-local kitLayers = require(script.Parent.kitLayers)
+local burstLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstLayers)
+local kitLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.kitLayers)
 local trexFx = require(script.Parent.trexFx)
 
 local clawFx = {}

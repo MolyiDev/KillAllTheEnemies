@@ -2,8 +2,10 @@
 -- The squad screen (UIMatt.md, In-Game HUD - Squad Open), opened from SQUAD on the top bar: the run's scoreboard, one
 -- row a player, the local player first. The world dims, the panel rises into place, the header catches the light, and
 -- the rows deal in one after another, each counting its numbers up as it lands. While it is up a kill pops its number,
--- a death stings it, the Gold rolls, and a row lights up under the hand. Closed by its X, by a click on the dim, or by
--- the top bar icon. CONTRABAND and its hint are drawn as he drew them and do nothing: there is no contraband yet.
+-- a death stings it, the Gold rolls, and a row lights up under the hand; a friend who comes in deals in a row of their
+-- own. Under the rows, while there is room, an open place invites a Roblox friend into the run; under the panel,
+-- RETURN TO LOBBY is held to leave it. Closed by its X, by a click on the dim, or by the top bar icon. CONTRABAND and
+-- its hint are drawn as he drew them and do nothing: there is no contraband yet.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -76,6 +78,19 @@ local Layout = table.freeze({
 	-- CanvasGroup clips).
 	MARGIN = 48,
 	ROW_MARGIN = 28,
+	-- The open place's words (from its corner, as a player's name and tag) and its INVITE slab, from its right end.
+	INVITE_PICTURE = 64,
+	INVITE_SUB_SIZE = 15,
+	INVITE_BUTTON = Vector2.new(196, 56),
+	INVITE_BUTTON_RIGHT = 14,
+	INVITE_TEXT = 24,
+	-- RETURN TO LOBBY, centred under the panel: its gap under the panel, size, picture and word.
+	LEAVE_GAP = 22,
+	LEAVE_SIZE = Vector2.new(420, 72),
+	LEAVE_PICTURE = 46,
+	LEAVE_PICTURE_X = 44,
+	LEAVE_TEXT = 28,
+	LEAVE_TEXT_X = 236,
 })
 
 local Timing = table.freeze({
@@ -117,6 +132,37 @@ local Timing = table.freeze({
 	DEATH = 0.55,
 	-- Under the hand a row's glow comes up and its brackets open.
 	HOVER_GLOW = 0.45,
+	-- A friend coming in: their row is dealt in as on an open, born white, with a green flare and the light across it.
+	JOIN_FLASH = 0.45,
+	JOIN_GLOW = 0.3,
+	JOIN_SETTLED = 1.2,
+	-- The open place comes and goes, and steps down a row as somebody takes one, on springs.
+	INVITE_PERIOD = 0.3,
+	-- Sent: its slab flashes and throws one ring this far, in px, and the picture pops this much. At rest its glow is
+	-- fainter than a player's row.
+	INVITED = 0.5,
+	INVITED_RING = 30,
+	INVITED_POP = 0.3,
+	INVITED_POP_SCALE = 0.25,
+	INVITE_GLOW = 0.85,
+	-- RETURN TO LOBBY rises in last, after the rows, and goes with the panel. Full, it flashes, throws one ring and
+	-- closes its brackets; its words cross-fade.
+	LEAVE_DELAY = 0.28,
+	LEAVE_IN = 0.32,
+	LEAVE_RISE = 20,
+	LEAVE_FLASH = 0.5,
+	LEAVE_RING = 0.6,
+	LEAVE_RING_GROWTH = 36,
+	LEAVE_WORD_PERIOD = 0.12,
+	-- A word coming in rises this many px into place. Held, the button swells this much and the house grows this much;
+	-- full, the house pops this much.
+	LEAVE_WORD_DROP = 6,
+	LEAVE_HOLD_SWELL = 0.03,
+	LEAVE_HOLD_GROW = 0.14,
+	LEAVE_POP_SCALE = 0.2,
+	-- Let go too soon, it shakes its head: it has to be held.
+	LEAVE_SHAKE = 0.36,
+	LEAVE_SHAKE_PX = 5,
 })
 
 -- Each row's colour in party order, as his four, and how far its face warms toward it at the bottom.
@@ -235,11 +281,19 @@ local function row(
 		local stung = derive(function(): number
 			return Motion.Fade(state.Now(), member().DiedAt(), Timing.DEATH)
 		end)
+		-- Seconds since they came into the run, held once their row has landed.
+		local joined = derive(function(): number
+			return math.min(state.Now() - member().JoinedAt(), Timing.JOIN_SETTLED)
+		end)
+		local flashed = function(): number
+			return Motion.Fade(joined(), 0, Timing.JOIN_FLASH)
+		end
 
 		return create("CanvasGroup")({
 			Name = `Row{index}`,
 			Position = function()
-				local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(since(0, Timing.ROW)))
+				local dealt = math.min(since(0, Timing.ROW), Progress(joined(), 0, Timing.ROW))
+				local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(dealt))
 				return UDim2.fromOffset(
 					math.round(slide) - Layout.ROW_MARGIN,
 					(index - 1) * Layout.ROW_PITCH - Layout.ROW_MARGIN
@@ -252,16 +306,20 @@ local function row(
 			BackgroundTransparency = 1,
 			GroupTransparency = function()
 				if not state.IsSquadOpen() then return 1 - shown() end
-				return 1 - Motion.Out(since(0, Timing.ROW_FADE))
+				return 1 - Motion.Out(math.min(since(0, Timing.ROW_FADE), Progress(joined(), 0, Timing.ROW_FADE)))
 			end,
 			Components.Card({
 				Accent = accent.Color,
 				Tint = accent.Tint,
 				Edge = 2,
 				Wide = true,
+				Glow = function()
+					return accent.Color:Lerp(Palette.Green, flashed())
+				end,
 				GlowTransparency = function()
 					local lit = killed()
-					return Lerp(Lerp(ROW_GLOW, Timing.HOVER_GLOW, hover()), Timing.KILL_GLOW, lit * lit)
+					local glow = Lerp(Lerp(ROW_GLOW, Timing.HOVER_GLOW, hover()), Timing.KILL_GLOW, lit * lit)
+					return Lerp(glow, Timing.JOIN_GLOW, flashed())
 				end,
 			}, {
 				Name = "Face",
@@ -361,12 +419,360 @@ local function row(
 					ClipsDescendants = true,
 					ZIndex = 3,
 					Components.Sheen(function()
-						return since(Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN)
+						return math.min(
+							since(Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN),
+							Progress(joined(), Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN)
+						)
 					end, 3),
+				}),
+				-- Born white as they come in.
+				create("Frame")({
+					Name = "JoinFlash",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundColor3 = Palette.White,
+					BorderSizePixel = 0,
+					ZIndex = 4,
+					Visible = function()
+						return flashed() > 0
+					end,
+					BackgroundTransparency = function()
+						local left = flashed()
+						return 1 - 0.8 * left * left
+					end,
+					create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 				}),
 			}),
 		})
 	end
+end
+
+-- The open place under the rows: the add-a-friend picture where a face would be, the words where a name would be, and
+-- a green INVITE at the right end. The whole row is one button. It deals in after the last row, and moves down a row
+-- when somebody takes one. `present` is how much of it there is (it comes and goes with the room in the run).
+local function inviteRow(
+	state: Types.THudState,
+	actions: Types.TActions,
+	elapsed: () -> number,
+	shown: () -> number,
+	present: () -> number
+): CanvasGroup
+	local hand = Hand.React("Operate")
+	local slot = Hand.Spring(function(): number
+		return #state.Squad()
+	end, Timing.INVITE_PERIOD)
+	-- 0 to 1 as it is dealt in after the screen opens, after the rows above it; all done while it shuts.
+	local function since(after: number, seconds: number): number
+		if not state.IsSquadOpen() then return 1 end
+		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * #state.Squad()
+		return Progress(elapsed(), delay + after, seconds)
+	end
+	-- Seconds since an invite went out, held once its answer is over.
+	local invited = derive(function(): number
+		return math.min(state.Now() - state.InvitedAt(), Timing.INVITED)
+	end)
+	local slab = Layout.INVITE_BUTTON
+
+	return create("CanvasGroup")({
+		Name = "Invite",
+		Position = function()
+			local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(since(0, Timing.ROW)))
+			return UDim2.fromOffset(
+				math.round(slide) - Layout.ROW_MARGIN,
+				math.round(slot() * Layout.ROW_PITCH) - Layout.ROW_MARGIN
+			)
+		end,
+		Size = UDim2.fromOffset(Layout.ROW_SIZE.X + Layout.ROW_MARGIN * 2, Layout.ROW_SIZE.Y + Layout.ROW_MARGIN * 2),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return present() > 0.01
+		end,
+		GroupTransparency = function()
+			local dealt = if state.IsSquadOpen() then Motion.Out(since(0, Timing.ROW_FADE)) else shown()
+			return 1 - dealt * present()
+		end,
+		Components.Button({
+			Name = "Face",
+			Position = UDim2.fromOffset(Layout.ROW_MARGIN, Layout.ROW_MARGIN),
+			Size = UDim2.fromOffset(Layout.ROW_SIZE.X, Layout.ROW_SIZE.Y),
+			BackgroundTransparency = 1,
+			Activated = function()
+				hand.Commit()
+				actions.InviteFriend()
+			end,
+			hand.Events,
+			-- A quiet steel edge: the rows' green is a player's colour, and the open place is nobody yet. Its colour is
+			-- its INVITE.
+			Components.Card({
+				Accent = Palette.Steel,
+				Tint = 0.06,
+				Edge = 2,
+				Wide = true,
+				GlowTransparency = function()
+					return Lerp(Timing.INVITE_GLOW, Timing.HOVER_GLOW, hand.Light())
+				end,
+			}, {
+				Name = "Card",
+				Size = UDim2.fromScale(1, 1),
+				Components.Brackets(hand.Rise, 0.65, 20),
+				Hand.WashLayer(hand, 2, 2),
+				Components.Picture(EIcons.AddFriend, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(
+						Layout.AVATAR.X + Layout.AVATAR_SIZE / 2,
+						Layout.AVATAR.Y + Layout.AVATAR_SIZE / 2
+					),
+					Size = Components.PictureBox(Layout.INVITE_PICTURE),
+					ZIndex = 3,
+					create("UIScale")({
+						Scale = function()
+							local pop = Motion.Bump(Progress(invited(), 0, Timing.INVITED_POP))
+							return 1 + 0.08 * hand.Rise() + Timing.INVITED_POP_SCALE * pop
+						end,
+					}),
+				}),
+				label({
+					Name = "Title",
+					Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
+					Size = UDim2.fromOffset(600, Layout.NAME_SIZE),
+					TextSize = Layout.NAME_SIZE,
+					ZIndex = 3,
+					Text = "INVITE A FRIEND",
+				}),
+				label({
+					Name = "Sub",
+					Position = UDim2.fromOffset(Layout.NAME.X, Layout.TAG.Y + 3),
+					Size = UDim2.fromOffset(600, Layout.INVITE_SUB_SIZE),
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.INVITE_SUB_SIZE,
+					TextColor3 = Palette.Lavender,
+					ZIndex = 3,
+					Text = "Bring a Roblox friend into this run.",
+				}),
+				create("Frame")({
+					Name = "Send",
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, -Layout.INVITE_BUTTON_RIGHT, 0.5, 0),
+					Size = UDim2.fromOffset(slab.X, slab.Y),
+					BackgroundTransparency = 1,
+					ZIndex = 3,
+					create("UIScale")({ Scale = hand.Scale }),
+					Components.Slab({
+						Kind = "Go",
+						Marks = true,
+						GlowTransparency = function()
+							return 0.6 - 0.3 * hand.Light()
+						end,
+					}, {
+						Name = "Slab",
+						Size = UDim2.fromScale(1, 1),
+						Components.Sheen(hand.Glint, 3, slab.X / slab.Y),
+						Components.Tracked("INVITE", Layout.INVITE_TEXT, 2, Font.Display, {
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromScale(0.5, 0.5),
+						}),
+						create("Frame")({
+							Name = "Flash",
+							Size = UDim2.fromScale(1, 1),
+							BackgroundColor3 = Palette.White,
+							BorderSizePixel = 0,
+							ZIndex = 5,
+							Visible = function()
+								return invited() < Timing.INVITED
+							end,
+							BackgroundTransparency = function()
+								local left = Motion.Fade(invited(), 0, Timing.INVITED)
+								return 1 - 0.85 * left * left
+							end,
+							create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+						}),
+					}),
+					create("Frame")({
+						Name = "Ring",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						BackgroundTransparency = 1,
+						Visible = function()
+							return invited() < Timing.INVITED
+						end,
+						Size = function()
+							local grown =
+								math.round(Timing.INVITED_RING * Motion.Out(Progress(invited(), 0, Timing.INVITED)))
+							return UDim2.new(1, grown * 2, 1, grown * 2)
+						end,
+						create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+						create("UIStroke")({
+							Thickness = 2,
+							Color = Palette.Green,
+							Transparency = function()
+								return 1 - 0.9 * Motion.Fade(invited(), 0, Timing.INVITED)
+							end,
+						}),
+					}),
+				}),
+			}),
+		}),
+	})
+end
+
+-- RETURN TO LOBBY, held to leave: the house, the words, and a white fill that sweeps across the slab while it is held.
+-- Full, it flashes, throws one ring and closes its brackets, and the server sends the player off. `top` is where it
+-- stands under the panel, `gone` how far it still has to come (1 to 0).
+local function leaveButton(
+	state: Types.THudState,
+	actions: Types.TActions,
+	top: () -> number,
+	gone: () -> number
+): TextButton
+	local leave = state.Leave
+	local hand = Hand.React("Operate")
+	local size = Layout.LEAVE_SIZE
+	-- Seconds since the hold filled, held once its answer is over.
+	local sent = derive(function(): number
+		return math.min(state.Now() - leave.SentAt(), Timing.LEAVE_RING)
+	end)
+	local isSent = derive(function(): boolean
+		return leave.Word() == "Sent"
+	end)
+	-- Seconds since a press let go too soon, held once its shake is over.
+	local tapped = derive(function(): number
+		return math.min(state.Now() - leave.TappedAt(), Timing.LEAVE_SHAKE)
+	end)
+
+	-- Held, the hand says so: it fills the button.
+	vide.effect(function()
+		local isPressed = hand.IsPressed()
+		vide.untrack(function()
+			actions.HoldLeave(isPressed)
+		end)
+	end)
+
+	local function word(name: string, text: string): Frame
+		local present = Hand.Spring(function(): number
+			return if leave.Word() == name then 1 else 0
+		end, Timing.LEAVE_WORD_PERIOD)
+		return Components.Tracked(text, Layout.LEAVE_TEXT, 2, Font.Display, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.new(0, Layout.LEAVE_TEXT_X, 0.5, math.round(Timing.LEAVE_WORD_DROP * (1 - present())))
+			end,
+			TextTransparency = function()
+				return 1 - present()
+			end,
+		})
+	end
+
+	return Components.Button({
+		Name = "ReturnToLobby",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = function()
+			local shake = Timing.LEAVE_SHAKE_PX
+				* Motion.Shake(Progress(tapped(), 0, Timing.LEAVE_SHAKE), leave.TappedAt())
+			return UDim2.new(0.5, math.round(shake), 0, top() + math.round(Timing.LEAVE_RISE * gone()))
+		end,
+		Size = UDim2.fromOffset(size.X, size.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Visible = function()
+			return gone() < 0.999
+		end,
+		Activated = function()
+			hand.Commit()
+		end,
+		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				return (1 - gone()) * (hand.Scale() + Timing.LEAVE_HOLD_SWELL * leave.Fill())
+			end,
+		}),
+		Components.Slab({
+			Kind = "Pink",
+			Marks = true,
+			Brackets = hand.Rise,
+			BracketsClosed = isSent,
+			GlowTransparency = function()
+				return 0.6 - 0.3 * math.max(hand.Light(), leave.Fill())
+			end,
+		}, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(hand, 3, 3),
+			Components.Sheen(hand.Glint, 3, size.X / size.Y),
+			create("Frame")({
+				Name = "FillWindow",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ClipsDescendants = true,
+				ZIndex = 3,
+				Visible = function()
+					return leave.Fill() > 0
+				end,
+				create("Frame")({
+					Name = "Fill",
+					Size = function()
+						return UDim2.fromScale(leave.Fill(), 1)
+					end,
+					BackgroundColor3 = Palette.White,
+					BackgroundTransparency = 0.72,
+					BorderSizePixel = 0,
+					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+				}),
+			}),
+			Components.Picture(EIcons.Home, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, Layout.LEAVE_PICTURE_X, 0.5, 0),
+				Size = Components.PictureBox(Layout.LEAVE_PICTURE),
+				ZIndex = 4,
+				create("UIScale")({
+					Scale = function()
+						local pop = Motion.Bump(Progress(sent(), 0, Timing.LEAVE_FLASH))
+						return 1
+							+ 0.06 * hand.Rise()
+							+ Timing.LEAVE_HOLD_GROW * leave.Fill()
+							+ Timing.LEAVE_POP_SCALE * pop
+					end,
+				}),
+			}),
+			word("Rest", "RETURN TO LOBBY"),
+			word("Hold", "HOLD TO LEAVE"),
+			word("Sent", "LEAVING..."),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 5,
+				Visible = function()
+					return sent() < Timing.LEAVE_FLASH
+				end,
+				BackgroundTransparency = function()
+					local left = Motion.Fade(sent(), 0, Timing.LEAVE_FLASH)
+					return 1 - 0.9 * left * left
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+		}),
+		create("Frame")({
+			Name = "Ring",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			BackgroundTransparency = 1,
+			Visible = function()
+				return sent() < Timing.LEAVE_RING
+			end,
+			Size = function()
+				local grown = math.round(Timing.LEAVE_RING_GROWTH * Motion.Out(Progress(sent(), 0, Timing.LEAVE_RING)))
+				return UDim2.new(1, grown * 2, 1, grown * 2)
+			end,
+			create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+			create("UIStroke")({
+				Thickness = 2,
+				Color = Palette.Pink,
+				Transparency = function()
+					return 1 - 0.9 * Motion.Fade(sent(), 0, Timing.LEAVE_RING)
+				end,
+			}),
+		}),
+	}) :: TextButton
 end
 
 -- His pink square with a thin white X. Under the hand it grows a little and the X turns a quarter; pressed, it dips.
@@ -513,9 +919,22 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 		end
 		return Timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
 	end
-	local height = function(): number
-		local rows = math.max(#state.Squad(), 1)
-		return Layout.ROWS.Y + rows * Layout.ROW_PITCH - (Layout.ROW_PITCH - Layout.ROW_SIZE.Y) + Layout.ROWS_BOTTOM
+	-- How much of the open place there is: it comes and goes with the room in the run.
+	local invitePresent = Hand.Spring(function(): number
+		return if state.CanInvite() then 1 else 0
+	end, Timing.INVITE_PERIOD)
+	-- The rows and the open place each take a row's pitch; whole px, so the open place's glide writes the size only as
+	-- it crosses one.
+	local height = derive(function(): number
+		local rows = math.max(#state.Squad(), 1) + invitePresent()
+		return math.round(
+			Layout.ROWS.Y + rows * Layout.ROW_PITCH - (Layout.ROW_PITCH - Layout.ROW_SIZE.Y) + Layout.ROWS_BOTTOM
+		)
+	end)
+	-- RETURN TO LOBBY: 1 to 0 as it rises in, last, after the rows; it goes with the panel.
+	local leaveGone = function(): number
+		if not state.IsSquadOpen() then return 1 - shown() end
+		return 1 - Motion.Decelerate(Progress(elapsed(), Timing.LEAVE_DELAY, Timing.LEAVE_IN))
 	end
 
 	local function column(text: string, x: number): TextLabel
@@ -600,7 +1019,11 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 				BackgroundTransparency = 1,
 				ZIndex = 2,
 				vide.indexes(state.Squad, row(state, elapsed, shown)),
+				inviteRow(state, actions, elapsed, shown, invitePresent),
 			}),
+			leaveButton(state, actions, function(): number
+				return height() + Layout.LEAVE_GAP
+			end, leaveGone),
 		}),
 	})
 end

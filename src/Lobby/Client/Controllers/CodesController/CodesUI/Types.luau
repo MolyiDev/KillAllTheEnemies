@@ -11,22 +11,22 @@ export type TStatus = "Typing" | "Checking" | "Redeemed" | "Refused"
 export type TGhost = {
 	Letter: Source<string>,
 	Cell: Source<number>,
-	-- os.clock it left; a future one waits its turn in a sweep.
+	-- UiClock time it left; a future one waits its turn in a sweep.
 	At: Source<number>,
 	IsLift: Source<boolean>,
 }
 
 export type TCodesState = {
 	Scale: Source<number>,
-	-- os.clock, written only in frames where something on the screen is moving (CodesController's motion window).
+	-- UiClock time, written only in frames where something on the screen is moving (CodesController's motion window).
 	Now: Source<number>,
 	IsOpen: Source<boolean>,
-	-- os.clock the screen was last opened or shut.
+	-- UiClock time the screen was last opened or shut.
 	ToggledAt: Source<number>,
 
 	-- The code as it is typed, already CodesCore.Normalize'd.
 	Text: Source<string>,
-	-- os.clock each cell last took a new letter: its pop. A paste stamps its letters a beat apart.
+	-- UiClock time each cell last took a new letter: its pop. A paste stamps its letters a beat apart.
 	BornAt: { Source<number> },
 	Ghosts: { TGhost },
 	IsFocused: Source<boolean>,
@@ -35,7 +35,7 @@ export type TCodesState = {
 	IsCaretOn: Source<boolean>,
 
 	Status: Source<TStatus>,
-	-- os.clock REDEEM was pressed, and the answer let go (never sooner than the wind-up after the press).
+	-- UiClock time REDEEM was pressed, and the answer let go (never sooner than the wind-up after the press).
 	AskedAt: Source<number>,
 	AnsweredAt: Source<number>,
 	-- The line under the field: the hint, a refusal or the payoff. Its kind colours it; a change pops it in.
@@ -45,8 +45,8 @@ export type TCodesState = {
 	-- A press with nothing typed: the field shakes.
 	NudgedAt: Source<number>,
 
-	-- What the last code paid, the XP in percents of a level, and os.clock its cards were dealt (-math.huge: never, and
-	-- the panel stays short).
+	-- What the last code paid, the XP in percents of a level, and the UiClock time its cards were dealt (-math.huge:
+	-- never, and the panel stays short).
 	Gems: Source<number>,
 	Xp: Source<number>,
 	RewardsAt: Source<number>,

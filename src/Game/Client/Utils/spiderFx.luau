@@ -15,8 +15,8 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local burstLayers = require(script.Parent.burstLayers)
-local kitLayers = require(script.Parent.kitLayers)
+local burstLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstLayers)
+local kitLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.kitLayers)
 local trexFx = require(script.Parent.trexFx)
 
 local spiderFx = {}

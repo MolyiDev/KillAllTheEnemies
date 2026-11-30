@@ -20,7 +20,7 @@ export type TDefenseCard = {
 	DataId: number,
 	Count: Source<number>,
 	IsPlacing: Source<boolean>,
-	-- os.clock of the last placement, and of the last click refused for want of Gold.
+	-- UiClock time of the last placement, and of the last click refused for want of Gold.
 	PlacedAt: Source<number>,
 	DeniedAt: Source<number>,
 }
@@ -33,19 +33,19 @@ export type TWeaponUpgrade = {
 	Step: Source<number>,
 	-- The Gold on the counter covers the offer.
 	CanAfford: Source<boolean>,
-	-- os.clock while the card or the show is moving, math.huge otherwise (every gesture reads as finished). The
+	-- UiClock time while the card or the show is moving, math.huge otherwise (every gesture reads as finished). The
 	-- weapon's pieces time themselves off this rather than Now, which ticks for every coin that lands.
 	Clock: Source<number>,
-	-- os.clock the server confirmed a buy, and the one its gun lands in the hotbar at.
+	-- UiClock time the server confirmed a buy, and the one its gun lands in the hotbar at.
 	BoughtAt: Source<number>,
 	LandAt: Source<number>,
-	-- os.clock of the last ask, the last refusal, and when the offer last became affordable.
+	-- UiClock time of the last ask, the last refusal, and when the offer last became affordable.
 	AskedAt: Source<number>,
 	DeniedAt: Source<number>,
 	ReadyAt: Source<number>,
 }
 
--- The HEALTH card and the show of a bought level (HealthUpgrade.Timing). Stamps are os.clock.
+-- The HEALTH card and the show of a bought level (HealthUpgrade.Timing). Stamps are UiClock time.
 export type THealthUpgrade = {
 	Level: Source<number>,
 	-- The Gold the next level costs (nil once the last is bought) and what the last one bought cost.
@@ -53,7 +53,7 @@ export type THealthUpgrade = {
 	Paid: Source<number>,
 	-- The Gold on the counter covers the next level.
 	CanAfford: Source<boolean>,
-	-- os.clock while the card or the show is moving, math.huge otherwise, as the weapon card's is.
+	-- UiClock time while the card or the show is moving, math.huge otherwise, as the weapon card's is.
 	Clock: Source<number>,
 	-- The server confirmed a buy, the bought level lands in the health bar, the last ask, the last refusal, and when
 	-- the next level last became affordable.
@@ -66,7 +66,7 @@ export type THealthUpgrade = {
 	BarAt: Source<UDim2>,
 }
 
--- One of the class's abilities in the hotbar. Stamps are os.clock.
+-- One of the class's abilities in the hotbar. Stamps are UiClock time.
 export type TAbilitySlot = {
 	Slot: number,
 	Name: string,
@@ -122,20 +122,34 @@ export type TSquadMember = {
 	Deaths: Source<number>,
 	-- Their run Gold. It rolls toward the real amount while the screen is up.
 	Cash: Source<number>,
-	-- os.clock their kills and their deaths last went up with the screen up.
+	-- UiClock time their kills and their deaths last went up with the screen up.
 	KilledAt: Source<number>,
 	DiedAt: Source<number>,
+	-- UiClock time they came into a run this client was already in; -math.huge for everyone here before it.
+	JoinedAt: Source<number>,
 }
 
--- The results, up while a wiped run is held (Results.luau). Stamps are os.clock.
+-- RETURN TO LOBBY on the squad screen, held to leave. Stamps are UiClock time.
+export type TLeave = {
+	-- How far the hold has filled the button, 0 to 1, in the steps it draws at.
+	Fill: Source<number>,
+	-- When a press let go before the button filled (it says to hold), and when a full hold sent the player off.
+	TappedAt: Source<number>,
+	SentAt: Source<number>,
+	-- What the button says: "Rest" (RETURN TO LOBBY), "Hold" (HOLD TO LEAVE, while held and a moment after a tap) or
+	-- "Sent" (LEAVING).
+	Word: Source<string>,
+}
+
+-- The results, up while a wiped run is held (Results.luau). Stamps are UiClock time.
 export type TResults = {
 	IsOpen: Source<boolean>,
 	-- When they last went up or came down.
 	ToggledAt: Source<number>,
-	-- os.clock while one of their one-off gestures is running (Results.Seconds), math.huge otherwise: every gesture
+	-- UiClock time while one of their one-off gestures is running (Results.Seconds), math.huge otherwise: every gesture
 	-- reads as finished, and a screen at rest redraws nothing for it.
 	Clock: Source<number>,
-	-- os.clock for as long as they are up, 0 otherwise, for the few things that never rest (REVIVE's heart, the lights
+	-- UiClock time for as long as they are up, 0 otherwise, for the few things that never rest (REVIVE's heart, the lights
 	-- on the buttons that are bought).
 	Beat: Source<number>,
 	Wave: Source<number>,
@@ -195,7 +209,7 @@ export type TBarTrack = {
 
 -- One line of the boss's damage share: who ("" for nobody), whether it is the local player, the health they took off
 -- as a share of its max (sprung toward the truth) and the lead ahead of it (sprung quicker), how lit it is by the hits
--- coming in (0 to 1), and the os.clock its player came onto it.
+-- coming in (0 to 1), and the UiClock time its player came onto it.
 export type TShareRow = {
 	Name: Source<string>,
 	IsSelf: Source<boolean>,
@@ -221,10 +235,10 @@ export type TBossBar = {
 	-- blows are used).
 	Bar: TBarTrack,
 	Breaks: TBarTrack,
-	-- The two who have taken the most off it, first then second, and the os.clock they last traded places.
+	-- The two who have taken the most off it, first then second, and the UiClock time they last traded places.
 	Shares: { TShareRow },
 	SwappedAt: Source<number>,
-	-- os.clock it came on; the segment it last lost (1 the leftmost) and when; when it fell (-math.huge while it
+	-- UiClock time it came on; the segment it last lost (1 the leftmost) and when; when it fell (-math.huge while it
 	-- stands).
 	AppearedAt: Source<number>,
 	Broken: Source<number>,
@@ -241,7 +255,7 @@ export type TBossBar = {
 	FilledAt: Source<number>,
 	FullAt: Source<number>,
 	Surge: Source<number>,
-	-- The pieces it drops, the rarest first (at most BossBar.MOST_DROPS), and the os.clock each row's piece was
+	-- The pieces it drops, the rarest first (at most BossBar.MOST_DROPS), and the UiClock time each row's piece was
 	-- won (-math.huge until it is).
 	Drops: Source<{ TDropRow }>,
 	DropWonAt: { Source<number> },
@@ -249,9 +263,9 @@ export type TBossBar = {
 
 -- Being down (DownedController): the title, the plate with the player's own REVIVE, the spectate card.
 export type TDown = {
-	-- os.clock, written every frame only while down or just back up: the down's pieces read it instead of Now.
+	-- UiClock time, written every frame only while down or just back up: the down's pieces read it instead of Now.
 	Clock: Source<number>,
-	-- os.clock the player went down, the squadmate switch, the body starting to be built back, and it showing.
+	-- UiClock time the player went down, the squadmate switch, the body starting to be built back, and it showing.
 	At: Source<number>,
 	SwitchedAt: Source<number>,
 	RebuildAt: Source<number>,
@@ -265,20 +279,23 @@ export type TDown = {
 
 export type THudState = {
 	Scale: Source<number>,
-	-- os.clock, written only in frames where something is moving (init's motion window), so a quiet HUD redraws
+	-- How far the top bar's right icons (Settings) reach in from the HUD's right edge, in its 1080 px. They keep their
+	-- own size while the HUD scales, so on a phone they stand where SKIP WAVE's block was drawn.
+	TopbarRight: Source<number>,
+	-- UiClock time, written only in frames where something is moving (init's motion window), so a quiet HUD redraws
 	-- nothing. Every timed gesture reads it against one of the *At stamps below.
 	Now: Source<number>,
-	-- os.clock, written every frame only while a prompted item or a full ultimate breathes. Their breathing reads it
+	-- UiClock time, written every frame only while a prompted item or a full ultimate breathes. Their breathing reads it
 	-- instead of Now, so the fifty-odd gestures on Now do not rerun every frame of a long prompt.
 	Breath: Source<number>,
 
 	Phase: Source<TPhase>,
 	Round: Source<number>,
-	-- os.clock the phase last changed, and the phase before it.
+	-- UiClock time the phase last changed, and the phase before it.
 	PhaseAt: Source<number>,
 	PreviousPhase: Source<TPhase>,
 	Countdown: Source<number>,
-	-- os.clock of the countdown's last tick down.
+	-- UiClock time of the countdown's last tick down.
 	CountdownAt: Source<number>,
 	IsBossRound: Source<boolean>,
 	Votes: Source<number>,
@@ -286,7 +303,7 @@ export type THudState = {
 	-- The wave being fought has run long enough to be skipped by vote.
 	CanSkip: Source<boolean>,
 	-- How far SKIP WAVE's cooldown has run (0 to 1, over the countdown and the wave's opening seconds), and the
-	-- os.clock it opened.
+	-- UiClock time it opened.
 	SkipProgress: Source<number>,
 	SkipOpenedAt: Source<number>,
 	VotesAt: Source<number>,
@@ -329,6 +346,11 @@ export type THudState = {
 	Squad: Source<{ TSquadMember }>,
 	IsSquadOpen: Source<boolean>,
 	SquadToggledAt: Source<number>,
+	-- The squad screen offers INVITE: Roblox lets this player invite, the run is on and there is room in it.
+	CanInvite: Source<boolean>,
+	-- UiClock time an invite was last sent from it.
+	InvitedAt: Source<number>,
+	Leave: TLeave,
 	-- Whole seconds since the run began.
 	RunSeconds: Source<number>,
 
@@ -347,7 +369,7 @@ export type THudState = {
 		At: Source<number>,
 	},
 
-	-- The Gold pack the local player last bought: its Gold and the os.clock it arrived (Hotbar's stamp and strike,
+	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Hotbar's stamp and strike,
 	-- the pack's slab in Upgrades).
 	GoldPack: {
 		Amount: Source<number>,
@@ -355,7 +377,7 @@ export type THudState = {
 	},
 
 	-- The quest on the notice card (QuestToast): its Id (0 while none is up) and board (QuestsCore.BoardIndex), the
-	-- os.clock it came up, how long it stays past its stamp, and its own clock, written only while it is up.
+	-- UiClock time it came up, how long it stays past its stamp, and its own clock, written only while it is up.
 	Quest: {
 		Id: Source<number>,
 		Board: Source<number>,
@@ -412,6 +434,10 @@ export type TActions = {
 	QuickRevive: (player: Player?) -> (),
 	BuyProduct: (productId: number) -> (),
 	CloseSquad: () -> (),
+	-- The squad screen's INVITE: Roblox's invite screen, into this run.
+	InviteFriend: () -> (),
+	-- RETURN TO LOBBY is held down or let go.
+	HoldLeave: (isHeld: boolean) -> (),
 	-- The results' buttons: vote to start over, leave now, buy the doubling, or watch an ad for it.
 	WatchAd: () -> (),
 	PlayAgain: () -> (),

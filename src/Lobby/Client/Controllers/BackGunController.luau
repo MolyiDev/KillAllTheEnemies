@@ -13,6 +13,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local backGunModel = require(script.Parent.Parent.Utils.backGunModel)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -77,21 +78,21 @@ type TWearer = {
 
 local BackGunController = {}
 
--- Each player's worn gun Id as the server last sent it, 0 for none.
-local worn: { [Player]: number } = {}
+-- Each player's worn gun as the server last sent it, in the look it is held in (GunsCore.Look); false for none.
+local worn: { [Player]: TData.TGun | false } = {}
 local wearers: { [Model]: TWearer } = {}
 -- Every back in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TBack } = {}
 -- Each gun's model built once (backGunModel), cloned for every back, and where it sits. Unparented, so they cost
 -- nothing.
-local templates: { [number]: { Model: Model, Fit: backGunModel.TFit } | false } = {}
+local templates: { [TData.TGun]: { Model: Model, Fit: backGunModel.TFit } | false } = {}
 
 local function getTemplate(gun: TData.TGun): { Model: Model, Fit: backGunModel.TFit }?
-	local cached = templates[gun.Id]
+	local cached = templates[gun]
 	if cached == nil then
 		local model, fit = backGunModel.Build(gun)
 		cached = if model and fit then { Model = model, Fit = fit } else false
-		templates[gun.Id] = cached
+		templates[gun] = cached
 	end
 
 	return cached or nil
@@ -268,14 +269,14 @@ local function frame()
 end
 
 local function isHolding(character: Model, gun: TData.TGun): boolean
-	local tool = character:FindFirstChild(gun.Name)
+	local tool = character:FindFirstChild(GunsCore.ToolName(gun))
 	return tool ~= nil and tool:IsA("Tool")
 end
 
 -- Puts on, swaps or takes off the wearer's back gun to match what they wear and hold. `isMoved` false sets it straight
 -- there (a character just in), true plays its motion.
 local function refresh(wearer: TWearer, isMoved: boolean)
-	local gun = GUNS[worn[wearer.Player] or 0]
+	local gun = worn[wearer.Player] or nil
 	local isHeld = gun ~= nil and isHolding(wearer.Character, gun)
 	local wanted = if isHeld then nil else gun
 	local back = wearer.Back
@@ -339,10 +340,11 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The first word for a player is what they wore on joining, not a change: their character is often in before their
 -- profile loads, so it goes straight on, silently.
-ServerNetworkLoadout.Worn.On(function(player: Player, gunId: number)
+ServerNetworkLoadout.Worn.On(function(player: Player, gunId: number, look: number)
 	if not player or player.Parent ~= Players then return end
 	local isChange = worn[player] ~= nil
-	worn[player] = gunId
+	local gun = GUNS[gunId]
+	worn[player] = if gun then GunsCore.Look(gun, look) else false
 	for _, wearer in wearers do
 		if wearer.Player == player then refresh(wearer, isChange) end
 	end

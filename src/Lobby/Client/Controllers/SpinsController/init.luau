@@ -21,6 +21,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Payout = require(script.Payout)
@@ -73,7 +74,7 @@ local SpinsController = {}
 
 local state: Types.TSpinsState = {
 	Scale = source(1),
-	Now = source(os.clock()),
+	Now = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	FreeLeft = source(0),
@@ -98,6 +99,8 @@ local state: Types.TSpinsState = {
 	BeckonAt = source(-math.huge),
 }
 
+local stir = UiClock.Motion(state.Now)
+
 -- What the HUD is held back by, and whether Gems are landing in its pill now (from the first piece to the last).
 local heldGems = source(0)
 local heldXp = source(0)
@@ -108,8 +111,6 @@ local xpTarget: GuiObject? = nil
 -- The layer the prize flies in, his 1920 x 1080 scaled into the middle of the screen (BuildPage).
 local flightLayer: Frame? = nil
 
--- os.clock until which Now keeps ticking.
-local motionUntil = -math.huge
 -- os.clock the next UTC day starts at.
 local dayEndsAt = math.huge
 -- The spins bought and not arrived yet: when they arrive, that many are spun at once (0: none awaited).
@@ -168,10 +169,6 @@ end
 -- Where the XP flies to: the level plate's bar, its fill growing from the left.
 function SpinsController.SetXpTarget(bar: GuiObject)
 	xpTarget = bar
-end
-
-local function stir(seconds: number)
-	motionUntil = math.max(motionUntil, os.clock() + seconds)
 end
 
 local function release(gems: number, xp: number)
@@ -243,9 +240,10 @@ local function updateMode()
 	if state.Price() ~= price then state.Price(price) end
 	-- The stamp first: the shape reads it as the count changes. The clock runs on for the new reels' deal.
 	if state.Reels() ~= batch then
-		state.ReelsAt(os.clock())
+		local now = UiClock.Now()
+		state.ReelsAt(now)
 		state.Reels(batch)
-		stir(Shape.SECONDS + Reel.DEAL_SECONDS)
+		stir(now + Shape.SECONDS + Reel.DEAL_SECONDS)
 	end
 end
 
@@ -268,7 +266,7 @@ end
 
 -- Throws `count` reels, top first.
 local function startSpin(count: number)
-	local now = os.clock()
+	local now = UiClock.Now()
 	local rests = state.Rests()
 	local spins = table.create(count)
 	for index = 1, count do
@@ -280,7 +278,7 @@ local function startSpin(count: number)
 		state.Spins(spins)
 		updateMode()
 	end)
-	stir(Tune.ANSWER_TIMEOUT)
+	stir(now + Tune.ANSWER_TIMEOUT)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
 	ClientNetworkSpins.Spin.Fire(count)
 end
@@ -297,8 +295,9 @@ local function spinBought(now: number)
 end
 
 local function refuse()
-	state.RefusedAt(os.clock())
-	stir(1)
+	local now = UiClock.Now()
+	state.RefusedAt(now)
+	stir(now + 1)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
@@ -306,14 +305,14 @@ end
 local function beckon(at: number)
 	if state.Mode() ~= "Spin" then return end
 	state.BeckonAt(at)
-	motionUntil = math.max(motionUntil, at + Tune.MOTION_SECONDS)
+	stir(at + Tune.MOTION_SECONDS)
 end
 
 -- Puts the page on show or takes it off. Shown, it comes in `delay` seconds from now (a stamp in the future: the
 -- other page clears first). Taken off, a spin still turning ends where it would have.
 function SpinsController.SetShown(isShown: boolean, delay: number?)
 	if state.IsOpen() == isShown then return end
-	local now = os.clock()
+	local now = UiClock.Now()
 	if isShown then
 		local at = now + (delay or 0)
 		vide.batch(function()
@@ -321,7 +320,7 @@ function SpinsController.SetShown(isShown: boolean, delay: number?)
 			state.ToggledAt(at)
 			beckon(at + Tune.BECKON_DELAY)
 		end)
-		motionUntil = math.max(motionUntil, at + Tune.MOTION_SECONDS)
+		stir(at + Tune.MOTION_SECONDS)
 		return
 	end
 
@@ -332,7 +331,7 @@ function SpinsController.SetShown(isShown: boolean, delay: number?)
 		state.ToggledAt(if now < state.ToggledAt() then -math.huge else now)
 		state.IsMenuOpen(false)
 	end)
-	stir(Tune.MOTION_SECONDS)
+	stir(now + Tune.MOTION_SECONDS)
 	awaitedSpins = 0
 end
 
@@ -340,9 +339,9 @@ local function setMenu(isOpen: boolean)
 	if state.IsMenuOpen() == isOpen then return end
 	vide.batch(function()
 		state.IsMenuOpen(isOpen)
-		state.MenuAt(os.clock())
+		state.MenuAt(UiClock.Now())
 	end)
-	stir(0.6)
+	stir(UiClock.Now() + 0.6)
 end
 
 local actions: Types.TSpinsActions = {
@@ -371,7 +370,7 @@ local actions: Types.TSpinsActions = {
 			state.Count(count)
 			if #state.Spins() == 0 then updateMode() end
 		end)
-		stir(0.6)
+		stir(UiClock.Now() + 0.6)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 	end,
 }
@@ -410,7 +409,7 @@ local function land(prizes: { number })
 	aimAtPill()
 	aimAtBar()
 
-	local now = os.clock()
+	local now = UiClock.Now()
 	local planned = table.create(#spins)
 	local lastLanding = -math.huge
 	local doneAt = now
@@ -439,7 +438,7 @@ local function land(prizes: { number })
 
 	release(gems, xp)
 	state.Spins(planned)
-	motionUntil = math.max(motionUntil, doneAt + 0.2)
+	stir(doneAt + 0.2)
 end
 
 -- What each reel still holds back of its prize at `now`, and whether Gems are landing in the pill; a tick for each
@@ -581,7 +580,7 @@ local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local inset = GuiService:GetGuiInset().Y
 	local scale = math.max(math.min(viewport.Y / Tune.DESIGN.Y, viewport.X / Tune.DESIGN.X), 0.01)
-	local hud = math.clamp((viewport.Y - inset) / Theme.DESIGN_HEIGHT, Theme.MIN_SCALE, Theme.MAX_SCALE)
+	local hud = Theme.HudScale(viewport.Y - inset)
 	local origin = viewport / 2 - Tune.DESIGN * scale / 2
 	local pill = Vector2.new(viewport.X / 2 + Tune.PILL_X * hud, Tune.PILL_Y * hud)
 	vide.batch(function()
@@ -599,14 +598,11 @@ SpinsController.OnStart = function()
 		updateMode()
 	end)
 
-	-- Now is written only while something moves, so a screen at rest, open or shut, redraws nothing.
 	RunService.PreRender:Connect(function()
-		local now = os.clock()
 		vide.batch(function()
-			if now < motionUntil then state.Now(now) end
-			stepSpin(now)
-			updateSecondsLeft(now)
-			if awaitedSpins > 0 then spinBought(now) end
+			stepSpin(UiClock.Now())
+			updateSecondsLeft(os.clock())
+			if awaitedSpins > 0 then spinBought(os.clock()) end
 		end)
 	end)
 

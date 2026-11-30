@@ -117,7 +117,7 @@ export type TLobbyState = {
 	InvitationAnswer: Source<string>,
 	InvitationSeconds: Source<number>,
 	InvitationCallAt: Source<number>,
-	-- os.clock(), written only while a timed gesture runs (the HUD's entrance and rolls).
+	-- UiClock time, written only while a timed gesture runs (the HUD's entrance and rolls).
 	Now: Source<number>,
 	-- When the HUD's pieces start sliding in.
 	EnteredAt: Source<number>,

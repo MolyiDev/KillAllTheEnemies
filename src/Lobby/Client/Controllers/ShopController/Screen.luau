@@ -11,6 +11,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Cards = require(script.Parent.Cards)
 local Gift = require(script.Parent.Gift)
@@ -418,7 +419,7 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 				if bottom > y + into and top < y + windowHeight() - into then
 					isMarked = true
 					vide.untrack(function()
-						seenAt(os.clock())
+						seenAt(UiClock.Now())
 						actions.Stir(Timing.SEEN_STIR)
 					end)
 				end

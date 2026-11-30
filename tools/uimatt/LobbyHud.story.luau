@@ -20,13 +20,50 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Hud)
 
 local source = vide.source
 local create = vide.create
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
+-- The pad's button pictures (Assets/ui/keys, group 34796361's uploads), by their uploaded ids.
+local KEYS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
 local SWAPS = {
+	["rbxassetid://90015482380423"] = KEYS .. "ButtonA.png",
+	["rbxassetid://106744846886913"] = KEYS .. "ButtonB.png",
+	["rbxassetid://80313351558222"] = KEYS .. "ButtonX.png",
+	["rbxassetid://99811615871906"] = KEYS .. "ButtonY.png",
+	["rbxassetid://137970908162028"] = KEYS .. "ButtonLB.png",
+	["rbxassetid://93021731971151"] = KEYS .. "ButtonRB.png",
+	["rbxassetid://84122627218208"] = KEYS .. "ButtonLT.png",
+	["rbxassetid://103381807695476"] = KEYS .. "ButtonRT.png",
+	["rbxassetid://80834679761487"] = KEYS .. "ButtonLS.png",
+	["rbxassetid://113625697350152"] = KEYS .. "ButtonRS.png",
+	["rbxassetid://96567454766972"] = KEYS .. "ButtonSelect.png",
+	["rbxassetid://126122841194983"] = KEYS .. "ButtonStart.png",
+	["rbxassetid://92548096094261"] = KEYS .. "DPadUp.png",
+	["rbxassetid://76924894671434"] = KEYS .. "DPadDown.png",
+	["rbxassetid://82952929095993"] = KEYS .. "DPadLeft.png",
+	["rbxassetid://73750871404961"] = KEYS .. "DPadRight.png",
+	["rbxassetid://91305394184169"] = KEYS .. "Thumbstick1.png",
+	["rbxassetid://128620607303390"] = KEYS .. "Thumbstick2.png",
+	["rbxassetid://103737209834475"] = KEYS .. "ButtonCross.png",
+	["rbxassetid://72443751453515"] = KEYS .. "ButtonCircle.png",
+	["rbxassetid://119547523349641"] = KEYS .. "ButtonSquare.png",
+	["rbxassetid://104553181396066"] = KEYS .. "ButtonTriangle.png",
+	["rbxassetid://110223197582944"] = KEYS .. "ButtonL1.png",
+	["rbxassetid://130586282656214"] = KEYS .. "ButtonR1.png",
+	["rbxassetid://135824539894385"] = KEYS .. "ButtonL2.png",
+	["rbxassetid://134380972568516"] = KEYS .. "ButtonR2.png",
+	["rbxassetid://113888634932588"] = KEYS .. "ButtonL3.png",
+	["rbxassetid://89275527103459"] = KEYS .. "ButtonR3.png",
+	["rbxassetid://126015392216037"] = KEYS .. "ButtonOptions.png",
+	["rbxassetid://84525569492476"] = KEYS .. "ButtonShare.png",
+	["rbxassetid://96341440561047"] = KEYS .. "PlayStationDPadUp.png",
+	["rbxassetid://103646112721585"] = KEYS .. "PlayStationDPadDown.png",
+	["rbxassetid://81905493222455"] = KEYS .. "PlayStationDPadLeft.png",
+	["rbxassetid://96350538243396"] = KEYS .. "PlayStationDPadRight.png",
 	[Icons.Pictures.Gem.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures1.png",
 	[Icons.Pictures.Potion.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures2.png",
 	[Icons.Pictures.Pointer.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures3.png",
@@ -66,6 +103,9 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
+		-- Drawn as on a touch screen (Pad.IsTouch): the rail from the top. Pad: as on a gamepad, each button's key on it.
+		Touch = false,
+		Pad = false,
 		Moment = {
 			"Rest",
 			"Enter",
@@ -84,6 +124,8 @@ return {
 		},
 	},
 	story = function(props)
+		Pad.IsTouch(props.controls.Touch())
+		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
 		local at = os.clock() + MOMENT_AT
 		local shown = LEVEL + XP / 100

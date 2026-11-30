@@ -78,7 +78,12 @@ local offers: { [Player]: { number } } = {}
 local chosen: { [Player]: number } = {}
 local pickedAt: { [Player]: number } = {}
 local triedAt: { [Player]: number } = {}
-local templates: { [number]: Tool | false } = {}
+local templates: { [string]: Tool | false } = {}
+-- The look a TRY asked for its gun in (the weapons screen's: one not owned can be tried), until the player's offer
+-- changes or goes.
+local triedLooks: { [Player]: number } = {}
+-- Players holding the aim button (Weapons.Focus), as last relayed. Every client forgets it with the character.
+local focused: { [Player]: true } = {}
 
 -- Scratch, reused so a shot allocates nothing: the standing dummies (their index by body), each pellet's direction,
 -- and the damage per dummy.
@@ -92,11 +97,13 @@ local aims: { { Character: number, Pitch: number, Yaw: number } } = {}
 local checkAccumulator = 0
 local aimsAccumulator = 0
 
+-- `gun` is the record held (GunsCore.Look): each look of a gun is a Tool of its own.
 local function getTemplate(gun: TData.TGun): Tool?
-	local template = templates[gun.Id]
+	local name = GunsCore.ToolName(gun)
+	local template = templates[name]
 	if template == nil then
 		template = buildGunTool(gun) or false
-		templates[gun.Id] = template
+		templates[name] = template
 	end
 
 	return template or nil
@@ -119,7 +126,9 @@ end
 
 local function arm(player: Player, characterEntity: jecs.Entity<any>, gun: TData.TGun)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
-	local template = getTemplate(gun)
+	local profile = DatabaseService.Get(player)
+	local look = triedLooks[player] or (if profile then LoadoutCore.LookOf(profile.Loadout, gun) else 0)
+	local template = getTemplate(GunsCore.Look(gun, look))
 	if not humanoid or not template then return end
 
 	disarm(player)
@@ -140,6 +149,7 @@ end
 -- Offers `gunIds` to `player`, holding the first of them unless the one they hold is among them.
 local function offer(player: Player, gunIds: { number })
 	offers[player] = gunIds
+	triedLooks[player] = nil
 	if not table.find(gunIds, chosen[player]) then chosen[player] = gunIds[1] end
 	ServerNetworkRange.Offer.Fire(player, gunIds)
 end
@@ -148,6 +158,7 @@ local function withdraw(player: Player)
 	if not offers[player] then return end
 	offers[player] = nil
 	chosen[player] = nil
+	triedLooks[player] = nil
 	ServerNetworkRange.Offer.Fire(player, {})
 end
 
@@ -191,6 +202,13 @@ function RangeService.LoadoutChanged(player: Player)
 	local gunIds = loadoutOf(player)
 	if held and not table.find(gunIds, held.Id) then chosen[player] = gunIds[held.Tier] end
 	offer(player, gunIds)
+	check(player)
+end
+
+-- After the look a player holds a gun in changed (LoadoutService): one held in the range is handed over again, in it.
+function RangeService.LookChanged(player: Player)
+	if not armed[player] then return end
+	disarm(player)
 	check(player)
 end
 
@@ -245,7 +263,14 @@ local function payOut(instanceId: number, now: number)
 	table.clear(hitDamage)
 end
 
-local function shoot(player: Player, entry: TArmed, origin: Vector3, direction: Vector3, instanceId: number)
+local function shoot(
+	player: Player,
+	entry: TArmed,
+	origin: Vector3,
+	direction: Vector3,
+	instanceId: number,
+	isFocused: boolean
+)
 	local gun = entry.Gun
 	local profile = DatabaseService.Get(player)
 	local level = (if profile then LoadoutCore.LevelOf(profile.Loadout.Owned, gun) else nil) or 1
@@ -257,7 +282,15 @@ local function shoot(player: Player, entry: TArmed, origin: Vector3, direction: 
 	local now = os.clock()
 	local serverTime = Workspace:GetServerTimeNow() - player:GetNetworkPing()
 	gatherBodies(serverTime, now)
-	GunsCore.PelletDirections(direction, entry.ShotCount, gun.SpreadDeg, pellets, pelletDirections)
+	local spreadDeg = GunsCore.SpreadDeg(gun, isFocused)
+	GunsCore.PelletDirections(
+		direction,
+		entry.ShotCount,
+		spreadDeg,
+		pellets,
+		pelletDirections,
+		GunsCore.FanDeg(gun, isFocused)
+	)
 
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
@@ -333,9 +366,10 @@ local function sendAims()
 	if count > 0 then ServerNetworkWeapons.Aims.FireAll(aims) end
 end
 
--- The intent only: where the crosshair was. The guards are this side's: a standing character in the range holding
--- this gun, and its rate. The shot leaves from the server's head, never a point the client names.
-ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3)
+-- The intent only: where the crosshair was, and whether the aim button was held (taken as said: all it does is
+-- narrow the cone). The guards are this side's: a standing character in the range holding this gun, and its rate.
+-- The shot leaves from the server's head, never a point the client names.
+ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocused: boolean)
 	local entry = armed[player]
 	if not entry then return end
 	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
@@ -355,8 +389,20 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3)
 	entry.Look = toAim.Unit
 	entry.LookedAt = now
 
-	shoot(player, entry, origin, toAim.Unit, instanceId)
-	ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount)
+	shoot(player, entry, origin, toAim.Unit, instanceId, isFocused)
+	ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount, isFocused)
+end)
+
+-- A cosmetic relay (others' picture of the gun: gunSpin), so the claim is taken as said. Only a change is passed on;
+-- the state is the player's, not the gun's, so a gun handed over while the aim is held still hears it let go.
+ClientNetworkWeapons.Focus.On(function(player: Player, isFocused: boolean)
+	if (focused[player] or false) == isFocused then return end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local instanceId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+	if not instanceId then return end
+
+	focused[player] = if isFocused then true else nil
+	ServerNetworkWeapons.Focused.FireExcept(player, instanceId, isFocused)
 end)
 
 -- One of the guns the range offers them, held at once.
@@ -370,9 +416,9 @@ ClientNetworkRange.Pick.On(function(player: Player, gunId: number)
 	check(player)
 end)
 
--- The weapons screen's TRY, any gun there is: a standing character not held on a queue pad (the pad anchors it) is
--- stood in a free booth with that gun in hand, and offered only it.
-ClientNetworkRange.Try.On(function(player: Player, gunId: number)
+-- The weapons screen's TRY, any gun there is in any of its looks: a standing character not held on a queue pad (the
+-- pad anchors it) is stood in a free booth with that gun in hand, and offered only it.
+ClientNetworkRange.Try.On(function(player: Player, gunId: number, look: number)
 	local gun = GUNS[gunId]
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	local root = if characterEntity then getStandingRoot(characterEntity) else nil
@@ -381,6 +427,7 @@ ClientNetworkRange.Try.On(function(player: Player, gunId: number)
 	if not character then return end
 
 	offer(player, { gunId })
+	triedLooks[player] = look
 	triedAt[player] = os.clock()
 	character:PivotTo(freeBooth(player))
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -414,15 +461,19 @@ end
 
 RangeService.OnCharacterRemoving = function(character)
 	local player = Players:GetPlayerFromCharacter(character)
-	if player then armed[player] = nil end
+	if not player then return end
+	armed[player] = nil
+	focused[player] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 RangeService.OnPlayerDisconnected = function(player: Player)
 	armed[player] = nil
+	focused[player] = nil
 	offers[player] = nil
 	chosen[player] = nil
 	pickedAt[player] = nil
 	triedAt[player] = nil
+	triedLooks[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 return Ignis.Register(RangeService)

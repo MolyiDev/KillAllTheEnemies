@@ -146,8 +146,9 @@ function MatchController.VotePlayAgain()
 	MatchController.OnChanged:Fire()
 end
 
+-- LOBBY on the results, or RETURN TO LOBBY held on the squad screen: the server sends this player back.
 function MatchController.LeaveToLobby()
-	if MatchController.Results then ClientNetworkGame.LeaveToLobby.Fire() end
+	ClientNetworkGame.LeaveToLobby.Fire()
 end
 
 -- WATCH AD on the results: the server shows the ad, and its reward arrives as a doubling (GemsDoubled).
@@ -279,12 +280,12 @@ ServerNetworkRounds.Preparing.On(function(round: number, seconds: number, isBoss
 	changed()
 end)
 
-ServerNetworkRounds.Started.On(function(round: number, bodies: number)
+ServerNetworkRounds.Started.On(function(round: number, bodies: number, skipInSeconds: number)
 	-- A new run counts its waves from 1 again.
 	if round == 1 then waveDoneRound = 0 end
 	MatchController.Round = round
 	MatchController.IsPreparing = false
-	MatchController.SkipOpensAt = TimeCore.GameClock + RoundCore.GetSkipAfterSeconds(round)
+	MatchController.SkipOpensAt = TimeCore.GameClock + skipInSeconds
 	MatchController.Remaining = bodies
 	MatchController.ReviveProductId = 0
 	local climb = math.min(1, (round - 1) / (RoundCore.BOSS_EVERY - 1))

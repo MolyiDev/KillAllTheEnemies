@@ -12,12 +12,12 @@ export type TFriend = {
 export type TToastState = {
 	-- Screen px per design px.
 	Scale: Source<number>,
-	-- os.clock, written only while something moves.
+	-- UiClock time, written only while something moves.
 	Now: Source<number>,
 	Friend: Source<TFriend?>,
 	-- What the friend's first join pays (Invites.Gift).
 	Gems: Source<number>,
-	-- When it came in and when it last left (os.clock): it is up while ShownAt is the later. Answer: how it left
+	-- When it came in and when it last left (UiClock time): it is up while ShownAt is the later. Answer: how it left
 	-- ("Invite" lifts it away; "Close", and "Aside" for its time running out or standing aside, slide it out).
 	ShownAt: Source<number>,
 	GoneAt: Source<number>,

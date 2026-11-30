@@ -13,6 +13,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local create = vide.create
 local source = vide.source
@@ -38,7 +39,7 @@ local CALL_GLOW = 0.6
 local CALL_SECONDS = 0.7
 
 -- How one icon is dressed. `Now` is the caller's UI clock, which only moves while the caller ticks it: a press hands
--- `OnPress` the os.clock it has come back by, and the caller keeps `Now` ticking until then.
+-- `OnPress` the UiClock time it has come back by, and the caller keeps `Now` ticking until then.
 export type TOptions = {
 	IsSelected: () -> boolean,
 	-- His Squad button wears corner brackets; his Settings button does not.
@@ -48,7 +49,7 @@ export type TOptions = {
 	-- Whether the icon is up; nil for always. Read as a vide source.
 	IsShown: (() -> boolean)?,
 	-- How many things wait behind the icon, worn as a "!" on its corner while above 0; nil for none. While above 0
-	-- the icon also glows, and the light crosses it each time `CallAt` (an os.clock stamp on `Now`) is stamped. Read as
+	-- the icon also glows, and the light crosses it each time `CallAt` (a UiClock stamp on `Now`) is stamped. Read as
 	-- vide sources.
 	Count: (() -> number)?,
 	CallAt: (() -> number)?,
@@ -182,7 +183,7 @@ function Topbar.Dress(icon: any, options: TOptions)
 	-- TopbarPlus builds its own button, so it never gets Components.ButtonSounds: the same two sounds, by hand.
 	local clickRegion = icon:getInstance("ClickRegion")
 	local function press()
-		local now = os.clock()
+		local now = UiClock.Now()
 		pressedAt(now)
 		options.OnPress(now + PRESS_SECONDS)
 	end
