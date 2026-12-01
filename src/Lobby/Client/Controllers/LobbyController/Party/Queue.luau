@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -38,9 +39,10 @@ local Layout = table.freeze({
 	NAME_TEXT = 36,
 	INITIALS_SCALE = 1.3,
 	TAG = Vector2.new(124, 30),
-	TAG_TEXT = 16,
-	ACCESS_CHIP = Vector2.new(150, 34),
-	ACCESS_TEXT = 15,
+	TAG_TEXT = 20,
+	-- Wide enough for FRIENDS ONLY beside its glyph (its words' box is the chip less 44 px).
+	ACCESS_CHIP = Vector2.new(192, 34),
+	ACCESS_TEXT = 20,
 	-- The slots under it.
 	SLOTS_Y = 378,
 	SLOT = 64,
@@ -64,18 +66,18 @@ local Layout = table.freeze({
 	MARGIN = 90,
 })
 
+-- It comes up as every screen does (ScreenMotion): the top half dropping in first (the map and the slots), the bottom
+-- (the status and the clock) after it, and both lift away as one.
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	FADE = 0.27,
-	SLIDE = 0.42,
-	TRAVEL = 36,
-	CLOSE = 0.22,
 	-- The host's party screen lifts away first.
 	AFTER_CREATE = 0.22,
-	SLOTS_DELAY = 0.12,
-	SLOTS_STAGGER = 0.05,
-	CLOCK_DELAY = 0.06,
-	DEAL = 0.36,
-	SETTLED = 1.6,
+	BOTTOM_DELAY = ScreenMotion.PanelDelay(2),
+	-- The slots are a row of the top half's wave, under the map card (ScreenMotion.Deal).
+	SLOTS_ROW = 2,
+	CLOCK_DELAY = ScreenMotion.PanelDelay(2) + Shared.DEAL_DELAY,
+	DEAL = Shared.DEAL,
+	SETTLED = Shared.SETTLED,
 	-- A player stepping on: his slot pops, flashes and throws one ring.
 	JOIN = 0.32,
 	JOIN_FLASH = 0.35,
@@ -236,8 +238,14 @@ local function slot(
 	return { tile, ring }
 end
 
--- The party's map: its picture, name and difficulty, and FRIENDS ONLY when it is.
-local function mapCard(view: () -> { [string]: any }): Frame
+-- The party's map: its picture, name and difficulty, and FRIENDS ONLY when it is. The light crosses it as it lands, and
+-- its name comes in as every title does (`slide`, `hidden`: ScreenMotion.Title).
+local function mapCard(
+	view: () -> { [string]: any },
+	landed: () -> number,
+	slide: () -> number,
+	hidden: () -> number
+): Frame
 	local size = Layout.CARD_SIZE
 	local map = derive(function(): MapsCore.TMap
 		return MapsCore.LIST[view().Map] or MapsCore.LIST[1]
@@ -260,6 +268,7 @@ local function mapCard(view: () -> { [string]: any }): Frame
 		Position = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		ZIndex = 3,
+		Components.Sheen(landed, 8, size.X / size.Y),
 		create("Frame")({
 			Name = "Window",
 			Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
@@ -302,10 +311,13 @@ local function mapCard(view: () -> { [string]: any }): Frame
 			Label({
 				Name = "Name",
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, Layout.INSET, 1, -Layout.INSET + 4),
+				Position = function()
+					return UDim2.new(0, Layout.INSET + math.round(slide()), 1, -Layout.INSET + 4)
+				end,
 				Size = UDim2.new(1, -2 * Layout.INSET, 0, Layout.NAME_TEXT),
 				TextSize = Layout.NAME_TEXT,
 				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextTransparency = hidden,
 				ZIndex = 7,
 				Text = function()
 					return string.upper(map().DisplayName)
@@ -530,12 +542,17 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 		return math.min(state.Now() - toggledAt(), Timing.SETTLED)
 	end)
 	local shown = derive(function(): number
-		if isShown() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(isShown(), elapsed())
 	end)
-	local away = derive(function(): number
-		if isShown() then return 1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+	local landed = derive(function(): number
+		return ScreenMotion.Landed(isShown(), elapsed())
+	end)
+	local titleSlide = derive(function(): number
+		return ScreenMotion.Title(isShown(), elapsed(), Shared.TITLE_DELAY)
+	end)
+	local titleHidden = derive(function(): number
+		if not isShown() then return 0 end
+		return 1 - ScreenMotion.Shown(true, elapsed(), Shared.TITLE_DELAY)
 	end)
 	local function dealt(delay: number): () -> number
 		return derive(function(): number
@@ -549,16 +566,19 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 
 	local slots = {}
 	for index = 1, PadsCore.MAX_PLAYERS do
-		local delay = Timing.SLOTS_DELAY + Timing.SLOTS_STAGGER * (index - 1)
+		local delay = ScreenMotion.Deal(0, Timing.SLOTS_ROW, index)
 		slots[index] = slot(state, actions, view, index, count, dealt(delay))
 	end
 
 	local margin = Layout.MARGIN
-	-- Half the screen, fading as one while it comes and goes and travelling `direction` px times `away`.
-	local function group(name: string, direction: number, children: { any }): { Instance }
-		return Components.FadeGroup(name, shown, {
+	-- Half the screen, dropping in `delay` after the screen opens and fading as one while it comes and goes.
+	local function group(name: string, delay: number, children: { any }): { Instance }
+		local groupShown = derive(function(): number
+			return ScreenMotion.Shown(isShown(), elapsed(), delay)
+		end)
+		return Components.FadeGroup(name, groupShown, {
 			Position = function()
-				return UDim2.fromOffset(-margin, -margin + math.round(direction * Timing.TRAVEL * away()))
+				return UDim2.fromOffset(-margin, -margin + math.round(ScreenMotion.Drop(isShown(), elapsed(), delay)))
 			end,
 			Size = UDim2.fromOffset(Layout.DESIGN.X + 2 * margin, Layout.DESIGN.Y + 2 * margin),
 		}, {
@@ -589,8 +609,8 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 			Size = UDim2.fromOffset(Layout.DESIGN.X, Layout.DESIGN.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),
-			group("Top", -1, {
-				mapCard(view),
+			group("Top", 0, {
+				mapCard(view, landed, titleSlide, titleHidden),
 				slots,
 				Label({
 					Name = "Count",
@@ -606,7 +626,7 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 					end,
 				}),
 			}),
-			group("Bottom", 1, {
+			group("Bottom", Timing.BOTTOM_DELAY, {
 				status(state, view),
 				clock(state, actions, view, dealt(Timing.CLOCK_DELAY)),
 			}),

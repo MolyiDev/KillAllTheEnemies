@@ -16,6 +16,7 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Header = require(script.Header)
 local Squad = require(script.Squad)
@@ -32,9 +33,9 @@ local create = vide.create
 local source = vide.source
 local Progress = Motion.Progress
 
+-- It opens and shuts as every screen does (ScreenMotion), under a cut of its own across the camera's jumps.
 local Timing = table.freeze({
-	FADE = 0.35,
-	CLOSE = 0.22,
+	CLOSE = ScreenMotion.Timing.OUT,
 	-- A light dim over the stage, so the panels lift off it.
 	DIM = 0.15,
 	-- The cut across a jump of the camera: in from black as the screen opens; as it closes, to black by the end of
@@ -71,8 +72,7 @@ end
 local clock: Types.TClock = {
 	Elapsed = elapsed,
 	Shown = function(): number
-		if state.IsOpen() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
 	end,
 	Since = function(delay: number, seconds: number): number
 		if not state.IsOpen() then return 1 end
@@ -222,7 +222,7 @@ local actions: Types.TActions = {
 
 local function update()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local scale = Theme.HudScale(viewport.Y)
+	local scale = Theme.FitScale(viewport.Y)
 	state.Scale(scale)
 	state.Width(viewport.X / scale)
 
@@ -278,6 +278,11 @@ LobbyEnteringController.OnStart = function()
 			create("Frame")({
 				Name = "Root",
 				BackgroundTransparency = 1,
+				-- Shutting, everything on it lifts away as one.
+				Position = function()
+					if state.IsOpen() then return UDim2.new() end
+					return UDim2.fromOffset(0, math.round(ScreenMotion.Drop(false, elapsed()) * state.Scale()))
+				end,
 				Size = function()
 					local scale = state.Scale()
 					return UDim2.fromScale(1 / scale, 1 / scale)

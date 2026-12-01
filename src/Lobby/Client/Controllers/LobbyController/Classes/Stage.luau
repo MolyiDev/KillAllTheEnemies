@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -24,7 +25,7 @@ local Layout = table.freeze({
 	NAME_TEXT = 92,
 	TAG = Vector2.new(-60, 312),
 	TAG_SIZE = Vector2.new(120, 34),
-	TAG_TEXT = 17,
+	TAG_TEXT = 20,
 	RINGS_Y = 560,
 	OUTER_RADIUS = 260,
 	INNER_RADIUS = 190,
@@ -39,19 +40,22 @@ local Layout = table.freeze({
 	BODY = 400,
 })
 
--- The pieces' way in: the rings and the floor grow from this share of their size, the name drops and the avatar
--- rises this far (px), and the tag stamps down from this much bigger.
+-- The pieces' way in: the rings and the floor grow from this share of their size, the name slides in from the left as
+-- every title does (ScreenMotion.Title), the avatar drops from this far above (px) as a stage's subject does, and the
+-- tag stamps down from this much bigger.
 local Arrive = table.freeze({
 	RINGS_FROM = 0.82,
-	NAME_FROM = 40,
-	AVATAR_FROM = 40,
+	NAME_FROM = ScreenMotion.Timing.TITLE_SLIDE,
+	AVATAR_FROM = ScreenMotion.Timing.SUBJECT_DROP,
 	STAMP = 0.4,
 })
 
--- How far in each piece is, 0 to 1: the rings and floor, the name, the tag, the avatar.
+-- How far in each piece is, 0 to 1: the rings and floor, the name (its slide, decelerated, and its fade, on its own
+-- clock), the tag, the avatar.
 export type TShown = {
 	Rings: () -> number,
 	Name: () -> number,
+	NameShown: () -> number,
 	Tag: () -> number,
 	Body: () -> number,
 }
@@ -96,7 +100,7 @@ function Stage.Build(
 			FloorY = Layout.FLOOR_Y,
 			FloorSize = Layout.FLOOR_SIZE,
 			Edge = Layout.EDGE,
-			RiseFrom = Arrive.AVATAR_FROM,
+			DropFrom = Arrive.AVATAR_FROM,
 		},
 		HasFloorRing = isRings,
 	})
@@ -140,12 +144,12 @@ function Stage.Build(
 			Name = "ClassName",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = function()
-				return UDim2.new(0.5, 0, 0, Layout.NAME_Y - math.round(Arrive.NAME_FROM * (1 - shown.Name())))
+				return UDim2.new(0.5, -math.round(Arrive.NAME_FROM * (1 - shown.Name())), 0, Layout.NAME_Y)
 			end,
 			Size = UDim2.fromOffset(Layout.VIEW + 180, Layout.NAME_TEXT),
 			TextSize = Layout.NAME_TEXT,
 			TextTransparency = function()
-				return 1 - shown.Name()
+				return 1 - shown.NameShown()
 			end,
 			Text = string.upper(class.Name),
 		}),

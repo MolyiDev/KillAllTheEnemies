@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -41,21 +42,20 @@ local Layout = table.freeze({
 	GAINED_TEXT = 40,
 	BAR = Vector2.new(24, 80),
 	BAR_SIZE = Vector2.new(606, 24),
-	BAR_TEXT = 15,
+	BAR_TEXT = 20,
 	CHIPS_Y = 187,
 	CHIP_HEIGHT = 36,
 	CHIP_GAP = 10,
 	CHIP_PADDING = 14,
-	CHIP_TEXT = 16,
-	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
-	MARGIN = 40,
+	CHIP_TEXT = 20,
+	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips), with the
+	-- level-up punch on top.
+	MARGIN = 56,
 })
 
 local Timing = table.freeze({
-	-- The panel drops into place as the badge is stamped on.
+	-- The panel drops into place as every screen's do (ScreenMotion), as the badge is stamped on.
 	PANEL_DELAY = 0.08,
-	PANEL = 0.45,
-	PANEL_DROP = 30,
 	BADGE_DELAY = 0.2,
 	BADGE = 0.32,
 	BADGE_SCALE = 0.55,
@@ -65,7 +65,8 @@ local Timing = table.freeze({
 	CHIPS_DELAY = 0.75,
 	CHIP_STAGGER = 0.08,
 	CHIP = 0.34,
-	CHIP_RISE = 14,
+	-- Each drops onto its place as it is dealt, as every screen's pieces do (ScreenMotion).
+	CHIP_DROP = ScreenMotion.Timing.PIECE_DROP,
 	POUR_AFTER = 0.3,
 	POUR_BASE = 0.45,
 	POUR_SPAN = 1.1,
@@ -239,7 +240,7 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 				Name = "Chip",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
-					return UDim2.fromOffset(0, math.round(Timing.CHIP_RISE * (1 - Motion.Decelerate(dealt()))))
+					return UDim2.fromOffset(0, -math.round(Timing.CHIP_DROP * (1 - Motion.Decelerate(dealt()))))
 				end,
 				Size = UDim2.fromOffset(0, Layout.CHIP_HEIGHT),
 				AutomaticSize = Enum.AutomaticSize.X,
@@ -349,8 +350,8 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		return ring() < 0.995
 	end)
 
-	local dropped = function(): number
-		return Motion.Decelerate(clock.Since(Timing.PANEL_DELAY, Timing.PANEL))
+	local arrived = function(): number
+		return Motion.Decelerate(clock.Since(Timing.PANEL_DELAY, ScreenMotion.Timing.IN))
 	end
 	local stamped = function(): number
 		return Motion.Decelerate(clock.Since(Timing.BADGE_DELAY, Timing.BADGE))
@@ -393,14 +394,14 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		return create("CanvasGroup")({
 			Name = name,
 			Position = function()
-				local drop = Timing.PANEL_DROP * (1 - dropped())
+				local drop = ScreenMotion.Timing.DROP * (1 - arrived())
 				return UDim2.new(0.5, x - margin, 0, Layout.TOP - margin - math.round(drop))
 			end,
 			Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),
 			BackgroundTransparency = 1,
 			GroupTransparency = function()
 				if not state.IsOpen() then return 1 - clock.Shown() end
-				return 1 - Motion.Out(clock.Since(Timing.PANEL_DELAY, Timing.PANEL * 0.7))
+				return 1 - ScreenMotion.Shown(true, clock.Elapsed(), Timing.PANEL_DELAY)
 			end,
 			create("Frame")({
 				Name = "Holder",
@@ -454,12 +455,21 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		}),
 	})
 
+	-- The panel's title (LV and the rank) comes in as every title does (ScreenMotion.Title).
+	local titleAt = Timing.PANEL_DELAY + ScreenMotion.Timing.TITLE_DELAY
+	local titleHidden = function(): number
+		if not state.IsOpen() then return 0 end
+		return 1 - ScreenMotion.Shown(true, clock.Elapsed(), titleAt)
+	end
 	local panel = Components.Panel({ Brackets = true, Wide = true }, {
 		Name = "Panel",
 		Size = UDim2.fromScale(1, 1),
 		create("Frame")({
 			Name = "Level",
-			Position = UDim2.fromOffset(Layout.LV.X, Layout.LV.Y),
+			Position = function()
+				local slide = ScreenMotion.Title(state.IsOpen(), clock.Elapsed(), titleAt)
+				return UDim2.fromOffset(Layout.LV.X + math.round(slide), Layout.LV.Y)
+			end,
 			Size = UDim2.fromOffset(400, Layout.LV_TEXT),
 			BackgroundTransparency = 1,
 			ZIndex = 4,
@@ -496,6 +506,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 						Size = UDim2.fromOffset(0, Layout.LV_TEXT),
 						AutomaticSize = Enum.AutomaticSize.X,
 						TextSize = Layout.LV_TEXT,
+						TextTransparency = titleHidden,
 						Text = levelText,
 						create("UIScale")({
 							Scale = function()
@@ -512,6 +523,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 				AutomaticSize = Enum.AutomaticSize.X,
 				TextSize = Layout.RANK_TEXT,
 				TextColor3 = Palette.Gold,
+				TextTransparency = titleHidden,
 				Text = function()
 					return Header.RankName(level())
 				end,

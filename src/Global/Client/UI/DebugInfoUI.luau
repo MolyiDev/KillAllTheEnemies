@@ -54,8 +54,10 @@ local Layout = table.freeze({
 	LINE = 24,
 	GAP = 3,
 	TICK = 3,
-	-- The words' window ends this far left of the tick.
-	TICK_GAP = 8,
+	-- The words' window ends this far left of the tick, and the value INK_ROOM inside it: flush with the window's
+	-- clip, its ink's right edge was cut off (the user, 2026-11-30).
+	TICK_GAP = 5,
+	INK_ROOM = 3,
 	VALUE_WIDTH = 66,
 	VALUE_SIZE = 20,
 	NAME_SIZE = 14,
@@ -183,7 +185,7 @@ local function line(state: TDebugInfoState, data: TLine, rank: () -> number, fro
 				create("TextLabel")({
 					Name = "Value",
 					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.fromScale(1, 0.5),
+					Position = UDim2.new(1, -Layout.INK_ROOM, 0.5, 0),
 					Size = UDim2.fromOffset(Layout.VALUE_WIDTH, Layout.LINE),
 					BackgroundTransparency = 1,
 					FontFace = Font.Display,
@@ -201,8 +203,11 @@ local function line(state: TDebugInfoState, data: TLine, rank: () -> number, fro
 				create("TextLabel")({
 					Name = "Name",
 					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.new(1, -(Layout.VALUE_WIDTH + Layout.NAME_GAP), 0.5, 1),
-					Size = UDim2.fromOffset(window - Layout.VALUE_WIDTH - Layout.NAME_GAP, Layout.LINE),
+					Position = UDim2.new(1, -(Layout.INK_ROOM + Layout.VALUE_WIDTH + Layout.NAME_GAP), 0.5, 1),
+					Size = UDim2.fromOffset(
+						window - Layout.INK_ROOM - Layout.VALUE_WIDTH - Layout.NAME_GAP,
+						Layout.LINE
+					),
 					BackgroundTransparency = 1,
 					FontFace = Font.DisplayBold,
 					TextSize = Layout.NAME_SIZE,

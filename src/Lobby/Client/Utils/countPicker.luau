@@ -22,14 +22,16 @@ local Progress = Motion.Progress
 
 local Layout = table.freeze({
 	TRIGGER_TEXT = 34,
-	CAPTION_TEXT = 13,
+	CAPTION_TEXT = 20,
 	CHEVRON = 26,
 	-- The menu stands this far over the trigger, its rows this tall inside this much padding.
 	MENU_GAP = 12,
 	ROW = 50,
 	PAD = 8,
+	-- Room round the menu's panel in the clip it unfolds in, for its glow (about 34 px).
+	GLOW_ROOM = 40,
 	ROW_TEXT = 26,
-	PRICE_TEXT = 18,
+	PRICE_TEXT = 21,
 	ROBUX = 16,
 })
 
@@ -121,7 +123,7 @@ local function trigger(props: TProps, open: () -> number): TextButton
 		end,
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
-		Components.Panel({
+		Components.DarkPlate({
 			Brackets = hand.Rise,
 			BracketsClosed = props.IsOpen,
 			Glow = function()
@@ -309,12 +311,17 @@ local function menu(props: TProps, open: () -> number): { Instance }
 				props.SetOpen(false)
 			end,
 		}),
+		-- It unfolds upward inside a clip with GLOW_ROOM round the panel, the top's room growing with it: a clip the
+		-- panel's own size cut its glow off on every side.
 		create("Frame")({
 			Name = "Menu",
 			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.fromOffset(rect.Min.X, bottom),
+			Position = UDim2.fromOffset(rect.Min.X - Layout.GLOW_ROOM, bottom + Layout.GLOW_ROOM),
 			Size = function()
-				return UDim2.fromOffset(rect.Width, math.round(height * open()))
+				return UDim2.fromOffset(
+					rect.Width + 2 * Layout.GLOW_ROOM,
+					math.round((height + Layout.GLOW_ROOM) * open()) + Layout.GLOW_ROOM
+				)
 			end,
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
@@ -323,7 +330,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 			Components.Panel({ Glow = Palette.Pink, GlowTransparency = 0.55 }, {
 				Name = "Body",
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.fromScale(0, 1),
+				Position = UDim2.new(0, Layout.GLOW_ROOM, 1, -Layout.GLOW_ROOM),
 				Size = UDim2.fromOffset(rect.Width, height),
 				ZIndex = 1,
 				create("Frame")({

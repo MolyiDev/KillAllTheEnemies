@@ -32,7 +32,7 @@ local Layout = table.freeze({
 	-- NEW or the level, on a ribbon across the top right corner where he drew its tag.
 	RIBBON_ALONG = 100,
 	RIBBON_THICKNESS = 28,
-	TAG_TEXT = 16,
+	TAG_TEXT = 20,
 	-- The picture's frame and the picture's longer side.
 	ICON = Vector2.new(113, 92),
 	ICON_SIZE = 148,

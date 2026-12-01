@@ -1,0 +1,36 @@
+import "../Types/Player.blink"
+
+-- The rest after a boss (Game/Server/Services/RestService). Fired to everybody.
+
+-- A rest begins: (game seconds it lasts, bosses the run has beaten). Every choice starts over at none.
+event Started {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, u8)
+}
+
+-- Its timer, whenever it is paused or let go or its host changes: (game seconds left, paused, the UserId of the player who
+-- may pause it: the party's host).
+event Timer {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, boolean, f64)
+}
+
+-- A player's choice changed: (player, RestCore.EChoices).
+event Choice {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}
+
+-- The rest is over: the run goes on for whoever did not extract.
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

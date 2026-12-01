@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
@@ -107,30 +108,34 @@ function HealthBar.Build(state: Types.THudState, props: { [any]: any }): Frame
 			return if maxHealth > health then health / maxHealth else 2
 		end
 
-		dividers[index] = create("Frame")({
+		-- Only a line across the fill or the trail: over the empty well it would read as a cell still there. Every
+		-- line the same whole screen px wide (Components.Hairline).
+		dividers[index] = Components.Hairline(DIVIDER, function(): Color3
+			return if fraction() > at() then fillColor():Lerp(RIM_COLOR, DIVIDER_SHADE) else TRAIL_DIVIDER
+		end, function(): number
+			local where = at()
+			return if trail() > where or fraction() > where then 0 else 1
+		end, {
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = function()
 				return UDim2.fromScale(at(), 0)
 			end,
 			Size = UDim2.new(0, DIVIDER, 1, 0),
-			BorderSizePixel = 0,
 			ZIndex = 4,
-			-- Only a line across the fill or the trail: over the empty well it would read as a cell still there.
-			BackgroundColor3 = function()
-				return if fraction() > at() then fillColor():Lerp(RIM_COLOR, DIVIDER_SHADE) else TRAIL_DIVIDER
-			end,
-			BackgroundTransparency = function()
-				local where = at()
-				return if trail() > where or fraction() > where then 0 else 1
-			end,
-		})
+		}, true)
 	end
 
 	return create("Frame")({
 		Name = "HealthBar",
-		BackgroundColor3 = RIM_COLOR,
+		BackgroundColor3 = WELL,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+		-- The rim and the gap inside it in whole screen px, over the fill (Components.Border): a well inset in the rim
+		-- and a track inset in the well snapped a px wider on some sides than others below 1080.
+		Components.Border(4, {
+			{ Name = "Rim", Px = RIM, Color = RIM_COLOR },
+			{ Name = "Gap", Px = GAP, Color = WELL },
+		}, 4),
 		create("UIScale")({
 			Scale = function()
 				return 1 + STRIKE_THUMP * strike()
@@ -174,7 +179,7 @@ function HealthBar.Build(state: Types.THudState, props: { [any]: any }): Frame
 			Name = "Well",
 			Position = UDim2.fromOffset(RIM, RIM),
 			Size = UDim2.new(1, -2 * RIM, 1, -2 * RIM),
-			BackgroundColor3 = WELL,
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			create("Frame")({

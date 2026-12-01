@@ -49,6 +49,13 @@ function BodyPoseController.Kick(model: Model?, scale: number)
 	rig.KickVelocity += Tune.KICK_ANGLE * Tune.KICK_SPEED * math.exp(1) * scale
 end
 
+-- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
+-- empty-handed copy.
+function BodyPoseController.Draw(model: Model)
+	local rig = rigs[model]
+	if rig then rig.Raise = 0 end
+end
+
 -- Puts `copy`, a clone of `model`, back at rest: the clone took the pose's C0s (the lean, the hips' turn, the head's
 -- aim) with it, frozen mid-motion.
 function BodyPoseController.Unpose(model: Model, copy: Model)

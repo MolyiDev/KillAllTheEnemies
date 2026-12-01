@@ -211,6 +211,10 @@
                 // The explosives of the T-Rex's escape (Assets/models/Bosses/TRex/anim/dynamite_rbxm.luau). Rojo's too.
                 "Dynamite": {
                     "$path": "Assets/models/Bosses/TRex/fbx/Dynamite.rbxm"
+                },
+                // The extraction aircraft, scenery for its scenes (Assets/models/Heli/export.luau). Rojo's too.
+                "Heli": {
+                    "$path": "Assets/models/Heli/Nighthawk.rbxm"
                 }
             }
         },

@@ -11,6 +11,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -44,7 +45,7 @@ local Layout = table.freeze({
 	PLATE = Vector2.new(740, 800),
 	PLATE_SIZE = Vector2.new(440, 64),
 	SKIN_WORD = Vector2.new(24, 24),
-	SKIN_WORD_TEXT = 16,
+	SKIN_WORD_TEXT = 21,
 	SKIN_NAME = Vector2.new(80, 17),
 	SKIN_NAME_TEXT = 29,
 	SKIN_COUNT_RIGHT = 419,
@@ -66,7 +67,10 @@ local INNER_RING_TRANSPARENCY = 0.72
 local INNER_FILL_TRANSPARENCY = 0.96
 
 local Timing = table.freeze({
-	STAGE_DELAY = 0.06,
+	-- The second panel in, after the list: the stage drops in with its art, and the gun after it, as every screen's
+	-- subject.
+	STAGE_DELAY = ScreenMotion.PanelDelay(2),
+	GUN_DELAY = ScreenMotion.PanelDelay(2) + ScreenMotion.Timing.SUBJECT_DELAY,
 	-- The rings grow onto their size from this share of it.
 	RINGS_FROM = 0.9,
 	-- The gun's idle sway: degrees each way and seconds a swing.
@@ -84,9 +88,8 @@ local Timing = table.freeze({
 	BURST = 0.6,
 	BURST_REACH = 90,
 	GLOW = 0.6,
-	-- The plate, the swatch and EXIT rise in last, under everything.
-	BOTTOM_DELAYS = { 0.2, 0.24, 0.28 },
-	RISE = 24,
+	-- The plate and the swatches drop in under the gun, the stage's bottom.
+	BOTTOM_DELAYS = { 0.2, 0.24 },
 })
 
 local Stage = {}
@@ -111,7 +114,14 @@ end
 
 function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, elapsed: () -> number): { Instance }
 	local stageFade = Parts.Faded(state, elapsed, Timing.STAGE_DELAY)
-	local stageIn = Parts.Since(state, elapsed, Timing.STAGE_DELAY, Parts.Timing.SLIDE)
+	local stageIn = Parts.Since(state, elapsed, Timing.STAGE_DELAY, ScreenMotion.Timing.IN)
+	local stageDrop = Parts.Drop(state, elapsed, Timing.STAGE_DELAY)
+	local gunDrop = Parts.Drop(state, elapsed, Timing.GUN_DELAY, ScreenMotion.Timing.SUBJECT_DROP)
+	local stageAt = function(at: Vector2): () -> UDim2
+		return function(): UDim2
+			return UDim2.fromOffset(at.X, at.Y + math.round(stageDrop()))
+		end
+	end
 	local shown = function(alpha: number): () -> number
 		return function(): number
 			return alpha + (1 - alpha) * stageFade()
@@ -120,7 +130,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 
 	-- The moment the gun on the stage last came on: the open, the pick of another, or of another look of it.
 	local cameAt = derive(function(): number
-		return math.max(state.ToggledAt() + Timing.STAGE_DELAY, state.SelectedAt(), state.LookAt())
+		return math.max(state.ToggledAt() + Timing.GUN_DELAY, state.SelectedAt(), state.LookAt())
 	end)
 	local looks = derive(function(): number
 		local selected = GUNS[state.Selected()]
@@ -209,24 +219,27 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		CheeredAt = cheeredAt,
 		IsActive = state.IsOpen,
 	}, {
-		Position = UDim2.fromOffset(Layout.STAGE.X, Layout.STAGE.Y),
+		Position = stageAt(Layout.STAGE),
 	}, {
-		Position = UDim2.fromOffset(Layout.STAGE.X, Layout.STAGE.Y),
+		Position = stageAt(Layout.STAGE),
 		-- Over the gun.
 		ZIndex = 3,
 	})
 
-	local plateAway = Parts.Away(state, elapsed, Timing.BOTTOM_DELAYS[1])
+	local plateDrop = Parts.Drop(state, elapsed, Timing.BOTTOM_DELAYS[1], ScreenMotion.Timing.PIECE_DROP)
 	local plateFade = Parts.Faded(state, elapsed, Timing.BOTTOM_DELAYS[1])
+	local plateLanded = Parts.Landed(state, elapsed, Timing.BOTTOM_DELAYS[1])
 	-- The swatch grows in rather than fading under a group: it holds a gun's picture, and a group redraws its whole
-	-- canvas for every frame of that.
+	-- canvas for every frame of that. It goes through one only while the screen shuts (swatchesGroup).
 	local swatchAway = Parts.Away(state, elapsed, Timing.BOTTOM_DELAYS[2])
-	local exitAway = Parts.Away(state, elapsed, Timing.BOTTOM_DELAYS[3])
+	local exitGone = derive(function(): number
+		return ScreenMotion.Gone(state.IsOpen(), elapsed())
+	end)
 
 	local stage = create("Frame")({
 		Name = "Stage",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.STAGE.X, Layout.STAGE.Y),
+		Position = stageAt(Layout.STAGE),
 		Size = UDim2.fromOffset(Layout.OUTER, Layout.OUTER),
 		BackgroundTransparency = 1,
 		create("UIScale")({
@@ -280,7 +293,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		Name = "Floor",
 		Visible = isRings,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.FLOOR.X, Layout.FLOOR.Y),
+		Position = stageAt(Layout.FLOOR),
 		Size = UDim2.fromOffset(Layout.FLOOR_SIZE.X, Layout.FLOOR_SIZE.Y),
 		BackgroundTransparency = 1,
 		create("UIScale")({
@@ -317,7 +330,9 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 	}, {
 		Name = "Gun",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.GUN.X, Layout.GUN.Y),
+		Position = function()
+			return UDim2.fromOffset(Layout.GUN.X, Layout.GUN.Y + math.round(gunDrop()))
+		end,
 		Size = UDim2.fromOffset(Layout.GUN_BOX, Layout.GUN_BOX),
 		ZIndex = 2,
 		create("UIScale")({
@@ -331,7 +346,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 	local plateGroup = create("CanvasGroup")({
 		Name = "Skin",
 		Position = function()
-			return UDim2.fromOffset(Layout.PLATE.X - 48, Layout.PLATE.Y - 48 + math.round(Timing.RISE * plateAway()))
+			return UDim2.fromOffset(Layout.PLATE.X - 48, Layout.PLATE.Y - 48 + math.round(plateDrop()))
 		end,
 		Size = UDim2.fromOffset(Layout.PLATE_SIZE.X + 96, Layout.PLATE_SIZE.Y + 96),
 		BackgroundTransparency = 1,
@@ -341,6 +356,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 			Name = "Plate",
 			Position = UDim2.fromOffset(48, 48),
 			Size = UDim2.fromOffset(Layout.PLATE_SIZE.X, Layout.PLATE_SIZE.Y),
+			Components.Sheen(plateLanded, 3, Layout.PLATE_SIZE.X / Layout.PLATE_SIZE.Y),
 			Label({
 				Position = UDim2.fromOffset(Layout.SKIN_WORD.X, Layout.SKIN_WORD.Y),
 				Size = UDim2.fromOffset(60, Layout.SKIN_WORD_TEXT),
@@ -388,7 +404,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 				local across = (shownLook - (looks() - 1) / 2) * step
 				return UDim2.fromOffset(
 					Layout.SWATCH.X + Layout.SWATCH_SIZE / 2 + math.round(across),
-					Layout.SWATCH.Y + Layout.SWATCH_SIZE / 2 + math.round(Timing.RISE * swatchAway())
+					Layout.SWATCH.Y + Layout.SWATCH_SIZE / 2 - math.round(ScreenMotion.Timing.PIECE_DROP * swatchAway())
 				)
 			end,
 			Size = UDim2.fromOffset(Layout.SWATCH_SIZE, Layout.SWATCH_SIZE),
@@ -457,9 +473,17 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		})
 	end
 
-	local exit = Components.Exit(exitAway, actions.Close)
+	local lift = Parts.Lift(state, elapsed)
+	local swatchesGroup = Components.FadeGroup("Swatches", Parts.Leaving(state, elapsed), {
+		Position = function()
+			return UDim2.fromOffset(0, math.round(lift()))
+		end,
+		Size = UDim2.fromScale(1, 1),
+		ZIndex = 3,
+	}, swatches)
+	local exit = Components.Exit(exitGone, actions.Close)
 
-	return { stage, floor, gun, turntable.Grab, plateGroup, swatches, exit, showcase, showcaseFront }
+	return { stage, floor, gun, turntable.Grab, plateGroup, swatchesGroup, exit, showcase, showcaseFront }
 end
 
 return Stage

@@ -37,7 +37,7 @@ local Layout = table.freeze({
 	FAN_PIVOT_DROP = 14,
 	FAN_SPREAD = 0.36,
 	LABEL_X = 56,
-	LABEL_TEXT = 17,
+	LABEL_TEXT = 20,
 })
 
 local Timing = table.freeze({

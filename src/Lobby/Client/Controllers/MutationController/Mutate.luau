@@ -17,6 +17,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -38,19 +39,20 @@ local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the screen's top left.
 local Layout = table.freeze({
-	INGREDIENTS = { Vector2.new(328, 306), Vector2.new(638, 306) },
+	-- 4 px under his: a slot grown by the panel's rise reaches 20 px up under a press, 2 px short of the header's rule.
+	INGREDIENTS = { Vector2.new(328, 286), Vector2.new(638, 286) },
 	INGREDIENT_SIZE = 230,
 	-- Inside an ingredient: the cost tag, the picture, the name band.
-	COST_TAG = Rect.new(12, 12, 65, 40),
+	COST_TAG = Rect.new(12, 12, 72, 44),
 	PICTURE_CENTRE = Vector2.new(115, 92),
 	ENEMY = 116,
 	BAND = 45,
-	BAND_TEXT = 19,
-	PLUS = Vector2.new(597, 421),
+	BAND_TEXT = 21,
+	PLUS = Vector2.new(597, 401),
 	PLUS_SIZE = 34,
-	ARROW = Vector2.new(909, 421),
+	ARROW = Vector2.new(909, 401),
 	ARROW_SIZE = 44,
-	RESULT = Rect.new(952, 306, 1592, 536),
+	RESULT = Rect.new(952, 286, 1592, 516),
 	-- Inside the result card.
 	FLASK_CENTRE = Vector2.new(119, 115),
 	BOTTLE = 124,
@@ -70,31 +72,32 @@ local Layout = table.freeze({
 	},
 	RARITY_TAG_Y = 182,
 	RARITY_TAG_HEIGHT = 26,
-	TAG_TEXT = 14,
-	-- SELECT SOULS and the cards under it: six across his panel's column, 24 apart (the bracket check: a 190 px Take
-	-- card reaches 15 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
-	HEADER_Y = 562,
-	CARDS_Y = 626,
+	TAG_TEXT = 20,
+	-- SELECT SOULS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
+	-- card reaches 17 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
+	HEADER_Y = 538,
+	CARDS_Y = 602,
 	CARD_SIZE = Vector2.new(190, 170),
 	CARD_MIN = 150,
-	CARD_GAP = 24,
+	CARD_GAP = 25,
 	CARD_ENEMY_Y = 58,
 	CARD_ENEMY = 92,
 	CARD_NAME_Y = 107,
-	CARD_NAME_TEXT = 18,
+	CARD_NAME_TEXT = 21,
 	CARD_COUNT_Y = 135,
 	CARD_COUNT_TEXT = 21,
 	CHECK = 26,
-	-- BREW POTION, 40 px off the count trigger: past the reach of a 1024 px Operate slab at its press.
-	BREW = Rect.new(568, 845, 1592, 917),
-	COUNT = Rect.new(328, 845, 528, 917),
+	-- BREW POTION, 42 px off the count trigger: past the reach of a 1022 px Operate slab at its press. Every screen's
+	-- primary slab is 78 px (a 72 px face in its rim), its bottom his 917.
+	BREW = Rect.new(570, 839, 1592, 917),
+	COUNT = Rect.new(328, 839, 528, 917),
 	-- Round the souls' cards inside the group that fades them out for the tray: their glow, brackets and growth.
 	SOULS_MARGIN = 48,
 	-- The scrolling row's clip, this far out of the column at either side: inside the panel's border, past a pressed
-	-- card's brackets (13 px at 150 wide).
+	-- card's brackets (15 px at 150 wide).
 	ROW_MARGIN = 24,
 	BREW_TEXT = 30,
-	BREW_GLYPH = 34,
+	BREW_GLYPH = 30,
 	ROBUX = 26,
 })
 
@@ -112,16 +115,9 @@ local ROW_CANVAS = ROW_WIDTH + 2 + 2 * Layout.ROW_MARGIN
 local IS_ROW_SCROLLED = ROW_CANVAS > ROW_WINDOW
 
 local Timing = table.freeze({
-	-- The open's staging, by what the page is for: the souls, the slots and the result, then the bottom row.
-	CARDS_DELAY = 0.04,
-	CARDS_STAGGER = 0.035,
-	SLOTS_DELAY = 0.1,
-	RESULT_DELAY = 0.16,
-	BOTTOM_DELAY = 0.22,
-	RISE = 26,
-	-- The bottom row (BREW and the count) rises less: it stands 23 px off the panel's bottom edge, and its brackets 6 px
-	-- out of it, so a longer rise starts it past the edge.
-	BOTTOM_RISE = 12,
+	-- The open's staging is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots
+	-- and the result, the souls' title, the souls, the bottom row. Each card grows onto its place; the title slides in
+	-- from the left as every title does; the glyphs between the slots and the result and the bottom row drop in.
 	-- A pick: the picture drops into its slot and the slot flashes.
 	PICK = 0.34,
 	PICK_DROP = 30,
@@ -306,10 +302,7 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 		Name = `Ingredient{index}`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(
-				at.X + size / 2 + math.round(shake()),
-				at.Y + (size + topGrowth()) / 2 + math.round(Timing.RISE * (1 - shown()))
-			)
+			return UDim2.fromOffset(at.X + size / 2 + math.round(shake()), at.Y + (size + topGrowth()) / 2)
 		end,
 		Size = function()
 			return UDim2.fromOffset(size, size + topGrowth())
@@ -325,7 +318,7 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return (0.9 + 0.1 * shown()) * hand.Scale()
+				return shown() * hand.Scale()
 			end,
 		}),
 		Components.Card({
@@ -364,7 +357,7 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					return if isEnough() then accent() else Palette.Grey
 				end,
 				true,
-				16,
+				20,
 				{
 					Position = UDim2.fromOffset(Layout.COST_TAG.Min.X, Layout.COST_TAG.Min.Y),
 					Size = UDim2.fromOffset(Layout.COST_TAG.Width, Layout.COST_TAG.Height),
@@ -723,10 +716,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			local jolt = shake()
 			return UDim2.fromOffset(
 				rect.Min.X + rect.Width / 2 + math.round(jolt.X),
-				rect.Min.Y
-					+ (rect.Height + topGrowth()) / 2
-					+ math.round(jolt.Y)
-					+ math.round(Timing.RISE * (1 - shown()))
+				rect.Min.Y + (rect.Height + topGrowth()) / 2 + math.round(jolt.Y)
 			)
 		end,
 		Size = function()
@@ -744,7 +734,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return (0.9 + 0.1 * shown()) * hand.Scale()
+				return shown() * hand.Scale()
 			end,
 		}),
 		Components.Card({
@@ -822,17 +812,14 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 					front,
 				}),
 			}),
-			create("Frame")({
+			Components.Hairline(1, accent, 0.6, {
 				Name = "Divider",
 				Position = UDim2.fromOffset(Layout.DIVIDER_X, Layout.DIVIDER.X),
 				Size = function()
 					return UDim2.fromOffset(1, Layout.DIVIDER.Y - Layout.DIVIDER.X + topGrowth())
 				end,
-				BackgroundColor3 = accent,
-				BackgroundTransparency = 0.6,
-				BorderSizePixel = 0,
 				ZIndex = 3,
-			}),
+			}, true),
 			create("Frame")({
 				Name = "Words",
 				Position = function()
@@ -896,7 +883,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 						AutomaticSize = Enum.AutomaticSize.X,
 						Size = UDim2.fromOffset(0, 15),
 						FontFace = Font.DisplayBold,
-						TextSize = 15,
+						TextSize = 20,
 						TextColor3 = Palette.Lavender,
 						TextTransparency = textAway,
 						Text = rarityWords,
@@ -914,7 +901,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			Position = function()
 				return UDim2.fromOffset(
 					Layout.PLUS.X,
-					Layout.PLUS.Y + topShift() + math.round(Timing.RISE * (1 - shown()))
+					Layout.PLUS.Y + topShift() - math.round(ScreenMotion.Timing.PIECE_DROP * (1 - shown()))
 				)
 			end,
 			Size = UDim2.fromOffset(Layout.PLUS_SIZE * 2, Layout.PLUS_SIZE * 2),
@@ -934,7 +921,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 				local nudge = if times and brewing() then 6 * math.abs(math.sin(state.Now() * 8)) else 0
 				return UDim2.fromOffset(
 					Layout.ARROW.X + math.round(nudge),
-					Layout.ARROW.Y + topShift() + math.round(Timing.RISE * (1 - shown()))
+					Layout.ARROW.Y + topShift() - math.round(ScreenMotion.Timing.PIECE_DROP * (1 - shown()))
 				)
 			end,
 			Size = Components.PictureBox(Layout.ARROW_SIZE),
@@ -959,7 +946,7 @@ local function energyCard(
 	local enemyId = enemy.Id
 	local kind = enemy.Energy
 	local x = Parts.LEFT + 2 + (index - 1) * (CARD_WIDTH + Layout.CARD_GAP)
-	local dealt = Parts.Dealt(state, 1, Timing.CARDS_DELAY + Timing.CARDS_STAGGER * (index - 1))
+	local dealt = Parts.Dealt(state, 1, ScreenMotion.Deal(0, 3, index))
 	local isKnown = derive(function(): boolean
 		return state.Discovered()[enemyId] == true or (state.Energy()[enemyId] or 0) > 0
 	end)
@@ -993,10 +980,7 @@ local function energyCard(
 		Position = function()
 			return UDim2.fromOffset(
 				x + CARD_WIDTH / 2 + math.round(shake()),
-				Layout.CARDS_Y
-					+ topGrowth()
-					+ (Layout.CARD_SIZE.Y + cardsGrowth()) / 2
-					+ math.round(Timing.RISE * (1 - dealt()))
+				Layout.CARDS_Y + topGrowth() + (Layout.CARD_SIZE.Y + cardsGrowth()) / 2
 			)
 		end,
 		Size = function()
@@ -1015,7 +999,7 @@ local function energyCard(
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return (0.9 + 0.1 * dealt()) * hand.Scale()
+				return dealt() * hand.Scale()
 			end,
 		}),
 		Components.Card({
@@ -1209,16 +1193,18 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 						return if isLive() then 0 else 0.4
 					end,
 				}),
-				Label({
-					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.BREW_TEXT),
-					TextSize = Layout.BREW_TEXT,
-					TextColor3 = function()
-						return if isLive() then Palette.White else Palette.Lavender
-					end,
-					Text = words,
-				}),
+				-- Letter-spaced as every primary slab's word is; spaced by letter, so built again as the words change.
+				function()
+					local text = words()
+					return vide.untrack(function()
+						return Components.Tracked(text, Layout.BREW_TEXT, 2, Font.Display, {
+							LayoutOrder = 2,
+							Color = function()
+								return if isLive() then Palette.White else Palette.Lavender
+							end,
+						})
+					end)
+				end,
 				Components.Icon("Robux", {
 					Name = "Robux",
 					LayoutOrder = 3,
@@ -1308,10 +1294,10 @@ local function soulsRow(
 end
 
 function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any }
-	local slots = Parts.Dealt(state, 1, Timing.SLOTS_DELAY)
-	local result = Parts.Dealt(state, 1, Timing.RESULT_DELAY)
-	local bottom = Parts.Dealt(state, 1, Timing.BOTTOM_DELAY)
-	local header = Parts.Dealt(state, 1, 0)
+	local slots =
+		{ Parts.Dealt(state, 1, ScreenMotion.Deal(0, 1, 1)), Parts.Dealt(state, 1, ScreenMotion.Deal(0, 1, 2)) }
+	local result = Parts.Dealt(state, 1, ScreenMotion.Deal(0, 1, 3))
+	local bottom = Parts.Dealt(state, 1, ScreenMotion.Deal(0, 4, 1))
 	-- Once for the count menu's rows.
 	local souls = derive(function(): number
 		return affordable(state)
@@ -1333,10 +1319,11 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 	end
 
 	return {
-		ingredient(state, actions, 1, slots),
-		ingredient(state, actions, 2, slots),
+		ingredient(state, actions, 1, slots[1]),
+		ingredient(state, actions, 2, slots[2]),
 		resultCard(state, actions, result),
 		motes(state),
+		-- The souls' title comes in as every title does, on its row of the wave.
 		Parts.Header(
 			Tray.Title(state, soulsShown),
 			Tray.Info(state, soulsShown),
@@ -1347,9 +1334,10 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			nil,
 			{
 				Position = function()
-					return UDim2.fromOffset(Parts.LEFT, Layout.HEADER_Y + topGrowth() + math.round(12 * (1 - header())))
+					return UDim2.fromOffset(Parts.LEFT, Layout.HEADER_Y + topGrowth())
 				end,
-			}
+			},
+			Parts.Titled(state, 1, ScreenMotion.Deal(0, 2, 1))
 		),
 		Components.FadeGroup("Souls", soulsShown, {
 			Position = function()
@@ -1367,16 +1355,15 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			soulsRow(state, cards, groupAt, soulsShown, soulsDrop),
 		}),
 		Tray.Build(state),
-		-- His rects, so the bottom row keeps its place as the panel grows over it, rising in as one; over the cards,
+		-- His rects, so the bottom row keeps its place as the panel grows over it, dropping in as one; over the cards,
 		-- where the count's menu opens.
-		create("Frame")({
-			Name = "Bottom",
+		Components.FadeGroup("Bottom", bottom, {
 			Position = function()
-				return UDim2.fromOffset(0, Parts.Lift() + math.round(Timing.BOTTOM_RISE * (1 - bottom())))
+				return UDim2.fromOffset(0, Parts.Lift() - math.round(ScreenMotion.Timing.PIECE_DROP * (1 - bottom())))
 			end,
 			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
 			ZIndex = 11,
+		}, {
 			brewButton(state, actions),
 			countPicker.Build({
 				Rect = Layout.COUNT,

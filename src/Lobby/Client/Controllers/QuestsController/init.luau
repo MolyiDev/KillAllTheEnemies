@@ -14,6 +14,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
@@ -41,7 +42,7 @@ local Tune = table.freeze({
 	-- Above the lobby's HUD, under the settings screen.
 	DISPLAY_ORDER = 5,
 	-- It is drawn this long after it is shut, for its way out.
-	LEAVE_SECONDS = 0.45,
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.4,
 	-- A CLAIM ALL's cards strike one after another, top to bottom, this far apart.
@@ -316,7 +317,7 @@ QuestsController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Quests"),
 		Gui = "Quests",
-		Tabs = { First = "DAILY", Last = "WEEKLY" },
+		Tabs = { First = "Tab1", Last = "Tab2" },
 		Keys = {
 			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = actions.ClaimAll },
 		},

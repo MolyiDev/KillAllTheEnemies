@@ -40,7 +40,7 @@ local Tune = table.freeze({
 	-- How long the clock keeps ticking after anything starts a timed gesture: the longest one is shorter.
 	MOTION_SECONDS = 1.6,
 	-- Longer than the screen's way out (CodesUI): it is drawn this long after it is shut.
-	LEAVE_SECONDS = CodesUI.LEAVE_SECONDS + 0.05,
+	LEAVE_SECONDS = CodesUI.LEAVE_SECONDS,
 	-- The least time between the press and its answer showing: the field's scan and REDEEM's rattle get to play.
 	WIND_UP = 0.32,
 	-- An answer that never came is given up after this long.

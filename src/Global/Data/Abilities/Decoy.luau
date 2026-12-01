@@ -29,6 +29,10 @@ local data: TData.TAbility = {
 			{ Stat = "BlastRadius", Label = "BLAST SIZE", Value = 16 },
 		},
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 10 } },
+		{
+			{ Stat = "Damage", Label = "POP DAMAGE", Value = 270 },
+			{ Stat = "Radius", Label = "LURE RANGE", Value = 48 },
+		},
 	},
 }
 

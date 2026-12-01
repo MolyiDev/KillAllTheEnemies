@@ -7,7 +7,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -25,45 +27,41 @@ local Layout = table.freeze({
 	PANEL = Vector2.new(40, 190),
 	SIZE = Vector2.new(440, 850),
 	MARGIN = 48,
-	-- The two headers: the picture's middle and longer side, the word, the right-hand count, the rule; COMPLETION's
-	-- sits COMPLETION_Y lower, his 336 plus a card step for the third page's card, which keeps his 41 px under it.
-	GLYPH = Vector2.new(35, 39),
-	GLYPH_SIZE = 19,
-	TITLE = Vector2.new(56, 24),
-	TITLE_TEXT = 29,
+	-- The panel's title and COMPLETION, a section of it (Heading): the title's top left, the count's right edge, the
+	-- rule; COMPLETION's sits COMPLETION_Y lower, his 336 plus a card step for the third page's card.
+	TITLE = Vector2.new(24, 24),
 	COUNT_RIGHT = 416,
-	COUNT_Y = 30,
-	COUNT_TEXT = 18,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 392,
 	COMPLETION_Y = 460,
 	BAR = Vector2.new(24, 546),
 	BAR_SIZE = Vector2.new(392, 14),
 	-- The page cards: the first one's top left, the step down, their size; inside one the glyph's tile, the name, the
-	-- count and the NEW ribbon over the top right corner.
-	CARD = Vector2.new(24, 91),
+	-- count and the NEW ribbon over the top right corner. 22 apart and 28 in from the panel's sides: a card's brackets
+	-- reach 25 px out across and 13 down at a press.
+	CARD = Vector2.new(28, 91),
 	CARD_STEP = 124,
-	CARD_SIZE = Vector2.new(392, 104),
+	CARD_SIZE = Vector2.new(384, 102),
 	-- 5 out, opening 2 under the hand: cards 20 apart, and his 6 + 4 crossed the next card's.
-	TILE = Vector2.new(16, 16),
+	TILE = Vector2.new(16, 15),
 	TILE_SIZE = 72,
 	-- The picture's longer side, centred in the tile.
 	TILE_PICTURE = 62,
-	NAME = Vector2.new(107, 22),
+	NAME = Vector2.new(107, 21),
 	NAME_TEXT = 32,
-	FOUND = Vector2.new(107, 62),
-	FOUND_TEXT = 17,
+	FOUND = Vector2.new(107, 61),
+	FOUND_TEXT = 20,
 	NEW_ALONG = 64,
 	NEW_THICKNESS = 20,
-	NEW_TEXT = 13,
+	NEW_TEXT = 20,
 })
 
+-- The categories' panel drops in second, after the grid (ScreenMotion).
+local PANEL_ORDER = 2
+
 local Timing = table.freeze({
-	PANEL_DELAY = 0.05,
-	PANEL_SLIDE = 40,
-	-- The page cards grow in one after the other.
-	CARDS_DELAY = 0.12,
-	CARDS_STAGGER = 0.06,
+	-- The page cards grow in down their column once their panel is coming (ScreenMotion.Deal: a column's wave).
+	PANEL_DELAY = ScreenMotion.PanelDelay(PANEL_ORDER),
 	-- A card's NEW slaps in this long after it starts growing in, as it lands.
 	NEW_DELAY = 0.34,
 	-- A count going up is punched this much; the bar slides to its new share and its fill flares.
@@ -88,7 +86,10 @@ local function pageCard(
 	local key = category.Key
 	local accent = category.Accent
 	local hand = Hand.React("Take")
-	local away = Parts.Away(state, elapsed, Timing.CARDS_DELAY + Timing.CARDS_STAGGER * (key - 1))
+	local delay = ScreenMotion.Deal(Timing.PANEL_DELAY, key)
+	local away = derive(function(): number
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay, ScreenMotion.Timing.DEAL)
+	end)
 	local found = derive(function(): number
 		return Parts.FoundCount(state, category)
 	end)
@@ -147,15 +148,17 @@ local function pageCard(
 				Name = "Tile",
 				Position = UDim2.fromOffset(Layout.TILE.X, Layout.TILE.Y),
 				Size = UDim2.fromOffset(Layout.TILE_SIZE, Layout.TILE_SIZE),
-				BackgroundColor3 = Parts.EdgeOf(accent),
+				BackgroundColor3 = Parts.STAT_FACE,
 				BorderSizePixel = 0,
 				ZIndex = 4,
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+				Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.EdgeOf(accent) } }),
+				-- Clips the picture inside the edge.
 				create("Frame")({
 					Name = "Face",
 					Position = UDim2.fromOffset(1, 1),
 					Size = UDim2.new(1, -2, 1, -2),
-					BackgroundColor3 = Parts.STAT_FACE,
+					BackgroundTransparency = 1,
 					BorderSizePixel = 0,
 					ClipsDescendants = true,
 					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
@@ -204,7 +207,7 @@ local function pageCard(
 				Along = Layout.NEW_ALONG,
 				Thickness = Layout.NEW_THICKNESS,
 				TextSize = Layout.NEW_TEXT,
-				Delay = Timing.CARDS_DELAY + Timing.CARDS_STAGGER * (key - 1) + Timing.NEW_DELAY,
+				Delay = delay + Timing.NEW_DELAY,
 				CallOrder = key - 1,
 				ZIndex = 6,
 			}),
@@ -212,33 +215,76 @@ local function pageCard(
 	}) :: TextButton
 end
 
--- One of his two headers, `y` px below the first's place, with its right-hand count when it has one.
-local function header(glyph: Instance, word: string, color: Color3, count: Instance?, y: number): { Instance }
+-- The panel's title ("Panel") or COMPLETION ("Section"), its top `y` px below the first's, with its right-hand count when
+-- it has one (`count`: its words, `punch` its pop). A title (ScreenMotion.Title): from `at` (seconds into the open) it
+-- slides in from the left and fades, its rule drawing out.
+local function header(
+	state: Types.TIndexState,
+	elapsed: () -> number,
+	at: number,
+	kind: string,
+	glyph: number,
+	word: string,
+	count: (() -> string)?,
+	punch: (() -> number)?,
+	y: number
+): { any }
+	local shown = derive(function(): number
+		if not state.IsOpen() then return 1 end
+		return ScreenMotion.Shown(true, elapsed(), at)
+	end)
+	local ruled = derive(function(): number
+		return ScreenMotion.Rule(state.IsOpen(), elapsed(), at)
+	end)
+	local look = Heading.Look
+	local size = if kind == "Panel" then look.PANEL_TITLE else look.SECTION_TITLE
+	local middle = Layout.TITLE.Y + y + size / 2
+	local ruleGap = if kind == "Panel" then look.PANEL_RULE_GAP else look.SECTION_RULE_GAP
+
 	return {
-		glyph,
-		Label({
-			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + y),
-			Size = UDim2.fromOffset(260, Layout.TITLE_TEXT),
-			TextSize = Layout.TITLE_TEXT,
-			TextColor3 = color,
-			Text = word,
+		Components.FadeGroup(`{word}Title`, shown, {
+			Position = function()
+				return UDim2.fromOffset(math.round(ScreenMotion.Title(state.IsOpen(), elapsed(), at)), 0)
+			end,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+		}, {
+			Heading.Title(kind, { Glyph = glyph, Text = word }, {
+				Position = UDim2.fromOffset(Layout.TITLE.X, middle),
+			}),
+			if count
+				then Heading.Info({ Text = count }, {
+					Name = "Count",
+					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, middle),
+					-- A count going up punches it, from its right end.
+					if punch
+						then create("UIScale")({
+							Scale = function()
+								return 1 + punch()
+							end,
+						})
+						else nil,
+				})
+				else nil,
 		}),
-		create("Frame")({
-			Name = "Rule",
-			Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y + y),
-			Size = UDim2.fromOffset(Layout.RULE_WIDTH, 1),
-			BackgroundColor3 = Parts.RULE,
-			BorderSizePixel = 0,
+		Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
+			Position = UDim2.fromOffset(Layout.RULE.X, Layout.TITLE.Y + y + ruleGap),
 			ZIndex = 4,
 		}),
-		-- Last, so a header without one leaves no hole in the list.
-		count,
 	}
 end
 
 function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions, elapsed: () -> number): Frame
-	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
-	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
+	local drop = Parts.Drop(state, elapsed, PANEL_ORDER)
+	local faded = Parts.Faded(state, elapsed, ScreenMotion.PanelDelay(PANEL_ORDER))
+	local shown = derive(function(): number
+		return 1 - faded()
+	end)
+	local landed = Parts.Landed(state, elapsed, PANEL_ORDER)
+	local barAt = ScreenMotion.Deal(Timing.PANEL_DELAY, #Parts.CATEGORIES + 2)
+	local barIn = derive(function(): number
+		return ScreenMotion.Piece(state.IsOpen(), elapsed(), barAt)
+	end)
 	local total = derive(function(): number
 		local count = 0
 		for _, category in Parts.CATEGORIES do
@@ -268,11 +314,12 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 	end
 
 	-- The panel and what is written on it fade as one picture in a group with room for its shadow; the cards move
-	-- under the hand and hold pictures, so they grow in on their own instead.
+	-- under the hand and hold pictures, so they grow in on their own and fade through a group only while the screen
+	-- comes and goes.
 	return create("Frame")({
 		Name = "Categories",
 		Position = function()
-			return UDim2.fromOffset(Layout.PANEL.X - math.round(Timing.PANEL_SLIDE * away()), Layout.PANEL.Y - lift())
+			return UDim2.fromOffset(Layout.PANEL.X, Layout.PANEL.Y - lift() + math.round(drop()))
 		end,
 		Size = size,
 		BackgroundTransparency = 1,
@@ -287,52 +334,39 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 				Name = "Panel",
 				Position = UDim2.fromOffset(margin, margin),
 				Size = size,
+				Components.Sheen(landed, 6, Layout.SIZE.X / Layout.SIZE.Y),
 				header(
-					Components.Picture(EIcons.Skull, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-						Size = Components.PictureBox(Layout.GLYPH_SIZE),
-						ZIndex = 4,
-					}),
+					state,
+					elapsed,
+					Timing.PANEL_DELAY + ScreenMotion.Timing.TITLE_DELAY,
+					"Panel",
+					EIcons.Skull,
 					"CATEGORIES",
-					Palette.White,
+					nil,
 					nil,
 					0
 				),
 				header(
-					Components.Picture(EIcons.Trophy, {
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y + Layout.COMPLETION_Y),
-						Size = Components.PictureBox(Layout.GLYPH_SIZE),
-						ZIndex = 4,
-					}),
+					state,
+					elapsed,
+					-- Its row in the wave, under the page cards.
+					ScreenMotion.Deal(Timing.PANEL_DELAY, #Parts.CATEGORIES + 1),
+					"Section",
+					EIcons.Trophy,
 					"COMPLETION",
-					Palette.Gold,
-					Label({
-						Name = "Total",
-						AnchorPoint = Vector2.new(1, 0.5),
-						Position = UDim2.fromOffset(
-							Layout.COUNT_RIGHT,
-							Layout.COUNT_Y + Layout.COMPLETION_Y + Layout.COUNT_TEXT / 2
-						),
-						Size = UDim2.fromOffset(200, Layout.COUNT_TEXT),
-						TextXAlignment = Enum.TextXAlignment.Right,
-						TextSize = Layout.COUNT_TEXT,
-						Text = function()
-							return `{total()} / {Parts.TOTAL}`
-						end,
-						create("UIScale")({
-							Scale = function()
-								return 1 + punch()
-							end,
-						}),
-					}),
+					function(): string
+						return `{total()} / {Parts.TOTAL}`
+					end,
+					punch,
 					Layout.COMPLETION_Y
 				),
 				create("Frame")({
 					Name = "Bar",
 					Position = UDim2.fromOffset(Layout.BAR.X, Layout.BAR.Y),
-					Size = UDim2.fromOffset(Layout.BAR_SIZE.X, Layout.BAR_SIZE.Y),
+					-- It unrolls from its left on the row under COMPLETION, as every bar does on its row.
+					Size = function()
+						return UDim2.fromOffset(math.round(Layout.BAR_SIZE.X * barIn()), Layout.BAR_SIZE.Y)
+					end,
 					BackgroundColor3 = TRACK,
 					BorderSizePixel = 0,
 					ZIndex = 4,
@@ -355,7 +389,20 @@ function Categories.Build(state: Types.TIndexState, actions: Types.TIndexActions
 				}),
 			}),
 		}),
-		cards,
+		-- With the Chrome's margin, so a group does not clip the cards' glow and brackets as they fade.
+		Components.FadeGroup("Cards", shown, {
+			Position = UDim2.fromOffset(-margin, -margin),
+			Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
+			ZIndex = 3,
+		}, {
+			create("Frame")({
+				Name = "Cards",
+				Position = UDim2.fromOffset(margin, margin),
+				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
+				BackgroundTransparency = 1,
+				cards,
+			}),
+		}),
 	})
 end
 

@@ -41,7 +41,7 @@ local Layout = table.freeze({
 	COUNT_TOP = 14,
 	COUNT_SIZE = 36,
 	COUNT_LABEL_TOP = 53,
-	COUNT_LABEL_SIZE = 13,
+	COUNT_LABEL_SIZE = 20,
 })
 
 local Timing = table.freeze({

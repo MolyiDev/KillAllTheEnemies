@@ -9,7 +9,6 @@
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
 --
 -- The engine draws at most 255 Highlights; the lobby has no enemies, so the dummies' twelve flashes are its only ones.
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -450,12 +449,11 @@ local function frame()
 	end
 end
 
--- The design's 1080 tall to the screen's height under the top bar, and never wider than the screen.
+-- The design's 1080 tall to the screen's height, and never wider than the screen.
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	-- The lobby HUD's scale (LobbyController), so the strip keeps its place over the HUD's bottom row.
-	local inset = GuiService:GetGuiInset().Y
-	local byHeight = Theme.HudScale(viewport.Y - inset)
+	local byHeight = Theme.HudScale(viewport.Y)
 	local byWidth = (viewport.X - 2 * Theme.EDGE) / Strip.WIDTH
 	state.Scale(math.max(math.min(byHeight, byWidth), 0.01))
 end

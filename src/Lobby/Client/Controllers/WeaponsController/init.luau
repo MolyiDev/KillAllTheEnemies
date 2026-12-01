@@ -3,7 +3,9 @@
 -- and shows). The lobby's WEAPONS slab opens it. While it is up the world behind is blurred and heard under water.
 --
 -- A purchase is shown in the order it is paid: the Gems leave the HUD's pill and fly into the gun (Flight), and only
--- as they land does the gun become owned on the screen. So a Sync that answers a purchase is held until then.
+-- as they land does the gun become owned on the screen. So a Sync that answers a purchase is held until then. A level
+-- is taken at once and its star lights as its own Gems land (LevelStars), so UPGRADE can be pressed as fast as the hand
+-- goes.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,6 +22,8 @@ local RangeController = require(script.Parent.RangeController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
@@ -36,8 +40,8 @@ local Tune = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
 	-- Above the lobby's HUD, under the settings screen.
 	DISPLAY_ORDER = 5,
-	-- It is drawn this long after it is shut, for its way out (Screen.LEAVE_SECONDS is shorter).
-	LEAVE_SECONDS = 0.45,
+	-- It is drawn this long after it is shut, for its way out.
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.2,
 	-- Where a purchase's Gems set off before the HUD's Gems glyph has been handed over: where it docks on a 1080 screen.
@@ -54,6 +58,9 @@ type TLoadout = {
 }
 
 local WeaponsController = {}
+
+-- Where the lobby's Gems counter docks on this page (LobbyController), in the page's 1920 x 1080.
+WeaponsController.GEMS_DOCK = Screen.GEMS_DOCK
 
 local state: Types.TWeaponsState = {
 	Scale = source(1),
@@ -78,6 +85,8 @@ local state: Types.TWeaponsState = {
 	Pending = source(nil :: Types.TRequest?),
 	BoughtGun = source(0),
 	BoughtAt = source(-math.huge),
+	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
+	UpgradeFlights = source({} :: { [number]: { [number]: number } }),
 	UpgradedGun = source(0),
 	UpgradedAt = source(-math.huge),
 	PaidAt = source(-math.huge),
@@ -93,6 +102,8 @@ local heldSync: TLoadout? = nil
 local heldUntil = math.huge
 -- The gun the pending press was made on: the hand may pick another before the answer comes.
 local pendingGun = 0
+-- What each press waiting on the server asked, oldest first: every press is answered with one Sync, in order.
+local asked: { Types.TRequest } = {}
 -- The HUD's Gems glyph, where a purchase's Gems set off, and the screen's 1920 x 1080 they fly in.
 local gemsTarget: GuiObject? = nil
 local root: Frame? = nil
@@ -213,27 +224,41 @@ local actions: Types.TWeaponsActions = {
 	-- Each press is checked here first only to answer at once: the server checks it again.
 	Buy = function()
 		local gun = selectedGun()
-		if state.Pending() or not gun or state.Levels()[gun.Id] then return end
+		-- Not under levels still asked (the purchase's Sync is held while its Gems fly, and theirs is not), nor while a
+		-- purchase's Gems fly: the gun is not owned on the screen yet, and a second ask's answer would throw them again.
+		if state.Pending() or heldSync or #state.UpgradeAsks() > 0 or not gun or state.Levels()[gun.Id] then return end
 		if state.Gems() < gun.Price then
 			refuse()
 			return
 		end
 		state.Pending("Buy")
 		pendingGun = gun.Id
+		table.insert(asked, "Buy")
 		ClientNetworkLoadout.Buy.Fire(gun.Id)
 	end,
+	-- Never held for the last level's answer or Gems: asked at once, priced at the level the presses before it reach,
+	-- against the Gems they still owe.
 	Upgrade = function()
 		local gun = selectedGun()
 		local level = if gun then state.Levels()[gun.Id] else nil
-		if state.Pending() or not gun or not level then return end
+		if state.Pending() == "Buy" or heldSync or not gun or not level then return end
+		local owed = 0
+		for _, ask in state.UpgradeAsks() do
+			owed += ask.Cost
+			if ask.Gun == gun.Id then
+				level += 1
+			end
+		end
 		local cost = LoadoutCore.UpgradeCost(gun, level)
 		if not cost then return end
-		if state.Gems() < cost then
+		if state.Gems() - owed < cost then
 			refuse()
 			return
 		end
-		state.Pending("Upgrade")
-		pendingGun = gun.Id
+		local asks = table.clone(state.UpgradeAsks())
+		table.insert(asks, { Gun = gun.Id, Cost = cost })
+		state.UpgradeAsks(asks)
+		table.insert(asked, "Upgrade")
 		ClientNetworkLoadout.Upgrade.Fire(gun.Id)
 	end,
 	Equip = function()
@@ -247,6 +272,7 @@ local actions: Types.TWeaponsActions = {
 		if state.Equipped()[gun.Tier] == gun.Id and Parts.HeldLook(state, gun.Id) == look then return end
 		state.Pending("Equip")
 		pendingGun = gun.Id
+		table.insert(asked, "Equip")
 		ClientNetworkLoadout.Equip.Fire(gun.Id, look)
 	end,
 	Show = function()
@@ -258,6 +284,7 @@ local actions: Types.TWeaponsActions = {
 		end
 		state.Pending("Show")
 		pendingGun = gun.Id
+		table.insert(asked, "Show")
 		ClientNetworkLoadout.Show.Fire(if state.Shown() == gun.Id then 0 else gun.Id)
 	end,
 	Try = function()
@@ -279,19 +306,61 @@ local function apply(loadout: TLoadout)
 	state.OwnedLooks(loadout.OwnedLooks)
 end
 
--- A purchase's Gems set off now, from where the HUD's glyph stands: both are measured from under the top bar, so the
+-- Where Gems set off, from where the HUD's glyph stands now: both are measured from under the top bar, so the
 -- difference is the glyph's place in the screen's 1920 x 1080 however the two guis are scaled.
-local function pay(kind: Types.TRequest, now: number)
+local function measureGemsFrom()
 	local glyph, page = gemsTarget, root
 	if glyph and glyph.Parent and page then
 		state.GemsFrom((glyph.AbsolutePosition + glyph.AbsoluteSize / 2 - page.AbsolutePosition) / state.Scale())
 	end
+end
+
+-- A purchase's Gems set off now.
+local function pay(kind: Types.TRequest, now: number)
+	measureGemsFrom()
 	state.PaidFor(kind)
 	stamp(state.PaidAt, now)
 end
 
--- The answer to whatever was pending, as a gesture: what changed for the selected gun.
+-- A level's answer, taken at once: each level that rose flies its Gems into its star on its own stamp, and the star
+-- lights as they land (LevelStars). The stage cheers as the last lands.
+local function answerUpgrade(loadout: TLoadout)
+	local asks = table.clone(state.UpgradeAsks())
+	local ask = table.remove(asks, 1)
+	local before = state.Levels()
+	local now = UiClock.Now()
+	local flights = state.UpgradeFlights()
+	local rose, raised = 0, 0
+	for gunId, level in loadout.Levels do
+		local from = before[gunId]
+		if not from or level <= from then continue end
+		if rose == 0 then flights = table.clone(flights) end
+		local count
+		flights[gunId], count = LevelStars.SetOff(flights[gunId], from, level, now, rose)
+		rose += count
+		raised = gunId
+	end
+
+	local isGranted = ask ~= nil and (loadout.Levels[ask.Gun] or 0) > (before[ask.Gun] or 0)
+	vide.batch(function()
+		apply(loadout)
+		state.UpgradeAsks(asks)
+		if rose == 0 then return end
+		measureGemsFrom()
+		state.UpgradeFlights(flights)
+		state.UpgradedGun(raised)
+		stamp(state.UpgradedAt, now + LevelStars.STAGGER_SECONDS * (rose - 1) + Screen.FLIGHT_SECONDS)
+	end)
+	if not isGranted then refuse() end
+end
+
+-- The answer to the oldest press, as a gesture: what changed for the selected gun.
 local function answer(loadout: TLoadout)
+	if table.remove(asked, 1) == "Upgrade" then
+		answerUpgrade(loadout)
+		return
+	end
+
 	local levels, equipped, shown = loadout.Levels, loadout.Equipped, loadout.Shown
 	local pending = state.Pending()
 	state.Pending(nil)
@@ -310,12 +379,6 @@ local function answer(loadout: TLoadout)
 		heldUntil = now + Screen.FLIGHT_SECONDS
 		stamp(state.BoughtAt, heldUntil)
 		stamp(state.EquippedAt, heldUntil)
-		heldSync = loadout
-	elseif pending == "Upgrade" and before and after and after > before then
-		pay("Upgrade", now)
-		state.UpgradedGun(gun.Id)
-		heldUntil = now + Screen.FLIGHT_SECONDS
-		stamp(state.UpgradedAt, heldUntil)
 		heldSync = loadout
 	elseif pending == "Equip" and equipped[gun.Tier] == gun.Id then
 		apply(loadout)

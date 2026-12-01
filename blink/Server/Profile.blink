@@ -9,11 +9,12 @@ event Sync {
 	data: (u32, boolean, u16, f32)
 }
 
--- To everybody, in the lobby (HeadTagService): a player's head tag figures, as their profile loads and when one
--- changes; and every other player's to one who just loaded. (player, level, class (EClassesIds), trophies, deaths)
+-- To everybody, in the lobby (HeadTagService): a player's head tag and player list figures, as their profile loads and
+-- when one changes; and every other player's to one who just loaded. (player, level, class (EClassesIds), trophies,
+-- deaths, gems)
 event Public {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type, u16, u8, u32, u32)
+	data: (Player.Type, u16, u8, u32, u32, u32)
 }

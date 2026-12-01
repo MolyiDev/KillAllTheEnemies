@@ -57,6 +57,10 @@ export type TOptions = {
 
 local Topbar = {}
 
+-- How far inside its icon's box a dressed icon's panel is drawn, in screen px: what lines up with the panel measures
+-- the box less this.
+Topbar.INSET = INSET
+
 -- The theme every skinned icon wears: TopbarPlus's own button face and hover wash off, white ink in every state, and
 -- room for the panel's edge on both sides. A fresh list each call: TopbarPlus keeps and edits the tables it is handed.
 local function theme(): { { any } }
@@ -163,6 +167,18 @@ local function stepAside(icon: any, button: Frame, isShown: () -> boolean): UISc
 	-- TopbarPlus places the button once, in the middle of its widget; it is lifted from there.
 	vide.effect(function()
 		button.Position = UDim2.new(0.5, 0, 0.5, -math.round(SHOW_LIFT * (1 - shown())))
+	end)
+	-- TopbarPlus sizes the widget from its contents' on-screen sizes, which this UIScale shrinks: enabled again at
+	-- nothing, a labelled icon is measured as its bare minimum (a square, the label spilling out), so it is measured
+	-- again once home.
+	local isHome = vide.derive(function(): boolean
+		return shown() == 1
+	end)
+	vide.effect(function()
+		if not isHome() then return end
+		vide.untrack(function()
+			icon.updateSize:Fire()
+		end)
 	end)
 
 	return create("UIScale")({ Scale = shown })

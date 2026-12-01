@@ -670,7 +670,7 @@ local function step(dt: number)
 	if phase == "Closed" then return end
 	local now = os.clock()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local scale = Theme.HudScale(viewport.Y)
+	local scale = Theme.FitScale(viewport.Y)
 	local since = now - phaseAt
 	screen.Scale(scale)
 

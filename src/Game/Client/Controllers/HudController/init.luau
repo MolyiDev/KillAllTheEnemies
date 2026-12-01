@@ -28,6 +28,7 @@ local EquipmentDropController = require(script.Parent.EquipmentDropController)
 local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local RestController = require(script.Parent.RestController)
 local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
@@ -216,6 +217,9 @@ local state: Types.THudState = {
 	Round = source(0),
 	Countdown = source(0),
 	CountdownAt = source(-math.huge),
+	IsRestOpen = source(false),
+	IsRestPaused = source(false),
+	RestClosedAt = source(-math.huge),
 	IsBossRound = source(false),
 	Votes = source(0),
 	VotesNeeded = source(0),
@@ -460,6 +464,8 @@ local resultsUntil = -math.huge
 local isBuyingFromResults = false
 local runStartedAt = 0
 local lastCountdown = 0
+-- A rest has opened and no countdown has followed it yet: the plate reads REST through an extraction too.
+local isRestHeld = false
 local lastVotes = 0
 local wasSkipOpen = false
 local lastGun: any = nil
@@ -524,11 +530,20 @@ local function stamp(at: vide.Source<number>, now: number)
 end
 
 local function updateRound(now: number, gameNow: number)
+	local isRestOpen = RestController.IsUp()
+	if isRestOpen then isRestHeld = true end
+	if MatchController.IsPreparing or MatchController.IsEnded or not MatchController.IsRunning then
+		isRestHeld = false
+	end
 	local phase: Types.TPhase = if MatchController.IsEnded
 		then "Ended"
 		elseif MatchController.IsPreparing then "Preparing"
+		elseif isRestHeld then "Resting"
 		elseif MatchController.IsRunning and MatchController.Round > 0 then "Fighting"
 		else "Waiting"
+	if not isRestOpen and state.IsRestOpen() then stamp(state.RestClosedAt, now) end
+	state.IsRestOpen(isRestOpen)
+	state.IsRestPaused(RestController.IsPaused())
 	local previous = state.Phase()
 	if phase ~= previous then
 		state.PreviousPhase(previous)
@@ -548,9 +563,12 @@ local function updateRound(now: number, gameNow: number)
 
 	state.Votes(MatchController.Votes)
 	state.VotesNeeded(MatchController.VotesNeeded)
-	-- Never past a boss on its way (its way full) or up: the server refuses the vote until it is dead (RoundService).
+	-- Never past a boss on its way (its way full) or up, nor past one fallen until its rest: the server refuses the vote
+	-- (RoundService).
 	local wayNeeded = MatchController.BossWayNeeded
-	local isBossHeld = MatchController.BossDataId ~= 0 or (wayNeeded > 0 and MatchController.BossWayKills >= wayNeeded)
+	local isBossHeld = MatchController.BossDataId ~= 0
+		or (wayNeeded > 0 and MatchController.BossWayKills >= wayNeeded)
+		or MatchController.IsRestOwed
 	local canSkip = phase == "Fighting" and gameNow >= MatchController.SkipOpensAt and not isBossHeld
 	if canSkip and not wasSkipOpen then stamp(state.SkipOpenedAt, now) end
 	wasSkipOpen = canSkip
@@ -569,9 +587,13 @@ local function updateRound(now: number, gameNow: number)
 	)
 	state.IsAutoSkip(ProfileController.IsAutoSkip)
 
-	local countdown = math.ceil(math.max(MatchController.PrepareEndsAt - gameNow, 0))
+	-- Resting, the square counts the rest down (RestController ticks its own last seconds).
+	local countdown = if phase == "Resting"
+		then RestController.SecondsShown()
+		else math.ceil(math.max(MatchController.PrepareEndsAt - gameNow, 0))
 	if countdown ~= lastCountdown then
 		lastCountdown = countdown
+		if phase == "Resting" then stamp(state.CountdownAt, now) end
 		if phase == "Preparing" then
 			stamp(state.CountdownAt, now)
 			-- The upgrade screen's tick takes, quieter, so the game counts down in one voice. Silent on GO, and under the
@@ -1181,8 +1203,12 @@ local function update(dt: number)
 	updateResults(now)
 	updateQuest(dt)
 	updateDown(now)
-	-- A prompted item breathes for as long as it asks, and a full ultimate for as long as it waits.
-	if state.IsNukePrompted() or state.IsHealPrompted() or state.Ultimate.IsReady() then state.Breath(now) end
+	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, and a paused rest's
+	-- number for as long as it is held.
+	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
+	if state.IsNukePrompted() or state.IsHealPrompted() or state.Ultimate.IsReady() or isRestPaused then
+		state.Breath(now)
+	end
 end
 
 local function rebuildSquad()

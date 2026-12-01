@@ -3,7 +3,8 @@
 -- (BossesCore.INTRO_SHOTS) with their handheld drift and impact jolts, a grade, the letterbox and the title card, and
 -- its beats thrown in the house look: the T-Rex's walk-in, stomp, roar and bite (the delivered scene's), the Giant
 -- Spider's descent on its thread, landing, sharpening, its rear-up and screech, its blades' slam and its jaws' snap. Each boss's look is its STYLES entry.
--- Everything runs off BossesCore.IntroClock, the clock the server holds the match by.
+-- Everything runs off BossesCore.IntroClock, the clock the server holds the match by. Once the whole squad has held to
+-- skip it (CutsceneController), it cuts to black and hands back at once.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local CutsceneController = require(script.Parent.CutsceneController)
 local EnemiesController = require(script.Parent.EnemiesController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -85,6 +87,8 @@ local Tune = table.freeze({
 	-- The fade to black before the hand back, and out of it after.
 	FADE_OUT = 0.6,
 	FADE_IN = 0.8,
+	-- A skip goes to black this fast.
+	SKIP_FADE = 0.3,
 	-- A walk-in step lands this hard (trexFx.Footfall), the feet planted for the roar this hard; the stomp's wave and
 	-- the roar's run out this far.
 	STEP_STRENGTH = 1.2,
@@ -297,6 +301,8 @@ type TPlaying = {
 	Grade: ColorCorrectionEffect,
 	Focus: DepthOfFieldEffect,
 	IsEnding: boolean,
+	-- os.clock the squad skipped it at; nil while it plays out.
+	SkippedAt: number?,
 	-- What stands in the camera's way, out of this client's view until the black (Utils/clearView): the view, the
 	-- frame it is stepped on, and the shot that frame was of (a new one is a cut).
 	View: clearView.TView,
@@ -865,8 +871,11 @@ local function finish(intro: TPlaying)
 	playing = nil
 	EnemiesController.Drive(intro.InstanceId, nil)
 	EnemiesController.StopClip(intro.InstanceId, "Intro", 0.25)
-	-- Its idle back on the match's clock, under the black (a restart there is never seen).
-	if intro.Done.Settle then EnemiesController.PlayClip(intro.InstanceId, "Idle", { Fade = 0, IsLooped = true }) end
+	-- Its idle back on the match's clock, under the black (a restart there is never seen). A skip cut the Intro clip
+	-- wherever it was, so it settles too.
+	if intro.Done.Settle or intro.SkippedAt then
+		EnemiesController.PlayClip(intro.InstanceId, "Idle", { Fade = 0, IsLooped = true })
+	end
 	intro.Grade:Destroy()
 	intro.Focus:Destroy()
 	-- Under the black.
@@ -874,6 +883,7 @@ local function finish(intro: TPlaying)
 	if intro.Done.MusicDown and not intro.Done.MusicUp then MusicController.Duck(1, Tune.MUSIC_UP_SECONDS) end
 	CameraController.Script(nil, intro.Stage.Position + UP * Tune.LOOK_HEIGHT)
 	BossIntroController.IsPlaying(false)
+	CutsceneController.End()
 	-- Back in while the black lifts off the player's own view.
 	UiFade.SetHidden(false)
 	titleAge(-1)
@@ -910,14 +920,18 @@ local function cameraStep(dt: number): (CFrame, number)
 		if math.abs(track.TimePosition - clip) > 0.06 then track.TimePosition = clip end
 	end
 
-	beats(intro, clock)
+	-- A skip throws nothing more on its way to black.
+	if not intro.SkippedAt then beats(intro, clock) end
 	intro.Jolt = math.max(intro.Jolt - dt * Tune.JOLT_DECAY, 0)
 	flash(math.max(flash() - dt * Tune.FLASH_FADE, 0))
 	bars(math.min(elapsed / Tune.BARS_SECONDS, 1))
 	local style = intro.Style
 	titleAge(clock - style.TitleAt)
 	local data = intro.Intro
-	black(math.clamp(1 - (data.End - clock) / Tune.FADE_OUT, 0, 1))
+	local fade = math.clamp(1 - (data.End - clock) / Tune.FADE_OUT, 0, 1)
+	local skippedAt = intro.SkippedAt
+	if skippedAt then fade = math.max(fade, math.clamp((os.clock() - skippedAt) / Tune.SKIP_FADE, 0, 1)) end
+	black(fade)
 
 	-- The grade.
 	local grade = intro.Grade
@@ -951,7 +965,7 @@ local function cameraStep(dt: number): (CFrame, number)
 	intro.Focus.FocusDistance = (worldLook - worldEye).Magnitude
 
 	local cframe = CFrame.lookAt(worldEye, worldLook) * CFrame.Angles(0, 0, math.rad(roll)) * drift * kick
-	if clock >= data.End and not intro.IsEnding then
+	if (clock >= data.End or fade >= 1) and not intro.IsEnding then
 		intro.IsEnding = true
 		task.defer(finish, intro)
 	end
@@ -995,6 +1009,7 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		Grade = grade,
 		Focus = focus,
 		IsEnding = false,
+		SkippedAt = nil,
 		-- Its own steps break the floor: those slabs are the show.
 		View = clearView.new(instanceId, true, false),
 		Sight = {
@@ -1024,6 +1039,7 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		{ Fade = 0, IsUnscaled = true, Priority = Enum.AnimationPriority.Action4 }
 	)
 	BossIntroController.IsPlaying(true)
+	CutsceneController.Begin()
 	-- Every screen's UI fades out as the bars slide in.
 	UiFade.SetHidden(true)
 	CameraController.Script(cameraStep)
@@ -1177,6 +1193,12 @@ ServerNetworkBosses.Intro.On(function(instanceId: number, dataId: number, positi
 		connection:Disconnect()
 		begin(instanceId, enemyData, stage, waitedFrom)
 	end)
+end)
+
+CutsceneController.OnSkipped:Connect(function()
+	local intro = playing
+	if not intro or intro.SkippedAt then return end
+	intro.SkippedAt = os.clock()
 end)
 
 -- After the hand back: the black lifts off the player's own view and the bars slide away.

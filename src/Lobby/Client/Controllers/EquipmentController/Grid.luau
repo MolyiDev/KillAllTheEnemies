@@ -8,13 +8,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
+local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -31,42 +34,52 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(440, 850),
 	TEXTURE = Vector2.new(120, 60),
 	BRACKET_LENGTH = 24,
-	-- The filter tabs: 86 wide and 17 apart over his span (his 92 and 8): a Take tab's brackets reach 10 px out under
+	-- The filter tabs: 83 wide and 21 apart over his span (his 92 and 8): a Take tab's brackets reach 12 px out under
 	-- a press. The slab under the picked one is a px bigger all round.
-	TAB_LEFTS = { 22, 125, 228, 331 },
+	TAB_LEFTS = { 22, 126, 230, 334 },
 	TAB_TOP = 24,
-	TAB_SIZE = Vector2.new(86, 47),
+	TAB_SIZE = Vector2.new(83, 47),
 	TAB_BRACKET_LENGTH = 12,
-	TAB_TEXT = 17,
-	-- ITEMS: the glyph's middle and longer side, the word, the count's right edge, the rule.
-	HEADER_GLYPH = Vector2.new(35, 110),
-	HEADER_GLYPH_SIZE = 20,
-	HEADER_TITLE = Vector2.new(56, 96),
-	HEADER_TEXT = 29,
-	COUNT_RIGHT = 418,
-	COUNT_Y = 102,
-	COUNT_TEXT = 18,
+	TAB_TEXT = 20,
+	-- ITEMS, a panel's title (Heading): the title row's left and middle, the count's right and middle, the rule.
+	HEADER = Vector2.new(24, 110),
+	COUNT = Vector2.new(418, 112),
 	RULE = Vector2.new(24, 136),
 	RULE_WIDTH = 392,
-	-- The cards: his 120 x 176, 18 apart across (his 16) and 20 down: a card's brackets reach 12 px out across and 14
-	-- down under a press. The first row stands 24 under the rule for the same reach.
-	CARD_XS = { 22, 160, 298 },
+	-- The cards: 24 apart across, 25 down and 25 in from the panel's sides, every grid's spacing (his 120 wide, 16
+	-- apart, made 114 for it). The first row stands 24 under the rule.
+	CARD_XS = { 25, 163, 301 },
 	CARD_TOP = 160,
-	CARD = Vector2.new(120, 176),
-	ROW_STEP = 196,
+	CARD = Vector2.new(114, 176),
+	ROW_STEP = 201,
 	-- The picture's box inside a card.
 	PICTURE_BOX = 100,
 })
 -- The top right badge's middle on a card: the lock, or the tick on a piece worn.
 local CORNER = ItemCard.TopRight(Layout.CARD.X)
+-- Every piece's name at one size, the biggest that fits the longest (ItemCard.TitleFit): measured once, as the grid is
+-- first built.
+local titleMax: (() -> number)? = nil
+
+local function titleSize(): () -> number
+	if titleMax then return titleMax end
+	local names = {}
+	for _, piece in EquipmentCore.All do
+		table.insert(names, string.upper(piece.Name))
+	end
+	local fitted = ItemCard.TitleFit(names, Layout.CARD)
+	titleMax = fitted
+	return fitted
+end
 
 local Timing = table.freeze({
-	-- The cards grow onto their places one after another as the page comes up and as a filter is picked.
-	DEAL_DELAY = 0.1,
-	DEAL_STAGGER = 0.04,
-	DEAL = 0.3,
-	-- The filter tabs grow in one after another as the page comes up, and ITEMS fades in a beat after the first.
-	TAB_STAGGER = 0.04,
+	-- The cards grow onto their places as every screen's do, one diagonal wave from the grid's top left corner
+	-- (ScreenMotion.Deal), as the page comes up and as a filter is picked.
+	COLUMNS = 3,
+	DEAL = ScreenMotion.Timing.DEAL,
+	-- The filter tabs grow in along their row, the wave's own pace, and ITEMS, a title, slides in from the left and fades
+	-- a beat after the first (ScreenMotion.Title), its rule drawing out behind it.
+	TAB_STAGGER = ScreenMotion.Timing.DEAL_STAGGER,
 	HEADER = 0.06,
 	-- A filter picked: the old cards shrink away first; the slab glides on a spring that carries a little past.
 	SWEEP = 0.12,
@@ -157,7 +170,7 @@ local function tab(
 		end,
 		hand.Events,
 		create("UIScale")({ Scale = grown }),
-		Components.Panel({
+		Components.DarkPlate({
 			Glow = function()
 				return Color3.new():Lerp(Palette.Pink, hand.Light())
 			end,
@@ -256,8 +269,8 @@ local function card(
 	local rarity = Parts.RARITIES[item.Rarity]
 	local accent = rarity.Accent
 	local hand = Hand.React("Take")
-	local column = (order - 1) % 3 + 1
-	local row = (order - 1) // 3
+	local column = (order - 1) % Timing.COLUMNS + 1
+	local row = (order - 1) // Timing.COLUMNS
 	local isOwned = derive(function(): boolean
 		return state.Owned()[item.Id] == true
 	end)
@@ -310,6 +323,8 @@ local function card(
 		Hand = hand,
 		Accent = accent,
 		Title = string.upper(item.Name),
+		-- One size for every piece's name (ItemCard.TitleFit).
+		TitleMax = titleSize(),
 		Lit = function(): number
 			return if isOwned() then 1 else 0
 		end,
@@ -378,15 +393,17 @@ local function page(
 	present: () -> boolean
 )
 	local builtAt = UiClock.Now()
-	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
+	actions.Stir(ScreenMotion.Timing.DEAL_DELAY + Timing.DEAL * 3)
 	local function dealt(order: number): () -> number
+		local delay = ScreenMotion.Deal(0, (order - 1) // Timing.COLUMNS + 1, (order - 1) % Timing.COLUMNS + 1)
 		return derive(function(): number
 			if not present() then
 				return 1 - Motion.Accelerate(Progress(state.Now(), state.FilterAt(), Timing.SWEEP))
 			end
 			if not state.IsShown() then return 1 end
-			local from = math.max(state.ShownAt() + Timing.DEAL_DELAY, builtAt + Timing.SWEEP)
-			return Progress(state.Now(), from, Timing.DEAL, Timing.DEAL_STAGGER * (order - 1))
+			-- A filter picked deals once the old cards are swept: the wave's own lead is taken off that start.
+			local from = math.max(state.ShownAt(), builtAt + Timing.SWEEP - ScreenMotion.Timing.DEAL_DELAY)
+			return Progress(state.Now(), from, Timing.DEAL, delay)
 		end)
 	end
 
@@ -402,8 +419,10 @@ local function page(
 		ZIndex = 2,
 		cards,
 	})
+	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
+	-- instance's Parent is locked.
 	vide.cleanup(function()
-		frame:Destroy()
+		task.defer(frame.Destroy, frame)
 	end)
 
 	return frame, Timing.SWEEP + 0.02
@@ -425,8 +444,15 @@ local function countText(state: Types.TEquipmentState): () -> string
 end
 
 function Grid.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
-	local headerIn = Parts.Dealt(state, Timing.HEADER, Timing.DEAL)
-	local away = Parts.Away(state)
+	local headerIn = Parts.Dealt(state, Timing.HEADER, ScreenMotion.Timing.FADE)
+	local headerSlid = Parts.Dealt(state, Timing.HEADER, ScreenMotion.Timing.TITLE)
+	local ruleDrawn = Parts.Dealt(state, Timing.HEADER + ScreenMotion.Timing.RULE_LAG, ScreenMotion.Timing.RULE)
+	local headerSlide = function(): number
+		return -math.round(ScreenMotion.Timing.TITLE_SLIDE * (1 - Motion.Decelerate(headerSlid())))
+	end
+	local headerShown = function(): number
+		return Motion.Out(headerIn())
+	end
 	local landed = Parts.Landing(state, 0)
 
 	local pages = {}
@@ -444,10 +470,7 @@ function Grid.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		BackgroundTransparency = 1,
 		Visible = Parts.ArePanelsUp(state),
 		Position = function()
-			return UDim2.fromOffset(
-				Layout.PANEL.X - math.round(Parts.Timing.SIDE_TRAVEL * away()),
-				Layout.PANEL.Y - lift()
-			)
+			return UDim2.fromOffset(Layout.PANEL.X - pageSpread.Spread(), Layout.PANEL.Y - lift())
 		end,
 		Size = function()
 			return UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y + lift())
@@ -472,49 +495,25 @@ function Grid.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			}),
 			Components.Sheen(landed, 3),
 			tabs(state, actions),
-			Components.Picture(EIcons.UpgradeArmor, {
-				Name = "Glyph",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.HEADER_GLYPH.X, Layout.HEADER_GLYPH.Y),
-				Size = Components.PictureBox(Layout.HEADER_GLYPH_SIZE),
-				ImageTransparency = function()
-					return 1 - Motion.Out(headerIn())
-				end,
-				ZIndex = 4,
-			}),
-			Label({
-				Name = "Title",
-				Position = UDim2.fromOffset(Layout.HEADER_TITLE.X, Layout.HEADER_TITLE.Y),
-				Size = UDim2.fromOffset(200, Layout.HEADER_TEXT),
-				TextSize = Layout.HEADER_TEXT,
-				TextTransparency = function()
-					return 1 - Motion.Out(headerIn())
-				end,
+			Heading.Title("Panel", {
 				Text = "ITEMS",
+				Glyph = EIcons.UpgradeArmor,
+				Slide = headerSlide,
+				Shown = headerShown,
+			}, {
+				Position = UDim2.fromOffset(Layout.HEADER.X, Layout.HEADER.Y),
 			}),
-			Label({
-				Name = "Count",
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.COUNT_Y),
-				Size = UDim2.fromOffset(200, Layout.COUNT_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.COUNT_TEXT,
-				TextColor3 = Palette.Gold,
-				TextTransparency = function()
-					return 1 - Motion.Out(headerIn())
+			Heading.Info({ Text = countText(state), Slide = headerSlide, Shown = headerShown }, {
+				Position = UDim2.fromOffset(Layout.COUNT.X, Layout.COUNT.Y),
+			}),
+			Heading.Rule({
+				Width = Layout.RULE_WIDTH,
+				Drawn = function()
+					return Motion.Decelerate(ruleDrawn())
 				end,
-				Text = countText(state),
-			}),
-			create("Frame")({
-				Name = "Rule",
+				Scale = panelTop.Scale,
+			}, {
 				Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
-				Size = function()
-					return UDim2.fromOffset(Layout.RULE_WIDTH, math.max(1, 1 / panelTop.Scale()))
-				end,
-				BackgroundColor3 = Parts.RULE,
-				BackgroundTransparency = Parts.RULE_TRANSPARENCY,
-				BorderSizePixel = 0,
 				ZIndex = 4,
 			}),
 			create("Frame")({

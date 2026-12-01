@@ -85,6 +85,10 @@ return {
 			IsChoosing = source(isCreated),
 			CreatedAt = source(if isEnter then at - 0.1 else -math.huge),
 			Now = source(start),
+			-- No records and no unlock under way: the map is shown as a first visit.
+			BestByMap = source({}),
+			UnlockMap = source(0),
+			UnlockAt = source(-math.huge),
 		}
 		-- The lobby writes Now only while a gesture has asked for it (LobbyController's stir), so the story does too.
 		local motionUntil = start + 0.1

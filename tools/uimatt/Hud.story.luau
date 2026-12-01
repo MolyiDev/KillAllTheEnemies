@@ -354,6 +354,9 @@ local function state(phase: string, moment: string)
 		Round = source(2),
 		Countdown = source(3),
 		CountdownAt = source(-math.huge),
+		IsRestOpen = source(false),
+		IsRestPaused = source(false),
+		RestClosedAt = source(-math.huge),
 		IsBossRound = source(false),
 		Votes = source(0),
 		VotesNeeded = source(1),
@@ -603,6 +606,12 @@ return {
 			"QuestWeekly",
 			"QuestLong",
 			"Go",
+			"RestIn",
+			"Resting",
+			"RestPaused",
+			"RestHot",
+			"RestOut",
+			"RestAway",
 		},
 	},
 	story = function(props)
@@ -740,6 +749,47 @@ return {
 				hudState.Phase("Fighting")
 				hudState.PhaseAt(os.clock())
 			end)
+		elseif string.sub(moment, 1, 4) == "Rest" and moment ~= "Rest" then
+			-- The rest after a boss on the wave plate. RestIn: the boss wave cleared, REST rises in; Resting, RestPaused,
+			-- RestHot: settled, held by the host, its last seconds; RestOut: the rest runs out into the countdown;
+			-- RestAway: the rest closed while the aircraft takes others home.
+			hudState.Round(15)
+			hudState.IsBossRound(true)
+			hudState.IsRestOpen(moment ~= "RestAway")
+			hudState.IsRestPaused(moment == "RestPaused")
+			hudState.Countdown(if moment == "RestHot" then 3 elseif moment == "RestOut" then 1 else 38)
+			hudState.CountdownAt(if moment == "RestHot" then startedAt - 0.1 else -math.huge)
+			if moment == "RestIn" then
+				hudState.Phase("Fighting")
+				hudState.PreviousPhase("Preparing")
+				task.delay(MOMENT_AT, function()
+					hudState.PreviousPhase("Fighting")
+					hudState.Phase("Resting")
+					hudState.PhaseAt(os.clock())
+				end)
+			else
+				hudState.Phase("Resting")
+				hudState.PreviousPhase("Fighting")
+			end
+			if moment == "RestOut" then
+				task.delay(MOMENT_AT, function()
+					hudState.Countdown(0)
+					hudState.CountdownAt(os.clock())
+				end)
+				task.delay(MOMENT_AT + 0.5, function()
+					hudState.IsRestOpen(false)
+					hudState.RestClosedAt(os.clock())
+					hudState.PreviousPhase("Resting")
+					hudState.Phase("Preparing")
+					hudState.PhaseAt(os.clock())
+					hudState.Round(16)
+					hudState.IsBossRound(false)
+					hudState.Countdown(10)
+					hudState.CountdownAt(os.clock())
+				end)
+			elseif moment == "RestAway" then
+				hudState.RestClosedAt(startedAt + MOMENT_AT)
+			end
 		elseif moment == "SquadJoin" or moment == "SquadInvite" or moment == "SquadLeave" or moment == "SquadTap" then
 			-- Two in the run and room for more: the open place under them.
 			hudState.Round(7)

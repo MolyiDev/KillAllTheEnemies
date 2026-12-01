@@ -8,7 +8,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -17,6 +19,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
+local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -26,40 +29,34 @@ local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 local GUNS = DataCore.Guns.ById
 
--- His drawn rects in px at 1080, from the panel's top left.
+-- His drawn rects in px at 1080, from the panel's top left; 40 px wider than his 440, as the info panel across.
 local Layout = table.freeze({
 	PANEL = Vector2.new(40, 190),
-	SIZE = Vector2.new(440, 850),
+	SIZE = Vector2.new(480, 850),
 	-- The room round the panel inside the group that fades it, for its shadow and brackets.
 	MARGIN = 48,
-	-- The header: the rifle's middle and longer side, the tier, the count's right edge, the rule.
-	RIFLE = Vector2.new(35, 39),
-	RIFLE_GLYPH = 19,
-	TITLE = Vector2.new(56, 24),
-	TITLE_TEXT = 29,
-	COUNT_RIGHT = 419,
-	COUNT_Y = 30,
-	COUNT_TEXT = 18,
+	-- The header (Heading's panel title): its row's left and middle, the count's right edge, the rule.
+	TITLE = Vector2.new(24, 39),
+	COUNT_RIGHT = 456,
 	RULE = Vector2.new(24, 64),
-	RULE_WIDTH = 392,
-	-- A section: its word and the cards under it.
+	RULE_WIDTH = 432,
+	-- A section (Heading's section title): its row's left, its top, and its rule under it as wide as the header's.
 	SECTION_X = 24,
-	SECTION_TEXT = 17,
 	OWNED_Y = 84,
-	-- From a section's word to its first row, and from a section's last row to the next word. 40, not his 32: a card's
-	-- brackets under the hand reach 12 px up toward the word.
-	ROWS_DROP = 40,
+	-- From a section's title to its first row, and from a section's last row to the next title: the title's rule
+	-- (SECTION_RULE_GAP under its top) and 19 px under it, as a card's brackets under the hand reach 17 px up.
+	ROWS_DROP = Heading.Look.SECTION_RULE_GAP + 19,
 	SECTION_GAP = 30,
-	-- 18 apart across and 19 down (his 16): a card grows its brackets 12 px out across and 13 down under a press, and at
-	-- his they crossed the next card's.
-	CARD_XS = { 22, 160, 298 },
-	CARD = Vector2.new(120, 150),
-	ROW_STEP = 169,
+	-- Two cards a row, 203 x 190, not his three of 120 x 150: on a phone his cards' names and prices drew 5 pt. A tier
+	-- holds at most four guns, so the panel still never scrolls. 26 apart across and 25 down: a card grows its brackets
+	-- 18 px out across and 17 down under a press.
+	CARD_XS = { 24, 253 },
+	CARD = Vector2.new(203, 190),
+	ROW_STEP = 215,
 	-- The gun's box inside a card.
-	GUN_BOX = 92,
+	GUN_BOX = 136,
 })
 -- The corner badges' middles on a card: the upgrade Notice top left; the lock and the equipped tick (which glides
 -- between cards) top right.
@@ -68,17 +65,17 @@ local TICK = ItemCard.TopRight(Layout.CARD.X)
 
 local Timing = table.freeze({
 	-- The panel arrives first: picking a gun is what the screen is for.
-	PANEL_DELAY = 0,
-	PANEL_SLIDE = 40,
-	-- Its cards grow onto their places one after another as it settles, and as a tier is picked.
-	DEAL_DELAY = 0.12,
-	DEAL_STAGGER = 0.035,
-	DEAL = 0.3,
+	PANEL_DELAY = ScreenMotion.PanelDelay(1),
+	-- Its cards grow onto their places as it settles, and as a tier is picked, in one diagonal wave from the top left
+	-- (ScreenMotion.Deal).
+	DEAL_DELAY = ScreenMotion.PanelDelay(1) + ScreenMotion.Timing.DEAL_DELAY,
+	DEAL_STAGGER = ScreenMotion.Timing.DEAL_STAGGER,
+	DEAL = ScreenMotion.Timing.DEAL,
 	-- A tier picked: the old cards shrink away first.
 	SWEEP = 0.12,
-	-- The header's tier slides in as it changes.
-	TITLE = 0.25,
-	TITLE_SLIDE = 14,
+	-- The header is a title (ScreenMotion.Title): it slides in from the left as the panel opens, and the tier and its
+	-- count again as a tier is picked, which changes them.
+	HEADER_DELAY = ScreenMotion.PanelDelay(1) + ScreenMotion.Timing.TITLE_DELAY,
 	-- A card or a badge gliding to a new place.
 	GLIDE_PERIOD = 0.32,
 	GLIDE_DAMPING = 0.82,
@@ -110,12 +107,12 @@ local function arrange(guns, levels: { [number]: number }, held: number)
 	local places = {}
 	local function place(list, top: number): number
 		for index, gun in list do
-			local column = (index - 1) % 3 + 1
-			local row = (index - 1) // 3
+			local column = (index - 1) % #Layout.CARD_XS + 1
+			local row = (index - 1) // #Layout.CARD_XS
 			places[gun.Id] =
 				Vector2.new(Layout.CARD_XS[column] + Layout.CARD.X / 2, top + row * Layout.ROW_STEP + Layout.CARD.Y / 2)
 		end
-		local rows = math.max(1, math.ceil(#list / 3))
+		local rows = math.max(1, math.ceil(#list / #Layout.CARD_XS))
 		return top + (rows - 1) * Layout.ROW_STEP + Layout.CARD.Y
 	end
 
@@ -295,17 +292,27 @@ local function tierPage(
 	-- When this page's cards start growing in: the later of the open and the pick of the tier.
 	local builtAt = UiClock.Now()
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
-	local function dealt(order: number): () -> number
+	-- `row` and `column` (1 the first) are where the card stands as the page comes up: its step in the wave.
+	local function dealt(row: number, column: number): () -> number
+		local wave = (row - 1) + (column - 1)
 		return derive(function(): number
 			if not present() then return 1 - Motion.Accelerate(Progress(state.Now(), state.TierAt(), Timing.SWEEP)) end
-			-- The cards are not under the panel's fade (List.Build), so they shrink away with the shut on their own.
-			if not state.IsOpen() then
-				return 1 - Motion.Accelerate(Progress(state.Now(), state.ToggledAt(), Parts.Timing.CLOSE))
-			end
-			local from = math.max(state.ToggledAt() + Timing.DEAL_DELAY, builtAt + Timing.SWEEP)
-			return Progress(state.Now(), from, Timing.DEAL, Timing.DEAL_STAGGER * (order - 1))
+			-- They leave with the panel, under the cards' own fade (List.Build).
+			if not state.IsOpen() then return 1 end
+			local opened = state.ToggledAt() + ScreenMotion.Deal(Timing.PANEL_DELAY, row, column)
+			local picked = builtAt + Timing.SWEEP + Timing.DEAL_STAGGER * wave
+			return Progress(state.Now(), math.max(opened, picked), Timing.DEAL)
 		end)
 	end
+
+	-- Each card's row (counted down the panel through both sections) and column as the page comes up.
+	local firstPlaces = vide.untrack(arranged).Places
+	local tops = {}
+	for _, gun in guns do
+		local y = firstPlaces[gun.Id].Y
+		if not table.find(tops, y) then table.insert(tops, y) end
+	end
+	table.sort(tops)
 
 	local children = {}
 	local scales = {}
@@ -314,13 +321,72 @@ local function tierPage(
 			return arranged().Places[gun.Id]
 		end)
 		local glide = spring(target, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING)
-		children[order], scales[gun.Id] = card(state, actions, gun, glide, dealt(order))
+		local at = firstPlaces[gun.Id]
+		local column = if at.X > Layout.CARD_XS[2] then 2 else 1
+		children[order], scales[gun.Id] =
+			card(state, actions, gun, glide, dealt(table.find(tops, at.Y) :: number, column))
 	end
 
-	local whole = dealt(1)
-	local sectionsFade = derive(function(): number
-		return 1 - Motion.Out(whole())
-	end)
+	local whole = dealt(1, 1)
+	-- OWNED and NOT OWNED are titles on the rows they head (ScreenMotion.Title): they slide in from the left and fade
+	-- with their row's start in the wave, again as the tier is picked, and sweep away with the cards.
+	local ownedRows = 0
+	for _, y in tops do
+		if y < vide.untrack(arranged).LockedY then
+			ownedRows += 1
+		end
+	end
+	local function sectionAt(row: number): () -> number
+		return derive(function(): number
+			local opened = state.ToggledAt() + ScreenMotion.Deal(Timing.PANEL_DELAY, row)
+			local picked = builtAt + Timing.SWEEP + Timing.DEAL_STAGGER * (row - 1)
+			return math.max(opened, picked)
+		end)
+	end
+	local function sectionSlide(at: () -> number): () -> number
+		return function(): number
+			return ScreenMotion.Title(state.IsOpen(), state.Now(), at())
+		end
+	end
+	local function sectionShown(at: () -> number): () -> number
+		return function(): number
+			if not present() then return whole() end
+			if not state.IsOpen() then return 1 end
+			return ScreenMotion.Shown(true, state.Now(), at())
+		end
+	end
+	-- The title's rule draws out behind it, and draws back in as the section sweeps away.
+	local function sectionRuled(at: () -> number): () -> number
+		return function(): number
+			if not present() then return whole() end
+			return ScreenMotion.Rule(state.IsOpen(), state.Now(), at())
+		end
+	end
+	local function section(name: string, text: string, at: () -> number, top: () -> number, isShown: () -> boolean)
+		return create("Frame")({
+			Name = name,
+			Position = function()
+				return UDim2.fromOffset(Layout.SECTION_X, top())
+			end,
+			Size = UDim2.fromOffset(Layout.RULE_WIDTH, Heading.Look.SECTION_RULE_GAP + 1),
+			BackgroundTransparency = 1,
+			Visible = isShown,
+			ZIndex = 4,
+			Heading.Title("Section", {
+				Text = text,
+				Slide = sectionSlide(at),
+				Shown = sectionShown(at),
+			}, {
+				Position = UDim2.fromOffset(0, Heading.Look.SECTION_TITLE / 2),
+			}),
+			Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = sectionRuled(at) }, {
+				Position = UDim2.fromOffset(0, Heading.Look.SECTION_RULE_GAP),
+				ZIndex = 4,
+			}),
+		})
+	end
+	local ownedAt = sectionAt(1)
+	local lockedAt = sectionAt(ownedRows + 1)
 
 	-- The tick on the card the tier holds, one piece gliding between cards.
 	local equippedGun = derive(function(): number
@@ -347,29 +413,16 @@ local function tierPage(
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 2,
-		Label({
-			Name = "Owned",
-			Position = UDim2.fromOffset(Layout.SECTION_X, Layout.OWNED_Y),
-			Size = UDim2.fromOffset(200, Layout.SECTION_TEXT),
-			TextSize = Layout.SECTION_TEXT,
-			TextColor3 = Palette.Lavender,
-			TextTransparency = sectionsFade,
-			Text = "OWNED",
-		}),
-		Label({
-			Name = "NotOwned",
-			Position = function()
-				return UDim2.fromOffset(Layout.SECTION_X, arranged().LockedY)
-			end,
-			Size = UDim2.fromOffset(200, Layout.SECTION_TEXT),
-			TextSize = Layout.SECTION_TEXT,
-			TextColor3 = Palette.Lavender,
-			TextTransparency = sectionsFade,
-			Text = "NOT OWNED",
-			Visible = function()
-				return arranged().Locked > 0
-			end,
-		}),
+		section("Owned", "OWNED", ownedAt, function(): number
+			return Layout.OWNED_Y
+		end, function(): boolean
+			return true
+		end),
+		section("NotOwned", "NOT OWNED", lockedAt, function(): number
+			return arranged().LockedY
+		end, function(): boolean
+			return arranged().Locked > 0
+		end),
 		children,
 		Parts.Badge("Check", ItemCard.BADGE, {
 			Name = "Equipped",
@@ -394,18 +447,43 @@ local function tierPage(
 			}),
 		}),
 	})
+	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
+	-- instance's Parent is locked.
 	vide.cleanup(function()
-		page:Destroy()
+		task.defer(page.Destroy, page)
 	end)
 
 	return page, Timing.SWEEP + 0.02
 end
 
 function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, elapsed: () -> number): Frame
-	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
+	local drop = Parts.Drop(state, elapsed, Timing.PANEL_DELAY)
 	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
-	local titleIn = derive(function(): number
-		return Progress(state.Now(), state.TierAt(), Timing.TITLE)
+	local landed = Parts.Landed(state, elapsed, Timing.PANEL_DELAY)
+	local since = derive(function(): number
+		return state.Now() - state.ToggledAt()
+	end)
+	local tierAt = derive(function(): number
+		return math.max(Timing.HEADER_DELAY, state.TierAt() - state.ToggledAt())
+	end)
+	local function slide(at: () -> number): () -> number
+		return derive(function(): number
+			return math.round(ScreenMotion.Title(state.IsOpen(), since(), at()))
+		end)
+	end
+	-- Shut, the panel's group fades it.
+	local function fade(at: () -> number): () -> number
+		return derive(function(): number
+			if not state.IsOpen() then return 0 end
+			return 1 - ScreenMotion.Shown(true, since(), at())
+		end)
+	end
+	local tierSlide, tierFade = slide(tierAt), fade(tierAt)
+	local tierShown = function(): number
+		return 1 - tierFade()
+	end
+	local ruled = derive(function(): number
+		return ScreenMotion.Rule(state.IsOpen(), since(), Timing.HEADER_DELAY)
 	end)
 	local total = derive(function(): number
 		return #LoadoutCore.ByTier[state.Tier()]
@@ -436,11 +514,11 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 
 	-- The panel and its header fade as one picture in a group with room for its shadow. The cards are not in it:
 	-- they carry the guns' own pictures and move under the hand, and a group redraws its whole canvas whenever
-	-- anything in it changes; they grow in and shrink away on their own instead.
+	-- anything in it changes; they grow in on their own, and go through a group only while the screen shuts.
 	return create("Frame")({
 		Name = "List",
 		Position = function()
-			return UDim2.fromOffset(Layout.PANEL.X - math.round(Timing.PANEL_SLIDE * away()), Layout.PANEL.Y - lift())
+			return UDim2.fromOffset(Layout.PANEL.X - pageSpread.Spread(), Layout.PANEL.Y - lift() + math.round(drop()))
 		end,
 		Size = size,
 		BackgroundTransparency = 1,
@@ -455,58 +533,46 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				Name = "Panel",
 				Position = UDim2.fromOffset(margin, margin),
 				Size = size,
-				Components.Picture(EIcons.Rifle, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.RIFLE.X, Layout.RIFLE.Y),
-					Size = Components.PictureBox(Layout.RIFLE_GLYPH),
-					ZIndex = 4,
-				}),
-				Label({
-					Name = "Tier",
-					Position = function()
-						return UDim2.fromOffset(
-							Layout.TITLE.X + math.round(Timing.TITLE_SLIDE * (1 - Motion.Decelerate(titleIn()))),
-							Layout.TITLE.Y
-						)
-					end,
-					Size = UDim2.fromOffset(240, Layout.TITLE_TEXT),
-					TextSize = Layout.TITLE_TEXT,
-					TextTransparency = function()
-						return 1 - Motion.Out(titleIn())
-					end,
+				Components.Sheen(landed, 3, Layout.SIZE.X / Layout.SIZE.Y),
+				Heading.Title("Panel", {
+					Glyph = EIcons.Rifle,
 					Text = function()
 						return `TIER {state.Tier()}`
 					end,
+					Slide = tierSlide,
+					Shown = tierShown,
+				}, {
+					Name = "Tier",
+					Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
 				}),
-				Label({
-					Name = "Count",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.COUNT_Y),
-					Size = UDim2.fromOffset(200, Layout.COUNT_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Right,
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.COUNT_TEXT,
-					TextColor3 = Palette.Gold,
+				Heading.Info({
 					Text = function()
 						return `{owned()} / {total()} OWNED`
 					end,
+					Slide = tierSlide,
+					Shown = tierShown,
+				}, {
+					Name = "Count",
+					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.TITLE.Y),
 				}),
-				create("Frame")({
-					Name = "Rule",
+				Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
 					Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
-					Size = UDim2.fromOffset(Layout.RULE_WIDTH, 1),
-					BackgroundColor3 = Parts.RULE,
-					BorderSizePixel = 0,
 					ZIndex = 4,
 				}),
 			}),
 		}),
-		create("Frame")({
-			Name = "Cards",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
+		Components.FadeGroup("Cards", Parts.Leaving(state, elapsed), {
+			Position = UDim2.fromOffset(-margin, -margin),
+			Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
 			ZIndex = 2,
-			vide.switch(state.Tier)(pages),
+		}, {
+			create("Frame")({
+				Name = "Cards",
+				Position = UDim2.fromOffset(margin, margin),
+				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
+				BackgroundTransparency = 1,
+				vide.switch(state.Tier)(pages),
+			}),
 		}),
 	})
 end

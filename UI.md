@@ -91,11 +91,72 @@ Notice's first round was sent back as "too childish when the UI is modern-lookin
 - **`Motion.Progress` reads 0 before its start**, so a landing flash written as `1 - Progress(t, LAND, FLASH)` flashes
   for the whole way in, not from the landing. Gate it: `if t < LAND then 1 else Progress(...)` (the gift toast and the
   party invite card both shipped that bug; `Ribbon` had the gate).
+- **Never `:Destroy()` in a `vide.cleanup` what that branch returned** (vide 0.4.1, 2026-11-30). A `switch`, `show`
+  or `derive` child runs its old branch's cleanup FIRST and unparents the branch's instances AFTER, and a destroyed
+  instance's Parent is locked: "The Parent property of Frame is locked, current parent: NULL, new parent NULL". The
+  error stops vide's child update halfway, so the next swap works from a broken child list. It hit the weapons
+  tiers, the equipment filters, the index's categories and tags, the index, Mutation and shop screens closing and the
+  shop's receipt. A branch that must not leave its instances alive (rigs, Animators, gun pictures) destroys them a
+  frame later, `task.defer(piece.Destroy, piece)`; one that holds nothing of the kind is left to vide, which
+  unparents it (`Classes`' `upgradeWord`).
+- **Inside a `vide.batch`, a derive can be read before it has caught up** with the source the batch changed. A
+  purchase's answer made `level()` (the gun owned) a number while `asked()`, derived from the same answer, was still
+  nil for that pass: `asked() >= MAX_LEVEL` threw "attempt to compare number <= nil" in Studio. Two derives off one
+  answer are read with a fallback for the older value (`asked() or level`); the derive re-runs as the other updates.
+  No story caught it: a story writes its sources by hand, never in the controller's order.
+- **A UDim's Offset is a whole number** (Position, Size, UICorner, UIPadding, a stroke's BorderOffset): 1.29 written
+  there is 1. Only a Scale, a stroke's Thickness and a UIScale keep a fraction.
+
+### Lines and borders in whole pixels (2026-11-30)
+
+The user saw the party screen's rules gone under CREATE PARTY, MODE, MAP and DIFFICULTY (PARTY SIZE's still there),
+and the weapons screen's Gems counter with its tile's edge 2 px on the left, 1 on top and its plate's right edge
+missing, on a 837 px tall window. Every screen had the same fault: 519 frame-built edges in the stories at that size.
+
+**Why.** Every UIScale over a frame multiplies its size, and below 1080 (0.77 on that window, about 0.3 on a phone) a
+1-3 px edge or line is a fraction of a screen px. Roblox snaps each edge of each frame to the pixel grid on its own,
+half up. So:
+- a 1 px line drawn as a frame (0.77 screen px) is one row or none by where it lands;
+- an edge made as a coloured frame with the face inset in it is 2 px on one side, 1 on another and 0 on a third;
+- and the old fix, a line `max(1, 1 / scale)` design px tall, did nothing, since that went in an Offset and was cut
+  back to 1.
+
+A UIStroke is drawn from its frame's snapped edge, the same on every side. A stroke's Thickness is still multiplied by
+the UIScales (`StrokeSizingMode.FixedSize`, the default, only means it is not a share of the frame), so a 1 px stroke
+at 0.77 is an even but faint 0.77 px. Sized to a whole number of screen px, it is crisp and even wherever it stands
+(measured in rur, which matches Studio's snapping: `rur-native` `docs/images.md`).
+
+**The rules.**
+- **No edge as a frame with the face inset in it.** Paint the frame the face's own colour and lay
+  `Components.Border(corner, bands, zIndex?)` in it: each band (`{ Name, Px, Color, Transparency?, Gradient? }`,
+  outermost first) an Inner stroke reaching a whole number of screen px, the bands further out drawn over it. A face
+  that holds pictures or a layout can stay as a transparent frame inside; one that stands higher than 2 among its
+  siblings gets the Border's `zIndex` over it. Panel, Card, Slab, FlatSlab, DarkPlate and Plaque are built this way
+  (`border` in `Components`, the face's inset kept for its gradient, and the frame under it painted the face's colours
+  so a pixel the face rounds short of the band is face, not a seam).
+- **No line 1-3 px thick as a frame.** `Components.Hairline(px, color, transparency, props, isVertical?)` draws it a
+  whole number of screen px thick, on the side its AnchorPoint names. Never inside an AutomaticSize frame: its line is
+  a Scale of a Scale-sized frame, and it grew a price's automatic width to the whole card. There a line of 2 px or
+  more stays a frame (it is never lost, only a row more or less).
+- **`Heading.Rule` reads its own scale**; it takes none from the screen.
+- **Thicknesses go in floats**: `UI/PixelSnap` gives any instance the product of the UIScales over it (`Scale`,
+  followed as they spring and as the instance moves) and turns design px into a Thickness or a Scale that draws whole
+  screen px (`Whole`, `Bands`). Never write a thickness worked out from the scale into an Offset.
+- **A rim light stays a stroke on the face** (`Components.RimLight`): moved onto the Border, its gradient (a share of
+  the height) started a few px further down and the light came out weaker.
+
+**The check.** `python3 tools/uimatt/pixels.py <out> [scale] [Story ...]` renders every story under a UIScale on its
+mount (0.7746 by default; 0.3 for a phone) and lists, by piece, the BORDERs drawn unevenly, the LINEs whose screen
+thickness is not whole, and the STROKEs under a screen px. Run it after adding an edge or a line. rur's own `--scale` is
+DPI, which PixelSnap does not see, and rur's scene gives a stroke's thickness already in screen px. Before this round:
+519 borders; after it, none at 0.77 or 0.3. What it still lists is drawn and even: bars and tracks of 2 px and more,
+a rotated close X, text outlines, a few soft strokes under a px (a quest tile's half-transparent edge).
 
 ### Phones: what broke on a real one, and the rules that keep it fixed (2026-11-29)
 
 The user's first phone round (an Android, about 880 x 394 points at 1.8 px a point, so the HUD's UIScale is about
-0.36 and the lobby's 0.31) sent back 35 screenshots. Almost all of them were one bug.
+0.36 and the lobby's was 0.31: it now scales by the whole height too, next section) sent back 35 screenshots. Almost all
+of them were one bug.
 
 - **Roblox's Text Size setting grew every label.** It adds a fixed number of px to every label that is not
   `TextScaled`, and on a phone it follows the phone's own font size, so it was on although the Roblox menu read Medium.
@@ -150,6 +211,66 @@ The user's first phone round (an Android, about 880 x 394 points at 1.8 px a poi
     clock. The cause and the rule that keeps it from coming back are the next section. The client still prints
     `[TouchFire] <reason>` as the reason it is hidden changes, and a report of how it is drawn after it shows; take
     them out once the phone confirms the fix.
+
+### Phones, round 2: one bigger layout, measured against Survive a Million Monkeys (2026-11-30)
+
+The user's screenshots of our UI and SAMM's on the same phone are `ui/*.jpeg` and `ui/SAMM/*.jpeg` (1600 x 717, 1.82
+px a point). Measured, our words drew 1.35x (card names) to 3x (lobby rail, EXIT) smaller than SAMM's, and every
+screen already filled the phone's height, so nothing could simply grow. The user chose **one bigger layout for PC and
+phone**, reorganised for mobile where that helps, not a phone-only layout or a text floor. Every UI piece since is held
+to these:
+
+- **No word under 20 px at 1080** (7.3 pt on the phone, about SAMM's smallest captions); names and button words 21 and
+  up. A long name wraps to a second line in its band rather than shrinking (the HUD's cards, `ItemCard`).
+- **A word never touches its stroke**: a tile's word keeps 10 px off its edge and shrinks to fit (the party's
+  NIGHTMARE). A chip's padding is the same both sides: size it to its measured word (the party's BEST WAVE).
+- **Scaled text wraps whenever two lines come out bigger**, whatever `TextWrapped` says: a one-line title's box is one
+  line tall (`ItemCard`'s wide and compact titles, INVITE FRIENDS).
+- **Small cards whose picture matters** (the classes screen's abilities) take `ItemCard`'s `IsCompact`: a slim band,
+  a one-line 16 px name, small chips, as SAMM's; the name is written out beside them. A line across a grid's columns
+  takes `IsWide` (picture left, word beside it).
+- **Clear the phone's own controls**: Roblox's top bar is 159 of 1080 tall (its buttons end 647 in on the 2411-wide
+  canvas); the thumbstick's top is about 818, the jump button's about 830 at the right; the fire button stands up and
+  left of the jump button (about 354 to 602 from the right edge, 572 to 821 down). The match HUD's columns end above
+  them (cards 172 from 214, the Gold packs under UPGRADES ending at 783), HEAL ALL / NUKE ALL / CHARGE NOW stand in a
+  strip beside the abilities, clear of the fire button.
+- **Every lobby panel starts under the top bar**: at 190 on a phone (where `panelTop` puts the weapons and index
+  panels), never at his 100 (Daily) or 160 (Shop). A panel his layout puts higher is shortened, not slid under the bar.
+- **The lobby HUD scales by the whole height** (`Hud.ScaleFor`), as the match's: scaled by the height under the bar it
+  drew 15% smaller on a phone. Its top row (level plate, Gems counter) steps right into the top bar's free strip
+  before the plate shrinks, so it never runs under Roblox's buttons (`rowShift`); with no plate (a screen up) the
+  counter stands in the middle.
+- **Line pieces up with their neighbours**: the Gems counter docked on the weapons and classes pages stands over the
+  right panel's middle and level with the page's top buttons (each page's `GEMS_DOCK`), or, where that would reach the
+  panels (a PC, where `panelTop` raises them), in the middle of the room above them. Check every screen for the same.
+- **Use a wide screen's width**: the weapons, classes and equipment pages' side panels stand `pageSpread.Spread()`
+  further out on a screen wider than 16:9, in the safe area. A page position worked out in its 1920 (a flight's start,
+  a dock) adds the spread for a side panel.
+- **SAMM is the bar for sizes and arrangement**: the lobby rail is a two-column grid on the left with INVITE FRIENDS a
+  line under it, the invite card and gift toast on the right, PLAY / WEAPONS / CLASSES 22 px off the bottom (the
+  range's strip and anything stacked over the row follows it), EXIT 380 x 84, the hotbar slot 156, the tier tabs 170 x
+  150 grown up from his bottom edge.
+- **On a PC the HUDs draw at 0.8** (2026-12-01): sized for the phone, our HUD on a 1080 PC drew SAMM's PC cards 1.25x
+  (his PC shot, `ui/SAMM/`). Roblox has no automatic UI scaling; it has `GuiService.ViewportDisplaySize` (`Small`
+  phones and tablets, `Medium` laptops and monitors, `Large` TVs; physical size, not resolution) and the StyleQuery
+  selector `@ViewportDisplaySizeSmall` on it, which only say what screen it is. `Theme.HudScale` multiplies by
+  `Theme.DESK_SCALE` on `Medium` without touch: the same layout, every piece, gap and edge margin 0.8 (the user's rule:
+  nothing moves or reorganises, only size), so a PC's smallest words draw 16 px at 1080. What must stay big takes
+  `Theme.FitScale` (the height fit alone): the upgrade picks and the lobby's entrance. The full-screen lobby pages
+  have their own fit and are untouched. SAMM himself sizes his gun slot in points (75 pt on both, so 72 px on a 1080
+  PC and a fifth of a phone's height) while his cards and Gold scale with the screen; a phone's points are why the
+  same Offset UI looks bigger there. Studio reports `Medium` on a monitor; whether its device emulator changes that is
+  unchecked. Preview: `Assets/ui/phone/preview/deskscale/`.
+
+**How to check a change at phone size** (do it before showing one; the user could not judge the 1920 renders):
+
+1. Render each story at its design size and run `python3 tools/uimatt/phone_measure.py <renders> --labels --buttons`:
+   every label's drawn size in points on the phone and every button under 44 points.
+2. Render at the phone's shape: `--viewport 2411x1080` (and `--topbar-inset 159` for a lobby screen, so `panelTop` and
+   `pageSpread` see the phone), the lobby HUD story with `{"Touch":true,"Phone":true}` (`"Covered":true` under a
+   screen, `"Moment":"Dock"` on the pages; `--background transparent` to lay it over one).
+3. Frame it: `python3 tools/uimatt/phone_frame.py out.png hud.png [screen.png] --stick --samm ui/SAMM/<Screen>.jpeg`,
+   look at it beside SAMM's, and keep what the user is shown in `Assets/ui/phone/preview/`.
 
 ### UI time is `UiClock`, never `os.clock()` (2026-11-30)
 
@@ -320,7 +441,8 @@ for it (119 x 128, 32 px apart).
 ### Motion in this style
 
 - **One ring.** A shockwave is a single outline growing by pixels at one weight. The two-ring echo this file
-  describes for Last Wave is not used here.
+  describes for Last Wave is not used here. A shape that is not round throws itself, not a circle: a star lit throws
+  one echo of the star (the user, 2026-11-30: "the echo should have the same star shape as the star"; `LevelStars`).
 - **Never hide a moving thing with Visible**, a fill included: turned Visible it is drawn for a frame where it last
   stood. The countdown's ring snapped at full size for exactly this reason. Fade it (`Transparency` 1) instead.
 - **A sweep rides an envelope** (`Components.Sheen`): nothing at either end, so it never pops off at a flat alpha.
@@ -349,8 +471,8 @@ line before showing it.
   each panel's own corner, so it moved with every panel's size, and half the screens had one and half had EXIT. A
   panel ends by y 940 to leave EXIT its 29 px (DAILY is 40 px shorter than his to fit). EXIT is one component,
   `Components.Exit(gone, onPress, props)`: a screen hands it how far it still has to come and what a press does, and
-  never draws its own. It sits on the screen, not on the panel, rises in last and shrinks away as the screen shuts. Something opened over a screen (the shop's gift
-  list) has no close of its own: EXIT stands over its dim and goes back one step. A click on a modal's dim still
+  never draws its own. It sits on the screen, not on the panel, drops in with the first panel (`ScreenMotion.Gone`)
+  and shrinks away as the screen shuts. Something opened over a screen (the shop's gift list) has no close of its own: EXIT stands over its dim and goes back one step. A click on a modal's dim still
   shuts it. Screens that follow one another with the same way out share ONE EXIT that stays put: the pad's
   (`Party/Exit`) is up from the party screen through the queue after CREATE, and goes only as the player steps off
   or the party teleports; one shrinking while another dealt in at the same spot read as a new button.
@@ -378,6 +500,81 @@ line before showing it.
 - **A number a purchase changes is the server's**, sent with the state it belongs to, never a Core constant read on
   the client: the daily screen said "2 FREE SPINS EVERY DAY" to a VIP with three, until `Spins.State` carried the
   per-day count (`SpinsController.FreePerDay`), which the midnight refill uses too.
+
+### One look, one gesture: the shared screen parts (2026-11-30)
+
+Six rounds in one day, each sent back for the same reason: one kind of element drawn or moved a different way from
+screen to screen ("you still don't have coherence", "this should not really be happening after a lot of
+iterations"). Matching numbers screen by screen never held: every screen kept its own copy, and the copies drifted.
+**Coherence comes from ONE component per kind of element.** A screen places the shared part and hands it its clock;
+it never draws its own version, and a new look is a change to the shared part, made once for every screen.
+
+| Kind of element | The one place it lives | What it is |
+| --- | --- | --- |
+| A screen's open and shut, its panels, cards, rows, numbers, EXIT | `GlobalClient.UI.ScreenMotion` | `Drop`, `Shown`, `Landed`, `Deal`, `Piece`, `Count`, `Title`, `Rule`, `Gone`, `PanelDelay`, and every number in `ScreenMotion.Timing` |
+| Tabs that pick what a screen shows (Daily, Quests, Mutation Lab, Shop sections, Classes pages) | `GlobalClient.UI.TabBar` | the plates, the pink slab, the page's gold words, the header's rule and the pick's gesture; the daily screen's header is the model |
+| Lines, window / panel / section titles, gold info words | `GlobalClient.UI.Heading` | `Heading.Rule`, `Heading.Title("Window" / "Panel" / "Section")`, `Heading.Info`, `Heading.Look` |
+| A details panel's ? , cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | ported from the weapons screen, which is the model |
+| The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
+| A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
+
+**The motion (`ScreenMotion`), and why each piece is the way it is.**
+
+- **One direction: top to bottom.** Some screens arrived upward and some downward; the user picked one. Panels drop
+  30 px onto their places decelerating over 0.42 s, fading on their own clock (0.3 s, never on the move: §5o), 70 ms
+  apart with the panel the screen is for first; the light crosses each panel as it lands. A piece that travels on its
+  own drops 16 px, never rises. Out: everything lifts 14 px and fades together in 0.22 s; nothing plays its entrance
+  backwards, nothing flies off sideways, nothing shrinks away alone.
+- **Grids fill as a diagonal wave from the top left** (`Deal(panelDelay, row, column)`: the step is row + column),
+  30 ms a step, after 0.12 s; a column fills from its top. Cards grow from nothing in place. "Grid animations should
+  be diagonal rather than linear from left to right."
+- **A panel's content is one wave of rows, short.** The Classes ABILITIES panel ran a cascade to 1.1 s while the
+  weapons info panel arrived as one block; both were wrong. Now every details panel's rows (picture, name and tag,
+  stars, each stat, words, price, each button) start 30 ms apart, each a `Piece` (drop and fade; a button grows), its
+  numbers a `Count` (0.45 s) from the row's start, stars 50 ms apart; all of it lands by about 0.85 s. A pick replays
+  the wave on what changed, from the pick.
+- **Titles slide in from the left and fade; they never drop.** "In the Mutation Lab they appear and move down, which
+  I don't really like", while the Shop's FEATURED was simply there before anything moved. Every title (a window's, a
+  panel's, a section's, a picked item's name) slides 22 px from the left over 0.32 s on its row, its rule drawing out
+  behind it.
+- **EXIT comes with the first panel, not last.** Landing last at 0.84 s it came "so slow and late": it is the way
+  out, and must never wait for what the screen shows. It starts at 0.06 s and is in by about 0.36 s.
+- **Tab picks are the daily screen's gesture everywhere**: the slab glides (0.3 s, damping 0.72), the picked glyph
+  hops or turns, the light crosses the slab, the gold words change places, a white light runs down the header's rule
+  (or the picked section's title rule, in the shop).
+
+**The look (`Heading`, `DetailParts`), measured off every screen and settled on one value each.**
+
+- **Lines:** his lavender (140, 111, 210) at 0.55, at least a whole px on the screen (`Heading.Rule` reads the scale
+  off its own drawn width). Fourteen files had their own colour; the quests' was darker, and the shop's dark violet
+  faded out along its length, so only FEATURED seemed to have a line.
+- **Titles:** a window's 44 px with a 32 px glyph; a panel's 29 with 23; a section's 24 with 23, always with its rule.
+- **Gold info words:** 21 px bold gold, no glyph (the daily header's).
+- **Tab bars:** tabs 186 x 60, 22 px apart, the rule 9 px under them, the page's content 16 px under the rule.
+- **Primary slabs:** a 72 px face, words 30 letter spaced, a 30 px glyph on every one.
+- **Details panels:** the name 56 shrinking to fit, stars 26 px 32 apart, one stat face colour, one ?, one cost block,
+  one SHOW / HIDE. One name size across a row of cards (the widest that fits all of them).
+- **Words:** "+40" (no space), "12 / 50" (spaces), one space between words and numbers, times from `formatCountdown`.
+- **Left different on purpose:** the weapons side panels are 480 wide (440 elsewhere: their content needs it); the
+  daily and spin cards stand 49 px in (their insides are laid out for it); the quests' and Mutation Lab's cards 26-27 px
+  in (the designer's fixed rects); the weapons header's rifle is the art's own grey.
+
+**How to check a UI change so the user does not find the difference first.**
+
+1. **Grep for the kind of element before drawing one**: if a shared part draws it, use the part; if it nearly does,
+   add an optional field to the part (as `Heading.Info`'s `RichText`, `TabBar`'s `LandedAt`), never a local copy.
+2. **Render every screen at rest and compare like elements side by side**, not one screen alone:
+   `python3 tools/uimatt/compare.py rest <out>` renders every story and writes `<out>/elements.txt`, every text look
+   (size, weight, colour), rule and small picture with the screens that draw it: a look only one screen draws is a
+   line of its own. Then crop the headers, section titles, cards, slabs and details panels into one sheet and look.
+3. **Film every open and close and compare the same piece across screens**: `compare.py film <out> <Story> <Moment>`
+   for each screen's Enter / Open, then `compare.py sheet <out.png> x0 y0 x1 y1 <film dirs>` crops the same region
+   (EXIT, a side panel, a title) out of every frame of every film, one screen a row: pace and order differences only
+   show in motion.
+4. **Run `tools/uimatt/sweep.py`** (every story, every moment, for runtime errors) after any UI change.
+5. **Render the wide case** (3000 x 1080): `pageSpread` pushes the classes, weapons and equipment side panels past his
+   1920. A `CanvasGroup` clips to its own box, so a page-sized fade group cut them off while they faded; the classes
+   page's `pageGroup` is as wide as the spread reaches.
 
 ### Cards in the world (the upgrade pick, `UpgradePickController`, 2026-11-21)
 
@@ -450,6 +647,41 @@ setting does). Rendered by `tools/uimatt/Settings.story.luau`; previews in `Asse
 - **ror draws nothing for a viewport model that holds a Humanoid**: a story's stand-in avatar carries none.
 - **In a folder module, `init.luau`'s `script` is the folder's ModuleScript**: its siblings are `script.Parent.X`, its
   children `script.X`.
+
+### Levels bought: stars, and presses as fast as the hand (2026-11-30, rendered in rur, not playtested)
+
+The classes screen's abilities and the weapons screen's guns, drawn by `GlobalClient/UI/LevelStars` (one star a level
+bought, its outline, strike and echo, the sums both screens share). Benched in the `Classes` and `Weapons` stories'
+`Spam` moment (three presses 0.15 s apart); previews in `Assets/ui/classes/preview/stars` and
+`Assets/ui/weapons/preview/stars`.
+
+- **A level counts upgrades bought**, as Survive a Million Monkeys' does: level 1 shows every star empty, and the stars
+  are `MAX_LEVEL - 1` (five: guns and abilities go to level 6). The first round lit a star at level 1.
+- **The next star wears a gold outline in the star's own shape**, a copy of the rendered star a third bigger behind
+  the dimmed one (`ImageColor3` only darkens, and the atlas has no flat star of this shape; copies offset round it
+  rounded its points). **Only the first star not lit is outlined**: a star pressed for after it waits until the one
+  before has lit (the user, round 2: outlining every star whose Gems were in the air read as filled too early).
+- **The landing is the star's own**: struck in on a kick, one echo of the lit star growing to 2.6x and fading.
+- **A purchase press is never dropped or greyed out because the last one is still in the air** (the first round turned
+  UPGRADE off for each flight and ignored presses). Each press is asked at once, priced at the level the presses
+  before it reach (`UpgradeAsks`, answered oldest first, one Sync each) against the Gems they still owe; the server's
+  level is taken at once, and each level's Gems fly into their own star on their own stamp (`UpgradeFlights`,
+  `LevelStars.SetOff`), so a star lights as its Gems land. What a press buys (the price, `UPGRADE TO LV n`, the
+  header's `LV n -> n+1`) steps on each press; what was bought (the stars, the stats) steps as each lands.
+- **A press whose answer replays a gesture is held while that gesture runs.** BUY pressed again while a purchase's
+  Gems flew asked again; the refusal's Sync was read as the purchase and threw the Gems again, so the gun only
+  arrived once the hand stopped. BUY is off from the press until the gun lands (`heldSync`, `BoughtAt`).
+- **A spam path is benched as a sequence and read frame by frame**, the outline and each star checked at every
+  answer and landing: one picture of the end state hides the order.
+
+### Checking every screen for runtime errors: `tools/uimatt/sweep.py` (2026-11-30)
+
+`python3 tools/uimatt/sweep.py [StoryName ...]` runs every story under `tools/uimatt` and `src/**/Stories` through
+every Moment in rur (3.5 s, no pictures) and lists each distinct error with its trace and where it happened; exit 1
+on any. Run it after a change to a shared UI piece or to vide usage. It found the index's locked-Parent error, and two
+stories (`Queue`, `Range`) that could no longer mount because their screens had gained sources the stories never set:
+**a screen's new source goes into its story's state the same day**, or the story stops checking anything. What it
+cannot find is an error in the controller's own order of updates (a purchase's answer): those are a playtest's.
 
 ### A reward claimed: Daily Rewards (2026-11-22)
 
@@ -626,6 +858,121 @@ over each pad; Parts, what all of them share). Rendered by `tools/uimatt/Party.s
 - **The lobby streams.** A client found no pads at start (`Workspace.Lobby.Pads` had arrived, its parts not), so no
   queue, board or clock ever showed; offline stories cannot catch this. Pads are a Persistent Model (set in Studio).
 
+**The redesign (2026-11-30)**, after "not mobile-friendly, the difficulty buttons are too little and in the future we
+might add modes". Story `tools/uimatt/Party.story.luau` (Moments as before plus Pick; Modes 1 or 3), previews
+`Assets/ui/party/preview/redesign-*` (the phone frames are what the user judges).
+
+- **Two columns: what is played on the left, how on the right** (`Parts.Columns`). Left: MODE (`Mode.luau`) then
+  MAP. Right: DIFFICULTY as four cards, PARTY SIZE and ACCESS side by side, CREATE across the column's foot. CONFIG went
+  (every pick is already lit where it was made), and so did the access note ("ANYONE CAN JOIN" was "useless").
+- **A mode gets a plate with its words**: tabs in the header were sent back because "there is no place to read what the
+  game mode is about". The plate shows the mode's picture, name and one line; arrows appear on it only once there is
+  a second mode (`Parts.MODES`). Keep its line short enough for one line beside the arrows: a wrapped orphan word was
+  the first render's flaw.
+- **The difficulty cards carry a ladder of pictures**: one skull growing meaner card by card (`SkullPlain`,
+  `SkullHorned`, `SkullDemon`, `SkullBurning`; Assets/ui/rendered STYLE.md), each card's name, the best wave there, or
+  locked its padlock and "WAVE 12 / 50" with a bar. A locked card pressed shakes and its padlock strains; the controller
+  refuses it with the toast. A card picked throws one ring in its colour and flashes.
+- **The screen heats with the difficulty** (`Parts.Heat`, one spring made by the screen and handed to the map): the
+  panel's edge and glow and the map picture's wash and edge turn toward the difficulty's colour, 0.15 on Normal to 1 on
+  Hell. Never the header rule: rules are `Heading.Rule`'s one lavender everywhere.
+- **Sizes for the phone** (0.365 pt per design px): difficulty cards about 66 x 82 pt (they were 41 x 23), size tiles
+  35 x 44, CREATE 291 x 39, map arrows 84 px, no word under 20 px. The panel stands from 190 (under the phone's top bar)
+  to 940 (clear of EXIT).
+- **The open is the shared one, fast**: a mock whose tail dealt over 0.8 s was "too slow at the final"; every piece is
+  on `ScreenMotion.Deal` rows and the screen is in by about 0.6 s. Anything beside a header (the heads, the path) is
+  dealt too: shown from the first frame it read as a mistake.
+- **A card's own gesture answers a press, not a pick**: film the ring and the shake with rur's `--actions` clicking the
+  card (`{"type":"click","t":0.3,"node":"Hell"}`); `Activated:Fire()` does not exist in rur.
+
+### Buttons and cards, the gloss look (2026-11-30)
+
+Every button, card and plate in both places is drawn in one gloss look, built in `Components` and nowhere else, so a
+change there is a change everywhere. The user picked it off a web mock of the party screen ("I like a lot how the
+buttons look with their gradient, colors and a lot of additions"), then sent it back three times; the rules below are
+what came out. Bench: `tools/uimatt/Buttons.story.luau` (every slab kind at rest, hover, picked and mid-sheen, the
+cards, the flat slab, the Gems counter, a plaque, CREATE and EXIT). Previews and before / after sheets of 16 screens:
+`Assets/ui/buttons/preview`.
+
+**The pieces, and which to use**
+
+| Piece | For | Built from |
+| --- | --- | --- |
+| `Slab(spec)` | a button with words on colour (CREATE, EXIT, BUY, a glider under the picked tile, the Gems counter and its +) | `gloss()` with its kind's `GLOSS` colours |
+| `FlatSlab(spec)` | the lobby's PLAY / WEAPONS / CLASSES (one colour, `Face`) | `gloss()` with colours worked out of `Face` |
+| `Card(spec)` | anything carrying a picture (every `ItemCard`, HEAL ALL, ability and upgrade cards, the mode plate) | its own, with a name plate when `Band` is set |
+| `DarkPlate(spec)` | every button NOT picked (tabs, tiles, TRY / SHOW, REROLL, week tabs, the count picker) | its own |
+| `Panel(spec)` | a window or a surface, never a button | its own, the faintest rim light |
+| `Plaque(props)` | key badges, the vote count | its own |
+
+**How a slab is built** (`gloss()`), outside in, every corner rounded (`GLOSS_CORNER` 6):
+
+1. A rim frame in the kind's deep colour, with a `UIShadow` glow in the kind's own colour (never his hot pink on every
+   kind: the user's "colors" were each button its own colour all through).
+2. An edge frame 1 px in, a vertical ramp from the kind's light edge colour to its bottom.
+3. The face 2 px in (`face()`), a ramp: light top, full colour a third down (`Mid`), deep bottom.
+4. On the face itself, up to three `UIStroke`s, all `BorderStrokePosition.Inner`: the top light (`RimLight`, white),
+   the bottom shade (`RimLight`, black), and with `Marks` a thin white line pulled `GLOSS_INSET` in by `BorderOffset`.
+5. Brackets outside it all.
+
+A card is the same idea with a dark face (words and pictures sit on it): an edge ramp from the accent lifted toward white
+to the accent's deep share, a dark face warming toward the accent at the bottom, a pane of light across its top
+(`Glass`, a white frame faded by a UIGradient), the two rim lights, and its name on a plate.
+
+**The rules, each one a round sent back**
+
+- **Every light is a stroke on the face, inside its border.** `UIStroke.BorderStrokePosition = Inner` (full release
+  2025-12-04, devforum "Full Release: UIStroke Improvements"; rur draws it) puts the stroke inside the frame, so it
+  follows the frame's own UICorner exactly, and one frame may carry several border strokes. A UIGradient parented to
+  the stroke fades it. The inset line is another inner stroke moved in by `BorderOffset = UDim.new(0, -inset)`. Never
+  rebuild a light from extra frames: a straight bar inset from the sides left a gap at each end ("I can clearly see
+  because of that is a frame"), and a frame inset by the stroke's thickness with an outer stroke left a line of the
+  face above the light ("leaves some pixels at the top"). Count the strokes: the post asks for under 300 on screen on
+  low-end devices; a card adds 2, a slab 2 or 3, a set of brackets 4 or 5.
+- **Corners round enough for the light to follow**: slab and card 6, plate and dark plate 5, panel 5. With his 3 px
+  corner and a 3 px edge the face was square, and a light round it had nothing to turn.
+- **The light stays on the edge** (`GLOSS_REACH` 0.07 of the height): it turns the corners and stops. A version that
+  faded a third of the way down the sides was benched beside it and lost ("only at the top and not really with a lot of
+  falling from the sides, the same with the shadow").
+- **No dark lip at the top of a face under a light**: the card face's ramp started with his dark lip rows, which showed
+  as a line under the rim light. A face under a `RimLight` starts at its top colour.
+- **A card has no line inside it**: the inset line ran behind the pictures (the rail, HEAL ALL, NUKE ALL, the weapon
+  and equipment cards) and met the name band at a line of its own. Only a slab (words on colour) keeps one.
+- **A card's name stands on a plate** in the accent (picked over Clean, a recessed Window and a thicker Bevel, benched
+  side by side; preview `card-styles.png`): lit at its top, deep at its bottom, square along its top where it meets the
+  picture and round only at the card's own corners. A UICorner rounds all four corners, so the plate is the rounded
+  band with a square top half over it whose ramp is the top half of the band's (`plateKeys(accent, share)`). The name is
+  white, edged dark (lavender did not read on colour).
+- **Picked changes nothing on the card but the brackets and the glow**: the band's flare and the rule over it went
+  ("don't really change from the 'selected' state").
+- **Unpicked is a lit dark plate, not flat ink**: `DarkPlate`, a violet edge lighter at its top round an ink face lifted
+  at its top, the mock's tiles that were liked. Flat ink read as a hole beside the gloss.
+- **Everything beside a gloss button is gloss**: his flat coin pill and the dark + square beside it read as another
+  style ("doesn't seem to have the same style"); the counter is a gold `Slab`, its + a green one.
+- **Overlays take the piece's corner**: a wash, flash or ring over a card or slab uses its radius (6, the ring 8), or its
+  square corner pokes past the rounded rim.
+
+**Brackets with the gloss look**
+
+- Resting brackets stand `BRACKET_OUTSET` 6 off a piece (was 4: against the rounder, glowing pieces it read as
+  touching), 8 under the hand.
+- A picked piece's closed outline stands at the opened distance (8), never further, so the spacing check holds without
+  more room, and its corners round out to `BRACKET_CLOSED_RADIUS` 12 so it runs parallel to the piece's rounded edge
+  ("the selected outline is too close"; three lines, outline, edge and inset line, crowded in a few px).
+- Closing, the legs run in on a critically damped spring (`Merge.DAMPING` 1) and stop as one outline: the swell,
+  thickening and flash at the joins after the meeting went ("remove the punch after it").
+- Moving the distance moves every gap in both places: the check in "Brackets, picked and side by side" was run again
+  for 6 and every row's numbers changed there.
+
+**Checking a change to the look**
+
+1. Render `Buttons.story.luau` at 1x, then at `--scale 4` and crop a slab's corner, a card's corner and EXIT: the light
+   must turn the corner with no gap and no line of the face above it, at the size it is drawn.
+2. Render every story (both places) and compare with the sheets in `Assets/ui/buttons/preview`; render one at
+   `--scale 0.667` (720p), where a 4 px gap drew under 3 px and read as touching.
+3. Show the user rur renders of the real components, never a web mock: a mock "looks different from what it will look
+   in the game" (the user, on the party mock, 2026-11-30).
+
 ### PLAY in his MENU's place (2026-11-23)
 
 The middle slab of the lobby HUD's row (`LobbyController/Hud`, `Play`), on his MENU's face: the word alone, heavy and
@@ -687,11 +1034,12 @@ places follows them; a new piece follows them before it is shown.
 
 **The rules**
 
-- **One distance everywhere.** Every set of brackets stands `Look.BRACKET_OUTSET` (4) off what it frames and opens
+- **One distance everywhere.** Every set of brackets stands `Look.BRACKET_OUTSET` (6) off what it frames and opens
   `BRACKET_OPEN` (2) more under the hand, inside `Components.Brackets(rise, transparency, length, isClosed)`. A caller
   passes the hand's rise (a spec's `Brackets = hand.Rise`) or `Brackets = true`, never a distance. Tuning it per screen
   (3 on the crowded ones, 8 on the roomy ones) was turned down: "that is not harmony". So was 3 everywhere ("too
-  close"); 4 is the middle ground between his 5 to 8 and that. Leg length and transparency still vary by piece.
+  close"). It was 4 until 2026-11-30, when the user moved it to 6: with the rounder gloss pieces 4 read as touching.
+  Leg length and transparency still vary by piece.
 - **Make the room, not the distance.** When two pieces' corners meet, the gap grows; the distance never shrinks for
   one screen. Where his layout fixes the span, the pieces get a few px narrower (or shorter) over his span, and the
   inside of a piece placed from its corner shifts with it (a centred glyph's X goes down by half).
@@ -725,13 +1073,23 @@ places follows them; a new piece follows them before it is shown.
 
 The peaks come from a spring sim of `Hand` (rise, press released, pop struck); its pop was halved for this (Take 0.03,
 Operate 0.02), as a big card that grew more pushed into the next one. A piece scaled whole (the lobby's slabs at 0.78
-and 1.12) scales its brackets too. Worked numbers: a 120 px Take card needs 18, a 200 px one 22, a 364 px Operate slab
-22. What came out of it: DAILY | SPIN 22, week tabs 24 (his arrows went: a tab is one press away), day cards 20 across
-(24 before day 7) and 22 down, quest tabs 22, quest cards 12 and settings rows 13 (a px or two shorter), index
-monsters 22, weapon cards 18 and 19, TRY | SHOW 18, ability cards 21, party tiles 18 (access 24), HEAL ALL | NUKE 18,
-shop and upgrade cards 19, the ULT card 16 off its charge bar, SKIP WAVE 19 off VOTES and 11 over AUTO-SKIP, the
-results' bottom row 22 between every piece, the DOUBLE offers 20, the lobby's WEAPONS | PLAY | CLASSES row 41 (the
-Notice on CLASSES's corner counted, popping in while PLAY is under the hand; it was 28 and they met).
+and 1.12) scales its brackets too. Worked numbers (OUTSET 6): a 120 px Take card needs 22, a 200 px one 26, a 364 px
+Operate slab 26. A piece whose brackets only open under the hand (it does not grow: the quest cards, settings and squad
+rows) reaches OUTSET + OPEN, so two stand 16 apart. What came out of it: every tab bar's tabs 25 (TabBar: DAILY | SPIN,
+the quests', the shop's, the lab's; 56 tall, so their brackets stay over the rule at a press), week tabs 24 (his arrows
+went: a tab is one press away; 42 tall, 28 over the cards, as day 7 reaches 20 up), day cards 23 across (27 before day
+7) and 22 down, quest cards, settings rows and squad rows 16 (shorter than his), index monsters 25 and its pages 22 (28
+in from the panel's sides), weapon cards 26 across and 25 down (the first row 19 under OWNED's rule), TRY | SHOW 22,
+ability cards 22, the class screen's cost block 14 over UPGRADE, party difficulty cards 25, size tiles 21, access 24,
+mode arrows 18, the invite cards 23 (15 inside their window), DECLINE | JOIN 23, the gift toast's INVITE 2 px shorter
+over its bar, equipment filter tabs 21, its cards 24 across and 25 down, its WEARING slots 2 px shorter under their rule,
+the lab's soul cards 25, its slots 4 px lower under the header's rule, BREW 42 off the count, DISSOLVE | CANCEL 22, the
+brew tray 28 (22 ten across), HEAL ALL | NUKE ALL 22, the match's upgrade and ability cards 24 (their titles 4 px
+higher), the Gold packs 30 under the cards and 26 apart (their price tag 14 off the pack above), the ULT card 18 off its
+charge bar's tag, SKIP WAVE 19 off VOTES and 13 over AUTO-SKIP, the results' bottom row 26 between every piece, the
+DOUBLE offers 24, the downed chips 14, the boss's drop cards 14, the docked Gems counter 14 over the pages' panels, and
+the lobby's WEAPONS | PLAY | CLASSES row 58 (the Notice on CLASSES's corner counted, popping in while PLAY is under the
+hand; at 28 they met).
 
 Check the same reach against what has no brackets too: a count badge or a section word above the first row (the weapon
 list's OWNED badge), a price tag standing over a slab's edge (the Gold packs), a title over a column, and the edge of a
@@ -763,7 +1121,7 @@ pattern and became `true`, and had to be restored from `git diff`.
   along the button. `Components.Sheen(travel, z, aspect)` turns it back to lean 20 degrees on the screen.
 - **A neighbour's gap is checked against the bigger of the two reaches.** The cost box stood 19 px off BREW, whose
   945 px Operate slab reaches 30 px at its press: hovered, it went over the box. Its replacement (the count trigger)
-  stands 40 px off the now 1024 px BREW (reach 32).
+  stands 42 px off the now 1022 px BREW (reach 34 at OUTSET 6).
 
 ### The Mutation Lab's batches (2026-11-24, rendered in rur, not playtested)
 
@@ -783,7 +1141,7 @@ speed, sheets, Menu, Buy).
   flask brews; after the answer each climbs through the rarities (0.06 s a step) and lands a beat after the last
   (shorter beats in a big batch), the best after a longer pause on a slower climb. The result card follows the best
   landed so far and does its full landing with the last card, so the headline and the row agree.
-- **A landing is calm and graded**: a punch (6% to 13%, the bracket check at a 110 px card ten across, 18 apart), a
+- **A landing is calm and graded**: a punch (6% to 13%, the bracket check at a 107 px card ten across, 22 apart), a
   flash that never goes full white (0.45 to 0.75: a white card read as a blank one), one ring, the glow up, the tag
   stamped from 1.55x; Epic and up get the Showcase rays behind the bottle, a Mythic's card shakes.
 - **Each potion flies out of its own card** (`Flight.Plan` per card, staggered), the bottle leaving the card as its

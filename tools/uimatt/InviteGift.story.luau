@@ -85,6 +85,7 @@ return {
 			GoneAt = source(-math.huge),
 			Answer = source(""),
 			CallAt = source(-math.huge),
+			RightMargin = source(nil),
 		}
 		local motionUntil = start + (if moment == "Lapse" then 2 else 0.1)
 		local function stir(seconds: number)

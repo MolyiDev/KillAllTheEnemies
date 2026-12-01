@@ -146,7 +146,9 @@ by what the gun is:
 - **A shove's second.** A shoved body then takes about a second to get back up to speed, which the tool does not
   model: the Double Barrel holds a crowd off better than its score.
 - **Loadout levels.** The lobby's upgrade levels (`LoadoutCore.Damage`, +10% a level) are not counted, and are not
-  applied in a run yet.
+  applied in a run yet. Guns and abilities go to level 6 (five stars, one an upgrade bought; 5 until 2026-11-30), each
+  upgrade `LoadoutCore.LevelCost`: 50 / 100 / 125 / 200 / 300 Gems for a starter or an ability, the price's 12% growing
+  1.5 times a level for a paid gun (13,000: 1,550 up to 7,900).
 - **How a gun works.** The Double Barrel breaks open and the Pump Shotgun is pumped after every shot, and the Revolver's
   cylinder turns: pictures (`Client/Utils/gunAction`), with no reload and no cost in time. A gun's `FireInterval` is
   all the tools count.
@@ -175,6 +177,10 @@ The two shapes come from Survive a Million Monkeys, measured in game:
 - Human: Foam Cannon has the grenade's numbers (50, 56, 62, 68, 74). Decoy has the turret's curve scaled to its 40
   price (step 16, growth 4: 40, 56, 76, 100, 128, 160).
 - Check a new ladder with `AbilitiesCore.CastCost` in lune, not by hand.
+- **An ability's levels** (`Levels`, bought with Gems in the lobby, played in a run) are one entry a level past the
+  first. The fifth (level 6, 2026-11-30) carries on each ability's own line, picked, not measured: Decoy pop 195 -> 270
+  and lure range 40 -> 48, Foam Cannon extra damage 1.8 -> 2.0 and range 36 -> 42, Orbital Cannon beam 10 -> 12 and
+  charge 65 -> 55 kills.
 
 ## 8. Bosses
 

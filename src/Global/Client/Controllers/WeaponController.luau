@@ -93,6 +93,8 @@ local Tune = table.freeze({
 	TURN_RATE = 16,
 	TURN_MAX_SPEED = math.rad(900),
 	TURN_MIN_DISTANCE = 2,
+	-- How far ahead of the body the gun points while a cutscene has the camera.
+	SCENE_AIM_DISTANCE = 50,
 	-- Aim assist, with the crosshair over no enemy: the shot goes to the chest of the best body in sight and in the
 	-- gun's range. A body counts within ASSIST_RADIUS of the screen's height from the crosshair, or anywhere on screen
 	-- within ASSIST_NEAR studs. Best is the lowest screen distance (in radii, weighed ASSIST_SCREEN) plus range (in the
@@ -880,6 +882,15 @@ local function step(dt: number)
 	end
 
 	local head = (root :: BasePart).Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
+	-- A cutscene's camera is no aim: the gun points the way the body faces, and the body is left as the scene stood it.
+	if CameraController.IsScripted() then
+		local ahead = head + (root :: BasePart).CFrame.LookVector * Vector3.new(1, 0, 1) * Tune.SCENE_AIM_DISTANCE
+		BodyPoseController.Target = ahead
+		ViewmodelController.Target = ahead
+		WeaponController.AutoTarget = nil
+		return
+	end
+
 	local isAuto = WeaponController.IsAutoFire
 	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
 	BodyPoseController.Target = aimPoint

@@ -34,8 +34,9 @@ local Progress = Motion.Progress
 local Layout = table.freeze({
 	-- The level plate, laid out at his size and drawn at the top row's height (the + square's), LEVEL_GAP left of the
 	-- Gems counter: wide, so the two read as different things (the user's reference: 58 px at 768 tall, ~86 at 1080).
-	-- Where that would run under Roblox's buttons on the left, the gap closes to LEVEL_GAP_MIN first, then the plate
-	-- shrinks, to stop LEVEL_CLEAR short of them.
+	-- Where that would run under Roblox's buttons on the left, the gap closes to LEVEL_GAP_MIN first, then the whole row
+	-- steps right into the top bar's free strip (as far as LEVEL_CLEAR short of our icons on the right), and only then
+	-- the plate shrinks, to stop LEVEL_CLEAR short of Roblox's buttons.
 	-- Inside it the level picture's middle and longer side, LV, the rule, XP, the count's right edge and the bar.
 	LEVEL_GAP = 86,
 	LEVEL_GAP_MIN = 40,
@@ -53,46 +54,51 @@ local Layout = table.freeze({
 	BAR = Vector2.new(233, 48),
 	BAR_SIZE = Vector2.new(226, 12),
 	-- The Gems counter, in its own gui from the SCREEN's top (it stands up in Roblox's top bar strip): its middle,
-	-- centred across the top, and DOCKED at the right on the classes and weapons pages, on the same row: our + ending
-	-- where his does, on the pages' panels' right edge (920 right of the middle in the pages' own 1080, measured off his
-	-- renders), the pill beside it, and the panels reaching up to just under it (panelTop); his coin pill, its gem's
-	-- middle and longer side and its number's left; his + square, PLUS_GAP right of the pill, and its cross.
-	COUNTER_MIDDLE = 44,
-	DOCKED_RIGHT = 920,
-	PILL_SIZE = Vector2.new(225, 62),
-	GEM = Vector2.new(55, 31),
-	GEM_PICTURE = 42,
-	GEMS_TEXT_LEFT = 91,
-	PILL_TEXT_TOP = 16,
-	PILL_TEXT = 28,
-	PLUS_GAP = 16,
-	PLUS_SIZE = 67,
-	PLUS_ARM = Vector2.new(24, 8),
-	-- The rail: each card's right edge from the screen's right and its drawn top from the screen's middle. Five (SHOP,
-	-- QUESTS, INDEX, LAB, INVITE FRIENDS: the daily ones went to the top bar), his width and taller than his square for
-	-- the word on the band (it stood under the card), 160 apart, centred on the screen's middle: 32 px between cards,
-	-- past the bracket check's 18 and the Notice's 20 over a card's top corner.
-	CARD_RIGHT = 48,
-	CARD = Vector2.new(119, 128),
-	CARD_TOPS = { -384, -224, -64, 96, 256 },
-	-- On a touch screen the rail hangs from the top of the HUD (under Roblox's top bar), 148 apart (20 between cards, the
-	-- Notice's overhang), so the last ends at 728 of 1080, over Roblox's jump button, whose top stands at about 760 to
-	-- 790 of it on phones and tablets.
-	TOUCH_CARD_TOPS = { 8, 156, 304, 452, 600 },
+	-- centred across the top (docked on the classes and weapons pages, where each page says: Hud's gemsCounter); his
+	-- coin pill, its gem's middle and longer side and its number's left; his + square, PLUS_GAP right of the pill, and
+	-- its cross.
+	-- Grown from his 225 x 62 pill, 28 px count and 67 px +: on a phone his counter was two thirds of Survive a Million
+	-- Monkeys' (whose count reads 16,698 at 22 px there).
+	COUNTER_MIDDLE = 50,
+	PILL_SIZE = Vector2.new(300, 80),
+	GEM = Vector2.new(70, 40),
+	GEM_PICTURE = 56,
+	GEMS_TEXT_LEFT = 118,
+	PILL_TEXT_TOP = 20,
+	PILL_TEXT = 38,
+	PLUS_GAP = 18,
+	PLUS_SIZE = 80,
+	PLUS_ARM = Vector2.new(28, 9),
+	-- The rail, on the left (the invite card and the gift toast have the right): SHOP, QUESTS, INDEX and LAB in two
+	-- columns read left to right (the daily ones went to the top bar), and INVITE FRIENDS a line across both under
+	-- them. A card is 150 x 156: at his 119 its word drew under 5 pt on a phone, and five that size do not fit one
+	-- column over Roblox's thumbstick, whose top stands at about 760 of 1080 on phones. 40 px between pieces: the
+	-- Notice over a card's top left corner hangs 20 out, and the neighbour's brackets reach 15 under the hand. The
+	-- rail's left from the screen's left; each card's column and row; the line's height; the rail centred on the
+	-- screen's middle, or on a touch screen hung from the top of the HUD (under Roblox's top bar).
+	CARD_LEFT = 48,
+	CARD = Vector2.new(150, 156),
+	CARD_GAP = 40,
+	CARD_CELLS = { Vector2.new(0, 0), Vector2.new(1, 0), Vector2.new(0, 1), Vector2.new(1, 1), Vector2.new(0, 2) },
+	CARD_ROWS = 2,
+	WIDE_HEIGHT = 100,
+	TOUCH_RAIL_TOP = 40,
 	-- A card's picture's longer side.
-	CARD_PICTURE = 64,
+	CARD_PICTURE = 80,
 	-- The action row: each slab's left from the screen's middle, their bottom from the screen's bottom.
 	-- Each slab is laid out at his size inside and drawn at its spec's Scale: PLAY up, WEAPONS and CLASSES down, so
-	-- PLAY is the one the eye lands on. Their middles from the screen's middle and their bottoms on one line. 41 px
+	-- PLAY is the one the eye lands on. Their middles from the screen's middle and their bottoms on one line. 58 px
 	-- between their drawn edges (UI.md's reach check): the worst case is PLAY under the hand while the Notice on
 	-- CLASSES's corner, 19 px out past its edge, is still popping in; the row stays symmetric.
-	SLAB_MIDDLES = { -389, 0, 389 },
-	SLAB_SCALES = { 0.78, 1.12, 0.78 },
-	SLAB_BOTTOM = 70,
+	SLAB_MIDDLES = { -420, 0, 420 },
+	SLAB_SCALES = { 0.86, 1.12, 0.86 },
+	SLAB_BOTTOM = 22,
 	SLAB_SIZE = Vector2.new(366, 101),
-	SLAB_TEXT = 34,
+	-- The words at 44 and 72, not his 34 and 58: his WEAPONS drew 8 pt on a phone, a third of Survive a Million
+	-- Monkeys' on the same screen.
+	SLAB_TEXT = 44,
 	-- PLAY's word alone, centred, filling the face.
-	PLAY_TEXT = 58,
+	PLAY_TEXT = 72,
 	-- A Notice's middle and side on a rail card and on a slab (laid out at his size, so drawn at the slab's scale): its
 	-- middle exactly on the button's top left corner, over the bracket's corner (the user's placement), clear of the
 	-- picture.
@@ -108,6 +114,10 @@ local Layout = table.freeze({
 	SLAB_PAD_KEY = 40,
 })
 
+-- The rail's width and height, the line under the cards included.
+local RAIL_WIDTH = Layout.CARD.X * 2 + Layout.CARD_GAP
+local RAIL_HEIGHT = Layout.CARD_ROWS * (Layout.CARD.Y + Layout.CARD_GAP) + Layout.WIDE_HEIGHT
+
 -- His colours that are not in the Palette: the slabs' flat faces, the rule, the bar's track, +'s edge and face, and
 -- his pill's glow at rest.
 local SLAB_GOLD = Color3.fromRGB(217, 160, 56)
@@ -115,8 +125,6 @@ local SLAB_GREEN = Color3.fromRGB(15, 157, 99)
 local RULE = Color3.fromRGB(140, 111, 211)
 local RULE_TRANSPARENCY = 0.55
 local TRACK_TRANSPARENCY = 0.88
-local PLUS_EDGE = Color3.fromRGB(75, 58, 117)
-local PLUS_FACE = Color3.fromRGB(21, 15, 40)
 local PILL_GLOW = 0.62
 -- The chips a gain throws: the game's gem blue (the colour of the Gems that fly into the pill), a lifted shade of it
 -- and white.
@@ -215,7 +223,7 @@ local SLABS: { TSlabSpec } = table.freeze({
 		At = Vector2.new(84, 50),
 		TextLeft = 119,
 		TextSize = Layout.SLAB_TEXT,
-		Tracking = 3,
+		Tracking = 1,
 		Action = "OpenWeapons",
 		Notice = "Weapons",
 	},
@@ -238,7 +246,7 @@ local SLABS: { TSlabSpec } = table.freeze({
 		At = Vector2.new(83, 48),
 		TextLeft = 118,
 		TextSize = Layout.SLAB_TEXT,
-		Tracking = 4,
+		Tracking = 2,
 		Action = "OpenClasses",
 		Notice = "Classes",
 	},
@@ -260,7 +268,8 @@ local Arrive = table.freeze({
 	-- How far each piece starts past its rest, in px: off the screen's edge, glow included.
 	FROM_BOTTOM = 220,
 	FROM_TOP = 190,
-	FROM_SIDE = 230,
+	-- The rail's two columns come in together from past the screen's left edge, the inner one's glow included.
+	FROM_RAIL = 460,
 	-- A screen opening over the HUD sends the pieces it covers off the way they came, accelerating, LEAVE_STAGGER of
 	-- their entrance delays apart. Once it starts to shut they come back decelerating, after its own pieces have cleared
 	-- the edges, RETURN_STAGGER apart: the player is waiting on them, so the return is quicker than the entrance.
@@ -332,6 +341,8 @@ local LAUNCH_SECONDS = math.max(Play.FLASH_SECONDS, Play.RING_SECONDS)
 -- rattles the gem, sends one ring off the pill and throws CHIPS chips out of the gem. Gems spent squeeze the gem as the
 -- count starts down. Every few seconds the light catches the gem (a twinkle at its top right).
 local Counter = table.freeze({
+	-- Docked, the counter keeps this far over the pages' panels (their brackets reach 6 out, his glow a little more).
+	DOCK_CLEAR = 14,
 	FED_PERIOD = 0.12,
 	-- The glide between the top centre and the right as the classes or weapons page opens or shuts: critically
 	-- damped, so it settles onto the slot with no overshoot.
@@ -394,12 +405,14 @@ for _, spec in SLABS do
 	if spec.Action then table.insert(padKeys, table.freeze({ Key = spec.PadKey, Action = spec.Action })) end
 end
 Hud.PAD_KEYS = table.freeze(padKeys)
--- Design px off the screen's right edge the rail takes, for the debug readout to stand left of.
-Hud.RAIL_CLEAR = Layout.CARD_RIGHT + Layout.CARD.X
+-- Design px off the screen's right edge the HUD takes, for the debug readout to stand left of: the rail is on the left.
+Hud.RAIL_CLEAR = 0
 
--- The HUD's scale, its top row's included: his 1080 fitted to the height under Roblox's inset, within Theme's bounds.
-function Hud.ScaleFor(viewportHeight: number, inset: number): number
-	return Theme.HudScale(viewportHeight - inset)
+-- The HUD's scale, its top row's included: his 1080 fitted to the screen's whole height, as the match's HUD is, within
+-- Theme's bounds. Fitted to the height under Roblox's top bar it drew everything 15% smaller on a phone, whose bar is
+-- 58 of its 394 points.
+function Hud.ScaleFor(viewportHeight: number): number
+	return Theme.HudScale(viewportHeight)
 end
 
 -- Where a roll from `from` to `to` stamped at `at` stands at `now`.
@@ -418,20 +431,32 @@ Hud.NOTICE_CALL_SECONDS = Notice.CALL_SECONDS + Gesture.NOTICE_STAGGER * NOTICE_
 -- How far down the top row (the Gems counter, the level plate) reaches, in its own 1080 units from the screen's top.
 Hud.TOP_ROW_BOTTOM = Layout.COUNTER_MIDDLE + Layout.PLUS_SIZE / 2
 
--- A piece's slide in from `from` (px past its rest) starting `delay` after the lobby opens: an offset to add to its
--- Position, nothing once it has landed. `aside` is what sends it away while it is up: "Covered", any screen over the
--- lobby; "Plate", any but the daily and codes screens (the level plate, which their XP flies into); "Bare", only
--- settings or a screen that takes the whole view. Derived, so it is written only while it moves.
-local function arrival(
-	state: Types.TLobbyState,
-	delay: number,
-	from: Vector2,
-	aside: ("Covered" | "Plate" | "Bare")?
-): () -> UDim2
+-- The Gems counter's half width, and the level plate drawn at the row's height.
+local COUNTER_HALF = (Layout.PILL_SIZE.X + Layout.PLUS_GAP + Layout.PLUS_SIZE) / 2
+local ROW_SCALE = Layout.PLUS_SIZE / Layout.LEVEL_SIZE.Y
+
+-- How far right of the screen's middle the top row stands: none while the plate fits beside the counter at the
+-- closest gap, or while the plate is away (a screen up: the counter alone stands in the middle); past that, as far as
+-- the room right of the counter allows. On a phone Roblox's buttons take a third of
+-- the strip's left half, and the plate shrank to two thirds rather than move.
+local function rowShift(state: Types.TLobbyState): number
+	if state.IsPlateCovered() then return 0 end
+	local need = COUNTER_HALF + Layout.LEVEL_GAP_MIN + Layout.LEVEL_SIZE.X * ROW_SCALE + Layout.LEVEL_CLEAR
+	local short = need - state.TopbarRoom()
+	if short <= 0 then return 0 end
+	local spare = state.TopbarRoomRight() - COUNTER_HALF - Layout.LEVEL_CLEAR
+	return math.clamp(short, 0, math.max(spare, 0))
+end
+
+-- How far a piece is off its edge, 1 gone to 0 in place: in starting `delay` after the lobby opens, decelerating.
+-- `aside` is what sends it away while it is up: "Covered", any screen over the lobby; "Plate", any but the daily and
+-- codes screens (the level plate, which their XP flies into); "Bare", only settings or a screen that takes the whole
+-- view. Derived, so it is written only while it moves.
+local function awayOf(state: Types.TLobbyState, delay: number, aside: ("Covered" | "Plate" | "Bare")?): () -> number
 	local leaveDelay = delay * Arrive.LEAVE_STAGGER
 	local returnDelay = Arrive.RETURN_DELAY + delay * Arrive.RETURN_STAGGER
 
-	return derive(function(): UDim2
+	return derive(function(): number
 		local now = state.Now()
 		local away = 1 - Motion.Decelerate(Progress(now, state.EnteredAt(), Arrive.SLIDE, delay))
 		if aside then
@@ -449,7 +474,21 @@ local function arrival(
 			away = math.max(away, share)
 		end
 
-		return UDim2.fromOffset(math.round(from.X * away), math.round(from.Y * away))
+		return away
+	end)
+end
+
+-- A piece's slide in from `from` (px past its rest): an offset to add to its Position, nothing once it has landed.
+local function arrival(
+	state: Types.TLobbyState,
+	delay: number,
+	from: Vector2,
+	aside: ("Covered" | "Plate" | "Bare")?
+): () -> UDim2
+	local away = awayOf(state, delay, aside)
+	return derive(function(): UDim2
+		local t = away()
+		return UDim2.fromOffset(math.round(from.X * t), math.round(from.Y * t))
 	end)
 end
 
@@ -458,6 +497,17 @@ local function landing(state: Types.TLobbyState, delay: number): () -> number
 	return derive(function(): number
 		return Progress(state.Now(), state.EnteredAt(), Arrive.SHEEN, delay + Arrive.SLIDE - Arrive.SHEEN_LEAD)
 	end)
+end
+
+-- For a piece in a gui of its own that comes and goes as the HUD's do (the player list): how far off its edge it is (0
+-- in place, 1 gone), coming in `delay` after the lobby opens and sent off by any screen over it; and the light crossing
+-- it as it lands. The caller turns the share into its own travel.
+function Hud.Away(state: Types.TLobbyState, delay: number): () -> number
+	return awayOf(state, delay, "Covered")
+end
+
+function Hud.Landing(state: Types.TLobbyState, delay: number): () -> number
+	return landing(state, delay)
 end
 
 -- What waits behind a button, as the button shows it: whether it calls (lights its glow), the light crossing it on
@@ -536,16 +586,18 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local landed = landing(state, Arrive.LEVEL)
 	-- The room from the Gems counter's left (centred at rest, its + PLUS_GAP right of its pill) to Roblox's buttons,
 	-- shared by the gap and the plate.
-	local counterHalf = (Layout.PILL_SIZE.X + Layout.PLUS_GAP + Layout.PLUS_SIZE) / 2
-	local rowScale = Layout.PLUS_SIZE / Layout.LEVEL_SIZE.Y
+	-- A spring, as the counter's: the row glides to the middle as the plate leaves and back as it returns.
+	local shift = Hand.Spring(function(): number
+		return rowShift(state)
+	end, Counter.DOCK_PERIOD)
 	local room = derive(function(): number
-		return state.TopbarRoom() - counterHalf - Layout.LEVEL_CLEAR
+		return state.TopbarRoom() + shift() - COUNTER_HALF - Layout.LEVEL_CLEAR
 	end)
 	local gap = derive(function(): number
-		return math.clamp(room() - Layout.LEVEL_SIZE.X * rowScale, Layout.LEVEL_GAP_MIN, Layout.LEVEL_GAP)
+		return math.clamp(room() - Layout.LEVEL_SIZE.X * ROW_SCALE, Layout.LEVEL_GAP_MIN, Layout.LEVEL_GAP)
 	end)
 	local fit = derive(function(): number
-		return math.clamp((room() - gap()) / Layout.LEVEL_SIZE.X, 0, rowScale)
+		return math.clamp((room() - gap()) / Layout.LEVEL_SIZE.X, 0, ROW_SCALE)
 	end)
 	local shown = derive(function(): number
 		return Hud.Rolled(state.XpFrom(), state.XpTo(), state.XpAt(), state.Now())
@@ -597,7 +649,7 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 		-- Scaled from its right edge, so it shrinks away from the counter.
 		AnchorPoint = Vector2.new(1, 0.5),
 		Position = function()
-			return UDim2.new(0.5, -math.round(counterHalf + gap()), 0, Layout.COUNTER_MIDDLE) + arrive()
+			return UDim2.new(0.5, math.round(shift() - COUNTER_HALF - gap()), 0, Layout.COUNTER_MIDDLE) + arrive()
 		end,
 		Size = UDim2.fromOffset(Layout.LEVEL_SIZE.X, Layout.LEVEL_SIZE.Y),
 		BackgroundTransparency = 1,
@@ -651,15 +703,12 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 					return `LV {level()}`
 				end,
 			}),
-			create("Frame")({
+			Components.Hairline(1, RULE, RULE_TRANSPARENCY, {
 				Name = "Rule",
 				Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
 				Size = UDim2.fromOffset(1, Layout.RULE_HEIGHT),
-				BackgroundColor3 = RULE,
-				BackgroundTransparency = RULE_TRANSPARENCY,
-				BorderSizePixel = 0,
 				ZIndex = 4,
-			}),
+			}, true),
 			label({
 				Name = "Caption",
 				Position = UDim2.fromOffset(Layout.XP.X, Layout.XP.Y),
@@ -881,43 +930,27 @@ local function plusButton(state: Types.TLobbyState, actions: Types.TLobbyActions
 				return math.max(1 - away(), 0)
 			end,
 		}),
-		create("Frame")({
+		-- A green gloss slab beside the gold one, in the buttons' own look (the user, 2026-11-30: the counter and its +
+		-- did not look like the rest).
+		Components.Slab({
+			Kind = "Go",
+			GlowTransparency = function()
+				return 0.6 - 0.35 * hand.Light()
+			end,
+		}, {
 			Name = "Body",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = function()
-				return PLUS_EDGE:Lerp(Palette.Violet, hand.Light())
-			end,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			create("UIScale")({ Scale = hand.Scale }),
-			create("UIShadow")({
-				BlurRadius = UDim.new(0, 20),
-				Color = Palette.Violet,
-				Offset = UDim2.fromOffset(0, 4),
-				Spread = UDim2.new(),
-				Transparency = function()
-					return 1 - 0.5 * hand.Light()
-				end,
-				ZIndex = -1,
-			}),
-			create("Frame")({
-				Name = "Face",
-				Position = UDim2.fromOffset(2, 2),
-				Size = UDim2.new(1, -4, 1, -4),
-				BackgroundColor3 = PLUS_FACE,
-				BorderSizePixel = 0,
-				create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-				Hand.WashLayer(hand, 2, 1),
-				Components.Sheen(hand.Glint, 2),
-				arms,
-			}),
+			Hand.WashLayer(hand, 2, 6),
+			Components.Sheen(hand.Glint, 2),
+			arms,
 		}),
 	})
 end
 
--- The Gems counter: his coin pill with our Gems and his + beside it, alone at the top centre, up in the middle of
+-- The Gems counter: a gold gloss slab with our Gems and a green one for the + beside it, alone at the top centre, up in the middle of
 -- Roblox's top bar strip (only its left corner and the icons on its right are taken), gliding to the right while
 -- the classes or weapons page is up (init puts the top bar's icons away meanwhile). The count rolls up to the profile; Gems flown into it (state.GemsHeld) land a slice at a time while it swells and its glow climbs; a roll or the
 -- last slice landing punches it, and a gain also flashes it, rattles the gem, sends one ring off it and throws chips out
@@ -925,16 +958,26 @@ end
 local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyActions): Frame
 	local pill = Layout.PILL_SIZE
 	local width = pill.X + Layout.PLUS_GAP + Layout.PLUS_SIZE
-	-- The counter's middle when docked, in the row's units. The + ends on the panels' edge, which stands at the pages'
-	-- scale; the row's scale has a floor the pages' has not, so on a phone it is far bigger, and a + placed in the row's
-	-- own units ran off the screen.
+	-- The counter's middle when docked, in the row's units: where the page up asks for it (over its right panel, level
+	-- with its top buttons), carried from the page's 1080, fitted whole in the screen's middle at the pages' scale,
+	-- to the row's, which has a floor the pages' has not. Where that would reach the panels (a screen with room above
+	-- them, where panelTop raises them), it stands in the middle of the room between the screen's top and the panels.
 	local docked = function(): Vector2
-		local right = Layout.DOCKED_RIGHT * state.PageScale() / state.Scale()
-		return Vector2.new(right - width / 2, Layout.COUNTER_MIDDLE)
+		local at = state.GemsDockAt()
+		local pageScale = state.PageScale()
+		local scale = state.Scale()
+		local pageTop = state.PageTop()
+		local y = pageTop + at.Y * pageScale
+		local room = pageTop + (state.PanelTop() - Counter.DOCK_CLEAR) * pageScale
+		if y + Layout.PLUS_SIZE / 2 * scale > room then y = room / 2 end
+		return Vector2.new((at.X + state.PageSpread() - 960) * pageScale / scale, y / scale)
 	end
 
 	local dock = Hand.Spring(function()
 		return if state.IsGemsDocked() then 1 else 0
+	end, Counter.DOCK_PERIOD)
+	local shift = Hand.Spring(function(): number
+		return rowShift(state)
 	end, Counter.DOCK_PERIOD)
 	local arrive = arrival(state, Arrive.COUNTER, Vector2.new(0, -Arrive.FROM_TOP), "Bare")
 	local landed = landing(state, Arrive.COUNTER)
@@ -1038,7 +1081,7 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		-- Glides along its row between the top centre and the right.
 		Position = function()
-			local at = Vector2.new(0, Layout.COUNTER_MIDDLE):Lerp(docked(), dock())
+			local at = Vector2.new(shift(), Layout.COUNTER_MIDDLE):Lerp(docked(), dock())
 			return UDim2.new(0.5, math.round(at.X), 0, math.round(at.Y)) + arrive()
 		end,
 		Size = UDim2.fromOffset(width, Layout.PLUS_SIZE),
@@ -1062,9 +1105,8 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				LineJoinMode = Enum.LineJoinMode.Miter,
 			}),
 		}),
-		Components.Pill({
-			Face = Palette.Gold,
-			Lip = Palette.Gold,
+		Components.Slab({
+			Kind = "Gold",
 			Brackets = true,
 			GlowTransparency = function()
 				return PILL_GLOW - Counter.GLOW_LIT * math.max(fed(), rollLight())
@@ -1144,20 +1186,25 @@ local function railCard(
 	spec: TCardSpec
 ): TextButton
 	local delay = Arrive.CARDS[index]
-	local arrive = arrival(state, delay, Vector2.new(Arrive.FROM_SIDE, 0), "Covered")
+	local arrive = arrival(state, delay, Vector2.new(-Arrive.FROM_RAIL, 0), "Covered")
 	local landed = landing(state, delay)
 	local hand = Hand.React("Operate")
 	local action = if spec.Action then (actions :: any)[spec.Action] else nil
 	local waits = waiting(state, spec.Notice, delay, Layout.CARD_NOTICE_SIZE, Layout.CARD_NOTICE)
-	local size = Layout.CARD
+	local cell = Layout.CARD_CELLS[index]
+	-- The last is the line across both columns.
+	local isWide = index == #Layout.CARD_CELLS
+	local size = if isWide then Vector2.new(RAIL_WIDTH, Layout.WIDE_HEIGHT) else Layout.CARD
+	local x = Layout.CARD_LEFT + cell.X * (size.X + Layout.CARD_GAP) + size.X / 2
+	local y = cell.Y * (Layout.CARD.Y + Layout.CARD_GAP) + size.Y / 2
 
 	return ItemCard.Build({
 		Name = spec.Picture,
 		Size = size,
+		IsWide = isWide,
 		Position = function()
-			local x = -(Layout.CARD_RIGHT + size.X / 2)
-			if Pad.IsTouch() then return UDim2.new(1, x, 0, Layout.TOUCH_CARD_TOPS[index] + size.Y / 2) + arrive() end
-			return UDim2.new(1, x, 0.5, Layout.CARD_TOPS[index] + size.Y / 2) + arrive()
+			if Pad.IsTouch() then return UDim2.fromOffset(x, Layout.TOUCH_RAIL_TOP + y) + arrive() end
+			return UDim2.new(0, x, 0.5, y - RAIL_HEIGHT / 2) + arrive()
 		end,
 		Hand = hand,
 		Accent = spec.Accent,

@@ -272,9 +272,9 @@ function SerdesFunctions.Server_Profile_ReadEVENT_Sync(): (number, boolean, numb
 	return Value1, Value2, Value3, Value4
 end
 
-function SerdesFunctions.Server_Profile_ReadEVENT_Public(): (Player, number, number, number, number)
-	-- Read BLOCK: 11 bytes
-	local BLOCK_START = Read(11)
+function SerdesFunctions.Server_Profile_ReadEVENT_Public(): (Player, number, number, number, number, number)
+	-- Read BLOCK: 15 bytes
+	local BLOCK_START = Read(15)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
 	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
@@ -283,7 +283,8 @@ function SerdesFunctions.Server_Profile_ReadEVENT_Public(): (Player, number, num
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
 	local Value4 = buffer.readu32(RecieveBuffer, BLOCK_START + 3)
 	local Value5 = buffer.readu32(RecieveBuffer, BLOCK_START + 7)
-	return Value1, Value2, Value3, Value4, Value5
+	local Value6 = buffer.readu32(RecieveBuffer, BLOCK_START + 11)
+	return Value1, Value2, Value3, Value4, Value5, Value6
 end
 
 function SerdesFunctions.Server_Lobby_ReadEVENT_PadState(): (number, number, number, number, number, number, boolean, number, number)
@@ -1944,14 +1945,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[2], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 3 then
-			local Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Profile_ReadEVENT_Public()
+			local Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number = SerdesFunctions.Server_Profile_ReadEVENT_Public()
 			if Events.Reliable[3] ~= nil then
-				task.spawn(Events.Reliable[3], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[3], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
 				if #Queue.Reliable[3] > 256 then
 					warn("[Blink]: Event queue of \"Public\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[3], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[3], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
 			end
 		elseif Index == 4 then
 			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean, Value8: number, Value9: number = SerdesFunctions.Server_Lobby_ReadEVENT_PadState()
@@ -2377,7 +2378,7 @@ local Returns = table.freeze({
 				end
 			},
 			Public = {
-				On = function(Listener: (Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number) -> ()): () -> ()
+				On = function(Listener: (Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number) -> ()): () -> ()
 					Events.Reliable[3] = Listener
 					for Index, Arguments in Queue.Reliable[3] do
 						task.spawn(Listener, table.unpack(Arguments))

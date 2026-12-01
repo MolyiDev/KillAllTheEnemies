@@ -268,15 +268,16 @@ function SerdesFunctions.Server_Profile_WriteEVENT_Sync(Value1: number, Value2: 
 	buffer.writef32(SendBuffer, BLOCK_START + 8, Value4)
 end
 
-function SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
-	-- Allocate BLOCK: 12 bytes
-	local BLOCK_START = Allocate(12)
+function SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
+	-- Allocate BLOCK: 16 bytes
+	local BLOCK_START = Allocate(16)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 3)
 	table.insert(SendInstances, Value1 or Null)
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value3)
 	buffer.writeu32(SendBuffer, BLOCK_START + 4, Value4)
 	buffer.writeu32(SendBuffer, BLOCK_START + 8, Value5)
+	buffer.writeu32(SendBuffer, BLOCK_START + 12, Value6)
 end
 
 function SerdesFunctions.Server_Lobby_WriteEVENT_PadState(Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean, Value8: number, Value9: number): ()
@@ -2402,14 +2403,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Public = {
-				Fire = function(Player: Player, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
+				Fire = function(Player: Player, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5)
+					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5, Value6)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
+				FireAll = function(Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5)
+					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -2419,9 +2420,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
+				FireList = function(List: {Player}, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5)
+					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -2431,9 +2432,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number): ()
+				FireExcept = function(Except: Player, Value1: Player, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number): ()
 					Load()
-					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5)
+					SerdesFunctions.Server_Profile_WriteEVENT_Public(Value1, Value2, Value3, Value4, Value5, Value6)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

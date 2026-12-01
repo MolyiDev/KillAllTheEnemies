@@ -3,14 +3,16 @@
 -- party screen's panel and header (the add-friend glyph, INVITE PLAYERS, the party's count), and every other player in
 -- this server as a card (their head, their names, what an invite to them stands at). A card is pressed to invite; it
 -- flashes, throws one ring and stamps its new word as the server answers, and turns gold as they land on the pad. It
--- rises in as the party screen does and sinks away; the pad's EXIT, over its dim, and a click on the dim shut it.
+-- drops in as the party screen does and lifts away; the pad's EXIT, over its dim, and a click on the dim shut it.
 -- Nothing is decided here: a press sends the invite, and the server answers what came of it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -30,29 +32,31 @@ local EInvite = PadsCore.EInvite
 
 -- Px at 1080, from the panel's top left unless said otherwise.
 local Layout = table.freeze({
-	-- The panel, from the screen's top left: it ends by 940, clear of EXIT.
+	-- The panel, from the screen's top left: it ends at 940, clear of EXIT, as every lobby panel does, which gives the
+	-- cards' window two whole rows under the section's title.
 	PANEL = Vector2.new(470, 150),
-	SIZE = Vector2.new(980, 700),
-	-- The party screen's header: the glyph's middle and longer side, the title, the rule under it all.
-	GLYPH = Vector2.new(48.5, 48),
-	GLYPH_SIZE = 32,
-	TITLE = Vector2.new(81, 26),
-	TITLE_TEXT = 44,
+	SIZE = Vector2.new(980, 790),
+	-- The header, as every window's (Heading's Window title): the title row's left and middle, the party's count (gold
+	-- words) ending on the rule's right, and the rule under it all, 31 in from both sides.
+	TITLE_ROW = Vector2.new(32, 48),
 	COUNT_RIGHT = 949,
 	COUNT_Y = 48,
-	COUNT_TEXT = 22,
-	COUNT_GLYPH = 26,
 	RULE = Vector2.new(31, 96),
 	RULE_WIDTH = 918,
-	SECTION = Vector2.new(31, 116),
-	SECTION_TEXT = 16,
-	-- The cards' window and the cards in it. The padding leaves a card's brackets their reach at the peak of a press
-	-- (UI.md, "Brackets, picked and side by side": 12.5 down a 246 px Operate card), and so do the gaps (18.5).
-	WINDOW = Vector2.new(15, 140),
-	WINDOW_SIZE = Vector2.new(934, 542),
-	WINDOW_PAD = 14,
-	CARD = Vector2.new(210, 246),
-	CARD_GAP = 22,
+	-- IN THIS SERVER, a section's title (Heading's Section): its row's left and middle, its rule, its count's middle.
+	SECTION = Vector2.new(31, 124),
+	SECTION_RULE_Y = 124 - 12 + 37,
+	-- The cards' window and the cards in it, under the section's rule. The padding leaves a card's brackets their reach
+	-- at the peak of a press (UI.md, "Brackets, picked and side by side": 14.6 down a 246 px Operate card), and so do
+	-- the gaps (22.6).
+	WINDOW = Vector2.new(15, 155),
+	WINDOW_SIZE = Vector2.new(934, 617),
+	WINDOW_PAD = 15,
+	-- The list's clip reaches this far past WINDOW at the sides, so the cards' glow (about 30 px) is not cut off flat
+	-- along them; the cards stand as far in from its edge.
+	GLOW_ROOM = 24,
+	CARD = Vector2.new(208, 246),
+	CARD_GAP = 23,
 	COLUMNS = 4,
 	SCROLLBAR_X = 965,
 	-- Inside a card.
@@ -61,29 +65,28 @@ local Layout = table.freeze({
 	NAME_Y = 146,
 	NAME_TEXT = 22,
 	USER_Y = 172,
-	USER_TEXT = 14,
+	USER_TEXT = 20,
 	SLAB = Vector2.new(178, 38),
 	SLAB_Y = 192,
-	SLAB_TEXT = 18,
+	SLAB_TEXT = 21,
 	SLAB_GLYPH = 20,
 	-- Nobody else here: the friends picture, the words and the Roblox invite.
-	EMPTY_Y = 330,
+	EMPTY_Y = 375,
 	EMPTY_GLYPH = 84,
 	EMPTY_TEXT = 28,
-	EMPTY_SUB = 17,
+	EMPTY_SUB = 20,
 	FRIENDS = Vector2.new(300, 64),
 	FRIENDS_TEXT = 24,
 	-- Room round the panel inside the group that fades it, for the glow and the brackets.
 	MARGIN = 120,
 })
 
+local Shared = ScreenMotion.Timing
 local Gesture = table.freeze({
-	DIM = 0.3,
-	-- The cards in view as it opens are dealt in one after another, growing from FROM.
-	CARDS_DELAY = 0.1,
-	CARDS_STAGGER = 0.035,
+	DIM = Shared.DIM,
+	-- The cards in view as it opens grow onto their places as a diagonal wave from the grid's top left, as every
+	-- screen's do (ScreenMotion.Deal).
 	DEALT_CARDS = 8,
-	FROM = 0.6,
 	-- A card whose state changes: one flash, one ring, a punch, its head hops (or shakes, turned down), its word
 	-- stamps down from STAMP.
 	FLASH = 0.2,
@@ -142,22 +145,17 @@ local function statusOf(state: Types.TLobbyState, player: Types.TInvitePlayer): 
 	return if answer then ANSWERS[answer.Result] or "Invite" else "Invite"
 end
 
--- How far in it is (0 to 1), how far under its place the panel is (it sinks as it leaves), and the seconds since it
+-- How far in it is (0 to 1), how far off its place the panel is (above it coming in and going), and the seconds since it
 -- opened or shut, held once every gesture is over.
 local function motionOf(state: Types.TLobbyState): (() -> number, () -> number, () -> number)
-	local timing = Parts.Timing
 	local elapsed = derive(function(): number
-		return math.min(state.Now() - state.InviteAt(), timing.SETTLED)
+		return math.min(state.Now() - state.InviteAt(), Shared.SETTLED)
 	end)
 	local shown = derive(function(): number
-		if state.IsInviteOpen() then return Motion.Out(Progress(elapsed(), 0, timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, timing.CLOSE)
+		return ScreenMotion.Shown(state.IsInviteOpen(), elapsed())
 	end)
 	local drop = derive(function(): number
-		if state.IsInviteOpen() then
-			return timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, timing.OPEN)))
-		end
-		return timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, timing.CLOSE))
+		return ScreenMotion.Drop(state.IsInviteOpen(), elapsed())
 	end)
 
 	return shown, drop, elapsed
@@ -237,8 +235,8 @@ local function card(
 	local hand = Hand.React("Operate", isLive)
 	local dealt = derive(function(): number
 		if not state.IsInviteOpen() or order > Gesture.DEALT_CARDS then return 1 end
-		local delay = Gesture.CARDS_DELAY + Gesture.CARDS_STAGGER * (order - 1)
-		return Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.DEAL))
+		local delay = ScreenMotion.Deal(0, (order - 1) // Layout.COLUMNS + 1, (order - 1) % Layout.COLUMNS + 1)
+		return Motion.Decelerate(Progress(elapsed(), delay, Shared.DEAL))
 	end)
 
 	local changedAt = source(-math.huge)
@@ -278,7 +276,7 @@ local function card(
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return (Gesture.FROM + (1 - Gesture.FROM) * dealt()) * hand.Scale() * (1 + punch())
+				return dealt() * hand.Scale() * (1 + punch())
 			end,
 		}),
 		Components.Card({
@@ -399,7 +397,7 @@ local function card(
 	}) :: TextButton
 end
 
-local function header(state: Types.TLobbyState): { Instance }
+local function header(state: Types.TLobbyState, elapsed: () -> number): { Instance }
 	local pad = function(): Types.TPadView?
 		return state.Pads[state.CurrentPad()]
 	end
@@ -412,87 +410,91 @@ local function header(state: Types.TLobbyState): { Instance }
 	Parts.OnChange(count, function()
 		strikePunch(0.22)
 	end)
+	-- The title slides in from the left fading up on its own clock, and the rule draws out under it; shutting, they leave
+	-- with the panel.
+	local slide = derive(function(): number
+		return math.round(ScreenMotion.Title(state.IsInviteOpen(), elapsed(), Shared.TITLE_DELAY))
+	end)
+	local hidden = derive(function(): number
+		if not state.IsInviteOpen() then return 0 end
+		return 1 - ScreenMotion.Shown(true, elapsed(), Shared.TITLE_DELAY)
+	end)
+	local drawn = derive(function(): number
+		return ScreenMotion.Rule(state.IsInviteOpen(), elapsed(), Shared.TITLE_DELAY)
+	end)
+
+	local title = function(): number
+		return 1 - hidden()
+	end
+	-- IN THIS SERVER comes in on the wave's first row, with the cards under it.
+	local sectionAt = ScreenMotion.Deal(0, 1)
+	local sectionSlide = derive(function(): number
+		return ScreenMotion.Title(state.IsInviteOpen(), elapsed(), sectionAt)
+	end)
+	local sectionShown = derive(function(): number
+		if not state.IsInviteOpen() then return 1 end
+		return ScreenMotion.Shown(true, elapsed(), sectionAt)
+	end)
+	local players = derive(function(): number
+		return #state.InvitePlayers()
+	end)
 
 	return {
-		Components.Picture(EIcons.AddFriend, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-			Size = Components.PictureBox(Layout.GLYPH_SIZE),
-			ZIndex = 4,
-		}),
-		Label({
-			Name = "Title",
-			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-			Size = UDim2.fromOffset(600, Layout.TITLE_TEXT),
-			TextSize = Layout.TITLE_TEXT,
+		Heading.Title("Window", {
 			Text = "INVITE PLAYERS",
+			Glyph = EIcons.AddFriend,
+			Slide = slide,
+			Shown = title,
+		}, {
+			Position = UDim2.fromOffset(Layout.TITLE_ROW.X, Layout.TITLE_ROW.Y),
 		}),
-		-- The party's count, punched as it changes: what an invite is for.
-		create("Frame")({
-			Name = "Party",
-			AnchorPoint = Vector2.new(1, 0.5),
+		-- The party's count, punched as it changes: what an invite is for. It comes in with the title.
+		Heading.Info({
+			Text = function()
+				return `PARTY {count()}`
+			end,
+			Slide = slide,
+			Shown = title,
+		}, {
 			Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.COUNT_Y),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.COUNT_TEXT),
-			BackgroundTransparency = 1,
-			ZIndex = 4,
 			create("UIScale")({
 				Scale = function()
 					return 1 + punch()
 				end,
 			}),
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Right,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 10),
-			}),
-			Components.Picture(EIcons.Friends, {
-				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.COUNT_GLYPH),
-				ZIndex = 4,
-			}),
-			Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.COUNT_TEXT),
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.COUNT_TEXT,
-				TextColor3 = Palette.Lavender,
-				Text = "PARTY",
-			}),
-			Label({
-				LayoutOrder = 3,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.COUNT_TEXT),
-				TextSize = Layout.COUNT_TEXT,
-				TextColor3 = Palette.Gold,
-				Text = count,
-			}),
 		}),
-		create("Frame")({
-			Name = "Rule",
+		Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = drawn }, {
 			Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
-			Size = function()
-				return UDim2.fromOffset(Layout.RULE_WIDTH, math.max(1, 1 / state.PageScale()))
-			end,
-			BackgroundColor3 = Parts.RULE,
-			BackgroundTransparency = Parts.RULE_TRANSPARENCY,
-			BorderSizePixel = 0,
 			ZIndex = 4,
 		}),
-		Label({
-			Name = "Section",
+		Heading.Title("Section", {
+			Text = "IN THIS SERVER",
+			Glyph = EIcons.Friends,
+			Slide = sectionSlide,
+			Shown = sectionShown,
+		}, {
 			Position = UDim2.fromOffset(Layout.SECTION.X, Layout.SECTION.Y),
-			Size = UDim2.fromOffset(600, Layout.SECTION_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.SECTION_TEXT,
-			TextColor3 = Palette.Lavender,
+		}),
+		Heading.Info({
 			Text = function()
-				local players = #state.InvitePlayers()
-				return if players > 0 then `IN THIS SERVER  ·  {players}` else "IN THIS SERVER"
+				local here = players()
+				return if here == 1 then "1 PLAYER" else `{here} PLAYERS`
 			end,
+			Slide = sectionSlide,
+			Shown = function()
+				return if players() > 0 then sectionShown() else 0
+			end,
+		}, {
+			Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.SECTION.Y),
+		}),
+		Heading.Rule({
+			Width = Layout.RULE_WIDTH,
+			Drawn = function()
+				return ScreenMotion.Rule(state.IsInviteOpen(), elapsed(), sectionAt)
+			end,
+		}, {
+			Position = UDim2.fromOffset(Layout.SECTION.X, Layout.SECTION_RULE_Y),
+			ZIndex = 4,
 		}),
 	}
 end
@@ -571,6 +573,9 @@ end
 
 function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): ScreenGui
 	local shown, drop, elapsed = motionOf(state)
+	local landed = derive(function(): number
+		return ScreenMotion.Landed(state.IsInviteOpen(), elapsed())
+	end)
 	local isDrawn = derive(function(): boolean
 		return shown() > 0
 	end)
@@ -581,8 +586,8 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 	-- Sized from the cards rather than automatically: the scrollbar reads the canvas in its own px.
 	local list = create("ScrollingFrame")({
 		Name = "Players",
-		Position = UDim2.fromOffset(Layout.WINDOW.X, Layout.WINDOW.Y),
-		Size = UDim2.fromOffset(window.X, window.Y),
+		Position = UDim2.fromOffset(Layout.WINDOW.X - Layout.GLOW_ROOM, Layout.WINDOW.Y),
+		Size = UDim2.fromOffset(window.X + 2 * Layout.GLOW_ROOM, window.Y),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = function()
@@ -596,7 +601,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 		create("UIPadding")({
 			PaddingTop = UDim.new(0, Layout.WINDOW_PAD),
 			PaddingBottom = UDim.new(0, Layout.WINDOW_PAD),
-			PaddingLeft = UDim.new(0, Layout.WINDOW_PAD),
+			PaddingLeft = UDim.new(0, Layout.GLOW_ROOM + Layout.WINDOW_PAD),
 		}),
 		create("UIGridLayout")({
 			CellSize = UDim2.fromOffset(cell.X, cell.Y),
@@ -659,7 +664,8 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 						Name = "Panel",
 						Position = UDim2.fromOffset(margin, margin),
 						Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
-						header(state),
+						Components.Sheen(landed, 3, Layout.SIZE.X / Layout.SIZE.Y),
+						header(state, elapsed),
 						list,
 						Scrollbar.Build(list, { Length = window.Y - 2 * Layout.WINDOW_PAD }, {
 							AnchorPoint = Vector2.new(0.5, 0),

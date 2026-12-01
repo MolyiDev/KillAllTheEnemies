@@ -8,8 +8,9 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 type Source<T> = vide.Source<T>
 
--- Where the run is: "Waiting" for the party, "Preparing" a round, "Fighting" one, or "Ended".
-export type TPhase = "Waiting" | "Preparing" | "Fighting" | "Ended"
+-- Where the run is: "Waiting" for the party, "Preparing" a round, "Fighting" one, "Resting" after a boss (from the rest's
+-- start until the next countdown, through any extraction), or "Ended".
+export type TPhase = "Waiting" | "Preparing" | "Fighting" | "Resting" | "Ended"
 
 export type TDefenseCard = {
 	-- nil past DefensePlacementController.KEYS: placed from its card only.
@@ -297,6 +298,11 @@ export type THudState = {
 	Countdown: Source<number>,
 	-- UiClock time of the countdown's last tick down.
 	CountdownAt: Source<number>,
+	-- The rest (RestController): its choices still open (its timer running or paused), whether the host has paused it,
+	-- and the UiClock time it closed.
+	IsRestOpen: Source<boolean>,
+	IsRestPaused: Source<boolean>,
+	RestClosedAt: Source<number>,
 	IsBossRound: Source<boolean>,
 	Votes: Source<number>,
 	VotesNeeded: Source<number>,

@@ -20,6 +20,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
@@ -38,7 +39,7 @@ local Tune = table.freeze({
 	-- Above the lobby's HUD, under the settings screen.
 	DISPLAY_ORDER = 5,
 	-- It is drawn this long after it is shut, for its way out.
-	LEAVE_SECONDS = 0.45,
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.2,
 	-- A page's reveals start once its cards are dealt, this long after it comes up, one this long after another.
@@ -413,10 +414,12 @@ IndexController.OnStart = function()
 				-- Built only while drawn: shut, its rigs and their clips are gone too.
 				vide.show(isDrawn, function()
 					local pieces = Screen.Build(state, actions)
-					-- Hiding ends the scope but leaves the instances, and an Animator in one would play on.
+					-- Hiding ends the scope but leaves the instances, and an Animator in one would play on. Destroyed
+					-- after vide has unparented them: it unparents a branch's instances after its cleanup, and a
+					-- destroyed instance's Parent is locked.
 					vide.cleanup(function()
 						for _, piece in pieces do
-							piece:Destroy()
+							task.defer(piece.Destroy, piece)
 						end
 					end)
 					return pieces

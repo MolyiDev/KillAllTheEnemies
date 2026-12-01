@@ -76,6 +76,11 @@ local SWAPS = {
 local MOMENT_AT = 0.2
 local TOP_BAR = 58
 local UNIBAR = 208
+-- Phone: the user's Android (880 x 394 points, the HUD at 394 / 1080) in the HUD's design px: Roblox's bar is 58
+-- points tall and its buttons end 236 in, and our three icons (Daily, Codes, Settings) start 183 points from the right.
+local PHONE_TOP_BAR = 159
+local PHONE_UNIBAR = 647
+local PHONE_ICONS = 500
 local LEVEL = 9
 local XP = 62
 local GEMS = 48250
@@ -106,6 +111,10 @@ return {
 		-- Drawn as on a touch screen (Pad.IsTouch): the rail from the top. Pad: as on a gamepad, each button's key on it.
 		Touch = false,
 		Pad = false,
+		-- Phone: Roblox's top bar and our icons at the phone's size (render at 2411x1080, its shape at 1080 tall).
+		-- Covered: a screen up, so the rail and the row have stepped aside.
+		Phone = false,
+		Covered = false,
 		Moment = {
 			"Rest",
 			"Enter",
@@ -127,6 +136,12 @@ return {
 		Pad.IsTouch(props.controls.Touch())
 		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
+		local isPhone = props.controls.Phone()
+		local isCovered = props.controls.Covered()
+		local topBar = if isPhone then PHONE_TOP_BAR else TOP_BAR
+		local unibar = if isPhone then PHONE_UNIBAR else UNIBAR
+		-- The classes and weapons pages hide our icons (LobbyController's isTopbarShown); Dock is their counter.
+		local icons = if isPhone and moment ~= "Dock" then PHONE_ICONS else 0
 		local at = os.clock() + MOMENT_AT
 		local shown = LEVEL + XP / 100
 		local isMoving = moment ~= "Rest"
@@ -161,6 +176,8 @@ return {
 			IsGemsFed = source(false),
 			GemGlintAt = source(-math.huge),
 			IsGemsDocked = source(false),
+			-- The weapons page's spot (WeaponsController.GEMS_DOCK: its info panel's middle, its tabs' middle).
+			GemsDockAt = source(Vector2.new(1640, 85)),
 			IsDailyReady = source(false),
 			IsDailyWaiting = source(false),
 			QuestsReady = source(before[1]),
@@ -172,14 +189,20 @@ return {
 			PlayAt = source(if moment == "Play" then at else -math.huge),
 			PlayRefusedAt = source(if moment == "PlayRefused" then at else -math.huge),
 			PlayCallAt = source(if moment == "PlayCall" then at else -math.huge),
-			IsCovered = source(false),
-			CoveredAt = source(-math.huge),
-			IsPlateCovered = source(false),
-			PlateCoveredAt = source(-math.huge),
+			IsCovered = source(isCovered),
+			CoveredAt = source(if isCovered then -100 else -math.huge),
+			IsPlateCovered = source(isCovered),
+			PlateCoveredAt = source(if isCovered then -100 else -math.huge),
 			IsBare = source(false),
 			BareAt = source(-math.huge),
-			TopInset = source(TOP_BAR),
+			TopInset = source(topBar),
 			TopbarRoom = source(0),
+			TopbarRoomRight = source(0),
+			PageTop = source(0),
+			-- The pages' panels' top: 190 under a phone's top bar, 122 on a PC (panelTop).
+			PanelTop = source(if isPhone then 190 else 122),
+			-- A phone's 2.2:1 leaves (2411 - 1920) / 2 design px each side of the pages (pageSpread).
+			PageSpread = source(if isPhone then 245 else 0),
 			Scale = source(1),
 			PageScale = source(1),
 		}
@@ -221,13 +244,22 @@ return {
 			Size = UDim2.fromScale(1, 1),
 			create("Frame")({
 				Name = "TopBar",
-				Size = UDim2.new(1, 0, 0, TOP_BAR),
+				Size = UDim2.new(1, 0, 0, topBar),
 				BackgroundColor3 = Color3.new(0, 0, 0),
 				BackgroundTransparency = 0.75,
 				BorderSizePixel = 0,
 				create("Frame")({
 					Name = "Unibar",
-					Size = UDim2.fromOffset(UNIBAR, TOP_BAR),
+					Size = UDim2.fromOffset(unibar, topBar),
+					BackgroundColor3 = Color3.fromRGB(150, 30, 30),
+					BackgroundTransparency = 0.4,
+					BorderSizePixel = 0,
+				}),
+				create("Frame")({
+					Name = "Icons",
+					AnchorPoint = Vector2.new(1, 0),
+					Position = UDim2.fromScale(1, 0),
+					Size = UDim2.fromOffset(icons, topBar),
 					BackgroundColor3 = Color3.fromRGB(150, 30, 30),
 					BackgroundTransparency = 0.4,
 					BorderSizePixel = 0,
@@ -236,16 +268,18 @@ return {
 			create("Frame")({
 				Name = "Root",
 				BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(0, TOP_BAR),
-				Size = UDim2.new(1, 0, 1, -TOP_BAR),
+				Position = UDim2.fromOffset(0, topBar),
+				Size = UDim2.new(1, 0, 1, -topBar),
 				Hud.Build(state, { InviteFriends = noop, MarkGemsGlyph = noop, Play = noop }),
 			}),
 			Hud.BuildTop(state, { InviteFriends = noop, MarkGemsGlyph = noop, MarkXpBar = noop }),
 		})
-		state.TopbarRoom(root.AbsoluteSize.X / 2 - UNIBAR)
-		root:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
-			state.TopbarRoom(root.AbsoluteSize.X / 2 - UNIBAR)
-		end)
+		local function room()
+			state.TopbarRoom(root.AbsoluteSize.X / 2 - unibar)
+			state.TopbarRoomRight(root.AbsoluteSize.X / 2 - icons)
+		end
+		room()
+		root:GetPropertyChangedSignal("AbsoluteSize"):Connect(room)
 		swapImages(root)
 		return root
 	end,

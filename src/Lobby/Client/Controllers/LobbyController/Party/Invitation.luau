@@ -25,33 +25,34 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
 
--- Px at 1080: the card from the screen's top left, the rest from the card's.
+-- Px at 1080: the card's right edge from the screen's right and its top, on the right (the lobby's rail has the left);
+-- the rest from the card's top left.
 local Layout = table.freeze({
 	CARD = Vector2.new(40, 400),
 	SIZE = Vector2.new(440, 252),
 	-- PARTY INVITE, his flat tag over the top edge.
 	TAG = Vector2.new(20, -15),
 	TAG_HEIGHT = 30,
-	TAG_TEXT = 17,
+	TAG_TEXT = 20,
 	TAG_PAD = 12,
 	HEAD = Vector2.new(22, 32),
 	HEAD_SIZE = 92,
 	NAME = Vector2.new(132, 36),
 	NAME_TEXT = 30,
 	SAYS = Vector2.new(132, 72),
-	SAYS_TEXT = 15,
+	SAYS_TEXT = 20,
 	CHIPS = Vector2.new(132, 96),
 	CHIP_HEIGHT = 28,
-	CHIP_TEXT = 14,
+	CHIP_TEXT = 20,
 	CHIP_PAD = 10,
 	CHIP_GAP = 8,
 	BAR = Vector2.new(22, 146),
 	BAR_SIZE = Vector2.new(396, 6),
-	-- DECLINE | JOIN: 20 apart, past the bracket check's 18.5 for a 228 px Operate slab beside a 150 px one.
+	-- DECLINE | JOIN: 23 apart, past the bracket check's 22 for a 223 px Operate slab beside a 150 px one.
 	DECLINE = Vector2.new(22, 172),
 	DECLINE_SIZE = Vector2.new(150, 58),
-	JOIN = Vector2.new(192, 172),
-	JOIN_SIZE = Vector2.new(226, 58),
+	JOIN = Vector2.new(195, 172),
+	JOIN_SIZE = Vector2.new(223, 58),
 	BUTTON_TEXT = 24,
 	ARROW = 20,
 	-- Room round the card inside the group that fades it, for its glow, brackets and ring.
@@ -59,7 +60,7 @@ local Layout = table.freeze({
 })
 
 local Gesture = table.freeze({
-	-- In: from TRAVEL px out to the left, decelerating, then one flash and one ring as it lands; the head, the words
+	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and the chips dealt onto it, the buttons growing from FROM.
 	IN = 0.42,
 	TRAVEL = 140,
@@ -77,7 +78,7 @@ local Gesture = table.freeze({
 	DEAL = 0.32,
 	FROM = 0.6,
 	SLIDE = 18,
-	-- Out: JOIN swells it as it fades; DECLINE and running out slide it back out to the left.
+	-- Out: JOIN swells it as it fades; DECLINE and running out slide it back out to the right.
 	JOINED = 0.3,
 	JOINED_SWELL = 0.08,
 	OUT = 0.24,
@@ -523,8 +524,9 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 		Enabled = isDrawn,
 		create("Frame")({
 			Name = "Root",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
+			-- Held to the screen's right edge, so on a wide screen the card keeps its place off that edge.
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(1, 0.5),
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),
@@ -532,7 +534,11 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 				Name = "Holder",
 				Position = function()
 					return UDim2.fromOffset(
-						Layout.CARD.X - margin - math.round(Gesture.TRAVEL * away()),
+						1920
+							- (state.RightMargin() or Layout.CARD.X)
+							- size.X
+							- margin
+							+ math.round(Gesture.TRAVEL * away()),
 						Layout.CARD.Y - margin
 					)
 				end,
@@ -557,5 +563,8 @@ end
 Invitation.ARRIVE_SECONDS = Gesture.BUTTONS_DELAY + Gesture.DEAL + 0.4
 Invitation.LEAVE_SECONDS = math.max(Gesture.OUT, Gesture.JOINED, Gesture.FLASH)
 Invitation.CALL_SECONDS = Gesture.CALL
+-- The highest the card reaches on the 1080 page (its ring as it lands, its tag over its top), for what shares the
+-- right of the screen with it (the player list).
+Invitation.TOP = math.min(Layout.CARD.Y - Gesture.RING_GROW, Layout.CARD.Y + Layout.TAG.Y)
 
 return Invitation

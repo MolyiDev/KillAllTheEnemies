@@ -32,9 +32,9 @@ local progress = Motion.Progress
 local accelerate = Motion.Accelerate
 local decelerate = Motion.Decelerate
 
--- The tag in studs (its drawn rect with room, at his 448 x 178 ratio), how far over the head's middle its middle
+-- The tag in studs (its drawn rect with room, at his 448 x 178 ratio: 5.6 studs were 448 px with 24 of room), how far over the head's middle its middle
 -- floats (the panel's bottom edge a little over the top of the head), and how far away it is still drawn.
-local WIDTH_STUDS = 5.6
+local WIDTH_STUDS = 5.6 / (448 + 2 * 24) * Tag.BOX.X
 local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X
 local OFFSET = Vector3.new(0, 1.9, 0)
 local MAX_DISTANCE = 70
@@ -75,6 +75,12 @@ local function publicOf(player: Player): vide.Source<Tag.TPublic?>
 		publics[player] = public
 	end
 	return public
+end
+
+-- A player's figures as the server last sent them (nil until their profile has loaded), a source to follow: the one
+-- listener for Profile.Public is here, and the player list reads them through this.
+function HeadTagController.Public(player: Player): () -> Tag.TPublic?
+	return publicOf(player)
 end
 
 -- The host choosing the party stands on it too, so this covers every party.
@@ -234,9 +240,9 @@ HeadTagController.OnPlayerDisconnected = function(player: Player)
 end
 
 ServerNetworkProfile.Public.On(
-	function(player: Player, level: number, classId: number, trophies: number, deaths: number)
+	function(player: Player, level: number, classId: number, trophies: number, deaths: number, gems: number)
 		if not player or player.Parent ~= Players then return end
-		publicOf(player)({ Level = level, ClassId = classId, Trophies = trophies, Deaths = deaths })
+		publicOf(player)({ Level = level, ClassId = classId, Trophies = trophies, Deaths = deaths, Gems = gems })
 	end
 )
 

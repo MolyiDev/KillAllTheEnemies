@@ -40,12 +40,14 @@ local Layout = table.freeze({
 	RESET_GLYPH = 21,
 	-- On a pad, the reset's button on its corner while its row is picked and has something to reset.
 	RESET_PAD_KEY = 30,
-	-- Room round the reset button inside the group that dims it, for its shadow (a CanvasGroup clips).
+	-- Room round the reset button inside its holder.
 	RESET_MARGIN = 26,
-	-- The red slabs' arrow, the gap to their word, and the word.
-	SLAB_GLYPH = 20,
+	-- The red slabs' arrow, the gap to their word, and the word: every primary slab's (a 72 px face, its word letter
+	-- spaced, its glyph).
+	SLAB_GLYPH = 30,
 	SLAB_GAP = 14,
-	SLAB_TEXT_SIZE = 27,
+	SLAB_TEXT_SIZE = 30,
+	SLAB_TRACKING = 3,
 })
 
 local Timing = table.freeze({
@@ -359,7 +361,7 @@ function Controls.Reset(
 	onReset: () -> (),
 	props: { [any]: any },
 	isPicked: () -> boolean
-): CanvasGroup
+): Frame
 	local events, isHovered, isPressed = Controls.Hand()
 	local lit = Controls.Spring(function()
 		return if isChanged() then 1 else 0
@@ -377,16 +379,18 @@ function Controls.Reset(
 		return -360 * Motion.Decelerate(Motion.Progress(state.Now(), resetAt(), Timing.SPIN))
 	end)
 	local margin = Layout.RESET_MARGIN
+	-- Dim at the default: its edge and arrow, not a CanvasGroup over it. A group inside the list's own group drew its
+	-- panel's shade as a flat block in Studio (the user's "horizontal purple bars", 2026-11-30).
+	local idle = function(): number
+		return Lerp(Look.RESET_IDLE_TRANSPARENCY, 0, math.clamp(lit(), 0, 1))
+	end
 
-	return create("CanvasGroup")({
+	return create("Frame")({
 		Name = "Reset",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(Layout.RESET + 2 * margin, Layout.RESET + 2 * margin),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		GroupTransparency = function()
-			return Lerp(Look.RESET_IDLE_TRANSPARENCY, 0, math.clamp(lit(), 0, 1))
-		end,
 		Components.Button({
 			Name = "Button",
 			Selectable = false,
@@ -413,7 +417,7 @@ function Controls.Reset(
 			create("UIScale")({ Scale = scale }),
 			Components.Panel({
 				Stroke = function()
-					return Palette.EdgePink:Lerp(Palette.Pink, hover())
+					return Palette.EdgePink:Lerp(Palette.Pink, hover()):Lerp(Color3.new(), idle())
 				end,
 			}, {
 				Name = "Face",
@@ -427,6 +431,7 @@ function Controls.Reset(
 					ImageColor3 = function()
 						return Palette.Lavender:Lerp(Palette.Gold, math.clamp(lit(), 0, 1))
 					end,
+					ImageTransparency = idle,
 					Rotation = spin,
 				}),
 			}),
@@ -494,15 +499,8 @@ function Controls.ResetSlab(
 					ImageTransparency = ink,
 					LayoutOrder = 1,
 				}),
-				create("TextLabel")({
-					Size = UDim2.fromOffset(0, Layout.SLAB_TEXT_SIZE),
-					AutomaticSize = Enum.AutomaticSize.X,
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.SLAB_TEXT_SIZE,
-					TextColor3 = Palette.White,
+				Components.Tracked(text, Layout.SLAB_TEXT_SIZE, Layout.SLAB_TRACKING, Font.Display, {
 					TextTransparency = ink,
-					Text = text,
 					LayoutOrder = 2,
 				}),
 			}),

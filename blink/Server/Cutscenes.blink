@@ -1,0 +1,46 @@
+import "../Types/Player.blink"
+
+-- A scene that holds the match (Game/Server/Services/CutsceneService): a boss's intro, the aircraft bringing the squad
+-- in, or taking whoever extracts out. Fired to everybody unless said otherwise. One scene plays at a time.
+
+-- The skip vote's count while a scene plays: (players holding to skip, players watching).
+event SkipVotes {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- Everybody watching held to skip: the scene playing ends now.
+event Skipped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- The aircraft brings the squad in (HeliService): the players in it, in their slots' order (HeliCore). Each body
+-- already stands where its slot's walk ends.
+event Arrival {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type[])
+}
+
+-- The aircraft lands for the players extracting, in their slots' order, and takes them out.
+event Extraction {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type[])
+}
+
+-- To each player extracting, as the scene starts: what the run pays them. (the run's Gems, the bonus extracting adds,
+-- its share of the run's Gems)
+event Extracted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u32, u32, f32)
+}

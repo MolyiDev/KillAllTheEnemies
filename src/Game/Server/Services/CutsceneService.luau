@@ -1,0 +1,100 @@
+-- A scene that holds the match: a boss's intro, the aircraft bringing the squad in or taking whoever extracts out. The
+-- whole match is stopped at once while it plays (TimeService.SetCutscene: nobody can be hurt), for the real seconds
+-- the client's scene runs, and everybody watching can hold to skip it: once every player here has, it ends at once.
+-- One plays at a time; a new one ends the one before.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Network = require(ServerScriptService.GlobalServer.Network)
+local TimeService = require(script.Parent.TimeService)
+local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+
+local ServerNetworkCutscenes = Network.Server.Cutscenes
+local ClientNetworkCutscenes = Network.Client.Cutscenes
+
+local CutsceneService = {}
+
+-- (wasSkipped), as a scene lets the match go: its own end or the skip.
+CutsceneService.OnEnded = Signal.new()
+
+-- Real seconds the scene playing has left; 0 for none.
+local holdLeft = 0
+local skipVotes: { [Player]: boolean } = {}
+
+function CutsceneService.IsPlaying(): boolean
+	return holdLeft > 0
+end
+
+-- The scene playing lets the match go.
+local function finish(wasSkipped: boolean)
+	holdLeft = 0
+	table.clear(skipVotes)
+	TimeService.SetCutscene(false)
+	CutsceneService.OnEnded:Fire(wasSkipped)
+end
+
+local function sendVotes()
+	local count = 0
+	for player in skipVotes do
+		if player.Parent then
+			count += 1
+		end
+	end
+
+	ServerNetworkCutscenes.SkipVotes.FireAll(count, #Players:GetPlayers())
+end
+
+-- Ends the scene once everybody here has held to skip it.
+local function checkSkip()
+	if holdLeft <= 0 then return end
+	sendVotes()
+	for _, player in Players:GetPlayers() do
+		if not skipVotes[player] then return end
+	end
+
+	ServerNetworkCutscenes.Skipped.FireAll()
+	finish(true)
+end
+
+-- Holds the match for a scene `seconds` of real time long. The caller has told the clients what to play.
+function CutsceneService.Play(seconds: number)
+	-- The one before ends as if it ran out: its listeners settle what it was for.
+	if holdLeft > 0 then finish(false) end
+	holdLeft = math.max(seconds, 0.01)
+	table.clear(skipVotes)
+	TimeService.SetCutscene(true)
+	sendVotes()
+end
+
+CutsceneService.OnPlayerDisconnected = function(player: Player)
+	skipVotes[player] = nil
+	-- Leaving can be what makes the rest of them "everybody".
+	task.defer(checkSkip)
+end :: TPlayerEvents.OnPlayerDisconnected
+
+-- Needs no character: a downed player watches too.
+ClientNetworkCutscenes.VoteSkip.On(function(player: Player)
+	if holdLeft <= 0 or skipVotes[player] then return end
+	skipVotes[player] = true
+	checkSkip()
+end)
+
+-- Real time, since the match's clocks are what it holds.
+RunService.Heartbeat:Connect(function(dt: number)
+	if holdLeft <= 0 then return end
+	-- A run reset let go of the hold already (TimeCore.Reset).
+	if not TimeCore.IsCutscene then
+		holdLeft = 0
+		table.clear(skipVotes)
+		return
+	end
+
+	holdLeft -= dt
+	if holdLeft <= 0 then finish(false) end
+end)
+
+return Ignis.Register(CutsceneService)

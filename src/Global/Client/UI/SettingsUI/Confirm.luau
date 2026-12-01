@@ -1,11 +1,13 @@
 --!nonstrict
 -- The "RESET ALL SETTINGS?" modal over the settings screen (UIMatt.md, Settings - Reset Confirm): a second dim, his
 -- panel with the warning tile, CANCEL and RESET. It comes forward out of the screen behind it, the tile throws one
--- ring, and the words and buttons rise in after it. A click on the dim is CANCEL.
+-- ring, and the words and buttons drop in after it, as every screen's pieces do (ScreenMotion). A click on the dim is
+-- CANCEL.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Parent.Components)
 local Motion = require(script.Parent.Parent.Motion)
+local ScreenMotion = require(script.Parent.Parent.ScreenMotion)
 local Theme = require(script.Parent.Parent.Theme)
 local Controls = require(script.Parent.Controls)
 local Types = require(script.Parent.Types)
@@ -48,7 +50,7 @@ local Timing = table.freeze({
 	CLOSE = 0.16,
 	TO_SCALE = 0.97,
 	DIM = 0.6,
-	-- The tile lands, flares and throws its one ring; the words and the buttons rise in after it.
+	-- The tile lands, flares and throws its one ring; the words and the buttons drop in after it.
 	TILE_DELAY = 0.06,
 	TILE = 0.3,
 	TILE_FROM = 0.8,
@@ -60,7 +62,7 @@ local Timing = table.freeze({
 	BODY_DELAY = 0.15,
 	BUTTONS_DELAY = 0.2,
 	WORDS = 0.3,
-	RISE = 10,
+	DROP = 10,
 	-- Every gesture of an open or a shut is over by now.
 	SETTLED = 1,
 })
@@ -159,7 +161,7 @@ local function cancelButton(actions: Types.TActions): TextButton
 		Activated = actions.CancelResetAll,
 		events,
 		create("UIScale")({ Scale = scale }),
-		Components.Panel({
+		Components.DarkPlate({
 			Brackets = true,
 			Stroke = function()
 				return Palette.EdgePink:Lerp(Palette.Pink, hover())
@@ -197,9 +199,9 @@ function Confirm.Build(state: Types.TSettingsState, actions: Types.TActions): Fr
 		return Progress(elapsed(), delay, seconds)
 	end
 
-	-- How far under its place a piece that rises in a beat after the modal still is, in px, and how faded.
-	local function sunk(delay: number): number
-		return math.round(Timing.RISE * (1 - Motion.Decelerate(since(delay, Timing.WORDS))))
+	-- Px a piece that drops in a beat after the modal still stands off its place (above it), and how faded.
+	local function dropping(delay: number): number
+		return -math.round(Timing.DROP * (1 - Motion.Decelerate(since(delay, Timing.WORDS))))
 	end
 	local function faded(delay: number): number
 		if not state.IsConfirmOpen() then return 1 - shown() end
@@ -265,11 +267,13 @@ function Confirm.Build(state: Types.TSettingsState, actions: Types.TActions): Fr
 					tile(state, elapsed),
 				}),
 			}),
-			-- Words fade by their own ink; only the buttons, which are built of many pieces, need a group to fade in.
+			-- Words fade by their own ink; only the buttons, which are built of many pieces, need a group to fade in. The
+			-- title slides in from the left as every title does (ScreenMotion.Title).
 			create("TextLabel")({
 				Name = "Title",
 				Position = function()
-					return UDim2.fromOffset(Layout.TITLE_X, Layout.TITLE_Y + sunk(Timing.TITLE_DELAY))
+					local slide = ScreenMotion.Title(state.IsConfirmOpen(), elapsed(), Timing.TITLE_DELAY)
+					return UDim2.fromOffset(Layout.TITLE_X + math.round(slide), Layout.TITLE_Y)
 				end,
 				Size = UDim2.new(1, 0, 0, Layout.TITLE_SIZE),
 				BackgroundTransparency = 1,
@@ -285,7 +289,7 @@ function Confirm.Build(state: Types.TSettingsState, actions: Types.TActions): Fr
 			create("TextLabel")({
 				Name = "Body",
 				Position = function()
-					return UDim2.fromOffset(Layout.BODY.X, Layout.BODY.Y + sunk(Timing.BODY_DELAY))
+					return UDim2.fromOffset(Layout.BODY.X, Layout.BODY.Y + dropping(Timing.BODY_DELAY))
 				end,
 				Size = UDim2.fromOffset(Layout.BODY_SIZE.X, Layout.BODY_SIZE.Y),
 				BackgroundTransparency = 1,
@@ -303,7 +307,7 @@ function Confirm.Build(state: Types.TSettingsState, actions: Types.TActions): Fr
 			create("CanvasGroup")({
 				Name = "Buttons",
 				Position = function()
-					return UDim2.fromOffset(-Layout.MARGIN, sunk(Timing.BUTTONS_DELAY) - Layout.MARGIN)
+					return UDim2.fromOffset(-Layout.MARGIN, dropping(Timing.BUTTONS_DELAY) - Layout.MARGIN)
 				end,
 				Size = UDim2.new(1, 2 * Layout.MARGIN, 1, 2 * Layout.MARGIN),
 				BackgroundTransparency = 1,

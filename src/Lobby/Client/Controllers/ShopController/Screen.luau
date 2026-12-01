@@ -1,16 +1,16 @@
 --!nonstrict
 -- The shop on his 1920 x 1080 (UIMatt.md, Robux Shop): the lobby dimmed, his panel with the section tabs
--- (his pink slab gliding under the lit one) over one scroll of sections (FEATURED, BUNDLES, GEMS, GAMEPASSES, each
+-- (every screen's tab bar) over one scroll of sections (FEATURED, BUNDLES, GEMS, GAMEPASSES, each
 -- under his header), EXIT, and the gift list over it all. A tab glides the scroll to its section; scrolling lights the
 -- tab of the section in view. The HUD's Gems pill stays up over it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Cards = require(script.Parent.Cards)
@@ -22,26 +22,21 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local source = vide.source
-local Palette = Theme.Palette
 local Label = Parts.Label
 local CardLayout = Cards.Layout
 
--- His drawn rects in px at 1080, from the screen's top left.
+-- His drawn rects in px at 1080, from the screen's top left, 30 px lower at the top than his: on a phone Roblox's top
+-- bar reaches 159 of 1080 and his panel touched it (panelTop still lifts it on a taller screen).
 local Layout = table.freeze({
-	PANEL = Vector2.new(40, 160),
-	PANEL_SIZE = Vector2.new(1840, 780),
-	-- Four tabs where his five stood, centred, 237 wide and 23 apart (the bracket check, as the equipment tabs).
-	TAB_LEFTS = { 452, 712, 972, 1232 },
-	TAB_TOP = 186,
-	TAB_SIZE = Vector2.new(237, 60),
-	TAB_GLYPH = 24,
-	TAB_GLYPH_GAP = 12,
-	TAB_TEXT = 24,
-	TAB_BRACKET_LENGTH = 16,
+	PANEL = Vector2.new(40, 190),
+	PANEL_SIZE = Vector2.new(1840, 750),
 	-- The scroll, under the tabs, and the content's left inside it (room for a card's brackets).
-	WINDOW = Vector2.new(48, 264),
-	WINDOW_SIZE = Vector2.new(1824, 664),
+	WINDOW = Vector2.new(48, 294),
+	WINDOW_SIZE = Vector2.new(1824, 634),
 	LEFT = 16,
+	-- The scroll's clip reaches this far past WINDOW at the sides, so the cards' glow (about 30 px) is not cut off flat
+	-- along them; the content stands as far in from its edge.
+	GLOW_ROOM = 24,
 	-- 16 px under the window's room, for the scrollbar right of the cards.
 	WIDTH = 1776,
 	-- A header, then 24 px to its cards; 24 px between cards; 40 under a section.
@@ -49,9 +44,9 @@ local Layout = table.freeze({
 	UNDER_HEADER = 24,
 	GAP = 24,
 	SECTION_GAP = 40,
-	-- The scrollbar right of the cards, on the screen (8 px clear of a lit card's brackets), and its length.
-	SCROLLBAR = Vector2.new(1860, 272),
-	SCROLLBAR_LENGTH = 648,
+	-- The scrollbar right of the cards, on the screen (6 px clear of a lit card's brackets), and its length.
+	SCROLLBAR = Vector2.new(1860, 302),
+	SCROLLBAR_LENGTH = 618,
 	-- A tab's glide puts its header this far under the window's top.
 	SCROLL_MARGIN = 6,
 	-- A card scrolled to is first seen once this far into the window (or half in, for a short one).
@@ -60,23 +55,15 @@ local Layout = table.freeze({
 	MESSAGE_TEXT = 20,
 })
 
+-- The open and shut are every screen's (ScreenMotion).
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	-- His lobby screens dim the world this much (UIMatt.md section 2: 0.7 transparent).
-	DIM = 0.3,
-	PANEL_DELAY = 0.02,
-	PANEL_FROM = 0.96,
-	TABS = 0.1,
-	TABS_STAGGER = 0.05,
-	TABS_DROP = 18,
-	-- The cards deal in by section, one after another; past the fold they are all in by then anyway.
-	CARDS = 0.2,
-	CARDS_STAGGER = 0.06,
-	CARDS_MAX = 0.8,
+	DIM = Shared.DIM,
+	-- The cards in view deal as one diagonal wave from the top left (ScreenMotion.Deal), a row of the scroll and a
+	-- card along it a step each; past CARDS_MAX the rest start together, so the last lands with the rest of the screen.
+	CARDS_MAX = 0.5,
 	-- A card first seen by scrolling punches its chips and strikes its worth for this long.
 	SEEN_STIR = 1.4,
-	EXIT_DELAY = 0.28,
-	PICK_PERIOD = 0.3,
-	PICK_DAMPING = 0.75,
 	MESSAGE_IN = 0.25,
 	MESSAGE_HOLD = 3.2,
 })
@@ -90,162 +77,35 @@ end
 
 local Screen = {}
 
--- One tab: his dark plate, its brackets closed while its section is lit, and its word with the section's glyph grown in
--- beside it while lit, lavender alone while not. Returns its pieces and its hand's scale, for the glider on it.
-local function tab(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number, index: number)
-	local section = Parts.SECTIONS[index]
-	local away = Parts.Away(state, elapsed, Timing.TABS + Timing.TABS_STAGGER * (index - 1))
-	local isLit = derive(function(): boolean
-		return state.Section() == section.Key
-	end)
-	local hand = Hand.React("Take", function(): boolean
-		return not isLit()
-	end)
-	local picked = Hand.Spring(function(): number
-		return if isLit() then 1 else 0
-	end, Timing.PICK_PERIOD)
-	local lit = function(): number
-		return math.clamp(picked(), 0, 1)
-	end
-	local position = derive(function(): UDim2
-		return UDim2.fromOffset(
-			Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2,
-			Layout.TAB_TOP - lift() + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * away())
-		)
-	end)
-	local scale = function(): number
-		return hand.Scale() * (1 - 0.4 * away())
-	end
-
-	local word = create("Frame")({
-		Name = `{section.Word}Word`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 5,
-		create("UIScale")({ Scale = scale }),
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		-- The glyph's box opens as the tab lights, so the word slides over to make room.
-		create("Frame")({
-			Name = "GlyphBox",
-			LayoutOrder = 1,
-			Size = function()
-				return UDim2.fromOffset(math.round((Layout.TAB_GLYPH + Layout.TAB_GLYPH_GAP) * lit()), Layout.TAB_GLYPH)
-			end,
-			BackgroundTransparency = 1,
-			Components.Picture(section.Glyph, {
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.fromScale(0, 0.5),
-				Size = Components.PictureBox(Layout.TAB_GLYPH),
-				ImageTransparency = function()
-					return 1 - lit()
-				end,
-				create("UIScale")({
-					Scale = function()
-						return lit() * (1 + 0.12 * hand.Rise())
-					end,
-				}),
-			}),
-		}),
-		Label({
-			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.TAB_TEXT),
-			TextSize = Layout.TAB_TEXT,
-			TextColor3 = function()
-				return Palette.Lavender:Lerp(Palette.White, lit())
-			end,
-			TextTransparency = away,
-			Text = section.Word,
-		}),
-	})
-
-	local button = Components.Button({
-		Name = `{section.Word}Tab`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 3,
-		Activated = function()
-			hand.Commit()
-			actions.PickSection(section.Key)
-		end,
-		hand.Events,
-		create("UIScale")({ Scale = scale }),
-		Components.Panel({
-			Glow = function()
-				return Color3.new():Lerp(Palette.Pink, hand.Light())
-			end,
-			GlowTransparency = function()
-				return 0.6 - 0.3 * hand.Light()
-			end,
-		}, {
-			Name = "Plate",
-			Size = UDim2.fromScale(1, 1),
-			Hand.WashLayer(hand, 3, 2),
-			Components.Sheen(hand.Glint, 3),
-			create("Frame")({
-				Name = "BracketsHolder",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				Components.Brackets(hand.Rise, function()
-					return 0.65 - 0.35 * hand.Light()
-				end, Layout.TAB_BRACKET_LENGTH, isLit),
-			}),
-		}),
-	}) :: TextButton
-
-	return { button, word }, scale
-end
-
--- The tabs and his pink slab under the lit one, gliding between them, growing and pressing with the tab it lies on.
+-- The section tabs, every screen's tab bar (TabBar) centred over the panel: a press glides the scroll to its section.
 local function tabs(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number): { Instance }
-	local away = Parts.Away(state, elapsed, Timing.TABS)
-	local pieces, scales = {}, {}
-	for index in Parts.SECTIONS do
-		local own, scale = tab(state, actions, elapsed, index)
-		table.move(own, 1, #own, #pieces + 1, pieces)
-		scales[index] = scale
+	local list = table.create(#Parts.SECTIONS)
+	for index, section in Parts.SECTIONS do
+		list[index] = { Word = section.Word, Glyph = section.Glyph }
 	end
-	local litIndex = function(): number
-		for index, section in Parts.SECTIONS do
-			if section.Key == state.Section() then return index end
-		end
-		return 1
-	end
-	local x = Hand.Spring(function(): number
-		return Layout.TAB_LEFTS[litIndex()]
-	end, Timing.PICK_PERIOD, Timing.PICK_DAMPING)
 
-	table.insert(
-		pieces,
-		Components.Slab({ Kind = "Pink", Marks = true }, {
-			Name = "Glider",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				return UDim2.fromOffset(
-					math.round(x()) + Layout.TAB_SIZE.X / 2,
-					Layout.TAB_TOP - lift() + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * away())
-				)
-			end,
-			Size = UDim2.fromOffset(Layout.TAB_SIZE.X + 2, Layout.TAB_SIZE.Y + 2),
-			ZIndex = 4,
-			create("UIScale")({
-				Scale = function()
-					return scales[litIndex()]()
-				end,
-			}),
-		})
-	)
-
-	return pieces
+	return TabBar.Build({
+		Tabs = list,
+		Picked = function(): number
+			for index, section in Parts.SECTIONS do
+				if section.Key == state.Section() then return index end
+			end
+			return 1
+		end,
+		PickedAt = state.SectionAt,
+		Pick = function(index: number)
+			actions.PickSection(Parts.SECTIONS[index].Key)
+		end,
+		IsOpen = state.IsOpen,
+		OpenedAt = state.ToggledAt,
+		Now = state.Now,
+		Elapsed = elapsed,
+		Origin = function(): Vector2
+			return Vector2.new(Layout.PANEL.X, Layout.PANEL.Y - lift())
+		end,
+		Width = Layout.PANEL_SIZE.X,
+		Centered = true,
+	})
 end
 
 -- The offers on show, by section, in the catalog's order: one featured product (the gun's rarity's), and no paid
@@ -384,31 +244,60 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 	local canvasY = source(startY)
 
 	local pieces = {}
+	-- Only the cards in the window as it opens deal in, from its top left corner down; the rest are in already, and
+	-- nothing deals where it is not seen. A card's row is how many rows of seen cards stand above it, its column how
+	-- many cards of its row stand left of it.
+	local function isInView(entry): boolean
+		return entry.Top + entry.Size.Y > startY and entry.Top < startY + openHeight
+	end
+	local function waveOf(entry): (number, number)
+		local rowsAbove, column = {}, 1
+		for _, other in placed do
+			if not isInView(other) then continue end
+			if other.Top < entry.Top then rowsAbove[other.Top] = true end
+			if other.Top == entry.Top and other.X < entry.X then
+				column += 1
+			end
+		end
+		local row = 1
+		for _ in rowsAbove do
+			row += 1
+		end
+		return row, column
+	end
+	local cap = Timing.CARDS_MAX - Shared.DEAL_DELAY
+
+	-- A header in the window as it opens comes in as every title does, on its row of the wave: the row of the cards
+	-- under it. The rest are in already.
 	for _, header in headers do
+		local entry = { Top = header.Top, X = 0, Size = Vector2.new(Layout.WIDTH, Layout.HEADER) }
+		local at = nil
+		if isInView(entry) then
+			local row = waveOf(entry)
+			at = ScreenMotion.Deal(0, row, 1, nil, cap)
+		end
 		table.insert(
 			pieces,
-			Parts.Header(header.Section, Layout.WIDTH, header.Info, {
-				Position = UDim2.fromOffset(Layout.LEFT, header.Top),
+			Parts.Header(state, elapsed, at, header.Section, Layout.WIDTH, header.Info, {
+				Position = UDim2.fromOffset(Layout.GLOW_ROOM + Layout.LEFT, header.Top),
 				ZIndex = 3,
 			})
 		)
 	end
-	-- Only the cards in the window as it opens deal in, one after another; the rest are in already, and nothing deals
-	-- where it is not seen.
-	local dealing = 0
+
 	for _, entry in placed do
 		local top, bottom = entry.Top, entry.Top + entry.Size.Y
-		local isSeen = bottom > startY and top < startY + openHeight
+		local isSeen = isInView(entry)
 		local deal = function(): number
 			return 1
 		end
 		-- When it is first seen this visit: as its deal starts, or once it is well into the window.
 		local seenAt = source(math.huge)
 		if isSeen then
-			local delay = math.min(Timing.CARDS + Timing.CARDS_STAGGER * dealing, Timing.CARDS_MAX)
+			local row, column = waveOf(entry)
+			local delay = ScreenMotion.Deal(0, row, column, nil, cap)
 			deal = Cards.Dealt(state, elapsed, delay)
 			seenAt(vide.untrack(state.ToggledAt) + delay)
-			dealing += 1
 		else
 			-- A plain flag, not `seenAt()`: an effect writing a source it reads is run again inside itself, and fails.
 			local isMarked = false
@@ -426,7 +315,7 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 			end)
 		end
 		local spec = {
-			Position = Vector2.new(Layout.LEFT + entry.X, top),
+			Position = Vector2.new(Layout.GLOW_ROOM + Layout.LEFT + entry.X, top),
 			Deal = deal,
 			Seen = seenAt,
 			-- Its art moves only while the screen is up and the card is in the window, give or take a little.
@@ -442,9 +331,11 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		table.insert(pieces, entry.Build(spec))
 	end
 
-	-- The lit tab follows the scroll: the last section whose header is above a third of the window.
+	-- The lit tab follows the scroll: the last section whose header is above a third of the window. Not through a tab's
+	-- glide, which lit its section as it was pressed: passing over the ones between would relight them on the way.
 	vide.effect(function()
 		local y = canvasY() + windowHeight() / 3
+		if UiClock.Now() - vide.untrack(state.SectionAt) < Parts.GLIDE_SECONDS then return end
 		local lit = "Featured"
 		for _, section in Parts.SECTIONS do
 			local top = tops[section.Key]
@@ -462,10 +353,10 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 	frame = create("ScrollingFrame")({
 		Name = "Sections",
 		Position = function()
-			return UDim2.fromOffset(Layout.WINDOW.X, Layout.WINDOW.Y - lift())
+			return UDim2.fromOffset(Layout.WINDOW.X - Layout.GLOW_ROOM, Layout.WINDOW.Y - lift())
 		end,
 		Size = function()
-			return UDim2.fromOffset(Layout.WINDOW_SIZE.X, windowHeight())
+			return UDim2.fromOffset(Layout.WINDOW_SIZE.X + 2 * Layout.GLOW_ROOM, windowHeight())
 		end,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
@@ -506,20 +397,19 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 	}
 end
 
--- His dark panel holding the tabs and the scroll, growing in from a little under its size.
-local function panel(state: Types.TShopState, elapsed: () -> number): Frame
-	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
-	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
-	local shown = function(): number
-		return 1 - faded()
-	end
+-- His dark panel holding the tabs and the scroll, dropping in as every screen's panel does, the light crossing it as
+-- it lands.
+local function panel(state: Types.TShopState, elapsed: () -> number, drop: () -> number, shown: () -> number): Frame
+	local landed = derive(function(): number
+		return ScreenMotion.Landed(state.IsOpen(), elapsed())
+	end)
 	return create("Frame")({
 		Name = "PanelHolder",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
 				Layout.PANEL.X + Layout.PANEL_SIZE.X / 2,
-				Layout.PANEL.Y - lift() + (Layout.PANEL_SIZE.Y + lift()) / 2
+				Layout.PANEL.Y - lift() + (Layout.PANEL_SIZE.Y + lift()) / 2 + math.round(drop())
 			)
 		end,
 		Size = function()
@@ -527,15 +417,11 @@ local function panel(state: Types.TShopState, elapsed: () -> number): Frame
 		end,
 		BackgroundTransparency = 1,
 		ZIndex = 2,
-		create("UIScale")({
-			Scale = function()
-				return 1 - (1 - Timing.PANEL_FROM) * away()
-			end,
-		}),
 		Components.FadeGroup("Back", shown, { Size = UDim2.fromScale(1, 1) }, {
 			Components.Panel({ Brackets = true, Tall = true, Wide = true }, {
 				Name = "Panel",
 				Size = UDim2.fromScale(1, 1),
+				Components.Sheen(landed, 3, Layout.PANEL_SIZE.X / Layout.PANEL_SIZE.Y),
 			}),
 		}),
 	})
@@ -543,7 +429,11 @@ end
 
 -- It stands over the gift list's dim and goes back one step: with the gift list up, it shuts that.
 local function exit(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number): TextButton
-	return Components.Exit(Parts.Away(state, elapsed, Timing.EXIT_DELAY), function()
+	local gone = derive(function(): number
+		return ScreenMotion.Gone(state.IsOpen(), elapsed())
+	end)
+
+	return Components.Exit(gone, function()
 		if state.GiftOffer() then
 			actions.CloseGift()
 		else
@@ -552,7 +442,8 @@ local function exit(state: Types.TShopState, actions: Types.TShopActions, elapse
 	end, { ZIndex = 22 })
 end
 
--- The line left of EXIT: a gift sent, refused or received. It rises in, holds, and fades.
+-- The line left of EXIT: a gift sent, refused or received. It drops in, as everything on the screens does, holds, and
+-- fades.
 local function message(state: Types.TShopState): TextLabel
 	local shown = derive(function(): number
 		local t = state.Now() - state.MessageAt()
@@ -564,7 +455,7 @@ local function message(state: Types.TShopState): TextLabel
 		Name = "Message",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(Layout.MESSAGE.X, Layout.MESSAGE.Y + math.round(10 * (1 - shown())))
+			return UDim2.fromOffset(Layout.MESSAGE.X, Layout.MESSAGE.Y - math.round(10 * (1 - shown())))
 		end,
 		Size = UDim2.fromOffset(640, Layout.MESSAGE_TEXT),
 		TextSize = Layout.MESSAGE_TEXT,
@@ -584,7 +475,13 @@ end
 function Screen.Build(state: Types.TShopState, actions: Types.TShopActions): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
-	local panelFaded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
+	-- The panel and what is on it move and fade as one.
+	local drop = derive(function(): number
+		return ScreenMotion.Drop(state.IsOpen(), elapsed())
+	end)
+	local shown = derive(function(): number
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
+	end)
 
 	return {
 		-- Past the screen's edges whatever its shape, and it takes the clicks the pieces do not: this is a page, so a
@@ -602,11 +499,16 @@ function Screen.Build(state: Types.TShopState, actions: Types.TShopActions): { a
 				return 1 - Timing.DIM * (1 - dimFaded())
 			end,
 		}),
-		panel(state, elapsed),
-		-- The tabs and the scroll fade with the panel, in and out, as one: each card's own fade is only its deal.
-		Components.FadeGroup("Content", function(): number
-			return 1 - panelFaded()
-		end, { Size = UDim2.fromScale(1, 1), ZIndex = 3 }, {
+		panel(state, elapsed, drop, shown),
+		-- The tabs and the scroll rise and fade with the panel, in and out, as one: each card's own fade is only its
+		-- deal.
+		Components.FadeGroup("Content", shown, {
+			Position = function()
+				return UDim2.fromOffset(0, math.round(drop()))
+			end,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 3,
+		}, {
 			tabs(state, actions, elapsed),
 			window(state, actions, elapsed),
 		}),

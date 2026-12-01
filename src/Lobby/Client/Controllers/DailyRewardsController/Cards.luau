@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
@@ -30,34 +31,39 @@ local WEEK = DailyRewardsCore.WEEK
 
 -- His drawn rects in px at 1080: the cards' corners on the screen, then each piece from its card's top left.
 local Layout = table.freeze({
-	-- 4 px narrower and 2 shorter than his, 20 apart across (24 before day 7) and 22 down, over his span: a card under
-	-- the hand grows its brackets 13 px out (day 7's 16), and at his 18 they crossed the next card's.
-	CARD = Vector2.new(252, 248),
+	-- 7 px narrower and 38 shorter than his, 23 apart across (27 before day 7) and 22 down: a card under the hand grows
+	-- its brackets 15 px out (day 7's 19), and at his 18 they crossed the next card's. Shorter so the page starts under
+	-- Roblox's top bar on a phone (DailyController's Shell) and still ends over EXIT.
+	CARD = Vector2.new(249, 210),
 	CARD_XS = { 350, 622, 894 },
-	CARD_YS = { 300, 570 },
-	PRIZE = Vector2.new(1170, 300),
-	PRIZE_SIZE = Vector2.new(400, 518),
-	-- The room round a card inside the group that fades it, for its glow, brackets and pop (a CanvasGroup clips).
-	MARGIN = 34,
+	CARD_YS = { 370, 602 },
+	PRIZE = Vector2.new(1170, 370),
+	PRIZE_SIZE = Vector2.new(400, 442),
+	-- The room round a card inside the group that fades it, for its glow, brackets and pop (a CanvasGroup clips): the
+	-- glow reaches about 34 px, and a pop grows a card up to 21 more.
+	MARGIN = 56,
 	BAND = 43,
 	PRIZE_BAND = 52,
 	BRACKET_LENGTH = 20,
 	DAY_TOP = 14,
 	DAY_TEXT = 24,
 	PRIZE_DAY_TEXT = 31,
-	GEM = Vector2.new(126, 106.5),
-	GEM_GLYPH = 77,
-	VALUE_TOP = 156,
+	GEM = Vector2.new(124.5, 90),
+	GEM_GLYPH = 64,
+	VALUE_TOP = 124,
 	VALUE_TEXT = 39,
-	-- Both tags are centred on this line: his GEMS tag 204 down and 26 tall, his CLAIM NOW 202 and 30.
-	TAG_MIDDLE = 217,
-	STAMP = Vector2.new(127.5, 120.5),
-	STAMP_SIZE = Vector2.new(154, 43),
+	-- Both tags are centred on this line, 16 px over the card's foot as his were.
+	TAG_MIDDLE = 182,
+	STAMP = Vector2.new(126, 104),
+	-- The slip is as tall as his and only as wide as its words, with as much green beside them as above and below the
+	-- word's capitals.
+	STAMP_HEIGHT = 43,
+	STAMP_PAD = 11,
 	STAMP_TURN = -8,
 	STAMP_TEXT = 29,
 	STAMP_CHECK = 22,
 	-- The day 7 card: the disc and the gun on it, the PERMANENT tag, the name and the rarity tag under it, the stamp.
-	DISC = Vector2.new(200, 270),
+	DISC = Vector2.new(200, 232),
 	DISC_RADIUS = 150,
 	DISC_LINE = 2,
 	-- The art behind the prize when it is not his disc, where its floor is below the disc's middle, and the card's
@@ -68,18 +74,18 @@ local Layout = table.freeze({
 	GUN_BOX = 280,
 	GUN_LEAN = 38,
 	PRIZE_GEM_GLYPH = 150,
-	PERMANENT = Vector2.new(198, 108),
+	PERMANENT = Vector2.new(198, 92),
 	PERMANENT_SIZE = Vector2.new(174, 43),
 	PERMANENT_TURN = 4,
 	PERMANENT_TEXT = 27,
-	NAME_TOP = 380,
-	NAME_SIZE = Vector2.new(340, 88),
-	RARITY_TOP = 468,
+	NAME_TOP = 316,
+	NAME_SIZE = Vector2.new(340, 80),
+	RARITY_TOP = 398,
 	RARITY_HEIGHT = 32,
-	RARITY_TEXT = 16,
+	RARITY_TEXT = 20,
 	RARITY_PAD = 14,
-	PRIZE_TAG_MIDDLE = 484,
-	PRIZE_STAMP = Vector2.new(200, 300),
+	PRIZE_TAG_MIDDLE = 414,
+	PRIZE_STAMP = Vector2.new(200, 256),
 	PRIZE_STAMP_SCALE = 1.35,
 })
 
@@ -102,15 +108,13 @@ local DISC_LINE = 0.45
 local CLAIMED_ART = 0.65
 
 local Timing = table.freeze({
-	-- The cards are dealt in reading order, the gun last; each rises, the light crosses it as it lands and its number
-	-- runs up.
-	DEAL_DELAY = 0.18,
-	DEAL_STAGGER = 0.045,
-	DEAL_RISE = 34,
-	SHEEN_DELAY = 0.26,
-	SHEEN = 0.6,
-	COUNT_DELAY = 0.14,
-	COUNT = 0.55,
+	-- The cards are dealt as one diagonal wave from the grid's top left (`cardState`); each grows onto its place as every
+	-- screen's cards do (ScreenMotion), the light crosses it as it lands and its number runs up.
+	DEAL = ScreenMotion.Timing.DEAL,
+	SHEEN_DELAY = ScreenMotion.Timing.DEAL - ScreenMotion.Timing.SHEEN_LEAD,
+	SHEEN = ScreenMotion.Timing.SHEEN,
+	COUNT_DELAY = 0,
+	COUNT = ScreenMotion.Timing.COUNT,
 	-- A week switched: each card leaves the way the week went and the new one comes in from the other side.
 	WEEK = 0.4,
 	WEEK_STAGGER = 0.035,
@@ -184,39 +188,43 @@ local function lerp2(a: Vector2, b: Vector2, t: number): Vector2
 	return a + (b - a) * t
 end
 
--- His CLAIMED stamp: a green slip turned a little, a tick and the word in ink.
-local function stamp(props: { [any]: any }): Frame
+-- His CLAIMED stamp: a green slip turned a little, a tick and the word in ink. `fade` fades it where no group
+-- fades it whole.
+local function stamp(props: { [any]: any }, fade: (() -> number)?): Frame
 	return create("Frame")({
 		Name = "Stamp",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(Layout.STAMP_SIZE.X, Layout.STAMP_SIZE.Y),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, Layout.STAMP_HEIGHT),
 		BackgroundColor3 = Palette.Green,
+		BackgroundTransparency = fade or 0,
 		BorderSizePixel = 0,
 		ZIndex = 8,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Words",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 5),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Components.Picture(EIcons.Check, {
-				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.STAMP_CHECK),
-			}),
-			Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAMP_TEXT),
-				TextSize = Layout.STAMP_TEXT,
-				TextColor3 = Palette.Ink,
-				Text = "CLAIMED",
-			}),
+		create("UIPadding")({
+			PaddingLeft = UDim.new(0, Layout.STAMP_PAD),
+			PaddingRight = UDim.new(0, Layout.STAMP_PAD),
+		}),
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 5),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		Components.Picture(EIcons.Check, {
+			LayoutOrder = 1,
+			Size = Components.PictureBox(Layout.STAMP_CHECK),
+			ImageTransparency = fade or 0,
+		}),
+		Label({
+			LayoutOrder = 2,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.STAMP_TEXT),
+			TextSize = Layout.STAMP_TEXT,
+			TextColor3 = Palette.Ink,
+			TextTransparency = fade or 0,
+			Text = "CLAIMED",
 		}),
 		props,
 	})
@@ -266,7 +274,11 @@ type TCard = {
 
 local function cardState(state: Types.TDailyState, elapsed: () -> number, shown: () -> number, slot: number): TCard
 	local isPrize = slot == WEEK
-	local dealDelay = Timing.DEAL_DELAY + Timing.DEAL_STAGGER * (slot - 1)
+	-- One wave down the grid from its top left (ScreenMotion.Deal): three days a row, the week's prize a column of its
+	-- own at the right.
+	local dealDelay = if isPrize
+		then ScreenMotion.Deal(0, 1, 4)
+		else ScreenMotion.Deal(0, (slot - 1) // 3 + 1, (slot - 1) % 3 + 1)
 	local restAccent = ACCENTS[slot]
 
 	local switched = derive(function(): number
@@ -321,7 +333,7 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 	-- Today's ping, once its card is in place: only today's card reads the clock for it, and only until it is over.
 	local sincePing = derive(function(): number
 		if not isClaimable() then return math.huge end
-		local at = math.max(state.ReadyAt(), state.ToggledAt() + dealDelay + Parts.Timing.SLIDE)
+		local at = math.max(state.ReadyAt(), state.ToggledAt() + dealDelay + Timing.DEAL)
 		return math.min(state.Now() - at, Timing.PING_RING)
 	end)
 	local function pinged(seconds: number): number
@@ -350,10 +362,13 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 	-- next card's brackets 18 px off.
 	local hand = Hand.React("Operate", isClaimable)
 
-	-- The entrance, the week switch, a refusal and the stamp's jolt, as one offset.
-	local away = Parts.Away(state, elapsed, dealDelay)
+	-- Its growth onto its place as the screen opens; whole while it shuts, when it leaves with the panel.
+	local grown = derive(function(): number
+		return ScreenMotion.Arrived(state.IsOpen(), elapsed(), dealDelay, Timing.DEAL)
+	end)
+	-- The week switch, a refusal and the stamp's jolt, as one offset.
 	local offset = derive(function(): Vector2
-		local x, y = 0, Timing.DEAL_RISE * away()
+		local x, y = 0, 0
 		local w = switched()
 		if w > 0 and w < 1 then
 			local direction = if state.Week() > state.WeekFrom() then 1 else -1
@@ -370,6 +385,7 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 	end)
 	local fade = derive(function(): number
 		if not state.IsOpen() then return 1 - shown() end
+		-- It fades in on the clock as it grows, so nothing on it shows as specks before it has a size.
 		local dealt = 1 - Motion.Out(Progress(elapsed(), dealDelay, Parts.Timing.PIECE_FADE))
 		local w = switched()
 		local switching = if w > 0 and w < 1 then 1 - math.abs(2 * w - 1) else 0
@@ -431,7 +447,7 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 		Offset = offset,
 		Fade = fade,
 		Scale = function(): number
-			return hand.Scale() * (1 - squash() + pop())
+			return grown() * hand.Scale() * (1 - squash() + pop())
 		end,
 		Sheen = sheen,
 		Counted = Parts.Since(state, elapsed, dealDelay + Timing.COUNT_DELAY, Timing.COUNT),
@@ -493,8 +509,9 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): Frame
 			local box = lerp2(Parts.CLAIM_TAG, Parts.GEMS_TAG, if isPrize then 0 else toGems())
 			return UDim2.fromOffset(math.round(box.X), math.round(box.Y))
 		end,
+		-- The face: green, darkening to ink as it turns into the Gems tag (a prize's stays green and fades out).
 		BackgroundColor3 = function()
-			return Palette.Green:Lerp(Parts.GEMS_EDGE, if isPrize then 0 else toGems())
+			return if isPrize then Palette.Green else Palette.Green:Lerp(Palette.Ink, toGems())
 		end,
 		BackgroundTransparency = function()
 			return if isPrize then toGems() else 0
@@ -505,16 +522,18 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): Frame
 		end,
 		ZIndex = 5,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Palette.Ink,
-			BackgroundTransparency = function()
-				return if isPrize then 1 else 1 - toGems()
-			end,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
+		-- Its edge in whole screen px (Components.Border), the Gems tag's colour as it turns.
+		Components.Border(2, {
+			{
+				Name = "Edge",
+				Px = 2,
+				Color = function()
+					return Palette.Green:Lerp(Parts.GEMS_EDGE, if isPrize then 0 else toGems())
+				end,
+				Transparency = function()
+					return if isPrize then toGems() else 0
+				end,
+			},
 		}),
 		Label({
 			Name = "Claim",
@@ -550,6 +569,8 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): Frame
 end
 
 -- The CLAIMED stamp on a claimed card: it falls onto the card, turning and shrinking into place, as the claim lands.
+-- Day 7's stands over its gun among the effects, since a ViewportFrame draws over the card's whole group, so it fades
+-- with the card itself.
 local function claimedStamp(card: TCard): Frame
 	local fall = derive(function(): number
 		if card.Status() ~= "Claimed" then return 0 end
@@ -571,10 +592,10 @@ local function claimedStamp(card: TCard): Frame
 				return size * (Timing.STAMP_FROM - (Timing.STAMP_FROM - 1) * Motion.Accelerate(fall()))
 			end,
 		}),
-	})
+	}, if card.IsPrize then card.Fade else nil)
 end
 
--- A Gems day's number (run up as the card is dealt in, dimmed once claimed) and its tag.
+-- A Gems day's number (run up as the card is dealt in, dimmed once claimed), its tag and its stamp.
 local function gemsPieces(card: TCard): { Instance }
 	return {
 		Label({
@@ -593,6 +614,7 @@ local function gemsPieces(card: TCard): { Instance }
 			end,
 		}),
 		claimTag(card, Layout.TAG_MIDDLE, false),
+		claimedStamp(card),
 	}
 end
 
@@ -843,7 +865,7 @@ local function ring(name: string, share: () -> number, reach: number, color: any
 end
 
 -- What is drawn over the card's group, riding it: the claim's flash and ring (in the gun's rarity on day 7), today's
--- ping, and day 7's gun with its art's particles over it (`artFront`).
+-- ping, and day 7's gun with its art's particles (`artFront`) and its CLAIMED stamp over it.
 local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?): { Instance }
 	local claimShare = card.ClaimShare
 	local pieces = {
@@ -870,7 +892,10 @@ local function effects(state: Types.TDailyState, card: TCard, artFront: Frame?):
 			return card.Pinged(Timing.PING_RING)
 		end, Timing.PING_REACH, Palette.Green, 0.2),
 	}
-	if card.IsPrize then table.insert(pieces, gunPicture(state, card)) end
+	if card.IsPrize then
+		table.insert(pieces, gunPicture(state, card))
+		table.insert(pieces, claimedStamp(card))
+	end
 	if artFront then table.insert(pieces, artFront) end
 
 	return pieces
@@ -954,7 +979,6 @@ local function face(
 			}),
 			gemGlyph,
 			if card.IsPrize then prizePieces(card, art) else gemsPieces(card),
-			claimedStamp(card),
 		}),
 	})
 end

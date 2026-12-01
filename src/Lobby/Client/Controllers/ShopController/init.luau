@@ -23,7 +23,9 @@ local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -48,11 +50,11 @@ local Tune = table.freeze({
 	-- Above the lobby's HUD, under the settings screen and the Gems pill's own gui.
 	DISPLAY_ORDER = 5,
 	-- It is drawn this long after it is shut, for its way out.
-	LEAVE_SECONDS = 0.45,
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.2,
 	-- A tab's glide through the scroll.
-	GLIDE_SECONDS = 0.45,
+	GLIDE_SECONDS = Parts.GLIDE_SECONDS,
 	-- A hero page's arrival (the slide, the chips, the strike) is over by then.
 	PAGE_SETTLE = 1.4,
 	-- A prompt nobody answered stops holding its price in and lifts its dim.
@@ -311,9 +313,16 @@ local actions: Types.TShopActions = {
 		turnTo(page, if page > state.Page() then 1 else -1)
 		SoundsCore.PlayClick()
 	end,
+	-- The section picked lights at once (the scroll does not relight a tab through the glide), and its tab's gesture
+	-- runs on the clock (TabBar).
 	PickSection = function(section: ShopCore.TSection)
-		state.SectionAt(UiClock.Now())
+		local now = UiClock.Now()
+		vide.batch(function()
+			state.SectionAt(now)
+			state.Section(section)
+		end)
 		glideTo(section)
+		stir(now + TabBar.PICK_SECONDS)
 		SoundsCore.PlayClick()
 	end,
 	-- A pass through Roblox's game pass prompt, anything else through its product prompt; the price holds in until the
@@ -698,7 +707,7 @@ ShopController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Shop"),
 		Gui = "Shop",
-		Tabs = { First = `{Parts.SECTIONS[1].Word}Tab`, Last = `{Parts.SECTIONS[#Parts.SECTIONS].Word}Tab` },
+		Tabs = { First = "Tab1", Last = `Tab{#Parts.SECTIONS}` },
 		-- While the selection is on the hero (its price, its gift), L2 / R2 turn its pages, standing beside its arrows,
 		-- which (with its pips) are no stops for the pad.
 		Keys = {
@@ -744,12 +753,14 @@ ShopController.OnStart = function()
 			Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.Scale }),
-			-- Built once per receipt: one leaves (nil) a frame before the next comes.
+			-- Built once per receipt: one leaves (nil) a frame before the next comes. Its pieces are destroyed after
+			-- vide has unparented them: it unparents a branch's instances after its cleanup, and a destroyed
+			-- instance's Parent is locked.
 			vide.show(state.Receipt, function()
 				local pieces = Receipt.Build(state, state.Receipt() :: Types.TReceipt, receiptActions)
 				vide.cleanup(function()
 					for _, piece in pieces do
-						if typeof(piece) == "Instance" then piece:Destroy() end
+						if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
 					end
 				end)
 				return pieces
@@ -773,7 +784,8 @@ ShopController.OnStart = function()
 					Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = state.Scale }),
-					-- Built only while it is up or leaving: shut, its gun pictures are gone too.
+					-- Built only while it is up or leaving: shut, its gun pictures are gone too (destroyed after vide has
+					-- unparented them, as the receipt's are).
 					vide.show(function()
 						return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS
 					end, function()
@@ -782,7 +794,7 @@ ShopController.OnStart = function()
 							scroll = nil
 							glide = nil
 							for _, piece in pieces do
-								if typeof(piece) == "Instance" then piece:Destroy() end
+								if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
 							end
 						end)
 						return pieces

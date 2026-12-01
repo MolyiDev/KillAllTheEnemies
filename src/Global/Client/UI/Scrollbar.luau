@@ -44,8 +44,6 @@ local Tune = table.freeze({
 	-- What takes the hand: wider than what is drawn, so a finger can catch it. It must stop short of the list.
 	GRAB = 28,
 	MIN_THUMB = 48,
-	-- The grip's three lines show on a thumb this tall.
-	GRIP = 72,
 	FOLLOW = 0.1,
 	FOLLOW_DAMPING = 0.85,
 	LIGHT = 0.12,
@@ -106,7 +104,8 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		local canvas = canvasUnits()
 		local long = length()
 		if canvas <= 0 then return long end
-		return math.clamp(long * windowUnits() / canvas, Tune.MIN_THUMB, long)
+		-- A window shorter than the shortest thumb (a list folding away) takes a thumb its own length.
+		return math.clamp(long * windowUnits() / canvas, math.min(Tune.MIN_THUMB, long), long)
 	end)
 	local thumbTop = derive(function(): number
 		local share = if range() > 0 then math.clamp(scrolled() / range(), 0, 1) else 0
@@ -239,19 +238,6 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		return Tune.WIDTH + (Tune.HOT_WIDTH - Tune.WIDTH) * light()
 	end
 
-	local gripLines = table.create(3)
-	for index = 1, 3 do
-		gripLines[index] = create("Frame")({
-			LayoutOrder = index,
-			Size = UDim2.fromOffset(4, 2),
-			BackgroundColor3 = Palette.White,
-			BackgroundTransparency = function()
-				return 1 - (0.35 + 0.4 * light()) * shown()
-			end,
-			BorderSizePixel = 0,
-		})
-	end
-
 	groove = create("Frame")({
 		Name = "Groove",
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -309,24 +295,6 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 				return 1 - (0.3 + 0.45 * light()) * shown()
 			end,
 			ZIndex = -1,
-		}),
-		create("Frame")({
-			Name = "Grip",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(4, 14),
-			BackgroundTransparency = 1,
-			Visible = function()
-				return size() >= Tune.GRIP
-			end,
-			ZIndex = 3,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Vertical,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 3),
-			}),
-			gripLines,
 		}),
 	})
 

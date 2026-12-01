@@ -17,6 +17,7 @@ local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
 local BossController = require(script.Parent.BossController)
 local BossIntroController = require(script.Parent.BossIntroController)
+local HeliController = require(script.Parent.HeliController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -219,6 +220,11 @@ local function cameraStep(dt: number): (CFrame, number)
 	return shown, Tune.FOV
 end
 
+-- A scene holds the camera: a boss's intro or execution, or the aircraft's.
+local function isSceneUp(): boolean
+	return BossIntroController.IsPlaying() or BossController.IsExecutionOn() or HeliController.IsPlaying()
+end
+
 -- This client's player just went down.
 local function goDown(root: BasePart?)
 	local camera = Workspace.CurrentCamera
@@ -235,9 +241,7 @@ local function goDown(root: BasePart?)
 	CameraController.SetMouseFreed("Down", true)
 	-- Down during a boss's intro, or to a boss that finishes its kill in a scene, that keeps the camera; it is the
 	-- down's as the scene hands it back (stepScene).
-	if not BossIntroController.IsPlaying() and not BossController.IsExecutionOn() then
-		CameraController.Script(cameraStep)
-	end
+	if not isSceneUp() then CameraController.Script(cameraStep) end
 	-- A boss's execution of this player is heard clear: the muffle comes as the scene hands back (stepScene).
 	if not BossController.IsExecutionOn() then SoundsCore.SetMuffled("Down", true) end
 	if not correction then
@@ -268,7 +272,8 @@ local function handBack()
 	local humanoid = if characterEntity then World:get(characterEntity, Components.Humanoid) else nil
 	-- The camera follows the new body: a respawn under a scripted camera leaves the subject on the old one.
 	if humanoid then Workspace.CurrentCamera.CameraSubject = humanoid end
-	CameraController.Script(nil, returnLook)
+	-- A scene that began meanwhile (the arrival after PLAY AGAIN) has the camera: it hands it back itself.
+	if not isSceneUp() then CameraController.Script(nil, returnLook) end
 end
 
 -- The world blurred by the shock, out of the renderer once clear. None over a boss's intro, which is the fight's.
@@ -318,7 +323,7 @@ local function step(dt: number)
 	local now = os.clock()
 	local startedBack = returnAt
 	if startedBack and now - startedBack >= Tune.RETURN_SECONDS then handBack() end
-	local isIntro = BossIntroController.IsPlaying() or BossController.IsExecutionOn()
+	local isIntro = isSceneUp()
 	stepScene(isIntro)
 	stepShock(now, isIntro)
 

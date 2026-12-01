@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -67,7 +68,7 @@ local Layout = table.freeze({
 	RIBBON_TEXT = 20,
 	-- Room round a card in its fading group for its glow (Look.GLOW_BLUR and GLOW_DROP) and its brackets: a group
 	-- clips what it draws, and the glow cut off while it fades would pop out whole as it lands.
-	FADE_MARGIN = 32,
+	FADE_MARGIN = 44,
 	-- The card's edge: the art is clipped inside it.
 	EDGE = 3,
 	-- A title is shrunk to fit this width (a long gun's name), never run under the thing on show.
@@ -93,30 +94,35 @@ local Layout = table.freeze({
 	CELL = Vector2.new(391, 116),
 	CELL_GAP = Vector2.new(14, 12),
 	CELLS_TOP = 150,
-	-- The gun is fitted to the box's height (about 1/1.2 of it long), so the box stands far past the cell: transparent,
-	-- and the cell does not clip. A turn of CELL_TILT keeps a long gun's barrel under the rarity tag.
-	CELL_GUN = Vector2.new(360, 312),
-	CELL_GUN_AT = Vector2.new(166, 50),
-	CELL_TILT = -4,
+	-- The gun is fitted inside this box, left of the rarity tag and free to go behind the name. The box stays inside
+	-- the cell: a viewport clips to its own box, not the cell's. A lean of CELL_LEAN keeps a long gun's barrel under
+	-- the tag.
+	CELL_GUN = Vector2.new(290, 100),
+	CELL_GUN_AT = Vector2.new(155, 58),
+	CELL_LEAN = 4,
 	-- How far a Gem pack's face warms toward its accent (the other cards' 0.4): the packs are the colour of what they
 	-- give.
 	PACK_TINT = 0.55,
 })
 
 local Timing = table.freeze({
-	DEAL = 0.42,
-	DEAL_RISE = 36,
+	-- Dealt on every screen's deal (ScreenMotion); a card this big drops onto its place from above, as every piece that
+	-- travels does, rather than growing out of nothing.
+	DEAL = ScreenMotion.Timing.DEAL,
+	DEAL_DROP = ScreenMotion.Timing.PIECE_DROP,
 	DEAL_FROM = 0.94,
 	HOVER_PERIOD = 0.25,
 	GLINT = 0.55,
 	-- How far a gun on a card turns toward the viewer under the hand, in degrees, and how far a picture lifts.
 	HOVER_YAW = 28,
 	HOVER_LIFT = 8,
-	-- Once a card is first seen: its worth is struck through, its chips punched one after another.
-	STRIKE_DELAY = 0.45,
+	-- Once a card is first seen (its deal's start): as it lands its chips are punched one after another, a step of
+	-- every screen's wave apart, from when the light starts across a landing piece (ScreenMotion), and its worth is
+	-- struck through.
+	STRIKE_DELAY = ScreenMotion.Timing.DEAL,
 	STRIKE = 0.28,
-	CHIPS_DELAY = 0.3,
-	CHIPS_STAGGER = 0.07,
+	CHIPS_DELAY = ScreenMotion.Timing.DEAL - ScreenMotion.Timing.SHEEN_LEAD,
+	CHIPS_STAGGER = ScreenMotion.Timing.DEAL_STAGGER,
 	CHIP_POP = 0.3,
 	-- A hero page's turn: both pages on one decelerating slide, the title a beat behind and a shorter way, the
 	-- accent following the slide.
@@ -174,7 +180,7 @@ end
 -- Between a price and its gift: the price's brackets' reach at the peak of a press (Take, 1.085) with the gift's at
 -- rest and 2 px of air (UI.md, "Brackets, picked and side by side"). The gift's own reach is smaller.
 local function giftGap(priceWidth: number): number
-	return math.ceil(priceWidth / 2 * 0.085 + 6 * 1.085 + 4 + 2)
+	return math.ceil(priceWidth / 2 * 0.085 + 8 * 1.085 + 6 + 2)
 end
 
 -- What a card's hand does: its light (0 to 1, the brackets open by it), a glint across it each time the hand
@@ -252,7 +258,7 @@ local function card(
 		Position = function()
 			return UDim2.fromOffset(
 				spec.Position.X + size.X / 2,
-				spec.Position.Y + size.Y / 2 + math.round(Timing.DEAL_RISE * (1 - deal()))
+				spec.Position.Y + size.Y / 2 - math.round(Timing.DEAL_DROP * (1 - deal()))
 			)
 		end,
 		Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),
@@ -333,21 +339,24 @@ local function picture(name: string, center: Vector2, longest: number, light: ()
 end
 
 -- A gun's own model in a box, the barrel to the right, turning a little toward the viewer under the hand. The model
--- is fitted to the box's HEIGHT whatever its width (GunPicture's camera), so a long gun drawn big needs a tall box.
--- `tilt` turns it in its plane (GunPicture.CARD_TILT if nil).
+-- is fitted to the box's HEIGHT whatever its width (GunPicture's camera), so a long gun drawn big needs a tall box,
+-- turned GunPicture.CARD_TILT in its plane. Given `leanDeg`, it climbs that far instead and is fitted inside the box
+-- both ways, for a gun that must stay in a panel.
 local function gun(
 	gunName: () -> string,
 	light: () -> number,
 	center: Vector2,
 	size: Vector2,
 	zIndex: number,
-	tilt: number?
+	leanDeg: number?
 ): Frame
 	return GunPicture.Build(function()
 		local data = LoadoutCore.ByName[gunName()]
 		return if data then GunPicture.FromGun(data.Id) else nil
 	end, {
-		Rotation = tilt or GunPicture.CARD_TILT,
+		Rotation = if leanDeg then nil else GunPicture.CARD_TILT,
+		Lean = leanDeg,
+		Fit = if leanDeg then size else nil,
 		Yaw = function()
 			return Timing.HOVER_YAW * light()
 		end,
@@ -460,7 +469,7 @@ local function contents(
 			table.insert(items, { Text = "+ HUMAN", Kind = "CLASS", Color = Palette.Pink, IsInk = false })
 		elseif content.Kind == "Gems" then
 			table.insert(items, {
-				Text = `+ {Components.Commas(content.Amount :: number)}`,
+				Text = `+{Components.Commas(content.Amount :: number)}`,
 				Kind = "GEMS",
 				Color = Theme.Color.Gem,
 				IsInk = true,
@@ -1010,11 +1019,11 @@ function Cards.Arsenal(state: Types.TShopState, actions: Types.TShopActions, spe
 			}),
 			gun(function()
 				return content.Name
-			end, light, Layout.CELL_GUN_AT, Layout.CELL_GUN, 4, Layout.CELL_TILT),
+			end, light, Layout.CELL_GUN_AT, Layout.CELL_GUN, 4, Layout.CELL_LEAN),
 			Label({
-				Position = UDim2.fromOffset(12, cellSize.Y - 28),
-				Size = UDim2.fromOffset(cellSize.X - 24, 18),
-				TextSize = 18,
+				Position = UDim2.fromOffset(12, cellSize.Y - 31),
+				Size = UDim2.fromOffset(cellSize.X - 24, 21),
+				TextSize = 21,
 				Text = string.upper(content.Name),
 				TextTruncate = Enum.TextTruncate.AtEnd,
 				ZIndex = 5,
@@ -1023,7 +1032,7 @@ function Cards.Arsenal(state: Types.TShopState, actions: Types.TShopActions, spe
 				AnchorPoint = Vector2.new(1, 0),
 				Position = UDim2.new(1, -6, 0, 6),
 				ZIndex = 5,
-			}, 22),
+			}, 28),
 		})
 	end
 

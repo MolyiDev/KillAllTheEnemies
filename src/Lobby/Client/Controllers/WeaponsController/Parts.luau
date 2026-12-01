@@ -7,6 +7,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -29,15 +30,8 @@ for _, gun in DataCore.Guns.All do
 end
 Parts.MAX_LOOKS = mostLooks
 
--- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
--- faster; every fade runs on its own clock.
-Parts.Timing = table.freeze({
-	FADE = 0.3,
-	SLIDE = 0.42,
-	CLOSE = 0.22,
-	-- Every gesture of an open is over by now; past it the clock's ticks redraw none of them.
-	SETTLED = 1.6,
-})
+-- The screen's open and shut is every screen's (ScreenMotion).
+Parts.Timing = ScreenMotion.Timing
 
 -- His card colours. A card's edge is its accent a little darker; the glow is the accent itself.
 Parts.EDGE_SHARE = 0.85
@@ -45,11 +39,6 @@ Parts.RARITIES = Theme.Rarities
 -- A gun not owned yet, drawn dim as his grey glyphs are.
 Parts.LOCKED_TINT = Color3.fromRGB(128, 124, 140)
 Parts.LOCKED_TRANSPARENCY = 0.25
--- His thin rules (the list's and the upgrade header's), and the dark gold edge round a price (the cards' chips, the
--- cost block's tile).
-Parts.RULE = Color3.fromRGB(72, 56, 112)
-Parts.GOLD_EDGE = Color3.fromRGB(106, 79, 47)
-
 function Parts.EdgeOf(accent: Color3): Color3
 	local share = Parts.EDGE_SHARE
 	return Color3.new(accent.R * share, accent.G * share, accent.B * share)
@@ -71,7 +60,7 @@ end
 -- gesture works none of the open out again.
 function Parts.Elapsed(state: Types.TWeaponsState): () -> number
 	return derive(function(): number
-		return math.min(state.Now() - state.ToggledAt(), Parts.Timing.SETTLED)
+		return math.min(state.Now() - state.ToggledAt(), ScreenMotion.Timing.SETTLED)
 	end)
 end
 
@@ -83,19 +72,50 @@ function Parts.Since(state: Types.TWeaponsState, elapsed: () -> number, delay: n
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel: decelerating in after `delay`, accelerating out.
+-- How far from its place a piece is, as a share of its travel, decelerating in after `delay`; 0 while the screen
+-- shuts, when it leaves with the rest (Parts.Leaving, Parts.Lift).
 function Parts.Away(state: Types.TWeaponsState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE))
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
 -- How transparent a piece is: its fade in after `delay` (away at once, gentle onto the mark), an even fade out.
 function Parts.Faded(state: Types.TWeaponsState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Out(Progress(elapsed(), delay, Parts.Timing.FADE)) end
-		return Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
+	end)
+end
+
+-- Px to add to a panel's Y: dropping in from above after `delay` (by `travel`, a panel's by default), lifted with the
+-- rest as the screen shuts.
+function Parts.Drop(state: Types.TWeaponsState, elapsed: () -> number, delay: number, travel: number?): () -> number
+	return derive(function(): number
+		return ScreenMotion.Drop(state.IsOpen(), elapsed(), delay, travel)
+	end)
+end
+
+-- 0 to 1: the light's travel across a panel that started dropping in at `delay`.
+function Parts.Landed(state: Types.TWeaponsState, elapsed: () -> number, delay: number): () -> number
+	return derive(function(): number
+		return ScreenMotion.Landed(state.IsOpen(), elapsed(), delay)
+	end)
+end
+
+-- For what grows in on its own and is under no panel's fade (cards, tabs, buttons): 1 while the screen is open, the
+-- shared fade while it shuts, so everything leaves together.
+function Parts.Leaving(state: Types.TWeaponsState, elapsed: () -> number): () -> number
+	return derive(function(): number
+		if state.IsOpen() then return 1 end
+		return ScreenMotion.Shown(false, elapsed())
+	end)
+end
+
+-- Px to add to a piece standing on its own while the screen shuts (lifted with the rest); 0 while it is open.
+function Parts.Lift(state: Types.TWeaponsState, elapsed: () -> number): () -> number
+	return derive(function(): number
+		if state.IsOpen() then return 0 end
+		return ScreenMotion.Drop(false, elapsed())
 	end)
 end
 

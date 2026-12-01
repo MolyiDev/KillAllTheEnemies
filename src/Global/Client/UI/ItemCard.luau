@@ -1,13 +1,14 @@
 --!nonstrict
 -- The card a thing is picked from (a gun, a piece of equipment, an ability, an enemy, a recipe) and the lobby rail's
--- buttons: one look and one feel everywhere (UI.md "One card"). His accent card with its name on a dark band at the
--- bottom, an accent rule along the band's top, the picture above it, a badge in each top corner.
+-- buttons: one look and one feel everywhere (UI.md "One card"). His accent card in the gloss look with its name on a
+-- plate in the accent at the bottom, the picture above it, a badge in each top corner.
 --
--- Under the hand the picture rises and grows, the rule stretches and lights and the glow lifts; a press pops the
--- picture. Picked, the brackets close into an outline, the glow brightens, the band flares and settles warmed toward
--- the accent, and the rule burns at full. A gain (bought, put on, discovered) is the caller's Flash, Ring and Pop: a white flash, one ring
--- of the accent off the card's outline and a pop of the card, the same on every screen.
+-- Under the hand the picture rises and grows and the glow lifts; a press pops the picture. Picked, the brackets close
+-- into an outline and the glow brightens; the plate stays as it is. A gain (bought, put on, discovered) is the caller's
+-- Flash, Ring and Pop: a white flash, one ring of the accent off the card's outline and a pop of the card, the same on
+-- every screen.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
@@ -19,38 +20,45 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- One value each, in px at 1080, whatever the card's size: the band, its rule and title, the corner badges' inset and
--- side, the brackets' legs.
+-- One value each, in px at 1080, whatever the card's size: the plate and its title, the corner badges' inset and
+-- side and their chips' words, the brackets' legs. The title is 21 and wraps to a second line in the band rather than
+-- shrinking: at 15 it drew under 6 pt on a phone, where most names were shrunk further still.
 local Look = table.freeze({
 	EDGE = 3,
 	-- The edge is the accent this much darker; the face warms this far toward it at the bottom.
 	EDGE_SHARE = 0.85,
 	TINT = 0.35,
-	BAND = 28,
-	-- The rule stands RULE_INSET in from each side at rest and reaches the edge under the hand and picked.
-	RULE_INSET = 10,
-	RULE_HEIGHT = 2,
-	TITLE_TEXT = 15,
+	BAND = 44,
+	TITLE_TEXT = 21,
 	TITLE_INSET = 8,
+	-- A wide card (a line across a grid's columns): no band, the picture in a square at its left and the title beside
+	-- it, bigger, in from the picture and the right edge.
+	WIDE_TITLE_TEXT = 30,
+	WIDE_TITLE_INSET = 18,
+	-- A compact card (a row of small ones beside its own info, the classes screen's abilities): a slimmer band and a
+	-- one-line title, and smaller chips, so the picture has the room; what it names is written out beside it.
+	COMPACT_BAND = 30,
+	COMPACT_TITLE_TEXT = 16,
+	COMPACT_BADGE = 24,
+	COMPACT_CHIP_TEXT = 15,
+	COMPACT_CHIP_PICTURE = 15,
 	CORNER = 8,
-	BADGE = 24,
+	BADGE = 30,
+	CHIP_TEXT = 20,
+	CHIP_PICTURE = 20,
 	BRACKET_LENGTH = 20,
 })
 
--- The light: the glow at rest, how much the hand, a gain and a pick lift it; the brackets; the rule at rest, under the
--- hand and picked; the band's warmth picked.
+-- The light: the glow at rest, how much the hand, a gain and a pick lift it; the brackets; a gain's flash; how dark the
+-- edge round a plate's name.
 local Light = table.freeze({
 	GLOW = 0.7,
 	GLOW_LIT = 0.35,
 	GLOW_PICKED = 0.18,
 	BRACKETS = 0.6,
 	BRACKETS_LIT = 0.3,
-	RULE = 0.6,
-	RULE_PICKED = 0,
-	BAND_PICKED = 0.22,
-	-- A card becoming the picked one: its band flares this much brighter and settles.
-	BAND_FLARE = 0.45,
 	FLASH = 0.75,
+	PLATE_STROKE = 0.6,
 })
 
 local Gesture = table.freeze({
@@ -61,10 +69,8 @@ local Gesture = table.freeze({
 	POP = 0.16,
 	POP_PERIOD = 0.3,
 	POP_DAMPING = 0.5,
-	-- Picked or not, the band and the rule settle in this long, with no overshoot; the flare as it is picked dies over
-	-- FLARE_PERIOD, with none either.
+	-- Picked or not, the glow settles in this long, with no overshoot.
 	PICK_PERIOD = 0.18,
-	FLARE_PERIOD = 0.35,
 	-- A gain's ring: how far it grows past the card's outline and how thick it is.
 	RING_REACH = 24,
 	RING_LINE = 3,
@@ -82,6 +88,8 @@ export type TSpec = {
 	-- The glow's colour where it is not the accent.
 	Glow: (Color3 | () -> Color3)?,
 	Title: string | () -> string,
+	-- The most the title may grow to, for a set of cards drawn at one size (ItemCard.TitleFit). nil: the card's own.
+	TitleMax: (() -> number)?,
 	-- 0 to 1: how far the thing is the player's (owned, discovered); the title goes from lavender to white. nil: 1.
 	Lit: (() -> number)?,
 	IsSelected: (() -> boolean)?,
@@ -98,6 +106,10 @@ export type TSpec = {
 	-- The picture, centred in the room over the band: built by the caller around the middle of the frame it is put
 	-- in (AnchorPoint 0.5, Position 0.5), which rises and grows with the hand and pops on a press.
 	Picture: Instance?,
+	-- A line rather than a card: the picture at the left and the title beside it, with no band.
+	IsWide: boolean?,
+	-- Smaller words and chips (Look.COMPACT_*), for a small card whose picture matters most.
+	IsCompact: boolean?,
 	-- Badges, chips, ribbons and the rest, laid over the face (ItemCard.TopLeft / TopRight place a badge).
 	Children: { any }?,
 	Activated: (() -> ())?,
@@ -108,6 +120,52 @@ export type TSpec = {
 local ItemCard = {}
 
 ItemCard.BADGE = Look.BADGE
+
+-- The one size a set of cards `size` big draws its titles at (TitleMax): the biggest, up to a card's title size, that
+-- fits every one of `titles` in its band, wrapping to a second line on a card and on one line on a compact one. A row
+-- whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread; the
+-- card's own size until then.
+function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean?): () -> number
+	local most = if isCompact then Look.COMPACT_TITLE_TEXT else Look.TITLE_TEXT
+	local fitted = vide.source(most)
+	local width = size.X - 2 * Look.TITLE_INSET
+	local height = if isCompact then Look.COMPACT_TITLE_TEXT else Look.BAND - 4
+	task.spawn(function()
+		local params = Instance.new("GetTextBoundsParams")
+		params.Font = Font.Display
+		local function measure(text: string, textSize: number, wrapAt: number): Vector2?
+			params.Text = text
+			params.Size = textSize
+			params.Width = wrapAt
+			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+			return if isMeasured then bounds else nil
+		end
+		-- The title's lines stand LineHeight 0.9 apart (Build), closer than a measure lays them.
+		local function fits(text: string, textSize: number): boolean
+			if isCompact then
+				local line = measure(text, textSize, 0)
+				return line ~= nil and line.X <= width
+			end
+			for word in string.gmatch(text, "%S+") do
+				local bounds = measure(word, textSize, 0)
+				if not bounds or bounds.X > width then return false end
+			end
+			local wrapped = measure(text, textSize, width)
+			return wrapped ~= nil and wrapped.Y * 0.9 <= height
+		end
+
+		local best = most
+		for _, text in titles do
+			while best > 8 and not fits(text, best) do
+				best -= 1
+			end
+		end
+
+		params:Destroy()
+		fitted(best)
+	end)
+	return fitted
+end
 
 -- A badge's middle in the top left corner, and in the top right of a card `width` px wide.
 function ItemCard.TopLeft(): Vector2
@@ -127,25 +185,36 @@ end
 
 -- A chip in the top left corner (a price, ULT): `color`'s 1 px edge round ink and the text in `color`, or with
 -- `isSolid` a flat block of `color` with ink text. `picture` (an EIcons name) stands before the text.
-function ItemCard.Chip(text: string, color: Color3, isSolid: boolean?, picture: string?, props: { [any]: any }?): Frame
+function ItemCard.Chip(
+	text: string,
+	color: Color3,
+	isSolid: boolean?,
+	picture: string?,
+	props: { [any]: any }?,
+	isCompact: boolean?
+): Frame
+	local badge = if isCompact then Look.COMPACT_BADGE else Look.BADGE
+	local words = if isCompact then Look.COMPACT_CHIP_TEXT else Look.CHIP_TEXT
+	local glyph = if isCompact then Look.COMPACT_CHIP_PICTURE else Look.CHIP_PICTURE
 	return create("Frame")({
 		Name = "Chip",
 		AutomaticSize = Enum.AutomaticSize.X,
 		Position = UDim2.fromOffset(Look.CORNER, Look.CORNER),
-		Size = UDim2.fromOffset(0, Look.BADGE),
-		BackgroundColor3 = color,
+		Size = UDim2.fromOffset(0, badge),
+		BackgroundColor3 = if isSolid then color else Palette.Ink,
 		BorderSizePixel = 0,
 		ZIndex = 5,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+		Components.Border(2, { { Name = "Edge", Px = 1, Color = color } }),
 		-- The face's 1 px offset is counted in the automatic width; this is the edge's px on the right.
 		create("UIPadding")({ PaddingRight = UDim.new(0, 1) }),
+		-- Lays the picture and the words out inside the edge.
 		create("Frame")({
 			Name = "Face",
 			AutomaticSize = Enum.AutomaticSize.X,
 			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.fromOffset(0, Look.BADGE - 2),
-			BackgroundColor3 = Palette.Ink,
-			BackgroundTransparency = if isSolid then 1 else 0,
+			Size = UDim2.fromOffset(0, badge - 2),
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
 			create("UIPadding")({ PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 7) }),
@@ -158,16 +227,16 @@ function ItemCard.Chip(text: string, color: Color3, isSolid: boolean?, picture: 
 			if picture
 				then Components.Picture(picture, {
 					LayoutOrder = 1,
-					Size = Components.PictureBox(15),
+					Size = Components.PictureBox(glyph),
 				})
 				else nil,
 			create("TextLabel")({
 				LayoutOrder = 2,
 				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, 14),
+				Size = UDim2.fromOffset(0, words),
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
-				TextSize = 14,
+				TextSize = words,
 				TextColor3 = if isSolid then Palette.Ink else color,
 				Text = text,
 			}),
@@ -178,44 +247,6 @@ end
 
 local function nothing(): number
 	return 0
-end
-
--- The band warming toward the accent while the card is picked, flaring as it becomes the picked one (never as it is
--- built picked), on a card `width` px wide whose band starts `top` px down.
-local function pickedBand(
-	accent: () -> Color3,
-	picked: () -> number,
-	isSelected: () -> boolean,
-	width: number,
-	top: number
-): Frame
-	local flare, strikeFlare = Hand.Kick(Gesture.FLARE_PERIOD, 1)
-	local wasSelected = isSelected()
-	vide.effect(function()
-		local selected = isSelected()
-		vide.untrack(function()
-			if selected and not wasSelected then strikeFlare(1) end
-			wasSelected = selected
-		end)
-	end)
-	local shown = derive(function(): number
-		return math.min(Light.BAND_PICKED * picked() + Light.BAND_FLARE * flare(), 1)
-	end)
-
-	return create("Frame")({
-		Name = "BandLight",
-		Position = UDim2.fromOffset(Look.EDGE, top),
-		Size = UDim2.fromOffset(width - 2 * Look.EDGE, Look.BAND),
-		BackgroundColor3 = accent,
-		BackgroundTransparency = function()
-			return 1 - shown()
-		end,
-		Visible = function()
-			return shown() > 0.005
-		end,
-		BorderSizePixel = 0,
-		ZIndex = 3,
-	})
 end
 
 function ItemCard.Build(spec: TSpec): TextButton
@@ -234,20 +265,22 @@ function ItemCard.Build(spec: TSpec): TextButton
 		else function(): Color3
 			return given
 		end
-	local bandTop = size.Y - Look.EDGE - Look.BAND
+	local isWide = spec.IsWide == true
+	local band = if spec.IsCompact then Look.COMPACT_BAND else Look.BAND
+	local bandTop = if isWide then size.Y else size.Y - Look.EDGE - band
 	local pop, strikePop = Hand.Kick(Gesture.POP_PERIOD, Gesture.POP_DAMPING)
-	-- What a card that cannot be picked (the rail's) cannot do is not built.
-	local picked, bandLight = nothing, nil
-	if isSelected then
+	-- What a card that cannot be picked (the rail's) cannot do is not built. Picked, only its glow lifts and its
+	-- brackets close: its name plate stays as it is (the user, 2026-11-30).
+	local picked = nothing
+	if isSelected and not isWide then
 		picked = Hand.Spring(function(): number
 			return if isSelected() then 1 else 0
 		end, Gesture.PICK_PERIOD)
-		bandLight = pickedBand(accent, picked, isSelected, size.X, bandTop)
 	end
-	local light = derive(function(): number
-		return math.max(hand.Light(), picked())
-	end)
-	local pictureAt = ItemCard.PictureAt(size)
+	local pictureAt = if isWide
+		then Vector2.new(size.Y / 2, size.Y / 2)
+		else Vector2.new(size.X / 2, math.round((size.Y - band) / 2))
+	local pictureBox = if isWide then Vector2.new(size.Y, size.Y) else Vector2.new(size.X, bandTop)
 	local isRinging = if ring
 		then derive(function(): boolean
 			local at = ring()
@@ -292,7 +325,7 @@ function ItemCard.Build(spec: TSpec): TextButton
 				)
 			end,
 			Tint = Look.TINT,
-			Band = Look.BAND,
+			Band = if isWide then nil else band,
 			Marks = true,
 			Brackets = hand.Rise,
 			BracketLength = Look.BRACKET_LENGTH,
@@ -322,7 +355,7 @@ function ItemCard.Build(spec: TSpec): TextButton
 					end,
 					BackgroundTransparency = 1,
 					Visible = isRinging,
-					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+					create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
 					create("UIStroke")({
 						Color = accent,
 						Thickness = Gesture.RING_LINE,
@@ -330,31 +363,15 @@ function ItemCard.Build(spec: TSpec): TextButton
 					}),
 				})
 				else nil,
-			Hand.WashLayer(hand, 3, 2),
+			Hand.WashLayer(hand, 3, 6),
 			Components.Sheen(if spec.Sheen then Hand.Sheen(hand, spec.Sheen) else hand.Glint, 3),
-			bandLight,
-			create("Frame")({
-				Name = "Rule",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(size.X / 2, bandTop),
-				Size = function()
-					local inset = Look.RULE_INSET + (Look.EDGE - Look.RULE_INSET) * light()
-					return UDim2.fromOffset(math.round(size.X - 2 * inset), Look.RULE_HEIGHT)
-				end,
-				BackgroundColor3 = accent,
-				BackgroundTransparency = function()
-					return Light.RULE + (Light.RULE_PICKED - Light.RULE) * light()
-				end,
-				BorderSizePixel = 0,
-				ZIndex = 4,
-			}),
 			create("Frame")({
 				Name = "Art",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(pictureAt.X, pictureAt.Y - math.round(Gesture.PICTURE_LIFT * hand.Rise()))
 				end,
-				Size = UDim2.fromOffset(size.X, bandTop),
+				Size = UDim2.fromOffset(pictureBox.X, pictureBox.Y),
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 				create("UIScale")({
@@ -366,18 +383,42 @@ function ItemCard.Build(spec: TSpec): TextButton
 			}),
 			create("TextLabel")({
 				Name = "Title",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(size.X / 2, bandTop + Look.BAND / 2),
-				Size = UDim2.fromOffset(size.X - 2 * Look.TITLE_INSET, Look.TITLE_TEXT),
+				AnchorPoint = if isWide then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5),
+				Position = if isWide
+					then UDim2.fromOffset(size.Y, size.Y / 2)
+					else UDim2.fromOffset(size.X / 2, bandTop + band / 2),
+				-- A one-line title's box is one line tall: scaled text wraps wherever two lines come out bigger.
+				Size = if isWide
+					then UDim2.fromOffset(size.X - size.Y - Look.WIDE_TITLE_INSET, Look.WIDE_TITLE_TEXT)
+					elseif spec.IsCompact then UDim2.fromOffset(
+						size.X - 2 * Look.TITLE_INSET,
+						Look.COMPACT_TITLE_TEXT
+					)
+					else UDim2.fromOffset(size.X - 2 * Look.TITLE_INSET, band - 4),
+				TextXAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
 				TextScaled = true,
+				-- A wide or compact card's title is one line, shrinking to fit; a card's wraps to a second in its band.
+				TextWrapped = not isWide and not spec.IsCompact,
+				LineHeight = 0.9,
+				-- On a plate the name is white and edged in the plate's dark, which a lavender name did not read on.
 				TextColor3 = function()
+					if not isWide then return Palette.White end
 					return if lit then Palette.Lavender:Lerp(Palette.White, lit()) else Palette.White
 				end,
 				Text = spec.Title,
 				ZIndex = 5,
-				create("UITextSizeConstraint")({ MaxTextSize = Look.TITLE_TEXT }),
+				if not isWide
+					then create("UIStroke")({ Color = Color3.new(), Transparency = Light.PLATE_STROKE, Thickness = 1.5 })
+					else nil,
+				create("UITextSizeConstraint")({
+					MaxTextSize = if spec.TitleMax
+						then spec.TitleMax
+						elseif isWide then Look.WIDE_TITLE_TEXT
+						elseif spec.IsCompact then Look.COMPACT_TITLE_TEXT
+						else Look.TITLE_TEXT,
+				}),
 			}),
 			spec.Children,
 			if flash
@@ -393,7 +434,7 @@ function ItemCard.Build(spec: TSpec): TextButton
 					BackgroundTransparency = function()
 						return 1 - Light.FLASH * flash()
 					end,
-					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+					create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 				})
 				else nil,
 		}),

@@ -24,6 +24,9 @@ export type TToastState = {
 	Answer: Source<string>,
 	-- The light crossing INVITE while it waits.
 	CallAt: Source<number>,
+	-- Page px from the screen's right edge to where the card ends (level with the top bar's Settings button), nil
+	-- until the lobby has it.
+	RightMargin: Source<number?>,
 }
 
 export type TToastActions = {

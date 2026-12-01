@@ -1,6 +1,7 @@
--- The Gems a level is paid with, flying out of the HUD's Gems counter into the star it lights (GemFlight). This page
--- is laid on the whole screen, whose width follows the viewport, so both ends are read off the counter's glyph and the
--- star themselves as the Gems set off. Each landing ticks, and the last sounds the level.
+-- The Gems a level is paid with, flying out of the HUD's Gems counter into the star it lights (GemFlight), one layer a
+-- star so levels bought one after another fly at once. This page is laid on the whole screen, whose width follows the
+-- viewport, so both ends are read off the counter's glyph and the star themselves as the Gems set off. Each landing
+-- ticks, and the last sounds the level.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -15,6 +16,8 @@ export type TEnds = {
 	-- Where the Gems set off from and land, in screen px (AbsolutePosition), nil when it is not on screen.
 	From: () -> Vector2?,
 	To: () -> Vector2?,
+	-- The moment they set off.
+	PaidAt: () -> number,
 }
 
 local Flight = {}
@@ -32,7 +35,7 @@ function Flight.Build(state: Types.TLobbyState, ends: TEnds): Frame
 	local layer: Frame? = nil
 	local isFlying = derive(function(): boolean
 		local now = state.Now()
-		local paidAt = state.UpgradePaidAt()
+		local paidAt = ends.PaidAt()
 		return now >= paidAt and now < paidAt + Flight.SECONDS
 	end)
 	-- Both ends in the layer's px, taken once as the Gems set off: the counter and the star stand still meanwhile.
@@ -54,7 +57,7 @@ function Flight.Build(state: Types.TLobbyState, ends: TEnds): Frame
 		ZIndex = 20,
 		GemFlight.Build({
 			Now = state.Now,
-			PaidAt = state.UpgradePaidAt,
+			PaidAt = ends.PaidAt,
 			From = function(): Vector2
 				return trip().From
 			end,

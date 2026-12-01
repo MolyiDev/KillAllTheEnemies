@@ -23,6 +23,10 @@ local data: TData.TAbility = {
 			{ Stat = "Duration", Label = "LASTS", Value = 9 },
 			{ Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.003 },
 		},
+		{
+			{ Stat = "Radius", Label = "BEAM SIZE", Value = 12 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 55 },
+		},
 	},
 }
 

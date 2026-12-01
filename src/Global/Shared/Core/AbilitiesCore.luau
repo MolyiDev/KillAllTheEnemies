@@ -13,7 +13,7 @@ local AbilitiesCore = {}
 
 -- The class every player has until they pick another.
 AbilitiesCore.DEFAULT_CLASS = EClassesIds.Human
-AbilitiesCore.MAX_LEVEL = 5
+AbilitiesCore.MAX_LEVEL = 6
 
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}

@@ -16,6 +16,7 @@ local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
@@ -29,7 +30,7 @@ local Tune = table.freeze({
 	-- The screen is his 1920 x 1080, fitted inside the viewport whole.
 	DESIGN = Vector2.new(1920, 1080),
 	-- It is drawn this long after it is hidden, for its way out.
-	LEAVE_SECONDS = 0.4,
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.4,
 	-- While today's reward waits on the screen, the light crosses its card this often.

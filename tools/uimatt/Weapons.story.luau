@@ -5,7 +5,7 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (everything landed: tier 1, the Revolver picked and held, 48,250 Gems), Enter (the screen opening
 -- 0.2 s in), Buy (the Freeze Pistol bought 0.2 s in: the Gems fly into the stage, then it unlocks and crosses into
--- OWNED), Upgrade (the Revolver raised to level 2), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
+-- OWNED), Upgrade (the Revolver raised to level 2), Spam (raised to 2, 3 and 4, pressed 0.15 s apart), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
 -- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
 -- everything has landed), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
 -- owned and not yet held), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
@@ -61,7 +61,20 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Buy", "Upgrade", "Tier", "Refused", "Show", "Hide", "Close", "Skin", "SkinOwned" },
+		Moment = {
+			"Rest",
+			"Enter",
+			"Buy",
+			"Upgrade",
+			"Spam",
+			"Tier",
+			"Refused",
+			"Show",
+			"Hide",
+			"Close",
+			"Skin",
+			"SkinOwned",
+		},
 		-- The art behind the gun (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 		-- On Rest: the gun picked (EGunsIds's key), on its own tier; Moment's own gun when Default.
@@ -86,7 +99,9 @@ return {
 		-- The Minigun's skin on show: locked (Skin), or owned with the gun held in its own look (SkinOwned).
 		local isSkin = moment == "Skin" or moment == "SkinOwned"
 		local isBuy = moment == "Buy"
-		local isUpgrade = moment == "Upgrade"
+		local isUpgrade = moment == "Upgrade" or moment == "Spam"
+		-- The moments each level's answer comes and its Gems set off.
+		local paid = if moment == "Spam" then { at, at + 0.15, at + 0.3 } elseif isUpgrade then { at } else {}
 		local isShow = moment == "Show"
 		local isHide = moment == "Hide"
 		local isClosing = moment == "Close"
@@ -109,7 +124,8 @@ return {
 					elseif isSkin then EGunsIds.StarterSmg
 					else EGunsIds.Revolver
 			),
-			SelectedAt = source(-math.huge),
+			-- A tier picked picks its gun, as the game's PickTier does.
+			SelectedAt = source(if moment == "Tier" then at else -math.huge),
 			Look = source(if isSkin then 1 else 0),
 			LookAt = source(-math.huge),
 			Looks = source({}),
@@ -123,10 +139,12 @@ return {
 			Pending = source(nil),
 			BoughtGun = source(if isBuy then EGunsIds.Uzi else 0),
 			BoughtAt = source(if isBuy then at + FLIGHT else -math.huge),
+			UpgradeAsks = source({}),
+			UpgradeFlights = source({}),
 			UpgradedGun = source(if isUpgrade then EGunsIds.Revolver else 0),
-			UpgradedAt = source(if isUpgrade then at + FLIGHT else -math.huge),
-			PaidAt = source(if isBuy or isUpgrade then at else -math.huge),
-			PaidFor = source(if isUpgrade then "Upgrade" else "Buy"),
+			UpgradedAt = source(if isUpgrade then paid[#paid] + FLIGHT else -math.huge),
+			PaidAt = source(if isBuy then at else -math.huge),
+			PaidFor = source("Buy"),
 			-- Where the HUD's Gems glyph docks on a 1080 screen.
 			GemsFrom = source(Vector2.new(1627, 44)),
 			EquippedAt = source(if isBuy then at + FLIGHT else -math.huge),
@@ -138,15 +156,13 @@ return {
 		if isBuy then
 			held = table.clone(levels)
 			held[EGunsIds.Uzi] = 1
-		elseif isUpgrade then
-			held = table.clone(levels)
-			held[EGunsIds.Revolver] = 2
 		end
 		local heldEquipped = table.clone(equipped)
 		if isBuy then heldEquipped[1] = EGunsIds.Uzi end
 
 		-- The answer to SHOW or HIDE, written on the frame it comes, as the controller writes it.
 		local isAnswerDue = isShow or isHide
+		local answered = 0
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
 			state.Now(now)
@@ -166,6 +182,20 @@ return {
 					state.ToggledAt(now)
 				end)
 			end
+			-- Each level's answer, taken at once as the controller takes it: its star lights as its Gems land.
+			if answered < #paid and now >= paid[answered + 1] then
+				answered += 1
+				local raised = table.clone(state.Levels())
+				raised[EGunsIds.Revolver] = 1 + answered
+				local flights = {}
+				for index = 1, answered do
+					flights[index] = paid[index]
+				end
+				vide.batch(function()
+					state.Levels(raised)
+					state.UpgradeFlights({ [EGunsIds.Revolver] = flights })
+				end)
+			end
 			if held and now >= at + FLIGHT then
 				state.Levels(held)
 				state.Equipped(heldEquipped)
@@ -173,8 +203,11 @@ return {
 			end
 		end)
 
+		-- Centred, as WeaponsController mounts it, so a wider render shows the side panels spread (pageSpread).
 		local root = create("Frame")({
 			Name = "Root",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
 			Screen.Build(state, {

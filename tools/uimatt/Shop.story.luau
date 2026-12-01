@@ -8,7 +8,9 @@
 -- held),
 -- Gift (the gift list up over the shop), Restricted (Passes with paid random items restricted), Leave (shutting from
 -- 0.2 s: render at --time 0.3 for 0.1 s into it), Mega (the biggest Gem pack), Bottom (the end of the scroll), Page2
--- (the hero on its second page), Turn (the hero turning to it 0.2 s in: film it with `rur-native sequence`). The group-owned images
+-- (the hero on its second page), Turn (the hero turning to it 0.2 s in: film it with `rur-native sequence`), Pick
+-- (BUNDLES's tab pressed 0.2 s in: the slab's glide, the glyph's hop, the light down its section's rule; the scroll's
+-- glide is the controller's and is not played here). The group-owned images
 -- 403 offline, so they are swapped for the local PNGs they were made from. The gun models live in the places, so their
 -- pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -75,6 +77,7 @@ return {
 			"Bottom",
 			"Page2",
 			"Turn",
+			"Pick",
 		},
 	},
 	story = function(props)
@@ -124,8 +127,14 @@ return {
 		}
 
 		local grantAt = if moment == "Granted" then os.clock() + 0.4 else math.huge
+		local pickAt = if moment == "Pick" then at else math.huge
 		RunService.Heartbeat:Connect(function()
 			state.Now(os.clock())
+			if os.clock() >= pickAt then
+				pickAt = math.huge
+				state.SectionAt(os.clock())
+				state.Section("Bundles")
+			end
 			if os.clock() < grantAt then return end
 			grantAt = math.huge
 			state.Owned({ SurvivorBundle = true })

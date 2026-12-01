@@ -16,6 +16,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -65,46 +66,54 @@ local Layout = table.freeze({
 	-- How far below its middle the bottle's round belly is, where an unknown one's "?" stands.
 	BOTTLE_BELLY = 40,
 	MYSTERY_TEXT = 120,
-	-- The tags: their row, height, side padding, gap and letters.
+	-- The tags: their row, height, side padding, gap and letters (every details panel's chips: the weapons screen's).
 	TAGS = Vector2.new(24, 444),
-	TAG_HEIGHT = 30,
+	TAG_HEIGHT = 31,
 	TAG_PAD = 10,
 	TAG_GAP = 10,
-	TAG_TEXT = 16,
+	TAG_TEXT = 21,
 	NAME = Vector2.new(24, 486),
 	NAME_SIZE = Vector2.new(392, 56),
 	DESCRIPTION = Vector2.new(24, 552),
 	DESCRIPTION_SIZE = Vector2.new(392, 66),
-	DESCRIPTION_TEXT = 19,
+	DESCRIPTION_TEXT = 21,
 	-- The stat boxes: each column's left, each row's top, their size; inside one the caption and the value.
 	STAT_XS = { 24, 226 },
 	STAT_YS = { 646, 742 },
 	STAT_SIZE = Vector2.new(190, 84),
 	STAT_LABEL = Vector2.new(16, 15),
-	STAT_LABEL_TEXT = 14,
+	STAT_LABEL_TEXT = 20,
 	STAT_VALUE = Vector2.new(16, 38),
-	STAT_VALUE_TEXT = 30,
+	STAT_VALUE_TEXT = 32,
 	-- A recipe's effects box, across both columns of the second row: its two lines' tops and letters.
 	EFFECT_YS = { 36, 58 },
-	EFFECT_TEXT = 18,
+	EFFECT_TEXT = 21,
 	-- Three or four effects (a boss's souls) go two to a line, both lines at one size.
-	EFFECT_PAIRED_TEXT = 14,
+	EFFECT_PAIRED_TEXT = 20,
 })
 
+-- The info's panel drops in third, after the grid and the categories (ScreenMotion); its stage grows in with it and the
+-- enemy drops onto the stage after it.
+local PANEL_ORDER = 3
+
 local Timing = table.freeze({
-	PANEL_DELAY = 0.1,
-	PANEL_SLIDE = 40,
 	-- The stage grows in from this share of its size.
-	STAGE_DELAY = 0.08,
+	STAGE_DELAY = ScreenMotion.PanelDelay(PANEL_ORDER),
 	STAGE_FROM = 0.9,
-	-- The numbers run up from nothing as the panel settles, and again for each pick.
-	COUNT_DELAY = 0.3,
-	ROLL = 0.5,
-	-- A new pick: its words slide in, and the enemy rises onto the floor from a little smaller as it swings in.
-	PICK = 0.28,
-	PICK_SLIDE = 16,
-	RISE = 0.42,
-	RISE_FROM = 26,
+	SUBJECT_DELAY = ScreenMotion.PanelDelay(PANEL_ORDER) + ScreenMotion.Timing.SUBJECT_DELAY,
+	-- What is written under the stage is one wave of rows down the panel (ScreenMotion's details panel), each row's
+	-- place in it here (the stage is the first): each drops in and fades, and a pick replays them all. Its numbers run
+	-- up from nothing from their row's start, on the open and on each pick.
+	ROWS = table.freeze({
+		TAGS = 2,
+		NAME = 3,
+		DESCRIPTION = 4,
+		STATS = 5,
+		STATS_LOW = 6,
+	}),
+	-- A new pick: the enemy drops onto the floor from a little smaller as it swings in.
+	ARRIVE = ScreenMotion.Timing.IN,
+	DROP_FROM = ScreenMotion.Timing.SUBJECT_DROP,
 	GROW_FROM = 0.86,
 	-- A reveal on the stage: it flashes and throws a ring, once the enemy starts coming through.
 	FLASH = 0.5,
@@ -156,20 +165,29 @@ end
 
 local Info = {}
 
--- A number that rolls up from 0 for each pick and each open, to `target`.
-local function rolled(state: Types.TIndexState, actions: Types.TIndexActions, target: () -> number): () -> number
+-- A number that rolls up from 0 for each pick and each open, to `target`, from its box's place in the wave: `row` and
+-- `column`.
+local function rolled(
+	state: Types.TIndexState,
+	actions: Types.TIndexActions,
+	target: () -> number,
+	row: number,
+	column: number
+): () -> number
+	local opened = ScreenMotion.Deal(ScreenMotion.PanelDelay(PANEL_ORDER), row, column)
+	local step = ScreenMotion.Timing.DEAL_STAGGER * (row + column - 2)
 	local at = derive(function(): number
-		return math.max(state.ToggledAt() + Timing.COUNT_DELAY, state.SelectedAt())
+		return math.max(state.ToggledAt() + opened, state.SelectedAt() + step)
 	end)
 	vide.effect(function()
 		at()
 		vide.untrack(function()
-			actions.Stir(Timing.COUNT_DELAY + Timing.ROLL)
+			actions.Stir(opened + ScreenMotion.Timing.COUNT)
 		end)
 	end)
 
 	return derive(function(): number
-		return target() * Motion.Out(Progress(state.Now(), at(), Timing.ROLL))
+		return target() * Motion.Out(Progress(state.Now(), at(), ScreenMotion.Timing.COUNT))
 	end)
 end
 
@@ -179,18 +197,11 @@ local function statBox(column: number, row: number, caption: string, value: () -
 		Name = caption,
 		Position = UDim2.fromOffset(Layout.STAT_XS[column], Layout.STAT_YS[row]),
 		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.STAT_SIZE.Y),
-		BackgroundColor3 = Parts.STAT_EDGE,
+		BackgroundColor3 = Parts.STAT_FACE,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BackgroundColor3 = Parts.STAT_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
+		Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.STAT_EDGE } }),
 		Label({
 			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
 			Size = UDim2.fromOffset(Layout.STAT_SIZE.X - 24, Layout.STAT_LABEL_TEXT),
@@ -216,6 +227,7 @@ end
 -- lasts on the right, and a line for each effect.
 local function effectsBox(effects: () -> { string }): Frame
 	local width = Layout.STAT_XS[2] + Layout.STAT_SIZE.X - Layout.STAT_XS[1]
+	local inner = width - 2 * Layout.STAT_LABEL.X
 	local isPaired = derive(function(): boolean
 		return #effects() > 2
 	end)
@@ -229,7 +241,7 @@ local function effectsBox(effects: () -> { string }): Frame
 		return Label({
 			Name = `Effect{index}`,
 			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.EFFECT_YS[index]),
-			Size = UDim2.fromOffset(width - 2 * Layout.STAT_LABEL.X, Layout.EFFECT_TEXT),
+			Size = UDim2.fromOffset(inner, Layout.EFFECT_TEXT),
 			TextScaled = true,
 			Text = function()
 				return lines()[index] or ""
@@ -243,31 +255,24 @@ local function effectsBox(effects: () -> { string }): Frame
 		Name = "EFFECTS",
 		Position = UDim2.fromOffset(Layout.STAT_XS[1], Layout.STAT_YS[2]),
 		Size = UDim2.fromOffset(width, Layout.STAT_SIZE.Y),
-		BackgroundColor3 = Parts.STAT_EDGE,
+		BackgroundColor3 = Parts.STAT_FACE,
 		BorderSizePixel = 0,
 		ZIndex = 4,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BackgroundColor3 = Parts.STAT_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
+		Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.STAT_EDGE } }),
 		Label({
 			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(width / 2, Layout.STAT_LABEL_TEXT),
+			Size = UDim2.fromOffset(inner, Layout.STAT_LABEL_TEXT),
 			FontFace = Font.DisplayBold,
 			TextSize = Layout.STAT_LABEL_TEXT,
 			TextColor3 = Palette.Lavender,
-			Text = "EFFECTS AT COMMON",
+			Text = "EFFECTS",
 			ZIndex = 5,
 		}),
+		-- Both captions span the box, one from each side: together they must fit `inner`.
 		Label({
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromOffset(width - Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(width / 2, Layout.STAT_LABEL_TEXT),
+			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
+			Size = UDim2.fromOffset(inner, Layout.STAT_LABEL_TEXT),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			FontFace = Font.DisplayBold,
 			TextSize = Layout.STAT_LABEL_TEXT,
@@ -281,7 +286,7 @@ local function effectsBox(effects: () -> { string }): Frame
 end
 
 -- A tag: filled in its colour (lettered in ink), or outlined in it.
-local function tag(word: string, color: Color3, isFilled: boolean, order: number, fade: () -> number): Frame
+local function tag(word: string, color: Color3, isFilled: boolean, order: number): Frame
 	return create("Frame")({
 		Name = word,
 		LayoutOrder = order,
@@ -309,7 +314,6 @@ local function tag(word: string, color: Color3, isFilled: boolean, order: number
 			TextYAlignment = Enum.TextYAlignment.Center,
 			TextSize = Layout.TAG_TEXT,
 			TextColor3 = if isFilled then Palette.Ink else color,
-			TextTransparency = fade,
 			Text = word,
 			ZIndex = 5,
 		}),
@@ -327,11 +331,10 @@ local function stage(
 	potion: () -> any,
 	isBrewed: () -> boolean
 ): Frame
-	-- It grows in from nearly its size, and shrinks away whole as the screen shuts: it is not under the panel's fade.
+	-- It grows in from nearly its size, fading through a group of its own (Info.Build), and leaves with its panel.
 	local stageScale = derive(function(): number
-		if not state.IsOpen() then return 1 - Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE)) end
-		local grown = Progress(elapsed(), Timing.STAGE_DELAY, Parts.Timing.SLIDE)
-		return Motion.Lerp(Timing.STAGE_FROM, 1, Motion.Decelerate(grown))
+		local grown = ScreenMotion.Arrived(state.IsOpen(), elapsed(), Timing.STAGE_DELAY)
+		return Motion.Lerp(Timing.STAGE_FROM, 1, grown)
 	end)
 	local stageFade = Parts.Faded(state, elapsed, Timing.STAGE_DELAY)
 	local lit = Parts.Lit(known)
@@ -351,11 +354,11 @@ local function stage(
 	end
 	-- The moment the enemy on the stage last came on: the open, or the pick of another.
 	local cameAt = derive(function(): number
-		return math.max(state.ToggledAt() + Timing.STAGE_DELAY, state.SelectedAt())
+		return math.max(state.ToggledAt() + Timing.SUBJECT_DELAY, state.SelectedAt())
 	end)
 	local risen = derive(function(): number
 		if not state.IsOpen() then return 1 end
-		return Progress(state.Now(), cameAt(), Timing.RISE)
+		return Progress(state.Now(), cameAt(), Timing.ARRIVE)
 	end)
 	local sinceLit = Parts.SinceLit(state, revealedId)
 	local flash = Parts.Fading(sinceLit, Timing.FLASH)
@@ -506,12 +509,12 @@ local function stage(
 		IsActive = state.IsOpen,
 	}, { Position = at }, { Position = at })
 	-- The enemy's picture, in boxes: centred on its box, it reaches the card's face's farthest edge however far the
-	-- panel is lifted, and on past it by as far as the rise and the hop move it.
+	-- panel is lifted, and on past it by as far as the drop and the hop move it.
 	local room = derive(function(): Vector2
 		local middleY = Layout.ENEMY.Y + lowered()
 		local halfWidth = math.max(Layout.ENEMY.X, Layout.STAGE_SIZE.X - Layout.ENEMY.X) - Layout.EDGE
 		local halfHeight = math.max(middleY, Layout.STAGE_SIZE.Y + lift() - middleY) - Layout.EDGE
-		local reach = Timing.RISE_FROM - Timing.HOP
+		local reach = Timing.DROP_FROM - Timing.HOP
 		return Vector2.new(2 * halfWidth, 2 * (halfHeight + reach)) / Layout.ENEMY_BOX
 	end)
 	local function clipped(name: string, child: Frame?, zIndex: number): Frame?
@@ -643,10 +646,10 @@ local function stage(
 				Name = "Enemy",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
-					local rise = Timing.RISE_FROM * (1 - Motion.Decelerate(risen()))
+					local drop = -Timing.DROP_FROM * (1 - Motion.Decelerate(risen()))
 					return UDim2.fromOffset(
 						Layout.ENEMY.X - Layout.EDGE,
-						Layout.ENEMY.Y - Layout.EDGE + lowered() + math.round(rise + hop())
+						Layout.ENEMY.Y - Layout.EDGE + lowered() + math.round(drop + hop())
 					)
 				end,
 				Size = UDim2.fromOffset(Layout.ENEMY_BOX, Layout.ENEMY_BOX),
@@ -666,8 +669,8 @@ local function stage(
 			end,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				local rise = Timing.RISE_FROM * (1 - Motion.Decelerate(risen()))
-				return UDim2.fromOffset(Layout.BOTTLE.X, Layout.BOTTLE.Y + lowered() + math.round(rise + hop()))
+				local drop = -Timing.DROP_FROM * (1 - Motion.Decelerate(risen()))
+				return UDim2.fromOffset(Layout.BOTTLE.X, Layout.BOTTLE.Y + lowered() + math.round(drop + hop()))
 			end,
 			Size = Components.PictureBox(Layout.BOTTLE_SIZE),
 			ImageColor3 = function()
@@ -739,8 +742,12 @@ local function stage(
 end
 
 function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elapsed: () -> number): Frame
-	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
-	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
+	local drop = Parts.Drop(state, elapsed, PANEL_ORDER)
+	local faded = Parts.Faded(state, elapsed, ScreenMotion.PanelDelay(PANEL_ORDER))
+	local landed = Parts.Landed(state, elapsed, PANEL_ORDER)
+	local stageShown = derive(function(): number
+		return ScreenMotion.Shown(state.IsOpen(), elapsed(), Timing.STAGE_DELAY)
+	end)
 	local enemy = derive(function()
 		return ENEMIES[state.Selected()]
 	end)
@@ -753,21 +760,12 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 	local threat = derive(function()
 		return Parts.Threat(enemy())
 	end)
-	local picked = derive(function(): number
-		return Progress(state.Now(), state.SelectedAt(), Timing.PICK)
-	end)
-	local pickSlide = function(): number
-		return math.round(Timing.PICK_SLIDE * (1 - Motion.Decelerate(picked())))
-	end
-	local pickFade = function(): number
-		return 1 - Motion.Out(picked())
-	end
 	local kills = rolled(state, actions, function(): number
 		return state.Kills()[state.Selected()] or 0
-	end)
+	end, Timing.ROWS.STATS, 1)
 	local health = rolled(state, actions, function(): number
 		return enemy().BaseMaxHealth
-	end)
+	end, Timing.ROWS.STATS_LOW, 1)
 	local isPotions = derive(function(): boolean
 		return state.Category() == Parts.POTIONS
 	end)
@@ -783,7 +781,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local recipe = potion()
 		local found = if recipe then state.Potions()[recipe.Id] else nil
 		return if found then found.Brewed else 0
-	end)
+	end, Timing.ROWS.STATS, 1)
 	local effects = derive(function(): { string }
 		local recipe = potion()
 		if not recipe then return {} end
@@ -810,18 +808,19 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						TextYAlignment = Enum.TextYAlignment.Center,
 						TextSize = Layout.TAG_TEXT,
 						TextColor3 = Palette.Lavender,
-						TextTransparency = pickFade,
 						Text = "+",
 					})
 				)
 			end
-			table.insert(row, tag(word, color, false, 2 * index - 1, pickFade))
+			table.insert(row, tag(word, color, false, 2 * index - 1))
 		end
 
 		return row
 	end
 
-	-- Rebuilt for each pick and as the enemy becomes known: a row's tags are laid out once.
+	-- Rebuilt for each pick and as the enemy becomes known: a row's tags are laid out once. The old row is destroyed
+	-- after vide has unparented it: it unparents a branch's instances after its cleanup, and a destroyed instance's
+	-- Parent is locked.
 	local tags = derive(function()
 		local current = enemy()
 		local isShown = isKnown()
@@ -832,28 +831,64 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				local row = recipeTags(recipe, isRecipeShown)
 				vide.cleanup(function()
 					for _, item in row do
-						item:Destroy()
+						task.defer(item.Destroy, item)
 					end
 				end)
 				return row
 			end
 			local category = Parts.CATEGORIES[Parts.CategoryOf(current)]
 			local row = {
-				tag(if current.IsBoss then "BOSS" else "MONSTER", category.Accent, true, 1, pickFade),
+				tag(if current.IsBoss then "BOSS" else "MONSTER", category.Accent, true, 1),
 			}
 			if isShown then
 				for index, word in Parts.AttackWords(current) do
-					row[index + 1] = tag(word, Parts.Threat(current).Accent, false, index + 1, pickFade)
+					row[index + 1] = tag(word, Parts.Threat(current).Accent, false, index + 1)
 				end
 			end
 			vide.cleanup(function()
 				for _, item in row do
-					item:Destroy()
+					task.defer(item.Destroy, item)
 				end
 			end)
 			return row
 		end)
 	end)
+
+	-- A row's pieces (the one at `column` across it), laid on the panel as they stand, in a layer that drops in and
+	-- fades (on the clock, UI.md 5o) from its place in the open's wave, and again from each pick without the open's lead.
+	-- A title's row (`isTitle`: the tags and the name) slides in from the left instead (ScreenMotion.Title): titles
+	-- never drop.
+	local panelDelay = ScreenMotion.PanelDelay(PANEL_ORDER)
+	local function row(name: string, order: number, content: { any }, column: number?, isTitle: boolean?): { Instance }
+		local at = ScreenMotion.Deal(panelDelay, order, column)
+		local step = ScreenMotion.Timing.DEAL_STAGGER * (order - 1 + (column or 1) - 1)
+		local arrived = derive(function(): number
+			local opened = ScreenMotion.Piece(state.IsOpen(), elapsed(), at)
+			return math.min(opened, ScreenMotion.Piece(true, state.Now() - state.SelectedAt(), step))
+		end)
+		local shown = derive(function(): number
+			if not state.IsOpen() then return 1 end
+			local fade = ScreenMotion.Timing.FADE
+			local opened = Motion.Out(Progress(elapsed(), at, fade))
+			return math.min(opened, Motion.Out(Progress(state.Now() - state.SelectedAt(), step, fade)))
+		end)
+
+		local slide = derive(function(): number
+			if not isTitle then return 0 end
+			local opened = ScreenMotion.Title(state.IsOpen(), elapsed(), at)
+			if not state.IsOpen() then return opened end
+			return math.min(opened, ScreenMotion.Title(true, state.Now() - state.SelectedAt(), step))
+		end)
+
+		return Components.FadeGroup(name, shown, {
+			Position = function()
+				if isTitle then return UDim2.fromOffset(math.round(slide()), 0) end
+				return UDim2.fromOffset(0, -math.round(ScreenMotion.Timing.PIECE_DROP * (1 - arrived())))
+			end,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+		}, content)
+	end
 
 	local margin = Layout.MARGIN
 	local size = function(): UDim2
@@ -862,17 +897,12 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 
 	-- The panel and what is written on it fade as one picture in a group with room for its shadow. The stage is not in
 	-- it: it holds the enemy's picture and turns every frame, and a group redraws its whole canvas for every frame of
-	-- that. It grows in on its own instead.
+	-- that. It grows in on its own, through a group of its own only while the screen comes and goes.
 	return create("Frame")({
 		Name = "Info",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = function()
-			return UDim2.new(
-				1,
-				-Layout.PANEL_RIGHT + math.round(Timing.PANEL_SLIDE * away()),
-				0,
-				Layout.PANEL_Y - lift()
-			)
+			return UDim2.new(1, -Layout.PANEL_RIGHT, 0, Layout.PANEL_Y - lift() + math.round(drop()))
 		end,
 		Size = size,
 		BackgroundTransparency = 1,
@@ -887,54 +917,59 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				Name = "Panel",
 				Position = UDim2.fromOffset(margin, margin),
 				Size = size,
-				create("Frame")({
-					Name = "Tags",
-					Position = function()
-						return UDim2.fromOffset(Layout.TAGS.X + pickSlide(), Layout.TAGS.Y + lift())
-					end,
-					Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
-					BackgroundTransparency = 1,
-					ZIndex = 4,
-					create("UIListLayout")({
-						FillDirection = Enum.FillDirection.Horizontal,
-						VerticalAlignment = Enum.VerticalAlignment.Center,
-						SortOrder = Enum.SortOrder.LayoutOrder,
-						Padding = UDim.new(0, Layout.TAG_GAP),
+				Components.Sheen(landed, 6, Layout.SIZE.X / Layout.SIZE.Y),
+				row("TagsRow", Timing.ROWS.TAGS, {
+					create("Frame")({
+						Name = "Tags",
+						Position = function()
+							return UDim2.fromOffset(Layout.TAGS.X, Layout.TAGS.Y + lift())
+						end,
+						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
+						BackgroundTransparency = 1,
+						ZIndex = 4,
+						create("UIListLayout")({
+							FillDirection = Enum.FillDirection.Horizontal,
+							VerticalAlignment = Enum.VerticalAlignment.Center,
+							SortOrder = Enum.SortOrder.LayoutOrder,
+							Padding = UDim.new(0, Layout.TAG_GAP),
+						}),
+						tags,
 					}),
-					tags,
-				}),
-				Label({
-					Name = "Name",
-					Position = function()
-						return UDim2.fromOffset(Layout.NAME.X + pickSlide(), Layout.NAME.Y + lift())
-					end,
-					Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
-					TextScaled = true,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextTransparency = pickFade,
-					Text = function()
-						local recipe = potion()
-						if recipe then return if isBrewed() then string.upper(recipe.Name) else Parts.UNKNOWN end
-						return if isKnown() then string.upper(enemy().Name) else Parts.UNKNOWN
-					end,
-					create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
-				}),
-				Label({
-					Name = "Description",
-					Position = function()
-						return UDim2.fromOffset(Layout.DESCRIPTION.X + pickSlide(), Layout.DESCRIPTION.Y + lift())
-					end,
-					Size = UDim2.fromOffset(Layout.DESCRIPTION_SIZE.X, Layout.DESCRIPTION_SIZE.Y),
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.DESCRIPTION_TEXT,
-					TextWrapped = true,
-					TextColor3 = Palette.Lavender,
-					TextTransparency = pickFade,
-					Text = function()
-						local recipe = potion()
-						if recipe then return if isBrewed() then recipe.Description else UNKNOWN_RECIPE end
-						return if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION
-					end,
+				}, nil, true),
+				row("NameRow", Timing.ROWS.NAME, {
+					Label({
+						Name = "Name",
+						Position = function()
+							return UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y + lift())
+						end,
+						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
+						TextScaled = true,
+						TextYAlignment = Enum.TextYAlignment.Center,
+						Text = function()
+							local recipe = potion()
+							if recipe then return if isBrewed() then string.upper(recipe.Name) else Parts.UNKNOWN end
+							return if isKnown() then string.upper(enemy().Name) else Parts.UNKNOWN
+						end,
+						create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
+					}),
+				}, nil, true),
+				row("DescriptionRow", Timing.ROWS.DESCRIPTION, {
+					Label({
+						Name = "Description",
+						Position = function()
+							return UDim2.fromOffset(Layout.DESCRIPTION.X, Layout.DESCRIPTION.Y + lift())
+						end,
+						Size = UDim2.fromOffset(Layout.DESCRIPTION_SIZE.X, Layout.DESCRIPTION_SIZE.Y),
+						FontFace = Font.DisplayBold,
+						TextSize = Layout.DESCRIPTION_TEXT,
+						TextWrapped = true,
+						TextColor3 = Palette.Lavender,
+						Text = function()
+							local recipe = potion()
+							if recipe then return if isBrewed() then recipe.Description else UNKNOWN_RECIPE end
+							return if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION
+						end,
+					}),
 				}),
 				-- An enemy's numbers, and in their place a recipe's: never both, never one page's left empty.
 				-- His rect, so the numbers keep their place as the panel grows over them.
@@ -949,26 +984,34 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						return not isPotions()
 					end,
 					ZIndex = 4,
-					statBox(1, 1, "DEFEATED", function()
-						return Components.Commas(if isKnown() then math.round(kills()) else 0)
-					end, function()
-						return Palette.White
-					end),
-					statBox(2, 1, "FOUND IN", function()
-						return Parts.MapsText(enemy())
-					end, function()
-						return Palette.White
-					end),
-					statBox(1, 2, "HEALTH", function()
-						return if isKnown() then Components.Commas(math.round(health())) else Parts.UNKNOWN
-					end, function()
-						return Palette.Pink
-					end),
-					statBox(2, 2, "THREAT", function()
-						return if isKnown() then threat().Word else Parts.UNKNOWN
-					end, function()
-						return if isKnown() then threat().Accent else Palette.Lavender
-					end),
+					row("Defeated", Timing.ROWS.STATS, {
+						statBox(1, 1, "DEFEATED", function()
+							return Components.Commas(if isKnown() then math.round(kills()) else 0)
+						end, function()
+							return Palette.White
+						end),
+					}, 1),
+					row("FoundIn", Timing.ROWS.STATS, {
+						statBox(2, 1, "FOUND IN", function()
+							return Parts.MapsText(enemy())
+						end, function()
+							return Palette.White
+						end),
+					}, 2),
+					row("Health", Timing.ROWS.STATS_LOW, {
+						statBox(1, 2, "HEALTH", function()
+							return if isKnown() then Components.Commas(math.round(health())) else Parts.UNKNOWN
+						end, function()
+							return Palette.Pink
+						end),
+					}, 1),
+					row("Threat", Timing.ROWS.STATS_LOW, {
+						statBox(2, 2, "THREAT", function()
+							return if isKnown() then threat().Word else Parts.UNKNOWN
+						end, function()
+							return if isKnown() then threat().Accent else Palette.Lavender
+						end),
+					}, 2),
 				}),
 				create("Frame")({
 					Name = "PotionStats",
@@ -979,21 +1022,38 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					BackgroundTransparency = 1,
 					Visible = isPotions,
 					ZIndex = 4,
-					statBox(1, 1, "BREWED", function()
-						return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
-					end, function()
-						return Palette.White
-					end),
-					statBox(2, 1, "RARER BREWS", function()
-						return RARER_WORDS
-					end, function()
-						return Palette.Gold
-					end),
-					effectsBox(effects),
+					row("Brewed", Timing.ROWS.STATS, {
+						statBox(1, 1, "BREWED", function()
+							return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
+						end, function()
+							return Palette.White
+						end),
+					}, 1),
+					row("Rarer", Timing.ROWS.STATS, {
+						statBox(2, 1, "RARER BREWS", function()
+							return RARER_WORDS
+						end, function()
+							return Palette.Gold
+						end),
+					}, 2),
+					row("Effects", Timing.ROWS.STATS_LOW, { effectsBox(effects) }, 1),
 				}),
 			}),
 		}),
-		stage(state, actions, elapsed, enemy, known, potion, isBrewed),
+		-- With the Chrome's margin, so the group does not clip the stage's glow and brackets as it fades.
+		Components.FadeGroup("Stage", stageShown, {
+			Position = UDim2.fromOffset(-margin, -margin),
+			Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
+			ZIndex = 3,
+		}, {
+			create("Frame")({
+				Name = "Stage",
+				Position = UDim2.fromOffset(margin, margin),
+				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
+				BackgroundTransparency = 1,
+				stage(state, actions, elapsed, enemy, known, potion, isBrewed),
+			}),
+		}),
 	})
 end
 

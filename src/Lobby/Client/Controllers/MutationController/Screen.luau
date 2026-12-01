@@ -1,7 +1,7 @@
 --!nonstrict
 -- The Mutation Lab on his 1920 x 1080 (UIMatt.md, Monster Mutation): the lobby dimmed, his panel with the MUTATE |
 -- POTIONS tabs, the brews left, the page on show (Mutate, Potions) and EXIT. The HUD's pills stay up over it. Pieces
--- arrive staged by what the screen is for: the panel and its page, the tabs, EXIT last.
+-- arrive staged by what the screen is for: the panel and its page, the tabs; EXIT with the panel.
 --
 -- The panel is raised to just under the top bar, its bottom staying put: everything on it, and what flies and shows
 -- over it, is laid in his rects in a layer raised with its top (`lift`); the pages keep their bottom rows in place and
@@ -12,13 +12,15 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Brew = require(script.Parent.Brew)
 local Flight = require(script.Parent.Flight)
 local Mutate = require(script.Parent.Mutate)
 local Parts = require(script.Parent.Parts)
 local Potions = require(script.Parent.Potions)
+local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -29,22 +31,12 @@ local Palette = Theme.Palette
 local Progress = Motion.Progress
 local Label = Parts.Label
 
--- His drawn rects in px at 1080, from the screen's top left. The tabs are his size; the second stands 24 off the first
--- (the bracket check for a 240 px Take tab), where he set them 13 apart.
+-- His drawn rects in px at 1080, from the screen's top left. The header (tabs, words, rule) is every tab bar's (TabBar),
+-- laid from the panel's corner.
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
-	TABS = { Vector2.new(328, 194), Vector2.new(592, 194) },
-	TAB_SIZE = Vector2.new(240, 60),
-	TAB_TEXT = 26,
-	TAB_GLYPH = 30,
-	TAB_GAP = 12,
-	TAB_BRACKET_LENGTH = 14,
-	BADGE = 30,
-	BREWS_RIGHT = 1592,
-	BREWS_Y = 213,
-	BREWS_TEXT = 21,
-	BREWS_GLYPH = 26,
-	RULE_Y = 278,
+	-- A tab's glyph from its middle (the glyph, its gap and the word centred in the tab), where flights land.
+	TAB_GLYPH_FROM_MIDDLE = { -54, -59 },
 	TOAST_Y = 146,
 	TOAST_TEXT = 22,
 	-- The souls a dissolve gave back, rising over the MUTATE tab.
@@ -52,19 +44,11 @@ local Layout = table.freeze({
 	GAINED_RISE = 34,
 })
 
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	-- His lobby screens dim the world this much (UIMatt.md section 2: 0.7 transparent).
-	DIM = 0.3,
-	PANEL_DELAY = 0,
-	PANEL_RISE = 30,
-	TABS_DELAY = 0.08,
-	TABS_STAGGER = 0.05,
-	TABS_DROP = 20,
-	EXIT_DELAY = 0.28,
+	DIM = Shared.DIM,
 	-- The page going fades this fast; the page coming deals in on its own (Parts.Dealt).
 	PAGE_PERIOD = 0.12,
-	PICK_PERIOD = 0.22,
-	PICK_DAMPING = 0.75,
 	-- A refusal's line over the panel, and how long it stays.
 	TOAST = 2.4,
 	-- A Legendary's or Mythic's landing lights the whole view in its colour.
@@ -73,208 +57,37 @@ local Timing = table.freeze({
 	GAINED = 1.6,
 })
 
+-- The lab's two tabs, laid out by TabBar and found again by TabTop.
+local TABS = table.freeze({
+	table.freeze({ Word = "MUTATE", Glyph = EIcons.Flask }),
+	table.freeze({ Word = "POTIONS", Glyph = EIcons.PotionBottle }),
+})
+
 local Screen = {}
 
 Screen.DESIGN = Layout.DESIGN
 
--- One tab: his dark plate under the hand, its word and glyph over the glider. Returns its pieces and its hand's scale,
--- for the glider to ride.
-local function tab(
-	state: Types.TLabState,
-	actions: Types.TLabActions,
-	elapsed: () -> number,
-	index: number,
-	shift: () -> number
-): ({ Instance }, () -> number)
-	local drop = Parts.Away(state, elapsed, Timing.TABS_DELAY + Timing.TABS_STAGGER * (index - 1))
-	local isPicked = derive(function(): boolean
-		return state.Tab() == index
-	end)
-	local hand = Hand.React("Take", function(): boolean
-		return not isPicked()
-	end)
-	local picked = Hand.Spring(function(): number
-		return if state.Tab() == index then 1 else 0
-	end, Timing.PICK_PERIOD)
-	-- A potion landing on POTIONS, or a soul on MUTATE, punches its glyph.
-	local landed = derive(function(): number
-		return Progress(state.Now(), state.LandedAt()[index] or -math.huge, 0.35)
-	end)
-	local at = Layout.TABS[index]
-	local position = derive(function(): UDim2
-		return UDim2.fromOffset(
-			at.X + Layout.TAB_SIZE.X / 2 + math.round(shift()),
-			at.Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
-		)
-	end)
-	local scale = derive(function(): number
-		return (1 - drop()) * hand.Scale()
-	end)
-	local ink = function(): Color3
-		return Palette.Lavender:Lerp(Palette.White, math.clamp(picked(), 0, 1))
-	end
+local tabMetrics: TabBar.TMetrics? = nil
 
-	local word = create("Frame")({
-		Name = `Tab{index}Word`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 6,
-		create("UIScale")({ Scale = scale }),
-		create("Frame")({
-			Name = "Row",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, Layout.TAB_GAP),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			create("Frame")({
-				Name = "GlyphBox",
-				LayoutOrder = 1,
-				Size = UDim2.fromOffset(Layout.TAB_GLYPH, Layout.TAB_GLYPH),
-				BackgroundTransparency = 1,
-				Components.Picture(if index == 1 then EIcons.Flask else EIcons.PotionBottle, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = Components.PictureBox(Layout.TAB_GLYPH),
-					ImageColor3 = if index == 1 then nil else ink,
-					create("UIScale")({
-						Scale = function()
-							return 1 + 0.12 * hand.Rise() + 0.45 * (1 - Motion.Decelerate(landed()))
-						end,
-					}),
-				}),
-			}),
-			Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.TAB_TEXT),
-				TextSize = Layout.TAB_TEXT,
-				TextColor3 = ink,
-				Text = if index == 1 then "MUTATE" else "POTIONS",
-			}),
-		}),
-	})
-
-	local button = Components.Button({
-		Name = `Tab{index}`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		Interactable = Parts.Uncovered(state),
-		Activated = function()
-			if state.Tab() == index then return end
-			hand.Commit()
-			actions.PickTab(index)
-		end,
-		hand.Events,
-		create("UIScale")({ Scale = scale }),
-		Components.Panel({
-			Glow = function()
-				return Color3.new():Lerp(Palette.Pink, hand.Light())
-			end,
-			GlowTransparency = function()
-				return 0.6 - 0.3 * hand.Light()
-			end,
-		}, {
-			Name = "Plate",
-			Size = UDim2.fromScale(1, 1),
-			Hand.WashLayer(hand, 3, 2),
-			Components.Sheen(hand.Glint, 3),
-			create("Frame")({
-				Name = "BracketsHolder",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				Components.Brackets(hand.Rise, function()
-					return 0.6 - 0.3 * hand.Light()
-				end, Layout.TAB_BRACKET_LENGTH, isPicked),
-			}),
-		}),
-	}) :: TextButton
-
-	return { button, word }, hand.Scale
+-- Tab `index`'s middle top in the lab's raised layer (the pad's shift left out), for what rises over it.
+function Screen.TabTop(index: number): Vector2
+	local bar = TabBar.Layout
+	-- Measured once: a flight asks every frame.
+	tabMetrics = tabMetrics or TabBar.Metrics(TABS)
+	local metrics = tabMetrics :: TabBar.TMetrics
+	return Parts.PANEL.Min + Vector2.new(bar.TAB_X + metrics.Step * (index - 1) + metrics.Size.X / 2, bar.TAB_Y)
 end
 
--- His pink slab under the tab on show, gliding from one to the other, riding the scale of the tab it lies on.
-local function glider(
-	state: Types.TLabState,
-	elapsed: () -> number,
-	scales: { () -> number },
-	shift: () -> number
-): Frame
-	local drop = Parts.Away(state, elapsed, Timing.TABS_DELAY)
-	local x = Hand.Spring(function(): number
-		return Layout.TABS[state.Tab()].X
-	end, Timing.PICK_PERIOD, Timing.PICK_DAMPING)
-
-	return Components.Slab({ Kind = "Pink", Marks = true }, {
-		Name = "Glider",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = function()
-			return UDim2.fromOffset(
-				math.round(x() + shift()) + Layout.TAB_SIZE.X / 2,
-				Layout.TABS[1].Y + Layout.TAB_SIZE.Y / 2 - math.round(Timing.TABS_DROP * drop())
-			)
-		end,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X + 2, Layout.TAB_SIZE.Y + 2),
-		ZIndex = 5,
-		create("UIScale")({
-			Scale = function()
-				return (1 - drop()) * scales[state.Tab()]()
-			end,
-		}),
-	})
+-- Where a flight into tab `index` lands: its glyph, in the lab's raised layer.
+function Screen.TabGlyphAt(index: number): Vector2
+	return Screen.TabTop(index) + Vector2.new(Layout.TAB_GLYPH_FROM_MIDDLE[index], TabBar.Layout.TAB_SIZE.Y / 2)
 end
 
-local function brewsLeft(state: Types.TLabState, elapsed: () -> number): Frame
-	local faded = Parts.Faded(state, elapsed, Timing.TABS_DELAY)
-	local text = derive(function(): string
-		local left = state.BrewsLeft()
-		if left > 0 then return if left == 1 then "1 BREW LEFT" else `{left} BREWS LEFT` end
-		local seconds = math.max(math.ceil(state.BrewsBackAt() - state.Clock()), 0)
-		local hours = seconds // 3600
-		local minutes = (seconds % 3600) // 60
-		return if hours > 0 then `NEW BREWS IN {hours}H {minutes}M` else `NEW BREWS IN {math.max(minutes, 1)}M`
-	end)
-
-	return create("Frame")({
-		Name = "BrewsLeft",
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.fromOffset(Layout.BREWS_RIGHT, Layout.BREWS_Y - 3),
-		Size = UDim2.fromOffset(520, Layout.BREWS_GLYPH),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Right,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 10),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		Components.Picture(EIcons.Flask, {
-			LayoutOrder = 1,
-			Size = Components.PictureBox(Layout.BREWS_GLYPH),
-			ImageTransparency = faded,
-		}),
-		Label({
-			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.BREWS_TEXT),
-			TextSize = Layout.BREWS_TEXT,
-			TextColor3 = function()
-				return if state.BrewsLeft() > 0 then Palette.Gold else Palette.Lavender
-			end,
-			TextTransparency = faded,
-			Text = text,
-		}),
-	})
+-- The brews left today, or how long until there are more: the header's words (TabBar's Info), the same on both tabs.
+local function brewsWords(state: Types.TLabState): string
+	local left = state.BrewsLeft()
+	if left > 0 then return if left == 1 then "1 BREW LEFT" else `{left} BREWS LEFT` end
+	return `NEW BREWS IN {formatCountdown(state.BrewsBackAt() - state.Clock())}`
 end
 
 -- The souls a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
@@ -285,7 +98,7 @@ local function gained(state: Types.TLabState, shift: () -> number): Frame
 	local faded = derive(function(): number
 		return Progress(t(), 0.7, 0.3)
 	end)
-	local at = Layout.TABS[1] + Vector2.new(Layout.TAB_SIZE.X / 2, -6)
+	local at = Screen.TabTop(1) - Vector2.new(0, 6)
 
 	return create("Frame")({
 		Name = "Gained",
@@ -418,17 +231,45 @@ end
 function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
-	local panelAway = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
-	local panelFaded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
+	local panelDrop = derive(function(): number
+		return ScreenMotion.Drop(state.IsOpen(), elapsed())
+	end)
 	local panelShown = derive(function(): number
-		return 1 - panelFaded()
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
+	end)
+	local landed = derive(function(): number
+		return ScreenMotion.Landed(state.IsOpen(), elapsed())
 	end)
 	-- On a pad the tabs stand right of LB's picture, inside the panel.
 	local shift = Components.PadTabShift()
-	local tabOne, scaleOne = tab(state, actions, elapsed, 1, shift)
-	local tabTwo, scaleTwo = tab(state, actions, elapsed, 2, shift)
-	local badgeAt = Layout.TABS[2] + Vector2.new(Layout.TAB_SIZE.X, 0)
 	local panel = Parts.PANEL
+	local tabBar = TabBar.Build({
+		Tabs = TABS,
+		Picked = state.Tab,
+		PickedAt = state.TabAt,
+		Pick = actions.PickTab,
+		IsOpen = state.IsOpen,
+		OpenedAt = state.ToggledAt,
+		Now = state.Now,
+		Elapsed = elapsed,
+		-- The panel's corner in the lab's raised layer, where his rects are laid.
+		Origin = function(): Vector2
+			return panel.Min
+		end,
+		Width = panel.Width,
+		Info = function(): string
+			return brewsWords(state)
+		end,
+		HasRule = true,
+		Shift = shift,
+		Badge = function(index: number): number
+			return if index == 2 then state.Unseen() else 0
+		end,
+		IsLive = Parts.Uncovered(state),
+		LandedAt = function(index: number): number
+			return state.LandedAt()[index] or -math.huge
+		end,
+	})
 
 	return {
 		create("TextButton")({
@@ -448,7 +289,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 		create("Frame")({
 			Name = "Lab",
 			Position = function()
-				return UDim2.fromOffset(0, math.round(Timing.PANEL_RISE * panelAway()) - Parts.Lift())
+				return UDim2.fromOffset(0, math.round(panelDrop()) - Parts.Lift())
 			end,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
@@ -461,16 +302,8 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 						return UDim2.fromOffset(panel.Width, panel.Height + Parts.Lift())
 					end,
 					ZIndex = 1,
+					Components.Sheen(landed, 3, panel.Width / panel.Height),
 				}),
-				create("Frame")({
-					Name = "Rule",
-					Position = UDim2.fromOffset(Parts.LEFT, Layout.RULE_Y),
-					Size = UDim2.fromOffset(Parts.RIGHT - Parts.LEFT, 1),
-					BackgroundColor3 = Parts.RULE,
-					BorderSizePixel = 0,
-					ZIndex = 2,
-				}),
-				brewsLeft(state, elapsed),
 				-- Everything on the panel leaves with it (UI.md, "A screen's life").
 				page(state, 1, function()
 					return 1
@@ -482,21 +315,13 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 				end, function()
 					return Potions.Build(state, actions, panelShown)
 				end),
-				tabOne,
-				tabTwo,
-				glider(state, elapsed, { scaleOne, scaleTwo }, shift),
-				Notice.Build({
-					Kind = "New",
-					Size = Layout.BADGE,
-					Count = function()
-						return if state.IsOpen() then state.Unseen() else 0
-					end,
-				}, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = function()
-						return UDim2.fromOffset(badgeAt.X + math.round(shift()), badgeAt.Y)
-					end,
-					ZIndex = 9,
+				-- Over the pages.
+				create("Frame")({
+					Name = "Header",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					tabBar,
 				}),
 			}),
 		}),
@@ -514,7 +339,9 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			toast(state),
 		}),
 		Components.Exit(
-			Parts.Away(state, elapsed, Timing.EXIT_DELAY),
+			derive(function(): number
+				return ScreenMotion.Gone(state.IsOpen(), elapsed())
+			end),
 			actions.Close,
 			{ Interactable = Parts.Uncovered(state) }
 		),

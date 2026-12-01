@@ -54,7 +54,7 @@ local Layout = table.freeze({
 	VALUE_Y = 72,
 	VALUE_TEXT = 38,
 	WORD_Y = 114,
-	WORD_TEXT = 14,
+	WORD_TEXT = 20,
 	BAR_Y = 143,
 	BAR = Vector2.new(90, 4),
 	-- Inside a slim card: the glyph and the value side by side, this far apart and at most this big, centred together
@@ -728,12 +728,24 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 			Size = function()
 				return UDim2.fromOffset(Layout.WELL_WIDTH, reel.Face() + 2)
 			end,
-			BackgroundColor3 = WELL_EDGE,
+			BackgroundColor3 = WELL_FACE,
 			BackgroundTransparency = function()
 				return 1 - present()
 			end,
 			BorderSizePixel = 0,
 			ZIndex = 2,
+			-- The edge in whole screen px over the face and its cards (Components.Border): an edge left showing round
+			-- an inset face snapped a px wider on some sides than others below 1080.
+			Components.Border(0, {
+				{
+					Name = "Edge",
+					Px = 1,
+					Color = WELL_EDGE,
+					Transparency = function()
+						return 1 - present()
+					end,
+				},
+			}, 3),
 			create("Frame")({
 				Name = "Face",
 				Position = UDim2.fromOffset(1, 1),
@@ -746,16 +758,12 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 				Visible = function()
 					return reel.Face() > 0
 				end,
-				create("Frame")({
-					Name = "Line",
+				Components.Hairline(Layout.LINE_WIDTH, Palette.Gold, LINE_TRANSPARENCY, {
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = UDim2.fromOffset(Layout.CENTER_X, 0),
 					Size = UDim2.new(0, Layout.LINE_WIDTH, 1, 0),
-					BackgroundColor3 = Palette.Gold,
-					BackgroundTransparency = LINE_TRANSPARENCY,
-					BorderSizePixel = 0,
 					ZIndex = 1,
-				}),
+				}, true),
 				rays(reel, prize, landed),
 				cards,
 				shade(turning, false),
@@ -838,8 +846,9 @@ end
 -- The pointer's gold line, down through every reel drawn and the gaps between them, under the wells (each well's face
 -- draws its own over the cards). `bottom` is where the last reel ends, in the panel's px.
 function Reel.BuildLine(state: Types.TSpinsState, shape: () -> Shape.TShape, bottom: () -> number): Frame
-	return create("Frame")({
-		Name = "Line",
+	return Components.Hairline(Layout.LINE_WIDTH, Palette.Gold, function(): number
+		return if state.Reels() > 1 then LINE_TRANSPARENCY else 1
+	end, {
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = function()
 			return UDim2.fromOffset(Layout.WELL_X + 1 + Layout.CENTER_X, math.round(shape().WellY[1]))
@@ -847,13 +856,8 @@ function Reel.BuildLine(state: Types.TSpinsState, shape: () -> Shape.TShape, bot
 		Size = function()
 			return UDim2.fromOffset(Layout.LINE_WIDTH, math.max(math.round(bottom() - shape().WellY[1]), 0))
 		end,
-		BackgroundColor3 = Palette.Gold,
-		BackgroundTransparency = function()
-			return if state.Reels() > 1 then LINE_TRANSPARENCY else 1
-		end,
-		BorderSizePixel = 0,
 		ZIndex = 1,
-	})
+	}, true)
 end
 
 -- Over the panel and unclipped: the ring thrown off the reel's landed card and the pixels leaving its edge. Laid in the

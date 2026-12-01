@@ -4,14 +4,16 @@
 -- reached, the time survived), and LOBBY under them.
 --
 -- The cards slide in from the right one after another, each number counting up and landing with a swell as a light
--- crosses its card; a new best is stamped on after its number lands. LOBBY rises last and catches the light now and
+-- crosses its card; a new best is stamped on after its number lands. LOBBY drops in last and catches the light now and
 -- then until it is pressed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Scrim = require(script.Parent.Scrim)
 local Types = require(script.Parent.Types)
@@ -28,29 +30,29 @@ local Layout = table.freeze({
 	LEFT = 439,
 	WIDTH = 399,
 	HEADER_Y = 216,
-	CHART = Vector2.new(10, 18),
-	CHART_SIZE = 24,
-	TITLE = Vector2.new(32, 3),
-	TITLE_TEXT = 29,
-	RULE_Y = 38,
+	-- MATCH STATS, a panel's title (Heading's Panel): its row's middle, and its rule as far under its top as every
+	-- panel title's.
+	TITLE_MIDDLE = 18,
+	RULE_Y = 18 - Heading.Look.PANEL_TITLE / 2 + Heading.Look.PANEL_RULE_GAP,
 	CARD_TOPS = { 278, 428, 578, 728 },
 	CARD_HEIGHT = 132,
 	LABEL = Vector2.new(21, 22),
-	LABEL_TEXT = 18,
+	LABEL_TEXT = 21,
 	VALUE = Vector2.new(21, 44),
 	VALUE_TEXT = 46,
 	SUB = Vector2.new(21, 100),
-	SUB_TEXT = 14,
+	SUB_TEXT = 20,
 	GLYPH = Vector2.new(345, 66),
 	GLYPH_SIZE = 62,
 	BEST = Vector2.new(279, -12),
 	BEST_SIZE = Vector2.new(102, 24),
-	BEST_TEXT = 13,
+	BEST_TEXT = 20,
 	LOBBY_Y = 905,
 	LOBBY_HEIGHT = 113,
 	LOBBY_TEXT = 62,
 	ARROW = 46,
-	MARGIN = 40,
+	-- Room round a piece in its fading group for its glow, the LOBBY slab's (about 40 px) grown under the hand.
+	MARGIN = 52,
 	-- The soft shadow under the whole column, the stage showing through it: how far past the column it reaches on
 	-- each side, its fade and how dark its middle is.
 	SCRIM_REACH = Vector2.new(70, 60),
@@ -62,8 +64,6 @@ local Timing = table.freeze({
 	HEADER_DELAY = 0.36,
 	CARDS_DELAY = 0.46,
 	CARD_STAGGER = 0.1,
-	DEAL = 0.42,
-	DEAL_SLIDE = 70,
 	GLYPH_DELAY = 0.12,
 	GLYPH = 0.4,
 	COUNT_DELAY = 0.18,
@@ -76,8 +76,6 @@ local Timing = table.freeze({
 	BEST_SCALE = 0.6,
 	BEST_FLASH = 0.45,
 	LOBBY_DELAY = 1.05,
-	LOBBY = 0.45,
-	LOBBY_RISE = 30,
 	ASK_EVERY = 3.4,
 	ASK_SHEEN = 0.8,
 })
@@ -86,7 +84,6 @@ local Timing = table.freeze({
 local Colors = table.freeze({
 	KILLS = Color3.fromRGB(255, 128, 38),
 	WAVE = Color3.fromRGB(89, 191, 255),
-	RULE = Color3.fromRGB(140, 111, 211),
 	GLYPH_TRANSPARENCY = 0.45,
 })
 
@@ -199,7 +196,8 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- A piece of the column at `y`, `height` tall: it slides in from the right and fades in from `delay`.
+-- A piece of the column at `y`, `height` tall: it drops in and fades up from `delay`, as every screen's pieces do
+-- (ScreenMotion), and leaves with the screen. A title (`isTitle`) only fades here: it slides in on its own.
 local function dealt(
 	state: Types.TState,
 	clock: Types.TClock,
@@ -207,20 +205,22 @@ local function dealt(
 	y: number,
 	height: number,
 	delay: number,
-	child: Instance
+	child: Instance,
+	isTitle: boolean?
 ): CanvasGroup
 	local margin = Layout.MARGIN
 	return create("CanvasGroup")({
 		Name = name,
 		Position = function()
-			local slide = Timing.DEAL_SLIDE * (1 - Motion.Decelerate(clock.Since(delay, Timing.DEAL)))
-			return UDim2.new(1, -Layout.LEFT - margin + math.round(slide), 0, y - margin)
+			local travel = if isTitle then 0 else ScreenMotion.Timing.PIECE_DROP
+			local drop = travel * (1 - Motion.Decelerate(clock.Since(delay, ScreenMotion.Timing.IN)))
+			return UDim2.new(1, -Layout.LEFT - margin, 0, y - margin - math.round(drop))
 		end,
 		Size = UDim2.fromOffset(Layout.WIDTH + 2 * margin, height + 2 * margin),
 		BackgroundTransparency = 1,
 		GroupTransparency = function()
 			if not state.IsOpen() then return 1 - clock.Shown() end
-			return 1 - Motion.Out(clock.Since(delay, Timing.DEAL * 0.7))
+			return 1 - ScreenMotion.Shown(true, clock.Elapsed(), delay)
 		end,
 		create("Frame")({
 			Name = "Holder",
@@ -232,30 +232,27 @@ local function dealt(
 	})
 end
 
-local function header(): Frame
+-- The column's title, as every title comes in (ScreenMotion.Title): it slides in from the left as its group fades it
+-- up, and its rule draws out under it.
+local function header(state: Types.TState, clock: Types.TClock): Frame
+	local slide = function(): number
+		return math.round(ScreenMotion.Title(state.IsOpen(), clock.Elapsed(), Timing.HEADER_DELAY))
+	end
+
 	return create("Frame")({
 		Name = "Header",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Components.Picture(EIcons.Chart, {
-			Name = "Chart",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.CHART.X, Layout.CHART.Y),
-			Size = Components.PictureBox(Layout.CHART_SIZE),
+		Heading.Title("Panel", { Text = "MATCH STATS", Glyph = EIcons.Chart, Slide = slide }, {
+			Position = UDim2.fromOffset(0, Layout.TITLE_MIDDLE),
 		}),
-		label({
-			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-			Size = UDim2.fromOffset(300, Layout.TITLE_TEXT),
-			TextSize = Layout.TITLE_TEXT,
-			Text = "MATCH STATS",
-		}),
-		create("Frame")({
-			Name = "Rule",
+		Heading.Rule({
+			Width = Layout.WIDTH,
+			Drawn = function()
+				return ScreenMotion.Rule(state.IsOpen(), clock.Elapsed(), Timing.HEADER_DELAY)
+			end,
+		}, {
 			Position = UDim2.fromOffset(0, Layout.RULE_Y),
-			Size = UDim2.new(1, 0, 0, 1),
-			BackgroundColor3 = Colors.RULE,
-			BackgroundTransparency = 0.5,
-			BorderSizePixel = 0,
 		}),
 	})
 end
@@ -399,7 +396,7 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 		return state.IsOpen()
 	end
 	local hand = Hand.React("Operate", isLive)
-	local landsAt = Timing.LOBBY_DELAY + Timing.LOBBY
+	local landsAt = Timing.LOBBY_DELAY + ScreenMotion.Timing.IN
 
 	return Components.Button({
 		Name = "Lobby",
@@ -502,23 +499,33 @@ function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TA
 				ZIndex = 0,
 				GroupTransparency = function()
 					if not state.IsOpen() then return 1 - clock.Shown() end
-					return 1 - Motion.Out(clock.Since(Timing.HEADER_DELAY, Timing.DEAL))
+					return 1 - ScreenMotion.Shown(true, clock.Elapsed(), Timing.HEADER_DELAY)
 				end,
 			}
 		),
-		dealt(state, clock, "Header", Layout.HEADER_Y, Layout.RULE_Y + 1, Timing.HEADER_DELAY, header()),
+		dealt(
+			state,
+			clock,
+			"Header",
+			Layout.HEADER_Y,
+			Layout.RULE_Y + 1,
+			Timing.HEADER_DELAY,
+			header(state, clock),
+			true
+		),
 		cards,
 		create("CanvasGroup")({
 			Name = "LobbyGroup",
 			Position = function()
-				local rise = Timing.LOBBY_RISE * (1 - Motion.Decelerate(clock.Since(Timing.LOBBY_DELAY, Timing.LOBBY)))
-				return UDim2.new(1, -Layout.LEFT - Layout.MARGIN, 0, Layout.LOBBY_Y - Layout.MARGIN + math.round(rise))
+				local drop = ScreenMotion.Timing.PIECE_DROP
+					* (1 - Motion.Decelerate(clock.Since(Timing.LOBBY_DELAY, ScreenMotion.Timing.IN)))
+				return UDim2.new(1, -Layout.LEFT - Layout.MARGIN, 0, Layout.LOBBY_Y - Layout.MARGIN - math.round(drop))
 			end,
 			Size = UDim2.fromOffset(Layout.WIDTH + 2 * Layout.MARGIN, Layout.LOBBY_HEIGHT + 2 * Layout.MARGIN),
 			BackgroundTransparency = 1,
 			GroupTransparency = function()
 				if not state.IsOpen() then return 1 - clock.Shown() end
-				return 1 - Motion.Out(clock.Since(Timing.LOBBY_DELAY, Timing.LOBBY * 0.7))
+				return 1 - ScreenMotion.Shown(true, clock.Elapsed(), Timing.LOBBY_DELAY)
 			end,
 			create("Frame")({
 				Name = "Holder",

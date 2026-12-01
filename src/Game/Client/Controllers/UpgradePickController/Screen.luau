@@ -39,7 +39,7 @@ local Layout = table.freeze({
 	AUTO_TEXT = 20,
 	MIDDLE = 540,
 	-- The room round REROLL inside the group that fades it, for its shadow and brackets (a CanvasGroup clips).
-	MARGIN = 40,
+	MARGIN = 52,
 })
 
 local Timing = table.freeze({
@@ -262,7 +262,7 @@ local function reroll(state: TScreenState, actions: TActions): CanvasGroup
 					return hand.Scale() - 0.05 * press
 				end,
 			}),
-			Components.Panel({
+			Components.DarkPlate({
 				Brackets = hand.Rise,
 				Stroke = function()
 					return Palette.EdgePink:Lerp(Palette.Pink, hand.Light())

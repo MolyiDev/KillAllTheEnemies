@@ -4,6 +4,7 @@
 --
 -- Text contrast was measured (WCAG): white on defense blue and on boss red is 3.95, so those carry only LARGE letters
 -- (keys, initials) and names sit on ink bars; muted on the locked grey is 3.9, so locked faces use white.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -94,16 +95,28 @@ Theme.INK_SHARE = 0.07
 Theme.DESIGN_HEIGHT = 1080
 Theme.MIN_SCALE = 0.6
 Theme.MAX_SCALE = 1.3
+-- On a laptop or monitor (Roblox's Medium display size) a HUD draws at this share of its height-fitted size, the same
+-- layout smaller: sized for a phone, it drew a PC's cards a quarter bigger than Survive a Million Monkeys' on one.
+Theme.DESK_SCALE = 0.8
 
--- A HUD's scale for a screen `height` px tall (its own design height, 1080 unless given): within MIN_SCALE and
--- MAX_SCALE, except on a touch screen, where it is never held up. A phone is about 390 px tall, and held at 0.6 a 1080
--- layout spills a third past its bottom and runs into Roblox's thumbstick and jump button; scaled down whole, it lays
--- out as on a PC.
-function Theme.HudScale(height: number, designHeight: number?): number
+-- A 1080 layout's scale for a screen `height` px tall (its own design height, 1080 unless given), the same on every
+-- display size: within MIN_SCALE and MAX_SCALE, except on a touch screen, where it is never held up. A phone is about
+-- 390 px tall, and held at 0.6 a 1080 layout spills a third past its bottom and runs into Roblox's thumbstick and jump
+-- button; scaled down whole, it lays out as on a PC. For what stays big on a PC: the upgrade picks, the lobby's entrance.
+function Theme.FitScale(height: number, designHeight: number?): number
 	local scale = height / (designHeight or Theme.DESIGN_HEIGHT)
 	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return math.min(scale, Theme.MAX_SCALE) end
 	return math.clamp(scale, Theme.MIN_SCALE, Theme.MAX_SCALE)
 end
+
+-- A HUD's scale: FitScale, smaller on a laptop or monitor worked by mouse or pad (a touch one keeps a finger's sizes).
+function Theme.HudScale(height: number, designHeight: number?): number
+	local scale = Theme.FitScale(height, designHeight)
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then return scale end
+	if GuiService.ViewportDisplaySize == Enum.DisplaySize.Medium then return scale * Theme.DESK_SCALE end
+	return scale
+end
+
 -- Distance from the screen's edges, and between stacked pieces.
 Theme.EDGE = 16
 Theme.GAP = 8

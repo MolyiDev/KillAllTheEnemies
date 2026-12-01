@@ -1,13 +1,15 @@
 --!nonstrict
 -- The settings screen (UIMatt.md, Settings), in both places: the audio sliders, the camera and interface
 -- switches, each row ending in its own reset, and RESET ALL behind a confirm (Confirm.luau). The world dims, the panel
--- rises into place, the rules draw themselves out and the rows are dealt in one after another, each slider running up
--- to its value as it lands, and EXIT rises in under the panel. The rows scroll between the header and the footer, which
+-- drops into place, the rules draw themselves out and the rows are dealt in from the top one after another, each slider
+-- running up to its value as it lands, and EXIT drops in under the panel. The rows scroll between the header and the footer, which
 -- stay put; the panel keeps clear of the top of the screen. Closed by EXIT or by a click on the dim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local Heading = require(script.Parent.Heading)
 local Motion = require(script.Parent.Motion)
+local ScreenMotion = require(script.Parent.ScreenMotion)
 local Theme = require(script.Parent.Theme)
 local Scrollbar = require(script.Parent.Scrollbar)
 local Confirm = require(script.Confirm)
@@ -27,27 +29,23 @@ local Lerp = Motion.Lerp
 -- are placed as he drew them down the panel; in the scroll they stand LIST_TOP higher.
 local Layout = table.freeze({
 	-- His panel, INTERFACE standing where he drew PROFILE, at its tallest. He drew it with a close button; centred, it
-	-- runs into EXIT, so its bottom stands BOTTOM under the screen's middle, at 944 on 1080, where his shop ends. Its
+	-- runs into EXIT, so its bottom stands BOTTOM under the screen's middle, at 940 on 1080, as every lobby screen's panel does. Its
 	-- top stays TOP_GAP under the top of the screen's strip (the Gems counter's row, Roblox's top bar), as the lobby's
 	-- screens' do, so it is shorter than his and the rows scroll.
 	SIZE = Vector2.new(1040, 920),
-	BOTTOM = 404,
+	BOTTOM = 400,
 	TOP_GAP = 32,
 	MIN_HEIGHT = 560,
-	-- The header: the glyph's middle and longer side, the title's corner and letter height, the rule under it.
-	HEADER_ICON = Vector2.new(49, 48),
-	HEADER_ICON_SIZE = 30,
-	TITLE = Vector2.new(82, 26),
-	TITLE_SIZE = 43,
-	HEADER_RULE = Vector2.new(32, 96),
-	HEADER_RULE_WIDTH = 984,
-	-- A section header, from its own corner: the glyph's middle, the title, the rule.
+	-- The header, as every window's (Heading's Window title): the title row's left and middle, the rule under it, 31 in
+	-- from both sides.
+	TITLE_ROW = Vector2.new(32, 48),
+	HEADER_RULE = Vector2.new(31, 96),
+	HEADER_RULE_WIDTH = 978,
+	-- A section header (Heading's Section title), from its own corner: the title row's middle, the rule.
 	SECTION_X = 40,
 	SECTION_WIDTH = 960,
-	SECTION_ICON = Vector2.new(11, 12.5),
-	SECTION_TITLE_X = 32,
-	SECTION_TITLE_SIZE = 24,
-	SECTION_RULE_Y = 37,
+	SECTION_TITLE_MIDDLE = 12,
+	SECTION_RULE_Y = Heading.Look.SECTION_RULE_GAP,
 	-- Down the panel, as he spaced them: the first section's header, a section's first row under its header, one row
 	-- under the next, and the next header under a section's last row.
 	FIRST_SECTION_Y = 119,
@@ -55,15 +53,15 @@ local Layout = table.freeze({
 	ROW_PITCH = 82,
 	SECTION_GAP = 92,
 	ROW_X = 40,
-	-- 2 px shorter than his, so two rows stand 13 apart: a row's brackets open to 6 px out under the hand.
-	ROW_SIZE = Vector2.new(959, 69),
+	-- 5 px shorter than his, so two rows stand 16 apart: a row's brackets open to 8 px out under the hand.
+	ROW_SIZE = Vector2.new(959, 66),
 	-- From a row's corner. A row with a description carries its label higher.
 	LABEL_X = 24,
-	LABEL_Y = 22,
-	LABEL_HIGH_Y = 12,
+	LABEL_Y = 20.5,
+	LABEL_HIGH_Y = 10.5,
 	LABEL_SIZE = 27,
-	DESCRIPTION_Y = 43.5,
-	DESCRIPTION_SIZE = 15,
+	DESCRIPTION_Y = 42,
+	DESCRIPTION_SIZE = 20,
 	SLIDER_X = 654,
 	SWITCH_X = 823,
 	RESET_X = 912,
@@ -71,22 +69,25 @@ local Layout = table.freeze({
 	FOOTER_RULE_UP = 115,
 	HINT_X = 40,
 	HINT_UP = 72.5,
-	HINT_SIZE = 16,
+	HINT_SIZE = 20,
 	RESET_ALL_X = 850,
 	RESET_ALL_UP = 64,
-	RESET_ALL_SIZE = Vector2.new(302, 66),
+	-- Every primary slab's 72 px face (78 with its rim).
+	RESET_ALL_SIZE = Vector2.new(320, 78),
 	-- The scroll runs from under the header's rule to the footer's. Its canvas ends as far under the last row as his
 	-- footer rule stood under his last.
 	LIST_TOP = 97,
 	LIST_END = 25,
 	-- Rows scrolled under an edge fade out over this many px, only on a side with more to see.
 	EDGE_FADE = 40,
-	-- The bar's middle, in the panel's right margin (the rows end at 999, their brackets open to 1005), and how far in
+	-- The panel's pink edge (Components' PANEL_EDGE), which the list's veils stop inside.
+	PANEL_EDGE = 2,
+	-- The bar's middle, in the panel's right margin (the rows end at 999, their brackets open to 1007), and how far in
 	-- from the scroll's ends it runs.
 	SCROLLBAR_X = 1020,
 	SCROLLBAR_PAD = 10,
-	-- The room round the panel and round a row inside the group that fades it, for the glow and the brackets (a
-	-- CanvasGroup clips).
+	-- The room round the panel inside the group that fades it, for the glow and the brackets (a CanvasGroup clips),
+	-- and round a row in its holder.
 	MARGIN = 48,
 	ROW_MARGIN = 28,
 })
@@ -94,45 +95,34 @@ local Layout = table.freeze({
 -- The sections, top to bottom: the first holds the volumes, each other the toggles naming it (TToggleRow.Section). A
 -- section with no rows (a place or a device that has none of its toggles) is left out.
 local SECTIONS = table.freeze({
-	table.freeze({ Text = "AUDIO", Icon = EIcons.Music, IconSize = 18 }),
-	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera, IconSize = 18 }),
-	table.freeze({ Text = "INTERFACE", Icon = EIcons.HudScreen, IconSize = 18 }),
+	table.freeze({ Text = "AUDIO", Icon = EIcons.Music }),
+	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera }),
+	table.freeze({ Text = "INTERFACE", Icon = EIcons.HudScreen }),
 })
 
+-- The screen's open and shut is every screen's (ScreenMotion).
+local Shared = ScreenMotion.Timing
+-- The list's wave stops growing past the rows a screen shows (Timing.WAVE_CAP), and the footer comes after it.
+local WAVE_CAP = 0.4
 local Timing = table.freeze({
-	-- The panel decelerates up into place and accelerates down out of it, the exit the faster. Its fade runs on the
-	-- clock, not on the move: a decelerate is nearly done in a quarter of its time, and a fade tied to it reads as
-	-- a pop.
-	OPEN = 0.34,
-	FADE = 0.27,
-	RISE = 26,
-	CLOSE = 0.2,
-	SINK = 14,
-	DIM = 0.3,
-	TITLE_DELAY = 0.06,
-	TITLE = 0.32,
-	TITLE_SLIDE = 22,
-	-- Each rule draws itself out from its left end; a section's words fade in as its rule sets off.
-	RULE_DELAY = 0.1,
-	RULE = 0.45,
-	SECTION_DELAY = 0.14,
-	SECTION_STAGGER = 0.1,
-	SECTION = 0.25,
-	-- Each row is dealt in from the right a beat after the one above it, the light crosses it as it lands, and its
-	-- slider runs up from nothing.
-	ROW_DELAY = 0.16,
-	ROW_STAGGER = 0.055,
-	ROW = 0.4,
-	ROW_FADE = 0.3,
-	ROW_SLIDE = 44,
-	ROW_SHEEN_DELAY = 0.2,
-	ROW_SHEEN = 0.6,
-	COUNT_DELAY = 0.1,
-	COUNT = 0.5,
-	FOOTER_DELAY = 0.5,
+	DIM = Shared.DIM,
+	-- The panel's title, and each section's on its row in the wave, come in as every title does (ScreenMotion.Title),
+	-- each rule drawing out behind its title.
+	TITLE_DELAY = Shared.TITLE_DELAY,
+	RULE = Shared.RULE,
+	-- The list is dealt as one wave down it from the top (ScreenMotion.Deal), the sections' words and rows alike, a
+	-- step a row's pitch: each row grows onto its place from its middle, the light crosses it as it lands, and its slider
+	-- runs up from nothing. The wave stops growing past the rows a screen shows, so the ones under them are not kept
+	-- waiting.
+	WAVE_CAP = WAVE_CAP,
+	ROW = Shared.DEAL,
+	ROW_SHEEN_DELAY = Shared.DEAL - Shared.SHEEN_LEAD,
+	ROW_SHEEN = Shared.SHEEN,
+	COUNT_DELAY = 0,
+	COUNT = Shared.COUNT,
+	-- The footer is the wave's last row, after the list.
+	FOOTER_DELAY = Shared.DEAL_DELAY + WAVE_CAP + Shared.DEAL_STAGGER,
 	FOOTER = 0.3,
-	EXIT_DELAY = 0.28,
-	EXIT = 0.4,
 	-- Every gesture of an open or a shut is over by now.
 	SETTLED = 1.4,
 	-- Under the hand a row's glow comes up and its brackets open.
@@ -142,11 +132,9 @@ local Timing = table.freeze({
 	SAVED = 0.7,
 })
 
--- His rows' violet edge and the face under it, and the rules' lavender, sampled off the art.
+-- His rows' violet edge and the face under it, sampled off the art.
 local ROW_ACCENT = Color3.fromRGB(118, 93, 180)
 local ROW_FACE = Color3.fromRGB(26, 17, 48)
-local RULE_COLOR = Color3.fromRGB(140, 111, 210)
-local RULE_TRANSPARENCY = 0.55
 
 local SettingsUI = {}
 
@@ -168,19 +156,10 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- A thin rule `width` px long that draws itself out from its left end as `drawn` runs 0 to 1.
+-- Every screen's rule (Heading.Rule), `width` px long, drawing itself out from its left end as `drawn` runs 0 to 1
+-- (already eased).
 local function rule(position: UDim2, width: number, drawn: () -> number): Frame
-	return create("Frame")({
-		Name = "Rule",
-		Position = position,
-		Size = function()
-			return UDim2.fromOffset(math.round(width * Motion.Decelerate(drawn())), 1)
-		end,
-		BackgroundColor3 = RULE_COLOR,
-		BackgroundTransparency = RULE_TRANSPARENCY,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	})
+	return Heading.Rule({ Width = width, Drawn = drawn }, { Position = position, ZIndex = 2 })
 end
 
 -- Where each section's header and each row stands down the panel, from the rows there are (by section, by volume and
@@ -218,14 +197,16 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end)
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.
 	local shown = function(): number
-		if state.IsOpen() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
 	end
-	-- How far under its place the panel is, in px.
+	-- Px the panel stands off its place (above it).
 	local drop = function(): number
-		if state.IsOpen() then return Timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.OPEN))) end
-		return Timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+		return ScreenMotion.Drop(state.IsOpen(), elapsed())
 	end
+	-- The light crossing the panel as it lands.
+	local landed = derive(function(): number
+		return ScreenMotion.Landed(state.IsOpen(), elapsed())
+	end)
 	-- 0 to 1 as a piece's own gesture runs after the screen opens; all done while it shuts.
 	local function since(delay: number, seconds: number): number
 		if not state.IsOpen() then return 1 end
@@ -245,11 +226,18 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 
 	local sectionYs, volumeYs, toggleYs, canvasHeight = placeRows(state)
 
+	-- Where the wave down the list reaches a piece standing at `y`.
+	local function waveAt(y: number): number
+		return ScreenMotion.Deal(0, 1 + (y - Layout.FIRST_SECTION_Y) / Layout.ROW_PITCH, 1, nil, Timing.WAVE_CAP)
+	end
+
 	local function section(index: number): Frame
 		local data = SECTIONS[index]
-		local delay = Timing.SECTION_DELAY + Timing.SECTION_STAGGER * (index - 1)
-		local faded = function(): number
-			return 1 - Motion.Out(since(delay, Timing.SECTION))
+		local delay = waveAt(sectionYs[index])
+		-- Out with the panel, so no fade of its own while the screen shuts.
+		local titleShown = function(): number
+			if not state.IsOpen() then return 1 end
+			return ScreenMotion.Shown(true, elapsed(), delay)
 		end
 
 		return create("Frame")({
@@ -258,22 +246,18 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Size = UDim2.fromOffset(Layout.SECTION_WIDTH, Layout.SECTION_RULE_Y + 1),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
-			Components.Picture(data.Icon, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.SECTION_ICON.X, Layout.SECTION_ICON.Y),
-				Size = Components.PictureBox(data.IconSize),
-				ImageTransparency = faded,
-				ZIndex = 2,
-			}),
-			label({
-				Position = UDim2.fromOffset(Layout.SECTION_TITLE_X, 0),
-				Size = UDim2.fromOffset(300, Layout.SECTION_TITLE_SIZE),
-				TextSize = Layout.SECTION_TITLE_SIZE,
-				TextTransparency = faded,
+			Heading.Title("Section", {
 				Text = data.Text,
+				Glyph = data.Icon,
+				Slide = function()
+					return ScreenMotion.Title(state.IsOpen(), elapsed(), delay)
+				end,
+				Shown = titleShown,
+			}, {
+				Position = UDim2.fromOffset(0, Layout.SECTION_TITLE_MIDDLE),
 			}),
 			rule(UDim2.fromOffset(0, Layout.SECTION_RULE_Y), Layout.SECTION_WIDTH, function()
-				return since(delay, Timing.RULE)
+				return ScreenMotion.Rule(state.IsOpen(), elapsed(), delay)
 			end),
 		})
 	end
@@ -286,10 +270,10 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	-- which is handed the row's count-up and whether the pad's selection is on it, and returns what stands on the
 	-- right. On a pad the whole card is the stop, as the hand's hover is: its left and right stay on it, where they move
 	-- its control (SettingsController).
-	local function row(spec: { [string]: any }): CanvasGroup
+	local function row(spec: { [string]: any }): Frame
 		local text: string, description: string? = spec.Text, spec.Description
 		local order: number = spec.Order
-		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * (order - 1)
+		local delay = waveAt(spec.Y)
 		local isHovered = source(false)
 		local isPicked = function(): boolean
 			return state.PickedRow() == order
@@ -309,25 +293,28 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			)
 		end)
 
-		return create("CanvasGroup")({
+		-- A Frame that grows in, not a CanvasGroup that fades: a group per row inside the list's group drew the card's
+		-- glow as a flat block over its margin in Studio, and past the list's clip (the user's "horizontal purple bars",
+		-- 2026-11-30). Shutting, the list's group fades it with everything in it.
+		return create("Frame")({
 			Name = text,
-			Position = function()
-				local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(since(delay, Timing.ROW)))
-				return UDim2.fromOffset(
-					Layout.ROW_X + math.round(slide) - Layout.ROW_MARGIN,
-					spec.Y - Layout.LIST_TOP - Layout.ROW_MARGIN
-				)
-			end,
+			-- Grown from its middle, as the quests' cards are: from its corner it read as coming out of the top left.
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(
+				Layout.ROW_X + Layout.ROW_SIZE.X / 2,
+				spec.Y - Layout.LIST_TOP + Layout.ROW_SIZE.Y / 2
+			),
 			Size = UDim2.fromOffset(
 				Layout.ROW_SIZE.X + 2 * Layout.ROW_MARGIN,
 				Layout.ROW_SIZE.Y + 2 * Layout.ROW_MARGIN
 			),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
-			-- Shutting, the scroll fades it with everything in it.
-			GroupTransparency = function()
-				return 1 - Motion.Out(since(delay, Timing.ROW_FADE))
-			end,
+			create("UIScale")({
+				Scale = function()
+					return Motion.Decelerate(since(delay, Timing.ROW))
+				end,
+			}),
 			Components.Card({
 				Accent = ROW_ACCENT,
 				Face = ROW_FACE,
@@ -474,16 +461,40 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end)
 	-- Each end fades the rows under it as far as there is more past it, so a page at its top shows its first header
 	-- whole and a row half under the footer reads as going on.
-	local edges = derive(function(): NumberSequence
-		local fade = math.min(Layout.EDGE_FADE / math.max(listHeight(), 1), 0.45)
-		local y = scrolled()
-		return NumberSequence.new({
-			NumberSequenceKeypoint.new(0, math.clamp(y / Layout.EDGE_FADE, 0, 1)),
-			NumberSequenceKeypoint.new(fade, 0),
-			NumberSequenceKeypoint.new(1 - fade, 0),
-			NumberSequenceKeypoint.new(1, math.clamp((range() - y) / Layout.EDGE_FADE, 0, 1)),
+	local function veil(isBottom: boolean): Frame
+		local hidden = derive(function(): number
+			local y = scrolled()
+			local past = if isBottom then range() - y else y
+			return math.clamp(past / Layout.EDGE_FADE, 0, 1)
+		end)
+		return create("Frame")({
+			Name = if isBottom then "BottomVeil" else "TopVeil",
+			-- Inside the panel's edge, which it would cover.
+			AnchorPoint = Vector2.new(0, if isBottom then 1 else 0),
+			Position = UDim2.new(0, Layout.PANEL_EDGE, if isBottom then 1 else 0, 0),
+			Size = function()
+				return UDim2.new(
+					1,
+					-2 * Layout.PANEL_EDGE,
+					0,
+					math.min(Layout.EDGE_FADE, math.round(listHeight() * 0.45))
+				)
+			end,
+			BackgroundColor3 = Components.PANEL_FACE,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			Visible = function()
+				return hidden() > 0
+			end,
+			create("UIGradient")({
+				Rotation = if isBottom then -90 else 90,
+				Transparency = function()
+					return NumberSequence.new(1 - hidden(), 1)
+				end,
+			}),
 		})
-	end)
+	end
+
 	local sections = {}
 	for index in SECTIONS do
 		if sectionYs[index] then table.insert(sections, section(index)) end
@@ -519,9 +530,14 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		end)
 	end)
 
-	-- 1 to 0 as the header's words arrive; 0 while the screen shuts.
-	local away = function(): number
-		return 1 - Motion.Decelerate(since(Timing.TITLE_DELAY, Timing.TITLE))
+	-- Px the header's words stand left of their place as they arrive.
+	local titleSlide = function(): number
+		return ScreenMotion.Title(state.IsOpen(), elapsed(), Timing.TITLE_DELAY)
+	end
+	-- Their fade, on the clock rather than on the slide (UI.md 5o).
+	local titleFaded = function(): number
+		if not state.IsOpen() then return 0 end
+		return 1 - ScreenMotion.Shown(true, elapsed(), Timing.TITLE_DELAY)
 	end
 	-- 1 falling to 0 after a change is sent. Derived: at 0 the clock's ticks redraw nothing.
 	local saved = derive(function(): number
@@ -532,8 +548,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 	-- How far EXIT still has to come, 1 to 0. Derived: at rest the clock's ticks redraw nothing.
 	local exitGone = derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), Timing.EXIT_DELAY, Timing.EXIT)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+		return ScreenMotion.Gone(state.IsOpen(), elapsed())
 	end)
 
 	-- The footer's two buttons, for the pad's walk.
@@ -580,57 +595,44 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 				AutoButtonColor = false,
 				Text = "",
 			}),
-			create("CanvasGroup")({
-				Name = "Chrome",
+			-- Through a group only while the screen opens or shuts: a group kept up drew its glows as flat purple bars
+			-- over the footer and the rows in Studio (the user, 2026-11-30, twice).
+			Components.FadeGroup("Chrome", shown, {
 				Position = UDim2.fromOffset(-Layout.MARGIN, -Layout.MARGIN),
 				Size = UDim2.new(1, 2 * Layout.MARGIN, 1, 2 * Layout.MARGIN),
-				BackgroundTransparency = 1,
-				GroupTransparency = function()
-					return 1 - shown()
-				end,
+			}, {
 				-- Longer than the streak texture: its window starts at the corner and it is tiled across.
 				Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -2 * Layout.MARGIN, 1, -2 * Layout.MARGIN),
+					Components.Sheen(landed, 3, Layout.SIZE.X / Layout.SIZE.Y),
 					create("Frame")({
 						Name = "Header",
 						Size = UDim2.new(1, 0, 0, Layout.HEADER_RULE.Y),
 						BackgroundTransparency = 1,
 						ClipsDescendants = true,
 						ZIndex = 2,
-						create("Frame")({
-							Name = "Title",
-							Position = function()
-								return UDim2.fromOffset(-math.round(Timing.TITLE_SLIDE * away()), 0)
+						Heading.Title("Window", {
+							Text = "SETTINGS",
+							Glyph = EIcons.Gear,
+							Slide = titleSlide,
+							Shown = function()
+								return 1 - titleFaded()
 							end,
-							Size = UDim2.fromScale(1, 1),
-							BackgroundTransparency = 1,
-							Components.Picture(EIcons.Gear, {
-								AnchorPoint = Vector2.new(0.5, 0.5),
-								Position = UDim2.fromOffset(Layout.HEADER_ICON.X, Layout.HEADER_ICON.Y),
-								Size = Components.PictureBox(Layout.HEADER_ICON_SIZE),
-								ImageTransparency = away,
-								ZIndex = 2,
-							}),
-							label({
-								Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-								Size = UDim2.fromOffset(400, Layout.TITLE_SIZE),
-								TextSize = Layout.TITLE_SIZE,
-								TextTransparency = away,
-								Text = "SETTINGS",
-							}),
+						}, {
+							Position = UDim2.fromOffset(Layout.TITLE_ROW.X, Layout.TITLE_ROW.Y),
 						}),
 					}),
 					rule(
 						UDim2.fromOffset(Layout.HEADER_RULE.X, Layout.HEADER_RULE.Y),
 						Layout.HEADER_RULE_WIDTH,
 						function()
-							return since(Timing.RULE_DELAY, Timing.RULE)
+							return ScreenMotion.Rule(state.IsOpen(), elapsed(), Timing.TITLE_DELAY)
 						end
 					),
 					rule(UDim2.new(0, Layout.SECTION_X, 1, -Layout.FOOTER_RULE_UP), Layout.SECTION_WIDTH, function()
-						return since(Timing.FOOTER_DELAY - 0.1, Timing.RULE)
+						return Motion.Decelerate(since(Timing.FOOTER_DELAY - 0.1, Timing.RULE))
 					end),
 					label({
 						Name = "Hint",
@@ -655,23 +657,18 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 					}),
 				}),
 			}),
-			-- A group, so the rows fade at its ends: the scroll's own clip would cut them off hard.
-			create("CanvasGroup")({
-				Name = "Scroll",
+			-- The same, and the rows fade into the panel at the list's ends under a veil of its face: the scroll's own clip
+			-- would cut them off hard.
+			Components.FadeGroup("Scroll", shown, {
 				Position = UDim2.fromOffset(0, Layout.LIST_TOP),
 				Size = function()
 					return UDim2.new(1, 0, 0, listHeight())
 				end,
-				BackgroundTransparency = 1,
 				ZIndex = 2,
-				GroupTransparency = function()
-					return 1 - shown()
-				end,
-				create("UIGradient")({
-					Rotation = 90,
-					Transparency = edges,
-				}),
+			}, {
 				list,
+				veil(false),
+				veil(true),
 			}),
 			Scrollbar.Build(list, {
 				Length = function(): number

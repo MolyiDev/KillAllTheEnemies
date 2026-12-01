@@ -290,10 +290,12 @@ function Field.Build(state: Types.TCodesState, actions: Types.TCodesActions): Fr
 			return UDim2.new(0.5, math.round(shake()), 0.5, 0)
 		end,
 		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-		BackgroundColor3 = tint,
+		BackgroundColor3 = FACE,
 		BorderSizePixel = 0,
 		ZIndex = 3,
 		create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
+		-- The edge in whole screen px over the face and what lights it (Components.Border).
+		Components.Border(Layout.CORNER, { { Name = "Edge", Px = Layout.EDGE, Color = tint } }, 5),
 		create("UIShadow")({
 			Name = "Glow",
 			BlurRadius = UDim.new(0, 22),
@@ -310,7 +312,7 @@ function Field.Build(state: Types.TCodesState, actions: Types.TCodesActions): Fr
 			Name = "Face",
 			Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
 			Size = UDim2.new(1, -2 * Layout.EDGE, 1, -2 * Layout.EDGE),
-			BackgroundColor3 = FACE,
+			BackgroundTransparency = 1,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
 			ZIndex = 3,

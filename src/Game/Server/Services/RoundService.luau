@@ -61,6 +61,8 @@ local ERoundState = table.freeze({
 	Idle = 0,
 	Preparing = 1,
 	Fighting = 2,
+	-- After a boss's wave is cleared, before the next countdown: RestService's, until it calls EndRest.
+	Resting = 3,
 })
 
 -- A round being fought: what it still has to spawn, and how many of its bodies are alive.
@@ -108,8 +110,13 @@ RoundService.OnRoundCleared = Signal.new()
 RoundService.OnRoundKilled = Signal.new()
 -- (round)
 RoundService.OnRoundStarted = Signal.new()
+-- (round), as the rest opens in place of the countdown before `round` (RestService). No body pours in until EndRest.
+RoundService.OnRestStarted = Signal.new()
 
 local prepareEndsAt = 0
+-- A boss has fallen (or a boss wave with no boss cleared): the next countdown with nothing left open is a rest first,
+-- and nothing is skipped until then, or a skip every wave (auto-skip) would keep a wave open and the rest away for good.
+local isRestOwed = false
 -- Seconds the next countdown is held over its own length (HoldNextPrepare).
 local prepareHoldSeconds = 0
 -- TimeCore.GameClock the newest round's SKIP WAVE vote opens at.
@@ -164,7 +171,14 @@ end
 local function canSkip(): boolean
 	return RoundService.State == ERoundState.Fighting
 		and TimeCore.GameClock >= skipOpensAt
+		and not isRestOwed
 		and not RoundService.IsBossTime()
+end
+
+local function setRestOwed(isOwed: boolean)
+	if isRestOwed == isOwed then return end
+	isRestOwed = isOwed
+	ServerNetworkRounds.RestOwed.FireAll(isOwed)
 end
 
 -- Players counted toward SKIP WAVE: a vote, or auto-skip, which votes as soon as it opens. There is no vote during a
@@ -265,6 +279,16 @@ function RoundService.Prepare(round: number)
 		return
 	end
 
+	-- Only with nothing left open: a wave skipped into the boss's still pours in, and is fought out first.
+	if isRestOwed and not openRounds[1] then
+		setRestOwed(false)
+		RoundService.State = ERoundState.Resting
+		table.clear(votes)
+		spawnAccumulator = 0
+		RoundService.OnRestStarted:Fire(round)
+		return
+	end
+
 	RoundService.State = ERoundState.Preparing
 	table.clear(votes)
 	spawnAccumulator = 0
@@ -273,6 +297,12 @@ function RoundService.Prepare(round: number)
 	prepareEndsAt = TimeCore.GameClock + seconds
 	ServerNetworkRounds.Preparing.FireAll(round, seconds, RoundCore.IsBossRound(round))
 	checkVotes()
+end
+
+-- The rest is over: the countdown before the round it opened in front of.
+function RoundService.EndRest()
+	if RoundService.State ~= ERoundState.Resting then return end
+	RoundService.Prepare(RoundService.Round)
 end
 
 -- The next countdown waits `seconds` longer than its own length, for whatever a clear's listener has put in front of
@@ -321,12 +351,13 @@ function RoundService.SendState(player: Player)
 	if state == ERoundState.Preparing then
 		local left = math.max(prepareEndsAt - TimeCore.GameClock, 0)
 		ServerNetworkRounds.Preparing.Fire(player, round, left, RoundCore.IsBossRound(round))
-	else
+	elseif state == ERoundState.Fighting then
 		local skipIn = math.max(skipOpensAt - TimeCore.GameClock, 0)
 		ServerNetworkRounds.Started.Fire(player, round, countRemaining(), skipIn)
 	end
 
 	RoundService.SendWay(player)
+	if isRestOwed then ServerNetworkRounds.RestOwed.Fire(player, true) end
 	checkVotes()
 end
 
@@ -351,6 +382,7 @@ function RoundService.Stop()
 	sentWayRound, sentWayKills, sentWayNeeded = -1, -1, -1
 	wayDoneRound = 0
 	prepareHoldSeconds = 0
+	setRestOwed(false)
 end
 
 -- The highest floor at (x, z) the player's field reaches: a roof, a canopy or a ledge nothing climbs to would hold the
@@ -508,6 +540,7 @@ local function clearFinished()
 		if open.ToSpawn > 0 or open.IsBossPending or open.Alive > 0 then return end
 		table.remove(openRounds, 1)
 		RoundService.LastCleared = open.Round
+		if RoundCore.IsBossRound(open.Round) then setRestOwed(true) end
 		payClear(open.Round)
 		ServerNetworkRounds.Cleared.FireAll(open.Round)
 		RoundService.OnRoundCleared:Fire(open.Round)
@@ -569,6 +602,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 	if bosses[enemyEntity] then
 		bosses[enemyEntity] = nil
 		wayDoneRound = math.max(wayDoneRound, open.Round)
+		setRestOwed(true)
 		return
 	end
 

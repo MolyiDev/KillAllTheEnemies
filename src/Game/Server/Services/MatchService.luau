@@ -1,5 +1,6 @@
--- The run, start to finish: wait for the party, run rounds until everybody is down, hold it under the results (a
--- revive picks it back up, PLAY AGAIN starts it over), send them back to the lobby.
+-- The run, start to finish: wait for the party, fly it in (HeliService), run rounds until everybody is down or has
+-- extracted, hold it under the results (a revive picks it back up, PLAY AGAIN starts it over), send them back to the
+-- lobby.
 -- The first round waits for every player the pad sent (JoinData) to be loaded and known to every client, or until
 -- WAIT_FOR_PARTY_SECONDS. A join with no token (Studio, a follow) is a party of one on the easy map. The first
 -- arrival's token picks the map (arenaMap), so every map is played in this one place. While the run takes friends it
@@ -23,7 +24,9 @@ local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local HeliService = require(script.Parent.HeliService)
 local MutationService = require(script.Parent.MutationService)
+local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
@@ -34,6 +37,7 @@ local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local doubleGems = require(ReplicatedStorage.Shared.Utils.doubleGems)
@@ -50,6 +54,7 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkGame = Network.Server.Game
+local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCharacters = Network.Client.Characters
 local ServerNetworkEnemies = Network.Server.Enemies
 local ClientNetworkGame = Network.Client.Game
@@ -58,6 +63,8 @@ local Tune = table.freeze({
 	WAIT_FOR_PARTY_SECONDS = 15,
 	-- Once the whole party is in, a beat before the first round so nobody spawns into a fight.
 	ALL_JOINED_SECONDS = 3,
+	-- The arrival waits for every loading screen to lift, at most this long once the run has started.
+	LIFT_WAIT_SECONDS = 10,
 	-- The results' countdown.
 	RETURN_TO_LOBBY_SECONDS = 20,
 	-- The countdown waits while a purchase prompt opened from the results is up, this long in all: a client only
@@ -68,6 +75,8 @@ local Tune = table.freeze({
 	-- A revived body that never becomes ready stops holding off the wipe check after this long.
 	REVIVE_SETTLE_SECONDS = 10,
 	RETURN_RETRIES = 3,
+	-- Once the aircraft has taken a player out, the EXTRACTED card shows this long before they go back to the lobby.
+	EXTRACTED_SECONDS = 4.5,
 	RETURN_RETRY_SECONDS = 2,
 	-- Each player's line on the squad screen goes out at most this often, and only when it has changed.
 	SCORE_INTERVAL = 0.25,
@@ -142,6 +151,11 @@ local isArenaBaked = false
 local isWaitOver = false
 local waitThread: thread? = nil
 local loadedPlayers: { [Player]: boolean } = {}
+-- Their loading screen is off the world: kept across PLAY AGAIN, which has none.
+local liftedPlayers: { [Player]: boolean } = {}
+-- The run has started and its arrival has not played yet, and the thread that plays it anyway past the wait.
+local isArrivalOwed = false
+local arrivalThread: thread? = nil
 local fetchedPlayers: { [Player]: boolean } = {}
 local dataPlayers: { [Player]: boolean } = {}
 local readyPlayers: { [Player]: boolean } = {}
@@ -233,6 +247,27 @@ local function beginRun(player: Player, isLate: boolean)
 	runs[player] = run
 end
 
+-- The aircraft brings the squad in, and the first countdown follows its scene (which holds the match).
+local function arrive()
+	if not isArrivalOwed then return end
+	isArrivalOwed = false
+	if arrivalThread and coroutine.running() ~= arrivalThread then task.cancel(arrivalThread) end
+	arrivalThread = nil
+
+	HeliService.Arrive(Players:GetPlayers())
+	RoundService.Begin()
+end
+
+-- Once every screen here has lifted, so nobody watches the start of it under theirs.
+local function tryArrive()
+	if not isArrivalOwed then return end
+	for _, player in Players:GetPlayers() do
+		if not liftedPlayers[player] then return end
+	end
+
+	arrive()
+end
+
 local function startMatch()
 	MatchService.State = EMatchState.Running
 	if waitThread and coroutine.running() ~= waitThread then task.cancel(waitThread) end
@@ -268,7 +303,10 @@ local function startMatch()
 	ServerNetworkEnemies.TypesForMatch.FireAll(getAllEnemyIds())
 	ServerNetworkGame.MatchStarted.FireAll(MapsCore.INDEX[MatchService.MapName] or 0)
 	EnemyMovementService.IsRunning = true
-	RoundService.Begin()
+	isArrivalOwed = true
+	if arrivalThread then task.cancel(arrivalThread) end
+	arrivalThread = task.delay(Tune.LIFT_WAIT_SECONDS, arrive)
+	tryArrive()
 end
 
 local function tryStart()
@@ -296,12 +334,16 @@ local function tryStart()
 end
 
 local function resetRun()
+	isArrivalOwed = false
+	if arrivalThread then task.cancel(arrivalThread) end
+	arrivalThread = nil
 	table.clear(buying)
 	table.clear(playAgainVotes)
 	table.clear(reviving)
 	table.clear(testDowns)
 	table.clear(reviveTargets)
 	RoundService.Stop()
+	RestService.Reset()
 	EnemyMovementService.IsRunning = false
 	EnemyAttacksService.Reset()
 	EnemiesService.ClearAll()
@@ -394,10 +436,12 @@ local function sendReturnTimer()
 	ServerNetworkGame.ReturnTimer.FireAll(math.max(returnLeft, 0), wasHeld)
 end
 
--- The last wave reached: one still in its countdown was not (RoundService records one as it opens).
+-- The last wave reached: one still in its countdown, or behind the rest before it, was not (RoundService records one as
+-- it opens).
 local function getWaveReached(): number
-	local isPreparing = RoundService.State == RoundService.ERoundState.Preparing
-	return if isPreparing then RoundService.Round - 1 else RoundService.Round
+	local state = RoundService.State
+	local isBefore = state == RoundService.ERoundState.Preparing or state == RoundService.ERoundState.Resting
+	return if isBefore then RoundService.Round - 1 else RoundService.Round
 end
 
 -- Writes `player`'s run as it stands into their profile for the lobby to show (TProfile.LastMatch), with the longest
@@ -631,6 +675,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 			if not message.IsInvited and difficulty and table.find(MapsCore.DIFFICULTIES, difficulty) then
 				MatchService.Difficulty = difficulty
 			end
+			if not message.IsInvited and message.HostUserId then RestService.SetHost(message.HostUserId) end
 			if type(message.AccessCode) == "string" and not accessCode then
 				accessCode = message.AccessCode
 				task.spawn(keepListed)
@@ -671,6 +716,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	end
 
 	loadedPlayers[player] = nil
+	liftedPlayers[player] = nil
 	fetchedPlayers[player] = nil
 	dataPlayers[player] = nil
 	readyPlayers[player] = nil
@@ -688,6 +734,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	reviveTargets[player] = nil
 	-- Leaving can be what makes the rest of the party "everyone", or what leaves nobody standing.
 	task.defer(tryStart)
+	task.defer(tryArrive)
 	task.defer(checkWiped)
 	task.defer(checkPlayAgain)
 end :: TPlayerEvents.OnPlayerDisconnected
@@ -735,6 +782,66 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 			profile.BossKills = kills
 			return true
 		end)
+	end
+end)
+
+-- The aircraft is coming for `players` after the rest: the run pays each of them its extraction bonus now, on top of
+-- the Gems their play earned, so the scene's EXTRACTED card shows it.
+RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number)
+	if MatchService.State ~= EMatchState.Running then return end
+	local share = RestCore.ExtractBonus(bossesBeaten)
+	for _, player in players do
+		local runGems = EconomyService.GetRunGems(player)
+		local bonus = RestCore.BonusGems(runGems, bossesBeaten)
+		local paid = 0
+		if bonus > 0 then
+			local isPaid = DatabaseService.Update(player, function(profile)
+				profile.Gems += bonus
+				return true
+			end)
+			if isPaid then
+				paid = bonus
+				bonusGems[player] = (bonusGems[player] or 0) + bonus
+			end
+		end
+		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share)
+	end
+end)
+
+-- The aircraft has taken `players` out: their run is saved as it stands, and once their EXTRACTED card has shown they
+-- go back to the lobby. All of the squad: the run is over. Some: the run goes on without them, their bodies gone from
+-- it at once. Studio cannot teleport: everybody extracting starts the run over, and somebody leaving alone stays.
+HeliService.OnExtractionDone:Connect(function(players: { Player })
+	if MatchService.State ~= EMatchState.Running or #players == 0 then return end
+	local wave = getWaveReached()
+	local seconds = math.floor(TimeCore.GameClock)
+	for _, player in players do
+		saveRun(player, wave, seconds)
+	end
+
+	local isEveryone = true
+	for _, player in Players:GetPlayers() do
+		if not table.find(players, player) then
+			isEveryone = false
+			break
+		end
+	end
+
+	if isEveryone then
+		MatchService.State = EMatchState.Returning
+		task.delay(Tune.EXTRACTED_SECONDS, function()
+			resetRun()
+			returnToLobby()
+		end)
+		return
+	end
+
+	if RunService:IsStudio() or EPlaceIds.Lobby == 0 then return end
+	for _, player in players do
+		leaving[player] = true
+		local character = player.Character
+		if character then character:Destroy() end
+		task.delay(Tune.EXTRACTED_SECONDS, teleportToLobby, player)
 	end
 end)
 
@@ -888,6 +995,12 @@ ClientNetworkGame.GameLoaded.On(function(player: Player)
 	resendScores()
 	CharacterService.SendAll(player)
 	tryStart()
+end)
+
+-- Nothing to validate either: it only lets the arrival play.
+ClientNetworkGame.ScreenLifted.On(function(player: Player)
+	liftedPlayers[player] = true
+	tryArrive()
 end)
 
 RunService.Heartbeat:Connect(function()

@@ -4,7 +4,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local QuestLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.QuestLook)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
@@ -15,7 +16,6 @@ local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
-local Progress = Motion.Progress
 
 local Parts = {}
 
@@ -24,15 +24,8 @@ local Parts = {}
 Parts.PANEL_TOP = 169
 Parts.Lift = panelTop.Lift(Parts.PANEL_TOP)
 
--- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
--- faster; every fade runs on its own clock.
-Parts.Timing = table.freeze({
-	FADE = 0.3,
-	SLIDE = 0.42,
-	CLOSE = 0.22,
-	-- Every gesture of an open is over by now; past it the clock's ticks redraw none of them.
-	SETTLED = 1.6,
-})
+-- The screen's open and shut is every screen's (ScreenMotion).
+Parts.Timing = ScreenMotion.Timing
 
 -- A card's accent by its quest's group. A card's edge is its accent a little darker; the glow is the accent itself.
 Parts.ACCENTS = QuestLook.ACCENTS
@@ -45,8 +38,6 @@ Parts.BAR_CLAIMED = QuestLook.BAR_CLAIMED
 Parts.BAR_TRACK = QuestLook.BAR_TRACK
 Parts.REWARD_COLORS = QuestLook.REWARD_COLORS
 Parts.TILE_FACE = QuestLook.TILE_FACE
--- His thin rule under the tabs.
-Parts.RULE = Color3.fromRGB(60, 38, 88)
 -- His dark plaque (IN PROGRESS, CLAIMED, the tab not on show).
 Parts.PLAQUE_EDGE = QuestLook.PLAQUE_EDGE
 Parts.PLAQUE_FACE = QuestLook.PLAQUE_FACE
@@ -64,48 +55,31 @@ function Parts.Label(props: { [any]: any }): TextLabel
 end
 
 -- His dark plaque, `props` sized to his drawn rect.
+-- His dark plaque: an unpicked button's plate (Components.DarkPlate), `props` sized to his drawn rect.
 function Parts.Plaque(props: { [any]: any }): Frame
-	return create("Frame")({
-		BackgroundColor3 = Parts.PLAQUE_EDGE,
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("UIGradient")({
-			Rotation = 90,
-			Color = ColorSequence.new(Palette.White, Color3.new(0.8, 0.8, 0.8)),
-		}),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Parts.PLAQUE_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
-		props,
-	})
+	return Components.DarkPlate({}, props)
 end
 
 -- Seconds since the screen opened or shut, held once every gesture is over, so the clock ticking for a later
 -- gesture works none of the open out again.
 function Parts.Elapsed(state: Types.TQuestsState): () -> number
 	return derive(function(): number
-		return math.min(state.Now() - state.ToggledAt(), Parts.Timing.SETTLED)
+		return math.min(state.Now() - state.ToggledAt(), ScreenMotion.Timing.SETTLED)
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel: decelerating in after `delay`, accelerating out.
+-- How far from its place a piece is, as a share of its travel, decelerating in after `delay`; 0 while the screen
+-- shuts, when it leaves with everything else.
 function Parts.Away(state: Types.TQuestsState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE))
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
 -- How transparent a piece is: its fade in after `delay` (away at once, gentle onto the mark), an even fade out.
 function Parts.Faded(state: Types.TQuestsState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Out(Progress(elapsed(), delay, Parts.Timing.FADE)) end
-		return Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
 	end)
 end
 

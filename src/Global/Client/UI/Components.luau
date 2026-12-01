@@ -13,6 +13,7 @@ local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local Hand = require(script.Parent.Hand)
 local Icons = require(script.Parent.Icons)
 local Pad = require(script.Parent.Pad)
+local PixelSnap = require(script.Parent.PixelSnap)
 local Theme = require(script.Parent.Theme)
 
 local create = vide.create
@@ -40,7 +41,7 @@ local Look = table.freeze({
 	-- Dark panels: a 2 px pink edge, lighter along the top than the bottom, a darker lip under the top edge and a
 	-- lighter line inside the bottom one; his drop shadow 4 down.
 	PANEL_EDGE = 2,
-	PANEL_CORNER = 3,
+	PANEL_CORNER = 5,
 	EDGE_BOTTOM = 0.82,
 	LIP = Color3.fromRGB(11, 9, 23),
 	FACE = Color3.fromRGB(19, 13, 39),
@@ -53,130 +54,143 @@ local Look = table.freeze({
 	-- glow.
 	CARD_EDGE = 3,
 	CARD_FACE = Color3.fromRGB(19, 19, 40),
-	CARD_BAND = Color3.fromRGB(14, 20, 32),
 	CARD_TINT_MID = 0.08,
 	GLOW_BLUR = 20,
 	GLOW_DROP = 4,
 	GLOW_TRANSPARENCY = 0.7,
 	-- Slabs (SKIP WAVE, the countdown, the money packs): a 1 px dark rim, a 2 px hot pink edge, a glossy face.
-	SLAB_RIM = Color3.fromRGB(60, 11, 33),
-	SLAB_EDGE = 2,
-	SLAB_GLOW_TRANSPARENCY = 0.6,
 	-- Plaques (keys, the vote count): a grey edge round an ink square.
 	PLAQUE_EDGE = Color3.fromRGB(122, 120, 130),
 	PLAQUE_FACE = Color3.fromRGB(13, 10, 28),
 	-- Corner brackets: white, a rounded bend.
 	BRACKET_THICKNESS = 1.5,
 	BRACKET_RADIUS = 3,
+	BRACKET_CLOSED_RADIUS = 12,
 	BRACKET_LENGTH = 20,
 	BRACKET_TRANSPARENCY = 0.6,
 	BRACKET_SLACK = 2,
 	-- How far every set stands off what it frames, and how much more under the hand: one distance on every screen.
-	BRACKET_OUTSET = 4,
+	BRACKET_OUTSET = 6,
 	BRACKET_OPEN = 2,
 	-- Brackets closed round what is picked: one whole outline, as bright as the weapons screen's ring was.
 	BRACKET_CLOSED_TRANSPARENCY = 0.05,
 	-- The lobby's flat slabs (UIMatt.md, Lobby HUD): the face's share left under the top edge, how far down the face
 	-- that shade holds and where it is gone, the marks' share of the face and their leg, the brackets' leg.
-	FLAT_SHADE = 0.45,
-	FLAT_SHADE_DEPTH = 0.035,
-	FLAT_SHADE_END = 0.065,
-	FLAT_MARK = 0.5,
-	FLAT_MARK_LEG = 21,
+	FLAT_RIM = 0.3,
+	FLAT_EDGE_LIGHT = 0.5,
+	FLAT_TOP_LIGHT = 0.3,
+	FLAT_BOTTOM = 0.6,
 	FLAT_BRACKET_LENGTH = 20,
-	-- The lobby's currency pills: shares of the face for the rim, the sides, the bottom edge, the shade under the lip
-	-- and the marks; the marks' leg, the brackets' leg, and how faint his gold glow under them is.
-	PILL_RIM = 0.35,
-	PILL_SIDE = 0.82,
-	PILL_BOTTOM = 0.5,
-	PILL_SHADE = 0.45,
-	PILL_MARK = 0.6,
-	PILL_MARK_LEG = 12,
-	PILL_BRACKET_LENGTH = 12,
-	PILL_GLOW_TRANSPARENCY = 0.62,
+	-- The gloss look (Slab, FlatSlab, Card, Plaque): every corner is rounded and the lights inside follow it.
+	GLOSS_CORNER = 6,
+	GLOSS_RIM = 1,
+	GLOSS_EDGE = 2,
+	GLOSS_GLOW_BLUR = 24,
+	GLOSS_GLOW_TRANSPARENCY = 0.45,
+	-- The rim light and shade (Components.RimLight): their thickness, how see-through at their strongest, and how far up
+	-- a face's sides they reach, as a share of its height (only the edge and its corners).
+	GLOSS_LINE = 2,
+	GLOSS_LIP = 0.35,
+	GLOSS_UNDER = 0.6,
+	GLOSS_REACH = 0.07,
+	-- A slab's line inside its face: how far in, how thick, how see-through.
+	GLOSS_INSET = 7,
+	GLOSS_INSET_LINE = 1.5,
+	GLOSS_INSET_TRANSPARENCY = 0.74,
+	CARD_CORNER = 6,
+	-- A card's edge: its top this far toward white, its bottom this share of the accent.
+	CARD_EDGE_LIGHT = 0.42,
+	CARD_EDGE_DEEP = 0.6,
+	-- The pane of light across a card's top: how see-through at the top, and how far down it is gone.
+	CARD_GLASS = 0.9,
+	CARD_GLASS_REACH = 0.35,
+	-- A card's name plate: how far toward white its top, the share of the accent left at its bottom, and where down it
+	-- is the accent itself.
+	CARD_PLATE_LIGHT = 0.3,
+	CARD_PLATE_DEEP = 0.55,
+	CARD_PLATE_MIDDLE = 0.35,
+	CARD_LIP = 0.62,
+	CARD_UNDER = 0.55,
+	PLAQUE_CORNER = 4,
+	PLAQUE_LIP = 0.8,
+	-- An unpicked button's plate (Components.DarkPlate): a violet edge lighter at its top, an ink face lifted at its top.
+	DARK_CORNER = 5,
+	DARK_EDGE = 2,
+	DARK_RIM_TOP = Color3.fromRGB(78, 62, 124),
+	DARK_RIM_BOTTOM = Color3.fromRGB(46, 36, 78),
+	DARK_FACE_TOP = Color3.fromRGB(27, 20, 50),
+	DARK_FACE_BOTTOM = Color3.fromRGB(10, 7, 21),
+	DARK_LIP = 0.78,
+	DARK_UNDER = 0.6,
+	-- A panel's rim light: fainter than a button's, it is a surface, not a thing to press.
+	PANEL_LIP = 0.82,
 })
--- Brackets closing round what is picked (Components.Brackets' `isClosed`): the legs run along the edges and meet in
--- the middle of each side on a spring that carries past the meeting, and the carry is the seal: the outline swells,
--- thickens and flashes at the four joins, then settles. At these numbers the legs meet 0.2 s in and the carry peaks
--- 12% past at 0.28 s (lune).
-local Merge = table.freeze({
-	PERIOD = 0.48,
-	DAMPING = 0.55,
-	OVERSHOOT = 0.12,
-	SWELL = 4,
-	THICKEN = 1.5,
-	WELD_LENGTH = 38,
-	WELD_THICKNESS = 3,
-})
--- His pink edge, top to bottom (a slab's is brighter at the top and deeper at the bottom). Gradients here are lists of
--- { position, colour } for gradientOf.
-local SLAB_EDGE = table.freeze({
-	{ 0, Color3.fromRGB(255, 46, 139) },
-	{ 0.5, Color3.fromRGB(223, 32, 117) },
-	{ 1, Color3.fromRGB(190, 18, 95) },
-})
-local SLAB_EDGE_OFF = table.freeze({
-	{ 0, Color3.fromRGB(130, 126, 150) },
-	{ 1, Color3.fromRGB(90, 86, 110) },
-})
--- A slab's face by kind: a dark line under the edge, a light band, then down to the deep colour.
-local SLAB_FACES = table.freeze({
+-- The slab's kinds in the gloss look: the rim, the edge's light top, the face's top, its full colour a third down and
+-- its bottom, the glow.
+local GLOSS = table.freeze({
 	Go = table.freeze({
-		{ 0, Color3.fromRGB(49, 96, 77) },
-		{ 0.04, Color3.fromRGB(76, 165, 129) },
-		{ 0.12, Color3.fromRGB(75, 182, 138) },
-		{ 0.5, Color3.fromRGB(16, 154, 97) },
-		{ 1, Color3.fromRGB(9, 93, 59) },
+		Rim = Color3.fromRGB(6, 58, 36),
+		Edge = Color3.fromRGB(170, 255, 210),
+		Top = Color3.fromRGB(95, 240, 166),
+		Bottom = Color3.fromRGB(12, 137, 86),
+		Mid = Color3.fromRGB(51, 217, 128),
+		Glow = Color3.fromRGB(51, 217, 128),
 	}),
 	Gold = table.freeze({
-		{ 0, Color3.fromRGB(115, 97, 63) },
-		{ 0.06, Color3.fromRGB(203, 167, 103) },
-		{ 0.14, Color3.fromRGB(227, 184, 107) },
-		{ 0.48, Color3.fromRGB(215, 158, 55) },
-		{ 1, Color3.fromRGB(130, 96, 34) },
+		Rim = Color3.fromRGB(84, 50, 8),
+		Edge = Color3.fromRGB(255, 240, 180),
+		Top = Color3.fromRGB(255, 224, 138),
+		Bottom = Color3.fromRGB(201, 122, 18),
+		Mid = Color3.fromRGB(255, 193, 59),
+		Glow = Color3.fromRGB(255, 193, 59),
 	}),
-	-- The squad screen's header and its close button.
 	Pink = table.freeze({
-		{ 0, Color3.fromRGB(150, 56, 98) },
-		{ 0.03, Color3.fromRGB(133, 58, 92) },
-		{ 0.09, Color3.fromRGB(255, 103, 170) },
-		{ 0.46, Color3.fromRGB(254, 46, 139) },
-		{ 1, Color3.fromRGB(150, 28, 82) },
+		Rim = Color3.fromRGB(80, 8, 42),
+		Edge = Color3.fromRGB(255, 176, 210),
+		Top = Color3.fromRGB(255, 122, 184),
+		Bottom = Color3.fromRGB(196, 19, 95),
+		Mid = Color3.fromRGB(255, 46, 139),
+		Glow = Color3.fromRGB(255, 46, 139),
 	}),
-	-- The results' Robux button.
 	Violet = table.freeze({
-		{ 0, Color3.fromRGB(90, 74, 128) },
-		{ 0.05, Color3.fromRGB(126, 102, 185) },
-		{ 0.08, Color3.fromRGB(153, 125, 226) },
-		{ 0.16, Color3.fromRGB(165, 128, 255) },
-		{ 0.46, Color3.fromRGB(137, 91, 251) },
-		{ 1, Color3.fromRGB(82, 54, 150) },
+		Rim = Color3.fromRGB(36, 20, 92),
+		Edge = Color3.fromRGB(214, 196, 255),
+		Top = Color3.fromRGB(182, 155, 255),
+		Bottom = Color3.fromRGB(90, 50, 200),
+		Mid = Color3.fromRGB(140, 90, 255),
+		Glow = Color3.fromRGB(140, 90, 255),
 	}),
-	-- The results' WATCH AD button.
-	Steel = table.freeze({
-		{ 0, Color3.fromRGB(96, 105, 115) },
-		{ 0.05, Color3.fromRGB(137, 149, 166) },
-		{ 0.08, Color3.fromRGB(166, 184, 203) },
-		{ 0.16, Color3.fromRGB(179, 201, 225) },
-		{ 0.46, Color3.fromRGB(151, 178, 207) },
-		{ 1, Color3.fromRGB(93, 110, 127) },
-	}),
-	-- The settings' RESET ALL and the confirm's RESET.
 	Red = table.freeze({
-		{ 0, Color3.fromRGB(121, 61, 65) },
-		{ 0.04, Color3.fromRGB(130, 64, 68) },
-		{ 0.1, Color3.fromRGB(235, 101, 110) },
-		{ 0.45, Color3.fromRGB(230, 60, 72) },
-		{ 1, Color3.fromRGB(139, 31, 39) },
+		Rim = Color3.fromRGB(70, 10, 18),
+		Edge = Color3.fromRGB(255, 186, 190),
+		Top = Color3.fromRGB(255, 138, 144),
+		Bottom = Color3.fromRGB(158, 30, 42),
+		Mid = Color3.fromRGB(230, 60, 72),
+		Glow = Color3.fromRGB(255, 84, 96),
 	}),
-	-- Not in his set: a slab that cannot be pressed yet, the same gloss in grey violet.
+	Steel = table.freeze({
+		Rim = Color3.fromRGB(38, 48, 66),
+		Edge = Color3.fromRGB(238, 244, 252),
+		Top = Color3.fromRGB(214, 228, 245),
+		Bottom = Color3.fromRGB(93, 110, 140),
+		Mid = Color3.fromRGB(158, 186, 217),
+		Glow = Color3.fromRGB(158, 186, 217),
+	}),
 	Off = table.freeze({
-		{ 0, Color3.fromRGB(40, 36, 58) },
-		{ 0.04, Color3.fromRGB(78, 72, 104) },
-		{ 0.12, Color3.fromRGB(84, 78, 112) },
-		{ 0.5, Color3.fromRGB(56, 50, 82) },
-		{ 1, Color3.fromRGB(32, 28, 50) },
+		Rim = Color3.fromRGB(16, 14, 28),
+		Edge = Color3.fromRGB(120, 114, 150),
+		Top = Color3.fromRGB(84, 78, 112),
+		Bottom = Color3.fromRGB(32, 28, 50),
+		Mid = Color3.fromRGB(56, 50, 82),
+		Glow = Color3.new(),
 	}),
+})
+-- The brackets closing round what is picked: the legs run in on a spring that never carries past the meeting, so the
+-- outline is drawn and stops there, with no swell, thickening or flash after it (the user, 2026-11-30: "remove the
+-- punch after it").
+local Merge = table.freeze({
+	PERIOD = 0.4,
+	DAMPING = 1,
 })
 local PANEL_FACE = table.freeze({
 	{ 0, Look.LIP },
@@ -193,16 +207,6 @@ local PANEL_FACE_TALL = table.freeze({
 	{ 0.035, Look.FACE },
 	{ 1, Look.FACE },
 })
--- The corner marks inside a slab, in the face's deep colour.
-local SLAB_MARKS = table.freeze({
-	Go = Color3.fromRGB(10, 62, 40),
-	Gold = Color3.fromRGB(96, 62, 18),
-	Pink = Color3.fromRGB(110, 18, 60),
-	Violet = Color3.fromRGB(58, 38, 108),
-	Steel = Color3.fromRGB(64, 76, 90),
-	Red = Color3.fromRGB(104, 22, 32),
-	Off = Color3.fromRGB(24, 20, 40),
-})
 local TEXTURE_TRANSPARENCY = 1 - Icons.PANEL_TEXTURE_PEAK
 -- How far into the texture a panel's window may start, so a panel up to this size never runs off its edge.
 local TEXTURE_PHASES = Icons.PANEL_TEXTURE_SIZE // 2
@@ -216,6 +220,8 @@ Components.BRACKET = table.freeze({
 	OUTSET = Look.BRACKET_OUTSET,
 	OPEN = Look.BRACKET_OPEN,
 })
+-- A panel's face colour under its lip, for what is laid over a panel to fade things into it.
+Components.PANEL_FACE = Look.FACE
 
 -- Counts the panels built, so each looks into the streak texture at a different place.
 local texturesMade = 0
@@ -283,7 +289,7 @@ function Components.Text(props: TProps): TextLabel
 		BackgroundTransparency = 1,
 		FontFace = Font.Bold,
 		TextColor3 = Color.Text,
-		TextSize = 18,
+		TextSize = 21,
 		props,
 	})
 end
@@ -535,10 +541,9 @@ function Components.PictureBox(longest: number): UDim2
 	return UDim2.fromOffset(side, side)
 end
 
--- How far brackets have closed round what is picked: `share` 0 (corners) to 1 (the legs met), `seal` the carry past
--- the meeting as 0 to 1 and back, and `isSealed` from the meeting until it is let go. Sealed it holds at 1, so the
--- spring ringing round 1 never parts the legs again.
-local function merge(isClosed: () -> boolean): (() -> number, () -> number, () -> boolean)
+-- How far brackets have closed round what is picked: `share` 0 (corners) to 1 (the legs met), and `isSealed` from the
+-- meeting until it is let go, while one whole outline stands in for the four quarters.
+local function merge(isClosed: () -> boolean): (() -> number, () -> boolean)
 	local closed = Hand.Spring(function(): number
 		return if isClosed() then 1 else 0
 	end, Merge.PERIOD, Merge.DAMPING)
@@ -547,7 +552,7 @@ local function merge(isClosed: () -> boolean): (() -> number, () -> number, () -
 		local value = closed()
 		local goal = isClosed()
 		vide.untrack(function()
-			local sealed = goal and (isSealed() or value >= 0.999)
+			local sealed = goal and (isSealed() or value >= 0.99)
 			if sealed ~= isSealed() then isSealed(sealed) end
 		end)
 	end)
@@ -556,51 +561,8 @@ local function merge(isClosed: () -> boolean): (() -> number, () -> number, () -
 		if isSealed() then return 1 end
 		return math.clamp(closed(), 0, 1)
 	end)
-	local seal = vide.derive(function(): number
-		if not isSealed() then return 0 end
-		return math.clamp((closed() - 1) / Merge.OVERSHOOT, 0, 1)
-	end)
 
-	return share, seal, isSealed
-end
-
--- A bright run of light on the middle of one side, where two legs meet as the brackets seal: `side` 0 top, 1 bottom, 2
--- left, 3 right. Tapered at both ends, so it reads as light and not as a bar.
-local function weld(side: number, seal: () -> number, thickness: number): Frame
-	local isAcross = side < 2
-	local far = side % 2
-	local inward = if far == 1 then -thickness / 2 else thickness / 2
-	local length = vide.derive(function(): number
-		return math.round(Merge.WELD_LENGTH * (0.4 + 0.6 * seal()))
-	end)
-
-	return create("Frame")({
-		Name = "Weld",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = if isAcross
-			then UDim2.new(0.5, 0, far, math.round(inward))
-			else UDim2.new(far, math.round(inward), 0.5, 0),
-		Size = function()
-			return if isAcross
-				then UDim2.fromOffset(length(), Merge.WELD_THICKNESS)
-				else UDim2.fromOffset(Merge.WELD_THICKNESS, length())
-		end,
-		BackgroundColor3 = Palette.White,
-		BackgroundTransparency = function()
-			return 1 - seal()
-		end,
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		-- Rotated, a gradient's ramp spans the frame's height (UI.md), which is a standing weld's length.
-		create("UIGradient")({
-			Rotation = if isAcross then 0 else 90,
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 1),
-				NumberSequenceKeypoint.new(0.5, 0),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-		}),
-	})
+	return share, isSealed
 end
 
 -- The four corner brackets standing off a panel: a frame BRACKET_OUTSET px bigger than its parent on every side, with an
@@ -624,9 +586,9 @@ function Components.Brackets(
 	local leg = length or Look.BRACKET_LENGTH
 	local thickness = stroke or Look.BRACKET_THICKNESS
 	local slack = Look.BRACKET_SLACK
-	local share, seal, isSealed
+	local share, isSealed
 	if isClosed then
-		share, seal, isSealed = merge(isClosed)
+		share, isSealed = merge(isClosed)
 	end
 	-- What the four corners share while they close, worked out once rather than once a corner: the window (half the
 	-- frame and the slack at the end, so the four tile it and meet in the middle), the outline seen through it (twice
@@ -650,12 +612,23 @@ function Components.Brackets(
 		end)
 	end
 	-- Whole px off the frame, derived so a hover's spring writes the size only as it crosses a pixel.
-	local outset = if rise or seal
+	-- Picked, the outline stands as far off as the hand opens the brackets, never further: the room every screen leaves
+	-- for a press (UI.md, "the check") holds it, and at the resting distance it crowded the piece's own edge and inset
+	-- line (the user, 2026-11-30).
+	local outset = if rise or share
 		then vide.derive(function(): number
-			local open = if rise then Look.BRACKET_OPEN * rise() else 0
-			return math.round(Look.BRACKET_OUTSET + open + (if seal then Merge.SWELL * seal() else 0))
+			local open = Look.BRACKET_OPEN
+				* math.max(if rise then rise() else 0, if share then math.clamp(share(), 0, 1) else 0)
+			return math.round(Look.BRACKET_OUTSET + open)
 		end)
 		else nil
+	-- Closing, the corners round out toward the pieces' own rounding, so the outline runs parallel to their edge.
+	local radius = if share
+		then vide.derive(function(): UDim
+			local t = math.clamp(share(), 0, 1)
+			return UDim.new(0, Look.BRACKET_RADIUS + (Look.BRACKET_CLOSED_RADIUS - Look.BRACKET_RADIUS) * t)
+		end)
+		else UDim.new(0, Look.BRACKET_RADIUS)
 
 	local corners = table.create(4)
 	for corner = 0, 3 do
@@ -683,7 +656,7 @@ function Components.Brackets(
 				Position = UDim2.fromScale(right, bottom) + inset,
 				Size = outline or UDim2.fromOffset(2 * leg, 2 * leg),
 				BackgroundTransparency = 1,
-				create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_RADIUS) }),
+				create("UICorner")({ CornerRadius = radius }),
 				create("UIStroke")({
 					Color = Palette.White,
 					Thickness = thickness,
@@ -694,43 +667,24 @@ function Components.Brackets(
 		})
 	end
 
-	-- Sealed, one outline instead of four quarters, so no join is ever drawn; it thickens as it seals, and the joins
-	-- flash where the legs met.
-	local whole = nil
-	if seal and isSealed then
-		local isWelding = vide.derive(function(): boolean
-			return seal() > 0.01
-		end)
-		whole = {
-			create("Frame")({
-				Name = "Whole",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.new(1, -2 * thickness, 1, -2 * thickness),
-				BackgroundTransparency = 1,
-				Visible = isSealed,
-				create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_RADIUS) }),
-				create("UIStroke")({
-					Color = Palette.White,
-					Thickness = function()
-						return thickness + Merge.THICKEN * seal()
-					end,
-					Transparency = Look.BRACKET_CLOSED_TRANSPARENCY,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				}),
+	-- Sealed, one outline instead of four quarters, so no join is ever drawn.
+	local whole = if isSealed
+		then create("Frame")({
+			Name = "Whole",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.new(1, -2 * thickness, 1, -2 * thickness),
+			BackgroundTransparency = 1,
+			Visible = isSealed,
+			create("UICorner")({ CornerRadius = UDim.new(0, Look.BRACKET_CLOSED_RADIUS) }),
+			create("UIStroke")({
+				Color = Palette.White,
+				Thickness = thickness,
+				Transparency = Look.BRACKET_CLOSED_TRANSPARENCY,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
 			}),
-			create("Frame")({
-				Name = "Welds",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				Visible = isWelding,
-				weld(0, seal, thickness),
-				weld(1, seal, thickness),
-				weld(2, seal, thickness),
-				weld(3, seal, thickness),
-			}),
-		}
-	end
+		})
+		else nil
 
 	return create("Frame")({
 		Name = "Brackets",
@@ -753,39 +707,6 @@ end
 -- opens them.
 local function riseOf(brackets: any): (() -> number)?
 	return if type(brackets) == "function" then brackets else nil
-end
-
--- Two rounded Ls in the bottom corners of a face (`isTop` adds the top two), `inset` px in: the marks his slabs and
--- tinted cards carry.
-local function marks(color: any, transparency: number, inset: number, leg: number, isTop: boolean): Frame
-	local bars = {}
-	local count = 0
-	for corner = if isTop then 0 else 2, 3 do
-		local right = corner % 2
-		local bottom = corner // 2
-		local anchor = Vector2.new(right, bottom)
-		local at = UDim2.new(right, if right == 1 then -inset else inset, bottom, if bottom == 1 then -inset else inset)
-		for _, size in { UDim2.fromOffset(leg, 2), UDim2.fromOffset(2, leg) } do
-			count += 1
-			bars[count] = create("Frame")({
-				AnchorPoint = anchor,
-				Position = at,
-				Size = size,
-				BackgroundColor3 = color,
-				BackgroundTransparency = transparency,
-				BorderSizePixel = 0,
-				create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-			})
-		end
-	end
-
-	return create("Frame")({
-		Name = "Marks",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		bars,
-	})
 end
 
 -- The streaks across a face (Icons.PANEL_TEXTURE), clipped to it. `phase` is where in the texture the window starts.
@@ -836,8 +757,8 @@ local function shadow(spec: TProps): UIShadow
 	})
 end
 
--- The edge as the frame's own background, the face inset by `edge` over it: a UIStroke is drawn outside the frame,
--- and his rects include the edge.
+-- The face inset by `edge` in a frame painted the face's own colours (`keys`), so where the face's edges snap a
+-- pixel further in than the border's bands (PixelSnap) the gap is face, not a seam. The bands are drawn over it.
 local function face(edge: number, corner: number, keys: any, props: TProps): Frame
 	return create("Frame")({
 		Name = "Face",
@@ -850,6 +771,144 @@ local function face(edge: number, corner: number, keys: any, props: TProps): Fra
 	})
 end
 
+-- A band's vertical ramp (`keys` as Components.Gradient's, or a source of them): the stroke's Color and its UIGradient,
+-- split the same way so a dark key keeps its channels.
+local function ramp(keys: any): (any, UIGradient)
+	local parts = vide.derive(function()
+		local color, sequence = split(read(keys))
+		return { Color = color, Sequence = sequence }
+	end)
+	return function(): Color3
+		return parts().Color
+	end,
+		create("UIGradient")({
+			Rotation = 90,
+			Color = function()
+				return parts().Sequence
+			end,
+		})
+end
+
+type TBand = {
+	Name: string,
+	Px: number,
+	Color: any,
+	Transparency: any?,
+	Gradient: UIGradient?,
+}
+
+-- A frame's edge as `bands` (a gloss slab's dark rim, then its edge), outermost first, each an Inner stroke of a frame
+-- laid over the face, reaching a whole number of screen px from the edge (PixelSnap). Each stroke reaches from the
+-- edge to its band's inner side and the bands before it are drawn over it, so it shows only its own band. `zIndex` (2
+-- by default) puts it over a face standing higher among its siblings; `inside` adds what stands just inside the bands,
+-- given the scale and the reaches.
+local function border(
+	corner: number,
+	bands: { TBand },
+	zIndex: number?,
+	inside: ((scale: () -> number, reaches: () -> { number }) -> Instance)?
+): Frame
+	local overlay = create("Frame")({
+		Name = "Border",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = zIndex or 2,
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+	})
+	local scale = PixelSnap.Scale(overlay)
+	local px = table.create(#bands)
+	for index, band in bands do
+		px[index] = band.Px
+	end
+	local reaches = vide.derive(function(): { number }
+		return PixelSnap.Bands(px, scale())
+	end)
+
+	for index, band in bands do
+		create("UIStroke")({
+			Name = band.Name,
+			Color = band.Color,
+			Transparency = band.Transparency or 0,
+			Thickness = vide.derive(function(): number
+				return reaches()[index]
+			end),
+			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+			ZIndex = #bands - index + 1,
+			Parent = overlay,
+			band.Gradient,
+		})
+	end
+
+	if inside then inside(scale, reaches).Parent = overlay end
+
+	return overlay
+end
+
+-- A frame's edge drawn as `bands` (`{ Name, Px, Color, Transparency?, Gradient? }`, outermost first), each a whole
+-- number of screen px under any UIScale, round the frame's `corner`: put it in a frame painted the face's own colour,
+-- in place of an edge frame with the face inset in it, which snaps unevenly below 1080 (UI.md, "Lines and borders in
+-- whole pixels"). `zIndex` as border's.
+function Components.Border(corner: number, bands: { TBand }, zIndex: number?): Frame
+	return border(corner, bands, zIndex)
+end
+
+-- A line `px` design px thick drawn a whole number of screen px thick under any UIScale (PixelSnap), across its frame:
+-- `props` places and sizes the frame as the line was (its height `px`, or its width with `isVertical`), and the line
+-- keeps to the side its AnchorPoint names (a lip anchored to its parent's bottom stays on it); `color` and
+-- `transparency` (either may be a source) paint it. A frame that thin snaps to a row more or less, or none, by where
+-- it lands. Never in a frame sized by AutomaticSize: the line's Scale size inside a Scale-sized frame grew a price's
+-- automatic width to the whole card.
+function Components.Hairline(px: number, color: any, transparency: any, props: TProps, isVertical: boolean?): Frame
+	local holder = create("Frame")({
+		Name = "Line",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		props,
+	})
+	local scale = PixelSnap.Scale(holder)
+	local anchor: Vector2 = props.AnchorPoint or Vector2.zero
+	local side = if isVertical then anchor.X else anchor.Y
+	create("Frame")({
+		AnchorPoint = if isVertical then Vector2.new(side, 0) else Vector2.new(0, side),
+		Position = if isVertical then UDim2.fromScale(side, 0) else UDim2.fromScale(0, side),
+		Size = function()
+			local share = PixelSnap.Whole(px, scale()) / px
+			return if isVertical then UDim2.fromScale(share, 1) else UDim2.fromScale(1, share)
+		end,
+		BackgroundColor3 = color,
+		BackgroundTransparency = transparency or 0,
+		BorderSizePixel = 0,
+		ZIndex = props.ZIndex or 1,
+		Parent = holder,
+	})
+
+	return holder
+end
+
+-- A line one screen px tall along the bottom of its parent, `lift()` design px over the bottom (a whole number of
+-- screen px, PixelSnap), the full width. Placed by Scale in a holder one design px tall, as Offsets are whole design
+-- px: the holder's height is the scale itself in screen px.
+local function bottomLine(scale: () -> number, lift: () -> number, color: Color3): Frame
+	return create("Frame")({
+		Name = "Line",
+		AnchorPoint = Vector2.new(0, 1),
+		Position = UDim2.fromScale(0, 1),
+		Size = UDim2.new(1, 0, 0, 1),
+		BackgroundTransparency = 1,
+		create("Frame")({
+			AnchorPoint = Vector2.new(0, 1),
+			Position = function()
+				return UDim2.fromScale(0, 1 - lift())
+			end,
+			Size = function()
+				return UDim2.fromScale(1, PixelSnap.Whole(1, scale()))
+			end,
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+		}),
+	})
+end
+
 -- His dark panel (the WAVE plate, the boss strip, AUTO-SKIP, the money plate, Squad, Settings). `spec` fields may be
 -- sources: Stroke (the edge's colour), Glow (a colour, nil for his dark shadow), GlowTransparency, Brackets (true, or
 -- the hand's rise to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one outline),
@@ -858,26 +917,40 @@ end
 -- against it.
 function Components.Panel(spec: TProps, props: TProps): Frame
 	local edge = Look.PANEL_EDGE
+	local keys = if spec.Tall then PANEL_FACE_TALL else PANEL_FACE
 	return create("Frame")({
-		BackgroundColor3 = spec.Stroke or Palette.EdgePink,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, Look.PANEL_CORNER) }),
-		create("UIGradient")({
-			Rotation = 90,
-			Color = ColorSequence.new(Palette.White, Color3.new(Look.EDGE_BOTTOM, Look.EDGE_BOTTOM, Look.EDGE_BOTTOM)),
-		}),
+		Components.Gradient(keys),
 		shadow(spec),
-		face(edge, Look.PANEL_CORNER, if spec.Tall then PANEL_FACE_TALL else PANEL_FACE, {
+		face(edge, Look.PANEL_CORNER, keys, {
 			streaks(spec.TexturePhase, spec.Wide),
-			create("Frame")({
-				Name = "Shine",
-				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.fromScale(0, 1),
-				Size = UDim2.new(1, 0, 0, 1),
-				BackgroundColor3 = Look.SHINE,
-				BorderSizePixel = 0,
-			}),
+			Components.RimLight(Palette.White, Look.PANEL_LIP, true),
 		}),
+		border(
+			Look.PANEL_CORNER,
+			{
+				{
+					Name = "Edge",
+					Px = edge,
+					Color = spec.Stroke or Palette.EdgePink,
+					Gradient = create("UIGradient")({
+						Rotation = 90,
+						Color = ColorSequence.new(
+							Palette.White,
+							Color3.new(Look.EDGE_BOTTOM, Look.EDGE_BOTTOM, Look.EDGE_BOTTOM)
+						),
+					}),
+				},
+			},
+			nil,
+			function(scale: () -> number, reaches: () -> { number }): Frame
+				-- A lighter line inside the bottom edge, one screen px whatever the scale.
+				return bottomLine(scale, function(): number
+					return reaches()[1]
+				end, Look.SHINE)
+			end
+		),
 		if spec.Brackets
 			then Components.Brackets(riseOf(spec.Brackets), nil, spec.BracketLength, spec.BracketsClosed)
 			else nil,
@@ -885,45 +958,132 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 	})
 end
 
--- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots). `spec` fields may be sources: Accent,
--- Tint (how far the bottom warms toward the accent, 0 to 1), Band (px of dark name band at the bottom, nil for none),
--- Marks (the faint corner marks low in the face), Glow / GlowTransparency (the accent's glow by default), Brackets,
--- BracketLength, BracketTransparency, BracketsClosed, Edge (px, where his is not the cards' 3), Wide (true for a face
--- longer than the streak texture), Tall (true for one hundreds of px high), Face (the dark of the face, where his is
--- not the cards' own). `props` is the outer Frame's, sized to his drawn rect.
+-- A colour toward black: `share` of it kept.
+local function shade(color: Color3, share: number): Color3
+	return Color3.new(color.R * share, color.G * share, color.B * share)
+end
+
+-- Light (`isTop`) or shade along a face's top or bottom edge as a stroke drawn inside the face's own border
+-- (`BorderStrokePosition.Inner`), so it follows the face's UICorner exactly: an inset highlight on a rounded button.
+-- Its gradient keeps it to the edge and its two corners, gone GLOSS_REACH up the sides (the user picked that over a
+-- light fading a third of the way down, 2026-11-30). Put it on the face itself. A bar inset from the sides left a gap
+-- at each end that showed it was a frame, and a frame inset by the stroke's thickness left a line of the face above it.
+function Components.RimLight(color: Color3, transparency: number, isTop: boolean): UIStroke
+	local reach = Look.GLOSS_REACH
+	return create("UIStroke")({
+		Name = if isTop then "Lip" else "Under",
+		Color = color,
+		Thickness = Look.GLOSS_LINE,
+		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+		create("UIGradient")({
+			Rotation = if isTop then 90 else -90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, transparency),
+				NumberSequenceKeypoint.new(reach * 0.25, transparency),
+				NumberSequenceKeypoint.new(reach, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+end
+
+-- A thin line `inset` px inside a face's border in `color`, drawn by a stroke pulled in by its offset, so it rounds
+-- with the face: the line round the inside of a glossy slab or card. Put it on the face itself.
+local function insetLine(inset: number, color: any, transparency: number): UIStroke
+	return create("UIStroke")({
+		Name = "Inset",
+		Color = color,
+		Thickness = Look.GLOSS_INSET_LINE,
+		Transparency = transparency,
+		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+		BorderOffset = UDim.new(0, -inset),
+	})
+end
+
+-- A plate's ramp in `accent` over the top `share` of it (1 the whole plate): lit at its top, the accent a third down,
+-- deep at its bottom.
+local function plateKeys(accent: Color3, share: number): { { any } }
+	local light = accent:Lerp(Palette.White, Look.CARD_PLATE_LIGHT)
+	local deep = shade(accent, Look.CARD_PLATE_DEEP)
+	local middle = Look.CARD_PLATE_MIDDLE
+	local function at(t: number): Color3
+		return if t <= middle then light:Lerp(accent, t / middle) else accent:Lerp(deep, (t - middle) / (1 - middle))
+	end
+	if share >= 1 then return { { 0, light }, { middle, accent }, { 1, deep } } end
+	if share <= middle then return { { 0, light }, { 1, at(share) } } end
+	return { { 0, light }, { middle / share, accent }, { 1, at(share) } }
+end
+
+-- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots, every ItemCard), in the gloss look: an
+-- edge lit at the top and deep at the bottom in the accent, a dark face warming toward it, a pane of light across its
+-- top, a rim light hugging its rounded top and a shade its bottom, and its name band (if it has one) a gloss plate in
+-- the accent. No line inside it: one ran behind the pictures and met the band at a line of its own (the user,
+-- 2026-11-30). `spec` fields may be sources: Accent, Tint (how far the bottom warms toward the accent, 0 to 1), Band (px
+-- of name plate at the bottom, nil for none), Marks (unused since the inset line went; kept so callers need no change),
+-- Glow / GlowTransparency (the accent's glow by default),
+-- Brackets, BracketLength, BracketTransparency, BracketsClosed, Edge (px, where his is not the cards' 3), Wide (true for
+-- a face longer than the streak texture), Tall (true for one hundreds of px high), Face (the dark of the face, where his
+-- is not the cards' own). `props` is the outer Frame's, sized to his drawn rect.
 function Components.Card(spec: TProps, props: TProps): Frame
 	local edge = spec.Edge or Look.CARD_EDGE
 	local band = spec.Band
+	local corner = Look.CARD_CORNER
+	local faceCorner = math.max(corner - edge, 1)
+	local function faceKeys(): { { any } }
+		local accent = read(spec.Accent)
+		local dark = spec.Face or Look.CARD_FACE
+		local warm = dark:Lerp(accent, read(spec.Tint) or 0.25)
+		-- The lip is a few px whatever the card's height: on one hundreds of px tall a share of it is a band.
+		local lip = if spec.Tall then 0.25 else 1
+		-- No dark lip rows at its top: under the rim light they showed as a line of the face above it.
+		return {
+			{ 0, Look.FACE_TOP },
+			{ 0.15 * lip, dark },
+			{ 0.45, dark:Lerp(accent, Look.CARD_TINT_MID) },
+			{ if band then 0.74 else 0.99, warm },
+			{ 1, warm },
+		}
+	end
+	local edgeColor, edgeRamp = ramp(function(): { { any } }
+		local accent = read(spec.Accent)
+		return {
+			{ 0, accent:Lerp(Palette.White, Look.CARD_EDGE_LIGHT) },
+			{ 0.3, accent },
+			{ 1, shade(accent, Look.CARD_EDGE_DEEP) },
+		}
+	end)
 	return create("Frame")({
-		BackgroundColor3 = spec.Accent,
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, Look.PANEL_CORNER) }),
-		-- His edge is a little darker at the top than the bottom.
-		create("UIGradient")({
-			Rotation = 90,
-			Color = ColorSequence.new(Color3.new(0.88, 0.88, 0.88), Palette.White),
-		}),
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Gradient(faceKeys),
 		shadow({
 			Glow = spec.Glow or spec.Accent,
 			GlowTransparency = spec.GlowTransparency,
 		}),
-		face(edge, Look.PANEL_CORNER, function()
-			local accent = read(spec.Accent)
-			local dark = spec.Face or Look.CARD_FACE
-			local warm = dark:Lerp(accent, read(spec.Tint) or 0.25)
-			-- The lip is a few px whatever the card's height: on one hundreds of px tall a share of it is a band.
-			local lip = if spec.Tall then 0.25 else 1
-			return {
-				{ 0, Look.LIP },
-				{ 0.03 * lip, Look.LIP },
-				{ 0.06 * lip, Look.FACE_TOP },
-				{ 0.15 * lip, dark },
-				{ 0.45, dark:Lerp(accent, Look.CARD_TINT_MID) },
-				{ if band then 0.74 else 0.99, warm },
-				{ 1, warm },
-			}
-		end, {
+		face(edge, corner, faceKeys, {
 			streaks(nil, spec.Wide),
+			-- A pane of light across the top of the face, gone by GLASS of its height.
+			create("Frame")({
+				Name = "Glass",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
+				create("UIGradient")({
+					Rotation = 90,
+					Transparency = NumberSequence.new({
+						NumberSequenceKeypoint.new(0, Look.CARD_GLASS),
+						NumberSequenceKeypoint.new(
+							if spec.Tall then Look.CARD_GLASS_REACH / 2 else Look.CARD_GLASS_REACH,
+							1
+						),
+						NumberSequenceKeypoint.new(1, 1),
+					}),
+				}),
+			}),
+			-- The name plate, lit at its top, square where it meets the picture and round only at the card's own corners: a
+			-- rounded plate rounded its top corners too (the user, 2026-11-30). A UICorner rounds all four, so a square top
+			-- half lies over the rounded plate, its ramp the top half of the plate's.
 			if band
 				then create("Frame")({
 					Name = "Band",
@@ -931,16 +1091,31 @@ function Components.Card(spec: TProps, props: TProps): Frame
 					Position = UDim2.fromScale(0, 1),
 					Size = UDim2.new(1, 0, 0, band),
 					BorderSizePixel = 0,
-					BackgroundColor3 = function()
-						return Look.CARD_BAND:Lerp(read(spec.Accent), 0.03)
-					end,
+					create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
+					Components.Gradient(function()
+						return plateKeys(read(spec.Accent), 1)
+					end),
+					create("Frame")({
+						Name = "Top",
+						Size = UDim2.fromScale(1, 0.5),
+						BorderSizePixel = 0,
+						Components.Gradient(function()
+							return plateKeys(read(spec.Accent), 0.5)
+						end),
+						Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
+					}),
 				})
 				else nil,
-			if spec.Marks
-				then marks(function()
-					return Look.CARD_FACE:Lerp(read(spec.Accent), 0.2)
-				end, 0.4, 3, 22, false)
-				else nil,
+			Components.RimLight(Palette.White, Look.CARD_LIP, true),
+			Components.RimLight(Color3.new(), Look.CARD_UNDER, false),
+		}),
+		border(corner, {
+			{
+				Name = "Edge",
+				Px = edge,
+				Color = edgeColor,
+				Gradient = edgeRamp,
+			},
 		}),
 		if spec.Brackets
 			then Components.Brackets(
@@ -954,99 +1129,61 @@ function Components.Card(spec: TProps, props: TProps): Frame
 	})
 end
 
--- His glossy slab (SKIP WAVE, the countdown, the money packs, the squad screen's header): a dark rim, a hot pink edge
--- and a green, gold or pink face. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"), Marks (the corner
--- marks inside), GlowTransparency, Brackets, BracketsClosed. `props` is the outer Frame's, sized to his drawn rect.
-function Components.Slab(spec: TProps, props: TProps): Frame
-	local kind = function(): string
-		return read(spec.Kind) or "Go"
+-- The gloss look round `look` (a source of a GLOSS-shaped table: Rim, Edge, Top, Mid, Bottom, Glow): a dark rim, an
+-- edge lit at the top, a face lit at the top, in its full colour a third down and deep at the bottom, a rim light
+-- hugging its rounded top and a shade its bottom, the glow in its own colour, and with `spec.Marks` a thin light line
+-- inset round the face. `spec` fields: GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed.
+local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TProps): Frame
+	local corner = Look.GLOSS_CORNER
+	local function faceKeys(): { { any } }
+		local kind = look()
+		return { { 0, kind.Top }, { 0.3, kind.Mid }, { 1, kind.Bottom } }
 	end
-
+	local edgeColor, edgeRamp = ramp(function(): { { any } }
+		local kind = look()
+		return { { 0, kind.Edge }, { 1, kind.Bottom } }
+	end)
 	return create("Frame")({
-		BackgroundColor3 = Look.SLAB_RIM,
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Gradient(faceKeys),
 		create("UIShadow")({
 			Name = "Glow",
-			BlurRadius = UDim.new(0, Look.GLOW_BLUR),
+			BlurRadius = UDim.new(0, Look.GLOSS_GLOW_BLUR),
 			Color = function()
-				return if kind() == "Off" then Color3.new() else Palette.Pink
+				return look().Glow
 			end,
 			Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
 			Spread = UDim2.new(),
-			Transparency = spec.GlowTransparency or Look.SLAB_GLOW_TRANSPARENCY,
+			Transparency = spec.GlowTransparency or Look.GLOSS_GLOW_TRANSPARENCY,
 			ZIndex = -1,
 		}),
-		create("Frame")({
-			Name = "Edge",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-			Components.Gradient(function()
-				return if kind() == "Off" then SLAB_EDGE_OFF else SLAB_EDGE
-			end),
-			face(Look.SLAB_EDGE, 3, function()
-				return SLAB_FACES[kind()]
-			end, {
-				if spec.Marks
-					then marks(function()
-						return SLAB_MARKS[kind()]
-					end, 0.25, 3, 16, true)
-					else nil,
-			}),
+		-- The face within the rim and the edge, as it stood inside the edge's own frame.
+		face(Look.GLOSS_RIM + Look.GLOSS_EDGE, corner, faceKeys, {
+			Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
+			Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false),
+			if spec.Marks then insetLine(Look.GLOSS_INSET, Palette.White, Look.GLOSS_INSET_TRANSPARENCY) else nil,
 		}),
-		if spec.Brackets then Components.Brackets(riseOf(spec.Brackets), 0.45, 21, spec.BracketsClosed) else nil,
-		props,
-	})
-end
-
--- A colour toward black: `share` of it kept.
-local function shade(color: Color3, share: number): Color3
-	return Color3.new(color.R * share, color.G * share, color.B * share)
-end
-
--- His lobby slab (WEAPONS, PLAY, CLASSES): the glossy slab's dark rim and hot pink edge round a FLAT face of `spec.Face`,
--- shaded for a few px under the top edge, dark corner marks in all four corners, and a glow in the face's own colour.
--- `spec` fields may be sources: GlowTransparency, Brackets (true, or the hand's rise), BracketTransparency,
--- BracketsClosed. `props` is the outer Frame's, sized to his drawn rect.
-function Components.FlatSlab(spec: TProps, props: TProps): Frame
-	local color: Color3 = spec.Face
-	local under = shade(color, Look.FLAT_SHADE)
-	return create("Frame")({
-		BackgroundColor3 = Look.SLAB_RIM,
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-		create("UIShadow")({
-			Name = "Glow",
-			BlurRadius = UDim.new(0, Look.GLOW_BLUR),
-			Color = color,
-			Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
-			Spread = UDim2.new(),
-			Transparency = spec.GlowTransparency or Look.GLOW_TRANSPARENCY,
-			ZIndex = -1,
-		}),
-		create("Frame")({
-			Name = "Edge",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-			Components.Gradient(SLAB_EDGE),
-			face(Look.SLAB_EDGE, 3, {
-				{ 0, under },
-				{ Look.FLAT_SHADE_DEPTH, under },
-				{ Look.FLAT_SHADE_END, color },
-				{ 1, color },
-			}, {
-				marks(shade(color, Look.FLAT_MARK), 0.25, 3, Look.FLAT_MARK_LEG, true),
-			}),
+		border(corner, {
+			{
+				Name = "Rim",
+				Px = Look.GLOSS_RIM,
+				Color = function()
+					return look().Rim
+				end,
+			},
+			{
+				Name = "Edge",
+				Px = Look.GLOSS_EDGE,
+				Color = edgeColor,
+				Gradient = edgeRamp,
+			},
 		}),
 		if spec.Brackets
 			then Components.Brackets(
 				riseOf(spec.Brackets),
-				spec.BracketTransparency,
-				Look.FLAT_BRACKET_LENGTH,
+				spec.BracketTransparency or 0.45,
+				spec.BracketLength or 21,
 				spec.BracketsClosed
 			)
 			else nil,
@@ -1054,68 +1191,96 @@ function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	})
 end
 
--- His currency pill (the lobby's coins and energy): a dark rim, a bright lip along the top of `spec.Lip` and darker
--- sides and bottom round a face of `spec.Face` shaded under the top, faint corner marks, and his gold glow under it.
--- `spec` fields: Brackets (true, or the hand's rise), BracketsClosed, GlowTransparency (may be a source). `props` is the outer
+-- His glossy slab (SKIP WAVE, the countdown, the money packs, every button) in the gloss look, in its kind's own
+-- colour all through. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"),
+-- Marks (the light line inset round the face), GlowTransparency, Brackets, BracketsClosed. `props` is the outer
 -- Frame's, sized to his drawn rect.
-function Components.Pill(spec: TProps, props: TProps): Frame
+function Components.Slab(spec: TProps, props: TProps): Frame
+	return gloss(function()
+		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go
+	end, spec, props)
+end
+
+-- His lobby slab (WEAPONS, PLAY, CLASSES): the gloss look in `spec.Face`'s colour, the line inset round it. `spec`
+-- fields may be sources: GlowTransparency, Brackets (true, or the hand's rise), BracketTransparency, BracketsClosed.
+-- `props` is the outer Frame's, sized to his drawn rect.
+function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	local color: Color3 = spec.Face
-	local under = shade(color, Look.PILL_SHADE)
+	local look = table.freeze({
+		Rim = shade(color, Look.FLAT_RIM),
+		Edge = color:Lerp(Palette.White, Look.FLAT_EDGE_LIGHT),
+		Top = color:Lerp(Palette.White, Look.FLAT_TOP_LIGHT),
+		Mid = color,
+		Bottom = shade(color, Look.FLAT_BOTTOM),
+		Glow = color,
+	})
+	return gloss(function()
+		return look
+	end, {
+		Marks = true,
+		GlowTransparency = spec.GlowTransparency,
+		Brackets = spec.Brackets,
+		BracketTransparency = spec.BracketTransparency,
+		BracketLength = Look.FLAT_BRACKET_LENGTH,
+		BracketsClosed = spec.BracketsClosed,
+	}, props)
+end
+
+-- An unpicked button's plate (a tab not on show, a choice not picked, TRY, REROLL): lit from above as the gloss look
+-- is, a violet edge lighter at its top round an ink face lifted at its top, the rim lights. Picked, what glides or
+-- lies over it is a Slab. The user liked it on the party mock's tiles and asked for it on every unpicked button
+-- (2026-11-30). `spec` fields may be sources: Glow (a colour; none by default), GlowTransparency, Brackets (true, or the
+-- hand's rise), BracketLength, BracketTransparency, BracketsClosed. `props` is the outer Frame's, sized to the drawn
+-- rect.
+function Components.DarkPlate(spec: TProps, props: TProps): Frame
+	local faceKeys = { { 0, Look.DARK_FACE_TOP }, { 1, Look.DARK_FACE_BOTTOM } }
+	local edgeColor, edgeRamp = ramp({ { 0, Look.DARK_RIM_TOP }, { 1, Look.DARK_RIM_BOTTOM } })
 	return create("Frame")({
-		BackgroundColor3 = shade(color, Look.PILL_RIM),
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("UIShadow")({
-			Name = "Glow",
-			BlurRadius = UDim.new(0, Look.GLOW_BLUR),
-			Color = Palette.Gold,
-			Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
-			Spread = UDim2.new(),
-			Transparency = spec.GlowTransparency or Look.PILL_GLOW_TRANSPARENCY,
-			ZIndex = -1,
+		create("UICorner")({ CornerRadius = UDim.new(0, Look.DARK_CORNER) }),
+		Components.Gradient(faceKeys),
+		if spec.Glow
+			then create("UIShadow")({
+				Name = "Glow",
+				BlurRadius = UDim.new(0, Look.GLOW_BLUR),
+				Color = spec.Glow,
+				Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
+				Spread = UDim2.new(),
+				Transparency = spec.GlowTransparency or Look.GLOW_TRANSPARENCY,
+				ZIndex = -1,
+			})
+			else nil,
+		face(Look.DARK_EDGE, Look.DARK_CORNER, faceKeys, {
+			Components.RimLight(Palette.White, Look.DARK_LIP, true),
+			Components.RimLight(Color3.new(), Look.DARK_UNDER, false),
 		}),
-		create("Frame")({
-			Name = "Edge",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			Components.Gradient({
-				{ 0, spec.Lip },
-				{ 0.04, spec.Lip },
-				{ 0.06, shade(color, Look.PILL_SIDE) },
-				{ 0.9, shade(color, Look.PILL_SIDE) },
-				{ 1, shade(color, Look.PILL_BOTTOM) },
-			}),
-			face(2, 2, {
-				{ 0, under },
-				{ 0.035, under },
-				{ 0.075, color },
-				{ 1, color },
-			}, {
-				marks(shade(color, Look.PILL_MARK), 0.55, 2, Look.PILL_MARK_LEG, true),
-			}),
+		border(Look.DARK_CORNER, {
+			{ Name = "Edge", Px = Look.DARK_EDGE, Color = edgeColor, Gradient = edgeRamp },
 		}),
 		if spec.Brackets
-			then Components.Brackets(riseOf(spec.Brackets), nil, Look.PILL_BRACKET_LENGTH, spec.BracketsClosed)
+			then Components.Brackets(
+				riseOf(spec.Brackets),
+				spec.BracketTransparency,
+				spec.BracketLength,
+				spec.BracketsClosed
+			)
 			else nil,
 		props,
 	})
 end
 
--- His grey-edged ink square (the vote count, the keybind badges). `props` is the outer Frame's.
+-- His grey-edged ink square (the vote count, the keybind badges), a faint rim light along its top. `props` is the outer
+-- Frame's.
 function Components.Plaque(props: TProps): Frame
 	return create("Frame")({
-		BackgroundColor3 = Look.PLAQUE_EDGE,
+		BackgroundColor3 = Look.PLAQUE_FACE,
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BackgroundColor3 = Look.PLAQUE_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
+		create("UICorner")({ CornerRadius = UDim.new(0, Look.PLAQUE_CORNER) }),
+		face(1, Look.PLAQUE_CORNER, { { 0, Look.PLAQUE_FACE }, { 1, Look.PLAQUE_FACE } }, {
+			Components.RimLight(Palette.White, Look.PLAQUE_LIP, true),
+		}),
+		border(Look.PLAQUE_CORNER, {
+			{ Name = "Edge", Px = 1, Color = Look.PLAQUE_EDGE },
 		}),
 		props,
 	})
@@ -1338,17 +1503,19 @@ function Components.Tracked(text: string, size: number, tracking: number, font: 
 	})
 end
 
--- His pink EXIT on his 1920 x 1080: its middle, size and word, and how far under its place it starts.
+-- His pink EXIT on his 1920 x 1080: its middle, size and word, and how far above its place it starts. Grown from his
+-- 302 x 72 and 32: on a phone his word drew 12 pt, a third of Survive a Million Monkeys' EXIT on the same screen. Its
+-- top stays 23 px under the screens' panels (their bottoms at 940) for its brackets under the hand.
 local EXIT = table.freeze({
 	MIDDLE = Vector2.new(960, 1005),
-	SIZE = Vector2.new(302, 72),
-	TEXT = 32,
+	SIZE = Vector2.new(380, 84),
+	TEXT = 46,
 	RISE = 24,
 })
 
 -- The one way out of every lobby screen, in one place on all of them (UI.md, "One way out, in one place"), for a
--- parent laid out on his 1920 x 1080. `gone` is how far it still has to come, 1 to 0: it rises in from under its place
--- as it grows, and shrinks away. It grows rather than fading under a group: it moves under the hand, and a group
+-- parent laid out on his 1920 x 1080. `gone` is how far it still has to come, 1 to 0: it drops in from above its place
+-- as it grows, as every screen's pieces do (ScreenMotion), and shrinks away lifting. It grows rather than fading under a group: it moves under the hand, and a group
 -- redraws its whole canvas for every frame of that.
 function Components.Exit(gone: () -> number, onPress: () -> (), props: TProps?): TextButton
 	local hand = Hand.React("Operate")
@@ -1357,10 +1524,14 @@ function Components.Exit(gone: () -> number, onPress: () -> (), props: TProps?):
 		Name = "Exit",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(EXIT.MIDDLE.X, EXIT.MIDDLE.Y + math.round(EXIT.RISE * gone()))
+			return UDim2.fromOffset(EXIT.MIDDLE.X, EXIT.MIDDLE.Y - math.round(EXIT.RISE * gone()))
 		end,
 		Size = UDim2.fromOffset(EXIT.SIZE.X, EXIT.SIZE.Y),
 		BackgroundTransparency = 1,
+		-- At scale 0 its edges still draw a pixel. Derived, so it is written only as it comes and goes.
+		Visible = vide.derive(function(): boolean
+			return gone() < 1
+		end),
 		ZIndex = 3,
 		Activated = function()
 			hand.Commit()

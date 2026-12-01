@@ -28,7 +28,7 @@ local Layout = table.freeze({
 	VALUE_Y = 72,
 	VALUE_TEXT = 38,
 	WORD_Y = 114,
-	WORD_TEXT = 14,
+	WORD_TEXT = 20,
 	BAR_Y = 143,
 	BAR = Vector2.new(90, 4),
 	-- Room round a card inside the group that fades it, for its glow and brackets.
@@ -38,7 +38,8 @@ local Layout = table.freeze({
 local Timing = table.freeze({
 	DEAL_STAGGER = 0.1,
 	DEAL = 0.42,
-	DEAL_RISE = 40,
+	-- A card drops onto its place from above, as every screen's pieces arrive (ScreenMotion).
+	DEAL_DROP = 40,
 	DEAL_GROW = 0.14,
 	-- When it reads as landed, from its deal: its flash goes off then.
 	LANDED = 0.25,
@@ -132,8 +133,8 @@ local function card(
 		Name = kind,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			local rise = Timing.DEAL_RISE * (1 - Motion.Decelerate(dealt()))
-			return UDim2.fromOffset(math.round(center.X + offset()), math.round(center.Y + rise))
+			local drop = Timing.DEAL_DROP * (1 - Motion.Decelerate(dealt()))
+			return UDim2.fromOffset(math.round(center.X + offset()), math.round(center.Y - drop))
 		end,
 		Size = UDim2.fromOffset(Layout.CARD.X + 2 * Layout.MARGIN, Layout.CARD.Y + 2 * Layout.MARGIN),
 		BackgroundTransparency = 1,

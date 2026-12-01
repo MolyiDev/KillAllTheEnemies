@@ -8,7 +8,9 @@
 -- Batch (the same, `Count` potions at once in the tray, the rarest `Rarity`, each thrown into the POTIONS tab), Shown (a potion of
 -- `Rarity` on the card at rest), Menu (the count menu open), Buy (out of brews: BREW sells one for Robux), Potions
 -- (the POTIONS page: two slots open, one filled, the pass's closed, nine potions held), Full (every slot open and
--- filled), Dissolve (picking potions to dissolve, two picked). The group-owned images 403 offline, so they are swapped
+-- filled), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film them
+-- with `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). The
+-- group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from. The enemy rigs live in the places, not on disk, so the energy pictures come
 -- out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,7 +66,21 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Empty", "Brew", "Batch", "Shown", "Menu", "Buy", "Potions", "Full", "Dissolve" },
+		Moment = {
+			"Rest",
+			"Empty",
+			"Brew",
+			"Batch",
+			"Shown",
+			"Menu",
+			"Buy",
+			"Potions",
+			"Full",
+			"Dissolve",
+			"Enter",
+			"Leave",
+			"Switch",
+		},
 		Rarity = { "Epic", "Common", "Uncommon", "Rare", "Legendary", "Mythic" },
 		Count = { "5", "3", "10" },
 	},
@@ -114,10 +130,10 @@ return {
 		local state = {
 			Scale = source(1),
 			Now = source(os.clock()),
-			IsOpen = source(true),
-			ToggledAt = source(-math.huge),
-			Tab = source(if isPotions then 2 else 1),
-			TabAt = source(-math.huge),
+			IsOpen = source(moment ~= "Leave"),
+			ToggledAt = source(if moment == "Enter" or moment == "Leave" then at else -math.huge),
+			Tab = source(if isPotions or moment == "Switch" then 2 else 1),
+			TabAt = source(if moment == "Switch" then at else -math.huge),
 			Discovered = source(discovered),
 			Energy = source({
 				[EEnemiesIds.Basic] = 120,

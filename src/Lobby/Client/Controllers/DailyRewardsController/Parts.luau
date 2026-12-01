@@ -4,6 +4,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 
@@ -15,35 +16,28 @@ local Progress = Motion.Progress
 
 local Parts = {}
 
--- A screen's open and shut (UI.md 5o): the panel decelerates up into place and accelerates down out of it, the exit
--- the faster; pieces inside it arrive staged by what the screen is for; every fade runs on its own clock.
+-- The screen's open and shut is every screen's (ScreenMotion); pieces inside it arrive staged by what the screen is
+-- for.
 Parts.Timing = table.freeze({
-	OPEN = 0.36,
-	FADE = 0.28,
-	RISE = 28,
-	CLOSE = 0.2,
-	SINK = 14,
-	SLIDE = 0.42,
-	PIECE_FADE = 0.3,
+	SLIDE = ScreenMotion.Timing.IN,
+	PIECE_FADE = ScreenMotion.Timing.FADE,
 	-- Every gesture of an open is over by now; past it the clock's ticks redraw none of them.
 	SETTLED = 1.8,
 })
 
 -- His colours that are not in the Palette: the gem's blue (and its word's), the edge round a GEMS tag, the dark band
--- at the top of a day card, the rules.
+-- at the top of a day card.
 Parts.GEM_BLUE = Color3.fromRGB(89, 191, 255)
 Parts.GEMS_EDGE = Color3.fromRGB(55, 103, 143)
 Parts.BAND = Color3.fromRGB(15, 12, 32)
-Parts.RULE = Color3.fromRGB(140, 111, 210)
-Parts.RULE_TRANSPARENCY = 0.55
 -- His card edges are their accent a little darker; the glow is the accent itself.
 Parts.EDGE_SHARE = 0.85
 
 -- The GEMS tag and the CLAIM NOW tag, his sizes and letters.
 Parts.GEMS_TAG = Vector2.new(67, 26)
-Parts.GEMS_TAG_TEXT = 14
+Parts.GEMS_TAG_TEXT = 19
 Parts.CLAIM_TAG = Vector2.new(121, 30)
-Parts.CLAIM_TAG_TEXT = 16
+Parts.CLAIM_TAG_TEXT = 19
 
 function Parts.EdgeOf(accent: Color3): Color3
 	local share = Parts.EDGE_SHARE
@@ -112,24 +106,8 @@ end
 -- How much of the whole screen is there, 0 to 1: its fade, on the clock both ways.
 function Parts.Shown(state: Types.TDailyState, elapsed: () -> number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return Motion.Out(Progress(elapsed(), 0, Parts.Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
 	end)
-end
-
--- A thin rule `width` px long that draws itself out from its left end as `drawn` runs 0 to 1.
-function Parts.Rule(position: UDim2, width: number, drawn: () -> number): Frame
-	return create("Frame")({
-		Name = "Rule",
-		Position = position,
-		Size = function()
-			return UDim2.fromOffset(math.round(width * Motion.Decelerate(drawn())), 1)
-		end,
-		BackgroundColor3 = Parts.RULE,
-		BackgroundTransparency = Parts.RULE_TRANSPARENCY,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-	})
 end
 
 -- His GEMS tag: an ink chip edged in a steel blue, the word in the gem's blue. `size` and `text` are his small tag's

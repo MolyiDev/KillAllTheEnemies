@@ -14,6 +14,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Upgrades = require(script.Parent.Upgrades)
+local Items = require(script.Parent.Items)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -24,26 +25,28 @@ local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His drawn rects at 1080: the cards' left edge from the screen's right, the first card's top and the step down, the
--- title's right edge and top; inside a card the key, price, name, band and glyph; the charge bar beside the ULT card.
-local RIGHT = 190
-local TOP = 336
-local CARD = 150
--- 169, not his 166: under a press a card's brackets reach 13 px out, and at his they crossed the next card's.
-local STEP = 169
+-- His drawn rects at 1080, grown with the upgrades column's cards (Upgrades.Card): the cards' left edge from the
+-- screen's right, the first card's top and the step down, the title's right edge and top; inside a card the key, price,
+-- name, band and glyph; the charge bar beside the ULT card. The column ends above Roblox's jump button on a phone.
+local Card = Upgrades.Card
+local CARD = Card.SIZE
+local RIGHT = 40 + CARD
+local TOP = Card.TOP
+local STEP = Card.STEP
 local TITLE_RIGHT = 32
-local TITLE_TOP = 302
-local TITLE_TEXT = 19
-local KEY = Vector2.new(112, 8)
-local KEY_SIZE = 30
-local PRICE = Vector2.new(12, 81)
-local PRICE_TEXT = 28
-local NAME = Vector2.new(12, 120)
-local NAME_TEXT = 19
-local BAND = 35
-local GLYPH = Vector2.new(75, 58)
+local TITLE_TOP = Card.TITLE_TOP
+local TITLE_TEXT = Card.TITLE_TEXT
+local KEY = Card.KEY
+local KEY_SIZE = Card.KEY_SIZE
+local PRICE = Card.PRICE
+local PRICE_TEXT = Card.PRICE_TEXT
+local NAME = Card.NAME
+local NAME_TEXT = Card.NAME_TEXT
+local BAND = Card.BAND
+local PLATE_TOP = Card.PLATE_TOP
+local GLYPH = Vector2.new(86, 60)
 -- An ability's model on its card: the box it is fitted to (its centre is the glyph's).
-local PICTURE = 100
+local PICTURE = 114
 -- What the model does on its card: grown with the card's rise under the pointer, punched and swung as the ability is
 -- used and as it comes ready (shares of its size, deg), and on the ULT card breathing while it waits to be fired.
 local Gesture = table.freeze({
@@ -55,12 +58,12 @@ local Gesture = table.freeze({
 	BREATH = 0.06,
 	BREATH_SPIN = 4,
 })
--- 10 px further out than his 234: at his, the ULT card under the hand grew into the gold tag.
-local CHARGE_RIGHT = 244
-local CHARGE_BAR = Vector2.new(6, 32)
-local CHARGE_BAR_SIZE = Vector2.new(26, 118)
-local CHARGE_TAG = Vector2.new(38, 26)
-local CHARGE_TEXT = 16
+-- The charge bar's tag stands 18 px off the ULT card, 2 past its brackets at a press (his 16).
+local CHARGE_RIGHT = RIGHT + 62
+local CHARGE_BAR = Vector2.new(7, 36)
+local CHARGE_BAR_SIZE = Vector2.new(30, 136)
+local CHARGE_TAG = Vector2.new(44, 30)
+local CHARGE_TEXT = 20
 local CHARGE_EDGE = Color3.fromRGB(144, 109, 44)
 -- A finger on the ULT card casts it as it lifts, and is let off when it lifts this far (a share of the card) outside
 -- it: the card goes red and reads CANCEL from there. The hold and the slide off are springs.
@@ -74,10 +77,10 @@ local LANDED_SECONDS = 0.22
 local LANDED_FILL = 0.75
 local LANDED_TAG = 0.55
 -- CHARGE NOW, a gold slab under the ULT card and its bar, from the bar's left edge to the card's right. Its top stands
--- 24 under the card: the card's brackets reach 13 px at a press, the price tag rises 9 over the slab, and 2 px of air
+-- 30 under the card: the card's brackets reach 16 px at a press, the price tag rises 12 over the slab, and 2 px of air
 -- (UI.md, "Brackets, picked and side by side").
 local BUY_RIGHT = RIGHT - CARD
-local BUY_GAP = 24
+local BUY_GAP = 30
 local BUY = Vector2.new(CHARGE_RIGHT - BUY_RIGHT, 56)
 local BUY_BOLT = Vector2.new(25, 28)
 local BUY_BOLT_SIZE = 38
@@ -86,9 +89,9 @@ local BUY_TEXT = 20
 -- Offered from this round on.
 local BUY_FROM_ROUND = 11
 local BUY_PRICE = "R$ 19"
-local BUY_TAG_WIDTH = 60
--- Room round the slab for its glow, brackets and tag while it fades in a group that clips.
-local BUY_MARGIN = 32
+local BUY_TAG_WIDTH = 74
+-- Room round the slab for its glow (about 40 px), brackets and tag while it fades in a group that clips, and its drop.
+local BUY_MARGIN = 52
 -- In and out of the way (before its round, once the meter is full or the beam is out): faded, grown from this and
 -- risen this far on a calm spring, never past the mark.
 local BUY_AWAY_SCALE = 0.75
@@ -119,9 +122,9 @@ local SHADE = 0.3
 
 local Shop = {}
 
--- How far from the screen's right edge the column reaches at the bottom (its charge bar and CHARGE NOW), for what
--- shares the corner (the debug readout) to stand clear of.
-Shop.CORNER = CHARGE_RIGHT
+-- How far from the screen's right edge the column and the items' strip beside it reach, for what shares the corner
+-- (the debug readout) to stand clear of.
+Shop.CORNER = Items.STRIP_RIGHT + Items.STRIP_WIDTH
 
 -- The model of ability `kind` where a card's glyph sits (AbilityPicture). `spec` holds sources: Rotation (a turn in
 -- the card's plane, deg), Transparency and Scale. The Decoy is the player's own avatar once `doll` has one.
@@ -238,10 +241,10 @@ local function abilityCard(state: Types.THudState, actions: Types.TActions, inde
 			create("TextLabel")({
 				Name = "Name",
 				Position = UDim2.fromOffset(NAME.X, NAME.Y),
-				Size = UDim2.new(1, -NAME.X - 6, 0, NAME_TEXT),
+				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
 				BackgroundTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
 				FontFace = Font.Display,
 				TextScaled = true,
 				TextColor3 = Palette.White,
@@ -254,14 +257,14 @@ local function abilityCard(state: Types.THudState, actions: Types.TActions, inde
 			create("Frame")({
 				Name = "Shade",
 				AnchorPoint = Vector2.new(0, 1),
-				Position = UDim2.new(0, 0, 1, -BAND),
+				Position = UDim2.fromOffset(0, PLATE_TOP),
 				BackgroundColor3 = Palette.Ink,
 				BackgroundTransparency = SHADE,
 				BorderSizePixel = 0,
 				ZIndex = 2,
 				Visible = isCooling,
 				Size = function()
-					return UDim2.new(1, 0, 0, math.round((CARD - BAND) * ability.Cooling()))
+					return UDim2.new(1, 0, 0, math.round(PLATE_TOP * ability.Cooling()))
 				end,
 			}),
 			Components.KeyBadge(ability.Key, KEY_SIZE, {
@@ -460,10 +463,10 @@ local function ultimate(state: Types.THudState, actions: Types.TActions, top: nu
 			create("TextLabel")({
 				Name = "Name",
 				Position = UDim2.fromOffset(NAME.X, NAME.Y),
-				Size = UDim2.new(1, -NAME.X - 6, 0, NAME_TEXT),
+				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
 				BackgroundTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
 				FontFace = Font.Display,
 				TextScaled = true,
 				TextColor3 = Palette.White,

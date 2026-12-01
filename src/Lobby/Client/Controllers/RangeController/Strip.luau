@@ -27,18 +27,21 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 
--- Design px at 1080, x from the screen's middle. A slot is the hotbar's: 96 square, its key in the corner.
+-- Design px at 1080, x from the screen's middle. A slot is 124 square, its key in the corner: the match's hotbar
+-- grew to 156 to read on a phone, and four of these stay inside a phone's width.
 local Layout = table.freeze({
-	SLOT = 96,
-	GAP = 14,
-	-- Over the lobby HUD's WEAPONS / PLAY / CLASSES row, which stays up in the range: PLAY reaches 189 up
-	-- (LobbyController/Hud: SLAB_BOTTOM 70, SLAB_SIZE.Y 101 and brackets 5 at its 1.12), and the slot in hand grows
+	SLOT = 124,
+	-- The slot in hand, grown and under the hand (Operate), with its white frame, reaches 14 px out: 22 leaves it air.
+	GAP = 22,
+	-- Over the lobby HUD's WEAPONS / PLAY / CLASSES row, which stays up in the range: PLAY reaches 142 up
+	-- (LobbyController/Hud: SLAB_BOTTOM 22, SLAB_SIZE.Y 101 and brackets 7 at its 1.12), and the slot in hand grows
 	-- below its own.
-	BOTTOM = 217,
-	KEY = 4,
-	KEY_SIZE = 24,
-	-- The gun in hand: this much bigger, raised, and framed this far off its edge.
-	HELD_SCALE = 1.2,
+	BOTTOM = 168,
+	KEY = 6,
+	KEY_SIZE = 30,
+	-- The gun in hand: this much bigger, raised, and framed this far off its edge. At 1.2 it was huge and lay over its
+	-- neighbours (the user, 2026-11-30).
+	HELD_SCALE = 1.06,
 	HELD_LIFT = 14,
 	HELD_OUTSET = 4,
 	GUN_SHARE = 0.95,

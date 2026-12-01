@@ -82,7 +82,8 @@ local Layout = table.freeze({
 	BUTTON_GAP = 34,
 	-- Room round a piece in its fading group: its glow, its ring and the tab over its edge (a group clips).
 	MARGIN = 48,
-	ROW_MARGIN = 28,
+	-- A row's and CONTINUE's glow reach about 34 and 40 px: at 28 they were cut off while they faded.
+	ROW_MARGIN = 44,
 })
 
 -- Seconds unless named otherwise.

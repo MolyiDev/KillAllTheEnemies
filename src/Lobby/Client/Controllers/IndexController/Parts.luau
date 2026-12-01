@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -23,14 +24,10 @@ local Progress = Motion.Progress
 
 local Parts = {}
 
--- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
--- faster; every fade runs on its own clock.
+-- The open and shut are every screen's (ScreenMotion); these are the index's own moments.
 Parts.Timing = table.freeze({
-	FADE = 0.3,
-	SLIDE = 0.42,
-	CLOSE = 0.22,
 	-- Every gesture of an open is over by now; past it the clock's ticks redraw none of them.
-	SETTLED = 1.6,
+	SETTLED = ScreenMotion.Timing.SETTLED,
 	-- A count going up is punched: its spring.
 	COUNT_PERIOD = 0.3,
 	COUNT_DAMPING = 0.5,
@@ -50,8 +47,7 @@ Parts.EDGE_SHARE = 0.85
 -- An unknown enemy's card and silhouette: his locked cards' grey violet, and the dark the silhouette is filled with.
 Parts.LOCKED = Color3.fromRGB(104, 84, 168)
 Parts.SILHOUETTE = Color3.fromRGB(44, 34, 78)
--- His thin rules, and the stat boxes' edge and face.
-Parts.RULE = Color3.fromRGB(72, 56, 112)
+-- The stat boxes' edge and face. Rules are every screen's (Heading.Rule).
 Parts.STAT_EDGE = Color3.fromRGB(54, 47, 73)
 Parts.STAT_FACE = Color3.fromRGB(29, 25, 47)
 -- What a page with nothing found yet is drawn as on its card.
@@ -206,19 +202,33 @@ function Parts.Elapsed(state: Types.TIndexState): () -> number
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel: decelerating in after `delay`, accelerating out.
+-- How far from its place a piece on a panel is, as a share of its travel, decelerating in after `delay`; 0 while the
+-- screen shuts, when it leaves with its panel.
 function Parts.Away(state: Types.TIndexState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE))
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
 -- How transparent a piece is: its fade in after `delay` (away at once, gentle onto the mark), an even fade out.
 function Parts.Faded(state: Types.TIndexState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Out(Progress(elapsed(), delay, Parts.Timing.FADE)) end
-		return Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
+	end)
+end
+
+-- Px off its place panel `order` is (ScreenMotion.Drop): dropping in after the panels before it, lifted out with
+-- every panel at once.
+function Parts.Drop(state: Types.TIndexState, elapsed: () -> number, order: number): () -> number
+	return derive(function(): number
+		return ScreenMotion.Drop(state.IsOpen(), elapsed(), ScreenMotion.PanelDelay(order))
+	end)
+end
+
+-- The light's travel across panel `order` as it lands.
+function Parts.Landed(state: Types.TIndexState, elapsed: () -> number, order: number): () -> number
+	return derive(function(): number
+		return ScreenMotion.Landed(state.IsOpen(), elapsed(), ScreenMotion.PanelDelay(order))
 	end)
 end
 

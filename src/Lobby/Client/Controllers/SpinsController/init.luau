@@ -44,7 +44,7 @@ local Tune = table.freeze({
 	MOTION_SECONDS = 1.8,
 	-- The prize sets off this long after the reel has landed.
 	PAY_DELAY = 0.35,
-	-- SPIN wobbles this long after the page starts coming in: once it has risen into place.
+	-- SPIN wobbles this long after the page starts coming in: once it has dropped into place.
 	BECKON_DELAY = 0.5,
 	-- And this long after a spin's prize has landed, while another spin waits.
 	AFTER_SPIN_BECKON_DELAY = 0.15,
@@ -536,7 +536,7 @@ end
 function SpinsController.BuildPage(lift: () -> number, shape: () -> Shape.TShape): (Frame, Frame, () -> number)
 	-- Drawn only while it is on show or still leaving: hidden, the page costs nothing.
 	local isDrawn = vide.derive(function(): boolean
-		return state.IsOpen() or state.Now() - state.ToggledAt() < Screen.LEAVE_SECONDS + 0.05
+		return state.IsOpen() or state.Now() - state.ToggledAt() < Screen.LEAVE_SECONDS
 	end)
 	local page, flights, shake = Screen.Build(state, actions, lift, shape)
 	flightLayer = create("Frame")({
@@ -574,13 +574,12 @@ local function updateSecondsLeft(now: number)
 	if left ~= state.SecondsLeft() then state.SecondsLeft(left) end
 end
 
--- The screen's fit, and where the HUD's pill is in its 1920 x 1080: the HUD is scaled by the height under Roblox's top
--- bar (Theme's clamp), the screen by whichever side fits, from its middle.
+-- The screen's fit, and where the HUD's pill is in its 1920 x 1080: the HUD is scaled by the screen's height (Theme's
+-- clamp, LobbyController's Hud.ScaleFor), the screen by whichever side fits, from its middle.
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
-	local inset = GuiService:GetGuiInset().Y
 	local scale = math.max(math.min(viewport.Y / Tune.DESIGN.Y, viewport.X / Tune.DESIGN.X), 0.01)
-	local hud = Theme.HudScale(viewport.Y - inset)
+	local hud = Theme.HudScale(viewport.Y)
 	local origin = viewport / 2 - Tune.DESIGN * scale / 2
 	local pill = Vector2.new(viewport.X / 2 + Tune.PILL_X * hud, Tune.PILL_Y * hud)
 	vide.batch(function()

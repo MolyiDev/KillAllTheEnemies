@@ -6,6 +6,11 @@
 -- wave is cleared the title lifts out, the plate takes his NEXT WAVE IN plate's shape and words, the strip slides back
 -- up behind it and his countdown square pops out below. When the countdown runs out the square is swallowed by the
 -- plate, the next WAVE n drops in with a flash and rings, and the strip comes back down.
+--
+-- After a boss the same plate is the rest's: it takes the countdown's shape as for a countdown, REST rises into it and
+-- the square counts the rest down (grey and breathing while the host has paused it). When the rest gives way to the
+-- countdown, REST lifts out, NEXT WAVE IN rises in after it and the square stays, punched by its new number; while the
+-- aircraft takes others home the square is swallowed and REST holds.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -35,6 +40,7 @@ local Layout = table.freeze({
 	PREP_PLATE = Vector2.new(360, 56),
 	TITLE_SIZE = 62,
 	CAPTION_SIZE = 28,
+	REST_SIZE = 42,
 	-- The countdown square, this far under the NEXT WAVE IN plate.
 	COUNT = 98,
 	COUNT_GAP = 15,
@@ -54,10 +60,10 @@ local Layout = table.freeze({
 	VOTES = Vector2.new(236, 16),
 	VOTES_SIZE = Vector2.new(92, 72),
 	VOTES_TEXT = 29,
-	-- 2 px lower than his: SKIP WAVE's brackets reach 8 px down under a press.
-	AUTO = Vector2.new(544, 100),
+	-- 4 px lower than his: SKIP WAVE's brackets reach 10 px down under a press.
+	AUTO = Vector2.new(544, 102),
 	AUTO_SIZE = Vector2.new(380, 52),
-	AUTO_TEXT = 19,
+	AUTO_TEXT = 21,
 	AUTO_LABEL = 20,
 	-- On a pad the button that turns it stands before the word, which moves over for it.
 	AUTO_PAD_KEY = 26,
@@ -92,6 +98,8 @@ local Timing = table.freeze({
 	TICK = 0.34,
 	SHEEN = 0.7,
 	PUNCH = 0.3,
+	-- A paused rest's number breathes this slowly.
+	BREATH = 1.6,
 })
 
 -- The countdown's last seconds each send a ring out.
@@ -157,8 +165,19 @@ local function plate(state: Types.THudState): { Instance }
 		return state.PreviousPhase() == "Fighting"
 	end
 
+	-- Out of a countdown or a rest: the plate already has the countdown's shape.
 	local isFromPrep = function()
-		return state.PreviousPhase() == "Preparing"
+		local previous = state.PreviousPhase()
+		return previous == "Preparing" or previous == "Resting"
+	end
+
+	local isFromRest = function()
+		return state.PreviousPhase() == "Resting"
+	end
+
+	local isCounting = function()
+		local current = phase()
+		return current == "Preparing" or current == "Resting"
 	end
 
 	-- The wave being fought, held through the plate's change so the leaving title keeps its own number.
@@ -171,7 +190,10 @@ local function plate(state: Types.THudState): { Instance }
 	-- 0 for the WAVE plate's shape, 1 for the NEXT WAVE IN plate's.
 	local prepMix = function()
 		local current = phase()
-		if current == "Preparing" then return Motion.Out(since(Timing.RESHAPE, 0.04)) end
+		if isCounting() then
+			if isFromPrep() then return 1 end
+			return Motion.Out(since(Timing.RESHAPE, 0.04))
+		end
 		if current == "Fighting" and isFromPrep() then
 			return 1 - Motion.Out(since(Timing.RESHAPE, Timing.SLAM * 0.5))
 		end
@@ -190,7 +212,7 @@ local function plate(state: Types.THudState): { Instance }
 				Lerp(1.35, 1, Motion.Out(t))
 			)
 		end
-		if current == "Preparing" and isFromFight() then
+		if isCounting() and isFromFight() then
 			local t = since(Timing.OUT)
 			return Vector3.new(Lerp(0, -Layout.PLATE.Y * 0.7, Motion.InBack(t)), t, 1)
 		end
@@ -204,18 +226,51 @@ local function plate(state: Types.THudState): { Instance }
 			local t = since(Timing.IN, Timing.IN_DELAY)
 			return Vector2.new(Lerp(Layout.PREP_PLATE.Y * 0.8, 0, Motion.Decelerate(t)), 1 - Motion.Out(t))
 		end
-		if current == "Fighting" and isFromPrep() then
+		if current == "Fighting" and state.PreviousPhase() == "Preparing" then
 			local t = since(Timing.OUT)
 			return Vector2.new(Lerp(0, Layout.PREP_PLATE.Y * 0.7, Motion.InBack(t)), t)
 		end
 		return Vector2.new(0, 1)
 	end
 
+	-- REST: x its rise, y its transparency, z its scale. It rises in as NEXT WAVE IN does, a little big, and lifts out
+	-- upward as NEXT WAVE IN rises in under it, so the words read as one ticker.
+	local rest = function(): Vector3
+		local current = phase()
+		if current == "Resting" then
+			local t = since(Timing.IN, Timing.IN_DELAY)
+			return Vector3.new(
+				Lerp(Layout.PREP_PLATE.Y * 0.8, 0, Motion.Decelerate(t)),
+				1 - Motion.Out(t),
+				Lerp(1.25, 1, Motion.OutBack(t))
+			)
+		end
+		if isFromRest() then
+			local t = since(Timing.OUT)
+			return Vector3.new(Lerp(0, -Layout.PREP_PLATE.Y * 0.7, Motion.InBack(t)), t, 1)
+		end
+		return Vector3.new(0, 1, 1)
+	end
+
+	local isPaused = function()
+		return phase() == "Resting" and state.IsRestPaused()
+	end
+
 	-- The countdown square: x its scale, y how far it has risen into the plate.
 	local count = function(): Vector2
 		local current = phase()
 		if current == "Preparing" then
+			-- Out of a rest the square is already out: its new number punches it.
+			if isFromRest() then return Vector2.new(1, 0) end
 			return Vector2.new(Motion.OutBack(since(Timing.COUNT_IN, Timing.COUNT_IN_DELAY)), 0)
+		end
+		if current == "Resting" then
+			if state.IsRestOpen() then
+				return Vector2.new(Motion.OutBack(since(Timing.COUNT_IN, Timing.COUNT_IN_DELAY)), 0)
+			end
+			-- The rest is over and the aircraft is taking others home: swallowed by the plate, as a countdown is.
+			local k = Motion.Accelerate(Progress(state.Now(), state.RestClosedAt(), Timing.SLAM))
+			return Vector2.new(1 - k, k)
 		end
 		if current == "Fighting" and isFromPrep() then
 			-- Swells, then is swallowed by the plate above it.
@@ -233,30 +288,36 @@ local function plate(state: Types.THudState): { Instance }
 		return state.Countdown() <= HOT_SECONDS
 	end
 
+	-- A rest running out is not a start: no GO.
 	local isGo = function()
-		return state.Countdown() <= 0
+		return state.Countdown() <= 0 and phase() ~= "Resting"
 	end
 
 	local beat = function(): number
 		return Motion.Fade(state.Now(), state.CountdownAt(), Timing.TICK)
 	end
 
-	-- A white flash as a wave starts, a green one as one is cleared.
+	-- A white flash as a wave starts, a green one as one is cleared or a rest opens, a lighter one as a rest gives way to
+	-- the countdown.
 	local flash = function(): number
 		local current = phase()
 		if current == "Fighting" and isFromPrep() then
 			return 0.65 * Motion.Fade(state.Now(), state.PhaseAt() + Timing.SLAM * 0.55, Timing.FLASH)
 		end
-		if current == "Preparing" and isFromFight() then
-			return 0.5 * Motion.Fade(state.Now(), state.PhaseAt(), Timing.FLASH)
+		if isCounting() and isFromFight() then return 0.5 * Motion.Fade(state.Now(), state.PhaseAt(), Timing.FLASH) end
+		if current == "Preparing" and isFromRest() then
+			return 0.35 * Motion.Fade(state.Now(), state.PhaseAt() + Timing.IN_DELAY, Timing.FLASH)
 		end
 		return 0
 	end
 
-	-- The ring leaves as the square lands in the plate.
+	-- The ring leaves as the square lands in the plate, as REST settles in it, and as NEXT WAVE IN takes over from it.
 	local ringAt = function(): number?
-		if phase() ~= "Fighting" or not isFromPrep() then return nil end
-		return state.PhaseAt() + Timing.SLAM * 0.55
+		local current = phase()
+		if current == "Fighting" and isFromPrep() then return state.PhaseAt() + Timing.SLAM * 0.55 end
+		if current == "Resting" and isFromFight() then return state.PhaseAt() + Timing.IN_DELAY + Timing.IN * 0.5 end
+		if current == "Preparing" and isFromRest() then return state.PhaseAt() + Timing.IN_DELAY end
+		return nil
 	end
 
 	local beatRingAt = function(): number?
@@ -345,6 +406,29 @@ local function plate(state: Types.THudState): { Instance }
 					return if isBossWave() then "BOSS WAVE IN" else "NEXT WAVE IN"
 				end,
 			}),
+			label({
+				Name = "Rest",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = function()
+					return UDim2.new(0.5, 0, 0.5, math.round(rest().X))
+				end,
+				Size = UDim2.fromScale(1, 1),
+				TextSize = Layout.REST_SIZE,
+				TextTransparency = function()
+					return rest().Y
+				end,
+				TextColor3 = function()
+					return if isPaused() then Palette.Lavender else Palette.Green
+				end,
+				Text = function()
+					return if isPaused() then "PAUSED" else "REST"
+				end,
+				create("UIScale")({
+					Scale = function()
+						return rest().Z
+					end,
+				}),
+			}),
 		}),
 
 		create("Frame")({
@@ -353,7 +437,7 @@ local function plate(state: Types.THudState): { Instance }
 			BorderSizePixel = 0,
 			ZIndex = 4,
 			BackgroundColor3 = function()
-				return if phase() == "Preparing" then Palette.Green else Palette.White
+				return if isCounting() then Palette.Green else Palette.White
 			end,
 			BackgroundTransparency = function()
 				return 1 - flash()
@@ -365,7 +449,11 @@ local function plate(state: Types.THudState): { Instance }
 	})
 
 	-- His countdown square, under the NEXT WAVE IN plate.
-	local countdown = Components.Slab({ Kind = "Go" }, {
+	local countdown = Components.Slab({
+		Kind = function()
+			return if isPaused() then "Steel" else "Go"
+		end,
+	}, {
 		Name = "Countdown",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
@@ -406,6 +494,11 @@ local function plate(state: Types.THudState): { Instance }
 			ZIndex = 4,
 			Text = function()
 				return if isGo() then "GO" else tostring(state.Countdown())
+			end,
+			-- Paused, the number breathes.
+			TextTransparency = function()
+				if not isPaused() then return 0 end
+				return 0.35 + 0.35 * math.sin(state.Breath() * 2 * math.pi / Timing.BREATH)
 			end,
 			create("UIScale")({
 				Scale = function()

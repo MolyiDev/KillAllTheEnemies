@@ -83,6 +83,7 @@ return {
 		local state = {
 			Scale = source(1),
 			PageScale = source(1),
+			RightMargin = source(nil),
 			Pads = { pad },
 			Now = source(start),
 			Invitation = source(invitation),

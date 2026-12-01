@@ -97,6 +97,8 @@ MatchController.BossSecondDamage = 0
 MatchController.BossWayRound = 0
 MatchController.BossWayKills = 0
 MatchController.BossWayNeeded = 0
+-- A boss has fallen and its rest is still to come: nothing is skipped until then (Rounds.RestOwed).
+MatchController.IsRestOwed = false
 -- os.clock of the last wave done (MarkWaveDone), for the HUD's green edge.
 MatchController.WaveDoneAt = -math.huge
 -- The revive product the results offer, or 0.
@@ -115,6 +117,9 @@ MatchController.OnNukedAll = Signal.new()
 MatchController.OnHealedAll = Signal.new()
 -- (buyer, amount): a Gold pack was bought. The buyer's Gold already holds it.
 MatchController.OnGoldBought = Signal.new()
+-- A run started, the first or one over again (PLAY AGAIN, Studio's loop). Blink's MatchStarted takes one listener,
+-- this one's: everybody else listens here.
+MatchController.OnMatchStarted = Signal.new()
 
 -- The newest round MarkWaveDone has greeted.
 local waveDoneRound = 0
@@ -193,6 +198,7 @@ ServerNetworkGame.MatchStarted.On(function(mapIndex: number)
 	leaveResults()
 	changed()
 	LoadingGate.MarkReady()
+	MatchController.OnMatchStarted:Fire()
 end)
 
 ServerNetworkGame.MatchEnded.On(function(results: NetworkTypes.Server_Game_Results)
@@ -315,6 +321,11 @@ ServerNetworkRounds.BossWay.On(function(round: number, kills: number, needed: nu
 	changed()
 end)
 
+ServerNetworkRounds.RestOwed.On(function(isOwed: boolean)
+	MatchController.IsRestOwed = isOwed
+	changed()
+end)
+
 ServerNetworkRounds.Votes.On(function(votes: number, needed: number)
 	MatchController.Votes = votes
 	MatchController.VotesNeeded = needed
@@ -371,6 +382,10 @@ MatchController.OnStart = function()
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()
 		ClientNetworkGame.GameLoaded.Fire()
+	end)
+	-- The arrival waits for this from everybody (MatchService).
+	LoadingGate.OnLifted(function()
+		ClientNetworkGame.ScreenLifted.Fire()
 	end)
 end
 

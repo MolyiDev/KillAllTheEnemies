@@ -138,8 +138,9 @@ end
 -- Where the camera stands for `picture`: side on, rolled so the barrel climbs `leanDeg` to the right. The fit is of
 -- the leaned gun WITH its shadow: a gun as tall as it is long (a pistol) grows past a box fitted to it lying flat once
 -- it is turned, and sits off the middle of it; and the shadow under the gun is part of what is seen, so the two
--- together are centred, not the gun. Also returns the point it looks at, which a turn of the camera goes round.
-local function stand(picture: TPicture, leanDeg: number): (CFrame, Vector3)
+-- together are centred, not the gun. With `aspect` (the box's width over its height) the gun is fitted inside the box
+-- both ways instead of to its height alone. Also returns the point it looks at, which a turn of the camera goes round.
+local function stand(picture: TPicture, leanDeg: number, aspect: number?): (CFrame, Vector3)
 	local lean = math.rad(leanDeg)
 	local barrel, up, origin, model = picture.Barrel, picture.Up, picture.Origin, picture.Model
 	local right = barrel * math.cos(lean) - up * math.sin(lean)
@@ -147,7 +148,7 @@ local function stand(picture: TPicture, leanDeg: number): (CFrame, Vector3)
 	local leftX, rightX = reach(model, origin, right)
 	local downY, upY = reach(model, origin, top)
 	-- The box's side in studs: the gun's width, or its height and the shadow's drop under it (a share of this side).
-	local span = math.max(rightX - leftX, (upY - downY) / (1 - SHADOW_DROP * MARGIN)) * MARGIN
+	local span = math.max((rightX - leftX) / (aspect or 1), (upY - downY) / (1 - SHADOW_DROP * MARGIN)) * MARGIN
 	local center = origin + right * (leftX + rightX) / 2 + top * ((downY + upY) / 2 - SHADOW_DROP * span / 2)
 	local distance = span / 2 / math.tan(math.rad(FOV / 2))
 	return CFrame.fromMatrix(center + right:Cross(top) * distance, right, top), center
@@ -174,16 +175,20 @@ local function layer(isShadow: boolean, ambient: Color3, light: Color3, props: {
 end
 
 -- A box drawing whatever `picture` returns (nil draws nothing), redrawn when it changes. `spec.Lean` is how far the
--- barrel climbs at rest, in degrees, fitted to the box (stand). The rest of `spec` may be sources: Rotation (a turn
--- of the picture in its own plane on top of that, in degrees, about the box's middle) and Transparency (0 shown, 1
--- gone), Tint (multiplies the gun's colours, white by default: grey for one not yet owned), Yaw (the camera
--- swung this many degrees round the gun's up, for a gun turning on a stand) and Pitch (the camera swung this many
--- degrees over it first, round the picture's own across, so a tip is toward the viewer whatever the turn). `spec.Ambient` and `spec.Light` replace the light the picture is drawn under. They go to the two frames rather than the box: the shadow turns about its own middle, so it falls straight
--- down whatever the turn, and it fades with the gun. `props` are the box's own; scaling the box moves the shadow out
--- with the gun.
+-- barrel climbs at rest, in degrees, fitted to the box (stand). `spec.Fit` is the box's size when the gun must stay
+-- inside it (a ViewportFrame clips to itself): without it the gun is fitted to the box's height alone and a box
+-- narrower than the gun cuts its ends off. The rest of `spec` may be sources: Rotation (a turn of the picture in its
+-- own plane on top of that, in degrees, about the box's middle) and Transparency (0 shown, 1 gone), Tint (multiplies
+-- the gun's colours, white by default: grey for one not yet owned), Yaw (the camera swung this many degrees round the
+-- gun's up, for a gun turning on a stand) and Pitch (the camera swung this many degrees over it first, round the
+-- picture's own across, so a tip is toward the viewer whatever the turn). `spec.Ambient` and `spec.Light` replace the
+-- light the picture is drawn under. They go to the two frames rather than the box: the shadow turns about its own
+-- middle, so it falls straight down whatever the turn, and it fades with the gun. `props` are the box's own; scaling
+-- the box moves the shadow out with the gun.
 function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props: { [any]: any }): Frame
 	local fade = spec.Transparency
 	local leanDeg = spec.Lean or 0
+	local aspect = if spec.Fit then spec.Fit.X / spec.Fit.Y else nil
 	local faded = function(): number
 		return if type(fade) == "function" then fade() else fade or 0
 	end
@@ -235,7 +240,7 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		vide.untrack(function()
 			clear()
 			if not current then return end
-			local frame, center = stand(current, leanDeg)
+			local frame, center = stand(current, leanDeg, aspect)
 			rest, pivot, up = frame, center, current.Up
 			aim()
 			local light = frame:VectorToWorldSpace(KEY_LIGHT)

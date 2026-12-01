@@ -41,6 +41,7 @@ local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
+local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Bar = require(script.Bar)
 local Classes = require(script.Classes)
@@ -57,6 +58,7 @@ local InviteGiftController = require(script.Parent.InviteGiftController)
 local MutationController = require(script.Parent.MutationController)
 local RangeController = require(script.Parent.RangeController)
 local panelTop = require(script.Parent.Parent.Utils.panelTop)
+local pageSpread = require(script.Parent.Parent.Utils.pageSpread)
 local Hud = require(script.Hud)
 local Party = require(script.Party)
 local Queue = require(script.Party.Queue)
@@ -171,6 +173,11 @@ local state: Types.TLobbyState = {
 	PageScale = source(1),
 	TopInset = source(0),
 	TopbarRoom = source(0),
+	TopbarRoomRight = source(0),
+	RightMargin = source(nil :: number?),
+	PageTop = source(0),
+	PanelTop = panelTop.Top,
+	PageSpread = pageSpread.Spread,
 	Pads = pads,
 	CurrentPad = source(0),
 	IsChoosing = source(false),
@@ -223,6 +230,7 @@ local state: Types.TLobbyState = {
 	IsGemsFed = source(false),
 	GemGlintAt = source(-math.huge),
 	IsGemsDocked = source(false),
+	GemsDockAt = source(Vector2.zero),
 	IsDailyReady = source(false),
 	IsDailyWaiting = source(false),
 	IndexCount = source(0),
@@ -249,9 +257,8 @@ local state: Types.TLobbyState = {
 	AbilityPickedAt = source(-math.huge),
 	ClassLevels = source({} :: { [number]: { number } }),
 	Gems = source(0),
-	IsUpgrading = source(false),
-	UpgradePaidAt = source(-math.huge),
-	UpgradedAt = source(-math.huge),
+	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
+	UpgradeFlights = source({} :: { [string]: { [number]: number } }),
 	UpgradeRefusedAt = source(-math.huge),
 	GemsGlyph = source(nil :: GuiObject?),
 	Avatar = source(nil :: Model?),
@@ -259,11 +266,15 @@ local state: Types.TLobbyState = {
 }
 
 local stir = UiClock.Motion(state.Now)
+-- The first of our icons on the top bar's right (Daily), which the top row's room on the right ends at: Roblox's own
+-- inset does not count TopbarPlus's icons.
+local firstRightIcon: GuiObject? = nil
+-- The last of them (Settings), its panel's right edge in screen px once laid out, and the lobby gui's right edge in
+-- screen px (state.RightMargin is the room between, in page px).
+local lastRightIcon: GuiObject? = nil
+local topbarRightEdge: number? = nil
+local lobbyRightEdge = 0
 local isProfileShown = false
--- The ability upgrade asked for, and its level then: the answer is a Sync, granted when that level rose.
-local pendingUpgrade: { Class: number, Slot: number, Level: number }? = nil
--- A granted upgrade's levels, held until its Gems have flown into the star (state.UpgradedAt).
-local heldLevels: { [number]: { number } }? = nil
 local nextDailyCall = math.huge
 local nextGemGlint = math.huge
 local nextPlayCall = math.huge
@@ -310,6 +321,56 @@ local nextInvitationCall = math.huge
 -- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
 function LobbyController.IsPageOpen(): boolean
 	return state.IsClassesOpen() or WeaponsController.IsOpen()
+end
+
+-- What a piece in a gui of its own needs to stand with the lobby's (the player list), each a source read, so a view
+-- that calls one follows it: the 1080 page's fit (scale, and its top's px off the screen's top), Roblox's top bar
+-- height, whether a screen covers the lobby, and when the lobby opened (math.huge until it has).
+function LobbyController.PageScale(): number
+	return state.PageScale()
+end
+
+function LobbyController.PageTop(): number
+	return state.PageTop()
+end
+
+function LobbyController.TopInset(): number
+	return state.TopInset()
+end
+
+function LobbyController.IsCovered(): boolean
+	return state.IsCovered()
+end
+
+function LobbyController.EnteredAt(): number
+	return state.EnteredAt()
+end
+
+-- How far off its edge such a piece is, and the light crossing it as it lands, on the HUD's own entrance and step
+-- aside (Hud.Away, Hud.Landing), so it comes and goes with the rest of the HUD. Make them inside a vide root.
+function LobbyController.Away(delay: number): () -> number
+	return Hud.Away(state, delay)
+end
+
+function LobbyController.Landing(delay: number): () -> number
+	return Hud.Landing(state, delay)
+end
+
+-- Page px from the screen's right edge to the top bar's Settings button's panel's right edge, nil until laid out: what
+-- stands on the screen's right ends level with it. Reads a source, so a view that calls it follows it.
+function LobbyController.RightMargin(): number?
+	return state.RightMargin()
+end
+
+-- The highest any card on the screen's right reaches on the 1080 page (a party's invite, the surprise gift's toast)
+-- while one is up, nil while none is: what stands above them stops short of it.
+function LobbyController.RightCardTop(): number?
+	local top = nil
+	if state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt() then top = Invitation.TOP end
+	if InviteGiftController.IsShowing() then
+		top = if top then math.min(top, InviteGiftController.TOP) else InviteGiftController.TOP
+	end
+	return top
 end
 
 -- Rolls the HUD's level and Gems to the profile's. The first time, the bar fills from the start of the level and the
@@ -432,6 +493,10 @@ end
 local function updateCover()
 	local isCovered = isScreenUp()
 	local isDocked = state.IsClassesOpen() or WeaponsController.IsOpen()
+	if isDocked then
+		local dock = if state.IsClassesOpen() then Classes.GEMS_DOCK else WeaponsController.GEMS_DOCK
+		if state.GemsDockAt() ~= dock then state.GemsDockAt(dock) end
+	end
 	if state.IsGemsDocked() ~= isDocked then state.IsGemsDocked(isDocked) end
 	-- The level plate stays up over the daily and codes screens: what they pay in XP flies into it.
 	restamp(
@@ -735,22 +800,31 @@ local function refuseUpgrade()
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
--- Checked here first only to answer at once: the server checks it again. One at a time, the last one's Gems landed.
+-- Checked here first only to answer at once: the server checks it again. A press is never held for the last one's
+-- answer or Gems: it is asked at once, priced at the level the presses before it reach, against the Gems they still owe.
 local function upgradeAbility(classId: number, slot: number)
-	if state.IsUpgrading() then return end
 	local class = DataCore.Classes.ById[classId]
 	if not class or not AbilitiesCore.AbilityAt(class, slot) then return end
+	local key = Classes.UpgradeKey(classId, slot)
 	local levels = state.ClassLevels()[classId]
 	local level = if levels then levels[slot] or 1 else 1
+	local owed = 0
+	for _, ask in state.UpgradeAsks() do
+		owed += ask.Cost
+		if ask.Key == key then
+			level += 1
+		end
+	end
 	local cost = AbilitiesCore.UpgradeCost(level)
 	if not cost then return end
-	if state.Gems() < cost then
+	if state.Gems() - owed < cost then
 		refuseUpgrade()
 		return
 	end
 
-	pendingUpgrade = { Class = classId, Slot = slot, Level = level }
-	state.IsUpgrading(true)
+	local asks = table.clone(state.UpgradeAsks())
+	table.insert(asks, { Key = key, Class = classId, Slot = slot, Cost = cost })
+	state.UpgradeAsks(asks)
 	ClientNetworkClasses.Upgrade.Fire(classId, slot)
 end
 
@@ -1057,16 +1131,49 @@ local actions: Types.TLobbyActions = {
 	end,
 }
 
+-- The top row's room right of the screen's middle, up to our first icon there: written only as it changes, since the
+-- icon moves under the hand.
+local function updateTopbarRoomRight()
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local rightEdge = if firstRightIcon then firstRightIcon.AbsolutePosition.X else GuiService.TopbarInset.Max.X
+	local room = (rightEdge - viewport.X / 2) / state.Scale()
+	if state.TopbarRoomRight() ~= room then state.TopbarRoomRight(room) end
+end
+
+-- Written only as it changes. Both edges are in screen px: each gui's own px start at its inset, so its origin is
+-- added. Every gui on the screen's right is laid on DeviceSafeInsets, as the lobby's is.
+local function updateRightMargin()
+	local edge = topbarRightEdge
+	local margin = if edge and lobbyRightEdge > 0
+		then math.max((lobbyRightEdge - edge) / math.max(state.PageScale(), 0.01), 0)
+		else nil
+	if state.RightMargin() ~= margin then state.RightMargin(margin) end
+end
+
+-- The box is read, not the button, which shrinks while the icons step aside.
+local function updateTopbarRightEdge()
+	local icon = lastRightIcon
+	if not icon or icon.AbsoluteSize.X <= 0 then return end
+	local gui = icon:FindFirstAncestorWhichIsA("ScreenGui")
+	local origin = if gui then gui.AbsolutePosition.X else 0
+	topbarRightEdge = origin + icon.AbsolutePosition.X + icon.AbsoluteSize.X - Topbar.INSET
+	updateRightMargin()
+end
+
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local inset = GuiService:GetGuiInset().Y
-	local scale = Hud.ScaleFor(viewport.Y, inset)
+	local scale = Hud.ScaleFor(viewport.Y)
 	vide.batch(function()
 		state.TopInset(inset)
 		state.Scale(scale)
-		state.PageScale(math.max(math.min(viewport.Y / Theme.DESIGN_HEIGHT, viewport.X / DESIGN_WIDTH), 0.01))
+		local pageScale = math.max(math.min(viewport.Y / Theme.DESIGN_HEIGHT, viewport.X / DESIGN_WIDTH), 0.01)
+		state.PageScale(pageScale)
+		state.PageTop((viewport.Y - Theme.DESIGN_HEIGHT * pageScale) / 2)
 		state.TopbarRoom((viewport.X / 2 - GuiService.TopbarInset.Min.X) / scale)
 	end)
+	updateTopbarRoomRight()
+	updateRightMargin()
 end
 
 -- Every place of an open party, taken or not, as Shot.Taken's bits: the server hands out the lowest spots first, so a
@@ -1247,11 +1354,6 @@ local function update()
 		pendingOpen = nil
 		open()
 	end
-	if heldLevels and now >= state.UpgradedAt() then
-		state.ClassLevels(heldLevels)
-		state.IsUpgrading(false)
-		heldLevels = nil
-	end
 	if now >= nextDailyCall and not state.IsCovered() and isAnythingWaiting() then
 		-- Not over a receipt either: one granted on joining comes on as the loading screen lifts.
 		local isFree = state.CurrentPad() == 0
@@ -1270,6 +1372,7 @@ local function update()
 	-- a party's invite is on show.
 	local isInvited = state.Invitation() ~= nil and state.InvitationGoneAt() < state.InvitationAt()
 	InviteGiftController.SetBlocked(not LoadingGate.IsLifted or isScreenUp() or isInvited)
+	InviteGiftController.SetRightMargin(state.RightMargin())
 	if now >= nextPartyCall then
 		nextPartyCall = now + Party.CALL_SECONDS
 		state.PartyCallAt(now)
@@ -1448,37 +1551,52 @@ ServerNetworkLobby.InviteAnswered.On(function(userId: number, result: number)
 	end
 end)
 
--- Every Upgrade is answered with one, a refused one too.
+-- Every Upgrade is answered with one, a refused one too, in the order they were asked.
 ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { number } } })
 	local byClass = {}
 	for _, entry in classes do
 		byClass[entry.Class] = entry.Levels
 	end
 
-	local pending = pendingUpgrade
-	pendingUpgrade = nil
-	local levels = if pending then byClass[pending.Class] else nil
-	local isGranted = pending ~= nil and levels ~= nil and (levels[pending.Slot] or 1) > pending.Level
-	-- Granted, the level is shown only as its Gems land in its star (Classes' Flight, which sounds the landings).
-	if isGranted then
-		local now = UiClock.Now()
-		local landsAt = now + Classes.FLIGHT_SECONDS
-		heldLevels = byClass
-		vide.batch(function()
-			state.UpgradePaidAt(now)
-			state.UpgradedAt(landsAt)
-		end)
-		stir(landsAt + Classes.SETTLE_SECONDS)
+	-- Only an answer flies Gems: the Sync on joining, or one nobody asked for, sets the levels as they are.
+	local asks = state.UpgradeAsks()
+	local ask = asks[1]
+	if not ask then
+		state.ClassLevels(byClass)
 		return
 	end
 
-	-- A Sync while a level is held is the newer truth: it replaces it.
-	heldLevels = nil
+	-- Each level that rose flies its Gems into its star, on its own stamp: its star lights as they land.
+	local before = state.ClassLevels()
+	local now = UiClock.Now()
+	local flights = state.UpgradeFlights()
+	local rose = 0
+	for classId, levels in byClass do
+		local old = before[classId]
+		for slot, level in levels do
+			local from = if old then old[slot] or 1 else 1
+			if level <= from then continue end
+			if rose == 0 then flights = table.clone(flights) end
+			local key = Classes.UpgradeKey(classId, slot)
+			local count
+			flights[key], count = LevelStars.SetOff(flights[key], from, level, now, rose)
+			rose += count
+		end
+	end
+
+	local oldLevels = before[ask.Class]
+	local newLevels = byClass[ask.Class]
+	local isGranted = newLevels ~= nil
+		and (newLevels[ask.Slot] or 1) > (if oldLevels then oldLevels[ask.Slot] or 1 else 1)
+	local rest = table.clone(asks)
+	table.remove(rest, 1)
 	vide.batch(function()
 		state.ClassLevels(byClass)
-		state.IsUpgrading(false)
+		state.UpgradeAsks(rest)
+		state.UpgradeFlights(flights)
 	end)
-	if pending then refuseUpgrade() end
+	if rose > 0 then stir(now + LevelStars.STAGGER_SECONDS * rose + Classes.FLIGHT_SECONDS + Classes.SETTLE_SECONDS) end
+	if not isGranted then refuseUpgrade() end
 end)
 
 ServerNetworkLobby.MapRecords.On(
@@ -1605,6 +1723,9 @@ LobbyController.OnStart = function()
 			swapTo(DailyController.Open, DailyController.IsOpen)
 		end)
 		:bindEvent("deselected", DailyController.Close)
+	firstRightIcon = dailyIcon.widget
+	dailyIcon.widget:GetPropertyChangedSignal("AbsolutePosition"):Connect(updateTopbarRoomRight)
+	updateTopbarRoomRight()
 	Topbar.Dress(dailyIcon, {
 		IsSelected = DailyController.IsOpen,
 		HasBrackets = false,
@@ -1645,6 +1766,10 @@ LobbyController.OnStart = function()
 			swapTo(SettingsController.Open, SettingsController.IsOpen)
 		end)
 		:bindEvent("deselected", SettingsController.Close)
+	lastRightIcon = settingsIcon.widget
+	settingsIcon.widget:GetPropertyChangedSignal("AbsolutePosition"):Connect(updateTopbarRightEdge)
+	settingsIcon.widget:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateTopbarRightEdge)
+	updateTopbarRightEdge()
 	Topbar.Dress(settingsIcon, {
 		IsSelected = SettingsController.IsOpen,
 		HasBrackets = false,
@@ -1744,7 +1869,7 @@ LobbyController.OnStart = function()
 		Next = turnClassesPage,
 		Root = GamepadController.RootOf("Classes"),
 		Gui = "Classes",
-		Tabs = { First = "ClassesTab", Last = "EquipmentTab" },
+		Tabs = { First = "Tab1", Last = "Tab2" },
 		-- The pad walks the class list and the pieces alone (walking onto a piece picks it); every other button is a
 		-- key, from anywhere on the page. A equips (the class, or the picked piece on or off), X levels up the ability on
 		-- show or shows the piece on the character or not, Y opens the ?, L2 / R2 walk the ability cards or the slot
@@ -1953,8 +2078,7 @@ LobbyController.OnStart = function()
 			state.CanBrew(MutationController.CanBrew())
 		end)
 		vide.effect(function()
-			-- Not while an upgrade's Gems are in the air: its level is held until they land.
-			state.CanUpgradeClasses(not state.IsUpgrading() and canUpgradeClasses())
+			state.CanUpgradeClasses(canUpgradeClasses())
 		end)
 		vide.effect(function()
 			local held = DailyRewardsController.HeldGems()
@@ -1988,6 +2112,16 @@ LobbyController.OnStart = function()
 				IgnoreGuiInset = true,
 				ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+				vide.action(function(instance: Instance)
+					local gui = instance :: ScreenGui
+					local function measure()
+						lobbyRightEdge = gui.AbsolutePosition.X + gui.AbsoluteSize.X
+						updateRightMargin()
+					end
+					gui:GetPropertyChangedSignal("AbsolutePosition"):Connect(measure)
+					gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+					measure()
+				end),
 				-- Scaled from a 1080-tall design, as the HUD is, under Roblox's top bar. The level plate and the Gems
 				-- counter have their own gui (below).
 				create("Frame")({

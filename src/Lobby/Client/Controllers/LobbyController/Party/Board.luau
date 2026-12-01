@@ -32,7 +32,7 @@ local Layout = table.freeze({
 	NAME_TEXT = 34,
 	INITIALS_SCALE = 1.3,
 	TAG = Vector2.new(118, 28),
-	TAG_TEXT = 15,
+	TAG_TEXT = 20,
 	COUNT = Vector2.new(100, 36),
 	COUNT_TEXT = 20,
 	COUNT_GLYPH = 20,
@@ -41,7 +41,7 @@ local Layout = table.freeze({
 	SECONDS_X = 74,
 	SECONDS_TEXT = 40,
 	STATUS_RIGHT = 20,
-	STATUS_TEXT = 17,
+	STATUS_TEXT = 20,
 	BAR = Vector2.new(400, 5),
 	BAR_BOTTOM = 10,
 })
@@ -241,6 +241,8 @@ local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGu
 		MaxDistance = Tune.MAX_DISTANCE_STUDS,
 		LightInfluence = 0,
 		ResetOnSpawn = false,
+		-- The card's glow and the plate's shade reach past BOX, which the board is laid flush in.
+		ClipsDescendants = false,
 		Enabled = derive(function(): boolean
 			return shown() > 0.01
 		end),

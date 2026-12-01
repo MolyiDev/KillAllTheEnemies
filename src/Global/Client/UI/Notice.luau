@@ -303,6 +303,24 @@ local function modernBody(look: TLook, kind: TKind, size: number, faded: (number
 		inner,
 	})
 	local pieces = { create("UICorner")({ CornerRadius = UDim.new(0, Look.CORNER) }), faceFrame }
+	-- The edge in whole screen px over the chip, which is painted the face's colour (chipBack): an edge left as the
+	-- chip showing round an inset face snapped thicker on some sides than others below 1080.
+	if not isTag then
+		local edgeTransparency = if look == "Framed" then Look.FRAMED_EDGE else 0
+		table.insert(
+			pieces,
+			Components.Border(Look.CORNER, {
+				{
+					Name = "Edge",
+					Px = edge,
+					Color = accent,
+					Transparency = function()
+						return faded(edgeTransparency)
+					end,
+				},
+			})
+		)
+	end
 	if look == "Framed" then
 		table.insert(
 			pieces,
@@ -315,12 +333,12 @@ local function modernBody(look: TLook, kind: TKind, size: number, faded: (number
 	return { Pieces = pieces, Corner = Look.CORNER, Glow = accent }
 end
 
--- The colour the chip itself is drawn in (the edge behind the face): ink round the Sticker, the accent round a
--- Plaque, a fainter one round a Framed, and the accent under a Tag's own face (so its glow has a shape to follow).
+-- The colour the chip itself is drawn in: ink round the Sticker (its edge), the face's own under a Plaque's and a
+-- Framed's (their edge is a Border over it), and the accent under a Tag's own face (so its glow has a shape to follow).
 local function chipBack(look: TLook, kind: TKind): (Color3, number)
 	if look == "Sticker" then return Palette.Ink, 0 end
-	if look == "Framed" then return ACCENTS[kind], Look.FRAMED_EDGE end
-	return ACCENTS[kind], 0
+	if look == "Tag" then return ACCENTS[kind], 0 end
+	return PLAQUE_FACE, 0
 end
 
 -- The mark's ink: the Sticker's are drawn in their own colours; a Plaque's and a Framed's take the accent, a Tag's

@@ -1,9 +1,9 @@
 --!nonstrict
 -- The host's party screen on a 1920 x 1080 (GDD 3: form a party, select an eligible map), in the lobby screens' look:
 -- the lobby dimmed, his panel under the spins' header (the pink glyph, CREATE PARTY, the time left to pick), the map
--- (Map) and the choices beside it (Picks), the party read back in chips (CONFIG), and CREATE. The panel rises in and its
--- pieces are dealt onto it; the pad's EXIT (Exit, under it) sinks it away, and CREATE sends it off upward with a flash
--- and a ring. The queue
+-- the mode (Mode) and the map (Map) on the left, the choices and CREATE on the right (Picks). The panel's edge and glow
+-- heat to the picked difficulty's colour (Parts.Heat). The panel drops in and its pieces are dealt onto it from the top
+-- down; the pad's EXIT (Exit, under it) lifts it away, and CREATE sends it off upward with a flash and a ring. The queue
 -- that follows (Queue) and the board over each pad (Board) are its siblings.
 -- Nothing is decided here: CREATE sends the picks and the server checks every one of them again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,12 +11,13 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Map = require(script.Map)
+local Mode = require(script.Mode)
 local Parts = require(script.Parts)
 local Picks = require(script.Picks)
 local Types = require(script.Parent.Types)
@@ -24,67 +25,41 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
-local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local Timing = Parts.Timing
-local Label = Parts.Label
 
 -- Px at 1080, from the panel's top left unless said otherwise.
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
-	-- The panel, from the screen's top left.
-	PANEL = Vector2.new(310, 174),
-	SIZE = Vector2.new(1300, 732),
-	-- The spins' header: the glyph's middle and longer side, the title, the rule under it all.
-	GLYPH = Vector2.new(48.5, 48),
-	GLYPH_SIZE = 30,
-	TITLE = Vector2.new(81, 26),
-	TITLE_TEXT = 44,
-	-- The time left to pick, as the daily rewards' streak: its right end (where the rule ends), middle and letter
-	-- height, and the stopwatch just left of it.
-	CLOCK_RIGHT = 1269,
-	CLOCK_Y = 48,
-	CLOCK_TEXT = 20,
-	STOPWATCH_GLYPH = 22,
-	STOPWATCH_GAP = 10,
-	RULE = Vector2.new(31, 96),
-	RULE_WIDTH = 1238,
-	-- The rule over the footer, the party read back and CREATE.
-	FOOTER_RULE = 600,
-	CONFIG_LABEL = Vector2.new(31, 620),
-	CONFIG_LABEL_TEXT = 16,
-	CHIPS = Vector2.new(31, 646),
-	CHIP_HEIGHT = 44,
-	CHIP_TEXT = 18,
-	CHIP_PAD = 16,
-	CHIP_GAP = 10,
-	CREATE = Vector2.new(887, 622),
-	CREATE_SIZE = Vector2.new(382, 82),
-	CREATE_TEXT = 31,
-	CREATE_TRACKING = 3,
-	CREATE_ARROW = 24,
+	-- The panel, from the screen's top left: under a phone's top bar (159), its bottom at 940, clear of EXIT.
+	PANEL = Vector2.new(140, 190),
+	SIZE = Vector2.new(1640, 750),
+	-- The window's title (Heading's "Window"): its left and its top, its rule WINDOW_RULE_GAP under that.
+	TITLE = Vector2.new(Parts.Columns.LEFT, 26),
+	-- The time left to pick (Heading.Info): its right end (where the rule ends), on the title's middle line.
+	CLOCK_RIGHT = 1609,
+	RULE_WIDTH = 1578,
+	-- CREATE across the right column's foot, level with the map's path.
+	CREATE = Vector2.new(Parts.Columns.RIGHT, 612),
+	CREATE_SIZE = Vector2.new(Parts.Columns.RIGHT_WIDTH, 108),
+	CREATE_TEXT = 42,
+	CREATE_TRACKING = 4,
+	CREATE_ARROW = 32,
 	-- Room round the panel inside the group that fades it, for the glow, the brackets and CREATE's ring.
 	MARGIN = 120,
 })
 
+local Shared = ScreenMotion.Timing
 local Gesture = table.freeze({
-	DIM = 0.3,
-	TITLE_DELAY = 0.06,
-	TITLE = 0.32,
-	TITLE_SLIDE = 22,
-	RULE_DELAY = 0.1,
-	RULE = 0.45,
-	CHIPS_DELAY = 0.32,
-	CHIPS_STAGGER = 0.04,
-	CREATE_DELAY = 0.36,
-	-- A chip whose word changes punches and flashes.
-	CHIP_PUNCH = 0.14,
-	CHIP_PERIOD = 0.3,
-	CHIP_DAMPING = 0.5,
-	CHIP_FLASH = 0.35,
-	CHIP_FLASH_PEAK = 0.3,
+	DIM = Shared.DIM,
+	TITLE_DELAY = Shared.TITLE_DELAY,
+	-- CREATE is the last row of the right column's wave (ScreenMotion.Deal, under Picks' two).
+	CREATE_ROW = 3,
+	-- The panel's edge and glow at the hottest difficulty: how far toward its colour, and how strong the glow.
+	HEAT_EDGE = 0.8,
+	HEAT_GLOW = 0.45,
 	-- CREATE: its idle light, how far it goes in while the server is asked, its share of a button's reach (it is wide),
 	-- the flash and the one ring as it goes through, the shake of a refusal.
 	SHEEN = 0.7,
@@ -119,26 +94,9 @@ Party.CALL_SECONDS = 2.6
 Party.UNLOCK_OPEN_DELAY = 0.6
 Party.UNLOCK_ARRIVE_DELAY = 0.8 * Map.SLIDE_SECONDS
 
--- His lavender rule at `y`, `width()` px long, a whole screen pixel tall at any scale: one design px under 1080 thins
--- to nothing.
-local function rule(state: Types.TLobbyState, name: string, y: number, width: () -> number): Frame
-	return create("Frame")({
-		Name = name,
-		Position = UDim2.fromOffset(Layout.RULE.X, y),
-		Size = function()
-			return UDim2.fromOffset(math.round(width()), math.max(1, 1 / state.PageScale()))
-		end,
-		BackgroundColor3 = Parts.RULE,
-		BackgroundTransparency = Parts.RULE_TRANSPARENCY,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-	})
-end
-
--- The time the host has left to pick (PadsCore.CHOOSE_SECONDS, run by the server), as the quests' reset clock.
--- Right-aligned at CLOCK_RIGHT but punched from its centre: an unseen copy gives the holder the text's width, and the
--- seen label hangs centred off a zero-size pin, so its swell never resizes the holder.
-local function clock(state: Types.TLobbyState): Frame
+-- The time the host has left to pick (PadsCore.CHOOSE_SECONDS, run by the server), in Heading's gold words. In its last
+-- seconds every second punches it and warms it toward pink, and the last few tick.
+local function clock(state: Types.TLobbyState, slide: () -> number, shown: () -> number): Frame
 	local seconds = derive(function(): number
 		local pad = state.Pads[state.CurrentPad()]
 		return if pad then pad.Seconds() else -1
@@ -149,225 +107,60 @@ local function clock(state: Types.TLobbyState): Frame
 		strikePunch(Gesture.CLOCK_PUNCH)
 		if current > 0 and current <= Gesture.TICK_SECONDS then SoundsCore.PlayUINamed("UI", "CountdownTick") end
 	end)
-	local color = derive(function(): Color3
-		local current = seconds()
-		if current < 0 or current > Gesture.HURRY_SECONDS then return Palette.Gold end
-		return Palette.Pink:Lerp(Palette.Gold, current / Gesture.HURRY_SECONDS)
-	end)
-	local text = derive(function(): string
-		return `CLOSES IN {math.max(seconds(), 0)}s`
-	end)
 
-	return create("Frame")({
-		Name = "Clock",
-		AnchorPoint = Vector2.new(1, 0.5),
-		Position = UDim2.fromOffset(Layout.CLOCK_RIGHT, Layout.CLOCK_Y),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, Layout.CLOCK_TEXT),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		Visible = function()
-			return seconds() >= 0
+	return Heading.Info({
+		Text = function()
+			return `CLOSES IN {math.max(seconds(), 0)}s`
 		end,
-		Label({
-			Name = "Width",
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.CLOCK_TEXT),
-			TextSize = Layout.CLOCK_TEXT,
-			TextTransparency = 1,
-			Text = text,
-		}),
-		create("Frame")({
-			Name = "Pin",
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(),
-			BackgroundTransparency = 1,
-			Label({
-				Name = "Text",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.CLOCK_TEXT),
-				TextSize = Layout.CLOCK_TEXT,
-				TextColor3 = color,
-				Text = text,
-				create("UIScale")({
-					Scale = function()
-						return 1 + punch()
-					end,
-				}),
-				Components.Picture(EIcons.Stopwatch, {
-					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.new(0, -Layout.STOPWATCH_GAP, 0.5, 0),
-					Size = Components.PictureBox(Layout.STOPWATCH_GLYPH),
-					ZIndex = 4,
-				}),
-			}),
+		Color = function()
+			local current = seconds()
+			if current < 0 or current > Gesture.HURRY_SECONDS then return Palette.Gold end
+			return Palette.Pink:Lerp(Palette.Gold, current / Gesture.HURRY_SECONDS)
+		end,
+		Slide = slide,
+		Shown = function()
+			return if seconds() >= 0 then shown() else 0
+		end,
+	}, {
+		Name = "Clock",
+		Position = UDim2.fromOffset(Layout.CLOCK_RIGHT, Layout.TITLE.Y + Heading.Look.WINDOW_TITLE / 2),
+		create("UIScale")({
+			Scale = function()
+				return 1 + punch()
+			end,
 		}),
 	})
 end
 
 local function header(state: Types.TLobbyState, elapsed: () -> number): { Instance }
-	local away = derive(function(): number
-		if not state.IsChoosing() then return 0 end
-		return 1 - Motion.Decelerate(Progress(elapsed(), Gesture.TITLE_DELAY, Gesture.TITLE))
+	local slide = derive(function(): number
+		return ScreenMotion.Title(state.IsChoosing(), elapsed(), Gesture.TITLE_DELAY)
+	end)
+	-- The title fades up on its own clock as it slides; shutting, it leaves with the panel.
+	local shown = derive(function(): number
+		if not state.IsChoosing() then return 1 end
+		return ScreenMotion.Shown(true, elapsed(), Gesture.TITLE_DELAY)
 	end)
 	local drawn = derive(function(): number
-		if not state.IsChoosing() then return 1 end
-		return Motion.Decelerate(Progress(elapsed(), Gesture.RULE_DELAY, Gesture.RULE))
+		return ScreenMotion.Rule(state.IsChoosing(), elapsed(), Gesture.TITLE_DELAY)
 	end)
 
 	return {
-		create("Frame")({
-			Name = "Title",
-			Position = function()
-				return UDim2.fromOffset(-math.round(Gesture.TITLE_SLIDE * away()), 0)
-			end,
-			Size = UDim2.fromOffset(600, Layout.RULE.Y),
-			BackgroundTransparency = 1,
+		Heading.Title("Window", {
+			Text = "CREATE PARTY",
+			Glyph = EIcons.Friends,
+			Slide = slide,
+			Shown = shown,
+		}, {
+			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Heading.Look.WINDOW_TITLE / 2),
+		}),
+		clock(state, slide, shown),
+		Heading.Rule({
+			Width = Layout.RULE_WIDTH,
+			Drawn = drawn,
+		}, {
+			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Heading.Look.WINDOW_RULE_GAP),
 			ZIndex = 4,
-			Components.Picture(EIcons.Friends, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-				Size = Components.PictureBox(Layout.GLYPH_SIZE),
-				ZIndex = 4,
-			}),
-			Label({
-				Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
-				Size = UDim2.fromOffset(520, Layout.TITLE_TEXT),
-				TextSize = Layout.TITLE_TEXT,
-				Text = "CREATE PARTY",
-			}),
-		}),
-		clock(state),
-		rule(state, "Rule", Layout.RULE.Y, function()
-			return Layout.RULE_WIDTH * drawn()
-		end),
-	}
-end
-
--- One pick read back on a plaque: it punches and flashes as its word changes. The row lays out a slot sized by a hidden
--- copy of the word, and the plaque stands in it by its middle, so it grows and punches from there.
-local function chip(state: Types.TLobbyState, elapsed: () -> number, order: number, color: any, text: () -> string)
-	local dealt = Parts.Dealt(state, elapsed, Gesture.CHIPS_DELAY + Gesture.CHIPS_STAGGER * (order - 1))
-	local punch, strikePunch = Hand.Kick(Gesture.CHIP_PERIOD, Gesture.CHIP_DAMPING)
-	local changedAt = source(-math.huge)
-	local flash = Parts.Since(state, changedAt, Gesture.CHIP_FLASH)
-	local word = derive(text)
-	Parts.OnChange(word, function()
-		strikePunch(Gesture.CHIP_PUNCH)
-		changedAt(UiClock.Now())
-	end)
-
-	-- The word's width as drawn, read off a hidden copy: a slot sized by children sized by it would never settle.
-	local wordWidth = source(0)
-
-	return create("Frame")({
-		Name = `Chip{order}`,
-		LayoutOrder = order,
-		Size = function()
-			return UDim2.fromOffset(wordWidth() + 2 * Layout.CHIP_PAD, Layout.CHIP_HEIGHT)
-		end,
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		Label({
-			Name = "Measure",
-			Size = UDim2.fromOffset(600, Layout.CHIP_HEIGHT),
-			TextSize = Layout.CHIP_TEXT,
-			TextTransparency = 1,
-			Text = word,
-			-- TextBounds is in screen px, under the root's UIScale; the width is in design px.
-			vide.changed("TextBounds", function(bounds: Vector2)
-				wordWidth(math.ceil(bounds.X / math.max(vide.untrack(state.PageScale), 0.01)))
-			end),
-		}),
-		Parts.Plaque({
-			Name = "Plaque",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-			ZIndex = 4,
-			create("UIScale")({
-				Scale = function()
-					return dealt() * (1 + punch())
-				end,
-			}),
-			create("Frame")({
-				Name = "Flash",
-				Position = UDim2.fromOffset(2, 2),
-				Size = UDim2.new(1, -4, 1, -4),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				Visible = function()
-					return flash() < 1
-				end,
-				BackgroundTransparency = function()
-					return 1 - Gesture.CHIP_FLASH_PEAK * (1 - flash())
-				end,
-				ZIndex = 5,
-			}),
-			Label({
-				Name = "Word",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = Layout.CHIP_TEXT,
-				TextColor3 = color,
-				ZIndex = 6,
-				Text = word,
-				create("UIPadding")({ PaddingTop = UDim.new(0, 2) }),
-			}),
-		}),
-	})
-end
-
-local function readBack(state: Types.TLobbyState, elapsed: () -> number): { Instance }
-	-- Nil on the path's '?'.
-	local function picked(): MapsCore.TMap?
-		return Parts.ShownMap(state.PickMap(), Parts.PathCount(state))
-	end
-
-	return {
-		Label({
-			Name = "ConfigLabel",
-			Position = UDim2.fromOffset(Layout.CONFIG_LABEL.X, Layout.CONFIG_LABEL.Y),
-			Size = UDim2.fromOffset(400, Layout.CONFIG_LABEL_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.CONFIG_LABEL_TEXT,
-			TextColor3 = Palette.Lavender,
-			Text = "CONFIG",
-		}),
-		create("Frame")({
-			Name = "Chips",
-			Position = UDim2.fromOffset(Layout.CHIPS.X, Layout.CHIPS.Y),
-			Size = UDim2.fromOffset(Layout.CREATE.X - Layout.CHIPS.X - 20, Layout.CHIP_HEIGHT),
-			BackgroundTransparency = 1,
-			ZIndex = 4,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, Layout.CHIP_GAP),
-			}),
-			chip(state, elapsed, 1, function()
-				local map = picked()
-				return if map then Parts.AccentOf(map) else Palette.Lavender
-			end, function()
-				local map = picked()
-				return if map then string.upper(map.DisplayName) else "???"
-			end),
-			chip(state, elapsed, 2, function()
-				return Parts.DIFFICULTY_COLORS[state.PickDifficulty()] or Palette.Green
-			end, function()
-				return string.upper(state.PickDifficulty())
-			end),
-			chip(state, elapsed, 3, Palette.White, function()
-				return Parts.PARTY_NAMES[state.PickPlayers()] or `{state.PickPlayers()} PLAYERS`
-			end),
-			chip(state, elapsed, 4, Palette.White, function()
-				return if state.PickFriendsOnly() then "FRIENDS" else "PUBLIC"
-			end),
 		}),
 	}
 end
@@ -380,7 +173,7 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 		return Parts.Opened(state, state.PickMap()) >= 1
 	end)
 	local hand = Hand.React("Operate", isLive)
-	local dealt = Parts.Dealt(state, elapsed, Gesture.CREATE_DELAY)
+	local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.CREATE_ROW))
 	-- Asked and not answered yet. The server answers by moving the pad on, so a press it turned down is let go after a
 	-- while rather than holding CREATE in.
 	local isPending = derive(function(): boolean
@@ -438,7 +231,7 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),
-			Components.Sheen(Hand.Sheen(hand, idle), 3),
+			Components.Sheen(Hand.Sheen(hand, idle), 3, size.X / size.Y),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -522,27 +315,25 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 	return { button, ring }
 end
 
-function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): ScreenGui
+-- `modes` is Parts.MODES unless a story shows others.
+function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, modes: { Parts.TMode }?): ScreenGui
 	local elapsed = Parts.Elapsed(state)
-	-- Shut by the party going up rather than by the host leaving: it lifts away rather than sinking.
+	local heat, heatColor = Parts.Heat(state)
+	-- Shut by the party going up rather than by the host leaving: it lifts away further and faster.
 	local isLaunch = derive(function(): boolean
 		if state.IsChoosing() then return false end
 		local since = state.ChoosingAt() - state.CreatedAt()
 		return since >= 0 and since < Gesture.LAUNCH_WINDOW
 	end)
-	local exitSeconds = function(): number
-		return if isLaunch() then Timing.LAUNCH else Timing.CLOSE
-	end
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.
 	local shown = derive(function(): number
-		if state.IsChoosing() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, exitSeconds())
+		if not isLaunch() then return ScreenMotion.Shown(state.IsChoosing(), elapsed()) end
+		return 1 - Progress(elapsed(), 0, Timing.LAUNCH)
 	end)
 	-- How far under its place the panel is, in px (over it as it lifts away).
 	local drop = derive(function(): number
-		if state.IsChoosing() then return Timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.OPEN))) end
-		local t = Motion.Accelerate(Progress(elapsed(), 0, exitSeconds()))
-		return if isLaunch() then -Timing.LAUNCH_RISE * t else Timing.SINK * t
+		if not isLaunch() then return ScreenMotion.Drop(state.IsChoosing(), elapsed()) end
+		return -Timing.LAUNCH_RISE * Motion.Accelerate(Progress(elapsed(), 0, Timing.LAUNCH))
 	end)
 	local isDrawn = derive(function(): boolean
 		return shown() > 0
@@ -592,17 +383,26 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 					Position = UDim2.fromOffset(-margin, -margin),
 					Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
 				}, {
-					Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
+					Components.Panel({
+						Brackets = true,
+						TexturePhase = Vector2.zero,
+						Wide = true,
+						Tall = true,
+						Stroke = function()
+							return Palette.EdgePink:Lerp(heatColor(), Gesture.HEAT_EDGE * heat())
+						end,
+						Glow = heatColor,
+						GlowTransparency = function()
+							return 1 - Gesture.HEAT_GLOW * heat()
+						end,
+					}, {
 						Name = "Panel",
 						Position = UDim2.fromOffset(margin, margin),
 						Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
 						header(state, elapsed),
-						Map.Build(state, actions, elapsed),
+						Mode.Build(state, actions, elapsed, modes),
+						Map.Build(state, actions, elapsed, heat, heatColor),
 						Picks.Build(state, actions, elapsed),
-						rule(state, "FooterRule", Layout.FOOTER_RULE, function()
-							return Layout.RULE_WIDTH
-						end),
-						readBack(state, elapsed),
 						createButton(state, actions, elapsed),
 					}),
 				}),

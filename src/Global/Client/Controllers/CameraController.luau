@@ -173,10 +173,9 @@ local landPos, landVel = 0, 0
 -- The deepest fall speed of this airborne stretch: the touchdown snap zeroes velocity before the state fires.
 local airborneFallSpeed = 0
 local pendingLookAt: Vector3? = nil
--- A cutscene's camera (Script): it builds the whole camera each frame. The zoom the player had when it took over, to
--- hand back at.
+-- A cutscene's camera (Script): it builds the whole camera each frame. The field of view the player had when it took
+-- over, to hand back at.
 local scripted: ((dt: number) -> (CFrame, number))? = nil
-local scriptedZoom = 0
 local scriptedFov = 70
 local stateConnection: RBXScriptConnection? = nil
 
@@ -350,15 +349,31 @@ end
 -- Where Script(nil, `lookAt`) puts the camera: behind the player, looking at `lookAt` when given (else along the camera
 -- as it is), at the zoom and field of view they had before the script; and the subject it looks at. nil with no body.
 -- A script that glides here before handing back hands back without a cut.
-function CameraController.ReturnPose(lookAt: Vector3?): (CFrame?, number, Vector3?)
+-- (the PlayerModule's camera, the view drawn from it, the subject): at the player's own zoom, so the PlayerModule
+-- carries on from it, and drawn with the shoulder this module lays on it, so a scene blending onto it ends where the
+-- next frame is.
+local function returnFrame(lookAt: Vector3?): (CFrame?, CFrame?, Vector3?)
 	local root = selfRoot
-	if not root then return nil, scriptedFov, nil end
+	if not root then return nil, nil, nil end
 	local subject = root.Position + Vector3.new(0, 1.5, 0)
 	local toward = if lookAt then lookAt - subject else Workspace.CurrentCamera.CFrame.LookVector
 	local flat = Vector3.new(toward.X, math.min(toward.Y, 0) * 0.2, toward.Z)
 	local look = if flat.Magnitude > 1e-3 then flat.Unit else -Vector3.zAxis
-	local eye = subject - look * math.max(scriptedZoom, 8) + Vector3.new(0, 2, 0)
-	return CFrame.lookAt(eye, subject), scriptedFov, subject
+	local zoom = math.max(ZoomController.GetTargetZoom(), Tune.FIRST_PERSON_ZOOM)
+	local framed = CFrame.lookAt(subject + (Vector3.yAxis * 0.2 - look).Unit * zoom, subject)
+
+	local headAlpha = clamp(zoom / Tune.HEAD_FADE_DISTANCE, 0, 1)
+	local drawn = framed
+	if lockBlend > 1e-3 or headAlpha < 1 then
+		drawn *= CFrame.new(Tune.FIRST_PERSON_OFFSET:Lerp(Tune.SHOULDER_OFFSET * lockBlend, headAlpha))
+	end
+	return framed, drawn, subject
+end
+
+-- The view a scene hands back on: blend onto it and the hand back is seamless.
+function CameraController.ReturnPose(lookAt: Vector3?): (CFrame?, number, Vector3?)
+	local _, drawn, subject = returnFrame(lookAt)
+	return drawn, scriptedFov, subject
 end
 
 -- Takes the camera for a cutscene: from the next frame `step(dt)` builds it whole, (CFrame, field of view), and only
@@ -366,24 +381,26 @@ end
 function CameraController.Script(step: ((dt: number) -> (CFrame, number))?, lookAt: Vector3?)
 	local camera = Workspace.CurrentCamera
 	if step then
-		if not scripted then
-			scriptedZoom = (camera.Focus.Position - camera.CFrame.Position).Magnitude
-			scriptedFov = camera.FieldOfView
-		end
+		if not scripted then scriptedFov = camera.FieldOfView end
 		scripted = step
 		camera.CameraType = Enum.CameraType.Scriptable
 		return
 	end
 	if not scripted then return end
 
-	local pose, fov, subject = CameraController.ReturnPose(lookAt)
+	local framed, _, subject = returnFrame(lookAt)
 	scripted = nil
-	camera.FieldOfView = fov
-	if pose and subject then
-		camera.CFrame = pose
+	camera.FieldOfView = scriptedFov
+	if framed and subject then
+		camera.CFrame = framed
 		camera.Focus = CFrame.new(subject)
 	end
 	camera.CameraType = Enum.CameraType.Custom
+end
+
+-- A cutscene has the camera (Script).
+function CameraController.IsScripted(): boolean
+	return scripted ~= nil
 end
 
 -- Pushes a held shot's eye along its view at `speed` studs a second; its spring brings it back.

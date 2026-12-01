@@ -20,6 +20,7 @@ local GamepadController = require(script.Parent.GamepadController)
 local TouchFireController = require(script.Parent.TouchFireController)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -39,8 +40,8 @@ local Tune = table.freeze({
 	-- The panel is 1040 px of a 1080-tall design; on a screen narrower than this many design px it is fitted to the
 	-- width instead.
 	DESIGN_WIDTH = 1120,
-	-- Longer than the screen's way out (SettingsUI): it is drawn this long after it is shut.
-	LEAVE_SECONDS = 0.5,
+	-- It is drawn this long after it is shut, for its way out.
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- Above the HUD, the lobby's screens, the upgrade cards (10) and the hurt vignette (11): a tie with the cards left
 	-- their full-screen catch over it, taking every press.
 	DISPLAY_ORDER = 15,

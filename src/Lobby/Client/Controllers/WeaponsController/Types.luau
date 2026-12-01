@@ -8,6 +8,9 @@ export type Source<T> = vide.Source<T>
 -- What a press is waiting on the server for.
 export type TRequest = "Buy" | "Upgrade" | "Equip" | "Show"
 
+-- A level asked for and not answered yet: the gun Id and the Gems it costs.
+export type TUpgradeAsk = { Gun: number, Cost: number }
+
 export type TWeaponsState = {
 	Scale: Source<number>,
 	-- UiClock time, written only while a timed gesture runs.
@@ -39,16 +42,20 @@ export type TWeaponsState = {
 	ShownAt: Source<number>,
 	ShownFor: Source<number>,
 	Gems: Source<number>,
-	-- The press waiting on the server, nil for none.
+	-- The purchase, equip or SHOW waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
+	-- The levels asked for and not answered yet, oldest first, and each granted level's moment its Gems set off from
+	-- the pill, by gun Id and star: its star lights as they land (LevelStars).
+	UpgradeAsks: Source<{ TUpgradeAsk }>,
+	UpgradeFlights: Source<{ [number]: { [number]: number } }>,
 	-- The answers worth a gesture: the gun, and when its moment starts. A purchase's moment starts once the Gems have
 	-- flown into it (Flight), so its stamp is in the future when it is written.
 	BoughtGun: Source<number>,
 	BoughtAt: Source<number>,
 	UpgradedGun: Source<number>,
 	UpgradedAt: Source<number>,
-	-- When the Gems for the last purchase or upgrade set off, which one it was, and where from: the HUD's Gems glyph
-	-- in his 1920 x 1080, read as they set off.
+	-- When the Gems for the last purchase set off, and where Gems set off from: the HUD's Gems glyph in his 1920 x
+	-- 1080, read as they set off.
 	PaidAt: Source<number>,
 	PaidFor: Source<TRequest>,
 	GemsFrom: Source<Vector2>,

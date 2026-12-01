@@ -157,7 +157,9 @@ return function(Icon)
 	container[screenGuiCenterClipped.Name] = screenGuiCenterClipped
 
 	local holderReduction = -24
-	local left = Instance.new("ScrollingFrame")
+	-- Local change: a plain Frame, not TopbarPlus's ScrollingFrame (scrolling was off). A ScrollingFrame clips whatever
+	-- its ClipsDescendants says, so the icons' glow and shadow (UI.Topbar's skin) were cut off along the bar's bottom.
+	local left = Instance.new("Frame")
 	left:SetAttribute("IsAHolder", true)
 	left.Name = "Left"
 	insetChanged:Connect(function()
@@ -168,16 +170,9 @@ return function(Icon)
 	left.Visible = true
 	left.ZIndex = 1
 	left.Active = false
-	left.ClipsDescendants = true
-	left.HorizontalScrollBarInset = Enum.ScrollBarInset.None
-	left.CanvasSize = UDim2.new(0, 0, 1, -1) -- This -1 prevents a dropdown scrolling appearance bug
-	left.AutomaticCanvasSize = Enum.AutomaticSize.X
-	left.ScrollingDirection = Enum.ScrollingDirection.X
-	left.ScrollBarThickness = 0
+	left.ClipsDescendants = false
 	left.BorderSizePixel = 0
 	left.Selectable = false
-	left.ScrollingEnabled = false --true
-	left.ElasticBehavior = Enum.ElasticBehavior.Never
 	left.Parent = holders
 
 	local UIListLayout = Instance.new("UIListLayout")
@@ -194,7 +189,6 @@ return function(Icon)
 	insetChanged:Connect(function()
 		center.UIListLayout.Padding = UDim.new(0, startInset)
 	end)
-	center.ScrollingEnabled = false
 	center.UIListLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	center.Name = "Center"
 	center.Parent = holdersCenter

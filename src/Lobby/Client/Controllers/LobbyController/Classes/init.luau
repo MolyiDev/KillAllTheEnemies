@@ -17,10 +17,15 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -30,6 +35,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local Flight = require(script.Flight)
 local Stage = require(script.Stage)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
+local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -42,16 +48,10 @@ local Progress = Motion.Progress
 -- His drawn rects (outer, edge included) in px at 1920 x 1080. The list from the frame's top left, the tabs from its
 -- top middle, the info panel's right edge from the frame's right.
 local Layout = table.freeze({
-	-- The tabs, each one's left from the middle, over his span: 237 wide and 23 apart rather than his 240 and 15, as a
-	-- Take tab's brackets reach 17 px out under a press (UI.md, "Brackets, picked and side by side"). The glider is a px
-	-- bigger all round than the plate it lies on; the picked tab's glyph stands GLYPH_GAP before its word.
-	TAB_LEFTS = { -249, 12 },
+	-- The tabs' top edge (TabBar draws them, centred), and their size: alone over the page, at every other bar's size
+	-- they read as tiny (the user, 2026-11-30).
 	TAB_TOP = 52,
-	TAB_SIZE = Vector2.new(237, 64),
-	TAB_BRACKET_LENGTH = 16,
-	TAB_GLYPH = 22,
-	TAB_GLYPH_GAP = 12,
-	TAB_TEXT = 26,
+	TAB_SCALE = 1.3,
 	-- The two side panels; the info panel's right edge is INFO_RIGHT from the screen's.
 	LIST = Vector2.new(40, 190),
 	INFO_RIGHT = 40,
@@ -61,15 +61,10 @@ local Layout = table.freeze({
 	INFO_TEXTURE = Vector2.new(380, 80),
 	PANEL_SIZE = Vector2.new(440, 850),
 	PANEL_BRACKET_LENGTH = 24,
-	-- A panel's header, from its corner: the glyph's middle, the title, the count's right edge, the rule.
-	HEADER_GLYPH = Vector2.new(35, 39),
-	HEADER_HELMET = 20,
-	HEADER_STAR = 20,
-	HEADER_TITLE = Vector2.new(56, 24),
-	HEADER_TEXT = 29,
-	HEADER_INFO_RIGHT = 418,
-	HEADER_INFO_Y = 30,
-	HEADER_INFO_TEXT = 18,
+	-- A panel's header (Heading's panel title), from its corner: the title row's left and middle, the count's right and
+	-- middle, the rule.
+	HEADER = Vector2.new(24, 39),
+	HEADER_INFO = Vector2.new(418, 40),
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 392,
 	-- A class card in the list, and inside it the glyph's box, the rarity, the name and the EQUIPPED tag.
@@ -80,59 +75,51 @@ local Layout = table.freeze({
 	GLYPH_BOX_SIZE = Vector2.new(63, 64),
 	CLASS_GLYPH = 44,
 	RARITY = Vector2.new(92, 20),
-	RARITY_TEXT = 15,
+	RARITY_TEXT = 20,
 	CLASS_NAME = Vector2.new(92, 45),
 	CLASS_NAME_TEXT = 26,
-	TAG = Vector2.new(285, 10),
-	TAG_SIZE = Vector2.new(95, 24),
-	TAG_TEXT = 13,
+	TAG = Vector2.new(254, 8),
+	TAG_SIZE = Vector2.new(126, 28),
+	TAG_TEXT = 20,
 	-- The ability cards, from the info panel's corner, and inside one its picture's box.
-	-- 117 wide and 21 apart rather than his 123 and 12, over the same span: two cards' brackets crossed at his.
+	-- 116 wide and 22 apart rather than his 123 and 12, over the same span: two cards' brackets crossed at his.
 	ABILITY_LEFTS = { 23, 161, 299 },
 	ABILITY_TOP = 88,
-	ABILITY_SIZE = Vector2.new(117, 128),
-	PICTURE_SIZE = 84,
+	ABILITY_SIZE = Vector2.new(116, 128),
+	PICTURE_SIZE = 92,
 	-- The picked ability's name, ?, stars, stat rows and the two slabs, from the info panel's corner.
 	ABILITY_NAME = Vector2.new(24, 240),
-	ABILITY_NAME_TEXT = 48,
+	-- Every details panel's name: 56, shrinking to fit its width.
+	ABILITY_NAME_TEXT = 56,
 	HELP = Vector2.new(376, 244),
-	HELP_SIZE = 40,
-	HELP_TEXT = 26,
+	HELP_SIZE = DetailParts.Look.HELP_SIZE,
 	STARS = Vector2.new(35, 310),
-	STAR_STEP = 33,
-	STAR_GLYPH = 20,
+	-- Every details panel's stars (the weapons screen's).
+	STAR_STEP = 32,
+	STAR_GLYPH = 23,
 	STAT_X = 24,
 	STAT_TOPS = { 342, 418 },
 	STAT_SIZE = Vector2.new(392, 64),
 	STAT_LABEL = Vector2.new(18, 23),
-	STAT_LABEL_TEXT = 18,
+	STAT_LABEL_TEXT = 20,
 	STAT_VALUE_RIGHT = 378,
 	STAT_VALUE_Y = 16,
 	STAT_VALUE_TEXT = 32,
 	-- The arrow between a stat's value and the next level's (his is the font's own), and the room either side of it.
 	STAT_ARROW_TEXT = 24,
 	STAT_ARROW_GAP = 8,
-	-- The next level's price over UPGRADE: its row's top (51 over the slab, as he drew it), the glyph's longer side,
-	-- the gap and the number's size.
-	COST_Y = 601,
-	COST_GLYPH = 27,
-	COST_GAP = 10,
-	COST_TEXT = 34,
+	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
+	-- of its brackets at a press.
+	COST = Vector2.new(24, 542),
 	DESCRIPTION = Vector2.new(24, 296),
 	DESCRIPTION_WIDTH = 392,
-	DESCRIPTION_TEXT = 18,
+	DESCRIPTION_TEXT = 21,
 	DESCRIPTION_PAD = 16,
 	UPGRADE = Vector2.new(22, 652),
 	EQUIP = Vector2.new(22, 749),
 	SLAB_SIZE = Vector2.new(394, 78),
-	UPGRADE_TEXT = 29,
-	UPGRADE_TRACKING = 1,
-	EQUIP_TEXT = 35,
-	EQUIP_TRACKING = 0,
-	EQUIP_TEXT_LEFT = 135,
-	-- The check on EQUIPPED: its middle from the slab's corner, and its longer side.
-	CHECK = Vector2.new(106, 39),
-	CHECK_GLYPH = 31,
+	-- Room round the page in a fade group for the panels' glow and brackets.
+	GROUP_MARGIN = 48,
 })
 
 -- The ability cards' row, its middle and half its width, unsqueezed.
@@ -150,12 +137,11 @@ local lift = panelTop.Lift(Layout.LIST.Y)
 -- His colours that are not in the Palette, sampled off his art: the rules, the glyph box's face, a stat row's edge
 -- and face, an unlit star, the price tag's edge, the ULT tag.
 local Colors = table.freeze({
-	RULE = Color3.fromRGB(140, 111, 211),
-	RULE_TRANSPARENCY = 0.55,
 	GLYPH_BOX_FACE = Color3.fromRGB(40, 35, 60),
-	STAT_EDGE = Color3.fromRGB(67, 53, 106),
-	STAT_FACE = Color3.fromRGB(29, 23, 52),
-	STAR_OFF = Color3.fromRGB(60, 55, 76),
+	-- A stat box's edge and face and an unlit star, the same on every details panel (the weapons screen's).
+	STAT_EDGE = Color3.fromRGB(54, 47, 73),
+	STAT_FACE = Color3.fromRGB(29, 25, 47),
+	STAR_OFF = Color3.fromRGB(61, 57, 76),
 	ULT = Color3.fromRGB(232, 176, 56),
 	-- His cards' edge is their accent this much darker, the glyph box's edge more; how far a card's face warms toward
 	-- its accent at the bottom.
@@ -172,70 +158,52 @@ local ACCENTS = table.freeze({
 	OrbitalCannon = Palette.Gold,
 })
 local MAX_LEVEL = AbilitiesCore.MAX_LEVEL
+local STARS = LevelStars.Count(MAX_LEVEL)
 -- The profile's SelectedClass is not sent to the client, and Human is the only class: everybody's is equipped.
 local EQUIPPED_CLASS = EClassesIds.Human
 
 -- Seconds after the screen opens (or an ability is picked): when each piece starts in, how long it takes, how far it
--- comes from. Everything decelerates in and accelerates out, no overshoot; the pieces come in the order the screen is
--- read, the stage first. The way out is quicker and all at once.
+-- comes from. The open and shut are every screen's (ScreenMotion): the panels drop in the order the screen is read,
+-- ALL CLASSES first, then the stage, then ABILITIES, their cards growing in after them; the way out is quicker and
+-- all at once.
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	IN = 0.42,
-	OUT = 0.22,
-	DIM = 0.3,
-	SHEEN = 0.6,
-	SHEEN_LEAD = 0.12,
-	-- The stage's rings and floor, then its name, its avatar and its tag.
-	STAGE = 0,
-	STAGE_NAME = 0.12,
-	AVATAR = 0.18,
-	STAGE_TAG = 0.22,
-	TABS = 0.07,
-	TABS_STAGGER = 0.05,
-	-- A tab picked: the slab glides under it on a spring that carries a little past (a movement), its glyph grows in
-	-- and its word turns white.
-	PICK_PERIOD = 0.3,
-	PICK_DAMPING = 0.72,
-	LIST = 0.06,
-	INFO = 0.1,
-	EXIT = 0.12,
-	CLASS_CARD = 0.24,
-	CLASS_STEP = 0.05,
+	IN = Shared.IN,
+	OUT = Shared.OUT,
+	SHEEN = Shared.SHEEN,
+	SHEEN_LEAD = Shared.SHEEN_LEAD,
+	-- The stage's art and floor, then from its top down: its name, its tag and its avatar.
+	STAGE = ScreenMotion.PanelDelay(2),
+	STAGE_NAME = ScreenMotion.PanelDelay(2) + Shared.TITLE_DELAY,
+	STAGE_TAG = ScreenMotion.PanelDelay(2) + 0.08,
+	AVATAR = ScreenMotion.PanelDelay(2) + Shared.SUBJECT_DELAY,
+	LIST = ScreenMotion.PanelDelay(1),
+	INFO = ScreenMotion.PanelDelay(3),
 	-- EQUIPPED is stamped on this long after its card starts in.
 	TAG_DELAY = 0.25,
 	TAG = 0.3,
-	ABILITY_CARDS = { 0.26, 0.31, 0.36 },
-	-- The details under the cards come in this long after the screen opens, and from the moment an ability is picked.
-	DETAILS = 0.36,
-	NAME = 0,
-	STARS = 0.08,
-	STAR_STEP = 0.06,
+	DEAL = Shared.DEAL,
+	-- The ABILITIES panel is a details panel (ScreenMotion): its content comes in as one wave of rows down it after
+	-- the panel, and from an ability picked (or a level landing) on the same wave without the deal's wait, on the rows
+	-- that change. The rows, top to bottom; the cards' row runs along it from the left.
+	ROW_CARDS = 1,
+	ROW_NAME = 2,
+	ROW_STARS = 3,
+	ROW_STATS = { 4, 5 },
+	ROW_COST = 6,
+	ROW_SLABS = { 7, 8 },
+	-- Each star grows in this long, STAR_STEP after the one before.
 	STAR = 0.3,
-	STATS = { 0.12, 0.18 },
-	-- A stat's number counts up from a beat after its row, showing in the first share of the count.
-	COUNT_DELAY = 0.08,
-	COUNT = 0.45,
+	-- A stat's number shows in the first share of its count.
 	COUNT_FADE = 1 / 3,
 	-- How fast the ?'s description comes and goes.
 	HELP = 0.14,
-	SLABS = { 0.3, 0.36 },
-	COST = 0.26,
-	-- A level bought: as its Gems land its star is struck in on a spring and throws one gold ring (the weapons screen's).
-	STAR_POP_PERIOD = 0.26,
-	STAR_POP_DAMPING = 0.58,
-	STAR_POP = 0.35,
-	STAR_RING = 0.5,
-	STAR_RING_REACH = 16,
 	-- A press refused: the price flashes and shakes this long, this many px.
 	REFUSED = 0.5,
 	JOLT = 7,
 	JOLT_SECONDS = 0.16,
-	FROM_LEFT = 520,
-	FROM_RIGHT = 520,
-	FROM_TOP = 150,
-	NAME_FROM = 18,
-	DETAIL_FROM = 26,
 	-- Every gesture of an open, a shut or a pick is over by now.
-	SETTLE = 1.6,
+	SETTLE = Shared.SETTLED,
 })
 
 -- What a card and a picture do under the hand: the picture grows this share with the rise, and a pick swings it (deg) and pops it.
@@ -244,9 +212,6 @@ local Gesture = table.freeze({
 	CARD_GLOW = 0.85,
 	ABILITY_GLOW = 0.8,
 	GLOW_LIT = 0.35,
-	-- His brackets at rest and how much the hand lights them.
-	BRACKETS_REST = 0.65,
-	BRACKETS_LIT = 0.35,
 	-- EQUIPPED stamps down from this much bigger.
 	STAMP = 0.6,
 	PICTURE_RISE = 0.1,
@@ -257,12 +222,24 @@ local Gesture = table.freeze({
 
 local Classes = {}
 
+-- Where the lobby's Gems counter docks on this page (its middle, in the page's 1920 x 1080): over the info panel's
+-- middle, level with the tabs' middle.
+Classes.GEMS_DOCK = Vector2.new(
+	1920 - Layout.INFO_RIGHT - Layout.PANEL_SIZE.X / 2,
+	Layout.TAB_TOP + math.round(TabBar.Layout.TAB_SIZE.Y * Layout.TAB_SCALE) / 2
+)
+
 -- How long Now must keep ticking after the screen opens or shuts, or an ability is picked.
 Classes.SETTLE_SECONDS = Timing.SETTLE
 -- The class the screen shows and upgrades (the one there is).
 Classes.EQUIPPED_CLASS = EQUIPPED_CLASS
 -- How long a level's Gems fly before it is shown.
 Classes.FLIGHT_SECONDS = Flight.SECONDS
+
+-- The key of an ability's level in state.UpgradeFlights and state.UpgradeAsks.
+function Classes.UpgradeKey(classId: number, slot: number): string
+	return `{classId}.{slot}`
+end
 
 -- ============================== Pieces ==============================
 
@@ -299,23 +276,84 @@ local function isPageDrawn(state: Types.TLobbyState, coverSeconds: number): bool
 	return state.Now() - state.ClassesPageAt() < coverSeconds
 end
 
--- 0 away, 1 in place: a piece's way in `delay` after the screen opens, and its way out as it shuts. Derived, so it is
--- written only while it moves.
-local function presence(state: Types.TLobbyState, delay: number): () -> number
+-- Seconds since the screen opened or shut, held once every gesture is over.
+local function elapsedOf(state: Types.TLobbyState): number
+	return math.min(state.Now() - state.ClassesToggledAt(), Timing.SETTLE)
+end
+
+-- `content`, laid on his 1920 x 1080, in a FadeGroup as wide as the page reaches past it (pageSpread) with room for the
+-- glows: a CanvasGroup clips to its own box, and one his 1920 wide cut the side panels off on a wide screen while they
+-- faded.
+local function pageGroup(name: string, shown: () -> number, content: { any }): { Instance }
+	local margin = Layout.GROUP_MARGIN
+	local side = function(): number
+		return pageSpread.Spread() + margin
+	end
+
+	return Components.FadeGroup(name, shown, {
+		Position = function()
+			return UDim2.fromOffset(-side(), -margin)
+		end,
+		Size = function()
+			return UDim2.new(1, 2 * side(), 1, 2 * margin)
+		end,
+	}, {
+		create("Frame")({
+			Name = "Page",
+			Position = function()
+				return UDim2.fromOffset(side(), margin)
+			end,
+			Size = UDim2.fromOffset(1920, 1080),
+			BackgroundTransparency = 1,
+			content,
+		}),
+	})
+end
+
+-- A panel's way in (ScreenMotion), `delay` after the screen opens: how much of it shows and how far under its place it
+-- is. Both hold still while the screen shuts, when the whole screen lifts and fades as one (`Classes.Build`). Derived,
+-- so they are written only while they move.
+local function panelShown(state: Types.TLobbyState, delay: number): () -> number
 	return derive(function(): number
-		local now, at = state.Now(), state.ClassesToggledAt()
-		if state.IsClassesOpen() then return Motion.Decelerate(Progress(now, at, Timing.IN, delay)) end
-		return 1 - Motion.Accelerate(Progress(now, at, Timing.OUT))
+		if not state.IsClassesOpen() then return 1 end
+		return ScreenMotion.Shown(true, elapsedOf(state), delay)
 	end)
 end
 
--- The same for a piece of the CLASSES page that is not under a panel (the stage): it comes and goes with the page.
+local function panelDrop(state: Types.TLobbyState, delay: number): () -> number
+	return derive(function(): number
+		if not state.IsClassesOpen() then return 0 end
+		return ScreenMotion.Drop(true, elapsedOf(state), delay)
+	end)
+end
+
+-- The same for a piece of the CLASSES page that is not under a panel (the stage): it comes and goes with the page, and
+-- holds while the screen shuts.
 local function pagePresence(state: Types.TLobbyState, delay: number): () -> number
 	return derive(function(): number
+		if not state.IsClassesOpen() then return 1 end
 		local now, at = state.Now(), pageAt(state)
 		if isPageShown(state) then return Motion.Decelerate(Progress(now, at, Timing.IN, delay)) end
 		return 1 - Motion.Accelerate(Progress(now, at, Timing.OUT))
 	end)
+end
+
+-- The stage's title (the class's name) as the page comes and goes: its slide (TITLE, decelerated) and its fade on its
+-- own clock (ScreenMotion.Shown's), `delay` after the page comes up. Both hold while the screen shuts.
+local function pageTitle(state: Types.TLobbyState, delay: number): (() -> number, () -> number)
+	local slid = derive(function(): number
+		if not state.IsClassesOpen() then return 1 end
+		local now, at = state.Now(), pageAt(state)
+		if isPageShown(state) then return Motion.Decelerate(Progress(now, at, Shared.TITLE, delay)) end
+		return 1 - Motion.Accelerate(Progress(now, at, Timing.OUT))
+	end)
+	local shown = derive(function(): number
+		if not state.IsClassesOpen() then return 1 end
+		local now, at = state.Now(), pageAt(state)
+		if isPageShown(state) then return Motion.Out(Progress(now, at, Shared.FADE, delay)) end
+		return 1 - Progress(now, at, Timing.OUT)
+	end)
+	return slid, shown
 end
 
 -- 0 to 1: a piece inside a panel coming in, `delay` after its page comes up, over `seconds`. 1 while it goes: it
@@ -327,18 +365,34 @@ local function arrival(state: Types.TLobbyState, delay: number, seconds: number)
 	end)
 end
 
--- 0 to 1: a detail of the picked ability coming in, `delay` into the details, both when the page comes up and when
--- another ability is picked, and from the moment `again` stamps if it is given. 1 while the page goes: the details
--- leave with their panel.
-local function dealt(state: Types.TLobbyState, delay: number, seconds: number, again: (() -> number)?): () -> number
+-- Where row `row` of the ABILITIES panel starts: after the panel as the page comes up, or from a pick (`isPick`) with
+-- the first row that changes (the name) starting at once.
+local function rowAt(row: number, isPick: boolean?): number
+	if isPick then return Shared.DEAL_STAGGER * (row - Timing.ROW_NAME) end
+	return ScreenMotion.Deal(Timing.INFO, row)
+end
+
+-- 0 to 1, linear: a detail of the picked ability on row `row` coming in over `seconds` (`extra` past its row's start),
+-- both when the page comes up and when another ability is picked, and from the moment `again` stamps if it is given.
+-- 1 while the page goes: the details leave with their panel.
+local function dealt(
+	state: Types.TLobbyState,
+	row: number,
+	seconds: number,
+	again: (() -> number)?,
+	extra: number?
+): () -> number
+	local openAt = rowAt(row) + (extra or 0)
+	local pickAt = rowAt(row, true) + (extra or 0)
+
 	return derive(function(): number
 		if not isPageShown(state) then return 1 end
 		local now = state.Now()
-		local opened = Progress(now, pageAt(state), seconds, Timing.DETAILS + delay)
-		local picked = Progress(now, state.AbilityPickedAt(), seconds, delay)
+		local opened = Progress(now, pageAt(state), seconds, openAt)
+		local picked = Progress(now, state.AbilityPickedAt(), seconds, pickAt)
 		-- A stamp still to come (a level whose Gems are flying) leaves the details as they stand until it arrives.
 		local stamp = if again then again() else -math.huge
-		local redealt = if now >= stamp then Progress(now, stamp, seconds, delay) else 1
+		local redealt = if now >= stamp then Progress(now, stamp, seconds, pickAt) else 1
 		return math.min(opened, picked, redealt)
 	end)
 end
@@ -354,21 +408,37 @@ local function landing(state: Types.TLobbyState, delay: number, isPage: boolean?
 	end)
 end
 
--- A thin rule `width` px long, his lavender.
-local function rule(position: UDim2, width: number): Frame
-	return create("Frame")({
-		Name = "Rule",
-		Position = position,
-		Size = UDim2.fromOffset(width, 1),
-		BackgroundColor3 = Colors.RULE,
-		BackgroundTransparency = Colors.RULE_TRANSPARENCY,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-	})
+-- A title's way in, `at` after the screen opens (ScreenMotion.Title): px to add to its X, how much of it shows and how
+-- much of its rule is drawn. Held while the screen shuts, when the title leaves with its panel.
+local function titleMotion(state: Types.TLobbyState, at: number): (() -> number, () -> number, () -> number)
+	local x = derive(function(): number
+		return ScreenMotion.Title(state.IsClassesOpen(), elapsedOf(state), at)
+	end)
+	local shown = derive(function(): number
+		if not state.IsClassesOpen() then return 1 end
+		return ScreenMotion.Shown(true, elapsedOf(state), at)
+	end)
+	local drawn = derive(function(): number
+		return ScreenMotion.Rule(state.IsClassesOpen(), elapsedOf(state), at)
+	end)
+	return x, shown, drawn
 end
 
 -- A dark side panel with its header: the glyph, the title, the count on the right (if any) and the rule under them.
-local function panel(name: string, phase: Vector2, glyph: Instance, title: string, info: string?, props: { [any]: any })
+-- The header is the panel's title: it slides in from the left and fades `titleAt` after the screen opens, its rule
+-- drawing out behind it.
+local function panel(
+	state: Types.TLobbyState,
+	titleAt: number,
+	name: string,
+	phase: Vector2,
+	glyph: number,
+	title: string,
+	info: string?,
+	props: { [any]: any }
+)
+	local titleX, titleShown, ruleDrawn = titleMotion(state, titleAt)
+
 	return Components.Panel({
 		Tall = true,
 		Brackets = true,
@@ -379,213 +449,53 @@ local function panel(name: string, phase: Vector2, glyph: Instance, title: strin
 		Size = function()
 			return UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y + lift())
 		end,
-		glyph,
-		label({
-			Name = "Title",
-			Position = UDim2.fromOffset(Layout.HEADER_TITLE.X, Layout.HEADER_TITLE.Y),
-			Size = UDim2.fromOffset(300, Layout.HEADER_TEXT),
-			TextSize = Layout.HEADER_TEXT,
-			Text = title,
+		Heading.Title("Panel", { Text = title, Glyph = glyph, Slide = titleX, Shown = titleShown }, {
+			Position = UDim2.fromOffset(Layout.HEADER.X, Layout.HEADER.Y),
 		}),
 		if info
-			then label({
-				Name = "Info",
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.fromOffset(Layout.HEADER_INFO_RIGHT, Layout.HEADER_INFO_Y),
-				Size = UDim2.fromOffset(200, Layout.HEADER_INFO_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.HEADER_INFO_TEXT,
-				TextColor3 = Palette.Gold,
-				Text = info,
+			then Heading.Info({ Text = info, Slide = titleX, Shown = titleShown }, {
+				Position = UDim2.fromOffset(Layout.HEADER_INFO.X, Layout.HEADER_INFO.Y),
 			})
 			else nil,
-		rule(UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y), Layout.RULE_WIDTH),
-		props,
-	})
-end
-
--- A star of his rating row: gold up to the level, darkened after it.
-local function star(isLit: () -> boolean, props: { [any]: any }): ImageLabel
-	return Components.Picture(EIcons.Star, {
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = Components.PictureBox(Layout.STAR_GLYPH),
-		ImageColor3 = function()
-			return if isLit() then Palette.White else Colors.STAR_OFF
-		end,
-		ZIndex = 4,
+		Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruleDrawn }, {
+			Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
+			ZIndex = 4,
+		}),
 		props,
 	})
 end
 
 -- ============================== The top ==============================
 
--- What each page's tab says, and the glyph it wears.
-local PAGES = table.freeze({
-	Classes = table.freeze({ Glyph = EIcons.Helmet, Title = "CLASSES" }),
-	Equipment = table.freeze({ Glyph = EIcons.UpgradeArmor, Title = "EQUIPMENT" }),
-})
+-- The two tabs, every tab bar's (TabBar), centred over the page under the top band.
 local TAB_PAGES = table.freeze({ "Classes", "Equipment" } :: { Types.TClassesPage })
 
--- One tab: his dark plate whose brackets close round it while its page is on show, and its word over the slab, white
--- with the page's glyph grown in beside it while picked, lavender alone while not. Returns its pieces and its hand's
--- scale, for the slab lying on it.
-local function tab(state: Types.TLobbyState, actions: Types.TLobbyActions, index: number): ({ Instance }, () -> number)
-	local page = TAB_PAGES[index]
-	local drop = presence(state, Timing.TABS + Timing.TABS_STAGGER * (index - 1))
-	local landed = landing(state, Timing.TABS + Timing.TABS_STAGGER * (index - 1))
-	local isPicked = derive(function(): boolean
-		return state.ClassesPage() == page
-	end)
-	local hand = Hand.React("Take", function(): boolean
-		return not isPicked()
-	end)
-	-- 1 on the page on show, gliding to 0 as the other is picked: the glyph grows in and the word whitens with it.
-	local picked = Hand.Spring(function(): number
-		return if isPicked() then 1 else 0
-	end, Timing.PICK_PERIOD)
-	local lit = function(): number
-		return math.clamp(picked(), 0, 1)
-	end
-	local ink = function(): Color3
-		return Palette.Lavender:Lerp(Palette.White, lit())
-	end
-	local position = derive(function(): UDim2
-		return UDim2.new(
-			0.5,
-			Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2,
-			0,
-			Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2 - math.round(Timing.FROM_TOP * (1 - drop()))
-		)
-	end)
-
-	local word = create("Frame")({
-		Name = `{page}TabWord`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 5,
-		create("UIScale")({ Scale = hand.Scale }),
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		-- The glyph's box opens as the tab is picked, so the word slides over to make room, as his two tabs set it.
-		create("Frame")({
-			Name = "GlyphBox",
-			LayoutOrder = 1,
-			Size = function()
-				return UDim2.fromOffset(math.round((Layout.TAB_GLYPH + Layout.TAB_GLYPH_GAP) * lit()), Layout.TAB_GLYPH)
-			end,
-			BackgroundTransparency = 1,
-			Components.Picture(PAGES[page].Glyph, {
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.fromScale(0, 0.5),
-				Size = Components.PictureBox(Layout.TAB_GLYPH),
-				ImageTransparency = function()
-					return 1 - lit()
-				end,
-				create("UIScale")({
-					Scale = function()
-						return lit() * (1 + 0.12 * hand.Rise())
-					end,
-				}),
-			}),
-		}),
-		label({
-			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.TAB_TEXT),
-			TextSize = Layout.TAB_TEXT,
-			TextColor3 = ink,
-			Text = PAGES[page].Title,
-		}),
-	})
-
-	local button = Components.Button({
-		Name = `{page}Tab`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 3,
-		Activated = function()
-			if isPicked() then return end
-			hand.Commit()
-			actions.PickClassesPage(page)
-		end,
-		hand.Events,
-		create("UIScale")({ Scale = hand.Scale }),
-		Components.Panel({
-			Glow = function()
-				return Color3.new():Lerp(Palette.Pink, hand.Light())
-			end,
-			GlowTransparency = function()
-				return 0.6 - 0.3 * hand.Light()
-			end,
-		}, {
-			Name = "Plate",
-			Size = UDim2.fromScale(1, 1),
-			Hand.WashLayer(hand, 3, 2),
-			Components.Sheen(Hand.Sheen(hand, landed), 3),
-			create("Frame")({
-				Name = "BracketsHolder",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				Components.Brackets(hand.Rise, function()
-					return Gesture.BRACKETS_REST - Gesture.BRACKETS_LIT * hand.Light()
-				end, Layout.TAB_BRACKET_LENGTH, isPicked),
-			}),
-		}),
-	}) :: TextButton
-
-	return { button, word }, hand.Scale
-end
-
--- The two tabs and his pink slab under the one on show, gliding from one to the other. The slab grows and presses with
--- the tab it lies on, and has no brackets of its own: the plate's, under it, answer the hand (UI.md).
 local function tabs(state: Types.TLobbyState, actions: Types.TLobbyActions): { Instance }
-	local drop = presence(state, Timing.TABS)
-	local pieces, scales = {}, {}
-	for index in TAB_PAGES do
-		local own, scale = tab(state, actions, index)
-		table.move(own, 1, #own, #pieces + 1, pieces)
-		scales[index] = scale
-	end
-	local pickedIndex = function(): number
-		return if state.ClassesPage() == "Equipment" then 2 else 1
-	end
-	local x = Hand.Spring(function(): number
-		return Layout.TAB_LEFTS[pickedIndex()]
-	end, Timing.PICK_PERIOD, Timing.PICK_DAMPING)
-
-	table.insert(
-		pieces,
-		Components.Slab({ Kind = "Pink", Marks = true }, {
-			Name = "Glider",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				return UDim2.new(
-					0.5,
-					math.round(x()) + Layout.TAB_SIZE.X / 2,
-					0,
-					Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2 - math.round(Timing.FROM_TOP * (1 - drop()))
-				)
-			end,
-			Size = UDim2.fromOffset(Layout.TAB_SIZE.X + 2, Layout.TAB_SIZE.Y + 2),
-			ZIndex = 4,
-			create("UIScale")({
-				Scale = function()
-					return scales[pickedIndex()]()
-				end,
-			}),
-		})
-	)
-
-	return pieces
+	return TabBar.Build({
+		Tabs = {
+			{ Word = "CLASSES", Glyph = EIcons.Helmet },
+			{ Word = "EQUIPMENT", Glyph = EIcons.UpgradeArmor },
+		},
+		Picked = function(): number
+			return if state.ClassesPage() == "Equipment" then 2 else 1
+		end,
+		PickedAt = state.ClassesPageAt,
+		Pick = function(index: number)
+			actions.PickClassesPage(TAB_PAGES[index])
+		end,
+		IsOpen = state.IsClassesOpen,
+		OpenedAt = state.ClassesToggledAt,
+		Now = state.Now,
+		Elapsed = function(): number
+			return elapsedOf(state)
+		end,
+		Origin = function(): Vector2
+			return Vector2.new(0, Layout.TAB_TOP - TabBar.Layout.TAB_Y)
+		end,
+		Width = 1920,
+		Centered = true,
+		Scale = Layout.TAB_SCALE,
+	})
 end
 
 -- ============================== ALL CLASSES ==============================
@@ -593,10 +503,11 @@ end
 -- A class's card in the list: his tinted card in the rarity's colour, the class's glyph in its box, the rarity, the
 -- name, and EQUIPPED on the one worn.
 local function classCard(state: Types.TLobbyState, index: number, class: TData.TClass, celebrate: () -> ()): TextButton
-	local delay = Timing.CLASS_CARD + Timing.CLASS_STEP * (index - 1)
+	-- The list deals from its top down (ScreenMotion.Deal).
+	local delay = ScreenMotion.Deal(Timing.LIST, index)
 	-- Operate: a Take card this wide grew 12 px a side under the hand and its ring reached the panel's edge.
 	local hand = Hand.React("Operate")
-	local dealIn = arrival(state, delay, Timing.IN)
+	local dealIn = arrival(state, delay, Timing.DEAL)
 	local landed = landing(state, delay, true)
 	local tag = arrival(state, delay + Timing.TAG_DELAY, Timing.TAG)
 	local isEquipped = class.Id == EQUIPPED_CLASS
@@ -646,15 +557,19 @@ local function classCard(state: Types.TLobbyState, index: number, class: TData.T
 				Name = "GlyphBox",
 				Position = UDim2.fromOffset(Layout.GLYPH_BOX.X, Layout.GLYPH_BOX.Y),
 				Size = UDim2.fromOffset(Layout.GLYPH_BOX_SIZE.X, Layout.GLYPH_BOX_SIZE.Y),
-				BackgroundColor3 = shade(rarity, Colors.GLYPH_BOX_EDGE),
+				BackgroundColor3 = Colors.GLYPH_BOX_FACE,
 				BorderSizePixel = 0,
 				ZIndex = 4,
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+				Components.Border(2, {
+					{ Name = "Edge", Px = 2, Color = shade(rarity, Colors.GLYPH_BOX_EDGE) },
+				}),
+				-- Holds the picture inside the edge.
 				create("Frame")({
 					Name = "Face",
 					Position = UDim2.fromOffset(2, 2),
 					Size = UDim2.new(1, -4, 1, -4),
-					BackgroundColor3 = Colors.GLYPH_BOX_FACE,
+					BackgroundTransparency = 1,
 					BorderSizePixel = 0,
 					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
 					Components.Picture(class.Icon, {
@@ -719,8 +634,9 @@ local function classCard(state: Types.TLobbyState, index: number, class: TData.T
 	})
 end
 
-local function classList(state: Types.TLobbyState, celebrate: () -> ()): Frame
-	local shown = presence(state, Timing.LIST)
+local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Instance }
+	local shown = panelShown(state, Timing.LIST)
+	local drop = panelDrop(state, Timing.LIST)
 	local landed = landing(state, Timing.LIST)
 	local all = DataCore.Classes.All
 	local cards = table.create(#all)
@@ -728,29 +644,28 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): Frame
 		cards[index] = classCard(state, index, class, celebrate)
 	end
 
-	return panel(
-		"ClassList",
-		Layout.LIST_TEXTURE,
-		Components.Picture(EIcons.Helmet, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.HEADER_GLYPH.X, Layout.HEADER_GLYPH.Y),
-			Size = Components.PictureBox(Layout.HEADER_HELMET),
-			ZIndex = 4,
-		}),
-		"ALL CLASSES",
-		-- Every class here is owned by everybody (DatabaseService's default).
-		`{#all} / {#all} OWNED`,
-		{
-			Position = function()
-				return UDim2.fromOffset(
-					Layout.LIST.X - math.round(Timing.FROM_LEFT * (1 - shown())),
-					Layout.LIST.Y - lift()
-				)
-			end,
-			Components.Sheen(landed, 3),
-			cards,
-		}
-	)
+	return pageGroup("ClassListGroup", shown, {
+		panel(
+			state,
+			Timing.LIST + Shared.TITLE_DELAY,
+			"ClassList",
+			Layout.LIST_TEXTURE,
+			EIcons.Helmet,
+			"ALL CLASSES",
+			-- Every class here is owned by everybody (DatabaseService's default).
+			`{#all} / {#all} OWNED`,
+			{
+				Position = function()
+					return UDim2.fromOffset(
+						Layout.LIST.X - pageSpread.Spread(),
+						Layout.LIST.Y - lift() + math.round(drop())
+					)
+				end,
+				Components.Sheen(landed, 3),
+				cards,
+			}
+		),
+	})
 end
 
 -- ============================== ABILITIES ==============================
@@ -763,12 +678,14 @@ local function abilityCard(
 	index: number,
 	ability: TData.TAbility,
 	isUltimate: boolean,
-	squeeze: () -> number
+	squeeze: () -> number,
+	titleMax: () -> number
 ): TextButton
-	local delay = Timing.ABILITY_CARDS[index]
+	-- A row: the wave runs along it from the left.
+	local delay = ScreenMotion.Deal(Timing.INFO, Timing.ROW_CARDS, index)
 	local hand = Hand.React("Take")
 	local accent = ACCENTS[ability.Kind] or Palette.Steel
-	local dealIn = arrival(state, delay, Timing.IN)
+	local dealIn = arrival(state, delay, Timing.DEAL)
 	local landed = landing(state, delay, true)
 	local isPicked = derive(function(): boolean
 		return state.ShownAbility() == index
@@ -792,6 +709,10 @@ local function abilityCard(
 		Hand = hand,
 		Accent = accent,
 		Title = string.upper(ability.Name),
+		-- One size for the row's names, whichever is longest.
+		TitleMax = titleMax,
+		-- The picked one's name stands written out under the row: the cards show what each is.
+		IsCompact = true,
 		IsSelected = isPicked,
 		Grown = function(): number
 			local _, scale = Components.Squeezed(0, 0, squeeze())
@@ -817,8 +738,8 @@ local function abilityCard(
 		),
 		Children = {
 			if isUltimate
-				then ItemCard.Chip("ULT", Colors.ULT, true)
-				else ItemCard.Chip(`${ability.Cost or 0}`, Palette.Green),
+				then ItemCard.Chip("ULT", Colors.ULT, true, nil, nil, true)
+				else ItemCard.Chip(`${ability.Cost or 0}`, Palette.Green, nil, nil, nil, true),
 		},
 		Activated = function()
 			actions.PickAbility(index)
@@ -892,20 +813,26 @@ local function statText(stat: TData.TAbilityStat, value: number, share: number):
 	return if words then words(number) else number
 end
 
+-- The shown ability's level as the screen draws it: `Landed` once its Gems are in its star, `Asked` with the presses
+-- still waiting on the server (what the next press buys), each star's moment its Gems set off, and the last landing.
+type TLevels = {
+	Landed: () -> number,
+	Asked: () -> number,
+	PaidAt: () -> { [number]: number }?,
+	-- Each star's moment, for the star and its flight (LevelStars.PaidAt).
+	StarPaidAt: { () -> number },
+	LandedAt: () -> number,
+}
+
 -- A stat row: his violet-edged row, unrolling from its left end, its caption fading in and its numbers counting up:
--- the value now, and his green arrow to the next level's.
-local function statRow(
-	state: Types.TLobbyState,
-	abilities: { TData.TAbility },
-	shownLevel: () -> number,
-	index: number
-): Frame
-	local delay = Timing.STATS[index]
-	local unrolled = dealt(state, delay, Timing.IN, state.UpgradedAt)
-	local counted = dealt(state, delay + Timing.COUNT_DELAY, Timing.COUNT, state.UpgradedAt)
+-- the value now, and his green arrow to the next level's. It deals again as each level lands.
+local function statRow(state: Types.TLobbyState, abilities: { TData.TAbility }, levels: TLevels, index: number): Frame
+	local row = Timing.ROW_STATS[index]
+	local unrolled = dealt(state, row, Timing.DEAL, levels.LandedAt)
+	local counted = dealt(state, row, Shared.COUNT, levels.LandedAt)
 	local stat = derive(function(): TStatLine?
 		local ability = abilities[state.ShownAbility()]
-		return if ability then statsOf(ability, shownLevel())[index] else nil
+		return if ability then statsOf(ability, levels.Landed())[index] else nil
 	end)
 	local hasNext = derive(function(): boolean
 		local current = stat()
@@ -920,8 +847,7 @@ local function statRow(
 			local current = stat()
 			local value = if current then current[field] else nil
 			if not current or not value then return "" end
-			local t = counted()
-			return statText(current.Stat, value, 1 - (1 - t) * (1 - t))
+			return statText(current.Stat, value, Motion.Out(counted()))
 		end)
 	end
 
@@ -935,19 +861,12 @@ local function statRow(
 		Visible = function()
 			return stat() ~= nil
 		end,
-		BackgroundColor3 = Colors.STAT_EDGE,
+		BackgroundColor3 = Colors.STAT_FACE,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		ZIndex = 4,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BackgroundColor3 = Colors.STAT_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
+		Components.Border(2, { { Name = "Edge", Px = 1, Color = Colors.STAT_EDGE } }),
 		label({
 			Name = "Caption",
 			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
@@ -1036,17 +955,20 @@ local function descriptionHeights(abilities: { TData.TAbility }): () -> { number
 end
 
 -- The picked ability's details: its name and ?, its stars, its two stat rows, and the description the ? opens.
--- The stars are built into `marks`, where the Gems a level is paid with find the one they land on.
+-- The stars are built into `marks`, where the Gems a level is paid with find the one they land on: one per level
+-- bought, the first not lit outlined.
 local function details(
 	state: Types.TLobbyState,
 	abilities: { TData.TAbility },
-	shownLevel: () -> number,
+	levels: TLevels,
 	marks: { GuiObject }
 ): { Instance }
-	local named = dealt(state, Timing.NAME, Timing.IN)
-	local help = Hand.React("Operate")
-	-- The ? comes in with the page and goes with it (or as EQUIPMENT is picked), not again at each ability picked.
-	local helpIn = pagePresence(state, Timing.DETAILS + Timing.NAME)
+	-- The name is the panel's title for the picked ability: it slides in from the left and fades (ScreenMotion.Title).
+	local named = dealt(state, Timing.ROW_NAME, Shared.TITLE)
+	local namedFade = dealt(state, Timing.ROW_NAME, Shared.FADE)
+	-- The ? grows in on the name's row with the page and goes with it (or as EQUIPMENT is picked), not again at each
+	-- ability picked.
+	local helpIn = arrival(state, rowAt(Timing.ROW_NAME), Timing.DEAL)
 	local isHelpOpen = state.IsAbilityHelpOpen
 	local helpShown = Hand.Spring(function()
 		return if isHelpOpen() then 1 else 0
@@ -1060,56 +982,29 @@ local function details(
 		return abilities[state.ShownAbility()]
 	end)
 
-	for index = 1, MAX_LEVEL do
-		local popped = dealt(state, Timing.STARS + Timing.STAR_STEP * (index - 1), Timing.STAR)
-		local isLit = derive(function(): boolean
-			return index <= shownLevel()
+	for index = 1, STARS do
+		local popped = dealt(state, Timing.ROW_STARS, Timing.STAR, nil, Shared.STAR_STEP * (index - 1))
+		local lit = derive(function(): number
+			return if index < levels.Landed() then 1 else 0
 		end)
-		-- The star a level just bought, as its Gems land: struck in on a spring, throwing one gold ring.
-		local isStruck = derive(function(): boolean
-			local now, at = state.Now(), state.UpgradedAt()
-			return index == shownLevel() and now >= at and now < at + Timing.STAR_RING
-		end)
-		local pop, strike = Hand.Kick(Timing.STAR_POP_PERIOD, Timing.STAR_POP_DAMPING)
-		vide.effect(function()
-			if not isStruck() then return end
-			vide.untrack(function()
-				strike(Timing.STAR_POP)
-			end)
-		end)
-		local ring = derive(function(): number
-			if not isStruck() then return 1 end
-			return Progress(state.Now(), state.UpgradedAt(), Timing.STAR_RING)
-		end)
-
-		marks[index] = create("Frame")({
-			Name = `Star{index}`,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.STARS.X + Layout.STAR_STEP * (index - 1), Layout.STARS.Y),
-			Size = Components.PictureBox(Layout.STAR_GLYPH),
-			BackgroundTransparency = 1,
+		marks[index] = LevelStars.Star({
+			Glyph = Layout.STAR_GLYPH,
 			ZIndex = 4,
+			Off = Colors.STAR_OFF,
+			Now = state.Now,
+			Lit = lit,
+			IsOutlined = function(): boolean
+				return LevelStars.IsOutlined(index, levels.Landed(), MAX_LEVEL)
+			end,
+			PaidAt = levels.StarPaidAt[index],
+		}, {
+			Name = `Star{index}`,
+			Position = UDim2.fromOffset(Layout.STARS.X + Layout.STAR_STEP * (index - 1), Layout.STARS.Y),
 			create("UIScale")({
 				Scale = function()
-					return Motion.Decelerate(popped()) + pop()
+					return Motion.Decelerate(popped())
 				end,
 			}),
-			create("Frame")({
-				Name = "Ring",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = function()
-					local grow = math.round(Timing.STAR_RING_REACH * Motion.Out(ring()))
-					return UDim2.new(1, 2 * grow, 1, 2 * grow)
-				end,
-				BackgroundTransparency = 1,
-				Visible = function()
-					return ring() < 1
-				end,
-				create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-				create("UIStroke")({ Color = Palette.Gold, Thickness = 2, Transparency = ring }),
-			}),
-			star(isLit, { Position = UDim2.fromScale(0.5, 0.5) }),
 		})
 	end
 
@@ -1118,7 +1013,7 @@ local function details(
 			Name = "AbilityName",
 			Position = function()
 				return UDim2.fromOffset(
-					Layout.ABILITY_NAME.X + math.round(Timing.NAME_FROM * (1 - Motion.Decelerate(named()))),
+					Layout.ABILITY_NAME.X - math.round(Shared.TITLE_SLIDE * (1 - Motion.Decelerate(named()))),
 					Layout.ABILITY_NAME.Y
 				)
 			end,
@@ -1126,7 +1021,7 @@ local function details(
 			TextSize = Layout.ABILITY_NAME_TEXT,
 			TextScaled = true,
 			TextTransparency = function()
-				return 1 - Motion.Out(named())
+				return 1 - Motion.Out(namedFade())
 			end,
 			Text = function()
 				local ability = shownAbility()
@@ -1134,38 +1029,15 @@ local function details(
 			end,
 			create("UITextSizeConstraint")({ MaxTextSize = Layout.ABILITY_NAME_TEXT }),
 		}),
-		Components.Button({
-			Name = "Help",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.HELP.X + Layout.HELP_SIZE / 2, Layout.HELP.Y + Layout.HELP_SIZE / 2),
-			Size = UDim2.fromOffset(Layout.HELP_SIZE, Layout.HELP_SIZE),
-			BackgroundTransparency = 1,
-			ZIndex = 5,
-			Activated = function()
-				help.Commit()
+		DetailParts.Help(
+			function()
 				isHelpOpen(not isHelpOpen())
 			end,
-			help.Events,
-			Components.Plaque({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1, 1),
-				create("UIScale")({
-					Scale = function()
-						return helpIn() * help.Scale()
-					end,
-				}),
-				create("TextLabel")({
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.HELP_TEXT,
-					TextColor3 = Palette.Green,
-					Text = "?",
-					ZIndex = 2,
-				}),
-			}),
-		}),
+			helpIn,
+			{
+				Position = UDim2.fromOffset(Layout.HELP.X + Layout.HELP_SIZE / 2, Layout.HELP.Y + Layout.HELP_SIZE / 2),
+			}
+		),
 		create("Frame")({
 			Name = "Stars",
 			Size = UDim2.fromScale(1, 1),
@@ -1173,8 +1045,8 @@ local function details(
 			ZIndex = 4,
 			marks,
 		}),
-		statRow(state, abilities, shownLevel, 1),
-		statRow(state, abilities, shownLevel, 2),
+		statRow(state, abilities, levels, 1),
+		statRow(state, abilities, levels, 2),
 		Components.Panel({ Glow = Palette.Green, GlowTransparency = Gesture.ABILITY_GLOW }, {
 			Name = "Description",
 			-- It grows down from the middle of its top edge and shrinks back there: the panel has no transparency to fade.
@@ -1220,9 +1092,10 @@ type TInfoSlab = {
 -- A slab of the info panel's foot.
 local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 	local at = spec.At
-	local delay = Timing.DETAILS + Timing.SLABS[spec.Index]
+	local delay = rowAt(Timing.ROW_SLABS[spec.Index])
 	local hand = Hand.React("Operate", spec.IsLive)
-	local shown = arrival(state, delay, Timing.IN)
+	-- A button grows onto its place on its row, as a card does.
+	local shown = arrival(state, delay, Timing.DEAL)
 	local landed = landing(state, delay, true)
 	local size = Layout.SLAB_SIZE
 	local onPress = spec.OnPress
@@ -1231,10 +1104,7 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 		Name = `Slab{spec.Index}`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(
-				at.X + size.X / 2,
-				at.Y + size.Y / 2 + math.round(Timing.DETAIL_FROM * (1 - shown()))
-			)
+			return UDim2.fromOffset(at.X + size.X / 2, at.Y + size.Y / 2)
 		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
@@ -1259,85 +1129,41 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 	})
 end
 
--- The next level's price over UPGRADE, his gold: it flashes pink and shakes its head when a press is refused. Nothing
--- at the top level.
-local function costLine(state: Types.TLobbyState, cost: () -> number?): Frame
-	local shown = dealt(state, Timing.COST, Timing.IN)
+-- The next level's price over UPGRADE, every details panel's cost block: it flashes pink and shakes its head when a
+-- press is refused, and reads the top level once there is nothing left to buy.
+local function costLine(state: Types.TLobbyState, cost: () -> number?): { Instance }
+	local shown = dealt(state, Timing.ROW_COST, Timing.DEAL)
 	local refused = derive(function(): number
 		return Motion.Fade(state.Now(), state.UpgradeRefusedAt(), Timing.REFUSED)
-	end)
-	local color = derive(function(): Color3
-		return Palette.Gold:Lerp(Palette.Pink, refused())
-	end)
-	local fade = derive(function(): number
-		return 1 - Motion.Out(shown())
 	end)
 	-- In whole px, so it is written only while it shakes.
 	local jolt = derive(function(): number
 		local at = state.UpgradeRefusedAt()
 		return math.round(Timing.JOLT * Motion.Shake(Progress(state.Now(), at, Timing.JOLT_SECONDS), at))
 	end)
+	local width = Layout.PANEL_SIZE.X - 2 * Layout.COST.X
 
-	return create("Frame")({
-		Name = "Cost",
-		AnchorPoint = Vector2.new(0.5, 0),
+	return Components.FadeGroup("Cost", function(): number
+		return Motion.Out(shown())
+	end, {
 		Position = function()
-			return UDim2.fromOffset(Layout.PANEL_SIZE.X / 2 + jolt(), Layout.COST_Y)
+			return UDim2.fromOffset(
+				Layout.COST.X + jolt(),
+				Layout.COST.Y - math.round(Shared.PIECE_DROP * (1 - Motion.Decelerate(shown())))
+			)
 		end,
-		Size = UDim2.fromOffset(Layout.SLAB_SIZE.X, Layout.COST_TEXT),
-		BackgroundTransparency = 1,
-		Visible = function()
-			return cost() ~= nil
-		end,
+		Size = UDim2.fromOffset(width, DetailParts.Look.COST_HEIGHT),
 		ZIndex = 4,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			Padding = UDim.new(0, Layout.COST_GAP),
-		}),
-		Components.Picture(EIcons.Gem, {
-			Name = "Gem",
-			LayoutOrder = 1,
-			Size = Components.PictureBox(Layout.COST_GLYPH),
-			ImageTransparency = fade,
-			ZIndex = 4,
-		}),
-		label({
-			Name = "Price",
-			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.COST_TEXT),
-			TextSize = Layout.COST_TEXT,
-			TextColor3 = color,
-			TextTransparency = fade,
-			Text = function()
-				local price = cost()
-				return if price then Components.Commas(price) else ""
+	}, {
+		DetailParts.Cost({
+			Width = width,
+			Cost = cost,
+			Gems = state.Gems,
+			Maxed = function(): string
+				return `LEVEL {MAX_LEVEL} OF {MAX_LEVEL}`
 			end,
-		}),
-	})
-end
-
--- UPGRADE's word, laid out again when it changes: a word's letters are laid out once. vide unparents the old row
--- itself, and it holds no connections, so it is not destroyed here (a row destroyed in a cleanup is then unparented by
--- vide, which errors on its locked Parent).
-local function upgradeWord(word: () -> string): Frame
-	return create("Frame")({
-		Name = "Word",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		derive(function()
-			local text = word()
-			return vide.untrack(function()
-				return Components.Tracked(text, Layout.UPGRADE_TEXT, Layout.UPGRADE_TRACKING, Font.Display, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-				})
-			end)
-		end),
+			Refused = refused,
+		}, {}),
 	})
 end
 
@@ -1347,17 +1173,23 @@ local function centreOf(guiObject: GuiObject?): Vector2?
 	return guiObject.AbsolutePosition + guiObject.AbsoluteSize / 2
 end
 
-local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): Frame
-	local shown = presence(state, Timing.INFO)
+local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): { Instance }
+	local shown = panelShown(state, Timing.INFO)
+	local drop = panelDrop(state, Timing.INFO)
 	local landed = landing(state, Timing.INFO)
 	local abilities = table.clone(class.Abilities)
 	table.insert(abilities, class.Ultimate)
 
 	-- On a pad the cards draw in, and L2 / R2 (LobbyController) stand in the slots beside them.
 	local squeeze = Components.PadSqueeze()
+	local names = table.create(#abilities)
+	for index, ability in abilities do
+		names[index] = string.upper(ability.Name)
+	end
+	local titleMax = ItemCard.TitleFit(names, Layout.ABILITY_SIZE, true)
 	local cards = table.create(#abilities + 2)
 	for index, ability in abilities do
-		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze)
+		cards[index] = abilityCard(state, actions, index, ability, ability == class.Ultimate, squeeze, titleMax)
 	end
 	local rowY = Layout.ABILITY_TOP + Layout.ABILITY_SIZE.Y / 2
 	table.insert(
@@ -1383,114 +1215,138 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		})
 	)
 
-	local shownLevel = derive(function(): number
+	local key = derive(function(): string
+		return Classes.UpgradeKey(class.Id, state.ShownAbility())
+	end)
+	-- The server's level; the screen shows a level once its Gems have landed, and prices the one a press buys now.
+	local level = derive(function(): number
 		local levels = state.ClassLevels()[class.Id]
 		return if levels then levels[state.ShownAbility()] or 1 else 1
 	end)
-	local cost = derive(function(): number?
-		return AbilitiesCore.UpgradeCost(shownLevel())
+	local paidAt = derive(function(): { [number]: number }?
+		return state.UpgradeFlights()[key()]
 	end)
+	local levels: TLevels = {
+		Landed = derive(function(): number
+			return LevelStars.Landed(level(), paidAt(), state.Now())
+		end),
+		Asked = derive(function(): number
+			local asked, abilityKey = level(), key()
+			for _, ask in state.UpgradeAsks() do
+				if ask.Key == abilityKey then
+					asked += 1
+				end
+			end
+			return asked
+		end),
+		PaidAt = paidAt,
+		StarPaidAt = table.create(STARS),
+		LandedAt = derive(function(): number
+			return LevelStars.LastLanding(paidAt(), state.Now())
+		end),
+	}
+	local cost = derive(function(): number?
+		return AbilitiesCore.UpgradeCost(levels.Asked())
+	end)
+	-- The Gems still owed for the presses waiting on the server, which the profile has not taken yet.
 	local canPay = derive(function(): boolean
 		local price = cost()
-		return price ~= nil and state.Gems() >= price and not state.IsUpgrading()
+		if not price then return false end
+		local owed = 0
+		for _, ask in state.UpgradeAsks() do
+			owed += ask.Cost
+		end
+		return state.Gems() - owed >= price
 	end)
 	-- His gold while it can be bought; past what the Gems reach, or at the top, the slab no press can use.
 	local upgradeKind = derive(function(): string
 		return if canPay() then "Gold" else "Off"
 	end)
 	local word = derive(function(): string
-		local level = shownLevel()
-		return if level >= MAX_LEVEL then "MAX LEVEL" else `UPGRADE TO LV {level + 1}`
+		local asked = levels.Asked()
+		return if asked >= MAX_LEVEL then "MAX LEVEL" else `UPGRADE TO LV {asked + 1}`
 	end)
-	-- A level's Gems fly from the counter into the star it lights: the one after the level shown, which is still the
-	-- old one while they fly.
+	-- Each level's Gems fly from the counter into the star it lights, on that star's own stamp, so levels pressed one
+	-- after another fly at once.
 	local marks: { GuiObject } = {}
-	local flight = Flight.Build(state, {
-		From = function(): Vector2?
-			return centreOf(state.GemsGlyph())
-		end,
-		To = function(): Vector2?
-			return centreOf(marks[math.min(shownLevel() + 1, MAX_LEVEL)])
-		end,
-	})
-
-	return panel(
-		"ClassInfo",
-		Layout.INFO_TEXTURE,
-		Components.Picture(EIcons.Star, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.HEADER_GLYPH.X, Layout.HEADER_GLYPH.Y),
-			Size = Components.PictureBox(Layout.HEADER_STAR),
-			ZIndex = 4,
-		}),
-		"ABILITIES",
-		nil,
-		{
-			AnchorPoint = Vector2.new(1, 0),
-			Position = function()
-				return UDim2.new(
-					1,
-					-Layout.INFO_RIGHT + math.round(Timing.FROM_RIGHT * (1 - shown())),
-					0,
-					Layout.LIST.Y - lift()
-				)
+	local flights = table.create(STARS)
+	for index = 1, STARS do
+		levels.StarPaidAt[index] = LevelStars.PaidAt(paidAt, index)
+		flights[index] = Flight.Build(state, {
+			From = function(): Vector2?
+				return centreOf(state.GemsGlyph())
 			end,
-			Components.Sheen(landed, 3),
-			cards,
-			details(state, abilities, shownLevel, marks),
-			flight,
-			-- His rect, so the price and the slabs keep their place as the panel grows over them.
-			create("Frame")({
-				Name = "Bottom",
+			To = function(): Vector2?
+				return centreOf(marks[index])
+			end,
+			PaidAt = levels.StarPaidAt[index],
+		})
+	end
+
+	return pageGroup("ClassInfoGroup", shown, {
+		panel(
+			state,
+			Timing.INFO + Shared.TITLE_DELAY,
+			"ClassInfo",
+			Layout.INFO_TEXTURE,
+			EIcons.Star,
+			"ABILITIES",
+			nil,
+			{
+				AnchorPoint = Vector2.new(1, 0),
 				Position = function()
-					return UDim2.fromOffset(0, lift())
+					return UDim2.new(
+						1,
+						-Layout.INFO_RIGHT + pageSpread.Spread(),
+						0,
+						Layout.LIST.Y - lift() + math.round(drop())
+					)
 				end,
-				Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
-				BackgroundTransparency = 1,
-				ZIndex = 4,
-				costLine(state, cost),
-				infoSlab(state, {
-					Index = 1,
-					At = Layout.UPGRADE,
-					Kind = upgradeKind,
-					Content = { upgradeWord(word) },
-					IsLive = canPay,
-					OnPress = function()
-						actions.UpgradeAbility(class.Id, state.ShownAbility())
+				Components.Sheen(landed, 3),
+				cards,
+				details(state, abilities, levels, marks),
+				flights,
+				-- His rect, so the price and the slabs keep their place as the panel grows over them.
+				create("Frame")({
+					Name = "Bottom",
+					Position = function()
+						return UDim2.fromOffset(0, lift())
 					end,
+					Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					costLine(state, cost),
+					infoSlab(state, {
+						Index = 1,
+						At = Layout.UPGRADE,
+						Kind = upgradeKind,
+						Content = { DetailParts.SlabWords(EIcons.Rank, word) },
+						IsLive = canPay,
+						OnPress = function()
+							actions.UpgradeAbility(class.Id, state.ShownAbility())
+						end,
+					}),
+					infoSlab(state, {
+						Index = 2,
+						At = Layout.EQUIP,
+						Kind = "Go",
+						Content = { DetailParts.SlabWords(EIcons.Check, "EQUIPPED") },
+						-- The class is equipped already (there is one).
+						IsLive = function()
+							return false
+						end,
+					}),
 				}),
-				infoSlab(state, {
-					Index = 2,
-					At = Layout.EQUIP,
-					Kind = "Go",
-					Content = {
-						Components.Picture(EIcons.Check, {
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromOffset(Layout.CHECK.X, Layout.CHECK.Y),
-							Size = Components.PictureBox(Layout.CHECK_GLYPH),
-							ZIndex = 4,
-						}),
-						Components.Tracked("EQUIPPED", Layout.EQUIP_TEXT, Layout.EQUIP_TRACKING, Font.Display, {
-							AnchorPoint = Vector2.new(0, 0.5),
-							Position = UDim2.new(0, Layout.EQUIP_TEXT_LEFT, 0.5, 0),
-						}),
-					},
-					-- The class is equipped already (there is one).
-					IsLive = function()
-						return false
-					end,
-				}),
-			}),
-		}
-	)
+			}
+		),
+	})
 end
 
 -- ============================== EXIT and the dim ==============================
 
 local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
-	local shown = presence(state, Timing.EXIT)
 	return Components.Exit(function(): number
-		return 1 - shown()
+		return ScreenMotion.Gone(state.IsClassesOpen(), elapsedOf(state))
 	end, actions.CloseClasses, { ZIndex = 5 })
 end
 
@@ -1498,9 +1354,7 @@ end
 -- the screen is pressed through it.
 local function backdrop(state: Types.TLobbyState): Frame
 	local shown = derive(function(): number
-		local now, at = state.Now(), state.ClassesToggledAt()
-		if state.IsClassesOpen() then return Motion.Out(Progress(now, at, Timing.DIM)) end
-		return 1 - Progress(now, at, Timing.OUT)
+		return ScreenMotion.Shown(state.IsClassesOpen(), elapsedOf(state))
 	end)
 
 	return create("Frame")({
@@ -1529,11 +1383,23 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 	local class = DataCore.Classes.ById[EQUIPPED_CLASS] or DataCore.Classes.All[1]
 	local isDrawn = derive(function(): boolean
 		if state.IsClassesOpen() then return true end
-		return Progress(state.Now(), state.ClassesToggledAt(), Timing.OUT) < 1
+		return state.Now() - state.ClassesToggledAt() < ScreenMotion.LEAVE_SECONDS
 	end)
+	-- Everything but EXIT leaves as one (ScreenMotion): one lift and one fade. Still while the screen is open, where each
+	-- panel fades in by itself, so no two groups fade at once.
+	local closeShown = derive(function(): number
+		if state.IsClassesOpen() then return 1 end
+		return ScreenMotion.Shown(false, elapsedOf(state))
+	end)
+	local closeDrop = derive(function(): number
+		if state.IsClassesOpen() then return 0 end
+		return ScreenMotion.Drop(false, elapsedOf(state))
+	end)
+	local nameSlid, nameShown = pageTitle(state, Timing.STAGE_NAME)
 	local stageFrame, celebrate = Stage.Build(state, class, {
 		Rings = pagePresence(state, Timing.STAGE),
-		Name = pagePresence(state, Timing.STAGE_NAME),
+		Name = nameSlid,
+		NameShown = nameShown,
 		Tag = pagePresence(state, Timing.STAGE_TAG),
 		Body = pagePresence(state, Timing.AVATAR),
 	}, function(): boolean
@@ -1561,25 +1427,36 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 			ZIndex = 2,
 			create("UIScale")({ Scale = state.PageScale }),
 			create("Frame")({
-				Name = "ClassesPage",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				Visible = function()
-					return isPageDrawn(state, coverSeconds)
+				Name = "Screen",
+				Position = function()
+					return UDim2.fromOffset(0, math.round(closeDrop()))
 				end,
-				ZIndex = 2,
-				stageFrame,
-				classList(state, celebrate),
-				infoPanel(state, actions, class),
-			}),
-			create("Frame")({
-				Name = "EquipmentPage",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
-				ZIndex = 3,
-				if equipment then equipment.Pieces else nil,
+				ZIndex = 2,
+				pageGroup("Screen", closeShown, {
+					create("Frame")({
+						Name = "ClassesPage",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						Visible = function()
+							return isPageDrawn(state, coverSeconds)
+						end,
+						ZIndex = 2,
+						stageFrame,
+						classList(state, celebrate),
+						infoPanel(state, actions, class),
+					}),
+					create("Frame")({
+						Name = "EquipmentPage",
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						ZIndex = 3,
+						if equipment then equipment.Pieces else nil,
+					}),
+					tabs(state, actions),
+				}),
 			}),
-			tabs(state, actions),
 			exitButton(state, actions),
 		}),
 	})

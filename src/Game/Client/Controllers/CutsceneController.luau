@@ -1,0 +1,400 @@
+-- The skip vote under every scene that holds the match (CutsceneService): a boss's intro, the aircraft bringing the
+-- squad in or taking whoever extracts out. HOLD TO SKIP sits at the bottom right while one plays: held (Space, a pad's X,
+-- or the plate itself under a finger or the mouse) it fills, ticking up, and once full the vote goes to the server and
+-- the plate shows how many of the squad have held. Once everybody has, the server skips the scene: OnSkipped tells the
+-- scene playing to cut to its end.
+local ContextActionService = game:GetService("ContextActionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local vide = require(ReplicatedStorage.Packages.vide)
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+
+local ServerNetworkCutscenes = Network.Server.Cutscenes
+local ClientNetworkCutscenes = Network.Client.Cutscenes
+
+local LocalPlayer = Players.LocalPlayer
+local create = vide.create
+local source = vide.source
+local derive = vide.derive
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+
+local ACTION = "CutsceneSkip"
+
+-- Px at 1080, from the screen's bottom right.
+local Layout = table.freeze({
+	EDGE = 28,
+	-- Over a phone's jump button.
+	TOUCH_LIFT = 250,
+	SIZE = Vector2.new(318, 66),
+	KEY = 38,
+	KEY_X = 16,
+	KEY_GAP = 12,
+	-- The keyboard's Space cap is a wide key; the plate grows by what it adds over a square one.
+	SPACE_KEY = 76,
+	SPACE_TEXT = 16,
+	TEXT = 25,
+	COUNT = Vector2.new(70, 40),
+	COUNT_TEXT = 24,
+	-- The fill's bar along the bottom of the face.
+	BAR = 5,
+})
+
+local Tune = table.freeze({
+	-- Seconds a hold takes to fill, and to drain once let go short.
+	HOLD_SECONDS = 0.9,
+	DRAIN_SECONDS = 0.35,
+	TICKS = 6,
+	TICK_PITCH = 0.08,
+	-- The plate's way in (after the scene's first beat) and out, its flash and ring as the vote goes, a count's pop.
+	IN_DELAY = 1.2,
+	IN = 0.45,
+	OUT = 0.3,
+	FLASH = 0.35,
+	RING = 0.5,
+	RING_GROWTH = 18,
+	POP = 0.3,
+	-- How much bigger the plate is held full, and at a count's pop.
+	SWELL = 0.015,
+	POP_SWELL = 0.06,
+	RUMBLE = 0.35,
+	RUMBLE_SECONDS = 0.12,
+})
+
+local CutsceneController = {}
+
+-- Everybody watching held: the scene playing cuts to its end.
+CutsceneController.OnSkipped = Signal.new()
+
+local isShown = source(false)
+local shownAt = source(-math.huge)
+local hiddenAt = source(-math.huge)
+local fill = source(0)
+local isSent = source(false)
+local sentAt = source(-math.huge)
+local votes = source(0)
+local needed = source(0)
+local votedAt = source(-math.huge)
+local now = source(0)
+
+local heldAt: number? = nil
+local fillValue = 0
+local ticks = 0
+local isUp = false
+
+-- A scene is up on this client: the plate comes in and a hold can start.
+function CutsceneController.Begin()
+	if isUp then return end
+	isUp = true
+	heldAt = nil
+	fillValue = 0
+	ticks = 0
+	fill(0)
+	isSent(false)
+	isShown(true)
+	shownAt(UiClock.Now())
+end
+
+-- The scene is over here: the plate goes.
+function CutsceneController.End()
+	if not isUp then return end
+	isUp = false
+	heldAt = nil
+	isShown(false)
+	hiddenAt(UiClock.Now())
+end
+
+local function hold(isHeld: boolean)
+	if not isUp or isSent() then return end
+	if isHeld then
+		if not heldAt then
+			heldAt = UiClock.Now() - fillValue * Tune.HOLD_SECONDS
+			ticks = math.floor(fillValue * Tune.TICKS)
+		end
+		return
+	end
+	heldAt = nil
+end
+
+local function step(dt: number)
+	local t = UiClock.Now()
+	now(t)
+	if not isUp then return end
+	if heldAt then
+		fillValue = math.clamp((t - heldAt) / Tune.HOLD_SECONDS, 0, 1)
+		local tick = math.floor(fillValue * Tune.TICKS)
+		if tick > ticks then
+			ticks = tick
+			if tick < Tune.TICKS then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Tune.TICK_PITCH * tick) end
+		end
+		if fillValue >= 1 then
+			heldAt = nil
+			isSent(true)
+			sentAt(t)
+			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			GamepadController.Rumble(Tune.RUMBLE, Tune.RUMBLE_SECONDS)
+			ClientNetworkCutscenes.VoteSkip.Fire()
+		end
+	elseif not isSent() and fillValue > 0 then
+		fillValue = math.max(fillValue - dt / Tune.DRAIN_SECONDS, 0)
+	end
+	fill(fillValue)
+end
+
+local function plate()
+	-- 1 in, 0 out.
+	local present = function(): number
+		local t = now()
+		if isShown() then return Motion.OutBack(Progress(t, shownAt(), Tune.IN, Tune.IN_DELAY)) end
+		return 1 - Motion.Out(Progress(t, hiddenAt(), Tune.OUT))
+	end
+	local sent = function(): number
+		return now() - sentAt()
+	end
+	local isKeyboard = function(): boolean
+		return not Pad.IsActive() and not Pad.IsTouch()
+	end
+	local keyWidth = derive(function(): number
+		return if isKeyboard() then Layout.SPACE_KEY else Layout.KEY
+	end)
+	local width = function(): number
+		return Layout.SIZE.X - Layout.KEY + keyWidth()
+	end
+	local textX = function(): UDim2
+		return UDim2.new(0, Layout.KEY_X + keyWidth() + Layout.KEY_GAP, 0.5, 0)
+	end
+
+	-- Laid out at 1080 and scaled to the screen about its middle.
+	local scale = create("UIScale")({ Scale = 1 })
+	local root = create("Frame")({
+		Name = "Root",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		scale,
+		create("TextButton")({
+			Name = "Skip",
+			-- Centred, so the hold's swell and the vote's pop grow about its middle.
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				local w = width()
+				local lift = if Pad.IsTouch() then Layout.TOUCH_LIFT else 0
+				local away = math.round((1 - present()) * (w + Layout.EDGE))
+				return UDim2.new(1, -Layout.EDGE - w / 2 + away, 1, -Layout.EDGE - lift - Layout.SIZE.Y / 2)
+			end,
+			Size = function()
+				return UDim2.fromOffset(width(), Layout.SIZE.Y)
+			end,
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Text = "",
+			InputBegan = function(input: InputObject)
+				local kind = input.UserInputType
+				if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then hold(true) end
+			end,
+			InputEnded = function(input: InputObject)
+				local kind = input.UserInputType
+				if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then hold(false) end
+			end,
+			create("UIScale")({
+				Scale = function()
+					local pop = Motion.Bump(Progress(now(), votedAt(), Tune.POP))
+					return 1 + Tune.SWELL * fill() + Tune.POP_SWELL * pop
+				end,
+			}),
+			Components.DarkPlate({
+				Brackets = function()
+					return math.max(fill(), if isSent() then 1 else 0)
+				end,
+				BracketsClosed = isSent,
+				Glow = Palette.Pink,
+				GlowTransparency = function()
+					return 0.8 - 0.4 * fill()
+				end,
+			}, {
+				Name = "Plate",
+				Size = UDim2.fromScale(1, 1),
+				Components.Plaque({
+					Name = "SpaceKey",
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
+					Size = UDim2.fromOffset(Layout.SPACE_KEY, Layout.KEY),
+					Visible = isKeyboard,
+					ZIndex = 4,
+					create("TextLabel")({
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						FontFace = Font.Display,
+						TextSize = Layout.SPACE_TEXT,
+						TextColor3 = Palette.White,
+						Text = "SPACE",
+						ZIndex = 2,
+					}),
+				}),
+				Components.PadGlyph(Enum.KeyCode.ButtonX, Layout.KEY, {
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
+					ZIndex = 4,
+				}),
+				Components.Tracked("HOLD TO SKIP", Layout.TEXT, 2, Font.Display, {
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = textX,
+					Visible = function()
+						return not isSent()
+					end,
+				}),
+				Components.Tracked("WAITING", Layout.TEXT, 2, Font.Display, {
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = textX,
+					Color = Palette.Lavender,
+					Visible = isSent,
+				}),
+				-- The squad's count, once anybody has held.
+				Components.Slab({
+					Kind = function()
+						return if isSent() then "Pink" else "Steel"
+					end,
+				}, {
+					Name = "Count",
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.new(1, -12, 0.5, 0),
+					Size = UDim2.fromOffset(Layout.COUNT.X, Layout.COUNT.Y),
+					Visible = function()
+						return needed() > 1
+					end,
+					create("TextLabel")({
+						Size = UDim2.fromScale(1, 1),
+						BackgroundTransparency = 1,
+						FontFace = Font.Display,
+						TextSize = Layout.COUNT_TEXT,
+						TextColor3 = Palette.White,
+						Text = function()
+							return `{votes()}/{needed()}`
+						end,
+						ZIndex = 5,
+					}),
+				}),
+				-- The hold's fill: a white wash over the face and a bar along its bottom.
+				create("Frame")({
+					Name = "FillWindow",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ClipsDescendants = true,
+					ZIndex = 3,
+					create("Frame")({
+						Name = "Wash",
+						Size = function()
+							return UDim2.fromScale(fill(), 1)
+						end,
+						BackgroundColor3 = Palette.White,
+						BackgroundTransparency = 0.82,
+						BorderSizePixel = 0,
+					}),
+					create("Frame")({
+						Name = "Bar",
+						AnchorPoint = Vector2.new(0, 1),
+						Position = UDim2.fromScale(0, 1),
+						Size = function()
+							return UDim2.new(fill(), 0, 0, Layout.BAR)
+						end,
+						BackgroundColor3 = Palette.Pink,
+						BorderSizePixel = 0,
+					}),
+				}),
+				create("Frame")({
+					Name = "Flash",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundColor3 = Palette.White,
+					BorderSizePixel = 0,
+					ZIndex = 6,
+					BackgroundTransparency = function()
+						local left = 1 - Progress(now(), sentAt(), Tune.FLASH)
+						return 1 - 0.85 * left * left
+					end,
+					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+				}),
+			}),
+			create("Frame")({
+				Name = "Ring",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				BackgroundTransparency = 1,
+				Visible = function()
+					return sent() < Tune.RING
+				end,
+				Size = function()
+					local grown = math.round(Tune.RING_GROWTH * Motion.Out(Progress(now(), sentAt(), Tune.RING)))
+					return UDim2.new(1, grown * 2, 1, grown * 2)
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
+				create("UIStroke")({
+					Color = Palette.Pink,
+					Thickness = 2,
+					Transparency = function()
+						return Progress(now(), sentAt(), Tune.RING)
+					end,
+				}),
+			}),
+		}),
+	})
+	local function fit()
+		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
+		scale.Scale = s
+		root.Size = UDim2.fromScale(1 / s, 1 / s)
+	end
+	fit()
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+
+	return create("ScreenGui")({
+		Name = "CutsceneSkip",
+		ResetOnSpawn = false,
+		-- Over the scenes' letterboxes.
+		DisplayOrder = 60,
+		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		Enabled = function()
+			return isShown() or now() - hiddenAt() < Tune.OUT
+		end,
+		root,
+	})
+end
+
+ServerNetworkCutscenes.SkipVotes.On(function(count: number, total: number)
+	if count > votes() then votedAt(UiClock.Now()) end
+	votes(count)
+	needed(total)
+end)
+
+ServerNetworkCutscenes.Skipped.On(function()
+	CutsceneController.OnSkipped:Fire()
+end)
+
+CutsceneController.OnStart = function()
+	vide.mount(plate, LocalPlayer:WaitForChild("PlayerGui"))
+	-- Above the default bindings (Space is jump): while a scene plays, Space skips and nothing else.
+	ContextActionService:BindActionAtPriority(ACTION, function(_, inputState: Enum.UserInputState)
+		if not isUp then return Enum.ContextActionResult.Pass end
+		if inputState == Enum.UserInputState.Begin then
+			hold(true)
+		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
+			hold(false)
+		end
+		return Enum.ContextActionResult.Sink
+	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
+	RunService.PreRender:Connect(step)
+end
+
+return Ignis.Register(CutsceneController)

@@ -21,7 +21,7 @@ local Tune = table.freeze({
 local LoadoutCore = {}
 
 LoadoutCore.TIERS = 4
-LoadoutCore.MAX_LEVEL = 5
+LoadoutCore.MAX_LEVEL = 6
 
 -- Each tier's guns, its starter first and the rest cheapest first: the order the screen deals them in.
 LoadoutCore.ByTier = {} :: { [number]: { TData.TGun } }

@@ -1,5 +1,5 @@
 --!nonstrict
--- The results (UIMatt.md, Round Results), up while a wiped run is held: the world dims, the panel rises, and its
+-- The results (UIMatt.md, Round Results), up while a wiped run is held: the world dims, the panel drops in, and its
 -- cards are dealt in the order they matter. The wave counts up and lands with a punch, NEW BEST is stamped on it, the
 -- run's Gems fly out of their card into the total, and a bought doubling pours as many again into them. Under the
 -- hand a button swells and its glow comes up; REVIVE's heart beats for as long as the screen is up. The player's own
@@ -9,10 +9,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -63,7 +65,7 @@ local Layout = table.freeze({
 	AVATAR_PITCH = 4,
 	BEST = Vector2.new(203, 262),
 	BEST_TAG = Vector2.new(114, 32),
-	BEST_TEXT = 16,
+	BEST_TEXT = 20,
 	-- The two stats under the wave: their corners, and inside each the glyph's middle, the caption and the number.
 	KILLS = Vector2.new(24, 316),
 	TIME = Vector2.new(268, 316),
@@ -71,7 +73,7 @@ local Layout = table.freeze({
 	STAT_ICON = Vector2.new(32, 40),
 	STAT_ICON_SIZE = 32,
 	STAT_LABEL = Vector2.new(62, 16),
-	STAT_LABEL_SIZE = 13,
+	STAT_LABEL_SIZE = 20,
 	STAT_VALUE = Vector2.new(62, 34),
 	STAT_VALUE_SIZE = 34,
 
@@ -86,7 +88,7 @@ local Layout = table.freeze({
 	-- TOTAL and its number end at this x.
 	TOTAL_RIGHT = 607,
 	TOTAL_LABEL_Y = 68,
-	TOTAL_LABEL_SIZE = 15,
+	TOTAL_LABEL_SIZE = 20,
 	TOTAL_VALUE_Y = 89,
 	TOTAL_VALUE_SIZE = 36,
 
@@ -94,7 +96,7 @@ local Layout = table.freeze({
 	DOUBLE_CARD = Vector2.new(632, 210),
 	BONUS = Vector2.new(28, 20),
 	BONUS_TAG = Vector2.new(78, 26),
-	BONUS_TEXT = 15,
+	BONUS_TEXT = 20,
 	DOUBLE_LABEL = Vector2.new(28, 56),
 	DOUBLE_LABEL_SIZE = 36,
 	-- The doubled amount ends at this x, its gem standing before it.
@@ -103,30 +105,30 @@ local Layout = table.freeze({
 	DOUBLE_VALUE_SIZE = 48,
 	DOUBLE_GEM_SIZE = 33,
 	DOUBLE_GEM_GAP = 13,
-	-- The two offers 3 px narrower than his and 20 apart (his 14): under a press one's brackets reach 13 px out.
+	-- The two offers 5 px narrower than his and 24 apart (his 14): under a press one's brackets reach 16 px out.
 	ROBUX = Vector2.new(27, 117),
-	ROBUX_ALONE = Vector2.new(176, 117),
-	ADVERT = Vector2.new(326, 117),
-	OFFER = Vector2.new(279, 72),
+	ROBUX_ALONE = Vector2.new(177, 117),
+	ADVERT = Vector2.new(328, 117),
+	OFFER = Vector2.new(277, 72),
 
 	LOBBY = Vector2.new(35, 576),
 	LOBBY_SIZE = Vector2.new(290, 112),
-	-- The bottom row over his span, 22 between any two pieces (his 15 and 7): under a press PLAY AGAIN's and REVIVE's
-	-- brackets reach 15 px out, so both are narrower than his 382 and 358.
-	AGAIN = Vector2.new(347, 575),
-	AGAIN_SIZE = Vector2.new(364, 114),
-	VOTES = Vector2.new(733, 576),
+	-- The bottom row over his span, 26 between any two pieces (his 15 and 7): under a press PLAY AGAIN's and REVIVE's
+	-- brackets reach 18 px out, so both are narrower than his 382 and 358.
+	AGAIN = Vector2.new(351, 575),
+	AGAIN_SIZE = Vector2.new(358, 114),
+	VOTES = Vector2.new(735, 576),
 	VOTES_SIZE = Vector2.new(110, 112),
 	VOTES_VALUE_Y = 27,
 	VOTES_VALUE_SIZE = 37,
 	VOTES_LABEL_Y = 71,
-	VOTES_LABEL_SIZE = 13,
-	REVIVE = Vector2.new(865, 575),
-	REVIVE_SIZE = Vector2.new(347, 114),
+	VOTES_LABEL_SIZE = 20,
+	REVIVE = Vector2.new(871, 575),
+	REVIVE_SIZE = Vector2.new(341, 114),
 
 	UPGRADES = Vector2.new(58, 746),
 	UPGRADES_TAG = Vector2.new(244, 42),
-	UPGRADES_TEXT = 19,
+	UPGRADES_TEXT = 21,
 
 	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 48,
@@ -137,28 +139,23 @@ local Layout = table.freeze({
 	DOUBLE_GEM_AT = Vector2.new(1052, 413),
 })
 
+-- The open and shut is every screen's (ScreenMotion); only the dim is deeper, over a fight.
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	-- The panel decelerates up into place and accelerates down out of it, its fade on the clock (a fade tied to a
-	-- decelerate reads as a pop).
-	OPEN = 0.38,
-	FADE = 0.3,
-	RISE = 26,
-	CLOSE = 0.22,
-	SINK = 14,
 	DIM = 0.5,
-	-- The header: the skull is stamped down, the title slides out from behind it, the countdown fades in.
+	-- The header: the skull is stamped down, the title slides out from behind it as every title does (ScreenMotion.Title)
+	-- with its rule drawing out, the countdown fades in. The title waits for the skull, the screen's own stamp.
 	SKULL_DELAY = 0.08,
 	SKULL = 0.3,
 	SKULL_SCALE = 0.6,
 	TITLE_DELAY = 0.12,
-	TITLE = 0.34,
-	TITLE_SLIDE = 26,
 	RETURN_DELAY = 0.3,
 	RETURN = 0.3,
-	-- Each piece rises into place a beat after the one before it, in the order the screen is read.
-	DEAL = 0.4,
-	DEAL_FADE = 0.3,
-	DEAL_RISE = 20,
+	-- Each piece drops into place a beat after the one before it, in the order the screen is read: from its top left
+	-- corner down, a diagonal at a time (ScreenMotion).
+	DEAL = Shared.DEAL,
+	DEAL_FADE = Shared.FADE,
+	DEAL_DROP = Shared.PIECE_DROP,
 	WAVE_DELAY = 0.16,
 	GEMS_DELAY = 0.25,
 	DOUBLE_DELAY = 0.34,
@@ -246,7 +243,6 @@ local Colors = table.freeze({
 	TIME_EDGE = Color3.fromRGB(144, 109, 45),
 	BONUS = Color3.fromRGB(139, 92, 255),
 	BADGE_EDGE = Color3.fromRGB(143, 234, 185),
-	RULE = Color3.fromRGB(48, 38, 79),
 })
 
 type TFlight = {
@@ -412,7 +408,7 @@ type TClock = {
 	Since: (delay: number, seconds: number) -> number,
 }
 
--- A piece dealt in at (x, y) of the panel: it rises into place and fades in from `delay`, and goes with the screen.
+-- A piece dealt in at (x, y) of the panel: it drops into place and fades in from `delay`, and goes with the screen.
 local function dealt(
 	state: Types.THudState,
 	clock: TClock,
@@ -426,8 +422,8 @@ local function dealt(
 	return create("CanvasGroup")({
 		Name = name,
 		Position = function()
-			local rise = Timing.DEAL_RISE * (1 - Motion.Decelerate(clock.Since(delay, Timing.DEAL)))
-			return UDim2.fromOffset(at.X - margin, at.Y - margin + math.round(rise))
+			local drop = Timing.DEAL_DROP * (1 - Motion.Decelerate(clock.Since(delay, Timing.DEAL)))
+			return UDim2.fromOffset(at.X - margin, at.Y - margin - math.round(drop))
 		end,
 		Size = UDim2.fromOffset(size.X + margin * 2, size.Y + margin * 2),
 		BackgroundTransparency = 1,
@@ -564,8 +560,12 @@ end
 -- The header: SQUAD WIPED under its skull, and the countdown to the lobby at the other end.
 local function header(state: Types.THudState, clock: TClock): { Instance }
 	local results = state.Results
-	local away = function(): number
-		return 1 - Motion.Decelerate(clock.Since(Timing.TITLE_DELAY, Timing.TITLE))
+	local slide = function(): number
+		return math.round(ScreenMotion.Title(results.IsOpen(), clock.Elapsed(), Timing.TITLE_DELAY))
+	end
+	local hidden = function(): number
+		if not results.IsOpen() then return 0 end
+		return 1 - ScreenMotion.Shown(true, clock.Elapsed(), Timing.TITLE_DELAY)
 	end
 	local counted = function(): number
 		return Motion.Out(clock.Since(Timing.RETURN_DELAY, Timing.RETURN))
@@ -602,11 +602,11 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 			label({
 				Name = "Title",
 				Position = function()
-					return UDim2.fromOffset(-math.round(Timing.TITLE_SLIDE * away()), 0)
+					return UDim2.fromOffset(slide(), 0)
 				end,
 				Size = UDim2.fromScale(1, 1),
 				TextSize = Layout.TITLE_SIZE,
-				TextTransparency = away,
+				TextTransparency = hidden,
 				Text = "SQUAD WIPED",
 			}),
 		}),
@@ -626,7 +626,7 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.BADGE.X + Layout.BADGE_SIZE / 2, Layout.BADGE.Y + Layout.BADGE_SIZE / 2),
 			Size = UDim2.fromOffset(Layout.BADGE_SIZE, Layout.BADGE_SIZE),
-			BackgroundColor3 = Colors.BADGE_EDGE,
+			BackgroundColor3 = Palette.Green,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
 			ZIndex = 2,
@@ -634,23 +634,22 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 				return 1 - counted()
 			end,
 			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			Components.Border(3, {
+				{
+					Name = "Edge",
+					Px = 1,
+					Color = Colors.BADGE_EDGE,
+					Transparency = function()
+						return 1 - counted()
+					end,
+				},
+			}),
 			create("UIScale")({
 				Scale = function()
 					if results.ReturnIn() > Timing.LAST_SECONDS then return 1 end
 					local swell = tick()
 					return 1 + Timing.LAST_SWELL * swell * swell
 				end,
-			}),
-			create("Frame")({
-				Name = "Face",
-				Position = UDim2.fromOffset(1, 1),
-				Size = UDim2.new(1, -2, 1, -2),
-				BackgroundColor3 = Palette.Green,
-				BorderSizePixel = 0,
-				BackgroundTransparency = function()
-					return 1 - counted()
-				end,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			}),
 			label({
 				Name = "Seconds",
@@ -695,12 +694,13 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			}),
 		}),
-		create("Frame")({
-			Name = "Rule",
+		Heading.Rule({
+			Width = Layout.RULE_SIZE.X,
+			Drawn = function()
+				return ScreenMotion.Rule(results.IsOpen(), clock.Elapsed(), Timing.TITLE_DELAY)
+			end,
+		}, {
 			Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
-			Size = UDim2.fromOffset(Layout.RULE_SIZE.X, Layout.RULE_SIZE.Y),
-			BackgroundColor3 = Colors.RULE,
-			BorderSizePixel = 0,
 			ZIndex = 2,
 		}),
 	}
@@ -1381,8 +1381,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 		return results.Clock() - results.ToggledAt()
 	end)
 	local shown = function(): number
-		if results.IsOpen() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(results.IsOpen(), elapsed())
 	end
 	local clock: TClock = {
 		Elapsed = elapsed,
@@ -1394,9 +1393,11 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 	}
 	-- How far under its place the panel is, in px.
 	local drop = function(): number
-		if results.IsOpen() then return Timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.OPEN))) end
-		return Timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+		return ScreenMotion.Drop(results.IsOpen(), elapsed())
 	end
+	local panelLanded = derive(function(): number
+		return ScreenMotion.Landed(results.IsOpen(), elapsed())
+	end)
 	local gems = gemsMaths(state, clock)
 	local hasVoted = results.HasVoted
 
@@ -1442,6 +1443,7 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
+					Components.Sheen(panelLanded, 3, Layout.SIZE.X / Layout.SIZE.Y),
 					header(state, clock),
 				}),
 			}),

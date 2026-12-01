@@ -7,6 +7,15 @@ event GameLoaded {
 	data: ()
 }
 
+-- The client's loading screen has lifted off the world. The arrival waits for this from everybody (or a timeout), so
+-- nobody's starts under their screen.
+event ScreenLifted {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
 -- PLAY AGAIN on the results: the run starts over once everybody here has voted.
 event VotePlayAgain {
 	from: Client,

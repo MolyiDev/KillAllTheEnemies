@@ -12,8 +12,10 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -30,7 +32,6 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the panel's top left.
 local Layout = table.freeze({
@@ -38,14 +39,9 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(912, 750),
 	-- The room round the panel inside the group that fades it, for its shadow and brackets.
 	MARGIN = 48,
-	-- The header: the glyph's middle and longer side, the page's word, the count's right edge, the rule.
-	GLYPH = Vector2.new(35, 39),
-	GLYPH_SIZE = 19,
-	TITLE = Vector2.new(56, 24),
-	TITLE_TEXT = 29,
+	-- The header (Heading's panel title): its row's left and middle, the count's right edge, the rule.
+	TITLE = Vector2.new(24, 39),
 	COUNT_RIGHT = 888,
-	COUNT_Y = 30,
-	COUNT_TEXT = 18,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 864,
 	-- The cards scroll in a window under the rule once a page has more than three rows; the first row's top in it, the
@@ -55,36 +51,43 @@ local Layout = table.freeze({
 	SCROLLBAR_X = 899,
 	SCROLLBAR_MARGIN = 12,
 	COLUMNS = 4,
-	-- 6 px narrower than his and 22 apart across and down (his 16 and 17), over his span: a card grows its brackets
-	-- 15 px out under a press, and at his they crossed the next card's.
-	FIRST = Vector2.new(26, 19),
-	STEP = Vector2.new(220, 217),
-	CARD = Vector2.new(198, 195),
+	-- Every grid's margin and gap (24 from the panel's edge, 25 apart across and down), 11 px narrower than his: a card
+	-- grows its brackets 17 px out under a press, and they must stay clear of the next card's and of the scrollbar.
+	FIRST = Vector2.new(24, 19),
+	-- The scroll's clip reaches this far past the panel's sides, so the cards' glow (about 30 px) is not cut off flat
+	-- along them; the cards stand as far in from its edge.
+	GLOW_ROOM = 16,
+	STEP = Vector2.new(218, 219),
+	CARD = Vector2.new(193, 194),
 	-- Inside a card: the picture's box, the padlock's longer side over a silhouette and the NEW ribbon (its middle line
 	-- meets the edges NEW_ALONG from the corner).
-	PICTURE_BOX = 158,
+	-- What is drawn in the box (a body fills 86% of it, a bottle about as much) stays inside the room over the name plate
+	-- at the peak of a press (ItemCard's Gesture: 1.1x under the hand, a 0.16 pop on top, 4 px up): at 158 the bodies
+	-- stood on the names, and at 136 a press still threw them past the card's top (the user, 2026-11-30).
+	PICTURE_BOX = 128,
 	-- A recipe's bottle, its longer side.
-	BOTTLE = 124,
+	BOTTLE = 108,
 	LOCK = 80,
 	NEW_ALONG = 72,
 	NEW_THICKNESS = 22,
-	NEW_TEXT = 14,
+	NEW_TEXT = 20,
 	-- 3 out, opening 1 under the hand: cards 16 apart grow 6 px a side under the hand and more on a press, and his 6 + 4
 	-- crossed the next card's and ran out past the grid's edge.
 })
 
+-- The grid is what the screen is for: its panel drops in first (ScreenMotion).
+local PANEL_ORDER = 1
+
 local Timing = table.freeze({
-	PANEL_DELAY = 0,
-	PANEL_SLIDE = 30,
-	-- Its cards grow onto their places one after another as it settles, and as a page is picked.
-	DEAL_DELAY = 0.12,
-	DEAL_STAGGER = 0.04,
-	DEAL = 0.3,
+	-- Its cards grow onto their places in a diagonal wave as it settles, and as a page is picked.
+	DEAL_DELAY = ScreenMotion.Timing.DEAL_DELAY,
+	DEAL_STAGGER = ScreenMotion.Timing.DEAL_STAGGER,
+	DEAL = ScreenMotion.Timing.DEAL,
 	-- A page picked: the old cards shrink away first.
 	SWEEP = 0.12,
-	-- The header's word slides in as the page changes.
-	TITLE = 0.25,
-	TITLE_SLIDE = 14,
+	-- The header is a title (ScreenMotion.Title): it slides in from the left as the panel opens, and again as a page is
+	-- picked, which changes it.
+	HEADER_DELAY = ScreenMotion.PanelDelay(PANEL_ORDER) + ScreenMotion.Timing.TITLE_DELAY,
 	-- A reveal, from the moment the enemy starts coming through: the card pops, flashes and throws a ring.
 	POP_PERIOD = 0.28,
 	POP_DAMPING = 0.5,
@@ -113,9 +116,15 @@ local function placeOf(order: number): Vector2
 	local column = (order - 1) % Layout.COLUMNS
 	local row = (order - 1) // Layout.COLUMNS
 	return Vector2.new(
-		Layout.FIRST.X + Layout.STEP.X * column + Layout.CARD.X / 2,
+		Layout.GLOW_ROOM + Layout.FIRST.X + Layout.STEP.X * column + Layout.CARD.X / 2,
 		Layout.FIRST.Y + Layout.STEP.Y * row + Layout.CARD.Y / 2
 	)
+end
+
+-- When card `order` starts growing in, from its page's start: one diagonal wave from the grid's top left corner
+-- (ScreenMotion.Deal).
+local function dealDelay(order: number): number
+	return ScreenMotion.Deal(0, (order - 1) // Layout.COLUMNS + 1, (order - 1) % Layout.COLUMNS + 1)
 end
 
 -- The padlock over an unknown enemy's silhouette: `unlocking` is seconds into its reveal (0 shut), `rattle` and `rise`
@@ -204,7 +213,7 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 				Along = Layout.NEW_ALONG,
 				Thickness = Layout.NEW_THICKNESS,
 				TextSize = Layout.NEW_TEXT,
-				Delay = Timing.DEAL_DELAY + Timing.DEAL_STAGGER * (order - 1) + Timing.DEAL,
+				Delay = dealDelay(order) + Timing.DEAL,
 				CallOrder = order,
 				ZIndex = 6,
 			}),
@@ -304,8 +313,8 @@ local function potionCard(
 	}, order, dealt)
 end
 
--- One page's cards, for vide.switch: grown in when the page comes up and shrunk away when another does.
--- `shown` is the panel's fade, which the scrollbar follows: the cards are not in the panel's group.
+-- One page's cards, for vide.switch: grown in when the page comes up and shrunk away when another does. They leave the
+-- screen with the panel. `shown` is the panel's fade, which the scrollbar follows.
 local function page(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -322,12 +331,10 @@ local function page(
 			if not present() then
 				return 1 - Motion.Accelerate(Progress(state.Now(), state.CategoryAt(), Timing.SWEEP))
 			end
-			-- The cards are not under the panel's fade (Grid.Build), so they shrink away with the shut on their own.
-			if not state.IsOpen() then
-				return 1 - Motion.Accelerate(Progress(state.Now(), state.ToggledAt(), Parts.Timing.CLOSE))
-			end
-			local from = math.max(state.ToggledAt() + Timing.DEAL_DELAY, builtAt + Timing.SWEEP)
-			return Progress(state.Now(), from, Timing.DEAL, Timing.DEAL_STAGGER * (order - 1))
+			if not state.IsOpen() then return 1 end
+			-- A page picked deals as soon as the old cards are swept, with the same wave.
+			local from = math.max(state.ToggledAt(), builtAt + Timing.SWEEP - Timing.DEAL_DELAY)
+			return Progress(state.Now(), from, Timing.DEAL, dealDelay(order))
 		end)
 	end
 
@@ -342,8 +349,8 @@ local function page(
 	local rows = math.max(1, math.ceil(size / Layout.COLUMNS))
 	local window = create("ScrollingFrame")({
 		Name = category.Word,
-		Position = UDim2.fromOffset(0, Layout.WINDOW_Y),
-		Size = UDim2.new(1, 0, 1, -Layout.WINDOW_Y),
+		Position = UDim2.fromOffset(-Layout.GLOW_ROOM, Layout.WINDOW_Y),
+		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, -Layout.WINDOW_Y),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.fromOffset(0, 2 * Layout.FIRST.Y + (rows - 1) * Layout.STEP.Y + Layout.CARD.Y),
@@ -369,21 +376,41 @@ local function page(
 			ZIndex = 3,
 		}),
 	})
+	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
+	-- instance's Parent is locked.
 	vide.cleanup(function()
-		holder:Destroy()
+		task.defer(holder.Destroy, holder)
 	end)
 
 	return holder, Timing.SWEEP + 0.02
 end
 
 function Grid.Build(state: Types.TIndexState, actions: Types.TIndexActions, elapsed: () -> number): Frame
-	local away = Parts.Away(state, elapsed, Timing.PANEL_DELAY)
-	local faded = Parts.Faded(state, elapsed, Timing.PANEL_DELAY)
+	local drop = Parts.Drop(state, elapsed, PANEL_ORDER)
+	local faded = Parts.Faded(state, elapsed, ScreenMotion.PanelDelay(PANEL_ORDER))
+	local shown = derive(function(): number
+		return 1 - faded()
+	end)
+	local landed = Parts.Landed(state, elapsed, PANEL_ORDER)
 	local category = derive(function()
 		return Parts.CATEGORIES[state.Category()]
 	end)
-	local titleIn = derive(function(): number
-		return Progress(state.Now(), state.CategoryAt(), Timing.TITLE)
+	local since = derive(function(): number
+		return state.Now() - state.ToggledAt()
+	end)
+	local headerAt = derive(function(): number
+		return math.max(Timing.HEADER_DELAY, state.CategoryAt() - state.ToggledAt())
+	end)
+	local headerSlide = derive(function(): number
+		return math.round(ScreenMotion.Title(state.IsOpen(), since(), headerAt()))
+	end)
+	-- Shut, the panel's group fades it.
+	local headerShown = derive(function(): number
+		if not state.IsOpen() then return 1 end
+		return ScreenMotion.Shown(true, since(), headerAt())
+	end)
+	local ruled = derive(function(): number
+		return ScreenMotion.Rule(state.IsOpen(), since(), Timing.HEADER_DELAY)
 	end)
 	local found = derive(function(): number
 		return Parts.FoundCount(state, category())
@@ -393,23 +420,18 @@ function Grid.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 	local pages = {}
 	for key, each in Parts.CATEGORIES do
 		pages[key] = function(present)
-			return page(state, actions, each, present, function(): number
-				return 1 - faded()
-			end)
+			return page(state, actions, each, present, shown)
 		end
 	end
 	local margin = Layout.MARGIN
 
 	-- The panel and its header fade as one picture in a group with room for its shadow. The cards are not in it:
 	-- they carry the enemies' own pictures and move under the hand, and a group redraws its whole canvas whenever
-	-- anything in it changes; they grow in and shrink away on their own instead.
+	-- anything in it changes; they fade through a group of their own only while the screen comes and goes.
 	return create("Frame")({
 		Name = "Grid",
 		Position = function()
-			return UDim2.fromOffset(
-				Layout.PANEL.X,
-				Layout.PANEL.Y - panelLift() + math.round(Timing.PANEL_SLIDE * away())
-			)
+			return UDim2.fromOffset(Layout.PANEL.X, Layout.PANEL.Y - panelLift() + math.round(drop()))
 		end,
 		Size = panelSize,
 		BackgroundTransparency = 1,
@@ -424,65 +446,55 @@ function Grid.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				Name = "Panel",
 				Position = UDim2.fromOffset(margin, margin),
 				Size = panelSize,
-				Components.Picture(function()
-					return category().Picture
-				end, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-					Size = Components.PictureBox(Layout.GLYPH_SIZE),
-					ZIndex = 4,
-				}),
-				Label({
-					Name = "Page",
-					Position = function()
-						return UDim2.fromOffset(
-							Layout.TITLE.X + math.round(Timing.TITLE_SLIDE * (1 - Motion.Decelerate(titleIn()))),
-							Layout.TITLE.Y
-						)
-					end,
-					Size = UDim2.fromOffset(400, Layout.TITLE_TEXT),
-					TextSize = Layout.TITLE_TEXT,
-					TextTransparency = function()
-						return 1 - Motion.Out(titleIn())
+				Components.Sheen(landed, 5, Layout.SIZE.X / Layout.SIZE.Y),
+				Heading.Title("Panel", {
+					Glyph = function()
+						return category().Picture
 					end,
 					Text = function()
 						return category().Word
 					end,
+					Slide = headerSlide,
+					Shown = headerShown,
+				}, {
+					Name = "Page",
+					Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
 				}),
-				Label({
-					Name = "Count",
-					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.COUNT_Y + Layout.COUNT_TEXT / 2),
-					Size = UDim2.fromOffset(300, Layout.COUNT_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Right,
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.COUNT_TEXT,
-					TextColor3 = Palette.Gold,
+				Heading.Info({
 					Text = function()
-						return `DISCOVERED  {found()} / {Parts.Size(category())}`
+						return `DISCOVERED {found()} / {Parts.Size(category())}`
 					end,
+					Slide = headerSlide,
+					Shown = headerShown,
+				}, {
+					Name = "Count",
+					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.TITLE.Y),
+					-- A count going up punches it, from its right end.
 					create("UIScale")({
 						Scale = function()
 							return 1 + punch()
 						end,
 					}),
 				}),
-				create("Frame")({
-					Name = "Rule",
+				Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
 					Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
-					Size = UDim2.fromOffset(Layout.RULE_WIDTH, 1),
-					BackgroundColor3 = Parts.RULE,
-					BorderSizePixel = 0,
 					ZIndex = 4,
 				}),
 			}),
 		}),
-		create("Frame")({
-			Name = "Cards",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
+		-- With the Chrome's margin, so a group does not clip the cards' glow and brackets as they fade.
+		Components.FadeGroup("Cards", shown, {
+			Position = UDim2.fromOffset(-margin, -margin),
+			Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
 			ZIndex = 2,
-			vide.switch(state.Category)(pages),
+		}, {
+			create("Frame")({
+				Name = "Cards",
+				Position = UDim2.fromOffset(margin, margin),
+				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
+				BackgroundTransparency = 1,
+				vide.switch(state.Category)(pages),
+			}),
 		}),
 	})
 end

@@ -51,7 +51,7 @@ local Layout = table.freeze({
 	CARD_SIZE = Vector2.new(470, 92),
 	TAG = Vector2.new(12, -12),
 	TAG_HEIGHT = 24,
-	TAG_TEXT = 14,
+	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	HEAD = Vector2.new(14, 12),
 	HEAD_SIZE = 68,
@@ -59,7 +59,7 @@ local Layout = table.freeze({
 	NAME_TEXT = 26,
 	BAR = Vector2.new(98, 56),
 	BAR_SIZE = Vector2.new(260, 12),
-	HEALTH_TEXT = 17,
+	HEALTH_TEXT = 20,
 	-- The arrows either side of it, clear of its brackets.
 	ARROW_SIZE = 60,
 	ARROW_GAP = 34,
@@ -77,12 +77,13 @@ local Layout = table.freeze({
 	-- from the middle, the first one's top, how far apart, its size, and its pieces.
 	CHIP_RIGHT = -252,
 	CHIP_Y = 116,
-	CHIP_PITCH = 50,
+	-- 14 between two chips: each one's brackets stand 6 out, and its REVIVE's reach 3 past its edge under a press.
+	CHIP_PITCH = 56,
 	CHIP_SIZE = Vector2.new(260, 42),
 	CHIP_SKULL = 26,
-	CHIP_TEXT = 17,
+	CHIP_TEXT = 20,
 	CHIP_REVIVE_SIZE = Vector2.new(100, 30),
-	CHIP_BUTTON_TEXT = 14,
+	CHIP_BUTTON_TEXT = 20,
 	-- At most this many chips (a party of four has three others).
 	CHIPS = 3,
 	MARGIN = 60,
@@ -214,18 +215,10 @@ end
 -- His dark key badge's frame, an ink face in a thin edge of `edge`, holding a picture.
 local function plaque(edge: Color3, props: { [any]: any }): Frame
 	return create("Frame")({
-		BackgroundColor3 = edge,
+		BackgroundColor3 = Palette.Ink,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Palette.Ink,
-			BorderSizePixel = 0,
-			ZIndex = props.ZIndex,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
+		Components.Border(3, { { Name = "Edge", Px = 2, Color = edge } }),
 		props,
 	})
 end

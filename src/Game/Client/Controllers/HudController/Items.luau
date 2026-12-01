@@ -1,7 +1,9 @@
 --!nonstrict
--- HEAL ALL and NUKE ALL, side by side under the skip block (UIMatt.md, Usable Items), on his drawn rects. The one the moment calls for
--- asks to be bought: it leaves its slot for a spot beside the pair, grows, breathes and catches the light until the
--- moment passes (init decides which: the nuke over a big crowd, the heal at low health, the nuke first).
+-- HEAL ALL and NUKE ALL (UIMatt.md, Usable Items), one over the other in a strip beside the abilities column, its
+-- first two cards' height: over the column, where he drew them, they pushed its ULT card onto Roblox's jump button on a
+-- phone once the cards grew to read there. The one the moment calls for asks to be bought: it leaves its slot for a
+-- spot beside the pair, grows, breathes and catches the light until the moment passes (init decides which: the nuke
+-- over a big crowd, the heal at low health, the nuke first).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -11,6 +13,7 @@ local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Upgrades = require(script.Parent.Upgrades)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -19,20 +22,21 @@ local Font = Theme.Font
 
 local Items = {}
 
--- His drawn rects at 1080: the pair's left edge from the screen's right and its top, a card, the gap, the glyph and
--- the label; and where a prompted card goes (its centre, from the pair's top-left), clear of the skip block above and
--- the abilities below.
-local RIGHT = 244
-local TOP = 176
-local CARD = Vector2.new(100, 96)
--- 18, not his 8: under a press a card's brackets reach 11 px out, and at his HEAL ALL's crossed NUKE's.
-local GAP = 18
-local GLYPH = Vector2.new(47, 40)
+-- The strip, at 1080: its right edge from the screen's right (28 px off the abilities column, whose brackets reach 16
+-- px out under a press and these 13), its width and top (the column's first card's), a card, the gap down, the glyph
+-- and the label; and where a prompted card goes (its centre, from the strip's top-left), out to the strip's left
+-- between the two, clear of the fire button under them on a phone.
+local STRIP_RIGHT = 40 + Upgrades.Card.SIZE + 28
+local CARD = Vector2.new(112, 108)
+local TOP = 214
+local GAP = 22
+local GLYPH = Vector2.new(56, 44)
 -- The picture's longer side.
-local PICTURE_SIZE = 54
-local LABEL_Y = 82
-local LABEL_TEXT = 13
-local SPOT = Vector2.new(-112, 122)
+local PICTURE_SIZE = 62
+local LABEL_Y = 90
+local LABEL_TEXT = 20
+-- 136 px out: grown, breathing and under the hand, its brackets still stand 14 px off the strip's.
+local SPOT = Vector2.new(-136, CARD.Y + GAP / 2)
 -- A prompted card's size, its breath (share and beats a second) and how often the light runs across it.
 local GROWN = 1.65
 local BREATH = 0.035
@@ -49,6 +53,9 @@ local GLYPH_RISE = 0.12
 local PAD_KEY = 30
 
 Items.PAD_KEY = Enum.KeyCode.ButtonSelect
+-- The strip, for the corner the HUD keeps clear (Shop.CORNER): its right edge from the screen's right and its width.
+Items.STRIP_RIGHT = STRIP_RIGHT
+Items.STRIP_WIDTH = CARD.X
 
 type TItem = {
 	Name: string,
@@ -178,8 +185,8 @@ end
 function Items.Build(state: Types.THudState, actions: Types.TActions): Frame
 	return create("Frame")({
 		Name = "Items",
-		Position = UDim2.new(1, -RIGHT, 0, TOP),
-		Size = UDim2.fromOffset(CARD.X * 2 + GAP, CARD.Y),
+		Position = UDim2.new(1, -STRIP_RIGHT - CARD.X, 0, TOP),
+		Size = UDim2.fromOffset(CARD.X, CARD.Y * 2 + GAP),
 		BackgroundTransparency = 1,
 		Visible = function()
 			local phase = state.Phase()
@@ -199,7 +206,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions): Frame
 			Picture = EIcons.Bomb,
 			Label = "NUKE ALL",
 			Accent = Palette.Gold,
-			Home = Vector2.new(CARD.X * 1.5 + GAP, CARD.Y / 2),
+			Home = Vector2.new(CARD.X / 2, CARD.Y * 1.5 + GAP),
 			IsPrompted = state.IsNukePrompted,
 			ProductId = EProducts.NukeAll,
 		}),

@@ -2,8 +2,8 @@
 -- The daily screen's SPIN page on his 1920 x 1080 (UIMatt.md, Daily Spins): the reels (Reel, one a spin SPIN turns at
 -- once, stacked down the page as Shape lays them), how many spins are left, SPIN, how many it turns (countPicker) and
 -- the time to the next free ones, on the panel DailyController draws under his DAILY | SPIN tabs, riding its top as it
--- changes shape; each prize flies out of its reel into the HUD as it lands (Payout). The page rises in as it fades in,
--- the cards fall into the wells from the middle out and the pointers drop onto them; it sinks and fades on the way
+-- changes shape; each prize flies out of its reel into the HUD as it lands (Payout). The page drops in as it fades in,
+-- the cards fall into the wells from the middle out and the pointers drop onto them; it lifts and fades on the way
 -- out.
 --
 -- His token balance (bottom right) is left out: the prizes are Gems and XP, and the HUD's pill already shows the Gems.
@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
@@ -42,9 +43,10 @@ local Layout = table.freeze({
 	LEFT_Y = 388,
 	LEFT_TEXT = 22,
 	BUTTON = Vector2.new(459, 430),
-	BUTTON_SIZE = Vector2.new(382, 82),
-	DIE = 28,
-	BUTTON_TEXT = 31,
+	-- Every primary slab's 72 px face (78 with its rim), its word letter spaced and its glyph.
+	BUTTON_SIZE = Vector2.new(382, 78),
+	DIE = 30,
+	BUTTON_TEXT = 30,
 	BUTTON_TRACKING = 3,
 	BUTTON_GAP = 14,
 	ROBUX = 26,
@@ -60,19 +62,16 @@ local Layout = table.freeze({
 	MARGIN = 160,
 })
 
+-- The page's open and shut is every screen's (ScreenMotion).
 local Timing = table.freeze({
-	-- The page decelerates up into place and accelerates down out of it, the exit the faster; its fade runs on the
-	-- clock, not on the move.
-	OPEN = 0.34,
-	FADE = 0.27,
-	RISE = 26,
-	CLOSE = 0.2,
-	SINK = 14,
 	-- Every gesture of an open is over by now.
 	SETTLED = 1.6,
-	-- SPIN catches the light as the open lands, and again every INVITE seconds while a spin waits for it.
-	SHEEN_DELAY = 0.45,
-	SHEEN = 0.6,
+	-- What stands under the reels (the spins left, SPIN, the clock) is the page's second row in every screen's wave
+	-- (ScreenMotion), after the reels' own deal starts: it drops in as one piece, and SPIN catches the light as it lands,
+	-- and again every INVITE seconds while a spin waits for it.
+	UNDER_DELAY = ScreenMotion.Deal(0, 2),
+	SHEEN_DELAY = ScreenMotion.Deal(0, 2) + ScreenMotion.Timing.DEAL - ScreenMotion.Timing.SHEEN_LEAD,
+	SHEEN = ScreenMotion.Timing.SHEEN,
 	INVITE = 3,
 	-- The spins left sting white when their number changes.
 	STING_PERIOD = 0.35,
@@ -106,7 +105,7 @@ local Timing = table.freeze({
 
 local Screen = {}
 
-Screen.LEAVE_SECONDS = Timing.CLOSE
+Screen.LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS
 
 local function plural(count: number, word: string): string
 	return if count == 1 then `{count} {word}` else `{count} {word}S`
@@ -434,13 +433,11 @@ function Screen.Build(
 	end)
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.
 	local shown = derive(function(): number
-		if state.IsOpen() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(state.IsOpen(), elapsed())
 	end)
-	-- How far under its place the panel is, in px, and the jackpot's shake across it (any reel's).
+	-- Px the panel stands off its place (above it), and the jackpot's shake across it (any reel's).
 	local drop = derive(function(): number
-		if state.IsOpen() then return Timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.OPEN))) end
-		return Timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+		return ScreenMotion.Drop(state.IsOpen(), elapsed())
 	end)
 	local shake = derive(function(): number
 		local now = state.Now()
@@ -454,6 +451,14 @@ function Screen.Build(
 			if math.abs(value) > math.abs(strongest) then strongest = value end
 		end
 		return strongest
+	end)
+	-- The row under the reels coming in: 0 to 1, and its fade (1 while the page shuts, which the page's own fade takes).
+	local under = derive(function(): number
+		return ScreenMotion.Piece(state.IsOpen(), elapsed(), Timing.UNDER_DELAY)
+	end)
+	local underShown = derive(function(): number
+		if not state.IsOpen() then return 1 end
+		return ScreenMotion.Shown(true, elapsed(), Timing.UNDER_DELAY)
 	end)
 	local windowAt = function(): UDim2
 		return UDim2.fromOffset(Layout.PANEL.X + math.round(shake()), Layout.PANEL.Y + math.round(lift() + drop()))
@@ -507,34 +512,42 @@ function Screen.Build(
 					end),
 					reels,
 					-- What stands under the reels, moving down as they grow; over them, where the count's menu opens.
-					create("Frame")({
-						Name = "Under",
+					Components.FadeGroup("Under", underShown, {
 						Position = function()
-							return UDim2.fromOffset(0, below())
+							return UDim2.fromOffset(
+								-Layout.MARGIN,
+								below() - Layout.MARGIN - math.round(ScreenMotion.Timing.PIECE_DROP * (1 - under()))
+							)
 						end,
-						Size = UDim2.fromOffset(Layout.WIDTH, 560),
-						BackgroundTransparency = 1,
+						Size = UDim2.fromOffset(Layout.WIDTH + 2 * Layout.MARGIN, 560 + 2 * Layout.MARGIN),
 						ZIndex = 8,
-						spinsLeft(state),
-						spinButton(state, actions, readings[1], elapsed, isUncovered),
-						Components.Picture(EIcons.Stopwatch, {
-							Name = "Watch",
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromOffset(Layout.WATCH.X, Layout.WATCH.Y),
-							Size = Components.PictureBox(Layout.WATCH_SIZE),
-							ZIndex = 4,
+					}, {
+						create("Frame")({
+							Name = "Row",
+							Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
+							Size = UDim2.fromOffset(Layout.WIDTH, 560),
+							BackgroundTransparency = 1,
+							spinsLeft(state),
+							spinButton(state, actions, readings[1], elapsed, isUncovered),
+							Components.Picture(EIcons.Stopwatch, {
+								Name = "Watch",
+								AnchorPoint = Vector2.new(0.5, 0.5),
+								Position = UDim2.fromOffset(Layout.WATCH.X, Layout.WATCH.Y),
+								Size = Components.PictureBox(Layout.WATCH_SIZE),
+								ZIndex = 4,
+							}),
+							Parts.Label({
+								Name = "Clock",
+								Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
+								Size = UDim2.fromOffset(320, Layout.CLOCK_TEXT),
+								TextSize = Layout.CLOCK_TEXT,
+								TextColor3 = Palette.Lavender,
+								Text = function()
+									return `NEXT FREE SPIN  {formatCountdown(state.SecondsLeft())}`
+								end,
+							}),
+							picker,
 						}),
-						Parts.Label({
-							Name = "Clock",
-							Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
-							Size = UDim2.fromOffset(320, Layout.CLOCK_TEXT),
-							TextSize = Layout.CLOCK_TEXT,
-							TextColor3 = Palette.Lavender,
-							Text = function()
-								return `NEXT FREE SPIN  {formatCountdown(state.SecondsLeft())}`
-							end,
-						}),
-						picker,
 					}),
 				}),
 			}),

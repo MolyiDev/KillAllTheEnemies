@@ -7,13 +7,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local padlock = require(script.Parent.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -23,20 +26,16 @@ local Progress = Motion.Progress
 
 local Parts = {}
 
+-- The open and shut is every screen's (ScreenMotion): the panel drops into place and its pieces are dealt onto it from
+-- the top down; it lifts on the way out, or, sent off by CREATE, lifts away further and faster.
+local Shared = ScreenMotion.Timing
 Parts.Timing = table.freeze({
-	-- The panel decelerates up into place and its pieces are dealt onto it; it sinks on the way out, or, sent off by
-	-- CREATE, lifts away the faster.
-	FADE = 0.27,
-	OPEN = 0.34,
-	RISE = 26,
-	CLOSE = 0.2,
-	SINK = 14,
+	DIM = Shared.DIM,
+	CLOSE = Shared.OUT,
 	LAUNCH = 0.3,
 	LAUNCH_RISE = 46,
-	-- A piece grows onto its place over this long once its turn in the deal comes.
-	DEAL = 0.36,
-	-- Every gesture of an open is over by now.
-	SETTLED = 1.6,
+	DEAL = Shared.DEAL,
+	SETTLED = Shared.SETTLED,
 	-- A countdown's bar drains toward each second as it is told.
 	BAR_PERIOD = 0.9,
 })
@@ -86,6 +85,8 @@ Parts.LOCKED = Color3.fromRGB(100, 88, 116)
 Parts.SHUT_NAME = Color3.fromRGB(104, 98, 116)
 -- A countdown bar's empty track, his bar track's dark lavender.
 Parts.BAR_TRACK = Color3.fromRGB(58, 50, 86)
+-- How long the screen takes to heat or cool to a new difficulty.
+local HEAT_PERIOD = 0.45
 -- How much of a map's colour is left in its window's dark behind the picture.
 local PICTURE_BACK = 0.18
 
@@ -97,6 +98,40 @@ local ACCENTS = table.freeze({
 Parts.PICTURES = table.freeze({} :: { [string]: string })
 -- A party by its size, as the read-back and the pad's board name it.
 Parts.PARTY_NAMES = table.freeze({ "SOLO", "DUO", "TRIO", "QUAD" })
+-- The screen's two columns, px from the panel's left at 1080: what is played (the mode and the map) on the left, how
+-- (difficulty, size, access, CREATE) on the right. Every row's header stands at HEADER_Y or a row's own Y.
+Parts.Columns = table.freeze({
+	LEFT = 31,
+	LEFT_WIDTH = 740,
+	RIGHT = 811,
+	RIGHT_WIDTH = 798,
+	HEADER_Y = 118,
+	-- A header's height, and the room from a header's top to what it heads: its rule is 37 down, and a picked card's
+	-- outline (8 out) and a pressed one's brackets (about 18) stand clear of it. At 46 they touched it (the user,
+	-- 2026-11-30); what is under a header is 14 px shorter for it.
+	HEADER = 24,
+	UNDER_HEADER = 60,
+})
+-- Each difficulty's card picture (Assets/ui/rendered/difficulty_*): one skull growing meaner card by card.
+Parts.DIFFICULTY_PICTURES = table.freeze({
+	Normal = EIcons.SkullPlain,
+	Hard = EIcons.SkullHorned,
+	Nightmare = EIcons.SkullDemon,
+	Hell = EIcons.SkullBurning,
+})
+-- How hot each difficulty burns the screen (its panel's edge and glow, its rule, the map's picture), 0 to 1.
+Parts.DIFFICULTY_HEAT = table.freeze({ Normal = 0.15, Hard = 0.45, Nightmare = 0.75, Hell = 1 })
+-- The modes a party can be made for, in the order offered: what the MODE plate shows. Only Survival exists; the plate
+-- turns to another as the map does once there are more.
+export type TMode = { Name: string, Picture: string, Description: string }
+Parts.MODES = table.freeze({
+	table.freeze({
+		Name = "SURVIVAL",
+		Picture = EIcons.WaveFlag,
+		Description = "Survive the waves, beat the bosses.",
+	}),
+} :: { TMode })
+
 -- Each difficulty's slab and colour, easiest first.
 Parts.DIFFICULTY_SLABS = table.freeze({ Normal = "Go", Hard = "Gold", Nightmare = "Violet", Hell = "Red" })
 Parts.DIFFICULTY_COLORS = table.freeze({
@@ -199,46 +234,54 @@ function Parts.Label(props: { [any]: any }): TextLabel
 end
 
 -- His dark plaque, `props` sized to his drawn rect.
+-- His dark plaque: an unpicked button's plate (Components.DarkPlate), `props` sized to his drawn rect.
 function Parts.Plaque(props: { [any]: any }): Frame
-	return create("Frame")({
-		BackgroundColor3 = Parts.PLAQUE_EDGE,
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("UIGradient")({
-			Rotation = 90,
-			Color = ColorSequence.new(Palette.White, Color3.new(0.8, 0.8, 0.8)),
-		}),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Parts.PLAQUE_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
-		props,
-	})
+	return Components.DarkPlate({}, props)
 end
 
--- A section's header, as the classes screen's panels head theirs: the picture and the word.
-function Parts.Header(props: { At: Vector2, Width: number, Picture: string, Word: string }): Frame
+-- A section's title (Heading's "Section") with its rule under it, `Width` px, from `At` (the title's top left). It comes
+-- in as every title does (ScreenMotion.Title): from the left and faded up, `Start` seconds into the screen's open (its
+-- row's start in the panel's wave), its rule drawing out behind it (ScreenMotion.Rule); it leaves with its panel.
+function Parts.Header(props: {
+	State: Types.TLobbyState,
+	Elapsed: () -> number,
+	Start: number,
+	At: Vector2,
+	Width: number,
+	Picture: string,
+	Word: string,
+}): Frame
+	local state = props.State
+	local slide = derive(function(): number
+		return ScreenMotion.Title(state.IsChoosing(), props.Elapsed(), props.Start)
+	end)
+	local shown = derive(function(): number
+		if not state.IsChoosing() then return 1 end
+		return ScreenMotion.Shown(true, props.Elapsed(), props.Start)
+	end)
+	local drawn = derive(function(): number
+		return ScreenMotion.Rule(state.IsChoosing(), props.Elapsed(), props.Start)
+	end)
+
 	return create("Frame")({
 		Name = props.Word,
 		Position = UDim2.fromOffset(props.At.X, props.At.Y),
-		Size = UDim2.fromOffset(props.Width, 24),
+		Size = UDim2.fromOffset(props.Width, Heading.Look.SECTION_RULE_GAP),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		Components.Picture(props.Picture, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(11, 12),
-			Size = Components.PictureBox(22),
-			ZIndex = 4,
-		}),
-		Parts.Label({
-			Position = UDim2.fromOffset(34, 0),
-			Size = UDim2.fromOffset(props.Width - 34, 24),
-			TextSize = 24,
+		Heading.Title("Section", {
 			Text = props.Word,
+			Glyph = props.Picture,
+			Slide = slide,
+			Shown = shown,
+		}, {
+			Position = UDim2.fromOffset(0, Heading.Look.SECTION_TITLE / 2),
+		}),
+		Heading.Rule({
+			Width = props.Width,
+			Drawn = drawn,
+		}, {
+			Position = UDim2.fromOffset(0, Heading.Look.SECTION_RULE_GAP),
 		}),
 	})
 end
@@ -423,6 +466,17 @@ function Parts.Standard(t: number): number
 	end
 
 	return 3 * (1 - u) * u * u + u * u * u
+end
+
+-- How hot the picked difficulty burns the screen, 0 to 1, and its colour, both gliding to a new pick.
+function Parts.Heat(state: Types.TLobbyState): (() -> number, () -> Color3)
+	local heat = Hand.Spring(function(): number
+		return Parts.DIFFICULTY_HEAT[state.PickDifficulty()] or 0
+	end, HEAT_PERIOD)
+	local color = vide.spring(function(): Color3
+		return Parts.DIFFICULTY_COLORS[state.PickDifficulty()] or Palette.Green
+	end, HEAT_PERIOD, 1)
+	return heat, color
 end
 
 -- 0 to 1 over `seconds` from the stamp `at()` (and `delay` after it), read off the clock only while it runs.

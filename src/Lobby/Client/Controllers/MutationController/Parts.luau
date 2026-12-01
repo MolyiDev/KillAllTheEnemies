@@ -4,8 +4,9 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -22,6 +23,12 @@ local Progress = Motion.Progress
 
 local Parts = {}
 
+-- A section header's middle line and its rule, from its top, as his were drawn (the rule his 39 px down).
+local HEADER = table.freeze({
+	MIDDLE = 14,
+	RULE_Y = 39,
+})
+
 -- His drawn rects in px at 1080, from the screen's top left (UIMatt.md, Monster Mutation; measured off his PNGs).
 Parts.PANEL = Rect.new(301, 170, 1619, 940)
 -- How far the panel is raised to just under the top bar, its bottom staying put (Screen).
@@ -30,25 +37,22 @@ Parts.Lift = panelTop.Lift(Parts.PANEL.Min.Y)
 Parts.LEFT = 328
 Parts.RIGHT = 1592
 
--- The room the panel's rise makes goes to the MUTATE page's cards: the top row (the slots, the result card) and the
--- souls' cards under it each grow by a share, the souls' header and cards moving down by the top row's.
+-- The header is every tab bar's (TabBar), its rule ROOM px higher than his, and the pages' first rows stand under it
+-- as the daily screen's do: the MUTATE page's rows his ROOM px higher (Mutate, Tray), the room going to its cards.
+Parts.ROOM = 24
+
+-- The room the panel's rise and the header make goes to the MUTATE page's cards: the top row (the slots, the result
+-- card) and the souls' cards under it each grow by a share, the souls' header and cards moving down by the top row's.
 function Parts.TopGrowth(): number
-	return math.floor(Parts.Lift() / 2)
+	return math.floor((Parts.Lift() + Parts.ROOM) / 2)
 end
 
 function Parts.CardsGrowth(): number
-	return Parts.Lift() - Parts.TopGrowth()
+	return Parts.Lift() + Parts.ROOM - Parts.TopGrowth()
 end
 
--- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
--- faster; every fade runs on its own clock.
-Parts.Timing = table.freeze({
-	FADE = 0.3,
-	SLIDE = 0.42,
-	CLOSE = 0.22,
-	-- Every gesture of an open is over by now.
-	SETTLED = 1.6,
-})
+-- The screen's open and shut is every screen's (ScreenMotion).
+Parts.Timing = ScreenMotion.Timing
 
 Parts.RARITIES = Theme.RaritiesByNumber
 Parts.MAX_RARITY = ERarities.Mythic
@@ -61,8 +65,6 @@ end
 Parts.LOCKED = Color3.fromRGB(104, 84, 168)
 -- The index's red: what is about to be dissolved.
 Parts.DANGER = Color3.fromRGB(230, 60, 72)
--- His thin rules.
-Parts.RULE = Color3.fromRGB(72, 56, 112)
 
 -- An energy kind's enemy and its energy, by the enemy's data Id.
 function Parts.Energy(enemyId: number): (TData.TEnemy, TData.TEnemyEnergy)
@@ -108,35 +110,63 @@ end
 -- Seconds since the screen opened or shut, held once every gesture is over.
 function Parts.Elapsed(state: Types.TLabState): () -> number
 	return derive(function(): number
-		return math.min(state.Now() - state.ToggledAt(), Parts.Timing.SETTLED)
+		return math.min(state.Now() - state.ToggledAt(), ScreenMotion.Timing.SETTLED)
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel: decelerating in after `delay`, accelerating out.
+-- How far from its place a piece on the panel is, as a share of its travel, decelerating in after `delay`; 0 while the
+-- screen shuts, when it leaves with the panel.
 function Parts.Away(state: Types.TLabState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE))
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
 -- How transparent a piece is: its fade in after `delay`, an even fade out.
 function Parts.Faded(state: Types.TLabState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Out(Progress(elapsed(), delay, Parts.Timing.FADE)) end
-		return Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
--- 0 to 1 over a page's way in after it is picked (or the screen opens on it) and `delay`; 1 while it is on show, and
--- while the screen shuts: the panel takes its pieces out with it, where dealing them back would drop them all at once.
+-- 0 to 1 as a page's piece grows onto its place, after the page is picked (or the screen opens on it) and `delay`; 1
+-- while it is on show, and while the screen shuts: the panel takes its pieces out with it, where dealing them back
+-- would drop them all at once.
 function Parts.Dealt(state: Types.TLabState, tab: number, delay: number): () -> number
 	return derive(function(): number
 		if not state.IsOpen() then return 1 end
 		if state.Tab() ~= tab then return 0 end
 		local at = math.max(state.TabAt(), state.ToggledAt())
-		return Motion.Decelerate(Progress(state.Now(), at, Parts.Timing.SLIDE, delay))
+		return Motion.Decelerate(Progress(state.Now(), at, ScreenMotion.Timing.DEAL, delay))
 	end)
+end
+
+-- How a page's title comes in (ScreenMotion.Title), `delay` into its page's way in: its slide in px, how transparent it
+-- is, and how much of its rule is drawn. At rest while the screen shuts: the panel takes it out with everything else.
+function Parts.Titled(state: Types.TLabState, tab: number, delay: number): Types.TTitled
+	local elapsed = derive(function(): number?
+		if not state.IsOpen() then return nil end
+		if state.Tab() ~= tab then return -math.huge end
+		return state.Now() - math.max(state.TabAt(), state.ToggledAt())
+	end)
+
+	return {
+		Slide = derive(function(): number
+			local t = elapsed()
+			if not t then return 0 end
+			return ScreenMotion.Title(true, t, delay)
+		end),
+		Faded = derive(function(): number
+			local t = elapsed()
+			if not t then return 0 end
+			return 1 - ScreenMotion.Shown(true, t, delay)
+		end),
+		Drawn = derive(function(): number
+			local t = elapsed()
+			if not t then return 1 end
+			return ScreenMotion.Rule(true, t, delay)
+		end),
+	}
 end
 
 -- A button's Interactable: off while the count menu is open, when its catcher has every press and nothing else in the
@@ -147,45 +177,52 @@ function Parts.Uncovered(state: Types.TLabState): () -> boolean
 	end
 end
 
--- His section header (SELECT ENERGY ... PICK 2): a pink mark, the title, the gold words at the right, and the rule
--- under it. `title`, `glyph` and `info` may be sources; `tint` is the mark's colour (a white-plastic mark), nil for its own. Laid at `top`
--- across the panel's column.
-function Parts.Header(title: any, info: any, top: number, glyph: any, tint: Color3?, props: { [any]: any }): Frame
+-- His section header (SELECT ENERGY ... PICK 2): every screen's section title (Heading: the mark, the title, the gold
+-- words at the right, the rule under it). `title`, `glyph` and `info` may be sources; `tint` is the mark's colour (a
+-- white-plastic mark), nil for its own. Laid at `top` across the panel's column. `titled` (Parts.Titled) brings it in
+-- as every title comes in.
+function Parts.Header(
+	title: any,
+	info: any,
+	top: number,
+	glyph: any,
+	tint: Color3?,
+	props: { [any]: any },
+	titled: Types.TTitled
+): Frame
+	local shown = derive(function(): number
+		return 1 - titled.Faded()
+	end)
+	local row = Heading.Title("Section", {
+		Text = title,
+		Glyph = glyph,
+		Slide = titled.Slide,
+		Shown = shown,
+	}, {
+		Position = UDim2.fromOffset(0, HEADER.MIDDLE),
+	})
+	-- Heading draws a mark in its own colours; a white-plastic one is tinted here, its only picture.
+	if tint then
+		local mark = row:FindFirstChildWhichIsA("ImageLabel", true)
+		if mark then mark.ImageColor3 = tint end
+	end
+
 	return create("Frame")({
 		Name = "Header",
 		Position = UDim2.fromOffset(Parts.LEFT, top),
 		Size = UDim2.fromOffset(Parts.RIGHT - Parts.LEFT, 40),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		Components.Picture(glyph, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(9.5, 14.5),
-			Size = Components.PictureBox(22),
-			ImageColor3 = tint or Palette.White,
-			ZIndex = 4,
-		}),
-		Parts.Label({
-			Position = UDim2.fromOffset(32, 0),
-			Size = UDim2.fromOffset(600, 28),
-			TextSize = 28,
-			Text = title,
-		}),
-		Parts.Label({
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -4, 0, 6),
-			Size = UDim2.fromOffset(600, 17),
-			FontFace = Font.DisplayBold,
-			TextSize = 17,
-			TextColor3 = Palette.Gold,
-			TextXAlignment = Enum.TextXAlignment.Right,
+		row,
+		Heading.Info({
 			Text = info,
+			Slide = titled.Slide,
+			Shown = shown,
+		}, {
+			Position = UDim2.new(1, -4, 0, HEADER.MIDDLE),
 		}),
-		create("Frame")({
-			Name = "Rule",
-			Position = UDim2.fromOffset(0, 39),
-			Size = UDim2.new(1, 0, 0, 1),
-			BackgroundColor3 = Parts.RULE,
-			BorderSizePixel = 0,
+		Heading.Rule({ Width = Parts.RIGHT - Parts.LEFT, Drawn = titled.Drawn }, {
+			Position = UDim2.fromOffset(0, HEADER.RULE_Y),
 		}),
 		props,
 	})

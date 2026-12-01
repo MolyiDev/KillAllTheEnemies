@@ -95,13 +95,38 @@ local Tune = table.freeze({
 	BEAM_TOP = 0.55,
 	BEAM_WIDTH = 0.92,
 	POOL = Vector2.new(0.8, 0.17),
-	FLICKER = 0.04,
 	-- The screens stand over the blurred lobby, about as bright as the beam, so the beam and its pool are at full
 	-- strength, the beam is drawn this many times over (its core is behind the thing on show, so only its faint edges
 	-- are seen) and the stage round it is shaded dark.
 	BEAM_LAYERS = 2,
 	SHADE_SIZE = 2.4,
 	SHADE_ALPHA = 0.85,
+	-- Its way in, in seconds from the screen starting in: the lamp struck (SPOT_STRIKE) and down to SPOT_LAMP_REST of
+	-- its glow over SPOT_LAMP_FADE, SPOT_LAMP_SIZE across; the front leaving the lamp (SPOT_DROP_AT) and pouring to the
+	-- floor over SPOT_DROP, its soft edge SPOT_EDGE of the beam's height, its light SPOT_FRONT_HEIGHT tall at
+	-- SPOT_FRONT_ALPHA; the hit falling away over SPOT_IMPACT and swelling the beam by SPOT_BEAM_PUNCH, the floor's
+	-- light coming up over SPOT_SETTLE (the halftone from SPOT_FLOOR_GROW smaller), the pool opening from SPOT_POOL_FROM
+	-- of its size over SPOT_POOL_OPEN and splashing SPOT_POOL_PUNCH past it, and SPLASH pixels hopping off for about
+	-- SPLASH_LIFE. Shown at or under SPOT_RELIGHT when it starts up again is an open from dark: the light comes on again.
+	SPOT_STRIKE = 0.06,
+	SPOT_LAMP_FADE = 0.45,
+	SPOT_LAMP_REST = 0.25,
+	SPOT_LAMP_SIZE = 0.34,
+	SPOT_DROP_AT = 0.05,
+	SPOT_DROP = 0.26,
+	SPOT_EDGE = 0.25,
+	SPOT_FRONT_HEIGHT = 0.16,
+	SPOT_FRONT_ALPHA = 0.9,
+	SPOT_IMPACT = 0.45,
+	SPOT_SETTLE = 0.4,
+	SPOT_POOL_FROM = 0.3,
+	SPOT_POOL_OPEN = 0.22,
+	SPOT_POOL_PUNCH = 0.2,
+	SPOT_BEAM_PUNCH = 0.04,
+	SPOT_FLOOR_GROW = 0.15,
+	SPOT_RELIGHT = 0.02,
+	SPLASH = 10,
+	SPLASH_LIFE = 0.5,
 	-- The light in the middle of every look but the spotlight's.
 	GLOW_SIZE = 0.78,
 	GLOW_ALPHA = 0.65,
@@ -147,6 +172,17 @@ local MIDDLE = UDim2.fromScale(0.5, 0.5)
 local CENTRE = Vector2.new(0.5, 0.5)
 -- His floor's cell in Icons.IMAGE, for the bench's floor switch.
 local HIS_FLOOR = table.freeze({ Offset = Icons.FLOOR_OFFSET, Size = Icons.FLOOR_SIZE })
+-- The spotlight's beam unlit and whole: the same values each frame once its way in is over, so nothing is written.
+local BEAM_HIDDEN = NumberSequence.new(1)
+local BEAM_FULL = NumberSequence.new(0)
+-- When the spotlight's front reaches the floor, and when every part of its way in is over (a splash pixel lives up to
+-- 1.2 SPLASH_LIFE): its clock stops there, so nothing on it is worked out again once it is lit.
+local SPOT_LAND_AT = Tune.SPOT_DROP_AT + Tune.SPOT_DROP / (1 + Tune.SPOT_EDGE)
+local SPOT_LENGTH = math.max(
+	Tune.SPOT_STRIKE + Tune.SPOT_LAMP_FADE,
+	Tune.SPOT_DROP_AT + Tune.SPOT_DROP,
+	SPOT_LAND_AT + math.max(Tune.SPOT_IMPACT, Tune.SPOT_SETTLE, Tune.SPOT_POOL_OPEN, 1.2 * Tune.SPLASH_LIFE)
+)
 
 -- 0 to 1, the same for the same index and salt: where each pixel starts, how long it lives.
 local function scatter(index: number, salt: number): number
@@ -672,6 +708,39 @@ local function orbit(spec: TSpec, clock: () -> number, sinceCheer: () -> number)
 	}
 end
 
+-- How hidden the beam is `at` a share of its height from the top, with its front at `front`: not at all above the
+-- front's soft edge, wholly below the front, a straight ramp between.
+local function beamHiddenAt(front: number, at: number): number
+	return 1 - math.clamp((front - at) / Tune.SPOT_EDGE, 0, 1)
+end
+
+-- The beam's mask with its front at `front`: its two ends, and the ramp's two corners where they fall inside it.
+local function beamReveal(front: number): NumberSequence
+	local from = front - Tune.SPOT_EDGE
+	if front <= 0 then return BEAM_HIDDEN end
+	if from >= 1 then return BEAM_FULL end
+
+	local points = table.create(4)
+	local count = 1
+	points[1] = NumberSequenceKeypoint.new(0, beamHiddenAt(front, 0))
+	if from > 0 then
+		count += 1
+		points[count] = NumberSequenceKeypoint.new(from, 0)
+	end
+	if front < 1 then
+		count += 1
+		points[count] = NumberSequenceKeypoint.new(front, 1)
+	end
+	points[count + 1] = NumberSequenceKeypoint.new(1, beamHiddenAt(front, 1))
+
+	return NumberSequence.new(points)
+end
+
+-- A stage light coming on, on its own clock from the moment the screen starts in (the screen's own way in is too
+-- short to carry it, and the light must not wait on it): the lamp strikes at the top, the beam pours down behind a
+-- bright soft front and lights the dust it passes, and the floor takes the hit (the pool splashes out and settles,
+-- pixels skip off along the floor, the halftone and the light behind the thing come up). It goes with the screen's
+-- Shown.
 local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> number): ({ Instance }, { Instance }?)
 	local diameter = spec.Diameter
 	local floorY = spec.Floor
@@ -679,25 +748,74 @@ local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> num
 	local light = derive(function(): Color3
 		return spec.Accent():Lerp(Palette.White, 0.5)
 	end)
-	-- The light comes on like a stage's: a stutter, then up.
-	local on = derive(function(): number
-		local t = spec.Shown()
-		if t < 0.25 then return 0 end
-		if t < 0.38 then return 0.8 end
-		if t < 0.5 then return 0.15 end
-		return easeOut((t - 0.5) / 0.5)
-	end)
-	-- Read by every layer of the beam, so worked out once a frame.
-	local beamAlpha = derive(function(): number
-		local t = clock()
-		return (1 - Tune.FLICKER * (0.5 + 0.5 * math.sin(7.3 * t) * math.sin(2.1 * t + 1))) * on()
+	local hot = derive(function(): Color3
+		return light():Lerp(Palette.White, 0.6)
 	end)
 	local beamTop = -diameter * Tune.BEAM_TOP
 	local beamHeight = math.round(floorY - beamTop)
 	local beamWidth = math.round(diameter * Tune.BEAM_WIDTH)
 	local poolSize = Vector2.new(math.round(diameter * Tune.POOL.X), math.round(diameter * Tune.POOL.Y))
 
-	-- Dust hanging in the beam: each drifts round its own spot, inside the cone at its height, and twinkles.
+	-- When the light came on, and how much of it shows: all of it from then on, the screen's Shown as it goes (and as
+	-- it comes back from part way, the light still on). It comes on again only from dark.
+	local litAt = source(-math.huge)
+	local isLeaving = source(false)
+	local lastShown = vide.untrack(spec.Shown)
+	vide.effect(function()
+		local shown = spec.Shown()
+		vide.untrack(function()
+			if shown < lastShown then
+				isLeaving(true)
+			elseif shown > lastShown and lastShown <= Tune.SPOT_RELIGHT then
+				litAt(UiClock.Now())
+				isLeaving(false)
+			end
+			lastShown = shown
+		end)
+	end)
+	local since = derive(function(): number
+		return math.clamp(clock() - litAt(), 0, SPOT_LENGTH)
+	end)
+	local level = derive(function(): number
+		return if isLeaving() then spec.Shown() else 1
+	end)
+
+	-- The beam's front, from its top (0) to the floor (1) and on while the soft edge behind it pours in, and the
+	-- seconds since it reached the floor (negative before).
+	local front = derive(function(): number
+		return math.clamp((since() - Tune.SPOT_DROP_AT) / Tune.SPOT_DROP, 0, 1) * (1 + Tune.SPOT_EDGE)
+	end)
+	local reveal = derive(function(): NumberSequence
+		return beamReveal(front())
+	end)
+	local landed = derive(function(): number
+		return since() - SPOT_LAND_AT
+	end)
+	-- The hit: 1 as the front lands, falling to 0. And the floor's light coming up after it, 0 to 1.
+	local impact = derive(function(): number
+		local t = landed()
+		if t < 0 then return 0 end
+		return 1 - easeOut(math.min(t / Tune.SPOT_IMPACT, 1))
+	end)
+	local settled = derive(function(): number
+		local t = landed()
+		if t <= 0 then return 0 end
+		return easeOut(math.min(t / Tune.SPOT_SETTLE, 1))
+	end)
+	-- The lamp: struck, then down to its glow at rest.
+	local lamp = derive(function(): number
+		local t = since()
+		local strike = smooth(t / Tune.SPOT_STRIKE)
+		return strike * lerp(1, Tune.SPOT_LAMP_REST, smooth((t - Tune.SPOT_STRIKE) / Tune.SPOT_LAMP_FADE))
+	end)
+	-- The front's light: in as it leaves the lamp, out into the pool as it lands.
+	local head = derive(function(): number
+		local f = front()
+		return math.min(f / 0.15, 1) * (1 - smooth((f - 0.85) / 0.3))
+	end)
+
+	-- Dust hanging in the beam: each drifts round its own spot, inside the cone at its height, and twinkles. It lights
+	-- as the front passes it.
 	local dust = table.create(Tune.DUST)
 	for index = 1, Tune.DUST do
 		local height = 0.12 + 0.8 * scatter(index, 8)
@@ -705,16 +823,46 @@ local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> num
 		local size = Tune.MOTE_SIZE * (0.35 + 0.4 * scatter(index, 10))
 		local rate = 0.4 + 0.5 * scatter(index, 14)
 		local phase = 2 * math.pi * scatter(index, 15)
+		-- Worked out as the front moves, not every frame with the drift.
+		local passed = derive(function(): number
+			return smooth((front() - height) / 0.12)
+		end)
 		dust[index] = pixel(`Dust{index}`, light, function(): Vector3
 			local t = clock()
 			local h = height + 0.04 * math.sin(rate * t + phase)
 			local half = beamWidth / 2 * (0.16 + 0.84 * h)
 			local x = across * half + 8 * math.sin(0.7 * rate * t + 2 * phase)
 			local y = beamTop + beamHeight * h
-			return Vector3.new(math.round(x), math.round(y), math.round(size))
+			local swell = 0.4 + 0.6 * passed()
+			return Vector3.new(math.round(x), math.round(y), math.round(size * swell))
 		end, function(): number
 			local twinkle = 0.5 + 0.5 * math.sin(2.6 * rate * clock() + phase)
-			return (0.3 + 0.6 * twinkle) * on()
+			return (0.3 + 0.6 * twinkle + 0.4 * impact()) * passed() * level()
+		end)
+	end
+
+	-- Pixels the landing throws off along the floor, to either side, in a low hop.
+	local splash = table.create(Tune.SPLASH)
+	for index = 1, Tune.SPLASH do
+		local side = if index % 2 == 0 then 1 else -1
+		local from = poolSize.X * 0.12 * side
+		local reach = poolSize.X * (0.3 + 0.45 * scatter(index, 16)) * side
+		local lift = diameter * (0.03 + 0.07 * scatter(index, 17))
+		local life = Tune.SPLASH_LIFE * (0.7 + 0.5 * scatter(index, 18))
+		local size = Tune.MOTE_SIZE * (0.45 + 0.45 * scatter(index, 19))
+		local progress = function(): number
+			return math.clamp(landed() / life, 0, 1)
+		end
+		splash[index] = pixel(`Splash{index}`, hot, function(): Vector3
+			local p = progress()
+			local x = from + reach * easeOut(p)
+			local y = floorY - lift * 4 * p * (1 - p)
+			local swell = math.min(p / 0.1, 1) * (1 - smooth((p - 0.5) / 0.5))
+			return Vector3.new(math.round(x), math.round(y), math.round(size * swell))
+		end, function(): number
+			local p = progress()
+			if p <= 0 or p >= 1 then return 0 end
+			return (1 - smooth((p - 0.6) / 0.4)) * level()
 		end)
 	end
 
@@ -725,18 +873,24 @@ local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> num
 			Size = UDim2.fromScale(1, 1),
 			ImageColor3 = light,
 			ImageTransparency = function()
-				return 1 - beamAlpha()
+				return 1 - level()
 			end,
+			-- Turned a right angle, so its ramp runs down the beam's height.
+			create("UIGradient")({
+				Rotation = 90,
+				Transparency = reveal,
+			}),
 		})
 	end
 	local shade = math.round(diameter * Tune.SHADE_SIZE)
+	local lampSize = diameter * Tune.SPOT_LAMP_SIZE
 
 	return {
 		sprite("Glow", {
 			Name = "Shade",
 			Size = UDim2.fromOffset(shade, shade),
 			ImageColor3 = Palette.Ink,
-			-- The dark comes in with the screen; only the light stutters.
+			-- The dark comes in with the screen, before the light.
 			ImageTransparency = function()
 				return 1 - Tune.SHADE_ALPHA * spec.Shown()
 			end,
@@ -746,7 +900,8 @@ local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> num
 			Size = UDim2.fromOffset(math.round(diameter * 0.9), math.round(diameter * 0.9)),
 			ImageColor3 = spec.Accent,
 			ImageTransparency = function()
-				return 1 - math.min(1, 0.6 * (1 + flare())) * on()
+				local shows = math.min(1, 0.6 * (1 + flare())) * settled() + 0.3 * impact()
+				return 1 - math.min(1, shows) * level()
 			end,
 		}),
 		create("Frame")({
@@ -757,34 +912,68 @@ local function spotlight(spec: TSpec, clock: () -> number, sinceCheer: () -> num
 			BackgroundTransparency = 1,
 			create("UIScale")({
 				Scale = function()
-					return 1 + 0.08 * flare()
+					return 1 + 0.08 * flare() + Tune.SPOT_BEAM_PUNCH * impact()
 				end,
 			}),
 			beams,
 		}),
-		-- The lit halftone under the pool, stuttering on with the beam, and a ripple at a cheer.
+		sprite("Glow", {
+			Name = "Lamp",
+			Position = UDim2.new(0.5, 0, 0.5, math.round(beamTop + diameter * 0.04)),
+			Size = function()
+				local size = math.round(lampSize * (0.55 + 0.45 * lamp() + 0.3 * flare()))
+				return UDim2.fromOffset(size, size)
+			end,
+			ImageColor3 = hot,
+			ImageTransparency = function()
+				return 1 - math.min(1, lamp() + 0.4 * flare()) * level()
+			end,
+		}),
+		sprite("Glow", {
+			Name = "Front",
+			Position = function()
+				return UDim2.new(0.5, 0, 0.5, math.round(beamTop + beamHeight * math.min(front(), 1)))
+			end,
+			Size = function()
+				local f = math.min(front(), 1)
+				local width = beamWidth * (0.16 + 0.84 * f) * 1.15
+				return UDim2.fromOffset(math.round(width), math.round(diameter * Tune.SPOT_FRONT_HEIGHT))
+			end,
+			ImageColor3 = hot,
+			ImageTransparency = function()
+				return 1 - Tune.SPOT_FRONT_ALPHA * head() * level()
+			end,
+		}),
+		-- The lit halftone under the pool, coming up from the pool as the beam lands. No ripple across it, at the
+		-- landing or a cheer (the user's call, 2026-11-30).
 		if spec.FloorSize
-			then {
-				floorLayer(spec, spec.FloorCell or "Dots", light, function()
-					return Tune.SPOT_FLOOR_ALPHA * (1 + 0.5 * flare()) * on()
-				end),
-				ripple(spec, light, cheer, Tune.RIPPLE_ALPHA),
-			}
+			then floorLayer(spec, spec.FloorCell or "Dots", light, function()
+				return Tune.SPOT_FLOOR_ALPHA * (1 + 0.5 * flare() + impact()) * settled() * level()
+			end, function()
+				return -Tune.SPOT_FLOOR_GROW * (1 - settled())
+			end)
 			else nil,
 		sprite("Glow", {
 			Name = "Pool",
 			ZIndex = 2,
 			Position = UDim2.new(0.5, 0, 0.5, floorY),
 			Size = function()
-				local grow = 1 + 0.35 * flare()
+				local t = landed()
+				local open = if t <= 0 then 0 else decelerate(math.min(t / Tune.SPOT_POOL_OPEN, 1))
+				local grow = lerp(Tune.SPOT_POOL_FROM, 1, open) * (1 + Tune.SPOT_POOL_PUNCH * impact()) + 0.35 * flare()
 				return UDim2.fromOffset(math.round(poolSize.X * grow), math.round(poolSize.Y * grow))
 			end,
-			ImageColor3 = light,
+			ImageColor3 = function()
+				return light():Lerp(Palette.White, 0.7 * impact())
+			end,
 			ImageTransparency = function()
-				return 1 - on()
+				local t = landed()
+				local shows = if t <= 0 then 0 else math.min(t / 0.05, 1)
+				return 1 - shows * level()
 			end,
 		}),
 		dust,
+		splash,
 		burst(spec, cheer, light),
 	}
 end

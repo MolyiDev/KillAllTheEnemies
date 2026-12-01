@@ -5,10 +5,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -20,12 +24,8 @@ local Progress = Motion.Progress
 
 local Parts = {}
 
--- A screen's open and shut (UI.md 5o): pieces decelerate in, staged by what the screen is for, and accelerate out
--- faster; every fade runs on its own clock.
+-- The open and shut are every screen's (ScreenMotion); these are the shop's own moments.
 Parts.Timing = table.freeze({
-	FADE = 0.3,
-	SLIDE = 0.42,
-	CLOSE = 0.22,
 	-- Every gesture of an open is over by now; past it the clock's ticks redraw none of them.
 	SETTLED = 1.8,
 	-- A card's cheer as its offer becomes the player's: the white over its face, its one ring, its punch.
@@ -46,8 +46,9 @@ Parts.STAMP_SECONDS = 1.2
 Parts.HERO = table.freeze({ "Featured", "SurvivorBundle" })
 Parts.PAGE_SECONDS = 7
 
--- His thin rules, and the dark gold edge round a chip.
-Parts.RULE = Color3.fromRGB(72, 56, 112)
+-- A tab's glide through the scroll to its section. The section picked stays lit through it (Screen).
+Parts.GLIDE_SECONDS = 0.45
+
 Parts.RARITIES = Theme.Rarities
 
 -- Each section: its tab's word and glyph, its header's accent.
@@ -102,19 +103,18 @@ function Parts.Elapsed(state: Types.TShopState): () -> number
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel: decelerating in after `delay`, accelerating out.
+-- How far from its place a piece on the panel is, as a share of its travel, decelerating in after `delay`; 0 while the
+-- screen shuts, when it leaves with the panel.
 function Parts.Away(state: Types.TShopState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Decelerate(Progress(elapsed(), delay, Parts.Timing.SLIDE)) end
-		return Motion.Accelerate(Progress(elapsed(), 0, Parts.Timing.CLOSE))
+		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
 -- How transparent a piece is: its fade in after `delay` (away at once, gentle onto the mark), an even fade out.
 function Parts.Faded(state: Types.TShopState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
-		if state.IsOpen() then return 1 - Motion.Out(Progress(elapsed(), delay, Parts.Timing.FADE)) end
-		return Progress(elapsed(), 0, Parts.Timing.CLOSE)
+		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
 	end)
 end
 
@@ -144,59 +144,72 @@ function Parts.IsOwned(state: Types.TShopState, offer: ShopCore.TOffer): boolean
 	return false
 end
 
--- "2D 14H", "5H 12M", "4M 09S": the two biggest units left.
+-- Time left, as every timer in the UI is written (formatCountdown).
 function Parts.Countdown(seconds: number): string
-	seconds = math.max(math.floor(seconds), 0)
-	local days, hours = seconds // 86400, seconds // 3600 % 24
-	local minutes, secs = seconds // 60 % 60, seconds % 60
-	if days > 0 then return `{days}D {hours}H` end
-	if hours > 0 then return `{hours}H {string.format("%02d", minutes)}M` end
-	return `{minutes}M {string.format("%02d", secs)}S`
+	return formatCountdown(seconds)
 end
 
 -- A section's header, his FEATURED / GEMS rows: its glyph, its word, `info` on the right in gold, and his rule under.
-function Parts.Header(section, width: number, info: (() -> string)?, props: { [any]: any }): Frame
+-- It comes in as every title does (ScreenMotion.Title) from `at` (seconds into the open, nil for one already in): it
+-- slides in from the left and fades, and its rule draws out.
+function Parts.Header(
+	state: Types.TShopState,
+	elapsed: () -> number,
+	at: number?,
+	section,
+	width: number,
+	info: (() -> string)?,
+	props: { [any]: any }
+): Frame
+	local slide = derive(function(): number
+		if not at then return 0 end
+		return ScreenMotion.Title(state.IsOpen(), elapsed(), at)
+	end)
+	-- Held while the screen shuts: the panel's fade takes it out with everything else.
+	local faded = derive(function(): number
+		if not at or not state.IsOpen() then return 0 end
+		return 1 - ScreenMotion.Shown(true, elapsed(), at)
+	end)
+	local drawn = derive(function(): number
+		if not at then return 1 end
+		return ScreenMotion.Rule(state.IsOpen(), elapsed(), at)
+	end)
+	-- Its tab picked, the light runs down its rule as down a header's (TabBar).
+	local sweep = TabBar.Swept({ PickedAt = state.SectionAt, OpenedAt = state.ToggledAt, Now = state.Now })
+	local swept = derive(function(): number
+		if state.Section() ~= section.Key then return 1 end
+		return sweep()
+	end)
+
+	local shown = derive(function(): number
+		return 1 - faded()
+	end)
+
+	-- Every screen's section title, gold words and rule (Heading), the title's middle on his 19 and the rule his 44
+	-- down.
 	return create("Frame")({
 		Name = `{section.Key}Header`,
 		Size = UDim2.fromOffset(width, 48),
 		BackgroundTransparency = 1,
-		Components.Picture(section.Glyph, {
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(14, 19),
-			Size = Components.PictureBox(24),
-			ZIndex = 4,
-		}),
-		Parts.Label({
-			Position = UDim2.fromOffset(36, 4),
-			Size = UDim2.fromOffset(500, 30),
-			TextSize = 30,
+		Heading.Title("Section", {
 			Text = section.Word,
+			Glyph = section.Glyph,
+			Slide = slide,
+			Shown = shown,
+		}, {
+			Position = UDim2.fromOffset(0, 19),
 		}),
 		if info
-			then Parts.Label({
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, 0, 0, 10),
-				Size = UDim2.fromOffset(500, 18),
-				FontFace = Font.DisplayBold,
-				TextSize = 18,
-				TextColor3 = Palette.Gold,
-				TextXAlignment = Enum.TextXAlignment.Right,
+			then Heading.Info({
 				Text = info,
+				Slide = slide,
+				Shown = shown,
+			}, {
+				Position = UDim2.new(1, 0, 0, 19),
 			})
 			else nil,
-		create("Frame")({
-			Name = "Rule",
+		Heading.Rule({ Width = width, Drawn = drawn, Swept = swept }, {
 			Position = UDim2.fromOffset(0, 44),
-			Size = UDim2.new(1, 0, 0, 1),
-			BorderSizePixel = 0,
-			BackgroundColor3 = Parts.RULE,
-			create("UIGradient")({
-				Transparency = NumberSequence.new({
-					NumberSequenceKeypoint.new(0, 0),
-					NumberSequenceKeypoint.new(0.7, 0.2),
-					NumberSequenceKeypoint.new(1, 1),
-				}),
-			}),
 		}),
 		props,
 	})
@@ -204,7 +217,7 @@ end
 
 -- His flat tag (NEW WEAPON, LEGENDARY): a block of `color` lettered in ink or white; `isOutlined` is his dark one with
 -- a coloured edge and coloured words (MELEE WEAPON, 3 ITEMS). Sized to its word; `height` is his 30 where nil, its
--- words half of it.
+-- words 0.6 of it (his half drew a 22 px tag's word at 4 pt on a phone).
 function Parts.Tag(
 	text: string,
 	color: Color3,
@@ -236,7 +249,7 @@ function Parts.Tag(
 		Parts.Label({
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = UDim2.fromScale(0, 1),
-			TextSize = math.round(tall / 2),
+			TextSize = math.round(tall * 0.6),
 			TextYAlignment = Enum.TextYAlignment.Center,
 			TextColor3 = if isOutlined then color elseif isInk then Palette.Ink else Palette.White,
 			Text = text,
@@ -683,7 +696,9 @@ function Parts.Gift(
 			Components.Picture(EIcons.GiftBox, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				Size = Components.PictureBox(math.round(size * 0.62)),
+				-- Clear of the slab's inner stroke (Marks) by as much as the price's word is: at 0.62 the box's corners met
+				-- it (the user, 2026-11-30).
+				Size = Components.PictureBox(math.round(size * 0.5)),
 				ZIndex = 5,
 				create("UIScale")({
 					Scale = function()

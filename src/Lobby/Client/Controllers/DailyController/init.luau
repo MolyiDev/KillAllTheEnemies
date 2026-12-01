@@ -245,7 +245,7 @@ DailyController.OnStart = function()
 		-- Drawn only while it is up, still leaving, or a reward's Gems are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen()
-				or state.Now() - state.ToggledAt() < Shell.LEAVE_SECONDS + 0.05
+				or state.Now() - state.ToggledAt() < Shell.LEAVE_SECONDS
 				or DailyRewardsController.IsPayingOut()
 		end)
 

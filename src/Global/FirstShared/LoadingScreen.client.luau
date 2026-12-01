@@ -48,6 +48,7 @@ local Icons = require(UI:WaitForChild("Icons"))
 local LoadingGate = require(UI:WaitForChild("LoadingGate"))
 local LoadingScreen = require(UI:WaitForChild("LoadingScreen"))
 local preloadAssets = require(UI.Parent:WaitForChild("Utils"):WaitForChild("preloadAssets"))
+local EPlaceIds = require(ReplicatedStorage:WaitForChild("Types"):WaitForChild("Enums"):WaitForChild("EPlaceIds"))
 
 -- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour.
 local isArrival = arriving ~= nil and arriving.Name == LoadingScreen.SNAPSHOT_NAME
@@ -103,10 +104,13 @@ local function leave()
 	end)
 end
 
-task.delay(SKIP_AFTER_SECONDS, function()
-	if screen.IsLeaving() then return end
-	screen.ShowSkip(leave)
-end)
+-- Never in a run: its start waits for every screen to lift, and the arrival plays as they do.
+if game.PlaceId ~= EPlaceIds.Game then
+	task.delay(SKIP_AFTER_SECONDS, function()
+		if screen.IsLeaving() then return end
+		screen.ShowSkip(leave)
+	end)
+end
 
 local completed, failedCount = preloadAssets(assets, ASSETS_SECONDS, screen.IsLeaving, screen.SetProgress)
 if not completed and not screen.IsLeaving() then warn("[LoadingScreen] Preload ran out of time; continuing") end

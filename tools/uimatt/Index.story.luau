@@ -8,7 +8,8 @@
 -- picked 0.2 s in), New (the screen opening on three found and not picked yet: their NEW ribbons slap in as their cards
 -- land and the page's NEW as its card does), Read (New at rest, the Basic Zombie picked at 1 s and its ribbon pulled
 -- off), Potions (the POTIONS page at rest, four recipes brewed, one of them new and wearing NEW, Vampire's Kiss
--- picked), PotionUnknown (the same with a recipe not brewed yet picked), for `rur-native sequence`. The pieces read the
+-- picked), PotionUnknown (the same with a recipe not brewed yet picked), Leave (shutting 0.2 s in), for
+-- `rur-native sequence`. The pieces read the
 -- lab's recipes through the index state, as MutationController waits on the network offline. The group-owned images
 -- 403 offline, so they are swapped for the local
 -- PNGs they were made from. The enemy rigs live in the places, not on disk, so the pictures come out empty here:
@@ -62,7 +63,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Reveal", "Unknown", "Bosses", "New", "Read", "Potions", "PotionUnknown" },
+		Moment = { "Rest", "Enter", "Reveal", "Unknown", "Bosses", "New", "Read", "Potions", "PotionUnknown", "Leave" },
 		-- The art behind the enemy (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 	},
@@ -107,10 +108,13 @@ return {
 		local state = {
 			Scale = source(1),
 			Now = source(os.clock()),
-			IsOpen = source(true),
+			IsOpen = source(moment ~= "Leave"),
 			-- New opens now, as the game builds the screen the moment it opens, so the ribbons land with their cards.
 			ToggledAt = source(
-				if moment == "New" then os.clock() elseif moment == "Enter" or isReveal then at else -math.huge
+				if moment == "New"
+					then os.clock()
+					elseif moment == "Enter" or moment == "Leave" or isReveal then at
+					else -math.huge
 			),
 			Category = source(if moment == "Bosses" then 2 elseif isPotions then 3 else 1),
 			CategoryAt = source(if moment == "Bosses" then at else -math.huge),

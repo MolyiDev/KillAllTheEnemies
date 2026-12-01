@@ -413,6 +413,7 @@ local function startTeleport(pad: TPad)
 		PadName = pad.Part.Name,
 		MapName = pad.Map.Name,
 		Difficulty = pad.Difficulty,
+		HostUserId = if pad.Host then pad.Host.UserId else nil,
 	}
 	local placeId = EPlaceIds.Game
 	local reservedCode = pad.ReservedCode

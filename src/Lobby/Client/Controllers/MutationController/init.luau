@@ -22,6 +22,7 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -44,7 +45,7 @@ local Tune = table.freeze({
 	-- Above the lobby's HUD, under the settings screen.
 	DISPLAY_ORDER = 5,
 	-- It is drawn this long after it is shut, for its way out.
-	LEAVE_SECONDS = 0.45,
+	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.2,
 	-- The sounds of a landing, by rarity, and the reveal layered on the rarer ones.
@@ -84,9 +85,6 @@ local Tune = table.freeze({
 	-- Brews bought are brewed once Roblox's dialog is closed, or this long after they arrived if it never says so (the
 	-- shop's receipt waits as long).
 	MAX_DIALOG_WAIT = 10,
-	-- Where brewed potions and souls land (the tabs' glyphs); they leave from the result card's flask (Mutate.FlaskAt).
-	MUTATE_TAB = Vector2.new(387, 224),
-	POTIONS_TAB = Vector2.new(640, 224),
 })
 
 local MutationController = {}
@@ -356,7 +354,7 @@ local function dissolvePicked()
 		end
 		local locate = state.Locate[potion.Id]
 		local from = (if locate then locate() else nil) or Tune.GRID_MIDDLE
-		local planned = Flight.Plan(looks, from, Tune.MUTATE_TAB, throwAt, Tune.SOUL_STAGGER, random)
+		local planned = Flight.Plan(looks, from, Screen.TabGlyphAt(1), throwAt, Tune.SOUL_STAGGER, random)
 		lastLanding = math.max(lastLanding, launch(planned, now))
 	end
 
@@ -589,7 +587,7 @@ local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 			PotionId = potion.Id,
 		}
 		local at = times.FlyAt + Brew.FLY_STAGGER * (index - 1)
-		local planned = Flight.Plan({ look }, Tray.CardAt(index, count), Tune.POTIONS_TAB, at, 0, random)
+		local planned = Flight.Plan({ look }, Tray.CardAt(index, count), Screen.TabGlyphAt(2), at, 0, random)
 		lastLanding = math.max(lastLanding, launch(planned, at))
 	end
 	stir(lastLanding + 0.8)
@@ -621,7 +619,7 @@ local function scheduleReveal()
 			PotionId = potion.Id,
 		}
 	end
-	local planned = Flight.Plan(looks, Mutate.FlaskAt(), Tune.POTIONS_TAB, times.FlyAt, Brew.FLY_STAGGER, random)
+	local planned = Flight.Plan(looks, Mutate.FlaskAt(), Screen.TabGlyphAt(2), times.FlyAt, Brew.FLY_STAGGER, random)
 	stir(launch(planned, times.FlyAt) + 0.8)
 end
 
@@ -752,12 +750,14 @@ MutationController.OnStart = function()
 				Size = UDim2.fromOffset(Screen.DESIGN.X, Screen.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				-- Built only while drawn: shut, its rigs and their clips are gone too.
+				-- Built only while drawn: shut, its rigs and their clips are gone too. Destroyed after vide has
+				-- unparented them: it unparents a branch's instances after its cleanup, and a destroyed instance's
+				-- Parent is locked.
 				vide.show(isDrawn, function()
 					local pieces = Screen.Build(state, actions)
 					vide.cleanup(function()
 						for _, piece in pieces do
-							if typeof(piece) == "Instance" then piece:Destroy() end
+							if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
 						end
 					end)
 					return pieces

@@ -53,6 +53,13 @@ export type TFlightLook = {
 	PotionId: number,
 }
 
+-- How a title comes in (Parts.Titled): its slide in px, how transparent it is, and how much of its rule is drawn.
+export type TTitled = {
+	Slide: () -> number,
+	Faded: () -> number,
+	Drawn: () -> number,
+}
+
 export type TLabState = {
 	Scale: Source<number>,
 	-- UiClock time, written only while a timed gesture runs.

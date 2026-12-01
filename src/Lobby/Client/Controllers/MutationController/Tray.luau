@@ -25,22 +25,22 @@ local Palette = Theme.Palette
 local Progress = Motion.Progress
 
 -- His drawn rects in px at 1080, from the screen's top left: the row is the souls' cards' (Mutate), centred in the
--- panel's column. Up to five cards share his 24 px gap; ten stand 18 apart, the bracket check at a landing's peak
--- (a 110 px card punched 13% reaches 12 px).
+-- panel's column. Up to five cards stand 28 apart and ten 22, the bracket check at a landing's peak (a 200 px card
+-- punched 13% reaches 20 px, a 107 px one 14).
 local Layout = table.freeze({
-	ROW_Y = 626,
+	ROW_Y = 602,
 	ROW_HEIGHT = 170,
 	CENTRE_X = (Parts.LEFT + Parts.RIGHT) / 2,
 	WIDTH = Parts.RIGHT - Parts.LEFT,
 	CARD_MAX = 200,
-	GAP = 24,
-	GAP_TIGHT = 18,
+	GAP = 28,
+	GAP_TIGHT = 22,
 	-- The bottle: a share of the card's width, at most BOTTLE_MAX, its middle this share down the card.
 	BOTTLE_SHARE = 0.56,
 	BOTTLE_MAX = 84,
 	BOTTLE_Y = 0.42,
 	TAG_HEIGHT = 24,
-	TAG_TEXT = 13,
+	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	TAG_BOTTOM = 16,
 	BRACKET_LENGTH = 18,

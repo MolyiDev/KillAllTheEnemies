@@ -8,8 +8,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -27,10 +30,10 @@ local Progress = Motion.Progress
 local Label = Parts.Label
 
 local Layout = table.freeze({
-	SLOTS_HEADER_Y = 300,
-	SLOTS_Y = 360,
+	SLOTS_HEADER_Y = 282,
+	SLOTS_Y = 342,
 	SLOT_SIZE = Vector2.new(398, 124),
-	-- Three across the column, 35 apart: past the bracket check's 22 for a 398 px Operate card.
+	-- Three across the column, 35 apart: past the bracket check's 27 for a 398 px Operate card.
 	SLOT_GAP = 35,
 	SLOT_BOTTLE = Vector2.new(62, 62),
 	SLOT_BOTTLE_SIZE = 84,
@@ -43,32 +46,35 @@ local Layout = table.freeze({
 		[3] = { Y = { 58, 77, 96 }, Text = 15 },
 		[4] = { Y = { 56, 72, 88, 104 }, Text = 14 },
 	},
-	GRID_HEADER_Y = 510,
+	GRID_HEADER_Y = 492,
 	-- The window clips, so it stands a bracket's reach outside the cards on every side.
-	WINDOW = Rect.new(312, 558, 1608, 934),
+	WINDOW = Rect.new(312, 540, 1608, 934),
 	WINDOW_PAD = 16,
+	-- The scroll's clip reaches this far past WINDOW at the sides, so the cards' glow (about 30 px) is not cut off
+	-- flat along them; the cards stand as far in from its edge.
+	GLOW_ROOM = 24,
 	CARD_SIZE = Vector2.new(160, 160),
 	CARD_GAP = 24,
 	COLUMNS = 7,
-	CARD_BOTTLE_Y = 62,
-	CARD_BOTTLE = 80,
-	CARD_NAME_Y = 106,
-	CARD_NAME_TEXT = 15,
+	-- Inside a card (ItemCard's): the bottle in the room over the name plate, sunk under the rarity tag, and the
+	-- badges' inset from the corners.
+	CARD_BOTTLE = 70,
+	CARD_BOTTLE_DROP = 7,
+	CARD_CORNER = 8,
 	SCROLLBAR_X = 1607,
-	-- DISSOLVE and CANCEL at the right of YOUR POTIONS, 18 apart (an Operate button's reach at its press is 10), and
+	-- DISSOLVE and CANCEL at the right of YOUR POTIONS, 22 apart (an Operate button's reach at its press is 14), and
 	-- the words left of them.
-	DISSOLVE = Rect.new(1382, 506, 1592, 540),
-	CANCEL = Rect.new(1234, 506, 1364, 540),
-	ACTION_TEXT = 17,
-	CARD_REFUND_Y = 136,
+	DISSOLVE = Rect.new(1382, 488, 1592, 522),
+	CANCEL = Rect.new(1230, 488, 1360, 522),
+	ACTION_TEXT = 20,
+	-- The refund's bottom, over the name plate (ItemCard's band: 160 - 3 - 44).
+	CARD_REFUND_BOTTOM = 110,
 })
 
 local Timing = table.freeze({
-	SLOTS_DELAY = 0.04,
-	SLOTS_STAGGER = 0.05,
-	GRID_DELAY = 0.14,
-	CARD_STAGGER = 0.025,
-	RISE = 24,
+	-- The open is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots' header, the
+	-- slots, the potions' header, then the potions' rows, the far ones capped at this.
+	GRID_CAP = 0.5,
 	-- A potion put in or taken out of a slot: the slot's flash and punch.
 	SLOTTED = 0.35,
 	REFUSE = 0.4,
@@ -104,7 +110,7 @@ end
 
 local function slot(state: Types.TLabState, actions: Types.TLabActions, index: number): TextButton
 	local x = Parts.LEFT + (index - 1) * (Layout.SLOT_SIZE.X + Layout.SLOT_GAP)
-	local dealt = Parts.Dealt(state, 2, Timing.SLOTS_DELAY + Timing.SLOTS_STAGGER * (index - 1))
+	local dealt = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 2, index))
 	local info = derive(function()
 		return state.Slots()[index]
 	end)
@@ -189,7 +195,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		Position = function()
 			return UDim2.fromOffset(
 				x + Layout.SLOT_SIZE.X / 2 + math.round(shake()),
-				Layout.SLOTS_Y + Layout.SLOT_SIZE.Y / 2 + math.round(Timing.RISE * (1 - dealt()))
+				Layout.SLOTS_Y + Layout.SLOT_SIZE.Y / 2
 			)
 		end,
 		Size = UDim2.fromOffset(Layout.SLOT_SIZE.X, Layout.SLOT_SIZE.Y),
@@ -212,7 +218,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		create("UIScale")({
 			Scale = function()
 				local punch = 0.06 * (1 - Motion.Decelerate(slotted()))
-				return (0.92 + 0.08 * dealt()) * hand.Scale() * (1 + punch)
+				return dealt() * hand.Scale() * (1 + punch)
 			end,
 		}),
 		Components.Card({
@@ -266,7 +272,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				Position = UDim2.new(1, -12, 0, 12),
 				Size = UDim2.fromOffset(120, 13),
 				FontFace = Font.DisplayBold,
-				TextSize = 13,
+				TextSize = 20,
 				TextColor3 = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				Text = function()
@@ -396,7 +402,12 @@ local function potionCard(
 		return if held then Parts.Rarity(held.Rarity).Accent else Parts.LOCKED
 	end)
 	-- Staggered by where it stood as it was built: a card that moves later does not deal again.
-	local dealt = Parts.Dealt(state, 2, Timing.GRID_DELAY + Timing.CARD_STAGGER * math.min(vide.untrack(index) - 1, 14))
+	local built = vide.untrack(index) - 1
+	local dealt = Parts.Dealt(
+		state,
+		2,
+		ScreenMotion.Deal(0, 4 + built // Layout.COLUMNS, 1 + built % Layout.COLUMNS, nil, Timing.GRID_CAP)
+	)
 	-- Out of sight until its potion, still flying from the result card, has landed on the tab.
 	local arrived = derive(function(): number
 		for _, flight in state.Flights() do
@@ -432,7 +443,10 @@ local function potionCard(
 		local column = at % Layout.COLUMNS
 		local row = at // Layout.COLUMNS
 		return Vector2.new(
-			Layout.WINDOW_PAD + column * (Layout.CARD_SIZE.X + Layout.CARD_GAP) + Layout.CARD_SIZE.X / 2,
+			Layout.GLOW_ROOM
+				+ Layout.WINDOW_PAD
+				+ column * (Layout.CARD_SIZE.X + Layout.CARD_GAP)
+				+ Layout.CARD_SIZE.X / 2,
 			Layout.WINDOW_PAD + row * (Layout.CARD_SIZE.Y + Layout.CARD_GAP) + Layout.CARD_SIZE.Y / 2
 		)
 	end)
@@ -440,15 +454,18 @@ local function potionCard(
 	state.Locate[potionId] = function(): Vector2?
 		local frame = window()
 		if not frame then return nil end
-		return Vector2.new(Layout.WINDOW.Min.X, Layout.WINDOW.Min.Y) + vide.untrack(place) - frame.CanvasPosition
+		return Vector2.new(Layout.WINDOW.Min.X - Layout.GLOW_ROOM, Layout.WINDOW.Min.Y)
+			+ vide.untrack(place)
+			- frame.CanvasPosition
 	end
 	vide.cleanup(function()
 		state.Locate[potionId] = nil
 	end)
 
-	return Components.Button({
+	-- Every screen's card (ItemCard), as the index's recipes and the weapons' guns are: the bottle over the name plate.
+	return ItemCard.Build({
 		Name = `Potion{potionId}`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = Layout.CARD_SIZE,
 		Position = function()
 			local at = place()
 			local shaking = shake()
@@ -456,65 +473,40 @@ local function potionCard(
 			if crunched then
 				shaking += 6 * Motion.Shake(crunched, potionId)
 			end
-			return UDim2.fromOffset(at.X + math.round(shaking), at.Y + math.round(Timing.RISE * (1 - dealt())))
+			return UDim2.fromOffset(at.X + math.round(shaking), at.Y)
 		end,
-		Size = UDim2.fromOffset(Layout.CARD_SIZE.X, Layout.CARD_SIZE.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 3,
+		Hand = hand,
+		Accent = accentNow,
+		Title = function()
+			local held = potion()
+			return if held then string.upper(DataCore.Potions.ById[held.Recipe].Name) else ""
+		end,
+		IsSelected = function()
+			return isEquipped() or isMarked()
+		end,
+		Grown = function()
+			local crunched = crunch()
+			if arrived() <= 0 or crunched == 1 then return 0 end
+			local wobble = 0.05 * Motion.Bump(turned())
+			local squash = if crunched then 1 - 0.85 * Motion.Accelerate(crunched) else 1
+			return dealt() * (0.6 + 0.4 * Motion.Decelerate(arrived())) * (1 - wobble) * squash
+		end,
+		Flash = function()
+			local crunched = crunch()
+			return if crunched then 1 - crunched else 0
+		end,
+		Picture = Components.Picture(EIcons.PotionBottle, {
+			Name = "Bottle",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, Layout.CARD_BOTTLE_DROP),
+			Size = Components.PictureBox(Layout.CARD_BOTTLE),
+			ImageColor3 = accent,
+		}),
 		Activated = function()
 			if crunch() then return end
-			hand.Commit()
 			actions.TogglePotion(potionId)
 		end,
-		hand.Events,
-		create("UIScale")({
-			Scale = function()
-				local wobble = 0.05 * Motion.Bump(turned())
-				local crunched = crunch()
-				local squash = if crunched then 1 - 0.85 * Motion.Accelerate(crunched) else 1
-				return (0.9 + 0.1 * dealt())
-					* hand.Scale()
-					* (0.6 + 0.4 * Motion.Decelerate(arrived()))
-					* (1 - wobble)
-					* squash
-			end,
-		}),
-		Components.Card({
-			Accent = accentNow,
-			Tint = function()
-				return if isMarked() then 0.45 else 0.3
-			end,
-			Brackets = hand.Rise,
-			BracketsClosed = function()
-				return isEquipped() or isMarked()
-			end,
-			GlowTransparency = function()
-				if isMarked() then return 0.35 - 0.15 * hand.Light() end
-				return if isEquipped() then 0.4 else 0.72 - 0.25 * hand.Light()
-			end,
-		}, {
-			Name = "Card",
-			Size = UDim2.fromScale(1, 1),
-			Visible = function()
-				return arrived() > 0 and crunch() ~= 1
-			end,
-			Hand.WashLayer(hand, 6, 2),
-			-- The white a crunch flashes with.
-			create("Frame")({
-				Name = "Flash",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				ZIndex = 8,
-				BackgroundTransparency = function()
-					local crunched = crunch()
-					return if crunched then 0.2 + 0.8 * crunched else 1
-				end,
-				Visible = function()
-					return crunch() ~= nil
-				end,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			}),
+		Children = {
 			-- Out of reach while picking: a potion in a slot is not dissolved.
 			create("Frame")({
 				Name = "Shade",
@@ -522,11 +514,11 @@ local function potionCard(
 				BackgroundColor3 = Color3.new(),
 				BorderSizePixel = 0,
 				BackgroundTransparency = 0.45,
-				ZIndex = 7,
+				ZIndex = 6,
 				Visible = function()
 					return state.IsDissolving() and isEquipped()
 				end,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			}),
 			Parts.Tag(
 				function()
@@ -540,32 +532,20 @@ local function potionCard(
 				end,
 				12,
 				{
-					Position = UDim2.fromOffset(9, 9),
+					Position = UDim2.fromOffset(Layout.CARD_CORNER, Layout.CARD_CORNER),
 					Size = UDim2.fromOffset(0, 20),
+					ZIndex = 5,
 				},
 				8
 			),
-			Components.Picture(EIcons.PotionBottle, {
-				Name = "Bottle",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_BOTTLE_Y),
-				Size = Components.PictureBox(Layout.CARD_BOTTLE),
-				ImageColor3 = accent,
-				ZIndex = 3,
-				create("UIScale")({
-					Scale = function()
-						return 1 + 0.12 * hand.Rise()
-					end,
-				}),
-			}),
-			-- What it gives back, while picking.
+			-- What it gives back, while picking: over the bottle's foot, clear of the name plate.
 			create("Frame")({
 				Name = "Refund",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_REFUND_Y),
-				Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 14, 16),
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_REFUND_BOTTOM),
+				Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 14, 20),
 				BackgroundTransparency = 1,
-				ZIndex = 4,
+				ZIndex = 5,
 				Visible = isPicking,
 				create("UIListLayout")({
 					FillDirection = Enum.FillDirection.Horizontal,
@@ -583,7 +563,7 @@ local function potionCard(
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, 14),
 					FontFace = Font.DisplayBold,
-					TextSize = 14,
+					TextSize = 20,
 					TextColor3 = Palette.Gold,
 					Text = function()
 						local held = potion()
@@ -592,27 +572,15 @@ local function potionCard(
 				}),
 			}),
 			Label({
-				Name = "Name",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_NAME_Y),
-				Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 14, Layout.CARD_NAME_TEXT * 2 + 2),
-				TextSize = Layout.CARD_NAME_TEXT,
-				TextWrapped = true,
-				TextXAlignment = Enum.TextXAlignment.Center,
-				Text = function()
-					local held = potion()
-					return if held then string.upper(DataCore.Potions.ById[held.Recipe].Name) else ""
-				end,
-			}),
-			Label({
 				Name = "Matches",
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -10, 0, 12),
+				Position = UDim2.new(1, -Layout.CARD_CORNER - 2, 0, Layout.CARD_CORNER + 3),
 				Size = UDim2.fromOffset(40, 14),
 				FontFace = Font.DisplayBold,
-				TextSize = 14,
+				TextSize = 20,
 				TextColor3 = Palette.Gold,
 				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 5,
 				Text = function()
 					local held = potion()
 					return if held and held.Matches > 1 then `x{held.Matches}` else ""
@@ -625,7 +593,7 @@ local function potionCard(
 			create("Frame")({
 				Name = "Check",
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -9, 0, 9),
+				Position = UDim2.new(1, -Layout.CARD_CORNER, 0, Layout.CARD_CORNER),
 				Size = UDim2.fromOffset(24, 24),
 				BackgroundColor3 = Palette.Ink,
 				BorderSizePixel = 0,
@@ -649,8 +617,8 @@ local function potionCard(
 					end,
 				}),
 			}),
-		}),
-	}) :: TextButton
+		},
+	})
 end
 
 local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: () -> number): Frame
@@ -660,7 +628,8 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 	local window: ScrollingFrame
 	window = create("ScrollingFrame")({
 		Name = "Window",
-		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromOffset(-Layout.GLOW_ROOM, 0),
+		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
@@ -722,7 +691,7 @@ local function action(
 	kind: () -> string,
 	isLive: () -> boolean,
 	isShown: () -> boolean,
-	header: () -> number,
+	dealt: () -> number,
 	press: () -> ()
 ): TextButton
 	local hand = Hand.React("Operate", isLive)
@@ -731,10 +700,7 @@ local function action(
 		Name = "Action",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			return UDim2.fromOffset(
-				rect.Min.X + rect.Width / 2,
-				rect.Min.Y + rect.Height / 2 + math.round(12 * (1 - header()))
-			)
+			return UDim2.fromOffset(rect.Min.X + rect.Width / 2, rect.Min.Y + rect.Height / 2)
 		end,
 		Size = UDim2.fromOffset(rect.Width, rect.Height),
 		BackgroundTransparency = 1,
@@ -745,7 +711,12 @@ local function action(
 			press()
 		end,
 		hand.Events,
-		create("UIScale")({ Scale = hand.Scale }),
+		-- It grows onto its place on its row, as every button does.
+		create("UIScale")({
+			Scale = function()
+				return dealt() * hand.Scale()
+			end,
+		}),
 		Components.Slab({
 			Kind = kind,
 			Brackets = hand.Rise,
@@ -804,7 +775,11 @@ local function pickedRefund(state: Types.TLabState): number
 end
 
 function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown: () -> number): { any }
-	local header = Parts.Dealt(state, 2, 0)
+	-- The page's rows from its top: the slots' title, the slots, the potions' title with its count and buttons, the
+	-- potions.
+	local slotsTitled = Parts.Titled(state, 2, ScreenMotion.Deal(0, 1, 1))
+	local gridTitled = Parts.Titled(state, 2, ScreenMotion.Deal(0, 3, 1))
+	local buttons = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 3, 2))
 	local picked = derive(function(): number
 		local count = 0
 		for _ in state.DissolvePicks() do
@@ -822,32 +797,30 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 	end)
 
 	return {
-		Parts.Header("POTION SLOTS", "DRUNK AS YOUR NEXT MATCH STARTS", Layout.SLOTS_HEADER_Y, EIcons.Flask, nil, {
-			Position = function()
-				return UDim2.fromOffset(Parts.LEFT, Layout.SLOTS_HEADER_Y + math.round(12 * (1 - header())))
-			end,
-		}),
+		Parts.Header(
+			"POTION SLOTS",
+			"DRUNK AS YOUR NEXT MATCH STARTS",
+			Layout.SLOTS_HEADER_Y,
+			EIcons.Flask,
+			nil,
+			{},
+			slotsTitled
+		),
 		slot(state, actions, 1),
 		slot(state, actions, 2),
 		slot(state, actions, 3),
-		Parts.Header("YOUR POTIONS", "", Layout.GRID_HEADER_Y, EIcons.PotionBottle, Palette.Gold, {
-			Position = function()
-				return UDim2.fromOffset(Parts.LEFT, Layout.GRID_HEADER_Y + math.round(12 * (1 - header())))
+		Parts.Header("YOUR POTIONS", "", Layout.GRID_HEADER_Y, EIcons.PotionBottle, Palette.Gold, {}, gridTitled),
+		Heading.Info({
+			Text = info,
+			Slide = gridTitled.Slide,
+			Shown = function()
+				return 1 - gridTitled.Faded()
 			end,
-		}),
-		Label({
-			Name = "Info",
-			AnchorPoint = Vector2.new(1, 0),
+		}, {
 			Position = function()
 				local right = if state.IsDissolving() then Layout.CANCEL.Min.X else Layout.DISSOLVE.Min.X
-				return UDim2.fromOffset(right - 20, Layout.GRID_HEADER_Y + 6 + math.round(12 * (1 - header())))
+				return UDim2.fromOffset(right - 20, Layout.GRID_HEADER_Y + 14)
 			end,
-			Size = UDim2.fromOffset(500, 17),
-			FontFace = Font.DisplayBold,
-			TextSize = 17,
-			TextColor3 = Palette.Gold,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			Text = info,
 		}),
 		action(Layout.CANCEL, function()
 			return "CANCEL"
@@ -855,7 +828,7 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 			return "Steel"
 		end, function()
 			return true
-		end, state.IsDissolving, header, actions.CancelDissolve),
+		end, state.IsDissolving, buttons, actions.CancelDissolve),
 		action(Layout.DISSOLVE, function()
 			if not state.IsDissolving() then return "DISSOLVE" end
 			return if picked() == 0 then "DISSOLVE" else `DISSOLVE {picked()}`
@@ -866,7 +839,7 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 			return not state.IsDissolving() or picked() > 0
 		end, function()
 			return #state.Potions() > 0 or state.IsDissolving()
-		end, header, actions.Dissolve),
+		end, buttons, actions.Dissolve),
 		grid(state, actions, shown),
 	}
 end

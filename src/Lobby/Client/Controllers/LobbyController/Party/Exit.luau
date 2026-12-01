@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
@@ -16,15 +17,13 @@ local Types = require(script.Parent.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local source = vide.source
-local Progress = Motion.Progress
 local EPhase = PadsCore.EPhase
 
+-- It drops in as every screen's EXIT does once the party screen or the queue has started to come up (ScreenMotion),
+-- and shrinks away as they leave, or as the party teleports.
 local Timing = table.freeze({
-	-- It rises in once the party screen or the queue has started to come up, and shrinks away as they leave, or as
-	-- the party teleports.
-	DELAY = 0.3,
-	IN = 0.42,
-	OUT = 0.2,
+	DELAY = ScreenMotion.Timing.EXIT_DELAY,
+	IN = ScreenMotion.Timing.EXIT_IN,
 	TELEPORT = 0.2,
 })
 
@@ -48,9 +47,7 @@ function Exit.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Scr
 		end)
 	end)
 	local away = derive(function(): number
-		local elapsed = state.Now() - toggledAt()
-		if isShown() then return 1 - Motion.Decelerate(Progress(elapsed, Timing.DELAY, Timing.IN)) end
-		return Motion.Accelerate(Progress(elapsed, 0, Timing.OUT))
+		return ScreenMotion.Gone(isShown(), state.Now() - toggledAt())
 	end)
 	local teleported = Hand.Spring(function(): number
 		return if isTeleporting() then 1 else 0

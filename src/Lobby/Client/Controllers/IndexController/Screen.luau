@@ -1,11 +1,13 @@
 --!nonstrict
 -- The index screen on his 1920 x 1080: the lobby dimmed as his lobby screens dim it, the categories (Categories), the
 -- enemy grid (Grid), the picked enemy's stage and info (Info) and EXIT. The HUD's pills stay up over it. Pieces arrive
--- staged by what the screen is for: the grid, then the categories and the stage, the info, and EXIT last.
+-- staged by what the screen is for (ScreenMotion): the grid, then the categories, the info and its stage; EXIT comes
+-- in with the first panel.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Categories = require(script.Parent.Categories)
 local Grid = require(script.Parent.Grid)
 local Info = require(script.Parent.Info)
@@ -15,9 +17,7 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 
 local Timing = table.freeze({
-	-- His lobby screens dim the world this much (UIMatt.md section 2: 0.7 transparent).
-	DIM = 0.3,
-	EXIT_DELAY = 0.28,
+	DIM = ScreenMotion.Timing.DIM,
 })
 
 local Screen = {}
@@ -45,7 +45,12 @@ function Screen.Build(state: Types.TIndexState, actions: Types.TIndexActions): {
 		Categories.Build(state, actions, elapsed),
 		Grid.Build(state, actions, elapsed),
 		Info.Build(state, actions, elapsed),
-		Components.Exit(Parts.Away(state, elapsed, Timing.EXIT_DELAY), actions.Close),
+		Components.Exit(
+			vide.derive(function(): number
+				return ScreenMotion.Gone(state.IsOpen(), elapsed())
+			end),
+			actions.Close
+		),
 	}
 end
 

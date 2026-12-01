@@ -1,0 +1,15 @@
+-- This player's choice in the rest (RestCore.EChoices). Ignored with no rest on.
+event Choose {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- Pause or let go of the rest's timer. Ignored with no rest on.
+event Pause {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

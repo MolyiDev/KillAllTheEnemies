@@ -60,6 +60,9 @@ return {
 			Now = source(os.clock()),
 			IsInside = source(true),
 			InsideAt = source(if moment == "Enter" then at else -math.huge),
+			-- The strip is up while inside and no screen covers it (RangeController's updateUp).
+			IsUp = source(true),
+			UpAt = source(if moment == "Enter" then at else -math.huge),
 			Shown = source(if moment == "Try"
 				then { EGunsIds.Revolver }
 				else {

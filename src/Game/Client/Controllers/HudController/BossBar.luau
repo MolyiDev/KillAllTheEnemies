@@ -52,7 +52,7 @@ local Layout = table.freeze({
 	-- The row of the tag, sized to its word, and the name after it.
 	TAG = Vector2.new(82, 10),
 	TAG_HEIGHT = 24,
-	TAG_TEXT = 12,
+	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	TAG_GAP = 7,
 	NAME_SIZE = 26,
@@ -72,7 +72,7 @@ local Layout = table.freeze({
 	-- its rank, the name, a bar for the part, and the part as a number. Its corner and widths are the look's.
 	SHARE_HEIGHT = 16,
 	SHARE_STEP = 20,
-	SHARE_TEXT = 15,
+	SHARE_TEXT = 20,
 	SHARE_GAP = 10,
 	SHARE_RANK = 12,
 	SHARE_BAR = 8,
@@ -83,19 +83,19 @@ local Layout = table.freeze({
 	CUT = 3,
 	-- What the boss drops, under the bar: its caption (the die over DROPS) in a column this wide, then a card a piece,
 	-- this far apart.
-	DROPS_CAPTION = 14,
+	DROPS_CAPTION = 20,
 	DROPS_CAPTION_WIDTH = 52,
 	DROPS_DIE = 22,
-	DROP_CARD_GAP = 12,
+	DROP_CARD_GAP = 14,
 	-- A card: an edge in the piece's rarity round its picture's face, and under the face, the card's own width, a band
 	-- with its chance.
 	DROP_CARD = Vector2.new(44, 60),
 	DROP_CARD_EDGE = 2,
 	DROP_BAND = 16,
-	DROP_CHIP_TEXT = 11,
+	DROP_CHIP_TEXT = 20,
 	DROP_CHECK = 18,
 	-- The share's caption over its lines, and the chance's.
-	CAPTION_TEXT = 12,
+	CAPTION_TEXT = 20,
 })
 
 -- The most pieces the drops show; a boss dropping more shows its rarest.
@@ -112,7 +112,7 @@ local Boss = table.freeze({
 	CROWN = 0,
 	TAG = Vector2.new(0, 0),
 	TAG_HEIGHT = 28,
-	TAG_TEXT = 15,
+	TAG_TEXT = 20,
 	NAME_SIZE = 30,
 	ROW_RIGHT = 0,
 	BAR = Vector2.new(0, 40),
@@ -130,8 +130,8 @@ local Boss = table.freeze({
 	TEXTURE_PHASE = Vector2.new(40, 160),
 })
 
--- The room round the strip's panel for its shade, inside the group it fades out as.
-local SHADE_ROOM = 24
+-- The room round the strip's panel for its shade (about 34 px under it), inside the group it fades out as.
+local SHADE_ROOM = 40
 
 local SEGMENT = Color3.fromRGB(49, 44, 66)
 -- What was just taken, behind the fill, and what is being given back; on the way to a boss, the kills just made.
@@ -1468,7 +1468,7 @@ function BossBar.Build(state: Types.THudState): Frame
 			if state.PreviousPhase() == "Fighting" then return 1 end
 			return Motion.OutBack(Progress(now, at, Timing.IN, Timing.IN_DELAY))
 		end
-		if current == "Preparing" and state.PreviousPhase() == "Fighting" then
+		if (current == "Preparing" or current == "Resting") and state.PreviousPhase() == "Fighting" then
 			local leaves = if isBossUp() then math.max(at, boss.DefeatedAt() + Timing.TUCK_AFTER) else at
 			return 1 - Motion.InBack(Progress(now, leaves, Timing.OUT))
 		end

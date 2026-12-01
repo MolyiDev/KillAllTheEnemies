@@ -70,8 +70,8 @@ local Colors = table.freeze({
 local FLOOR_IMAGE = "rbxasset://textures/whiteCircle.png"
 
 -- Where a stage stands its avatar, in px of its screen from the stage's top: the square frame's top and side, where
--- the feet stand in it and how tall the body is; the floor's middle and size and its outline's width; and how far the
--- avatar rises as it comes in.
+-- the feet stand in it and how tall the body is; the floor's middle and size and its outline's width; and how far
+-- above its place the avatar starts as it drops in (every screen's pieces come in from above, ScreenMotion).
 export type TFrame = {
 	ViewTop: number,
 	View: number,
@@ -80,7 +80,7 @@ export type TFrame = {
 	FloorY: number,
 	FloorSize: Vector2,
 	Edge: number,
-	RiseFrom: number,
+	DropFrom: number,
 }
 
 -- The art behind a stage's avatar, in px of its screen from the stage's top, x from its middle: the look
@@ -462,7 +462,7 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		create("ViewportFrame")({
 			Name = "View",
 			Position = function()
-				return UDim2.fromOffset(0, math.round(layout.RiseFrom * (1 - shown()) + hop()))
+				return UDim2.fromOffset(0, math.round(-layout.DropFrom * (1 - shown()) + hop()))
 			end,
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,

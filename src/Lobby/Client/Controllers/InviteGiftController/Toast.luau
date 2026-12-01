@@ -23,16 +23,16 @@ local Progress = Motion.Progress
 -- The party invite card's bar track.
 local BAR_TRACK = Color3.fromRGB(58, 50, 86)
 
--- Px at 1080: the card from the screen's top left, the rest from the card's. Its size and place are the reference's
--- prompt measured on a 1080 screenshot (392 x 97, its top just under the middle), on the left: its left edge 38 px in,
--- as his right edge was.
+-- Px at 1080: the card from the screen's top right (its right edge 38 px in, its top), the rest from the card's top
+-- left. Its size and place are the reference's prompt measured on a 1080 screenshot (392 x 97, its top just under the
+-- middle), on the right: the lobby's rail has the left.
 local Layout = table.freeze({
 	CARD = Vector2.new(38, 530),
 	SIZE = Vector2.new(392, 100),
 	-- SURPRISE GIFT, his flat tag over the top edge.
 	TAG = Vector2.new(12, -12),
 	TAG_HEIGHT = 24,
-	TAG_TEXT = 14,
+	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	HEAD = Vector2.new(14, 14),
 	HEAD_SIZE = 72,
@@ -42,22 +42,22 @@ local Layout = table.freeze({
 	ONLINE = 14,
 	-- "Invite @name to play!", shrinking to fit before the X.
 	LINE = Vector2.new(98, 16),
-	LINE_TEXT = 17,
-	LINE_MIN_TEXT = 11,
+	LINE_TEXT = 20,
+	LINE_MIN_TEXT = 16,
 	INVITE = Vector2.new(98, 48),
-	INVITE_SIZE = Vector2.new(116, 36),
-	-- On a pad, INVITE's button on its top right corner: sized to the slab (36 tall), so its picture (a third bigger)
+	INVITE_SIZE = Vector2.new(116, 34),
+	-- On a pad, INVITE's button on its top right corner: sized to the slab (34 tall), so its picture (a third bigger)
 	-- stays under the line above it (its bottom at 33) and clear of the gem.
 	PAD_KEY = 20,
-	BUTTON_TEXT = 17,
+	BUTTON_TEXT = 20,
 	ARROW = 14,
 	-- What it pays, after INVITE (19 px clear of its brackets under the hand): the gem's middle and longest side, then
 	-- the count.
-	GEM = Vector2.new(248, 66),
+	GEM = Vector2.new(248, 65),
 	GEM_SIZE = 30,
-	COUNT = Vector2.new(268, 66),
+	COUNT = Vector2.new(268, 65),
 	COUNT_TEXT = 24,
-	-- Its time, draining along the bottom under INVITE: clear of INVITE's brackets open under the hand (84 + 4 + 2 = 90).
+	-- Its time, draining along the bottom under INVITE: clear of INVITE's brackets at a press (82 + 9 + 2 = 93).
 	BAR = Vector2.new(14, 93),
 	BAR_SIZE = Vector2.new(364, 3),
 	-- The X inside the card's top right corner, the squad screen's at the toast's size: each bar's length and weight.
@@ -69,7 +69,7 @@ local Layout = table.freeze({
 })
 
 local Gesture = table.freeze({
-	-- In: from TRAVEL px out to the left, decelerating, then one flash and one ring as it lands; the head, the words
+	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and INVITE dealt onto it growing from FROM; the Gems last: the gem grows in from nothing and the count stamps down
 	-- from STAMP_FROM, both punched as it lands.
 	IN = 0.42,
@@ -115,6 +115,9 @@ Toast.CALL_SECONDS = Gesture.CALL
 -- The Gems' count lands this long after it starts coming in: the controller sounds the stamp then.
 Toast.STAMP_SECONDS = Gesture.GEMS_DELAY + Gesture.STAMP
 Toast.LAPSE_SECONDS = Gesture.LAPSE
+-- The highest the toast reaches on the 1080 page (its ring as it lands, its tag over its top), for what shares the
+-- right of the screen with it (the player list).
+Toast.TOP = math.min(Layout.CARD.Y - Gesture.RING_GROW, Layout.CARD.Y + Layout.TAG.Y)
 -- The pad's button for INVITE while it is up: one the lobby's HUD leaves free (its own INVITE is X).
 Toast.PAD_KEY = Enum.KeyCode.ButtonL2
 
@@ -133,18 +136,10 @@ end
 -- His dark key badge: an ink face in a thin edge of `edge`.
 local function plaque(edge: Color3, props: { [any]: any }): Frame
 	return create("Frame")({
-		BackgroundColor3 = edge,
+		BackgroundColor3 = Palette.Ink,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Palette.Ink,
-			BorderSizePixel = 0,
-			ZIndex = props.ZIndex,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
+		Components.Border(3, { { Name = "Edge", Px = 2, Color = edge } }),
 		props,
 	})
 end
@@ -603,12 +598,12 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 		Enabled = function()
 			return shown() > 0
 		end,
-		-- His 1920 x 1080 held to the screen's left edge, so on a wide screen the card keeps its place off that edge, as
-		-- the HUD's rail keeps its own off the right.
+		-- His 1920 x 1080 held to the screen's right edge, so on a wide screen the card keeps its place off that edge, as
+		-- the HUD's rail keeps its own off the left.
 		create("Frame")({
 			Name = "Root",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromScale(0, 0.5),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromScale(1, 0.5),
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.Scale }),
@@ -617,7 +612,7 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(
-						Layout.CARD.X + size.X / 2 - math.round(Gesture.TRAVEL * away()),
+						1920 - (state.RightMargin() or Layout.CARD.X) - size.X / 2 + math.round(Gesture.TRAVEL * away()),
 						Layout.CARD.Y + size.Y / 2
 					)
 				end,

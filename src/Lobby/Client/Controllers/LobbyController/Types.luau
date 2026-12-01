@@ -46,6 +46,9 @@ export type TInvitation = {
 	EndsAt: number,
 }
 
+-- An ability upgrade asked for: its key (Classes.UpgradeKey), its slot and the Gems it costs.
+export type TUpgradeAsk = { Key: string, Class: number, Slot: number, Cost: number }
+
 export type TLobbyState = {
 	-- The HUD's: 1080 design px under Roblox's top bar.
 	Scale: Source<number>,
@@ -56,6 +59,18 @@ export type TLobbyState = {
 	TopInset: Source<number>,
 	-- From the right of Roblox's buttons on the top bar to the screen's middle, in HUD px: the level plate's room.
 	TopbarRoom: Source<number>,
+	-- Design px from the screen's middle to the first of our icons on the top bar's right.
+	TopbarRoomRight: Source<number>,
+	-- Page px (the 1080 page's) from the screen's right edge to the right edge of the top bar's last button's panel
+	-- (Settings), nil until it is laid out: what stands on the screen's right ends level with it (the player list, a
+	-- party's invite, the surprise gift's toast).
+	RightMargin: Source<number?>,
+	-- Screen px from the top to the pages' 1080, which are fitted whole in the middle of the screen.
+	PageTop: Source<number>,
+	-- Where the pages' panels start, in their 1080 (panelTop).
+	PanelTop: Source<number>,
+	-- How far past 1920 the pages reach on each side (pageSpread): the docked counter follows the right panel out.
+	PageSpread: Source<number>,
 	Pads: { TPadView },
 	-- The pad this player is on, 0 for none.
 	CurrentPad: Source<number>,
@@ -137,6 +152,8 @@ export type TLobbyState = {
 	GemGlintAt: Source<number>,
 	-- The classes or weapons page is up: the Gems counter stands at the right rather than at the top centre.
 	IsGemsDocked: Source<boolean>,
+	-- Where the page up wants the docked counter's middle, in its 1920 x 1080.
+	GemsDockAt: Source<Vector2>,
 	-- XP (percents of a level) the profile holds that a screen is still flying into the level bar (a spin's prize):
 	-- the plate rolls toward that much less until each slice lands.
 	XpHeld: Source<number>,
@@ -186,12 +203,11 @@ export type TLobbyState = {
 	-- Each class's ability levels by slot, the ultimate last (Classes.Sync), and the Gems the profile holds.
 	ClassLevels: Source<{ [number]: { number } }>,
 	Gems: Source<number>,
-	-- An upgrade asked for and not shown yet (unanswered, or its Gems still flying); when the last granted one's Gems
-	-- set off from the pill, and when they land and the level is shown (in the future while they fly); when the last
-	-- press was refused.
-	IsUpgrading: Source<boolean>,
-	UpgradePaidAt: Source<number>,
-	UpgradedAt: Source<number>,
+	-- The upgrades asked for and not answered yet, oldest first: each ability's key (Classes.UpgradeKey) and the Gems
+	-- it costs. Each granted level's moment its Gems set off from the pill, by key and star: its star lights as they
+	-- land (LevelStars). When the last press was refused.
+	UpgradeAsks: Source<{ TUpgradeAsk }>,
+	UpgradeFlights: Source<{ [string]: { [number]: number } }>,
 	UpgradeRefusedAt: Source<number>,
 	-- The Gems counter's glyph (Hud.BuildTop), where a level's Gems fly from.
 	GemsGlyph: Source<GuiObject?>,

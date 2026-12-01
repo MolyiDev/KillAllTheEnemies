@@ -5,13 +5,15 @@
 -- The page comes by a tab, so it never slides in. Its panels are the classes page's panels to the px, so they are up at
 -- once over those, and only what is in them changes: its contents deal in, staged, as the classes page's dealt in. Its
 -- stage fades in as the classes stage goes. It leaves by a tab the other way round (the panels gone at once, onto the
--- classes page dealing in again), or by the screen shutting, when it goes off as the classes page goes, sliding out.
+-- classes page dealing in again), or by the screen shutting, when it holds still and the classes screen takes it out
+-- with everything else, one lift and one fade (ScreenMotion).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WeaponsParts = require(script.Parent.Parent.WeaponsController.Parts)
@@ -32,10 +34,8 @@ Parts.Timing = table.freeze({
 	COVER = 0.24,
 	FADE_OUT = 0.18,
 	DEAL_DELAY = 0.08,
-	-- The screen shutting: the page goes off accelerating, as the classes page's pieces do, the side panels this far
-	-- (px) toward their edges.
-	CLOSE = 0.22,
-	SIDE_TRAVEL = 520,
+	-- The screen shutting: the page is drawn this long while the classes screen takes it out.
+	CLOSE = ScreenMotion.LEAVE_SECONDS,
 	-- The light crossing a piece as it lands.
 	SHEEN = 0.6,
 	-- Every gesture is over by now; past it the clock's ticks redraw none of them.
@@ -51,9 +51,6 @@ Parts.LOCKED_TINT = WeaponsParts.LOCKED_TINT
 Parts.LOCKED_TRANSPARENCY = WeaponsParts.LOCKED_TRANSPARENCY
 Parts.EdgeOf = WeaponsParts.EdgeOf
 Parts.Badge = WeaponsParts.Badge
--- His thin rule under a panel's header, and its lavender.
-Parts.RULE = Color3.fromRGB(140, 111, 211)
-Parts.RULE_TRANSPARENCY = 0.55
 
 function Parts.Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -110,14 +107,6 @@ function Parts.Shown(state: Types.TEquipmentState, delay: number?): () -> number
 		if state.IsShown() then return Motion.Out(Progress(now, at, Parts.Timing.FADE, delay)) end
 		if state.IsByScreen() then return 1 end
 		return 1 - Progress(now, at, Parts.Timing.FADE_OUT)
-	end)
-end
-
--- 0 in place to 1 off: how far a piece has gone as the screen shuts. A tab never moves it.
-function Parts.Away(state: Types.TEquipmentState): () -> number
-	return derive(function(): number
-		if state.IsShown() or not state.IsByScreen() then return 0 end
-		return Motion.Accelerate(Progress(state.Now(), state.ShownAt(), Parts.Timing.CLOSE))
 	end)
 end
 

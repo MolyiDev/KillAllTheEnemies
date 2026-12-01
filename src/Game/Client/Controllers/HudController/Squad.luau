@@ -1,6 +1,6 @@
 --!nonstrict
 -- The squad screen (UIMatt.md, In-Game HUD - Squad Open), opened from SQUAD on the top bar: the run's scoreboard, one
--- row a player, the local player first. The world dims, the panel rises into place, the header catches the light, and
+-- row a player, the local player first. The world dims, the panel drops into place, the header catches the light, and
 -- the rows deal in one after another, each counting its numbers up as it lands. While it is up a kill pops its number,
 -- a death stings it, the Gold rolls, and a row lights up under the hand; a friend who comes in deals in a row of their
 -- own. Under the rows, while there is room, an open place invites a Roblox friend into the run; under the panel,
@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -45,9 +46,9 @@ local Layout = table.freeze({
 	INFO = Vector2.new(221, 29),
 	INFO_SIZE = 20,
 	HINT = Vector2.new(908, 31),
-	HINT_SIZE = 15,
+	HINT_SIZE = 20,
 	COLUMNS_Y = 118,
-	COLUMNS_SIZE = 15,
+	COLUMNS_SIZE = 20,
 	-- Where each column's words and numbers start.
 	PLAYER_X = 40,
 	KILLS_X = 660,
@@ -55,32 +56,34 @@ local Layout = table.freeze({
 	CASH_X = 900,
 	CONTRABAND_X = 1030,
 	ROWS = Vector2.new(24, 150),
-	ROW_SIZE = Vector2.new(1191, 84),
+	-- Rows stand 16 apart: a row's brackets open to 8 px out under the hand.
+	ROW_SIZE = Vector2.new(1191, 80),
 	ROW_PITCH = 96,
 	ROWS_BOTTOM = 38,
 	-- From a row's corner.
-	AVATAR = Vector2.new(13, 12),
+	AVATAR = Vector2.new(13, 10),
 	AVATAR_SIZE = 60,
-	NAME = Vector2.new(92, 17),
+	NAME = Vector2.new(92, 15),
 	NAME_SIZE = 27,
-	TAG = Vector2.new(92, 48),
+	TAG = Vector2.new(92, 46),
 	TAG_HEIGHT = 22,
-	TAG_SIZE = 13,
-	NUMBER_Y = 25,
+	TAG_SIZE = 20,
+	NUMBER_Y = 23,
 	NUMBER_SIZE = 34,
-	CASH_Y = 26,
+	CASH_Y = 24,
 	CASH_SIZE = 32,
-	CONTRABAND_Y = 33,
-	CONTRABAND_SIZE = 17,
+	CONTRABAND_Y = 31,
+	CONTRABAND_SIZE = 20,
 	-- The local player's row wears a bar this wide down its left edge.
 	OWN_BAR = 5,
 	-- The room round the panel and round a row inside the group that fades it, for the glow and the brackets (a
 	-- CanvasGroup clips).
 	MARGIN = 48,
-	ROW_MARGIN = 28,
+	-- A row's glow reaches about 34 px under it in Studio, and its INVITE slab's 40: at 28 it was cut off flat.
+	ROW_MARGIN = 44,
 	-- The open place's words (from its corner, as a player's name and tag) and its INVITE slab, from its right end.
 	INVITE_PICTURE = 64,
-	INVITE_SUB_SIZE = 15,
+	INVITE_SUB_SIZE = 20,
 	INVITE_BUTTON = Vector2.new(196, 56),
 	INVITE_BUTTON_RIGHT = 14,
 	INVITE_TEXT = 24,
@@ -93,30 +96,20 @@ local Layout = table.freeze({
 	LEAVE_TEXT_X = 236,
 })
 
+-- The open and shut is every screen's (ScreenMotion); only the dim is deeper, over a fight.
+local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	-- The panel decelerates up into place and accelerates down out of it, the exit the faster. Its fade runs on the
-	-- clock, not on the move: a decelerate is nearly done in a quarter of its time, and a fade tied to it reads as
-	-- a pop.
-	OPEN = 0.34,
-	FADE = 0.27,
-	RISE = 26,
-	CLOSE = 0.2,
-	SINK = 14,
 	DIM = 0.5,
-	-- The header's words slide out from behind its left end, its hint in from the right, and the light crosses it.
-	TITLE_DELAY = 0.06,
-	TITLE = 0.32,
-	TITLE_SLIDE = 22,
+	-- The header's words and its hint slide out from behind its left end as every title does (ScreenMotion.Title), and
+	-- the light crosses it; the column labels are the panel's first row, a title row of their own.
+	TITLE_DELAY = Shared.TITLE_DELAY,
 	SHEEN_DELAY = 0.14,
 	SHEEN = 0.7,
-	COLUMNS_DELAY = 0.16,
-	COLUMNS = 0.25,
-	-- Each row is dealt in from the right a beat after the one above it, the light crosses it as it lands, and its
-	-- numbers count up from nothing.
-	ROW_DELAY = 0.12,
-	ROW_STAGGER = 0.07,
-	ROW = 0.4,
-	ROW_FADE = 0.3,
+	COLUMNS_AT = Shared.DEAL_DELAY,
+	-- Each row is dealt in from the right a beat after the one above it, on every screen's deal (ScreenMotion), the
+	-- light crosses it as it lands, and its numbers count up from nothing.
+	ROW = Shared.DEAL,
+	ROW_FADE = Shared.FADE,
 	ROW_SLIDE = 44,
 	ROW_SHEEN_DELAY = 0.2,
 	ROW_SHEEN = 0.6,
@@ -145,16 +138,15 @@ local Timing = table.freeze({
 	INVITED_POP = 0.3,
 	INVITED_POP_SCALE = 0.25,
 	INVITE_GLOW = 0.85,
-	-- RETURN TO LOBBY rises in last, after the rows, and goes with the panel. Full, it flashes, throws one ring and
+	-- RETURN TO LOBBY drops in last, after the rows, and goes with the panel. Full, it flashes, throws one ring and
 	-- closes its brackets; its words cross-fade.
-	LEAVE_DELAY = 0.28,
-	LEAVE_IN = 0.32,
-	LEAVE_RISE = 20,
+	LEAVE_DELAY = Shared.EXIT_DELAY,
+	LEAVE_DROP = Shared.PIECE_DROP,
 	LEAVE_FLASH = 0.5,
 	LEAVE_RING = 0.6,
 	LEAVE_RING_GROWTH = 36,
 	LEAVE_WORD_PERIOD = 0.12,
-	-- A word coming in rises this many px into place. Held, the button swells this much and the house grows this much;
+	-- A word coming in drops this many px into place. Held, the button swells this much and the house grows this much;
 	-- full, the house pops this much.
 	LEAVE_WORD_DROP = 6,
 	LEAVE_HOLD_SWELL = 0.03,
@@ -258,7 +250,7 @@ local function row(
 ): (() -> Types.TSquadMember, number) -> CanvasGroup
 	return function(member: () -> Types.TSquadMember, index: number): CanvasGroup
 		local accent = ACCENTS[(index - 1) % #ACCENTS + 1]
-		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * (index - 1)
+		local delay = ScreenMotion.Deal(0, index)
 		local isHovered = source(false)
 		local hover = Hand.Spring(function()
 			return if isHovered() then 1 else 0
@@ -463,7 +455,7 @@ local function inviteRow(
 	-- 0 to 1 as it is dealt in after the screen opens, after the rows above it; all done while it shuts.
 	local function since(after: number, seconds: number): number
 		if not state.IsSquadOpen() then return 1 end
-		local delay = Timing.ROW_DELAY + Timing.ROW_STAGGER * #state.Squad()
+		local delay = ScreenMotion.Deal(0, #state.Squad() + 1)
 		return Progress(elapsed(), delay + after, seconds)
 	end
 	-- Seconds since an invite went out, held once its answer is over.
@@ -653,7 +645,7 @@ local function leaveButton(
 		return Components.Tracked(text, Layout.LEAVE_TEXT, 2, Font.Display, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0, Layout.LEAVE_TEXT_X, 0.5, math.round(Timing.LEAVE_WORD_DROP * (1 - present())))
+				return UDim2.new(0, Layout.LEAVE_TEXT_X, 0.5, -math.round(Timing.LEAVE_WORD_DROP * (1 - present())))
 			end,
 			TextTransparency = function()
 				return 1 - present()
@@ -667,7 +659,7 @@ local function leaveButton(
 		Position = function()
 			local shake = Timing.LEAVE_SHAKE_PX
 				* Motion.Shake(Progress(tapped(), 0, Timing.LEAVE_SHAKE), leave.TappedAt())
-			return UDim2.new(0.5, math.round(shake), 0, top() + math.round(Timing.LEAVE_RISE * gone()))
+			return UDim2.new(0.5, math.round(shake), 0, top() - math.round(Timing.LEAVE_DROP * gone()))
 		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
@@ -838,10 +830,14 @@ end
 
 -- His pink bar across the top: the glyph, SQUAD, the wave and the run's clock, and the hint at its right end.
 local function header(state: Types.THudState, elapsed: () -> number): Frame
-	-- 1 to 0 as the words arrive; 0 while the screen shuts.
-	local away = function(): number
+	-- Px left of their place the words are as they arrive; 0 while the screen shuts.
+	local slide = function(): number
+		return math.round(ScreenMotion.Title(state.IsSquadOpen(), elapsed(), Timing.TITLE_DELAY))
+	end
+	-- The words fade up on their own clock as they slide; shutting, they leave with the panel.
+	local hidden = function(): number
 		if not state.IsSquadOpen() then return 0 end
-		return 1 - Motion.Decelerate(Progress(elapsed(), Timing.TITLE_DELAY, Timing.TITLE))
+		return 1 - ScreenMotion.Shown(true, elapsed(), Timing.TITLE_DELAY)
 	end
 
 	return Components.Slab({ Kind = "Pink", GlowTransparency = 0.45 }, {
@@ -858,7 +854,7 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 			create("Frame")({
 				Name = "Title",
 				Position = function()
-					return UDim2.fromOffset(-math.round(Timing.TITLE_SLIDE * away()), 0)
+					return UDim2.fromOffset(slide(), 0)
 				end,
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
@@ -866,17 +862,20 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.ICON.X, Layout.ICON.Y),
 					Size = Components.PictureBox(Layout.ICON_SIZE),
+					ImageTransparency = hidden,
 				}),
 				label({
 					Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
 					Size = UDim2.fromOffset(150, Layout.TITLE_SIZE),
 					TextSize = Layout.TITLE_SIZE,
+					TextTransparency = hidden,
 					Text = "SQUAD",
 				}),
 				label({
 					Position = UDim2.fromOffset(Layout.INFO.X, Layout.INFO.Y),
 					Size = UDim2.fromOffset(400, Layout.INFO_SIZE),
 					TextSize = Layout.INFO_SIZE,
+					TextTransparency = hidden,
 					Text = function()
 						local seconds = state.RunSeconds()
 						return `WAVE {state.Round()}  ·  {seconds // 60}:{string.format("%02d", seconds % 60)}`
@@ -886,11 +885,13 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 			label({
 				Name = "Hint",
 				Position = function()
-					return UDim2.fromOffset(Layout.HINT.X + math.round(Timing.TITLE_SLIDE * away()), Layout.HINT.Y)
+					return UDim2.fromOffset(Layout.HINT.X + slide(), Layout.HINT.Y)
 				end,
 				Size = UDim2.fromOffset(200, Layout.HINT_SIZE),
 				TextSize = Layout.HINT_SIZE,
-				TextTransparency = 0.1,
+				TextTransparency = function()
+					return 0.1 + 0.9 * hidden()
+				end,
 				Text = "HOVER YOURS TO DROP",
 			}),
 			Components.Sheen(function()
@@ -909,15 +910,11 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 	end)
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.
 	local shown = function(): number
-		if state.IsSquadOpen() then return Motion.Out(Progress(elapsed(), 0, Timing.FADE)) end
-		return 1 - Progress(elapsed(), 0, Timing.CLOSE)
+		return ScreenMotion.Shown(state.IsSquadOpen(), elapsed())
 	end
 	-- How far under its place the panel is, in px.
 	local drop = function(): number
-		if state.IsSquadOpen() then
-			return Timing.RISE * (1 - Motion.Decelerate(Progress(elapsed(), 0, Timing.OPEN)))
-		end
-		return Timing.SINK * Motion.Accelerate(Progress(elapsed(), 0, Timing.CLOSE))
+		return ScreenMotion.Drop(state.IsSquadOpen(), elapsed())
 	end
 	-- How much of the open place there is: it comes and goes with the room in the run.
 	local invitePresent = Hand.Spring(function(): number
@@ -931,21 +928,23 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 			Layout.ROWS.Y + rows * Layout.ROW_PITCH - (Layout.ROW_PITCH - Layout.ROW_SIZE.Y) + Layout.ROWS_BOTTOM
 		)
 	end)
-	-- RETURN TO LOBBY: 1 to 0 as it rises in, last, after the rows; it goes with the panel.
+	-- RETURN TO LOBBY: 1 to 0 as it drops in, last, after the rows, and shrinks away as every screen's EXIT does.
 	local leaveGone = function(): number
-		if not state.IsSquadOpen() then return 1 - shown() end
-		return 1 - Motion.Decelerate(Progress(elapsed(), Timing.LEAVE_DELAY, Timing.LEAVE_IN))
+		return ScreenMotion.Gone(state.IsSquadOpen(), elapsed(), Timing.LEAVE_DELAY)
 	end
 
 	local function column(text: string, x: number): TextLabel
 		return label({
-			Position = UDim2.fromOffset(x, Layout.COLUMNS_Y),
+			Position = function()
+				local slide = ScreenMotion.Title(state.IsSquadOpen(), elapsed(), Timing.COLUMNS_AT)
+				return UDim2.fromOffset(x + math.round(slide), Layout.COLUMNS_Y)
+			end,
 			Size = UDim2.fromOffset(160, Layout.COLUMNS_SIZE),
 			TextSize = Layout.COLUMNS_SIZE,
 			TextColor3 = Palette.Lavender,
 			TextTransparency = function()
 				if not state.IsSquadOpen() then return 0 end
-				return 1 - Motion.Out(Progress(elapsed(), Timing.COLUMNS_DELAY, Timing.COLUMNS))
+				return 1 - ScreenMotion.Shown(true, elapsed(), Timing.COLUMNS_AT)
 			end,
 			Text = text,
 		})

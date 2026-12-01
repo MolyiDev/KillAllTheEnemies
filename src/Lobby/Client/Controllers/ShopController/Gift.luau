@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -84,7 +85,12 @@ local function row(
 			BackgroundColor3 = Palette.Ink,
 			BorderSizePixel = 0,
 			ZIndex = 3,
-			create("UIStroke")({ Color = Parts.RULE, Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }),
+			create("UIStroke")({
+				Color = Heading.RULE,
+				Transparency = Heading.RULE_TRANSPARENCY,
+				Thickness = 1.5,
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+			}),
 			create("ImageLabel")({
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
@@ -105,7 +111,7 @@ local function row(
 			Position = UDim2.fromOffset(Layout.HEAD + 26, 52),
 			Size = UDim2.fromOffset(300, 16),
 			FontFace = Font.DisplayBold,
-			TextSize = 16,
+			TextSize = 20,
 			TextColor3 = Palette.Lavender,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Text = `@{player.Name}`,
@@ -251,20 +257,15 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 						Position = UDim2.fromOffset(76, 62),
 						Size = UDim2.fromOffset(440, 17),
 						FontFace = Font.DisplayBold,
-						TextSize = 17,
+						TextSize = 20,
 						TextColor3 = Palette.Gold,
 						TextTruncate = Enum.TextTruncate.AtEnd,
 						Text = function()
 							return `GIVES {offerTitle()}`
 						end,
 					}),
-					create("Frame")({
-						Name = "Rule",
+					Heading.Rule({ Width = Layout.PANEL.X - 48 }, {
 						Position = UDim2.fromOffset(24, Layout.HEADER),
-						Size = UDim2.new(1, -48, 0, 1),
-						BackgroundColor3 = Parts.RULE,
-						BorderSizePixel = 0,
-						ZIndex = 3,
 					}),
 					list,
 					Scrollbar.Build(list, { Length = Layout.PANEL.Y - Layout.HEADER - 40 }, {

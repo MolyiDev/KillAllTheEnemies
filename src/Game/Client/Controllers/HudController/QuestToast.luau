@@ -33,19 +33,19 @@ local Layout = table.freeze({
 	TILE_SIZE = 56,
 	SCROLL = 38,
 	KICKER = Vector2.new(80, 12),
-	KICKER_TEXT = 13,
+	KICKER_TEXT = 20,
 	TITLE = Vector2.new(80, 27),
 	TITLE_SIZE = Vector2.new(174, 22),
 	BAR = Vector2.new(80, 57),
 	BAR_SIZE = Vector2.new(172, 9),
 	PLAQUE = Vector2.new(321, 39),
 	PLAQUE_SIZE = Vector2.new(118, 32),
-	PLAQUE_TEXT = 13,
+	PLAQUE_TEXT = 20,
 	PLAQUE_CHECK = 13,
 	BAND_PAD = 14,
-	BAND_TEXT = 14,
+	BAND_TEXT = 20,
 	GEM = 22,
-	REWARD_TEXT = 19,
+	REWARD_TEXT = 21,
 })
 
 -- Seconds from the card's start. It slides in from off the screen's left, decelerating; its bar fills from empty; as

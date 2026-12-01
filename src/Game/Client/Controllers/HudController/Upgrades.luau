@@ -22,46 +22,53 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His drawn rects at 1080 (from the screen's left and top), and the insides of a card as Shop draws them.
+-- His drawn rects at 1080 (from the screen's left and top), grown for a phone: at his 150 px a card's name drew 5 pt
+-- on a phone, so the cards are 172 (Survive a Million Monkeys' are 173 on the same phone) and stand higher, the packs
+-- under them ending clear of Roblox's thumbstick (whose top is about 818 design px down on a phone).
 local LEFT = 40
-local TITLE_TOP = 302
-local TITLE_TEXT = 20
-local TOP = 336
-local CARD = 150
--- 169, as the shop's cards.
-local STEP = 169
-local KEY = Vector2.new(112, 8)
-local KEY_SIZE = 30
-local PRICE = Vector2.new(12, 81)
-local PRICE_TEXT = 28
-local NAME = Vector2.new(12, 120)
-local NAME_TEXT = 19
-local BAND = 35
+-- 4 px over his: under a press the cards' brackets reach 16 px up, to the foot of his title's words.
+local TITLE_TOP = 176
+local TITLE_TEXT = 22
+local TOP = 214
+local CARD = 172
+-- 24 px between cards: under a press a card's brackets reach 16 px out.
+local STEP = 196
+local KEY = Vector2.new(129, 9)
+local KEY_SIZE = 34
+local PRICE = Vector2.new(14, 82)
+local PRICE_TEXT = 32
+-- The band is the lobby cards' (ItemCard's), one line of name: the name never wraps, a long one shrinks to fit. It
+-- stands on the card's 3 px edge (Components.Card's), not on its foot: PLATE_TOP is where it starts, NAME the top left
+-- of the name's one-line box, in the band's middle.
+local BAND = 44
+local PLATE_TOP = CARD - 3 - BAND
+local NAME_TEXT = 22
+local NAME = Vector2.new(14, PLATE_TOP + (BAND - NAME_TEXT) / 2)
 -- The packs: his gold slabs, the gold pack picture and the value on them, the green price tag over the top-right corner.
 local PACK_LEFT = 39
-local PACK_TOP = 689
+local PACK_TOP = TOP + STEP + CARD + 30
 local PACK = Vector2.new(242, 78)
--- 98, not his 92: the second pack's price tag stands 9 px over its top, and at his it met the first pack's brackets.
-local PACK_STEP = 98
+-- The second pack's price tag stands 12 px over its top, clear of the first pack's brackets.
+local PACK_STEP = 104
 local PACK_COINS = Vector2.new(35, 34)
 local PACK_COINS_SIZE = 40
 local PACK_VALUE = 61
 local PACK_TEXT = 32
-local TAG_TOP = -9
+local TAG_TOP = -12
 local TAG_RIGHT = -3
-local TAG_HEIGHT = 24
-local TAG_TEXT = 13
-local TAG_PAD = 14
+local TAG_HEIGHT = 30
+local TAG_TEXT = 20
+local TAG_PAD = 10
 local TAG_COLOR = Color3.fromRGB(15, 158, 99)
 
 -- The weapon card's gun, where his shotgun glyph sits and leaning as it does. As the next step deals in, the gun
 -- rises DEAL_RISE into place and its price and name half that; what was bought fades up LEAVE_RISE as it goes.
-local PICTURE_CENTER = Vector2.new(75, 54)
-local PICTURE_SIZE = 112
+local PICTURE_CENTER = Vector2.new(86, 60)
+local PICTURE_SIZE = 126
 local PICTURE_TILT = GunPicture.CARD_TILT
 -- The HEALTH card's first-aid kit, where his glyph sits: its box, and the swing a light across the card gives it.
-local KIT_CENTER = Vector2.new(72, 50)
-local KIT_SIZE = 86
+local KIT_CENTER = Vector2.new(84, 58)
+local KIT_SIZE = 98
 local KIT_SWING = 10
 local DEAL_RISE = 22
 local TEXT_DEAL_RISE = 11
@@ -74,8 +81,8 @@ local JOLT = 7
 local PICTURE_RISE = 0.08
 
 local PACKS = table.freeze({
-	{ Value = "+$99,999", Amount = 99999, Price = "R$ 367", TagWidth = 72, ProductId = EProducts.GoldPackLarge },
-	{ Value = "+$1,000", Amount = 1000, Price = "R$ 67", TagWidth = 64, ProductId = EProducts.GoldPackSmall },
+	{ Value = "+$99,999", Amount = 99999, Price = "R$ 367", TagWidth = 85, ProductId = EProducts.GoldPackLarge },
+	{ Value = "+$1,000", Amount = 1000, Price = "R$ 67", TagWidth = 74, ProductId = EProducts.GoldPackSmall },
 })
 -- A pack as it is bought (state.GoldPack): its slab swells and goes white, and a light crosses it.
 local BOUGHT_SECONDS = 0.5
@@ -85,6 +92,23 @@ local BOUGHT_FLASH = 0.8
 local PACK_COINS_RISE = 0.18
 
 local Upgrades = {}
+
+-- A card's insides, which the abilities column draws its cards with too.
+Upgrades.Card = table.freeze({
+	TITLE_TOP = TITLE_TOP,
+	TITLE_TEXT = TITLE_TEXT,
+	TOP = TOP,
+	SIZE = CARD,
+	STEP = STEP,
+	KEY = KEY,
+	KEY_SIZE = KEY_SIZE,
+	PRICE = PRICE,
+	PRICE_TEXT = PRICE_TEXT,
+	BAND = BAND,
+	PLATE_TOP = PLATE_TOP,
+	NAME = NAME,
+	NAME_TEXT = NAME_TEXT,
+})
 
 -- A Robux buy's green price tag over the top-right corner of the slab it is put in, as the packs wear theirs.
 function Upgrades.PriceTag(width: number, price: string): Frame
@@ -303,13 +327,19 @@ local function upgradeCard(spec: TCardSpec): TextButton
 				TextTransparency = textTransparency,
 				Text = price,
 			}),
-			text({
+			create("TextLabel")({
 				Name = "Name",
 				Position = function()
 					return UDim2.fromOffset(NAME.X, NAME.Y + math.round(textRise()))
 				end,
+				-- One line tall: scaled text wraps wherever two lines come out bigger.
 				Size = UDim2.new(1, -NAME.X * 2, 0, NAME_TEXT),
-				-- A loadout gun's name can be far longer than the card was drawn for: it shrinks to fit.
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextColor3 = Palette.White,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				ZIndex = 3,
 				TextScaled = true,
 				TextTransparency = textTransparency,
 				Text = label,

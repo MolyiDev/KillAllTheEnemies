@@ -9,7 +9,10 @@
 -- Close (the X), Hurry (the last seconds to pick), Locked (the second map, not open: level 7 of 10, its boss beaten
 -- once of three), Unlock (the second map open and its unlock playing from 0.2 s in, as the screen opens on it), Path
 -- (the third map picked, its unlock played), Slide (Locked's player turning from the first map to the second 0.2 s in),
--- Mystery (Locked's player on the path's '?'), for `rur-native sequence`. Locked, Unlock, Path and Slide need a
+-- Mystery (Locked's player on the path's '?'), for `rur-native sequence`. A card's own gestures (its ring, a locked
+-- one's shake) answer a press, not a pick: film them with `--actions '[{"type":"click","t":0.3,"node":"Hell"}]'` on
+-- Pick (every difficulty open, nothing picked), or `"node":"Nightmare"` on Rest. Modes: 1 (Survival alone) or 3 (two made-up modes
+-- after it, to show the plate's arrows). Locked, Unlock, Path and Slide need a
 -- second map in MapsCore.LIST: with Baseplate alone they show it. The group-owned images 403 offline, so they are
 -- swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -22,6 +25,7 @@ local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Party = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party)
 local PadExit = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Exit)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local source = vide.source
 local create = vide.create
@@ -62,11 +66,19 @@ end
 
 local function noop() end
 
+-- Made-up modes after Survival, only to show the plate turning: no such modes exist.
+local EXAMPLE_MODES = {
+	Parts.MODES[1],
+	{ Name = "BOSS RUSH", Picture = EIcons.BossSigil, Description = "Every wave is a boss." },
+	{ Name = "ENDLESS", Picture = EIcons.WaveFlag, Description = "No last wave. How far can you go?" },
+}
+
 return {
 	vide = vide,
 	controls = {
 		-- The screen's UIScale: 1 at 1080, 0.667 at 720.
 		Scale = { "1", "0.833", "0.667" },
+		Modes = { "1", "3" },
 		Moment = {
 			"Rest",
 			"Enter",
@@ -85,6 +97,7 @@ return {
 			"Path",
 			"Slide",
 			"Mystery",
+			"Pick",
 		},
 	},
 	story = function(props)
@@ -117,7 +130,7 @@ return {
 			MapsShown = source({}),
 			-- Normal cleared to wave 50, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
 			DifficultyBests = source({
-				Baseplate = if moment == "Difficulty" then { 50, 50, 50, 0 } else { 50, 12, 0, 0 },
+				Baseplate = if moment == "Difficulty" or moment == "Pick" then { 50, 50, 50, 0 } else { 50, 12, 0, 0 },
 			}),
 			Level = source(if isEarly then 7 else 24),
 			UnlockMap = source(if moment == "Unlock" then 2 else 0),
@@ -156,6 +169,12 @@ return {
 				state.CreatedAt(os.clock())
 			end,
 			PickDifficulty = function(difficulty: string)
+				-- Refused as the controller refuses it.
+				local index = table.find(MapsCore.DIFFICULTIES, difficulty) or 1
+				if not Parts.IsDifficultyOpen(state :: any, Parts.PickedMap(state :: any), index) then
+					state.PartyRefusedAt(os.clock())
+					return
+				end
 				state.DifficultyFrom(state.PickDifficulty())
 				state.PickDifficulty(difficulty)
 				state.DifficultyAt(os.clock())
@@ -209,7 +228,8 @@ return {
 			end
 		end)
 
-		local gui = Party.Build(state, actions)
+		local modes = if props.controls.Modes() == "3" then EXAMPLE_MODES else nil
+		local gui = Party.Build(state, actions, modes)
 		local root = create("Frame")({
 			Name = "Stage",
 			BackgroundTransparency = 1,

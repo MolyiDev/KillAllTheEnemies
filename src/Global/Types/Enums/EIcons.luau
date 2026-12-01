@@ -85,4 +85,8 @@ return table.freeze({
 	MonsterHorde = "MonsterHorde",
 	WaveFlag = "WaveFlag",
 	Home = "Home",
+	SkullPlain = "SkullPlain",
+	SkullHorned = "SkullHorned",
+	SkullDemon = "SkullDemon",
+	SkullBurning = "SkullBurning",
 })

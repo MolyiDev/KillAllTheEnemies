@@ -5,8 +5,8 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (open and settled on the first ability), Open (the screen opening 0.2 s in), Pick (the ultimate
 -- picked 0.2 s in), Close (shutting 0.2 s in), Upgraded (a level paid 0.2 s in: its Gems fly from a stand-in for the
--- HUD's Gems glyph, and the level is shown as they land), Refused (a press refused 0.2 s in), for `rur-native
--- sequence`. Level is every ability's, Gems what the player holds. The avatar is a plain blocky stand-in with
+-- HUD's Gems glyph, and the level is shown as they land), Spam (three levels pressed 0.15 s apart, each answered at
+-- once), Refused (a press refused 0.2 s in), for `rur-native sequence`. Level is every ability's, Gems what the player holds. The avatar is a plain blocky stand-in with
 -- no Humanoid: ror's viewport worker draws nothing for a model that holds one. rur reads the project file as plain
 -- JSON, so strip its comments into a copy first. The group-owned images 403 offline, so they are swapped for the local
 -- PNGs they were made from.
@@ -147,7 +147,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Pick", "Close", "Upgraded", "Refused" },
+		Moment = { "Rest", "Open", "Pick", "Close", "Upgraded", "Spam", "Refused" },
 		-- The shown ability's level, and the Gems held.
 		Level = 2,
 		Gems = 1000,
@@ -161,7 +161,9 @@ return {
 		local level = props.controls.Level()
 		local at = os.clock() + MOMENT_AT
 		local levels = { level, level, level }
-		local landsAt = at + Classes.FLIGHT_SECONDS
+		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
+		local paid = if moment == "Upgraded" then { at } elseif moment == "Spam" then { at, at + 0.15, at + 0.3 } else {}
+		local key = Classes.UpgradeKey(EClassesIds.Human, 1)
 		-- Where the HUD's Gems glyph stands while this page is up (docked at the right, on the top row).
 		local gemsGlyph = create("Frame")({
 			Name = "GemsGlyph",
@@ -184,23 +186,27 @@ return {
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
 			ClassLevels = source({ [EClassesIds.Human] = levels }),
 			Gems = source(props.controls.Gems()),
-			IsUpgrading = source(moment == "Upgraded"),
-			UpgradePaidAt = source(if moment == "Upgraded" then at else -math.huge),
-			UpgradedAt = source(if moment == "Upgraded" then landsAt else -math.huge),
+			UpgradeAsks = source({}),
+			UpgradeFlights = source({}),
 			UpgradeRefusedAt = source(if moment == "Refused" then at else -math.huge),
 			GemsGlyph = source(gemsGlyph),
 			Avatar = source(dummy()),
 			Doll = source(dummy()),
 		}
 
-		local isLanded = moment ~= "Upgraded"
+		-- Each press answered as it is made: the first ability's level rises and its Gems set off.
+		local answered = 0
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
 			state.Now(now)
-			if isLanded or now < landsAt then return end
-			isLanded = true
-			state.ClassLevels({ [EClassesIds.Human] = { level + 1, level + 1, level + 1 } })
-			state.IsUpgrading(false)
+			if answered >= #paid or now < paid[answered + 1] then return end
+			answered += 1
+			local flights = {}
+			for index = 1, answered do
+				flights[level + index - 1] = paid[index]
+			end
+			state.ClassLevels({ [EClassesIds.Human] = { level + answered, level, level } })
+			state.UpgradeFlights({ [key] = flights })
 		end)
 
 		local gui = Classes.Build(state, {

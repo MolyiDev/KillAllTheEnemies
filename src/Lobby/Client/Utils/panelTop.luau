@@ -31,7 +31,7 @@ end
 -- How far down the screen the top strip reaches now, in screen px: Roblox's top bar or the top row, whichever is lower.
 -- The settings screen stays under it too (SettingsController.SetTopReach).
 function panelTop.Reach(): number
-	local rowBottom = Hud.TOP_ROW_BOTTOM * Hud.ScaleFor(camera.ViewportSize.Y, GuiService:GetGuiInset().Y)
+	local rowBottom = Hud.TOP_ROW_BOTTOM * Hud.ScaleFor(camera.ViewportSize.Y)
 	return math.max(GuiService.TopbarInset.Max.Y, rowBottom)
 end
 

@@ -1,21 +1,20 @@
 -- A boss's arrival (PlanBosses.md): it is placed on a stage facing the party, shown to everyone, and the whole match
--- is held at once while its intro plays (BossIntroController), every time a boss comes on. Nobody can be hurt while
--- it plays (CharacterService), and anyone joining meanwhile is simply held with the rest.
+-- is held at once while its intro plays (BossIntroController, CutsceneService), every time a boss comes on. Nobody can
+-- be hurt while it plays (CharacterService), anyone joining meanwhile is simply held with the rest, and the squad can
+-- hold to skip it.
 --
 -- The stage is picked here, not kept per map: a spot round the party with floor for the walk-in and the body, nobody
 -- standing in it, whose intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro
 -- frames it. What still stands in a shot, each client takes out of its own view (Client/Utils/clearView).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
-local TimeService = require(script.Parent.TimeService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -52,8 +51,6 @@ local Tune = table.freeze({
 
 local BossIntroService = {}
 
--- Real seconds the hold has left; 0 for none.
-local holdLeft = 0
 -- Where everyone standing has their feet, as PickStage last found them.
 local party: { vector } = {}
 
@@ -147,23 +144,9 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 
 	local kit = enemyData.Boss
 	if not kit then return entity end
-	TimeService.SetCutscene(true)
-	holdLeft = BossesCore.IntroSeconds(kit.Intro)
 	ServerNetworkBosses.Intro.FireAll(instanceId, dataId, position :: any, yaw)
+	CutsceneService.Play(BossesCore.IntroSeconds(kit.Intro))
 	return entity
 end
-
--- Real time, since the match's clocks are what it holds.
-RunService.Heartbeat:Connect(function(dt: number)
-	if holdLeft <= 0 then return end
-	-- A run reset let go of the hold already (TimeCore.Reset).
-	if not TimeCore.IsCutscene then
-		holdLeft = 0
-		return
-	end
-
-	holdLeft -= dt
-	if holdLeft <= 0 then TimeService.SetCutscene(false) end
-end)
 
 return Ignis.Register(BossIntroService)

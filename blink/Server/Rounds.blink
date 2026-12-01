@@ -59,3 +59,12 @@ event BossWay {
 	call: SingleAsync,
 	data: (u16, u32, u32)
 }
+
+-- A boss has fallen and its rest is still to come: no wave is skipped until the waves left open are fought out and
+-- the rest has opened. Sent as it changes, and to a player coming in.
+event RestOwed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

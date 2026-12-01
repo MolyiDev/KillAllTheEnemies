@@ -13,16 +13,20 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
+local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -50,32 +54,32 @@ local Layout = table.freeze({
 	-- WEARING and its slots stand in a box this wide and tall from this top, its middle the screen's.
 	WEARING_BOX = Vector2.new(640, 300),
 	WEARING_BOX_TOP = 710,
-	WEARING_Y = 737,
-	WEARING_TEXT = 29,
+	-- WEARING's middle (a section title, Heading): its rule stands SECTION_RULE_GAP under its top, over the slots.
+	WEARING_Y = 742,
 	SLOT_LEFTS = { -249, -75, 99 },
-	SLOT_TOP = 780,
-	SLOT = Vector2.new(150, 170),
+	-- Under a press a slot's brackets reach 13 px up, stopping 2 px under WEARING's rule.
+	SLOT_TOP = 782,
+	SLOT = Vector2.new(150, 168),
 	SLOT_WORD_Y = 14,
-	SLOT_WORD_TEXT = 19,
-	SLOT_PICTURE = Vector2.new(75, 82),
+	SLOT_WORD_TEXT = 21,
+	SLOT_PICTURE = Vector2.new(75, 81),
 	SLOT_PICTURE_BOX = 92,
-	SLOT_NAME_Y = 143,
-	SLOT_NAME_TEXT = 13,
+	SLOT_NAME_Y = 141,
+	SLOT_NAME_TEXT = 20,
 })
 
 -- An empty slot's edge: his violet, this much of it kept.
 local EMPTY_SHARE = 0.6
 
 local Timing = table.freeze({
-	-- The rings grow from this share of their size as the page comes up, the avatar rises this far (px).
+	-- The rings grow from this share of their size as the page comes up, the avatar drops from this far above (px), as
+	-- every screen's pieces come in from above (ScreenMotion).
 	RINGS_FROM = 0.85,
-	AVATAR_FROM = 30,
+	AVATAR_FROM = ScreenMotion.Timing.SUBJECT_DROP,
 	AVATAR_DELAY = 0.06,
-	-- WEARING and its slots come in after the grid's cards begin, one after another; as the screen shuts they sink this
-	-- far (px), as his EXIT does.
+	-- WEARING and its slots come in after the grid's cards begin, one after another. WEARING is a title: it slides in
+	-- from the left and fades (ScreenMotion.Title).
 	WEARING = 0.14,
-	WEARING_IN = 0.3,
-	SINK = 170,
 	-- A change answered this recently was the hand's: the stage plays it. Older (a copy just taken), it is set there.
 	BY_HAND = 0.2,
 	SLOT = 0.18,
@@ -252,7 +256,7 @@ end
 -- One slot of WEARING: his card in the worn piece's rarity (his dim violet empty), its slot's word, the piece's picture
 -- and name, or EMPTY. A piece put in falls into it and the slot flashes and throws one ring; one taken out is flicked
 -- up. Pressing it picks the piece it holds, or its slot's pieces when it is empty.
-local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActions, index: number, away: () -> number)
+local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActions, index: number)
 	local slotName = EquipmentCore.SLOTS[index]
 	local hand = Hand.React("Operate")
 	local dealt = Parts.Dealt(state, Timing.SLOT + Timing.SLOT_STAGGER * (index - 1), Timing.SLOT_IN)
@@ -308,7 +312,7 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				0.5,
 				Layout.SLOT_LEFTS[index] + size.X / 2,
 				0,
-				Layout.SLOT_TOP - Layout.WEARING_BOX_TOP + size.Y / 2 + math.round(Timing.SINK * away())
+				Layout.SLOT_TOP - Layout.WEARING_BOX_TOP + size.Y / 2
 			)
 		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
@@ -441,7 +445,6 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 	local look = Showcase.Looks.Equipment
 	local isRings = look == "Rings"
 	local shown = Parts.Shown(state)
-	local away = Parts.Away(state)
 	local body = Parts.Shown(state, Timing.AVATAR_DELAY)
 	local isActive = function(): boolean
 		return state.IsShown()
@@ -449,9 +452,7 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 	local view, celebrate = avatarTurntable.Build({
 		Avatar = state.Avatar,
 		IsActive = isActive,
-		Shown = function(): number
-			return body() * (1 - away())
-		end,
+		Shown = body,
 		Frame = {
 			ViewTop = Layout.VIEW_TOP,
 			View = Layout.VIEW,
@@ -460,15 +461,13 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 			FloorY = Layout.FLOOR_Y,
 			FloorSize = Layout.FLOOR_SIZE,
 			Edge = Layout.EDGE,
-			RiseFrom = Timing.AVATAR_FROM,
+			DropFrom = Timing.AVATAR_FROM,
 		},
 		HasFloorRing = isRings,
 	})
 	dress(state, celebrate)
 
-	local art = function(): number
-		return shown() * (1 - away())
-	end
+	local art = shown
 	local grown = function(): number
 		return Timing.RINGS_FROM + (1 - Timing.RINGS_FROM) * art()
 	end
@@ -497,10 +496,12 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 		IsActive = isActive,
 	})
 
-	local wearingIn = Parts.Dealt(state, Timing.WEARING, Timing.WEARING_IN)
+	local wearingIn = Parts.Dealt(state, Timing.WEARING, ScreenMotion.Timing.FADE)
+	local wearingSlid = Parts.Dealt(state, Timing.WEARING, ScreenMotion.Timing.TITLE)
+	local wearingRule = Parts.Dealt(state, Timing.WEARING + ScreenMotion.Timing.RULE_LAG, ScreenMotion.Timing.RULE)
 	local slots = table.create(#EquipmentCore.SLOTS)
 	for index in EquipmentCore.SLOTS do
-		slots[index] = slot(state, actions, index, away)
+		slots[index] = slot(state, actions, index)
 	end
 
 	return {
@@ -521,24 +522,38 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 			Position = UDim2.new(0.5, 0, 0, Layout.WEARING_BOX_TOP),
 			Size = UDim2.fromOffset(Layout.WEARING_BOX.X, Layout.WEARING_BOX.Y),
 			ZIndex = 3,
-			Label({
-				Name = "Wearing",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = function()
-					return UDim2.new(
-						0.5,
-						0,
-						0,
-						Layout.WEARING_Y - Layout.WEARING_BOX_TOP + math.round(Timing.SINK * away())
-					)
-				end,
-				Size = UDim2.fromOffset(300, Layout.WEARING_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.WEARING_TEXT,
-				TextTransparency = function()
-					return 1 - Motion.Out(wearingIn())
-				end,
+			-- A section's title (Heading), at the slots' left, its rule over their width.
+			Heading.Title("Section", {
 				Text = "WEARING",
+				Glyph = EIcons.Player,
+				Slide = function()
+					return -math.round(ScreenMotion.Timing.TITLE_SLIDE * (1 - Motion.Decelerate(wearingSlid())))
+				end,
+				Shown = function()
+					return Motion.Out(wearingIn())
+				end,
+			}, {
+				Name = "Wearing",
+				Position = UDim2.fromOffset(
+					Layout.WEARING_BOX.X / 2 + Layout.SLOT_LEFTS[1],
+					Layout.WEARING_Y - Layout.WEARING_BOX_TOP
+				),
+			}),
+			Heading.Rule({
+				Width = Layout.SLOT_LEFTS[#Layout.SLOT_LEFTS] + Layout.SLOT.X - Layout.SLOT_LEFTS[1],
+				Drawn = function()
+					return Motion.Decelerate(wearingRule())
+				end,
+				Scale = panelTop.Scale,
+			}, {
+				Position = UDim2.fromOffset(
+					Layout.WEARING_BOX.X / 2 + Layout.SLOT_LEFTS[1],
+					Layout.WEARING_Y
+						- Layout.WEARING_BOX_TOP
+						- Heading.Look.SECTION_TITLE / 2
+						+ Heading.Look.SECTION_RULE_GAP
+				),
+				ZIndex = 4,
 			}),
 			slots,
 		}),

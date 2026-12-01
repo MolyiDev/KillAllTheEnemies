@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -29,40 +30,41 @@ local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the card's top left.
 local Layout = table.freeze({
-	-- A px shorter than his, so two stand 12 apart: a card's brackets open to 6 px out under the hand.
-	SIZE = Vector2.new(1265, 96),
+	-- 5 px shorter than his, so two stand 16 apart: a card's brackets open to 8 px out under the hand.
+	SIZE = Vector2.new(1265, 92),
 	-- From one card's top to the next one's.
 	ROW_STEP = 108,
 	-- 3 out, opening 2 under the hand: two quests stand 11 apart, and his 7 + 3 crossed.
 	BRACKET_LENGTH = 18,
-	TILE = Vector2.new(14, 12),
+	TILE = Vector2.new(14, 10),
 	TILE_SIZE = 72,
 	SCROLL_GLYPH = 44,
-	NAME = Vector2.new(107, 17),
-	NAME_TEXT = 27,
-	DESCRIPTION = Vector2.new(107, 48),
-	DESCRIPTION_TEXT = 17,
-	BAR = Vector2.new(520, 42),
+	NAME = Vector2.new(107, 11),
+	NAME_TEXT = 29,
+	DESCRIPTION = Vector2.new(107, 50),
+	DESCRIPTION_TEXT = 22,
+	BAR = Vector2.new(520, 40),
 	BAR_SIZE = Vector2.new(361, 15),
-	COUNT_Y = 63,
-	COUNT_TEXT = 18,
-	GEM = Vector2.new(934, 46),
+	COUNT_Y = 60,
+	COUNT_TEXT = 22,
+	GEM = Vector2.new(934, 44),
 	GEM_GLYPH = 24,
-	REWARD = Vector2.new(956, 36),
+	REWARD = Vector2.new(956, 34),
 	REWARD_TEXT = 24,
-	BUTTON = Vector2.new(1074, 19),
+	BUTTON = Vector2.new(1074, 17),
 	BUTTON_SIZE = Vector2.new(174, 59),
 	BUTTON_TEXT = 22,
-	PLAQUE = Vector2.new(1076, 21),
+	PLAQUE = Vector2.new(1076, 19),
 	PLAQUE_SIZE = Vector2.new(170, 56),
-	PLAQUE_TEXT = 16,
+	PLAQUE_TEXT = 21,
 	PLAQUE_CHECK = 15,
 })
 
 local Timing = table.freeze({
-	-- The bar fills this long after the card lands, over FILL, the light on its end this many px.
-	FILL_DELAY = 0.06,
-	FILL = 0.7,
+	-- The bar fills as every screen's numbers count (ScreenMotion.COUNT), from the card's start in the wave (its landing
+	-- less DEAL), the light on its end this many px.
+	FILL_DELAY = -ScreenMotion.Timing.DEAL,
+	FILL = ScreenMotion.Timing.COUNT,
 	HEAD = 14,
 	-- A done quest's CLAIM grows in as its fill arrives.
 	CLAIM_IN = 0.3,
@@ -195,7 +197,7 @@ local function motionOf(state: Types.TQuestsState, board: number, slot: number, 
 		return t
 	end
 	local fill = derive(function(): number
-		return Motion.Decelerate(Progress(state.Now(), landsAt(), Timing.FILL, Timing.FILL_DELAY))
+		return Motion.Out(Progress(state.Now(), landsAt(), Timing.FILL, Timing.FILL_DELAY))
 	end)
 	local turn = afterStrike(Timing.TURN, Motion.Out, Timing.TURN_DELAY)
 
@@ -633,7 +635,7 @@ function Card.Build(
 				TextColor3 = Parts.REWARD_COLORS[board],
 				Text = function()
 					local quest = motion.Quest()
-					return if quest then `+ {Components.Commas(quest.Gems)}` else ""
+					return if quest then `+{Components.Commas(quest.Gems)}` else ""
 				end,
 			}),
 			claimButton(motion, press),

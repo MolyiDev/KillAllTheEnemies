@@ -21,13 +21,15 @@ export type TPublic = {
 	ClassId: number,
 	Trophies: number,
 	Deaths: number,
+	-- Not on the tag: the player list (PlayerListController) reads it off the same figures.
+	Gems: number,
 }
 
 -- His drawn rects in px: the tag, the class square, the name, the class tag, the chips.
 local Layout = table.freeze({
 	SIZE = Vector2.new(448, 178),
-	-- Round the tag inside the billboard, for its brackets and glow.
-	ROOM = 24,
+	-- Round the tag inside the billboard, for its brackets and its shade (about 34 px under it).
+	ROOM = 40,
 	SQUARE = Vector2.new(22, 22),
 	SQUARE_SIZE = 96,
 	SQUARE_GLYPH = 54,
@@ -37,7 +39,7 @@ local Layout = table.freeze({
 	CLASS = Vector2.new(136, 76),
 	CLASS_HEIGHT = 28,
 	CLASS_PADDING = 14,
-	CLASS_TEXT = 15,
+	CLASS_TEXT = 20,
 	TAG_GAP = 8,
 	CHIP_Y = 128,
 	CHIP_LEFTS = { 22, 158, 294 },

@@ -23,6 +23,8 @@ export type TMessage = {
 	AccessCode: string?,
 	-- A friend invited into a running match: not one of the party the first round waits for.
 	IsInvited: boolean?,
+	-- The party's host as it left the pad: the one who pauses the match's rests. nil on an invite.
+	HostUserId: number?,
 }
 
 -- A match taking friends, as the lobby finds it (JoinData.OpenAsync).

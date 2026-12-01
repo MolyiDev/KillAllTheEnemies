@@ -45,6 +45,7 @@ local state: Types.TToastState = {
 	GoneAt = source(-math.huge),
 	Answer = source(""),
 	CallAt = source(-math.huge),
+	RightMargin = source(nil :: number?),
 }
 
 -- Now is written only while something moves, so the toast at rest redraws nothing.
@@ -66,9 +67,21 @@ function InviteGiftController.SetBlocked(isBlockedNow: boolean)
 	isBlocked = isBlockedNow
 end
 
+-- Where the toast ends on the right (LobbyController's RightMargin): level with the top bar's Settings button.
+function InviteGiftController.SetRightMargin(margin: number?)
+	if state.RightMargin() ~= margin then state.RightMargin(margin) end
+end
+
 local function isUp(): boolean
 	return state.GoneAt() < state.ShownAt()
 end
+
+-- Whether the toast is up or coming in, and the highest it reaches on the 1080 page, for what shares the right of the
+-- screen with it (the player list). Reads a source, so a view that calls it follows it.
+function InviteGiftController.IsShowing(): boolean
+	return isUp()
+end
+InviteGiftController.TOP = Toast.TOP
 
 local function show(now: number)
 	vide.batch(function()

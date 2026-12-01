@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -23,6 +24,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
@@ -32,20 +34,24 @@ local Unlock = Parts.Unlock
 
 -- Px at 1080 from the panel's top left.
 local Layout = table.freeze({
-	HEADER = Vector2.new(31, 118),
-	-- 16:9 inside its 3 px edge, as the pictures are.
-	SHOWCASE = Vector2.new(31, 156),
-	SHOWCASE_SIZE = Vector2.new(700, 394),
+	-- Under the mode's plate, which ends at 256.
+	HEADER = Vector2.new(Parts.Columns.LEFT, 278),
+	-- The column's width, the picture cropped wider than its 16:9 to leave room for the mode over it.
+	SHOWCASE = Vector2.new(Parts.Columns.LEFT, 278 + Parts.Columns.UNDER_HEADER),
+	-- Ending 18 px over the path's picked point's outline.
+	SHOWCASE_SIZE = Vector2.new(Parts.Columns.LEFT_WIDTH, 314),
 	EDGE = 3,
 	INSET = 24,
 	NAME_TEXT = 58,
 	INITIALS_TEXT = 210,
-	CHIP = Vector2.new(196, 42),
+	CHIP_HEIGHT = 42,
 	CHIP_GLYPH = 20,
-	CHIP_TEXT = 18,
-	ARROW = 56,
+	CHIP_TEXT = 21,
+	CHIP_PAD = 14,
+	CHIP_GAP = 8,
+	ARROW = 84,
 	ARROW_INSET = 16,
-	ARROW_GLYPH = 24,
+	ARROW_GLYPH = 36,
 	-- Under the veil, from the window's top: the padlock's (or the '?''s) middle and longer side, and the requirements'
 	-- rows.
 	LOCK_Y = 118,
@@ -55,27 +61,27 @@ local Layout = table.freeze({
 	ROW = Vector2.new(470, 42),
 	ROW_GAP = 8,
 	ROW_GLYPH = 24,
-	ROW_TEXT = 17,
+	ROW_TEXT = 20,
 	ROW_CHECK = 20,
 	-- NEW across the showcase's top left corner.
 	RIBBON_ALONG = 92,
 	RIBBON_THICKNESS = 28,
-	RIBBON_TEXT = 17,
+	RIBBON_TEXT = 20,
 	-- The path: its points' middles STEP apart, centred under the showcase as it grows, the track between them.
-	PATH_Y = 574,
+	PATH_Y = 704,
 	PATH_STEP = 170,
-	NODE = 28,
-	NODE_TEXT = 17,
-	NODE_GLYPH = 16,
-	NODE_HIT = Vector2.new(44, 40),
+	NODE = 40,
+	NODE_TEXT = 22,
+	NODE_GLYPH = 22,
+	NODE_HIT = Vector2.new(64, 56),
 	TRACK = 4,
 	TRACK_GAP = 10,
 })
 
 local Timing = table.freeze({
 	SHOWCASE_DELAY = 0.06,
-	PATH_DELAY = 0.2,
-	PATH_STAGGER = 0.05,
+	-- The path's points are a row of the panel's wave under the showcase (ScreenMotion.Deal).
+	PATH_ROW = 3,
 	-- The carousel: the pictures cross over this long, the name a beat behind and a shorter way.
 	SLIDE = 0.45,
 	NAME_DELAY = 0.06,
@@ -102,6 +108,9 @@ local Timing = table.freeze({
 	NODE_RING_REACH = 18,
 	-- The path re-centres as it grows, a new point growing in and a '?' turning into a padlock.
 	PATH_PERIOD = 0.42,
+	-- How much of the hottest difficulty's colour is washed over the picture.
+	HEAT_WASH = 0.3,
+	HEAT_ACCENT = 0.7,
 	MYSTERY_PERIOD = 0.25,
 })
 
@@ -110,31 +119,62 @@ local Map = {}
 -- How long the showcase takes to turn to a map: an unlock waits for the picture to land.
 Map.SLIDE_SECONDS = Timing.SLIDE
 
--- The player's best wave on the page's map, on his dark plaque at its top right; '?' on the '?'.
+-- The player's best wave on the page's map, on his dark plaque at its top right; '?' on the '?'. Sized to its words, with
+-- CHIP_PAD both sides: the star, CHIP_GAP, the words.
 local function bestChip(state: Types.TLobbyState, map: () -> MapsCore.TMap?): Frame
+	local text = function(): string
+		local shown = map()
+		return `BEST WAVE {if shown then Parts.BestOf(state, shown) else "?"}`
+	end
+	-- The words' width as drawn, read off a hidden copy in design px: its drawn height over its design height is every
+	-- scale above it.
+	local wordWidth = source(0)
+	local width = function(): number
+		return Layout.CHIP_PAD * 2 + Layout.CHIP_GLYPH + Layout.CHIP_GAP + wordWidth()
+	end
+
 	return Parts.Plaque({
 		Name = "Best",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -Layout.INSET + 8, 0, Layout.INSET - 8),
-		Size = UDim2.fromOffset(Layout.CHIP.X, Layout.CHIP.Y),
+		Size = function()
+			return UDim2.fromOffset(width(), Layout.CHIP_HEIGHT)
+		end,
 		ZIndex = 7,
+		Label({
+			Name = "Measure",
+			Size = UDim2.fromOffset(600, Layout.CHIP_HEIGHT),
+			TextSize = Layout.CHIP_TEXT,
+			TextTransparency = 1,
+			Text = text,
+			vide.action(function(instance: Instance)
+				local label = instance :: TextLabel
+				local function measure()
+					local drawn = label.AbsoluteSize.Y / Layout.CHIP_HEIGHT
+					if drawn <= 0 then return end
+					wordWidth(math.ceil(label.TextBounds.X / drawn))
+				end
+				label:GetPropertyChangedSignal("TextBounds"):Connect(measure)
+				label:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+				measure()
+			end),
+		}),
 		Components.Picture(EIcons.Star, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(26, Layout.CHIP.Y / 2),
+			Position = UDim2.fromOffset(Layout.CHIP_PAD + Layout.CHIP_GLYPH / 2, Layout.CHIP_HEIGHT / 2),
 			Size = Components.PictureBox(Layout.CHIP_GLYPH),
 			ZIndex = 8,
 		}),
 		Label({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 21, 0.5, 1),
-			Size = UDim2.new(1, -56, 0, Layout.CHIP_TEXT),
-			TextSize = Layout.CHIP_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			Text = function()
-				local shown = map()
-				return `BEST WAVE {if shown then Parts.BestOf(state, shown) else "?"}`
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.new(0, Layout.CHIP_PAD + Layout.CHIP_GLYPH + Layout.CHIP_GAP, 0.5, 1),
+			Size = function()
+				return UDim2.fromOffset(wordWidth() + 2, Layout.CHIP_TEXT)
 			end,
+			TextSize = Layout.CHIP_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			Text = text,
 			ZIndex = 8,
 		}),
 	})
@@ -448,7 +488,9 @@ local function showcase(
 	state: Types.TLobbyState,
 	actions: Types.TLobbyActions,
 	pathCount: () -> number,
-	elapsed: () -> number
+	elapsed: () -> number,
+	heat: () -> number,
+	heatColor: () -> Color3
 ): { Instance }
 	local size = Layout.SHOWCASE_SIZE
 	local window = size - Vector2.new(2 * Layout.EDGE, 2 * Layout.EDGE)
@@ -517,7 +559,10 @@ local function showcase(
 	end)
 
 	local card = Components.Card({
-		Accent = accent,
+		-- The map's colour, turning toward the difficulty's as it heats.
+		Accent = function()
+			return accent():Lerp(heatColor(), Timing.HEAT_ACCENT * heat())
+		end,
 		Tint = 0.4,
 		-- Its glow flares with the flash.
 		GlowTransparency = function()
@@ -546,6 +591,17 @@ local function showcase(
 			ZIndex = 4,
 			page(state, pathCount, state.MapFrom, goingX),
 			page(state, pathCount, state.PickMap, comingX),
+			-- The difficulty's heat laid over the picture: none on the first, a red wash on the last.
+			create("Frame")({
+				Name = "Heat",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = heatColor,
+				BorderSizePixel = 0,
+				BackgroundTransparency = function()
+					return 1 - Timing.HEAT_WASH * heat()
+				end,
+				ZIndex = 6,
+			}),
 			-- Over the pages, so it follows them a beat later: dimmed, as under the veil, while the map is not open.
 			Label({
 				Name = "Name",
@@ -867,7 +923,7 @@ local function path(
 	local pieces = {}
 	local places: { TPlace } = {}
 	for index = 1, #MapsCore.LIST + 1 do
-		local dealt = Parts.Dealt(state, elapsed, Timing.PATH_DELAY + Timing.PATH_STAGGER * (index - 1))
+		local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Timing.PATH_ROW, index))
 		local lit, run = pathShares(state, index)
 		places[index] = {
 			X = Hand.Spring(function(): number
@@ -884,20 +940,31 @@ local function path(
 	return pieces
 end
 
-function Map.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
+-- `heat` and `heatColor` are the screen's (Parts.Heat): the picture warms with the panel.
+function Map.Build(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	elapsed: () -> number,
+	heat: () -> number,
+	heatColor: () -> Color3
+): { any }
 	-- Worked out once for the showcase and the path: every page, arrow and point reads it.
 	local pathCount = derive(function(): number
 		return Parts.PathCount(state)
 	end)
 
 	return {
+		-- The left column's top row of the panel's wave.
 		Parts.Header({
+			State = state,
+			Elapsed = elapsed,
+			Start = ScreenMotion.Deal(0, 1, 1),
 			At = Layout.HEADER,
 			Width = Layout.SHOWCASE_SIZE.X,
 			Picture = EIcons.Star,
 			Word = "MAP",
 		}),
-		showcase(state, actions, pathCount, elapsed),
+		showcase(state, actions, pathCount, elapsed, heat, heatColor),
 		path(state, actions, pathCount, elapsed),
 	}
 end

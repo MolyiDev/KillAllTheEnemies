@@ -1,0 +1,7 @@
+-- Held to skip the scene playing (CutsceneService). Counted once a scene; ignored with none playing.
+event VoteSkip {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

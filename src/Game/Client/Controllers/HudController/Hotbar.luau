@@ -22,21 +22,22 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His drawn rects at 1080, x from the screen's centre: the gold coin square and the money plate ending 136 above the
--- bottom, the coins glyph and the amount; a slot 96 square ending 24 above the bottom, its key in the corner, and the
--- white frame round the slot in hand.
+-- His drawn rects at 1080, x from the screen's centre: the gold coin square and the money plate ending 16 above the
+-- slots, the coins glyph and the amount; a slot ending 24 above the bottom, its key in the corner, and the white frame
+-- round the slot in hand. The slot is 156, not his 96: at 96 it drew 35 pt on a phone, under a finger's 44 (Survive a
+-- Million Monkeys' is 77).
 local Layout = table.freeze({
-	MONEY_BOTTOM = 136,
+	MONEY_BOTTOM = 196,
 	MONEY_HEIGHT = 84,
 	COIN_LEFT = -137,
 	COIN_GLYPH = 51,
 	PLATE_LEFT = -53,
 	PLATE_WIDTH = 190,
 	MONEY_TEXT = 53,
-	SLOT = 96,
+	SLOT = 156,
 	SLOTS_BOTTOM = 24,
-	KEY = 4,
-	KEY_SIZE = 24,
+	KEY = 6,
+	KEY_SIZE = 30,
 	HELD_OUTSET = 4,
 	-- The gun's picture, as a share of its slot, and its lean (deg, as a Rotation): laid from the bottom left to the
 	-- top right, the slot's longest line, so a long gun is drawn bigger than it could be lying flat.
@@ -234,10 +235,11 @@ local function money(state: Types.THudState): Frame
 				)
 			end,
 			Size = UDim2.fromOffset(Layout.MONEY_HEIGHT, Layout.MONEY_HEIGHT),
-			BackgroundColor3 = COIN_EDGE,
+			BackgroundColor3 = Palette.Gold,
 			BorderSizePixel = 0,
 			ZIndex = 2,
 			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+			Components.Border(2, { { Name = "Edge", Px = 1, Color = COIN_EDGE } }),
 			create("UIScale")({
 				Scale = function()
 					return 1 + 0.1 * pulse() + Pack.PUNCH * strike()
@@ -251,13 +253,6 @@ local function money(state: Types.THudState): Frame
 					return 1 - 0.5 * pulse()
 				end,
 				ZIndex = -1,
-			}),
-			create("Frame")({
-				Position = UDim2.fromOffset(1, 1),
-				Size = UDim2.new(1, -2, 1, -2),
-				BackgroundColor3 = Palette.Gold,
-				BorderSizePixel = 0,
-				create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
 			}),
 			Components.Picture(EIcons.GoldCoin, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
