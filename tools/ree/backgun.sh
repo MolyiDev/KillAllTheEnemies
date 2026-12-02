@@ -1,7 +1,7 @@
 #!/bin/sh
 # Films the gun worn on the back offline (tools/ree/BackGun.luau). From the repo root:
 #   tools/ree/backgun.sh "<gun Name>" <model file> <out dir> [seconds]
-# MESHES=<dir> holds the model's meshes, each a file named by its asset id (Tripwire download_asset): the guns'
+# MESHES=<dir> holds the model's meshes, each a file named by its asset id (tools/ree/gunmeshes.py, Open Cloud): the guns'
 # meshes are private, so without it a mesh gun draws nothing. The recording holds every copy the controller makes,
 # the later ones named BackGun~2, ~3 (COPIES: the harness makes three). TIMES=<s,s,...> draws those moments as PNGs
 # (<out>/frames) in place of the clip. Writes <out>/video.mp4 and <out>/sheet.png.

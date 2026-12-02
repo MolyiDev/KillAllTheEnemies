@@ -1,19 +1,21 @@
 """Seeing the Lobby place offline, with Studio off screen (Maps.md section 8), from the repo's root:
-    python3 tools/lobby/preview.py dump lobby.json                 a Lobby playtest must be running (start_playtest)
+    python3 tools/lobby/preview.py dump lobby.json                 a Lobby playtest must be running (F5)
     python3 tools/lobby/preview.py render lobby.json out/          the place as dumped, from the cameras below
     python3 tools/lobby/preview.py render lobby.json out/ --range range.json --cameras '[{...}]' --size 1280x720
 `--range` swaps Range.Hall and Range.Door for tools/lobby/range.py's output, so a change is seen before it is
-pushed. Meshes and textures are fetched once through the Tripwire daemon (127.0.0.1:44331) into
-research/LobbyAssets: ror cannot download a private asset itself. SurfaceGui text is not drawn."""
+pushed. Meshes and textures are fetched once through Open Cloud (ROBLOX_OPEN_CLOUD_KEY in .env) into
+research/LobbyAssets: ror cannot download a private asset itself. SurfaceGui text is not drawn. The dump reads the
+playtest's server through Studio's MCP server (tools/studio_mcp.py); it never starts one."""
 import glob
 import json
 import os
 import re
 import subprocess
 import sys
-import urllib.request
 
-URL = "http://127.0.0.1:44331/mcp"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from studio_mcp import Studio, download_asset
+
 LOBBY_PLACE_ID = 105859632802526
 ASSETS = os.path.abspath("research/LobbyAssets")
 SLICE = 150000
@@ -33,52 +35,18 @@ CAMERAS = [
     {"mode": "lookAt", "eye": [41, 9, -21.5], "target": [120, 3, -21.5], "fov": 70},
 ]
 
-session = None
-calls = 0
-
-
-def rpc(method, params=None, call_id=None):
-    global session
-    body = {"jsonrpc": "2.0", "method": method}
-    if params is not None:
-        body["params"] = params
-    if call_id is not None:
-        body["id"] = call_id
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-    if session:
-        headers["Mcp-Session-Id"] = session
-    reply = urllib.request.urlopen(urllib.request.Request(URL, json.dumps(body).encode(), headers), timeout=300)
-    session = reply.headers.get("Mcp-Session-Id") or session
-    text = reply.read().decode()
-    if "data:" in text[:40] or text.startswith("event"):
-        text = "\n".join(line[5:] for line in text.splitlines() if line.startswith("data:"))
-    return json.loads(text) if text.strip() else None
-
-
-def call(tool, arguments):
-    global calls
-    if not session:
-        rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "lobby_preview", "version": "1"}}, 1)
-        rpc("notifications/initialized")
-    calls += 1
-    reply = rpc("tools/call", {"name": tool, "arguments": arguments}, 10 + calls)
-    if reply.get("error"):
-        raise SystemExit(f"{tool}: {reply['error']}")
-    text = "".join(piece.get("text", "") for piece in reply["result"].get("content", []))
-    if reply["result"].get("isError"):
-        raise SystemExit(f"{tool}: {text[:1500]}")
-    return text
-
-
 def dump(out):
-    studios = [studio for studio in json.loads(call("list_studios", {})) if studio["placeId"] == LOBBY_PLACE_ID and studio["connected"]]
-    if len(studios) != 1:
-        raise SystemExit(f"need exactly one connected Lobby Studio, found {len(studios)}")
-    call("set_active_studio", {"studio": studios[0]["instanceId"]})
-    total = json.loads(call("run_luau_live", {"code": open("tools/lobby/dump.luau").read()}))["result"]
+    studio = Studio(LOBBY_PLACE_ID)
+    if studio.mode() == "Edit":
+        raise SystemExit("no playtest running in the Lobby's Studio: start one (F5) first")
+    total = studio.luau(open("tools/lobby/dump.luau").read(), "Server")
     pieces = []
     for start in range(1, total + 1, SLICE):
-        pieces.append(json.loads(call("run_luau_live", {"code": f"return string.sub(_G.dump, {start}, {start + SLICE - 1})"}))["result"])
+        piece = studio.luau(f"return _G.dump and string.sub(_G.dump, {start}, {start + SLICE - 1})", "Server")
+        if piece is None:
+            raise SystemExit("_G.dump is gone between calls: the playtest restarted, or execute_luau does not share _G")
+        pieces.append(piece)
+    studio.close()
     text = "".join(pieces)
     if json.loads(text)["place"] != LOBBY_PLACE_ID:
         raise SystemExit("the playtest that answered is not the Lobby's")
@@ -122,7 +90,7 @@ def fetch(entries):
             if found and not os.path.exists(f"{ASSETS}/{found.group(1)}"):
                 wanted.add(found.group(1))
     for asset in sorted(wanted):
-        call("download_asset", {"assetId": asset, "outPath": f"{ASSETS}/{asset}"})
+        download_asset(asset, f"{ASSETS}/{asset}")
     if wanted:
         print(f"fetched {len(wanted)} assets")
 

@@ -1,7 +1,7 @@
 {
     "name": "Game",
     // Rojo serves only into the new Game place. The OLD Game place is 104435679031452: kept only to read its
-    // code and instances with Tripwire (pick it by placeId in list_studios), never to serve into.
+    // code and instances through the Studio MCP (pick it by placeId in list_roblox_studios), never to serve into.
     "servePlaceIds": [
         113327793187086
     ],

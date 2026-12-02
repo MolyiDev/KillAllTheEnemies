@@ -1,7 +1,7 @@
 #!/bin/sh
 # One gun's side view with its measuring grid and hand marks (tools/ree/GunSheet.luau). From the repo root:
 #   tools/ree/gunsheet.sh "<gun Name>" <model file> <out dir> [meshes dir, Assets/models/Guns/meshes]
-# <meshes dir> holds the model's meshes, each a file named by its asset id (Tripwire download_asset): the guns'
+# <meshes dir> holds the model's meshes, each a file named by its asset id (tools/ree/gunmeshes.py, Open Cloud): the guns'
 # meshes are private, so the renderer cannot fetch them. Writes <out>/sheet.png.
 GUN="$1"; MODEL="$(realpath "$2")"; OUT="$3"; MESHES="$(realpath "${4:-Assets/models/Guns/meshes}")"
 CONTENT=$(ls -d ~/.var/app/org.vinegarhq.Vinegar/data/vinegar/versions/*/content | head -1)

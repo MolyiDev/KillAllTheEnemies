@@ -1,4 +1,4 @@
--- Run in a Lobby playtest's server (Tripwire run_luau_live; tools/lobby/preview.py does it): every instance of
+-- Run in a Lobby playtest's server (execute_luau on the Server; tools/lobby/preview.py does it): every instance of
 -- Workspace.Lobby and Lighting as a flat JSON list ({n, c, p = the parent's index, cf, s, ms = a mesh's own size,
 -- then properties}), left in _G.dump for the caller to fetch in slices. Returns its length. Edit mode cannot read a
 -- place this way, and a saved copy of it is stale the moment Studio edits it.

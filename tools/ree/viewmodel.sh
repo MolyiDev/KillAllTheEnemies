@@ -1,7 +1,7 @@
 #!/bin/sh
 # Films the first-person gun offline (tools/ree/Viewmodel.luau). From the repo root:
 #   tools/ree/viewmodel.sh "<gun Name>" <model file> <out dir> [seconds] [extra context JSON fields, e.g. '"Only":"Shoot"']
-# MESHES=<dir> holds the model's meshes, each a file named by its asset id (Tripwire download_asset): the guns'
+# MESHES=<dir> holds the model's meshes, each a file named by its asset id (tools/ree/gunmeshes.py, Open Cloud): the guns'
 # meshes are private, so without it a mesh gun draws only its arms. TIMES=<s,s,...> draws those moments as PNGs
 # (<out>/frames) in place of the clip. Writes <out>/video.mp4 and <out>/sheet.png.
 GUN="$1"; MODEL="$(realpath "$2")"; OUT="$3"; SECONDS_="${4:-9.8}"; EXTRA="${5:+,$5}"

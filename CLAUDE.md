@@ -38,10 +38,11 @@ bodies per mesh, tint vs Highlight flash) are why the enemy flash is a Highlight
 
 All four are in universe **10768635421**, owned by group **34796361**. Audio and animations play only in games their
 owner owns: anything uploaded by the earlier games' group (35115431) or a user needs this universe granted use of it
-(Tripwire `grant_asset_permissions`) or a re-upload by 34796361. The old Game place holds an earlier version of this
-game: read its code and instances with Tripwire to see what to keep or improve; never serve Rojo into it or teleport
-to it. The earlier lobby is in `LobbyOld.rbxl` and its place's version history; 97384805316642 is a spare. The ids
-live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlaceIds`.
+(Open Cloud's asset permissions, through the Studio MCP's `open_cloud_invoke`) or a re-upload by 34796361. The old Game
+place holds an earlier version of this game: read its code and instances through the Studio MCP to see what to keep or
+improve; never serve Rojo into it or teleport to it. The earlier lobby is in `LobbyOld.rbxl` and its place's version
+history; 97384805316642 is a spare. The ids live in the project files (`servePlaceIds`, old ones in a comment) and in
+`EPlaceIds`.
 
 ## Tooling
 
@@ -80,22 +81,23 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   (`mounts.sh` for server code, `runfx.sh` for client utils, an older copy stood in through `Context.StandIn` for a
   before / after) and prices them with `Context.WorkSeconds()`. ree runs no GC, so judge allocation-bound work by
   `--profile alloc`, not its clock; rur's `benchmark.json` heartbeat times story Luau, and its layout timing only
-  ranks. The Studio ones (`studio_*_bench.py`) drive a playtest through the Tripwire daemon with a 230-body crowd.
+  ranks. The Studio ones (`studio_*_bench.py`) drove a playtest through the retired Tripwire daemon with a 230-body
+  crowd: port them to `tools/studio_mcp.py` before running them again.
 - **Maps:** built in Studio, saved with the Game place under `ServerStorage.Maps` (a Model per `MapsCore` name:
   `PirateCove`, `GrassLands`), never mapped in Rojo. Optional `Blockers` (invisible walls round the play area: never
   floor; the nav grid covers only their footprint) and `Backdrop` (scenery moved out of the arena before the bake: the
   sea, far islands). No spawn parts: enemies drop in around the players. `Maps.md` has the look and the rule that
   matters most: **no player may stand where enemies cannot follow**.
-- **The lobby's world:** `Workspace.Lobby.Map` (plaza, buildings, shooting range) is built in Studio and saved with
-  the Lobby place. `tools/lobby/` reads, renders and rebuilds it offline: `preview.py dump` / `render` (the live place
+- **The lobby's world:** `Workspace.Lobby.Map` (plaza, buildings, shooting range) is built in Studio and saved with the
+  Lobby place. `tools/lobby/` reads, renders and rebuilds it offline: `preview.py dump` / `render` (the live place
   through a playtest, drawn by `ror`), `range.py` and `range_push.py` (the range's hall, generated and pushed through
-  Tripwire), `range_front.luau` (its front, the SHOP's own pieces lifted from the old Lobby file). Lighting is in
-  `lobby.project.json` (the old Lobby place's values); Sky instances are in the place. Read `Maps.md` section 9 before
-  changing anything there: the order of work, the plaza's kit with numbers, and what the user rejected and why.
+  Studio's MCP server), `range_front.luau` (its front, the SHOP's own pieces lifted from the old Lobby file). Lighting
+  is in `lobby.project.json` (the old Lobby place's values); Sky instances are in the place. Read `Maps.md` section 9
+  before changing anything there: the order of work, the plaza's kit with numbers, and what the user rejected and why.
 - **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
-  (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`): every script as a file at its
-  instance path, `_tree.txt`, and `_assets.txt` (every sound, mesh, texture and particle id with its instance path,
-  from `tools/oldplaces/assets.luau`). Grep them instead of reading scripts one at a time through Tripwire; regenerate
+  (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`): every script as a file at its instance
+  path, `_tree.txt`, and `_assets.txt` (every sound, mesh, texture and particle id with its instance path, from
+  `tools/oldplaces/assets.luau`). Grep them instead of reading scripts one at a time through the Studio MCP; regenerate
   with `tools/oldplaces/dump.luau` (command in its header). `research/Review-*.md` review what to port.
 - **Assets:** the source of every sound, image, animation, effect and model the game uses lives under `Assets/`
   (listed in `Assets/README.md`), to be uploaded by group 34796361. Anything new or ported goes there too. **An
@@ -115,7 +117,7 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   values, contact sheets). The Blockbench MCP edits the user's open tab (`blockbench_load.js` beside the minigun
   loads a generated file into it as one undo step). Models.md section 18 is the whole method.
 - **The pack's guns into the game:** `Assets/models/GunSources/BlockyPack/` (`guns.py` describes each gun, then
-  `bake.py`, `export.py` in Blender, `upload.py` through Tripwire, `build.sh`): Models.md section 20. A gun of
+  `bake.py`, `export.py` in Blender, `upload.py` through Open Cloud, `build.sh`): Models.md section 20. A gun of
   ours built in the pack's kit goes through the same files (`made` in `guns.py`; its generator in its own folder,
   `GunSources/MultiPistol/`): Models.md section 21, with what each kind of change has to upload again. **The
   pack's style is few plain boxes** (8 to 22 a model), round things painted round and a taper or a point a
@@ -126,7 +128,7 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   (Berserk, Mage) onto R6 at 0.125 studs a pixel (what the game wears since 2026-12-01; `packs/fit_r6.py` is the first,
   quarter-stud fit, kept), `blocky/make_equipment.py` builds our own pieces in that style at the same pixel,
   `check_faces.py` finds faces that flicker, `export_obj.py` writes one mesh a body part with its attachment and a
-  texture with gutters, then `to_fbx.py` (Blender), `upload.py` (Tripwire) and `build.sh` make
+  texture with gutters, then `to_fbx.py` (Blender), `upload.py` (Open Cloud) and `build.sh` make
   `equipment_models.rbxm`, which Rojo maps into both places. The rules the user set: a worn piece's pixel is
   measured against the body and the guns before building; what goes round a body part grows with it and everything
   else keeps its pixels; pieces that met in the pack still meet; no flicker (any two faces in one plane); the body
@@ -779,7 +781,7 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   Measured, not assumed.
 - Run the linters from Tooling, and `tools/lune/sim.luau` after touching rounds, navigation, enemies or the packer.
 - Lune's `@lune/roblox` CFrame is not the engine's (`CFrame.lookAt` faced backwards there, 2026-11-11): check vector
-  maths in lune, orientation maths in a playtest (`run_luau_live` does plain maths on the server).
+  maths in lune, orientation maths in a playtest (`execute_luau` on the `Server` does plain maths).
 - Compile a big file you added a local to (`tools/lune/compile.luau`): Selene does not see the 200-local limit.
 - **Look at it offline with `ror`, `ree` and `rur-native` on your own, without being asked** (Tooling, "Seeing effects
   and UI offline"); the user has had to ask in session after session. Anything seen gets rendered before it is
@@ -796,7 +798,7 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   straight on, silently: the character is in before the profile. After adding either, run the load probe (Sounds.md,
   "Nothing sounds on load").
 - A throwaway probe goes in `StarterPlayer.StarterPlayerScripts` and is deleted once its output has appeared (deleted
-  straight after `start_playtest`, it is gone before the playtest copies the place and never runs). **Say so if one
+  straight after the playtest starts, it is gone before the playtest copies the place and never runs). **Say so if one
   was running when the user was watching.** A probe needing `Network` requires it by the `StarterPlayer` path the game
   uses, and a controller by the `PlayerScripts` path, or it gets a second copy. A probe requiring a client module
   waits for `PlayerScripts:WaitForChild("GlobalClient")` first: a module loaded early can fail to find
@@ -805,28 +807,31 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   `CharacterService.Kill` in the playtest this one was reading, and two runs did nothing with no error). A playtest
   that behaves as the code cannot: `ListAgents`, ask, and start a fresh one. Say so to the others before stubbing a
   service in a playtest, and never rewrite a whole file another session is in: edit your own lines only.
-- Several Studios can be connected to Tripwire at once (this game's Lobby and Game, the old places), all possibly
-  titled "Place1". Check `list_studios` and pick by `placeId` (Places table) with `set_active_studio` before any edit
-  or playtest: the active one is whichever connected first. Never edit an old place.
+- **Studio is driven through its built-in MCP server** (`Roblox_Studio`: `studio-mcp` in `~/.local/bin` runs Studio's
+  own `StudioMCP.exe` under system Wine; Tripwire is retired). Scripts use `tools/studio_mcp.py` (`Studio(place_id)`,
+  `.luau(code, "Edit" | "Server" | "Client")`) and, for asset downloads and uploads, its Open Cloud calls with
+  `ROBLOX_OPEN_CLOUD_KEY` from `.env`. Several Studios can be connected at once (this game's Lobby and Game, the old
+  places), all possibly titled "Place1": `list_roblox_studios` names each with its `(placeId: N)`, and every call takes
+  that Studio's `studio_id` (Places table). Never edit an old place.
 - A pad that reaches the scripts but never moves or jumps the body = `StarterPlayer.CreateDefaultPlayerModule` left on
   in the saved place (Roblox injects its own PlayerModule beside ours; Rojo did not apply the project's false). Only a
   client probe can read it; the user turns it off and saves.
-- Rojo can stop syncing without a word (it did twice on 2026-11-26), and each place has its own `rojo serve`
-  (`pgrep -a rojo`: on 2026-11-29 only the lobby's ran, and the Game place's Studio was a day stale): before a
-  playtest that checks a change, look for a line of it in Studio (`grep_scripts`), and push the files with
-  `performance/optimization-2026-11-26/harness/studio_sync.py <repo files>` (compares with disk). Never create a new
-  module by hand in Studio: Rojo adds its own copy once it syncs, and two modules of one name break Ignis ("already
-  registered") and every controller requiring them. Never push files another session is editing.
-- `start_playtest` can answer `started` when Studio refused ("a previous one is still in progress" in
-  `get_output_log`): `stop_playtest`, then start again. A console command a probe runs in the first seconds can do
-  nothing without an error (`boss` before the run is ready): do it from the server with `run_luau_live` (Animations.md
-  section 19, "Reading a clip back in a playtest").
-- Tripwire cannot start a playtest while Studio is minimized: `start_playtest` answers `started` and every later call
-  says "No live server peer". Ask the user to bring Studio up, and delete the probe you created meanwhile. A window
-  on a HIDDEN desktop is different (2026-11-29): playtests, `run_luau_live` and simulated input all work, only
-  pictures do not (`capture_screenshot` times out, `studio-shot` says "not on screen"). The windows are titled
+- Rojo can stop syncing without a word (it did twice on 2026-11-26), and each place has its own `rojo serve` (`pgrep -a
+  rojo`: on 2026-11-29 only the lobby's ran, and the Game place's Studio was a day stale): before a playtest that checks
+  a change, look for a line of it in Studio (`script_grep`), and push the files with
+  `performance/optimization-2026-11-26/harness/studio_sync.py <repo files>` (compares with disk; edit mode only). Never
+  create a new module by hand in Studio: Rojo adds its own copy once it syncs, and two modules of one name break Ignis
+  ("already registered") and every controller requiring them. Never push files another session is editing.
+- Playtests start and stop with `start_stop_play`; check `get_studio_state` after a start before trusting it (under
+  Tripwire a start could answer `started` when Studio refused, "a previous one is still in progress"). A console
+  command a probe runs in the first seconds can do nothing without an error (`boss` before the run is ready): do it
+  from the server with `execute_luau` on the `Server` (Animations.md section 19, "Reading a clip back in a playtest").
+- Under Tripwire (not yet checked with the built-in server): no playtest started while Studio was minimized, and on a
+  HIDDEN desktop (2026-11-29) playtests, server Luau and simulated input worked but pictures did not (`studio-shot` says
+  "not on screen"). Ask the user to bring Studio up, and delete any probe you created meanwhile. The windows are titled
   "Kill All The Monsters - Roblox Studio" (the lobby) and "Game - Roblox Studio".
-- **Input can be played into a playtest** (Tripwire `simulate_keyboard_input`): press and release by KeyCode name,
+- **Input can be played into a playtest** (`user_keyboard_input`, `user_mouse_input`; found under Tripwire's
+  equivalents, so recheck the list below): press and release by KeyCode name,
   pad keys included (`ButtonR2` is the trigger, `ButtonL2` the aim, `Four` the range's fourth gun), except the ones
   Roblox keeps for its menus: `ButtonA`, `ButtonB` and the d-pad answer "permanently bound to a CoreGUI core action"
   (`ButtonL1` / `ButtonR1` open the lobby's screens). A simulated mouse click is pressed and let go inside one frame,
@@ -843,21 +848,21 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
 - **A probe that keeps a maximum counts what came before it.** One that tracked the hottest glow across a gun swap
   read 18 where the heat rule gave 12 (2026-11-29): count the cause too (shots, off `WeaponController.FiredAt`)
   and read the value at named moments, before trusting or doubting the game.
-- An error thrown every frame fills `get_playtest_output` the same way (a new effect's step, 2026-11-28): read it
-  with the `since` cursor of the last read, and stop the playtest at the first such error instead of waiting out the
-  scene. A probe wraps its read in `pcall` and stops at its first failure: one that read
+- An error thrown every frame fills the output the same way (a new effect's step, 2026-11-28): `get_console_output` has
+  no cursor, so tag a probe's lines and keep only the new ones, and stop the playtest at the first such error instead of
+  waiting out the scene. A probe wraps its read in `pcall` and stops at its first failure: one that read
   `SurfaceAppearance.ColorMap` ("lacking capability Plugin") threw 543 times in a few seconds (2026-11-29).
-- What Tripwire creates or sets in a place (an Animation and its id, a model) lives in the open Studio until the
+- What the Studio MCP creates or sets in a place (an Animation and its id, a model) lives in the open Studio until the
   user saves: say so when handing over, and keep it re-creatable by a script (`place_build.py clips` for the
-  executions' clips). The Studio connected at the end of a task may not be the one it started on: `list_studios`
+  executions' clips). The Studio connected at the end of a task may not be the one it started on: `list_roblox_studios`
   again before a last playtest.
-- A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole
-  `get_playtest_output`. A server call made in the first seconds of a playtest can quietly do nothing (a boss that
-  would not arrive): read its result and retry. `run_luau_live` waits stay well under its 30 s limit. `studio-shot`
-  needs the Studio window on a visible desktop; when it is not, render the clip and the camera offline and say it
-  was not seen.
-- **Other sessions use the same Studio.** Before a playtest or a live probe, `list_studios`: `playtestActive` already
-  true is somebody else's run, so wait for it. A `_G` value gone or a small `time()` between two calls means the
+- A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole output read. A server
+  call made in the first seconds of a playtest can quietly do nothing (a boss that would not arrive): read its result
+  and retry. `execute_luau` runs on Studio's main thread and freezes it until it yields: keep waits short and yield
+  (`task.wait()`) in long work. `studio-shot` needs the Studio window on a visible desktop; when it is not, render the
+  clip and the camera offline and say it was not seen.
+- **Other sessions use the same Studio.** Before a playtest or a live probe, `get_studio_state`: a playtest already
+  running is somebody else's run, so wait for it. A `_G` value gone or a small `time()` between two calls means the
   server was restarted under you: stop, do not install the probe again over their run. Tell the busy sessions on this
   repo (`ListAgents`, `SendMessage`) what you patch, wrap a function and call through instead of stubbing it (a
   stubbed `CharacterService.Kill` made another session's `execute` test do nothing, 2026-11-27), and stop the playtest

@@ -1,35 +1,16 @@
 #!/usr/bin/env python3
-"""Downloads gun meshes by asset id into Assets/models/Guns/meshes (each a file named by its id), through the
-Tripwire daemon on this machine: the guns' meshes are private, so the offline renderer cannot fetch them itself.
+"""Downloads gun meshes by asset id into Assets/models/Guns/meshes (each a file named by its id), through Open Cloud
+with ROBLOX_OPEN_CLOUD_KEY from .env: the guns' meshes are private, so the offline renderer cannot fetch them itself.
     python3 tools/ree/gunmeshes.py <asset id> ...
-Ids already on disk are skipped. Tripwire must be running (its daemon listens on 127.0.0.1:44331)."""
+Ids already on disk are skipped. No Studio needed."""
 import gzip
-import json
 import os
 import sys
-import urllib.request
 
-URL = "http://127.0.0.1:44331/mcp"
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from studio_mcp import download_asset
+
 OUT = os.path.abspath("Assets/models/Guns/meshes")
-session = None
-
-
-def rpc(method, params=None, call_id=None):
-    global session
-    body = {"jsonrpc": "2.0", "method": method}
-    if params is not None:
-        body["params"] = params
-    if call_id is not None:
-        body["id"] = call_id
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-    if session:
-        headers["Mcp-Session-Id"] = session
-    reply = urllib.request.urlopen(urllib.request.Request(URL, json.dumps(body).encode(), headers), timeout=120)
-    session = reply.headers.get("Mcp-Session-Id") or session
-    text = reply.read().decode()
-    if "data:" in text[:40] or text.startswith("event"):
-        text = "\n".join(line[5:] for line in text.splitlines() if line.startswith("data:"))
-    return json.loads(text) if text.strip() else None
 
 
 def main():
@@ -37,16 +18,16 @@ def main():
     if not wanted:
         return
     os.makedirs(OUT, exist_ok=True)
-    rpc("initialize", {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "gunmeshes", "version": "1"}}, 1)
-    rpc("notifications/initialized")
     failed = []
-    for n, asset in enumerate(wanted):
-        reply = rpc("tools/call", {"name": "download_asset", "arguments": {"assetId": asset, "outPath": f"{OUT}/{asset}"}}, 10 + n)
-        if not reply or reply.get("error") or reply["result"].get("isError"):
+    for asset in wanted:
+        path = os.path.join(OUT, asset)
+        try:
+            download_asset(asset, path)
+        except Exception as error:
+            print(f"{asset}: {error}")
             failed.append(asset)
             continue
         # A freshly uploaded mesh comes down gzipped (2026-11-29), which the renderer reads as "not a Roblox mesh"
-        path = os.path.join(OUT, asset)
         with open(path, "rb") as handle:
             content = handle.read()
         if content[:2] == b"\x1f\x8b":

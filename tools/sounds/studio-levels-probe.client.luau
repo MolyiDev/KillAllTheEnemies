@@ -1,6 +1,6 @@
 -- What the game really plays, for a sound that was judged on a video and sounds wrong in the game (Sounds.md section
 -- 8, "A video's level is the game's level"). A throwaway probe: create a LocalScript with this source in
--- StarterPlayer.StarterPlayerScripts through Tripwire, playtest, read `get_playtest_output` for the LEVELS lines,
+-- StarterPlayer.StarterPlayerScripts through the Studio MCP, playtest, read `get_console_output` for the LEVELS lines,
 -- stop, and delete it (CLAUDE.md, "Before Calling It Done"). Never left in the place.
 --
 -- One token a world cue under FILTER, as it is played: seconds since the probe started, its name, its Volume, how

@@ -5,7 +5,7 @@
 #   tools/ree/guns.sh "Starter Rifle" ...  those guns, by Name
 # Writes Assets/models/Guns/preview/viewmodel/check/<Name>.png (side view over two first-person frames: looking
 # round, and straight ahead with a red cross on the crosshair). A gun's model is found by its data:
-# Assets/models/Guns/<Rarity folder>/<ModelName>.rbxm(x). Missing meshes are fetched through Tripwire (gunmeshes.py).
+# Assets/models/Guns/<Rarity folder>/<ModelName>.rbxm(x). Missing meshes are fetched through Open Cloud (gunmeshes.py).
 G=Assets/models/Guns; OUT=$G/preview/viewmodel/check; WORK=$(mktemp -d); MESHES=$G/meshes
 MOUNTS="--mount ReplicatedStorage/Packages=Packages --mount ReplicatedStorage/Types=src/Global/Types
 	--mount ReplicatedStorage/Data=src/Global/Data --mount ReplicatedStorage/GlobalShared=src/Global/Shared
