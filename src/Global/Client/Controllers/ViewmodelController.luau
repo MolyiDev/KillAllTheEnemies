@@ -15,6 +15,8 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 
+-- Holds whose tool poses itself (Posers).
+local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({ Book = true, Melee = true })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
 local ARM_PARTS = table.freeze({ "Right Arm", "Left Arm" })
@@ -111,7 +113,7 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Back = 0.17,
 		Climb = 0.07,
 	},
-	-- The Eye Book poses itself (ViewmodelController.Pose): Grip is only where its palm rests, the point the rig turns
+	-- The Eye Book poses itself (ViewmodelController.Posers): Grip is only where its palm rests, the point the rig turns
 	-- about and the depth its arms are sized for. Drawn at its own size where its effects are (Reach: the palm is that
 	-- many times as far off as a pistol's grip), its shoulders the Pistol hold's right and the Rifle's left, as far out
 	-- again.
@@ -132,6 +134,24 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		-- The casting hand reaches to 7.7 studs out, near twice the palm's rest: at 3 times its thickness the left arm's
 		-- cut end was on screen in half of a casting run's frames, at 6 in none (measured over the run, lune).
 		ArmLength = 6,
+	},
+	-- The Spatula poses itself (spatulaMotion): Grip is its palm at rest in first person, the right shoulder behind
+	-- it under the view, the left one low and out of the view (its hand hangs out of sight).
+	Melee = {
+		Scale = 1,
+		Grip = Vector3.new(1.56, -2.4, -2.52),
+		Right = Vector3.new(1.7, -2.4, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.56, -2.4, -2.52),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 1.3,
+		ArmLength = 5,
 	},
 })
 
@@ -233,6 +253,8 @@ local Tune = table.freeze({
 type TViewPiece = {
 	Name: string,
 	IsSpin: boolean,
+	-- Hidden, as last written: a launcher's rocket that has flown (gunAction.IsGone).
+	IsGone: boolean,
 	Last: number,
 	Frame: CFrame,
 	Unframe: CFrame,
@@ -258,8 +280,10 @@ type TView = {
 	Model: Model,
 	Parts: { BasePart },
 	Offsets: { CFrame },
-	-- A tool that poses itself (ViewmodelController.Pose): one per part, nil for a gun.
+	-- A tool that poses itself (ViewmodelController.Posers): one per part, nil for a gun.
 	Mirrors: { TMirror }?,
+	-- The hold whose Poser draws it.
+	PoseHold: TData.TGunHold,
 	Reach: number,
 	-- The Handle where it was drawn this frame.
 	HandleFrame: CFrame,
@@ -308,10 +332,10 @@ ViewmodelController.IsActive = false
 -- How far the aim is held, 0 to 1 (WeaponController sets it while it moves): the gun goes from its hold's Grip and
 -- Cant to its FocusGrip and FocusCant.
 ViewmodelController.Focus = 0
--- A held tool that poses itself (EyeBookController, for a "Book" hold): its Handle's frame and each hand's
--- point this frame, in the view's space (+X right, +Y up, -Z ahead of the eye), or nil before it has a pose. The copy
--- then follows the held tool's own Welds, fades and glow instead of the hold's grips.
-ViewmodelController.Pose = nil :: ((tool: Tool) -> (CFrame?, Vector3?, Vector3?))?
+-- Each hold whose tool poses itself (EyeBookController's "Book", SpatulaController's "Melee"): its Handle's frame and
+-- each hand's point this frame, in the view's space (+X right, +Y up, -Z ahead of the eye), or nil before it has a
+-- pose. The copy then follows the held tool's own Welds, fades and glow instead of the hold's grips.
+ViewmodelController.Posers = {} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?) }
 
 local SWAY_STIFFNESS = Tune.SWAY_FREQUENCY * Tune.SWAY_FREQUENCY
 local SWAY_DRAG = 2 * Tune.SWAY_DAMPING * Tune.SWAY_FREQUENCY
@@ -453,7 +477,7 @@ local function build(character: Model, tool: Tool): TView?
 	local model = Instance.new("Model")
 	model.Name = "Viewmodel"
 	local copy = tool:Clone()
-	local sourceOf: { [BasePart]: BasePart }? = if gun.Hold == "Book" then {} else nil
+	local sourceOf: { [BasePart]: BasePart }? = if POSED_HOLDS[gun.Hold] then {} else nil
 	if sourceOf then pairParts(tool, copy, sourceOf) end
 	strip(copy)
 	for _, child in copy:GetChildren() do
@@ -503,6 +527,7 @@ local function build(character: Model, tool: Tool): TView?
 		pieces[index] = {
 			Name = piece.Name,
 			IsSpin = piece.Name == "Spin",
+			IsGone = false,
 			Last = #parts,
 			Frame = frame,
 			Unframe = frame:Inverse(),
@@ -578,6 +603,7 @@ local function build(character: Model, tool: Tool): TView?
 		Parts = parts,
 		Offsets = offsets,
 		Mirrors = if sourceOf then mirrorsOf(tool, parts, sourceOf) else nil,
+		PoseHold = gun.Hold,
 		Reach = hold.Reach or 1,
 		HandleFrame = CFrame.identity,
 		Fixed = fixed,
@@ -822,7 +848,7 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local tool = current.Tool
 	local mirrors = current.Mirrors
 	local posed, rightAt, leftAt = nil, nil, nil
-	local pose = ViewmodelController.Pose
+	local pose = ViewmodelController.Posers[current.PoseHold]
 	if mirrors and pose then
 		posed, rightAt, leftAt = pose(tool)
 	end
@@ -854,6 +880,14 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			local amount = gunAction.Amount(tool, piece.Name)
 			if amount ~= 0 then
 				pieceHandle = handle * piece.Frame * gunAction.Moved(piece.Slide, piece.Turn, amount) * piece.Unframe
+			end
+			-- Written only when it changes: a launcher's rocket is hidden from its shot until the next is pushed in.
+			local isGone = gunAction.IsGone(tool, piece.Name)
+			if isGone ~= piece.IsGone then
+				piece.IsGone = isGone
+				for index = placed + 1, piece.Last do
+					current.Parts[index].Transparency = if isGone then 1 else 0
+				end
 			end
 		end
 		if pieceIndex == current.LeftPiece then leftHandle = pieceHandle end

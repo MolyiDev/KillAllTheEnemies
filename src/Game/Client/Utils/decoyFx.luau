@@ -67,6 +67,14 @@ local Tune = table.freeze({
 	POP_PIXELS = NumberRange.new(18, 24),
 	POP_FLECKS = NumberRange.new(8, 12),
 	POP_PUFFS = NumberRange.new(5, 7),
+	-- The pop's glow, by layer name.
+	POP_GLOW = table.freeze({
+		Afterglow = NumberRange.new(1, 1),
+		Rays = NumberRange.new(10, 13),
+		Streaks = NumberRange.new(12, 16),
+		Pops = NumberRange.new(4, 6),
+		Glints = NumberRange.new(10, 12),
+	}),
 	-- The blast under a standing doll's pop (DecoyBlast, on the floor): its rings are drawn as wide as the Decoy's
 	-- BlastRadius in Data/Classes/Human, so what is seen is what is struck.
 	BLAST_PILLAR = NumberRange.new(10, 14),
@@ -370,6 +378,9 @@ function decoyFx.Pop(key: number): Vector3?
 	emit(pop, "Pixels", roll(Tune.POP_PIXELS))
 	emit(pop, "Flecks", roll(Tune.POP_FLECKS))
 	emit(pop, "Puffs", roll(Tune.POP_PUFFS))
+	for name, count in Tune.POP_GLOW do
+		emit(pop, name, roll(count))
+	end
 
 	local blast = found.Blast
 	if blast and blastAt then

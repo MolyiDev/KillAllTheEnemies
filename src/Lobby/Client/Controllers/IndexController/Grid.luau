@@ -47,8 +47,15 @@ local Layout = table.freeze({
 	-- The cards scroll in a window under the rule once a page has more than three rows; the first row's top in it, the
 	-- steps between cards and their size.
 	WINDOW_Y = 70,
-	-- The scrollbar in the margin right of the cards, clear of their brackets at a press, and its ends' room.
-	SCROLLBAR_X = 899,
+	-- The window stops this far over the panel's bottom, so scrolled cards are cut off above its inset line (the 3 px
+	-- edge, 7 in, 1 thick, and a px clear), never across it.
+	WINDOW_BOTTOM = 12,
+	-- The canvas's room under the last row: a press's brackets (17 out) are not cut off, and three rows still fit a
+	-- panel no top bar lifts.
+	LAST_Y = 17,
+	-- The scrollbar in the margin right of the cards, clear of their brackets at a press (888) and, under the hand
+	-- (12 wide), of the panel's inset line (901).
+	SCROLLBAR_X = 894,
 	SCROLLBAR_MARGIN = 12,
 	COLUMNS = 4,
 	-- Every grid's margin and gap (24 from the panel's edge, 25 apart across and down), 11 px narrower than his: a card
@@ -107,6 +114,10 @@ local Timing = table.freeze({
 local panelLift = panelTop.Lift(Layout.PANEL.Y)
 local function panelSize(): UDim2
 	return UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y + panelLift())
+end
+
+local function windowHeight(): number
+	return Layout.SIZE.Y + panelLift() - Layout.WINDOW_Y - Layout.WINDOW_BOTTOM
 end
 
 local Grid = {}
@@ -350,10 +361,10 @@ local function page(
 	local window = create("ScrollingFrame")({
 		Name = category.Word,
 		Position = UDim2.fromOffset(-Layout.GLOW_ROOM, Layout.WINDOW_Y),
-		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, -Layout.WINDOW_Y),
+		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, -Layout.WINDOW_Y - Layout.WINDOW_BOTTOM),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		CanvasSize = UDim2.fromOffset(0, 2 * Layout.FIRST.Y + (rows - 1) * Layout.STEP.Y + Layout.CARD.Y),
+		CanvasSize = UDim2.fromOffset(0, Layout.FIRST.Y + (rows - 1) * Layout.STEP.Y + Layout.CARD.Y + Layout.LAST_Y),
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 0,
 		ZIndex = 2,
@@ -367,7 +378,7 @@ local function page(
 		window,
 		Scrollbar.Build(window, {
 			Length = function(): number
-				return Layout.SIZE.Y + panelLift() - Layout.WINDOW_Y - 2 * Layout.SCROLLBAR_MARGIN
+				return windowHeight() - 2 * Layout.SCROLLBAR_MARGIN
 			end,
 			Shown = shown,
 		}, {
@@ -442,7 +453,7 @@ function Grid.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 			Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
 			BackgroundTransparency = 1,
 			GroupTransparency = faded,
-			Components.Panel({ Brackets = true, Tall = true, Wide = true }, {
+			Components.Panel({ Brackets = true, Tall = true }, {
 				Name = "Panel",
 				Position = UDim2.fromOffset(margin, margin),
 				Size = panelSize,

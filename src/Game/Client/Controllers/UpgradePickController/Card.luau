@@ -85,25 +85,20 @@ local function text(props: { [any]: any }): TextLabel
 	})
 end
 
--- A small tag in the rarity's colour (the rarity's name): as wide as its word.
+-- A small tag in the rarity's colour (Components.Tag), the rarity's name: as wide as its word.
 local function tag(state: TCardState, label: () -> string, props: { [any]: any }): Frame
-	return create("Frame")({
-		BorderSizePixel = 0,
-		ZIndex = 3,
-		BackgroundColor3 = function()
+	return Components.Tag({
+		Accent = function()
 			return Card.RarityColor(state.Rarity())
 		end,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		text({
-			Size = UDim2.fromScale(1, 1),
-			TextSize = Layout.TAG_TEXT,
-			Text = label,
-			TextColor3 = function()
-				return if RARITIES[state.Rarity()].IsInk then Palette.Ink else Palette.White
-			end,
-		}),
-		props,
-	})
+		Text = label,
+		IsInk = function()
+			return RARITIES[state.Rarity()].IsInk
+		end,
+		Height = Layout.RARITY_HEIGHT,
+		TextSize = Layout.TAG_TEXT,
+		Pad = Layout.RARITY_PAD,
+	}, { ZIndex = 3, props })
 end
 
 -- A white light across the face, standing where the hand is. One gradient on one frame: only its Offset moves.
@@ -237,12 +232,6 @@ local function front(state: TCardState): Frame
 			Name = "Rarity",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, Layout.RARITY_Y),
-			Size = UDim2.fromOffset(0, Layout.RARITY_HEIGHT),
-			AutomaticSize = Enum.AutomaticSize.X,
-			create("UIPadding")({
-				PaddingLeft = UDim.new(0, Layout.RARITY_PAD),
-				PaddingRight = UDim.new(0, Layout.RARITY_PAD),
-			}),
 		}),
 		glare(state),
 		create("Frame")({

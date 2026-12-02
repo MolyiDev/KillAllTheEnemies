@@ -2,7 +2,8 @@
 -- grip facing out of the barrel (GunsCore.FindAxes), a Muzzle attachment at its tip and a Port where its casing
 -- leaves, when the model names one. Each child Model named in GunsCore.PIECES (its PrimaryPart the piece's body) is
 -- one piece on a Weld of that name, which the clients move (Client/Utils/gunAction, gunSpin). A book (Hold "Book") is
--- built apart (buildBook).
+-- built apart (buildBook). A melee weapon (Hold "Melee") fires nothing: its tip is a `Tip`, not a Muzzle, so no gun
+-- hold takes it (its own code poses it).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -117,7 +118,7 @@ return function(gun: TData.TGun): Tool?
 	local tool, handle = newTool(gun, CFrame.fromMatrix(grip, forward:Cross(up), up, -forward))
 
 	local muzzle = Instance.new("Attachment")
-	muzzle.Name = "Muzzle"
+	muzzle.Name = if gun.Hold == "Melee" then "Tip" else "Muzzle"
 	muzzle.Parent = handle
 	-- A model says where its barrel ends with a `Muzzle` attachment; without one it is the middle of the front, which
 	-- on a gun with a long grip is under the barrel.

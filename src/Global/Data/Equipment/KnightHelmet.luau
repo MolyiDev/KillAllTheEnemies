@@ -11,6 +11,8 @@ local data: TData.TEquipment = {
 	Description = "A dented steel helm. Ugly, heavy, and it keeps your head where it belongs.",
 	Stats = { { Stat = "MaxHealth", Value = 20 } },
 	ModelName = "KnightHelmet",
+	-- The first, realistic model, kept to compare with the blocky one.
+	Skins = { { Name = "Realistic", ModelName = "KnightHelmetRealistic" } },
 	EarlyUnlock = true,
 }
 

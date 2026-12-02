@@ -2,16 +2,21 @@
 -- (Assets/ui/UIMatt/renders/13_Player_Head_Tag.png, the same renderer and background), at his places and size:
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/HeadTag.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 --dir <out>
+-- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Trophy, Death, Vip (the middle one buys it), Sweep (the
+-- light at rest); each plays MOMENT_AT seconds in, on every tag.
 -- In the game each is drawn in a BillboardGui, scaled to it. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local RunService = game:GetService("RunService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Tag = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HeadTagController.Tag)
 
 local source = vide.source
 local create = vide.create
+
+local MOMENT_AT = 0.3
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
 local SWAPS = {
@@ -47,30 +52,85 @@ end
 
 return {
 	vide = vide,
-	story = function()
+	controls = {
+		Moment = { "Rest", "Arrive", "LevelUp", "Trophy", "Death", "Vip", "Sweep" },
+	},
+	story = function(props)
+		local moment = props.controls.Moment()
 		local room = (Tag.BOX.X - 448) / 2
 		local tags = {}
+		local frames = {}
 		for index, spec in TAGS do
-			tags[index] = create("Frame")({
+			local public = source({
+				Level = spec.Level,
+				ClassId = 1,
+				Trophies = spec.Trophies,
+				Deaths = spec.Deaths,
+				Gems = 0,
+			})
+			local isVip = source(index == 1)
+			local tag = Tag.Build(spec.Name, public, isVip)
+			tags[index] = { Tag = tag, Public = public, IsVip = isVip }
+			frames[index] = create("Frame")({
 				Position = UDim2.fromOffset(spec.At.X - room, spec.At.Y - room),
 				Size = UDim2.fromOffset(Tag.BOX.X, Tag.BOX.Y),
 				BackgroundTransparency = 1,
-				Tag.Build(
-					spec.Name,
-					source({ Level = spec.Level, ClassId = 1, Trophies = spec.Trophies, Deaths = spec.Deaths }),
-					function()
-						return index == 1
-					end
-				),
+				tag.Frame,
 			})
 		end
 
+		-- Arrive deals in from nothing: hidden until it starts, as the billboard is off until then in the game.
 		local root = create("Frame")({
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
-			tags,
+			Visible = moment ~= "Arrive",
+			frames,
 		})
+
+		local function change(key: string, by: number)
+			for _, entry in tags do
+				local figures = table.clone(entry.Public())
+				figures[key] += by
+				entry.Public(figures)
+			end
+		end
+		local steps = {
+			Arrive = function()
+				root.Visible = true
+				for _, entry in tags do
+					entry.Tag.Arrive(true)
+				end
+			end,
+			LevelUp = function()
+				change("Level", 1)
+			end,
+			Trophy = function()
+				change("Trophies", 1)
+			end,
+			Death = function()
+				change("Deaths", 1)
+			end,
+			Vip = function()
+				tags[2].IsVip(true)
+			end,
+			Sweep = function()
+				for _, entry in tags do
+					entry.Tag.Sweep()
+				end
+			end,
+		}
+		local step = steps[moment]
+		local start = os.clock()
+		local connection
+		connection = RunService.Heartbeat:Connect(function()
+			if not step or os.clock() < start + MOMENT_AT then return end
+			local current = step
+			step = nil
+			connection:Disconnect()
+			current()
+		end)
+
 		swapImages(root)
 		return root
 	end,

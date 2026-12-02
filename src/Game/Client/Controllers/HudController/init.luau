@@ -60,6 +60,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local BossBar = require(script.BossBar)
 local Down = require(script.Down)
 local HealthUpgrade = require(script.HealthUpgrade)
+local Gold = require(script.Gold)
 local Hotbar = require(script.Hotbar)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Items = require(script.Items)
@@ -96,10 +97,7 @@ local source = vide.source
 local create = vide.create
 
 local Tune = table.freeze({
-	-- Gold's counter pops as Gold comes in, and goes red when a purchase is refused for want of it.
-	GOLD_PULSE_SECONDS = 0.35,
-	GOLD_DENIED_SECONDS = 0.5,
-	-- Exponential rate the Gold counter rolls toward the real amount at (GDD 17: a counter animation).
+	-- Exponential rate a squad row's Gold rolls toward the real amount at (GDD 17: a counter animation).
 	GOLD_ROLL_RATE = 10,
 	-- The red edge on a hit: its peak and how long it takes to fade (GDD 9: fade quickly).
 	HURT_PEAK = 0.55,
@@ -270,9 +268,8 @@ local state: Types.THudState = {
 	NextBossRound = source(0),
 	Gold = source(0),
 	GoldShown = source(0),
-	GoldPulse = source(0),
-	GoldDenied = source(0),
 	GoldDeniedAt = source(-math.huge),
+	Wallet = Gold.NewWallet(),
 	Health = source(0),
 	MaxHealth = source(0),
 	BarHealth = source(0),
@@ -446,6 +443,8 @@ local squadLabelRight = 0
 -- Now runs while a gesture moves (Tune.MOTION_SECONDS past the last one that started) or the squad's announcement is
 -- up.
 local stir = UiClock.Motion(state.Now)
+-- The Gold counter's own clock (TWallet), run while one of its gestures moves.
+local walletStir = UiClock.Motion(state.Wallet.Clock)
 -- CHARGE NOW's bolts (Shop), the last bought fill seen, the share of the meter still flying into the bar, and the last
 -- time the meter filled that the ULT card has answered: a bought fill's answer waits for its last bolt.
 local chargeFlight: Shop.TChargeFlight? = nil
@@ -492,10 +491,8 @@ local heldModel: Model? = nil
 local selfHumanoid: Humanoid? = nil
 -- The health bar's chase, in health.
 local healthChase = BarJuice.NewChase(0)
-local goldShown = 0
-local goldTarget = 0
-local lastPendingGold = 0
-local goldInAt = -math.huge
+-- The Gold counter's memory between frames (Gold.Step).
+local goldMemory = Gold.NewMemory()
 local goldDeniedAt = -math.huge
 local nextBossRound, nextBossName, nextBossIcon = -1, "", EIcons.BossSigil
 -- The boss bar's memory between frames, and what is seen of the boss each frame (one table, refilled).
@@ -661,30 +658,12 @@ local function updateBoss(now: number, dt: number)
 end
 
 local function updateWallet(now: number, dt: number)
-	local gold = MatchController.Gold
 	-- Gold still flying in as coins is held back. A kill's Gold and its coins are fired together and arrive in one
-	-- flush, so the counter never sees one without the other; Gold spent while coins fly can take it below zero.
-	local pending = CoinsController.PendingGold
-	local target = math.max(gold - pending, 0)
-	if target > goldTarget then
-		goldInAt = now
-		stir(now + Tune.MOTION_SECONDS)
-	end
-	goldTarget = target
-	-- A coin landing puts its Gold on in one tick, so the count climbs coin by coin.
-	if target < goldShown or pending < lastPendingGold then
-		goldShown = target
-	else
-		goldShown += (target - goldShown) * math.min(dt * Tune.GOLD_ROLL_RATE, 1)
-		if target - goldShown < 0.5 then goldShown = target end
-	end
-	lastPendingGold = pending
-
+	-- flush, so the counter never sees one without the other.
+	local gold = MatchController.Gold
 	state.Gold(gold)
-	state.GoldShown(math.floor(goldShown))
-	state.GoldPulse(fade(goldInAt, Tune.GOLD_PULSE_SECONDS, now))
-	state.GoldDenied(fade(goldDeniedAt, Tune.GOLD_DENIED_SECONDS, now))
 	state.GoldDeniedAt(goldDeniedAt)
+	walletStir(Gold.Step(state, goldMemory, gold, CoinsController.PendingGold, now, dt))
 end
 
 local function updateHealth(now: number, dt: number)
@@ -802,7 +781,7 @@ local function updateWeapon(now: number): boolean
 	end
 
 	-- The sweep waits for the card to finish dealing the next step in, so it lands on a card at rest.
-	local canAfford = offer ~= nil and goldShown >= offer.Price
+	local canAfford = offer ~= nil and goldMemory.Shown >= offer.Price
 	weapon.CanAfford(canAfford)
 	if not canAfford then
 		wasAffordable = false
@@ -860,7 +839,7 @@ local function updateVital(now: number)
 	end
 
 	-- The sweep waits for the card to finish dealing the next level in, so it lands on a card at rest.
-	local canAfford = price ~= nil and goldShown >= price
+	local canAfford = price ~= nil and goldMemory.Shown >= price
 	vital.CanAfford(canAfford)
 	if not canAfford then
 		wasHealthAffordable = false
@@ -1476,11 +1455,11 @@ end)
 MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 	if buyer ~= LocalPlayer then return end
 	local now = UiClock.Now()
-	stir(now + Hotbar.GOLD_PACK_SECONDS)
+	walletStir(now + Gold.PACK_SECONDS)
 	vide.batch(function()
 		state.GoldPack.Amount(amount)
 		state.GoldPack.At(now)
-		state.Now(now)
+		state.Wallet.Clock(now)
 	end)
 end)
 
@@ -1649,6 +1628,7 @@ HudController.OnStart = function()
 		local abilitySlots, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(state)
+		local goldCounter = Gold.Build(state)
 		local weaponUpgrade =
 			WeaponUpgrade.Build(state, Upgrades.WEAPON_PICTURE, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(state, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
@@ -1684,7 +1664,12 @@ HudController.OnStart = function()
 		local results = Results.Build(state, actions)
 		local questToast = QuestToast.Build(state)
 
-		local live = hudRoot("HudLive", HUD_DISPLAY_ORDERS.Live, { stepsAside("Fight", { wave, items }), down })
+		-- The Gold counter moves every frame Gold pours in, so it is live too, stepping aside with the lower pieces.
+		local live = hudRoot("HudLive", HUD_DISPLAY_ORDERS.Live, {
+			stepsAside("Fight", { wave, items }),
+			Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
+			down,
+		})
 		liveGui = live
 
 		-- A list: mount keeps only the first value a component returns.

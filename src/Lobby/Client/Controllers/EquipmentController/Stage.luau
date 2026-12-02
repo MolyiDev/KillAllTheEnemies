@@ -47,9 +47,11 @@ local Layout = table.freeze({
 	FLOOR_Y = 680,
 	FLOOR_SIZE = Vector2.new(440, 80),
 	EDGE = 2,
-	VIEW_TOP = 210,
-	VIEW = 500,
-	FEET = 470,
+	-- The frame starts just under the tabs: a tall hat stands 2.2 studs over the head (the Mage Hat), 164 px at this
+	-- body's size, and a frame cuts off what stands past it.
+	VIEW_TOP = 134,
+	VIEW = 576,
+	FEET = 546,
 	BODY = 380,
 	-- WEARING and its slots stand in a box this wide and tall from this top, its middle the screen's.
 	WEARING_BOX = Vector2.new(640, 300),
@@ -107,8 +109,9 @@ type TDressed = {
 	HasLanded: boolean,
 }
 
--- Dresses the avatar copy in what the page says it shows, and keeps it dressed: a piece put on or shown by the hand
--- drops on and the avatar cheers as it lands; one taken off is flicked away. A copy just taken is dressed at once.
+-- Dresses the avatar copy in what the page says it shows, each piece in the look it is worn in, and keeps it dressed:
+-- a piece put on or shown by the hand drops on and the avatar cheers as it lands; one taken off is flicked away, and
+-- one worn in another look is both. A copy just taken is dressed at once.
 local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 	local dressed: { [number]: TDressed } = {}
 	local moving: { TDressed } = {}
@@ -209,7 +212,7 @@ local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 
 	vide.effect(function()
 		local copy = state.Avatar()
-		local equipped, hidden = state.Equipped(), state.Hidden()
+		local equipped, hidden, looks = state.Equipped(), state.Hidden(), state.Looks()
 		vide.untrack(function()
 			if copy ~= model then
 				clear()
@@ -227,10 +230,11 @@ local function dress(state: Types.TEquipmentState, celebrate: () -> ())
 			local isByHand = UiClock.Now() - state.ChangedAt() < Timing.BY_HAND
 			local wanted = {}
 			for _, itemId in equipped do
-				if not hidden[itemId] then wanted[itemId] = PIECES[itemId] end
+				local item = PIECES[itemId]
+				if item and not hidden[itemId] then wanted[itemId] = EquipmentCore.Look(item, looks[itemId] or 0) end
 			end
 			for itemId, entry in dressed do
-				if wanted[itemId] then continue end
+				if wanted[itemId] == entry.Item then continue end
 				dressed[itemId] = nil
 				if isByHand then
 					entry.IsLeaving = true
@@ -406,7 +410,9 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 						return grown * (1 - 0.4 * lifted()) * (1 + 0.08 * hand.Rise())
 					end,
 				}),
-			}),
+			}, function(): number
+				return Parts.HeldLook(state, shownItem())
+			end),
 			Label({
 				Name = "Held",
 				AnchorPoint = Vector2.new(0.5, 0),

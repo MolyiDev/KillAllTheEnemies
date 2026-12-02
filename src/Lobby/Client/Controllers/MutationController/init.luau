@@ -137,7 +137,7 @@ local state: Types.TLabState = {
 	Refused = source(""),
 	RefusedAt = source(-math.huge),
 	RefusedText = source(""),
-	SlottedId = source(0),
+	SlottedSlot = source(0),
 	SlottedAt = source(-math.huge),
 }
 
@@ -484,8 +484,8 @@ local actions: Types.TLabActions = {
 			end
 			return
 		end
-		local isIn = table.find(state.Equipped(), potionId) ~= nil
-		if not isIn then
+		local slotIndex = table.find(state.Equipped(), potionId)
+		if not slotIndex then
 			local open = 0
 			for _, slot in state.Slots() do
 				if slot.IsOpen then
@@ -499,8 +499,8 @@ local actions: Types.TLabActions = {
 		end
 		-- Drawn at once; the server's Sync confirms it, or puts it back.
 		local equipped = table.clone(state.Equipped())
-		if isIn then
-			table.remove(equipped, table.find(equipped, potionId) :: number)
+		if slotIndex then
+			table.remove(equipped, slotIndex)
 			ClientNetworkMutation.Unequip.Fire(potionId)
 			SoundsCore.PlayUINamed("UI", "ClickHud")
 		else
@@ -510,7 +510,7 @@ local actions: Types.TLabActions = {
 		end
 		vide.batch(function()
 			state.Equipped(equipped)
-			state.SlottedId(potionId)
+			state.SlottedSlot(slotIndex or #equipped)
 			state.SlottedAt(now)
 		end)
 		stir(now + 1)

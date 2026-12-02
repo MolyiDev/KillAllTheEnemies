@@ -91,10 +91,6 @@ function Parts.Label(props: { [any]: any }): TextLabel
 	})
 end
 
-function Parts.Darker(color: Color3, share: number): Color3
-	return Color3.new(color.R * share, color.G * share, color.B * share)
-end
-
 -- Seconds since the screen opened or shut, held once every gesture is over, so the clock ticking for a later
 -- gesture works none of the open out again.
 function Parts.Elapsed(state: Types.TShopState): () -> number
@@ -215,9 +211,9 @@ function Parts.Header(
 	})
 end
 
--- His flat tag (NEW WEAPON, LEGENDARY): a block of `color` lettered in ink or white; `isOutlined` is his dark one with
--- a coloured edge and coloured words (MELEE WEAPON, 3 ITEMS). Sized to its word; `height` is his 30 where nil, its
--- words 0.6 of it (his half drew a 22 px tag's word at 4 pt on a phone).
+-- A word tag (Components.Tag): NEW WEAPON, LEGENDARY in `color` (lettered in ink or white); `isOutlined` is the quiet
+-- one, an ink face edged and lettered in the colour (MELEE WEAPON, 3 ITEMS). Sized to its word; `height` is his 30 where
+-- nil, its words 0.6 of it (his half drew a 22 px tag's word at 4 pt on a phone).
 function Parts.Tag(
 	text: string,
 	color: Color3,
@@ -227,84 +223,42 @@ function Parts.Tag(
 	height: number?
 ): Frame
 	local tall = height or 30
-	return create("Frame")({
-		Name = "Tag",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
-		BackgroundColor3 = if isOutlined then Palette.Ink else color,
-		BackgroundTransparency = if isOutlined then 0.2 else 0,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		if isOutlined
-			then create("UIStroke")({
-				Color = Parts.Darker(color, 0.7),
-				Thickness = 1.5,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			})
-			else nil,
-		create("UIPadding")({
-			PaddingLeft = UDim.new(0, math.round(tall * 0.47)),
-			PaddingRight = UDim.new(0, math.round(tall * 0.47)),
-		}),
-		Parts.Label({
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextSize = math.round(tall * 0.6),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = if isOutlined then color elseif isInk then Palette.Ink else Palette.White,
-			Text = text,
-			ZIndex = 5,
-		}),
-		props or {},
-	})
+	return Components.Tag({
+		Accent = color,
+		Text = text,
+		IsInk = isInk,
+		IsQuiet = isOutlined == true,
+		Height = tall,
+		TextSize = math.round(tall * 0.6),
+		Pad = math.round(tall * 0.47),
+	}, props)
 end
 
--- His "+ 250,000 GEMS" chip: a faint block of the accent with its edge and its words in the accent. `pop` (0 to 1 and
--- back) punches it as the offer is granted. `height` as a Tag's.
+-- His "+ 250,000 GEMS" chip: a quiet tag in the accent. `pop` (0 to 1 and back) punches it and whitens its words as the
+-- offer is granted. `height` as a Tag's.
 function Parts.Chip(text: string, color: Color3, pop: () -> number, props: { [any]: any }?, height: number?): Frame
 	local tall = height or 30
-	return create("Frame")({
-		Name = "Chip",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
-		BackgroundColor3 = color,
-		BackgroundTransparency = function()
-			return 0.88 - 0.5 * pop()
-		end,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UIStroke")({
-			Color = Parts.Darker(color, 0.75),
-			Thickness = 1.5,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}),
-		create("UIPadding")({
-			PaddingLeft = UDim.new(0, math.round(tall * 0.47)),
-			PaddingRight = UDim.new(0, math.round(tall * 0.47)),
-		}),
+	return Components.Tag({
+		Accent = color,
+		Text = text,
+		IsQuiet = true,
+		Height = tall,
+		TextSize = math.round(tall / 2),
+		Pad = math.round(tall * 0.47),
+		Flash = pop,
+	}, {
 		create("UIScale")({
 			Scale = function()
 				return 1 + 0.12 * pop()
 			end,
 		}),
-		Parts.Label({
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextSize = math.round(tall / 2),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = function()
-				return color:Lerp(Palette.White, pop())
-			end,
-			Text = text,
-			ZIndex = 5,
-		}),
 		props or {},
 	})
 end
 
--- What an offer gives as his two tags joined: "+ SANDAN GUN" on a block of `color` (in ink on a bright one), then what
--- it is ("LEGENDARY") in the colour on his dark outlined tag. `pop` (0 to 1 and back) punches it and whitens the block.
--- `height` as a Tag's.
+-- What an offer gives as one tag of two words (Components.TagPair): "+ SANDAN GUN" strong in `color` (in ink on a bright
+-- one), then what it is ("LEGENDARY") quiet, under one edge. `pop` (0 to 1 and back) punches it and whitens the first
+-- word's face. `height` as a Tag's.
 function Parts.Pair(
 	text: string,
 	kind: string,
@@ -315,54 +269,21 @@ function Parts.Pair(
 	height: number?
 ): Frame
 	local tall = height or 30
-	local pad = UDim.new(0, math.round(tall * 0.42))
-	local textSize = math.round(tall / 2)
-	-- Each block is its word, padded: a frame sized from a scaled child never settles (UI.md, the Mutation Lab).
-	local function block(order: number, words: string, background: any, textColor: any, isOutlined: boolean): TextLabel
-		return Parts.Label({
-			Name = if isOutlined then "Kind" else "Item",
-			LayoutOrder = order,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, tall),
-			BackgroundColor3 = background,
-			BackgroundTransparency = if isOutlined then 0.15 else 0,
-			BorderSizePixel = 0,
-			TextSize = textSize,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = textColor,
-			Text = words,
-			ZIndex = 5,
-			create("UIPadding")({ PaddingLeft = pad, PaddingRight = pad }),
-			if isOutlined
-				then create("UIStroke")({
-					Color = Parts.Darker(color, 0.7),
-					Thickness = 1.5,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				})
-				else nil,
-		})
-	end
-
-	return create("Frame")({
-		Name = "Pair",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			VerticalAlignment = Enum.VerticalAlignment.Center,
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
+	return Components.TagPair({
+		Accent = color,
+		Text = text,
+		Kind = kind,
+		IsInk = isInk,
+		Height = tall,
+		TextSize = math.round(tall / 2),
+		Pad = math.round(tall * 0.42),
+		Flash = pop,
+	}, {
 		create("UIScale")({
 			Scale = function()
 				return 1 + 0.1 * pop()
 			end,
 		}),
-		block(1, text, function()
-			return color:Lerp(Palette.White, 0.6 * pop())
-		end, if isInk then Palette.Ink else Palette.White, false),
-		block(2, kind, Palette.Ink, color, true),
 		props or {},
 	})
 end

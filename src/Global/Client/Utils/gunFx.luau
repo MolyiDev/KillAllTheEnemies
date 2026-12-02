@@ -9,8 +9,14 @@
 -- **A gun's look is worked out from its data, never picked for it** (VFX.md 46, KitFor): its kit (the colour) is how
 -- it fires, its size the damage a bullet does, how often its lesser layers show its fire rate, and a ring stands for
 -- each pierce and each shove. A new gun gets its look from its numbers. A special weapon (rarer than Uncommon) draws
--- a kit of its own in its element's colour, named for its model (`<ModelName>Fx`): the four firing colours say how a
--- plain gun fires.
+-- a kit of its own, named for its model (`<ModelName>Fx`), in its element's colour; one with no element, that fires
+-- the way a plain gun does, keeps that way's colour (the Auto Shotgun's pink).
+--
+-- A gun whose shot flies (TGun.ProjectileSpeed, a rocket) flies at its own speed, the server dealing the hit on the
+-- same beat; a kit with a `Blast` lands as one wherever the flight ends (on a body, a wall or in the air): its upright
+-- burst, its `Ground` burst on the floor under it, the floor's bricks thrown high, a long light, and Utils/blasts and
+-- OnBlast told, so the bodies it kills are thrown out of it and the view shakes. A lobbed one (TGun.Lob, Lob) flies the
+-- arc GunsCore.Lob traced, throws the kit's `Bounce` burst where it bounces, and blows where the arc ends.
 --
 -- Bullets are GlobalClient/Utils/motorParts, bricks and casings GlobalClient/Utils/thrownPieces: nothing here is simulated by the
 -- engine; Step works out where each one is and writes its joint. Multi-part bullets, Orbit parts and streaks are drawn
@@ -18,10 +24,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
+local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local EnemyImpacts = require(script.Parent.Parent.Parent.GlobalClient.Utils.enemyImpacts)
+local blasts = require(script.Parent.blasts)
 local fxBudget = require(script.Parent.fxBudget)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -31,6 +40,8 @@ local gunFx = {}
 
 -- What thrown bricks and casings land on; nil is Workspace.Arena. The bench sets its own while it stands.
 gunFx.FloorParams = nil :: RaycastParams?
+-- Told of every blast drawn (where, and its radius in studs): the owner shakes the view by how near it is.
+gunFx.OnBlast = nil :: ((at: Vector3, radius: number) -> ())?
 
 -- Shown a frame ahead, so a point-blank shot still draws once before it lands.
 local LEAD = 1 / 60
@@ -64,6 +75,14 @@ local Tune = table.freeze({
 	CLOSE_SCALE = 0.25,
 	CLOSE_SKIP = 6,
 	CLOSE_WIDTH = 0.5,
+	-- A stream that stops smokes off its hot barrel: shots no more than WISP_GAP apart are one stream, and one that ran
+	-- WISP_FROM or longer leaves faint smoke rising off the muzzle for WISP_SECONDS, WISP_RATE puffs a second at first
+	-- (that share of it for a stream shorter than WISP_FULL_AFTER), thinning to none. A new shot stops it.
+	WISP_GAP = 0.3,
+	WISP_FROM = 0.5,
+	WISP_FULL_AFTER = 1.5,
+	WISP_RATE = 9,
+	WISP_SECONDS = 2,
 	-- A gun's look (KitFor). Its kit is how it fires: pellets are a spread, this many pierces a line, a shot this
 	-- often or faster a stream, the rest single shots.
 	LINE_PIERCE = 3,
@@ -95,6 +114,10 @@ local Tune = table.freeze({
 	-- A landing on the arena plays Sounds.Impacts.<bag> at the impact point (its Sounds' Min and Max decide how far it
 	-- carries): the bag its material names, else Brick, since every map is built of Plastic bricks.
 	IMPACT_SOUND_GROUP = "Impacts",
+	-- A shot that flies (TGun.FlightSound, BlastSound, a lob's BounceSound) plays Sounds.Guns.<bag>: its flight riding
+	-- it, faded out over this long when it lands (its blast covers the fade).
+	GUN_SOUND_GROUP = "Guns",
+	FLIGHT_SOUND_FADE = 0.05,
 	IMPACT_SOUND = "Brick",
 	IMPACT_SOUNDS = table.freeze({ [Enum.Material.Glass] = "Glass" }),
 	-- A casing plays Sounds.Casings.Land where it first comes down and the lighter Bounce where it comes down again.
@@ -119,6 +142,25 @@ local Tune = table.freeze({
 	CASING_DIRECTION = Vector3.new(0.8, 0.65, 0.2).Unit,
 	CASING_SPEED_MIN = 9,
 	CASING_SPEED_MAX = 13,
+	-- A blast: drawn this far from the camera at most, lit this far, its light on this many times a muzzle's; it
+	-- sits this far off a wall it hit, so the fireball is not half in it; its Ground burst goes on a floor at most
+	-- this many radii under it.
+	BLAST_RANGE = 400,
+	BLAST_LIGHT_NEAR = 180,
+	BLAST_LIGHT_HOLD = 4,
+	BLAST_OFF_WALL = 0.8,
+	BLAST_FLOOR_REACH = 0.5,
+	-- The floor under a blast is looked for from this far over it, so one on the floor finds it.
+	BLAST_FLOOR_LOOK_UP = 0.5,
+	-- The floor's bricks a blast throws: out at these speeds, up at these.
+	BLAST_DEBRIS_OUT_MIN = 8,
+	BLAST_DEBRIS_OUT_MAX = 24,
+	BLAST_DEBRIS_UP_MIN = 20,
+	BLAST_DEBRIS_UP_MAX = 40,
+	-- After its bounce a lob tumbles end over end at this many radians a second, instead of spinning on its line.
+	LOB_TUMBLE = 22,
+	-- Its bounce chips this share of a hit's bricks off the surface.
+	LOB_BOUNCE_BRICKS = 0.5,
 })
 
 -- How many particles each layer throws a shot: a range, so no two shots are the same.
@@ -146,11 +188,21 @@ export type TLook = {
 	Length: number?,
 	TrailEvery: number?,
 	OrbitSpeed: number?,
+	-- The gun model's own piece of this name flies too (a launcher's rocket), its front at the bullet's head and the
+	-- kit's Bullet parts and trail behind it.
+	BulletPiece: string?,
+	-- The blast radius (TGun.SplashRadius) the Blast and Ground templates are drawn for: a gun's are drawn at its own.
+	Radius: number?,
 	-- Its layers at the muzzle, and at the gun's `Port` those of the kit's `Pan` (a flintlock's priming flashing in
-	-- its lock), named apart from the muzzle's.
+	-- its lock, a launcher's back blast), named apart from the muzzle's.
 	Muzzle: TLayerCounts,
 	Impact: TLayerCounts,
 	Hit: TLayerCounts,
+	-- A kit that lands as a blast: its upright burst, and its burst on the floor under it.
+	Blast: TLayerCounts?,
+	Ground: TLayerCounts?,
+	-- A lob's bounce (TGun.Lob), +Y off the surface it bounces on.
+	Bounce: TLayerCounts?,
 }
 
 -- What each kit throws a shot; every other number is on its templates. The four kits are one a way of firing
@@ -306,11 +358,152 @@ local LOOKS: { [string]: TLook } = {
 		},
 		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(5, 7) },
 	},
+	-- The Rocket Launcher's: a back blast out of the exhaust, the gun's own rocket flying on a flame with fire and smoke
+	-- behind it, spinning as a real one does, and a blast where it ends with a ring on the floor out to its reach.
+	RocketLauncherFx = {
+		Damage = 300,
+		Radius = 17.5,
+		Light = Color3.fromRGB(255, 130, 30),
+		-- The gun's own (TGun.ProjectileSpeed) is what it flies at.
+		Speed = 140,
+		TrailEvery = 0.7,
+		SpinAxis = Vector3.zAxis,
+		SpinSpeed = 9,
+		LightScale = 2.6,
+		Debris = NumberRange.new(9, 13),
+		BulletPiece = "Rocket",
+		Muzzle = {
+			Bloom = ONE,
+			Core = ONE,
+			RingA = ONE,
+			Pixels = NumberRange.new(8, 11),
+			Puffs = NumberRange.new(2, 3),
+			BackCore = ONE,
+			BackRing = ONE,
+			BackFire = NumberRange.new(14, 18),
+			BackSmoke = NumberRange.new(6, 8),
+		},
+		Impact = {},
+		Hit = {},
+		Blast = {
+			Core = ONE,
+			Bloom = ONE,
+			Afterglow = ONE,
+			Rays = NumberRange.new(12, 16),
+			Streaks = NumberRange.new(18, 24),
+			Pops = NumberRange.new(6, 8),
+			Glints = NumberRange.new(14, 18),
+			Fireball = NumberRange.new(16, 22),
+			Sparks = NumberRange.new(22, 30),
+			Embers = NumberRange.new(8, 12),
+			Smoke = NumberRange.new(8, 11),
+		},
+		Ground = {
+			Ring = ONE,
+			Echo = ONE,
+			Wash = ONE,
+			Scorch = ONE,
+			Pixels = NumberRange.new(20, 26),
+			Puffs = NumberRange.new(8, 11),
+		},
+	},
+	-- The Grenade Launcher's: a soft thump of grey smoke and a gold ring out of the fat barrel, the grenade on its arc
+	-- spinning nose first with a thin smoke line and sparks, a clink of sparks and the floor's dust where it bounces,
+	-- and a blast quicker and flatter than the rocket's: a white-hot pop, a dome of fire pixels, shrapnel flung flat
+	-- and far, a ring of dust rolling out along the floor to the blast's reach.
+	GrenadeLauncherFx = {
+		Damage = 150,
+		Radius = 12,
+		Light = Color3.fromRGB(255, 190, 60),
+		Speed = 100,
+		TrailEvery = 0.8,
+		SpinAxis = Vector3.zAxis,
+		SpinSpeed = 16,
+		-- Its muzzle's light on the floor round the shooter read as a spill of yellow paint at 2.2.
+		LightScale = 1.4,
+		Debris = NumberRange.new(8, 11),
+		Muzzle = {
+			Bloom = ONE,
+			Core = ONE,
+			RingA = ONE,
+			Pixels = NumberRange.new(6, 9),
+			Puffs = NumberRange.new(4, 6),
+		},
+		Impact = {},
+		Hit = {},
+		Bounce = {
+			Core = ONE,
+			Frame = ONE,
+			Sparks = NumberRange.new(14, 20),
+			Pixels = NumberRange.new(5, 7),
+			Puffs = NumberRange.new(2, 3),
+		},
+		Blast = {
+			Core = ONE,
+			Bloom = ONE,
+			Afterglow = ONE,
+			Rays = NumberRange.new(10, 13),
+			Pops = NumberRange.new(4, 6),
+			Glints = NumberRange.new(10, 13),
+			Fireball = NumberRange.new(18, 24),
+			Shrapnel = NumberRange.new(16, 22),
+			Sparks = NumberRange.new(16, 22),
+			Smoke = NumberRange.new(5, 7),
+		},
+		Ground = {
+			Ring = ONE,
+			Echo = ONE,
+			Wash = ONE,
+			Scorch = ONE,
+			Pixels = NumberRange.new(14, 18),
+			Puffs = NumberRange.new(14, 18),
+		},
+	},
+	-- The Auto Shotgun's, a spread three times a second, so the shotgun's pink: a flash, two rings and a cone of pixels,
+	-- the brake's blast fanning out of both sides, the red shell kicked out of the port with a puff; each pellet
+	-- a small pop where it lands, with two sparks that drop off a wall.
+	AutoShotgunFx = {
+		Damage = 5,
+		Light = Color3.fromRGB(255, 70, 150),
+		Speed = 300,
+		TrailEvery = 2.6,
+		SpinAxis = Vector3.zAxis,
+		SpinSpeed = 0,
+		SpeedJitter = 0.16,
+		LightScale = 1.2,
+		Debris = NumberRange.new(0, 1),
+		Muzzle = {
+			Bloom = ONE,
+			Core = ONE,
+			RingA = ONE,
+			RingB = ONE,
+			JetL = NumberRange.new(6, 8),
+			JetR = NumberRange.new(6, 8),
+			Pixels = NumberRange.new(12, 16),
+			Sparks = NumberRange.new(3, 5),
+			Puffs = NumberRange.new(3, 4),
+			PanPuffs = NumberRange.new(1, 2),
+			PanSparks = NumberRange.new(2, 3),
+		},
+		Impact = {
+			Core = ONE,
+			Frame = NumberRange.new(0, 1),
+			Sparks = NumberRange.new(1, 2),
+			Pixels = NumberRange.new(2, 3),
+			Puffs = NumberRange.new(0, 1),
+		},
+		Hit = { Core = ONE, Pixels = NumberRange.new(2, 3) },
+	},
 }
 
 -- What a gun's data makes of its kit (KitFor).
 type TGunLook = {
 	Templates: string,
+	Gun: TData.TGun,
+	-- Its shot's own speed (TGun.ProjectileSpeed), over its kit's.
+	Speed: number?,
+	-- Its blast's radius over the one its kit is drawn for.
+	BlastScale: number,
 	-- Every template drawn this many times its size.
 	Size: number,
 	-- The share of shots that throw the layers past ALWAYS.
@@ -319,6 +512,9 @@ type TGunLook = {
 	Port: Vector3?,
 	FlashOffset: Vector3?,
 	CasingDelay: number,
+	FlightSound: string?,
+	BlastSound: string?,
+	BounceSound: string?,
 }
 
 -- Emitters, the fewest and most each throws and the share of shots it throws them, in parallel arrays, so a burst is
@@ -333,9 +529,11 @@ type TBurst = {
 	Light: PointLight?,
 }
 
--- Copies of one impact template, taken in turn. An exempt pool's layers show every time (PASS_COUNTS).
+-- Copies of one impact template, taken in turn, each drawn Scale times its size. An exempt pool's layers show every
+-- time (PASS_COUNTS).
 type TBurstPool = {
 	Template: Attachment,
+	Scale: number,
 	Counts: TLayerCounts,
 	IsExempt: boolean,
 	HasLight: boolean,
@@ -353,6 +551,11 @@ type TMuzzleRig = {
 	-- Where the casing leaves, in the muzzle's space, and the kit's casing at the gun's own scale.
 	Port: Vector3,
 	Casing: BasePart?,
+	-- The muzzle, its smoke (Tune.WISP_*; nil for a kit with no Puffs to draw it from), and its stream so far.
+	Muzzle: Attachment,
+	Wisp: ParticleEmitter?,
+	StreamFrom: number,
+	LastShot: number,
 }
 
 -- The numbers of a bullet that are not on its templates (TLook's).
@@ -373,6 +576,10 @@ type TBullet = {
 	StreakLength: number,
 	-- In name order, each for pixels dropped a step further behind the head (dropTrail).
 	Trails: { ParticleEmitter },
+	-- The trail's `Smoke...` emitters: each throws one at every drop, whatever its distance.
+	Smokes: { ParticleEmitter },
+	-- Studs behind the head the trail drops from: the length of a flying piece (a rocket's tail).
+	TrailBack: number,
 	TrailAt: Attachment?,
 	-- The first emitter's longest life: a pixel dropped at the head lasts this long.
 	TrailLife: number,
@@ -404,6 +611,13 @@ type TKit = {
 	Hit: TBurstPool?,
 	Pass: TBurstPool?,
 	Shove: TBurstPool?,
+	Blast: TBurstPool?,
+	Ground: TBurstPool?,
+	Bounce: TBurstPool?,
+	BlastRadius: number,
+	FlightSound: string?,
+	BlastSound: string?,
+	BounceSound: string?,
 }
 
 type TFlight = {
@@ -437,6 +651,14 @@ type TFlight = {
 	IsShove: boolean,
 	HasLanded: boolean,
 	FloorParams: RaycastParams?,
+	-- Its flight sound and the attachment it plays from, moved with the head until it lands.
+	Voice: Sound?,
+	VoiceAt: Attachment?,
+	-- A lob's (Lob): its arc as drawn (out of the muzzle), where its head was last frame, and whether its bounce has
+	-- been drawn.
+	Path: GunsCore.TLobPath?,
+	LastHead: Vector3,
+	HasBounced: boolean,
 }
 
 local random = Random.new()
@@ -458,7 +680,13 @@ local gunLooks: { [string]: TGunLook } = {}
 local kitNames: { [TData.TGun]: string } = {}
 -- A muzzle is one gun's, and a gun has one kit.
 local rigs: { [Attachment]: TMuzzleRig } = {}
+-- Muzzles firing a stream, and those smoking after one: since when, how hot (a share of WISP_RATE), puffs owed.
+local streaming: { [TMuzzleRig]: boolean } = {}
+local smoking: { [TMuzzleRig]: { From: number, Last: number, Heat: number, Owed: number } } = {}
 local flights: { TFlight } = {}
+-- Flight sounds of shots that landed, fading out: when the fade began, the Volume it began from and the throwaway
+-- Attachment it plays on, which goes with it (a stopped Sound never ends).
+local fadingVoices: { [Sound]: { At: number, Volume: number, Holder: Attachment } } = {}
 local lightOffAt: { [PointLight]: number } = {}
 local tints: { [number]: ColorSequence } = {}
 local burstsThisFrame = 0
@@ -496,14 +724,21 @@ function gunFx.KitFor(gun: TData.TGun): string
 	local damage = gun.Damage / gun.Pellets
 	local familyLook = LOOKS[family]
 	local size = (damage / (if familyLook then familyLook.Damage or damage else damage)) ^ Tune.SIZE_POWER
+	local radius = if familyLook then familyLook.Radius else nil
 	gunLooks[name] = {
 		Templates = family,
+		Gun = gun,
+		Speed = gun.ProjectileSpeed,
+		BlastScale = if radius and gun.SplashRadius then gun.SplashRadius / radius else 1,
 		Size = math.clamp(size, Tune.SIZE_MIN, Tune.SIZE_MAX),
 		Chance = math.clamp(gun.FireInterval / Tune.FLICKER_INTERVAL, Tune.CHANCE_MIN, 1),
 		IsShoving = (gun.Knockback or 0) > 0,
 		Port = gun.CasingPort,
 		FlashOffset = gun.FlashOffset,
 		CasingDelay = if gun.CycleSound then Tune.CYCLE_SECONDS else 0,
+		FlightSound = gun.FlightSound,
+		BlastSound = gun.BlastSound,
+		BounceSound = gun.BounceSound,
 	}
 	return name
 end
@@ -521,13 +756,22 @@ end
 local function newPool(
 	templates: Instance,
 	name: string,
-	counts: TLayerCounts,
+	counts: TLayerCounts?,
 	isExempt: boolean,
-	hasLight: boolean
+	hasLight: boolean,
+	scale: number
 ): TBurstPool?
 	local template = attachmentNamed(templates, name)
-	if not template then return nil end
-	return { Template = template, Counts = counts, IsExempt = isExempt, HasLight = hasLight, Slots = {}, Next = 1 }
+	if not template or not counts then return nil end
+	return {
+		Template = template,
+		Scale = scale,
+		Counts = counts,
+		IsExempt = isExempt,
+		HasLight = hasLight,
+		Slots = {},
+		Next = 1,
+	}
 end
 
 local function scaleSequence(sequence: NumberSequence, scale: number): NumberSequence
@@ -574,9 +818,14 @@ local function readParts(shape: TBullet, bullet: Instance, scale: number)
 			scaleEmitters(at, scale)
 			at.Parent = Workspace.Terrain
 			shape.TrailAt = at
-			local trails = shape.Trails
+			local trails, smokes = shape.Trails, shape.Smokes
 			for _, emitter in at:GetChildren() do
-				if emitter:IsA("ParticleEmitter") then trails[#trails + 1] = emitter end
+				if not emitter:IsA("ParticleEmitter") then continue end
+				if string.sub(emitter.Name, 1, 5) == "Smoke" then
+					smokes[#smokes + 1] = emitter
+				else
+					trails[#trails + 1] = emitter
+				end
 			end
 			table.sort(trails, function(a, b)
 				return a.Name < b.Name
@@ -603,6 +852,8 @@ local function readBullet(
 		Streak = streak,
 		StreakLength = 0,
 		Trails = {},
+		Smokes = {},
+		TrailBack = 0,
 		TrailAt = nil,
 		TrailLife = 0,
 		TrailEvery = numbers.TrailEvery or math.huge,
@@ -616,6 +867,35 @@ local function readBullet(
 	if shape.Streak then shape.StreakLength = numbers.Length or 0 end
 
 	return shape
+end
+
+-- `gun`'s model's own piece `name` added to `shape` as its front: its mesh at the gun's Length, the model's -X (its
+-- muzzle's way, Models.md section 20) along the flight, its front at the head, and every other part and the trail
+-- moved back behind it. False when the model or the piece is not in the place.
+local function addPiece(shape: TBullet, gun: TData.TGun, name: string): boolean
+	local model = GunsCore.GetModel(gun)
+	local frame = if model then model.PrimaryPart else nil
+	local piece = if model then model:FindFirstChild(name) else nil
+	local body = if piece and piece:IsA("Model") then piece.PrimaryPart else nil
+	if not frame or not body then return false end
+
+	-- The baked model's Frame spans the gun along X, and its meshes are unturned (build_rbxm.luau asserts it).
+	local part = body:Clone()
+	for _, child in part:GetChildren() do
+		if child:IsA("Attachment") then child:Destroy() end
+	end
+	part.Size *= gun.Length / frame.Size.X
+	local length = part.Size.X
+	for index, offset in shape.Offsets do
+		shape.Offsets[index] = offset + Vector3.new(0, 0, length)
+		shape.Behind[index] = 0
+	end
+	table.insert(shape.Parts, 1, part)
+	table.insert(shape.Offsets, 1, CFrame.fromMatrix(Vector3.new(0, 0, length / 2), Vector3.zAxis, Vector3.yAxis))
+	table.insert(shape.Behind, 1, 0)
+	table.insert(shape.IsOrbit, 1, false)
+	shape.TrailBack = length
+	return true
 end
 
 -- The kit named `name`; nil (said once) while its templates or its look are missing. A miss is asked again next shot,
@@ -645,7 +925,9 @@ local function kitOf(name: string): TKit?
 	end
 
 	local jitter = look.SpeedJitter or 0
+	local speed = (if gunLook then gunLook.Speed else nil) or look.Speed
 	local size = if gunLook then gunLook.Size else 1
+	local blastScale = size * (if gunLook then gunLook.BlastScale else 1)
 	local chance = if gunLook then gunLook.Chance else 1
 	-- Bricks follow the bullet's size and, like pixels, the fire rate's share.
 	local debrisCount = look.Debris or DEFAULT_DEBRIS
@@ -653,10 +935,10 @@ local function kitOf(name: string): TKit?
 	local bricksLeast = math.floor(debrisCount.Min * brickShare)
 	local numbers = { Length = look.Length, TrailEvery = look.TrailEvery, OrbitSpeed = look.OrbitSpeed }
 	local bullet = templates:FindFirstChild("Bullet")
-	kit = {
+	local built: TKit = {
 		Look = look,
-		SpeedLeast = look.Speed * (1 - jitter),
-		SpeedMost = look.Speed * (1 + jitter),
+		SpeedLeast = speed * (1 - jitter),
+		SpeedMost = speed * (1 + jitter),
 		LightScale = (look.LightScale or 1) * size,
 		Size = size,
 		Chance = chance,
@@ -671,13 +953,31 @@ local function kitOf(name: string): TKit?
 		Bricks = bricks,
 		Muzzle = attachmentNamed(templates, "Muzzle"),
 		Pan = attachmentNamed(templates, "Pan"),
-		Impact = newPool(templates, "Impact", look.Impact, false, true),
-		Hit = newPool(templates, "Hit", look.Hit, false, true),
-		Pass = newPool(templates, "Pass", PASS_COUNTS, true, false),
-		Shove = if gunLook and gunLook.IsShoving then newPool(templates, "Shove", SHOVE_COUNTS, true, false) else nil,
+		Impact = newPool(templates, "Impact", look.Impact, false, true, size),
+		Hit = newPool(templates, "Hit", look.Hit, false, true, size),
+		Pass = newPool(templates, "Pass", PASS_COUNTS, true, false, size),
+		Shove = if gunLook and gunLook.IsShoving
+			then newPool(templates, "Shove", SHOVE_COUNTS, true, false, size)
+			else nil,
+		Blast = newPool(templates, "Blast", look.Blast, false, true, blastScale),
+		Ground = newPool(templates, "Ground", look.Ground, false, false, blastScale),
+		Bounce = newPool(templates, "Bounce", look.Bounce, false, true, size),
+		BlastRadius = (look.Radius or 0) * blastScale,
+		FlightSound = if gunLook then gunLook.FlightSound else nil,
+		BlastSound = if gunLook then gunLook.BlastSound else nil,
+		BounceSound = if gunLook then gunLook.BounceSound else nil,
 	}
-	kits[name] = kit
-	return kit
+	-- Its own piece, or the gun draws no rocket: a kit whose piece is missing is asked again next shot.
+	local pieceName = look.BulletPiece
+	if pieceName and not (gunLook and addPiece(built.Bullet, gunLook.Gun, pieceName)) then
+		if not warned[name] then
+			warned[name] = true
+			warn(`[gunFx] no {pieceName} piece on {name}'s model; it draws the plain tracers`)
+		end
+		return nil
+	end
+	kits[name] = built
+	return built
 end
 
 -- Bench only (VFX.md 1): the kit `name`, drawn as `baseName`'s with its bullet read from `bullet` (a Folder laid out
@@ -760,10 +1060,10 @@ local function newLight(color: Color3, range: number, parent: Instance): PointLi
 	return light
 end
 
-local function flashLight(light: PointLight, brightness: number, now: number)
+local function flashLight(light: PointLight, brightness: number, now: number, hold: number?)
 	light.Brightness = brightness
 	light.Enabled = true
-	lightOffAt[light] = now + Tune.LIGHT_SECONDS
+	lightOffAt[light] = now + Tune.LIGHT_SECONDS * (hold or 1)
 end
 
 -- The kit's casing at `scale`.
@@ -777,6 +1077,36 @@ local function casingAt(kit: TKit, scale: number): BasePart?
 	scaled.Size *= scale
 	kit.ScaledCasings[scale] = scaled
 	return scaled
+end
+
+-- A muzzle's smoke after a stream: faint grey puffs drawn from the kit's own, rising and thinning off the barrel.
+local function newWisp(muzzle: Attachment, template: Attachment, isClose: boolean): ParticleEmitter?
+	local puffs = template:FindFirstChild("Puffs")
+	if not puffs or not puffs:IsA("ParticleEmitter") then return nil end
+	local wisp = puffs:Clone()
+	wisp.Name = "Wisp"
+	local scale = if isClose then Tune.CLOSE_SCALE * 2 else 1
+	wisp.Color = ColorSequence.new(Color3.fromRGB(236, 234, 230))
+	wisp.LightEmission = 0
+	wisp.LightInfluence = 0.6
+	wisp.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.2, 0.78),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	wisp.Size = NumberSequence.new(0.25 * scale, 1.5 * scale)
+	wisp.Lifetime = NumberRange.new(1.2, 1.9)
+	wisp.Speed = NumberRange.new(0.3 * scale, 0.9 * scale)
+	wisp.SpreadAngle = Vector2.new(25, 25)
+	wisp.Acceleration = Vector3.new(0, 1.4 * scale, 0)
+	wisp.Drag = 1
+	wisp.RotSpeed = NumberRange.new(-20, 20)
+	wisp.Rotation = NumberRange.new(0, 360)
+	wisp.EmissionDirection = Enum.NormalId.Top
+	wisp.Rate = 0
+	wisp.Enabled = false
+	wisp.Parent = muzzle
+	return wisp
 end
 
 -- The kit's Muzzle attachment cloned onto the gun beside `muzzle`, built once a muzzle.
@@ -803,6 +1133,10 @@ local function buildRig(muzzle: Attachment, template: Attachment, kit: TKit, isC
 			then muzzle.CFrame:PointToObjectSpace(port.Position)
 			else kit.Port * gunScale,
 		Casing = casingAt(kit, gunScale * kit.Size),
+		Muzzle = muzzle,
+		Wisp = newWisp(muzzle, template, isClose),
+		StreamFrom = -math.huge,
+		LastShot = -math.huge,
 	}
 	collect(copy, kit.Look.Muzzle, kit.Chance, false, rig)
 
@@ -862,6 +1196,10 @@ function gunFx.Muzzle(kitName: string, muzzle: Attachment, isClose: boolean, has
 	local now = os.clock()
 	emit(rig.Emitters, rig.Least, rig.Most, rig.Chances)
 	flashLight(rig.Light, if rig.IsClose then Tune.LIGHT_BRIGHTNESS_CLOSE else Tune.LIGHT_BRIGHTNESS, now)
+	if now - rig.LastShot > Tune.WISP_GAP then rig.StreamFrom = now end
+	rig.LastShot = now
+	smoking[rig] = nil
+	if rig.Wisp then streaming[rig] = true end
 
 	if hasCasing == false then return true end
 	if kit.CasingDelay > 0 then
@@ -875,7 +1213,7 @@ end
 
 local function newBurst(pool: TBurstPool, kit: TKit): TBurst
 	local copy = pool.Template:Clone()
-	scaleEmitters(copy, kit.Size)
+	scaleEmitters(copy, pool.Scale)
 	local burst: TBurst = {
 		Attachment = copy,
 		Emitters = {},
@@ -956,7 +1294,67 @@ local function burstAlong(pool: TBurstPool?, kit: TKit, at: Vector3, unit: Vecto
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 end
 
+-- A blast's floor bricks, in the floor's `color`, thrown up and out from `at` all round.
+local function scatterUp(bricks: { BasePart }, count: number, color: Color3, at: Vector3, floor: number)
+	if count == 0 or #bricks == 0 then return end
+	for _ = 1, count do
+		local angle = random:NextNumber(0, 2 * math.pi)
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local velocity = out * random:NextNumber(Tune.BLAST_DEBRIS_OUT_MIN, Tune.BLAST_DEBRIS_OUT_MAX)
+			+ Vector3.yAxis * random:NextNumber(Tune.BLAST_DEBRIS_UP_MIN, Tune.BLAST_DEBRIS_UP_MAX)
+		thrownPieces.Throw(pieces, bricks[random:NextInteger(1, #bricks)], color, at + out, velocity, floor)
+	end
+end
+
+-- Where a kit with a Blast lands, whatever it ended on: the upright burst a little off the wall it hit, its Ground
+-- burst on the floor under it (tinted the floor's colour, with its bricks), a long light, and its sound.
+local function landBlast(kit: TKit, at: Vector3, wall: RaycastResult?, floorParams: RaycastParams?, now: number)
+	if wall then
+		at += wall.Normal * Tune.BLAST_OFF_WALL
+	end
+	blasts.Add(at, kit.BlastRadius)
+	local onBlast = gunFx.OnBlast
+	if onBlast then onBlast(at, kit.BlastRadius) end
+	-- Not held to the bursts' budget or range, as a miss's impact: a blast too far to draw still carries to its Max.
+	local blastSound = kit.BlastSound
+	if blastSound then SoundsCore.PlayWorldNamed(Tune.GUN_SOUND_GROUP, blastSound, at) end
+	local distance = distanceFromCamera(at)
+	if burstsThisFrame >= Tune.MAX_BURSTS_PER_FRAME or distance > Tune.BLAST_RANGE then return end
+
+	burstsThisFrame += 1
+	local blast = takeBurst(kit.Blast :: TBurstPool, kit)
+	blast.Attachment.CFrame = CFrame.new(at)
+	emit(blast.Emitters, blast.Least, blast.Most, blast.Chances)
+	local light = blast.Light
+	if light and distance <= Tune.BLAST_LIGHT_NEAR then
+		flashLight(light, Tune.IMPACT_LIGHT_BRIGHTNESS, now, Tune.BLAST_LIGHT_HOLD)
+	end
+
+	local reach = kit.BlastRadius * Tune.BLAST_FLOOR_REACH
+	local lookUp = Tune.BLAST_FLOOR_LOOK_UP
+	local floor = sightCast(at + Vector3.yAxis * lookUp, Vector3.new(0, -(reach + lookUp), 0), floorParams)
+	local ground = kit.Ground
+	if not floor or not ground then return end
+	local surface = surfaceColor(floor)
+	local burst = takeBurst(ground, kit)
+	burst.Attachment.CFrame = facing(floor.Position, floor.Normal)
+	local tint = tintOf(surface)
+	for _, emitter in burst.Tinted do
+		emitter.Color = tint
+	end
+	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
+
+	local wanted = random:NextInteger(kit.BricksLeast, kit.BricksMost)
+	scatterUp(kit.Bricks, thrownPieces.Allowed(pieces, wanted, distance), surface, floor.Position, floor.Position.Y)
+end
+
 local function land(flight: TFlight, now: number)
+	local kit = flight.Kit
+	if kit.Blast then
+		landBlast(kit, flight.From + flight.Unit * flight.Length, flight.Wall, flight.FloorParams, now)
+		return
+	end
+
 	local at = flight.From + flight.Unit * flight.Length
 	local wall = flight.Wall
 	-- The sound is not held to the bursts' budget: a frame past its eighth burst still hears its misses, and
@@ -967,7 +1365,6 @@ local function land(flight: TFlight, now: number)
 	end
 
 	if burstsThisFrame >= Tune.MAX_BURSTS_PER_FRAME then return end
-	local kit = flight.Kit
 	local isBody = flight.IsBody
 	local pool = if isBody then kit.Hit else kit.Impact
 	local out = if isBody then -flight.Unit elseif wall then wall.Normal else nil
@@ -1056,6 +1453,12 @@ function gunFx.Shot(
 		end
 		along = distances
 	end
+	local voice: Sound? = nil
+	local flightSound = kit.FlightSound
+	if flightSound then
+		local _, started = SoundsCore.PlayWorldNamed(Tune.GUN_SOUND_GROUP, flightSound, from)
+		voice = started
+	end
 	flights[#flights + 1] = {
 		Kit = kit,
 		Shape = shape,
@@ -1080,12 +1483,87 @@ function gunFx.Shot(
 		IsShove = isShove == true,
 		HasLanded = false,
 		FloorParams = gunFx.FloorParams,
+		Voice = voice,
+		-- PlayWorldNamed plays it on a throwaway Attachment of its own.
+		VoiceAt = if voice then voice.Parent :: Attachment else nil,
+		Path = nil,
+		LastHead = from,
+		HasBounced = false,
+	}
+	return true
+end
+
+-- A lobbed shot (TGun.Lob) out of a muzzle at `from`, on `path` (GunsCore.Lob, traced from the head as the server
+-- traces it): the kit's bullet flies out of the muzzle, spinning on its line, onto the same first stop at the same
+-- moment, throws the kit's `Bounce` where it bounces and tumbles on, and blows (the kit's blast) where the arc ends, on
+-- its beat. False when the kit's templates are not in the place.
+function gunFx.Lob(kitName: string, from: Vector3, path: GunsCore.TLobPath, isClose: boolean): boolean
+	local kit = kitOf(kitName)
+	if not kit then return false end
+
+	-- The head's first leg drawn from the muzzle instead: the same fall onto the same point in the same time, so it
+	-- leaves the gun's tip and lands where the server deals it. Blending from the muzzle onto the head's arc slid the
+	-- grenade off the barrel's line.
+	local headLeg = path.Legs[1]
+	local seconds = headLeg.Seconds
+	local first = headLeg
+	if seconds > 1e-3 then
+		local stop = GunsCore.LobPoint(headLeg, path.Gravity, seconds)
+		first = {
+			From = from,
+			Velocity = (stop - from) / seconds + Vector3.yAxis * (0.5 * path.Gravity * seconds),
+			Start = 0,
+			Seconds = seconds,
+		}
+	end
+	local drawn = table.clone(path)
+	drawn.Legs = { first, path.Legs[2] }
+
+	local shape = kit.Bullet
+	local hasTrail = shape.TrailLife > 0 and distanceFromCamera(from) <= Tune.BURST_RANGE
+	-- First person starts it CLOSE_SKIP studs out, as a bullet.
+	local skip = if isClose then Tune.CLOSE_SKIP / math.max(first.Velocity.Magnitude, 1) else 0
+	local voice: Sound? = nil
+	local flightSound = kit.FlightSound
+	if flightSound then
+		local _, started = SoundsCore.PlayWorldNamed(Tune.GUN_SOUND_GROUP, flightSound, from)
+		voice = started
+	end
+	flights[#flights + 1] = {
+		Kit = kit,
+		Shape = shape,
+		Movers = takeMovers(shape),
+		Streak = nil,
+		NextTrail = if hasTrail then Tune.TRAIL_START else math.huge,
+		StreakWidth = 0,
+		Span = 0,
+		From = from,
+		Unit = Vector3.zero,
+		Facing = CFrame.identity,
+		Length = 0,
+		Speed = first.Velocity.Magnitude,
+		Born = os.clock() - LEAD - math.min(skip, path.Seconds),
+		Wall = nil,
+		IsBody = false,
+		BossHit = nil,
+		BossAlong = 0,
+		Passes = nil,
+		NextPass = 1,
+		IsShove = false,
+		HasLanded = false,
+		FloorParams = gunFx.FloorParams,
+		Voice = voice,
+		VoiceAt = if voice then voice.Parent :: Attachment else nil,
+		Path = drawn,
+		LastHead = from,
+		HasBounced = false,
 	}
 	return true
 end
 
 -- The trail's pixels the bullet has passed since last frame, each left where it dropped.
 local function dropTrail(flight: TFlight, shape: TBullet, head: number)
+	head -= shape.TrailBack
 	local nextAt = flight.NextTrail
 	if nextAt > head then return end
 	local trails, at = shape.Trails, shape.TrailAt
@@ -1097,18 +1575,150 @@ local function dropTrail(flight: TFlight, shape: TBullet, head: number)
 	-- little as one dropped that much earlier would: the taper is by distance, like the Train's squares.
 	local from, unit, every = flight.From, flight.Unit, shape.TrailEvery
 	local perStud = count / (flight.Speed * shape.TrailLife)
+	local smokes = shape.Smokes
 	while nextAt <= head do
-		at.Position = from + unit * nextAt
-		fxBudget.Emit(trails[math.min(math.floor((head - nextAt) * perStud) + 1, count)], 1, at.Position)
+		local point = from + unit * nextAt
+		at.Position = point
+		fxBudget.Emit(trails[math.min(math.floor((head - nextAt) * perStud) + 1, count)], 1, point)
+		for _, smoke in smokes do
+			fxBudget.Emit(smoke, 1, point)
+		end
 		nextAt += every
 	end
 	flight.NextTrail = nextAt
+end
+
+-- Where a lob on `path` is `age` seconds after the shot, how fast it goes, and which leg it is on.
+local function lobAt(path: GunsCore.TLobPath, age: number): (Vector3, Vector3, number)
+	local legs = path.Legs
+	local second = legs[2]
+	local legIndex = if second and age >= second.Start then 2 else 1
+	local leg = legs[legIndex]
+	local t = math.clamp(age - leg.Start, 0, leg.Seconds)
+	local gravity = path.Gravity
+	return GunsCore.LobPoint(leg, gravity, t), leg.Velocity - Vector3.yAxis * gravity * t, legIndex
+end
+
+-- A lob's trail: the pixels it passed since last frame, dropped along the chord from `last` to `head`, each further
+-- back the smaller (dropTrail's taper, at the lob's speed now).
+local function dropLobTrail(flight: TFlight, shape: TBullet, last: Vector3, head: Vector3, speed: number)
+	local trails, at = shape.Trails, shape.TrailAt
+	local count = #trails
+	local chord = head - last
+	local length = chord.Magnitude
+	if count == 0 or not at or flight.NextTrail == math.huge or length < 1e-3 then return end
+
+	local unit = chord / length
+	local perStud = count / (math.max(speed, 1) * shape.TrailLife)
+	local smokes = shape.Smokes
+	local nextAt = flight.NextTrail
+	while nextAt <= length do
+		local point = last + unit * nextAt
+		at.Position = point
+		fxBudget.Emit(trails[math.min(math.floor((length - nextAt) * perStud) + 1, count)], 1, point)
+		for _, smoke in smokes do
+			fxBudget.Emit(smoke, 1, point)
+		end
+		nextAt += shape.TrailEvery
+	end
+	flight.NextTrail = nextAt - length
+end
+
+-- A lob's bounce: the kit's `Bounce` off the surface, in its colour, a light, a few of its bricks, the surface's own
+-- impact sound and the gun's BounceSound over it.
+local function bounceLob(flight: TFlight, kit: TKit, path: GunsCore.TLobPath, now: number)
+	local at, surface = path.BounceAt, path.BounceSurface
+	if not at or not surface then return end
+	local sound = Tune.IMPACT_SOUNDS[surface.Material] or Tune.IMPACT_SOUND
+	SoundsCore.PlayWorldRandom(Tune.IMPACT_SOUND_GROUP, sound, at)
+	local bounceSound = kit.BounceSound
+	if bounceSound then SoundsCore.PlayWorldNamed(Tune.GUN_SOUND_GROUP, bounceSound, at) end
+	local pool = kit.Bounce
+	local distance = distanceFromCamera(at)
+	if not pool or burstsThisFrame >= Tune.MAX_BURSTS_PER_FRAME or distance > Tune.BURST_RANGE then return end
+
+	burstsThisFrame += 1
+	local burst = takeBurst(pool, kit)
+	burst.Attachment.CFrame = facing(at, surface.Normal)
+	local color = surfaceColor(surface)
+	local tint = tintOf(color)
+	for _, emitter in burst.Tinted do
+		emitter.Color = tint
+	end
+	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
+	local light = burst.Light
+	if light and distance <= Tune.IMPACT_LIGHT_NEAR then flashLight(light, Tune.IMPACT_LIGHT_BRIGHTNESS, now) end
+
+	local wanted = math.round(random:NextInteger(kit.BricksLeast, kit.BricksMost) * Tune.LOB_BOUNCE_BRICKS)
+	scatter(kit.Bricks, thrownPieces.Allowed(pieces, wanted, distance), color, at, surface.Normal, flight.FloorParams)
+end
+
+-- A flight that got there: its parts back to the pool and its sound fading out.
+local function release(flight: TFlight, now: number)
+	local movers = flight.Movers
+	if movers then
+		for _, mover in movers do
+			motorParts.Release(flight.Shape.Pool, mover)
+		end
+		flight.Movers = nil
+	end
+	local voice, voiceAt = flight.Voice, flight.VoiceAt
+	if voice and voiceAt then
+		fadingVoices[voice] = { At = now, Volume = voice.Volume, Holder = voiceAt }
+		flight.Voice = nil
+		flight.VoiceAt = nil
+	end
+end
+
+-- One frame of a lob (gunFx.Lob): on its arc, nose first and spinning, tumbling after the bounce; its blast when the
+-- arc ends. False once it has blown (the caller drops it).
+local function stepLob(flight: TFlight, path: GunsCore.TLobPath, now: number): boolean
+	local kit, shape = flight.Kit, flight.Shape
+	local age = now - flight.Born
+	local head, velocity, legIndex = lobAt(path, age)
+	local speed = velocity.Magnitude
+	dropLobTrail(flight, shape, flight.LastHead, head, speed)
+	flight.LastHead = head
+	local voiceAt = flight.VoiceAt
+	if voiceAt then voiceAt.WorldPosition = head end
+	if legIndex == 2 and not flight.HasBounced then
+		flight.HasBounced = true
+		bounceLob(flight, kit, path, now)
+	end
+
+	if age >= path.Seconds then
+		release(flight, now)
+		if kit.Blast then landBlast(kit, path.At, path.Surface, flight.FloorParams, now) end
+		return false
+	end
+
+	local movers = flight.Movers
+	if not movers then return true end
+	local look = kit.Look
+	local ahead = if speed > 1e-3 then CFrame.lookAt(Vector3.zero, velocity / speed) else flight.Facing
+	flight.Facing = ahead
+	local turn = if flight.HasBounced
+		then CFrame.fromAxisAngle(Vector3.xAxis, (age - path.BounceTime) * Tune.LOB_TUMBLE)
+		else CFrame.fromAxisAngle(look.SpinAxis, age * look.SpinSpeed)
+	local facingNow = ahead * turn
+	local offsets = shape.Offsets
+	for i, mover in movers do
+		mover.Joint.Transform = facingNow * offsets[i] + head
+	end
+	return true
 end
 
 -- The bullet goes to where it lands and the streak runs on into that point, so it closes rather than vanishing.
 local function stepFlights(now: number)
 	for index = #flights, 1, -1 do
 		local flight = flights[index]
+		local path = flight.Path
+		if path then
+			if stepLob(flight, path, now) then continue end
+			flights[index] = flights[#flights]
+			flights[#flights] = nil
+			continue
+		end
 		local look = flight.Kit.Look
 		local age = now - flight.Born
 		local tip = age * flight.Speed
@@ -1117,6 +1727,8 @@ local function stepFlights(now: number)
 		local from, unit = flight.From, flight.Unit
 		local head = math.min(tip, length)
 		dropTrail(flight, shape, head)
+		local voiceAt = flight.VoiceAt
+		if voiceAt then voiceAt.WorldPosition = from + unit * head end
 		local bossHit = flight.BossHit
 		if bossHit and tip >= flight.BossAlong then
 			flight.BossHit = nil
@@ -1133,13 +1745,7 @@ local function stepFlights(now: number)
 		end
 		if not flight.HasLanded and tip >= length then
 			flight.HasLanded = true
-			local movers = flight.Movers
-			if movers then
-				for _, mover in movers do
-					motorParts.Release(shape.Pool, mover)
-				end
-				flight.Movers = nil
-			end
+			release(flight, now)
 			land(flight, now)
 		end
 
@@ -1184,6 +1790,45 @@ local function stepFlights(now: number)
 	end
 end
 
+local function fadeVoices(now: number)
+	for voice, fade in fadingVoices do
+		local share = 1 - (now - fade.At) / Tune.FLIGHT_SOUND_FADE
+		if share > 0 then
+			voice.Volume = fade.Volume * share
+			continue
+		end
+		fadingVoices[voice] = nil
+		voice:Stop()
+		fade.Holder:Destroy()
+	end
+end
+
+-- A stream that has stopped starts its muzzle smoking (Tune.WISP_*); a smoking muzzle puffs what it owes.
+local function stepWisps(now: number)
+	for rig in streaming do
+		if now - rig.LastShot <= Tune.WISP_GAP then continue end
+		streaming[rig] = nil
+		local length = rig.LastShot - rig.StreamFrom
+		if length < Tune.WISP_FROM then continue end
+		smoking[rig] = { From = now, Last = now, Heat = math.min(length / Tune.WISP_FULL_AFTER, 1), Owed = 0 }
+	end
+
+	for rig, smoke in smoking do
+		local since = now - smoke.From
+		local wisp, muzzle = rig.Wisp, rig.Muzzle
+		if since >= Tune.WISP_SECONDS or not wisp or not muzzle.Parent then
+			smoking[rig] = nil
+			continue
+		end
+		smoke.Owed += Tune.WISP_RATE * smoke.Heat * (1 - since / Tune.WISP_SECONDS) * (now - smoke.Last)
+		smoke.Last = now
+		local count = smoke.Owed // 1
+		if count < 1 then continue end
+		smoke.Owed -= count
+		fxBudget.Emit(wisp, count, muzzle.WorldPosition)
+	end
+end
+
 function gunFx.Step()
 	burstsThisFrame = 0
 	local now = os.clock()
@@ -1194,7 +1839,9 @@ function gunFx.Step()
 	end
 
 	stepFlights(now)
+	fadeVoices(now)
 	ejectDueCasings(now)
+	stepWisps(now)
 	-- Read each frame: a bench swaps the floor while it stands.
 	pieces.FloorParams = gunFx.FloorParams
 	casings.FloorParams = gunFx.FloorParams

@@ -1,7 +1,8 @@
 --!nonstrict
 -- The equipment page's info panel (his right panel, Item Info Container): the picked piece's slot, its own model on his
--- preview card with its rarity tag, its name and ?, what it adds counting up on his stat rows, its words, SHOW ON
--- CHARACTER (Settings' switch), and his slab: EQUIP, EQUIPPED (UNEQUIP? under the hand) or, for a piece not got yet,
+-- preview card with its rarity tag and a swatch for each of its looks, its name and ?, what it adds counting up on his
+-- stat rows, what its set adds once a piece of it is in every slot, its words, SHOW ON CHARACTER (Settings' switch),
+-- and his slab: EQUIP, EQUIPPED (UNEQUIP? under the hand), LOCKED for a look not owned or, for a piece not got yet,
 -- who drops it. The ? opens where the piece comes from over the rows; pressing the slab of a piece not got opens it too.
 -- A pick deals the details in again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -37,8 +39,6 @@ local Layout = table.freeze({
 	RIGHT = 40,
 	TOP = 190,
 	SIZE = Vector2.new(440, 850),
-	-- Kept inside the 1024 px texture at the panel's grown height (up to about 940 under the top bar).
-	TEXTURE = Vector2.new(380, 80),
 	BRACKET_LENGTH = 24,
 	-- The header (Heading's panel title): the title row's left and middle, the rule.
 	HEADER = Vector2.new(24, 39),
@@ -51,20 +51,30 @@ local Layout = table.freeze({
 	TAG = Vector2.new(12, 199),
 	TAG_SIZE = Vector2.new(104, 28),
 	TAG_TEXT = 20,
+	-- The looks' swatches, down the preview card's right edge from its top, one a look: the first's corner, their
+	-- size and the gap between two, the piece's picture in one, and the badge in its corner.
+	SWATCH = Vector2.new(332, 12),
+	SWATCH_SIZE = 48,
+	SWATCH_GAP = 8,
+	SWATCH_PICTURE = 40,
+	SWATCH_BADGE = Vector2.new(29, 3),
+	SWATCH_BADGE_SIZE = 16,
 	-- The name (every details panel's: 56, shrinking to fit) and the ?.
 	NAME = Vector2.new(24, 344),
 	NAME_TEXT = 56,
 	HELP = Vector2.new(376, 352),
 	HELP_SIZE = DetailParts.Look.HELP_SIZE,
-	-- His stat rows: the first's top, the step to the next, the size; inside, the number's corner and the words after it.
+	-- The bonus rows (StatParts.Bonus): the first's top, the step to the next, the size.
 	STAT_X = 24,
-	STAT_TOP = 410,
-	STAT_STEP = 76,
-	STAT_SIZE = Vector2.new(392, 64),
-	STAT_VALUE = Vector2.new(18, 16),
-	STAT_VALUE_TEXT = 32,
-	STAT_GAP = 14,
+	STAT_TOP = 414,
+	STAT_STEP = 54,
+	STAT_SIZE = Vector2.new(392, StatParts.Look.BONUS_HEIGHT),
 	STAT_LABEL_TEXT = 20,
+	-- The set's row under the piece's own: the set's name and how many of it are worn on its first line (the count
+	-- against its right end), what the whole set adds as a bonus row under it.
+	SET_HEIGHT = 74,
+	SET_NAME_HEIGHT = 24,
+	SET_BONUS_Y = 30,
 	-- The words under the rows: 20 below the last.
 	DESCRIPTION_GAP = 20,
 	DESCRIPTION_WIDTH = 392,
@@ -84,11 +94,10 @@ local Layout = table.freeze({
 	SOURCE_GAP = 12,
 })
 
--- A stat row's edge and face (every details panel's stat box), and SHOW's dim while its piece is not got.
+-- SHOW's dim while its piece is not got, and how far a set's bonus is faded while the set is not whole.
 local Colors = table.freeze({
-	ROW_EDGE = Color3.fromRGB(54, 47, 73),
-	ROW_FACE = Color3.fromRGB(29, 25, 47),
 	OFF_TRANSPARENCY = 0.55,
+	SET_OFF_TRANSPARENCY = 0.5,
 })
 
 -- The header's glyph for each slot.
@@ -166,24 +175,6 @@ local function titleOf(state: Types.TEquipmentState, row: number): (() -> number
 	end
 end
 
-local function rowFace(props: { [any]: any }): Frame
-	return create("Frame")({
-		BackgroundColor3 = Colors.ROW_EDGE,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.new(1, -2, 1, -2),
-			BackgroundColor3 = Colors.ROW_FACE,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
-		props,
-	})
-end
-
 -- The header: the picked piece's slot, a panel's title (Heading), with its slot's glyph.
 local function header(state: Types.TEquipmentState, item: () -> any): { Instance }
 	local slide, faded = titleOf(state, Rows.HEADER)
@@ -219,10 +210,129 @@ local function header(state: Types.TEquipmentState, item: () -> any): { Instance
 	}
 end
 
--- His preview card: the piece's model swaying on it, swung in on each pick, and its rarity's tag stamped down.
-local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -> number): Frame
+-- The looks of the piece on show, a swatch each down the preview card's right edge: the piece in that look, ringed
+-- while it is the one on show, ticked on the one the piece is worn in, locked on one not owned. A piece with only
+-- its own look shows none.
+local function swatches(
+	state: Types.TEquipmentState,
+	actions: Types.TEquipmentActions,
+	item: () -> any,
+	rarity: () -> any,
+	dealt: () -> number
+): { Instance }
+	local looks = derive(function(): number
+		local current = item()
+		return 1 + #(if current then current.Skins or {} else {})
+	end)
+	local size = Layout.SWATCH_SIZE
+	local buttons = table.create(Parts.MAX_LOOKS)
+	for index = 1, Parts.MAX_LOOKS do
+		local shownLook = index - 1
+		local hand = Hand.React("Take")
+		local isShown = derive(function(): boolean
+			return looks() > 1 and index <= looks()
+		end)
+		local isOwned = derive(function(): boolean
+			local current = item()
+			return current ~= nil and state.Owned()[current.Id] == true and Parts.OwnsLook(state, current.Id, shownLook)
+		end)
+		buttons[index] = Components.Button({
+			Name = `Look{index}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(
+				Layout.SWATCH.X + size / 2,
+				Layout.SWATCH.Y + (index - 1) * (size + Layout.SWATCH_GAP) + size / 2
+			),
+			Size = UDim2.fromOffset(size, size),
+			BackgroundTransparency = 1,
+			ZIndex = 5,
+			Visible = isShown,
+			Activated = function()
+				hand.Commit()
+				actions.PickLook(shownLook)
+			end,
+			hand.Events,
+			create("UIScale")({
+				Scale = function()
+					return Motion.Decelerate(dealt()) * hand.Scale()
+				end,
+			}),
+			Parts.Ring(4, {
+				Size = UDim2.fromScale(1, 1),
+				Visible = function()
+					return state.Look() == shownLook
+				end,
+			}),
+			Components.Card({
+				Accent = function()
+					return Parts.EdgeOf(rarity().Accent)
+				end,
+				Glow = function()
+					return rarity().Accent
+				end,
+				Tint = 0.4,
+				Edge = 3,
+			}, {
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 2,
+				Hand.WashLayer(hand, 3, 2),
+				-- A swatch the piece on show has no look for draws no piece (0): hidden, it would still copy a model
+				-- into its picture each time another piece is picked.
+				Parts.Picture(function(): number
+					local current = item()
+					return if current and isShown() then current.Id else 0
+				end, {
+					Tint = function(): Color3
+						return if isOwned() then Palette.White else Parts.LOCKED_TINT
+					end,
+					Transparency = function(): number
+						return if isOwned() then 0 else Parts.LOCKED_TRANSPARENCY
+					end,
+				}, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.52),
+					Size = UDim2.fromOffset(Layout.SWATCH_PICTURE, Layout.SWATCH_PICTURE),
+					ZIndex = 4,
+				}, function(): number
+					return shownLook
+				end),
+				Parts.Badge("Check", Layout.SWATCH_BADGE_SIZE, {
+					Name = "Worn",
+					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
+					ZIndex = 5,
+					Visible = function()
+						local current = item()
+						return isOwned() and current ~= nil and Parts.HeldLook(state, current.Id) == shownLook
+					end,
+				}),
+				Parts.Badge("Lock", Layout.SWATCH_BADGE_SIZE, {
+					Name = "Locked",
+					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
+					ZIndex = 5,
+					Visible = function()
+						return not isOwned()
+					end,
+				}),
+			}),
+		})
+	end
+
+	return buttons
+end
+
+-- His preview card: the piece's model swaying on it in the look on show, swung in on each pick, its rarity's tag
+-- stamped down and its looks' swatches down its right edge.
+local function preview(
+	state: Types.TEquipmentState,
+	actions: Types.TEquipmentActions,
+	item: () -> any,
+	sway: () -> number
+): Frame
 	local dealt = Parts.Dealt(state, rowAt(Rows.PREVIEW), Timing.DEAL)
-	local picked = Parts.Dealt(state, rowAt(Rows.PREVIEW), Timing.PICK, state.SelectedAt)
+	-- The model swings in on a pick of a piece, and of another look of it.
+	local picked = Parts.Dealt(state, rowAt(Rows.PREVIEW), Timing.PICK, function(): number
+		return math.max(state.SelectedAt(), state.LookAt())
+	end)
 	local tagged = Parts.Dealt(state, rowAt(Rows.NAME), Timing.TAG_IN, state.SelectedAt)
 	local rarity = derive(function()
 		local current = item()
@@ -263,6 +373,7 @@ local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -
 			local current = item()
 			return if current then current.Id else 0
 		end, {
+			-- A look not owned is shown in its own colours, so it can be judged: the slab says it is locked.
 			Tint = function()
 				return if isOwned() then Palette.White else Parts.LOCKED_TINT
 			end,
@@ -281,47 +392,56 @@ local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -
 					return Motion.Decelerate(picked()) * (1 + Timing.PICK_POP * Motion.Bump(picked()))
 				end,
 			}),
-		}),
-		create("Frame")({
-			Name = "Tag",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.TAG.X + Layout.TAG_SIZE.X / 2, Layout.TAG.Y + Layout.TAG_SIZE.Y / 2),
-			Size = UDim2.fromOffset(Layout.TAG_SIZE.X, Layout.TAG_SIZE.Y),
-			BackgroundColor3 = function()
+		}, state.Look),
+		swatches(state, actions, item, rarity, dealt),
+		Components.Tag({
+			Accent = function()
 				return rarity().Accent
 			end,
-			BackgroundTransparency = function()
+			Text = function()
+				return rarity().Text
+			end,
+			IsInk = function()
+				return rarity().IsInk
+			end,
+			Transparency = function()
 				return 1 - Motion.Out(tagged())
 			end,
-			BorderSizePixel = 0,
+			Height = Layout.TAG_SIZE.Y,
+			Width = Layout.TAG_SIZE.X,
+			TextSize = Layout.TAG_TEXT,
+			-- The word centred in his fixed width, as before.
+			Pad = 0,
+		}, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.TAG.X + Layout.TAG_SIZE.X / 2, Layout.TAG.Y + Layout.TAG_SIZE.Y / 2),
 			ZIndex = 5,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			create("UIScale")({
 				Scale = function()
 					return 1 + Timing.TAG_STAMP * (1 - Motion.Decelerate(tagged()))
-				end,
-			}),
-			Label({
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = Layout.TAG_TEXT,
-				TextColor3 = function()
-					return if rarity().IsInk then Palette.Ink else Palette.White
-				end,
-				TextTransparency = function()
-					return 1 - Motion.Out(tagged())
-				end,
-				Text = function()
-					return rarity().Text
 				end,
 			}),
 		}),
 	})
 end
 
--- One of the piece's stat rows, unrolling from its left end, its number counting up.
-local function statRow(state: Types.TEquipmentState, item: () -> any, index: number): Frame
+-- Each bonus's picture.
+local STAT_ICONS = table.freeze({
+	MaxHealth = EIcons.Revive,
+	Armor = EIcons.UpgradeArmor,
+	KillGold = EIcons.UpgradeGreed,
+	Damage = EIcons.UpgradeDamage,
+	Haste = EIcons.UpgradeHaste,
+})
+
+-- A bonus's amount counted `share` of the way up, and its words.
+local function bonusWords(bonus: any, share: number): (string, string)
+	return EquipmentCore.StatText({ Stat = bonus.Stat, Value = bonus.Value * share })
+end
+
+-- One of the piece's bonus rows (StatParts.Bonus): it drops in, its band drawing out from the left and its amount
+-- counting up.
+local function statRow(state: Types.TEquipmentState, item: () -> any, index: number): { Instance }
 	local delay = rowAt(Rows.STATS + index - 1)
 	local unrolled = Parts.Dealt(state, delay, Timing.DEAL, state.SelectedAt)
 	local counted = Parts.Dealt(state, delay, ScreenMotion.Timing.COUNT, state.SelectedAt)
@@ -330,11 +450,9 @@ local function statRow(state: Types.TEquipmentState, item: () -> any, index: num
 		return if current then current.Stats[index] else nil
 	end)
 	-- Derived, so the count writes its text only when the number it shows moves on.
-	local number = derive(function(): string
+	local amount = derive(function(): string
 		local current = bonus()
-		if not current then return "" end
-		-- The number only (StatText's first return), counted on an ease-out.
-		return (EquipmentCore.StatText({ Stat = current.Stat, Value = current.Value * Motion.Out(counted()) }))
+		return if current then (bonusWords(current, Motion.Out(counted()))) else ""
 	end)
 	local words = derive(function(): string
 		local current = bonus()
@@ -343,49 +461,151 @@ local function statRow(state: Types.TEquipmentState, item: () -> any, index: num
 		return text
 	end)
 
-	return rowFace({
-		Name = `Stat{index}`,
-		Position = UDim2.fromOffset(Layout.STAT_X, Layout.STAT_TOP + Layout.STAT_STEP * (index - 1)),
-		Size = function()
-			return UDim2.fromOffset(math.round(Layout.STAT_SIZE.X * Motion.Decelerate(unrolled())), Layout.STAT_SIZE.Y)
+	return Components.FadeGroup(`Stat{index}`, function(): number
+		return Motion.Out(unrolled())
+	end, {
+		Position = function()
+			return UDim2.fromOffset(
+				Layout.STAT_X,
+				Layout.STAT_TOP
+					+ Layout.STAT_STEP * (index - 1)
+					- math.round(ScreenMotion.Timing.PIECE_DROP * (1 - Motion.Decelerate(unrolled())))
+			)
 		end,
-		Visible = function()
-			return bonus() ~= nil
+		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.STAT_SIZE.Y),
+		ZIndex = 4,
+	}, {
+		StatParts.Bonus({
+			Icon = function()
+				local current = bonus()
+				return if current then STAT_ICONS[current.Stat] or EIcons.Star else EIcons.Star
+			end,
+			Amount = amount,
+			Words = words,
+			Drawn = function()
+				return Motion.Out(counted())
+			end,
+		}, {
+			Visible = function()
+				return bonus() ~= nil
+			end,
+		}),
+	})
+end
+
+-- The set's row under the piece's own bonuses: the set's name and how many of it are worn, and what the whole set
+-- adds as a bonus row, dimmed until a piece of it is in every slot and its name lit gold once it is. Only on a piece
+-- that belongs to a set.
+local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance }
+	local set = derive(function()
+		local current = item()
+		return if current and current.Set then EquipmentCore.SETS[current.Set] else nil
+	end)
+	-- The row the description would deal on: the set's row takes its place in the wave and the words follow.
+	local delay = rowAt(Rows.DESCRIPTION)
+	local unrolled = Parts.Dealt(state, delay, Timing.DEAL, state.SelectedAt)
+	local counted = Parts.Dealt(state, delay, ScreenMotion.Timing.COUNT, state.SelectedAt)
+	local worn = derive(function(): number
+		local current = item()
+		if not current or not current.Set then return 0 end
+		local count = 0
+		for _, itemId in state.Equipped() do
+			local piece = PIECES[itemId]
+			if piece and piece.Set == current.Set then
+				count += 1
+			end
+		end
+		return count
+	end)
+	local isWhole = derive(function(): boolean
+		return worn() >= #EquipmentCore.SLOTS
+	end)
+	local bonus = derive(function()
+		local current = set()
+		return if current then current.Stats[1] else nil
+	end)
+	local amount = derive(function(): string
+		local current = bonus()
+		return if current then (bonusWords(current, Motion.Out(counted()))) else ""
+	end)
+	local words = derive(function(): string
+		local current = bonus()
+		if not current then return "" end
+		local _, text = EquipmentCore.StatText(current)
+		return text
+	end)
+	local nameColor = function(): Color3
+		return if isWhole() then Palette.Gold else Palette.Lavender
+	end
+
+	return Components.FadeGroup("Set", function(): number
+		return Motion.Out(unrolled())
+	end, {
+		Position = function()
+			local current = item()
+			local count = if current then #current.Stats else 0
+			return UDim2.fromOffset(
+				Layout.STAT_X,
+				Layout.STAT_TOP
+					+ Layout.STAT_STEP * count
+					- math.round(ScreenMotion.Timing.PIECE_DROP * (1 - Motion.Decelerate(unrolled())))
+			)
 		end,
-		ClipsDescendants = true,
+		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.SET_HEIGHT),
+		ZIndex = 4,
+	}, {
 		create("Frame")({
-			Name = "Line",
-			Position = UDim2.fromOffset(Layout.STAT_VALUE.X, Layout.STAT_VALUE.Y),
-			Size = UDim2.fromOffset(Layout.STAT_SIZE.X - 2 * Layout.STAT_VALUE.X, Layout.STAT_VALUE_TEXT),
+			Name = "Set",
+			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			ZIndex = 2,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, Layout.STAT_GAP),
-			}),
+			Visible = function()
+				return set() ~= nil
+			end,
+			ZIndex = 4,
 			Label({
-				Name = "Value",
-				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				TextSize = Layout.STAT_VALUE_TEXT,
-				TextColor3 = Palette.Green,
-				Text = number,
-			}),
-			Label({
-				Name = "Words",
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_LABEL_TEXT),
+				Name = "Name",
+				Size = UDim2.new(1, 0, 0, Layout.SET_NAME_HEIGHT),
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.STAT_LABEL_TEXT,
-				TextColor3 = Palette.Lavender,
-				TextTransparency = function()
-					return 1 - Motion.Out(unrolled())
+				TextYAlignment = Enum.TextYAlignment.Center,
+				TextColor3 = nameColor,
+				Text = function()
+					local current = set()
+					return if current then `{string.upper(current.Name)} SET` else ""
 				end,
-				Text = words,
+				ZIndex = 5,
+			}),
+			Label({
+				Name = "Count",
+				Size = UDim2.new(1, 0, 0, Layout.SET_NAME_HEIGHT),
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				FontFace = Font.DisplayBold,
+				TextSize = Layout.STAT_LABEL_TEXT,
+				TextColor3 = nameColor,
+				Text = function()
+					return `{worn()} / {#EquipmentCore.SLOTS}`
+				end,
+				ZIndex = 5,
+			}),
+			StatParts.Bonus({
+				Icon = function()
+					local current = bonus()
+					return if current then STAT_ICONS[current.Stat] or EIcons.Star else EIcons.Star
+				end,
+				Amount = amount,
+				Words = words,
+				Accent = function()
+					return if isWhole() then Palette.Gold else Palette.Green
+				end,
+				Drawn = function()
+					return Motion.Out(counted())
+				end,
+				Transparency = function()
+					return if isWhole() then 0 else Colors.SET_OFF_TRANSPARENCY
+				end,
+			}, {
+				Position = UDim2.fromOffset(0, Layout.SET_BONUS_Y),
 			}),
 		}),
 	})
@@ -415,36 +635,39 @@ local function help(
 		end, {
 			Position = UDim2.fromOffset(Layout.HELP.X + Layout.HELP_SIZE / 2, Layout.HELP.Y + Layout.HELP_SIZE / 2),
 		}),
-		Components.Panel({ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green }, {
-			Name = "Where",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(Layout.WHERE.X + Layout.DESCRIPTION_WIDTH / 2, Layout.WHERE.Y),
-			Size = function()
-				local current = item()
-				local bounds = if current then textBounds()[current.Id] else nil
-				local textHeight = if bounds then bounds.Y else Layout.WHERE_TEXT
-				return UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, textHeight + 2 * Layout.WHERE_PAD)
-			end,
-			Visible = isOpenShown,
-			ZIndex = 6,
-			create("UIScale")({ Scale = opened }),
-			Label({
-				Position = UDim2.fromOffset(Layout.WHERE_PAD, Layout.WHERE_PAD),
-				Size = UDim2.new(1, -2 * Layout.WHERE_PAD, 1, -2 * Layout.WHERE_PAD),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.WHERE_TEXT,
-				TextWrapped = true,
-				TextTransparency = function()
-					return 1 - opened()
-				end,
-				Text = function()
+		Components.Panel(
+			{ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green, HasInsetLine = false },
+			{
+				Name = "Where",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.fromOffset(Layout.WHERE.X + Layout.DESCRIPTION_WIDTH / 2, Layout.WHERE.Y),
+				Size = function()
 					local current = item()
-					return if current then EquipmentCore.WhereFrom(current) else ""
+					local bounds = if current then textBounds()[current.Id] else nil
+					local textHeight = if bounds then bounds.Y else Layout.WHERE_TEXT
+					return UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, textHeight + 2 * Layout.WHERE_PAD)
 				end,
-				ZIndex = 2,
-			}),
-		}),
+				Visible = isOpenShown,
+				ZIndex = 6,
+				create("UIScale")({ Scale = opened }),
+				Label({
+					Position = UDim2.fromOffset(Layout.WHERE_PAD, Layout.WHERE_PAD),
+					Size = UDim2.new(1, -2 * Layout.WHERE_PAD, 1, -2 * Layout.WHERE_PAD),
+					TextXAlignment = Enum.TextXAlignment.Center,
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.WHERE_TEXT,
+					TextWrapped = true,
+					TextTransparency = function()
+						return 1 - opened()
+					end,
+					Text = function()
+						local current = item()
+						return if current then EquipmentCore.WhereFrom(current) else ""
+					end,
+					ZIndex = 2,
+				}),
+			}
+		),
 	}
 end
 
@@ -489,15 +712,22 @@ local function toggle(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	})
 end
 
--- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), or who drops a piece not got.
+-- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), LOCKED for a look not owned, or who
+-- drops a piece not got. EQUIPPED is the piece worn in the look on show: worn in another, the slab says EQUIP.
 local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Hand.TReaction): { Instance }
 	local isOwned = derive(function(): boolean
 		local current = item()
 		return current ~= nil and state.Owned()[current.Id] == true
 	end)
+	local isLookOwned = derive(function(): boolean
+		local current = item()
+		return current ~= nil and Parts.OwnsLook(state, current.Id, state.Look())
+	end)
 	local isWorn = derive(function(): boolean
 		local current = item()
-		return current ~= nil and state.Equipped()[current.Slot] == current.Id
+		return current ~= nil
+			and state.Equipped()[current.Slot] == current.Id
+			and Parts.HeldLook(state, current.Id) == state.Look()
 	end)
 	-- 1 while the hand is on an EQUIPPED slab: its words become UNEQUIP?.
 	local asking = Hand.Spring(function(): number
@@ -535,7 +765,13 @@ local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Ha
 		DetailParts.SlabWords(nil, "EQUIP", {
 			Name = "Equip",
 			Visible = function()
-				return isOwned() and not isWorn()
+				return isOwned() and isLookOwned() and not isWorn()
+			end,
+		}),
+		DetailParts.SlabWords(EIcons.Lock, "LOCKED", {
+			Name = "Locked",
+			Visible = function()
+				return isOwned() and not isLookOwned()
 			end,
 		}),
 		-- Who drops a piece not got: the boss's face and name, or LOCKED for one nothing drops yet.
@@ -591,6 +827,11 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		local current = item()
 		return current ~= nil and state.Owned()[current.Id] == true
 	end)
+	-- A look not owned dims the slab as a piece not got does.
+	local isLive = derive(function(): boolean
+		local current = item()
+		return isOwned() and current ~= nil and Parts.OwnsLook(state, current.Id, state.Look())
+	end)
 	local hand = Hand.React("Operate", isOwned)
 	local flash = derive(function(): number
 		local current = item()
@@ -625,7 +866,7 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		}),
 		Components.Slab({
 			Kind = function()
-				return if isOwned() then "Go" else "Off"
+				return if isLive() then "Go" else "Off"
 			end,
 			Marks = true,
 			Brackets = true,
@@ -667,7 +908,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	end
 	local nameSlide, nameFaded = titleOf(state, Rows.NAME)
 	local described = Parts.Dealt(state, rowAt(Rows.DESCRIPTION), Timing.DEAL, state.SelectedAt)
-	-- 0 to 1 as where the piece comes from opens over the rows; the words under them make way for it.
+	-- 0 to 1 as where the piece comes from opens over the rows.
 	local helpOpened = Hand.Spring(function()
 		return if state.IsHelpOpen() then 1 else 0
 	end, Timing.HELP)
@@ -695,7 +936,6 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Tall = true,
 			Brackets = true,
 			BracketLength = Layout.BRACKET_LENGTH,
-			TexturePhase = Layout.TEXTURE,
 		}, {
 			Name = "Panel",
 			Size = UDim2.fromScale(1, 1),
@@ -709,7 +949,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			}),
 			Components.Sheen(landed, 3),
 			header(state, item),
-			preview(state, item, sway),
+			preview(state, actions, item, sway),
 			Label({
 				Name = "ItemName",
 				Position = function()
@@ -726,15 +966,21 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
 			}),
 			rows,
+			setRow(state, item),
 			Label({
 				Name = "Description",
 				Position = function()
 					local current = item()
 					local count = if current then #current.Stats else 0
+					-- A piece of a set has the set's row under its own.
+					local setRise = if current and current.Set
+						then Layout.SET_HEIGHT + Layout.STAT_STEP - Layout.STAT_SIZE.Y
+						else 0
 					return UDim2.fromOffset(
 						Layout.STAT_X,
 						Layout.STAT_TOP
 							+ Layout.STAT_STEP * count
+							+ setRise
 							- (Layout.STAT_STEP - Layout.STAT_SIZE.Y)
 							+ Layout.DESCRIPTION_GAP
 							- math.round(Timing.DROP * (1 - Motion.Decelerate(described())))
@@ -746,7 +992,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				TextColor3 = Palette.Lavender,
 				TextWrapped = true,
 				TextTransparency = function()
-					return 1 - Motion.Out(described()) * (1 - math.clamp(helpOpened(), 0, 1))
+					return 1 - Motion.Out(described())
 				end,
 				Text = function()
 					local current = item()

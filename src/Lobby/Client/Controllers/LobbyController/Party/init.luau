@@ -112,6 +112,7 @@ local function clock(state: Types.TLobbyState, slide: () -> number, shown: () ->
 		Text = function()
 			return `CLOSES IN {math.max(seconds(), 0)}s`
 		end,
+		Glyph = EIcons.Stopwatch,
 		Color = function()
 			local current = seconds()
 			if current < 0 or current > Gesture.HURRY_SECONDS then return Palette.Gold end
@@ -385,8 +386,6 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 				}, {
 					Components.Panel({
 						Brackets = true,
-						TexturePhase = Vector2.zero,
-						Wide = true,
 						Tall = true,
 						Stroke = function()
 							return Palette.EdgePink:Lerp(heatColor(), Gesture.HEAT_EDGE * heat())

@@ -5,12 +5,14 @@
 -- lifting off the pages, a seal stamped under it at each shot; full, the next shot throws it on an arc that
 -- slows into place, where it opens as a hole (a halo, a disc of pixels orbiting it, rays and pixels sucked in, square
 -- rings closing on it and across the floor, the floor's own bricks torn up and drawn in), pulls the crowd for its
--- seconds, collapses and shatters into black bricks.
+-- seconds, collapses and shatters into black bricks. At rest (shut, or on the lobby's back) the book glows and sheds
+-- light of its own (Idle).
 -- One word starts each shot (Shot, Release): every beat after it is on Tune's clock, which the server keeps to.
 -- The look is on templates at ReplicatedStorage.Effects.EyeBookFx, a place instance, not Rojo, made by
 -- Assets/effects/eyebook (its README.md). No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
@@ -100,6 +102,36 @@ local Tune = table.freeze({
 	BURST_FLECKS = NumberRange.new(20, 26),
 	BURST_PUFFS = NumberRange.new(10, 13),
 	BLAST_DUST = NumberRange.new(14, 18),
+	-- The book at rest (shut in hand, or on the lobby's back): drawn only this near the camera (times the graphics
+	-- scale). Its eye glows IDLE_GLOW more (EmissiveStrength), breathing IDLE_BREATH of it IDLE_BREATH_RATE times a
+	-- second, and every IDLE_PULSE seconds beats: flaring by IDLE_PULSE_GLOW, fading over IDLE_PULSE_FADE, as its seal
+	-- and the seal's echo go out across the cover. Its light (range, brightness, and the beat's flare on it) is in the
+	-- charge's colour.
+	IDLE_REACH = 110,
+	IDLE_GLOW = 0.9,
+	IDLE_BREATH = 0.35,
+	IDLE_BREATH_RATE = 0.45,
+	IDLE_PULSE = NumberRange.new(2.4, 3.4),
+	IDLE_PULSE_GLOW = 3,
+	IDLE_PULSE_FADE = 0.35,
+	IDLE_PULSE_SPARKS = NumberRange.new(5, 8),
+	IDLE_LIGHT_RANGE = 6,
+	IDLE_LIGHT_BRIGHTNESS = 0.55,
+	IDLE_LIGHT_PULSE = 1.4,
+	-- Two lights circle it a little over its cover, round once in WISP_SECONDS, out this far along the book and
+	-- along its spine (the second a little wider, so the two never mirror), rising and dipping WISP_TILT a stud out
+	-- from the middle. Their trails are fitted to this round and reach (make_eyebook_effects_rbxmx.py's WISP_*):
+	-- change either and fit them again.
+	WISP_SECONDS = 2.4,
+	WISP_REACH = Vector2.new(1.3, 1.55),
+	WISP_WIDER = 1.12,
+	WISP_LIFT = 0.25,
+	WISP_TILT = 0.16,
+	-- And bobbing this far, twice a round.
+	WISP_BOB = 0.08,
+	-- The cover's motes and runes are locked to it, so their lift is in its frame: turned to the world's up again
+	-- once the book has turned past this (the cosine of a degree).
+	AURA_LIFT_TURN = 0.99985,
 })
 
 -- The cube's own numbers.
@@ -195,6 +227,30 @@ type TBookSeals = {
 	WakeUntil: number,
 }
 
+-- A book at rest: the light and pieces on its cover, how much of it is drawn (0 to 1, in tenths: a Rate is written
+-- only when it moves), and its beats.
+type TIdle = {
+	Layers: TLayers?,
+	Wisps: { TLayers },
+	Aura: TMover?,
+	AuraEmitters: { [string]: ParticleEmitter },
+	-- Each lifting emitter's lift (studs a second², the template's Acceleration's length), and the world's up in the
+	-- cover's frame it was last turned to.
+	AuraLifts: { [string]: number },
+	AuraUp: Vector3,
+	-- The part it rides when Idle was given one: its layers are copies of its own put on it, its aura a part welded
+	-- to it (Aura nil then), all let go of when the rest is.
+	Host: BasePart?,
+	AuraWeld: Weld?,
+	Light: PointLight?,
+	Shown: number,
+	TintShare: number,
+	NextPulseAt: number,
+	PulsedAt: number,
+	-- Where its wisps start round it, so two books never circle in step.
+	Phase: number,
+}
+
 export type TShot = {
 	From: Vector3,
 	Centre: Vector3,
@@ -264,6 +320,9 @@ local heldKey: { [TLayers]: string } = {}
 local lights: { PointLight } = {}
 -- Each charge layer's emitter's own colours, read once, so a tint is worked out from them and not from the last tint.
 local templateColors: { [ParticleEmitter]: ColorSequence } = {}
+-- Each rest layer's emitter's own Rate, read before any is written, so a book drawn at a share is worked out from it.
+local authoredRates: { [ParticleEmitter]: number } = {}
+local idles: { [any]: TIdle } = {}
 local partTemplates: { [string]: BasePart } = {}
 local debris: { BasePart } = {}
 local blackBricks: { BasePart } = {}
@@ -293,6 +352,9 @@ local LAYERS = {
 -- draws everything else (VFX.md 44, "Templates added to a kit that is already in the place").
 local BOOK_LAYERS = { "BookShut", "BookWake" }
 local hasBookLayers = false
+-- The book at rest's, added later still.
+local IDLE_LAYERS = { "BookAura", "BookIdle", "BookWisp" }
+local hasIdleLayers = false
 
 -- ================================================================ Public API
 
@@ -346,6 +408,10 @@ function eyeBookFx.Ready(): boolean
 	hasBookLayers = true
 	for _, name in BOOK_LAYERS do
 		if not found:FindFirstChild(name) then hasBookLayers = false end
+	end
+	hasIdleLayers = true
+	for _, name in IDLE_LAYERS do
+		if not found:FindFirstChild(name) then hasIdleLayers = false end
 	end
 	kit.Templates = found
 	templates = found
@@ -857,20 +923,87 @@ function eyeBookFx.Wake(id: any)
 	emit(found, "Pixels", roll(NumberRange.new(8, 12)))
 end
 
-local function letGoOfCharge(charge: TCharge)
-	letGo(charge.Glow)
-	letGo(charge.Pages)
-	letGo(charge.Seal)
-	local light = charge.Light
+-- A light back to the pool, off and in the hole's colour again.
+local function giveBackLight(light: PointLight?)
 	if not light then return end
-	charge.Light = nil
 	light.Enabled = false
 	light.Color = Tune.LIGHT_COLOR
 	lights[#lights + 1] = light
 end
 
--- Takes book `id`'s big one away unthrown and lets go of its seals (the book put away).
+local function letGoOfCharge(charge: TCharge)
+	letGo(charge.Glow)
+	letGo(charge.Pages)
+	letGo(charge.Seal)
+	giveBackLight(charge.Light)
+	charge.Light = nil
+end
+
+-- Forgets an emitter about to be destroyed: every table here and the kit's own keeps one by its instance.
+local function forget(emitter: ParticleEmitter)
+	templateColors[emitter] = nil
+	authoredRates[emitter] = nil
+	kit.AuthoredScales[emitter] = nil
+end
+
+-- Stops a hosted copy's emitters and leaves it where the host last stood while its particles live out their lives,
+-- then destroys it. A host already destroyed took the copy with it.
+local function dropHosted(holder: Instance, emitters: { [string]: ParticleEmitter })
+	local longest = 0
+	for _, emitter in emitters do
+		emitter.Enabled = false
+		longest = math.max(longest, emitter.Lifetime.Max)
+		forget(emitter)
+	end
+	if not holder.Parent then return end
+
+	if holder:IsA("Attachment") then
+		local at = holder.WorldCFrame
+		holder.Parent = Workspace.Terrain
+		holder.CFrame = at
+	elseif holder:IsA("BasePart") then
+		holder.Anchored = true
+		holder.Parent = Workspace
+	end
+	task.delay(longest, holder.Destroy, holder)
+end
+
+local function letGoOfIdle(idle: TIdle)
+	giveBackLight(idle.Light)
+
+	if idle.Host then
+		local layers = idle.Layers
+		if layers then dropHosted(layers.Attachment, layers.Emitters) end
+		for _, wisp in idle.Wisps do
+			dropHosted(wisp.Attachment, wisp.Emitters)
+		end
+		local weld = idle.AuraWeld
+		if not weld then return end
+		local part = weld.Part1 :: BasePart
+		weld:Destroy()
+		dropHosted(part, idle.AuraEmitters)
+		return
+	end
+
+	letGo(idle.Layers)
+	for _, wisp in idle.Wisps do
+		letGo(wisp)
+	end
+	local aura = idle.Aura
+	if not aura then return end
+	setHost(aura, false)
+	park(aura)
+	motorParts.Release(parts, aura)
+end
+
+-- Takes book `id`'s big one away unthrown and lets go of its seals and its rest's light (the book put away).
 function eyeBookFx.Empty(id: any)
+	local idle = idles[id]
+	if idle then
+		idles[id] = nil
+		letGoOfIdle(idle)
+	end
+
 	local seals = bookSeals[id]
 	if seals then
 		bookSeals[id] = nil
@@ -934,11 +1067,10 @@ local function showCharge(charge: TCharge, isShown: boolean)
 	end
 end
 
--- A charge layer's emitters in its colour at `share`: each emitter's own colours drawn toward the empty colour.
-local function tintLayers(layers: TLayers?, share: number)
-	if not layers then return end
+-- Emitters in the charge's colour at `share`: each emitter's own colours drawn toward the empty colour.
+local function tintEmitters(emitters: { [string]: ParticleEmitter }, share: number)
 	local empty = Tune.CHARGE_EMPTY_COLOR
-	for _, emitter in layers.Emitters do
+	for _, emitter in emitters do
 		local base = templateColors[emitter]
 		if not base then
 			base = emitter.Color
@@ -951,6 +1083,10 @@ local function tintLayers(layers: TLayers?, share: number)
 		end
 		emitter.Color = ColorSequence.new(keys)
 	end
+end
+
+local function tintLayers(layers: TLayers?, share: number)
+	if layers then tintEmitters(layers.Emitters, share) end
 end
 
 -- Its colour and its light's reach, written only when a shot moves the share.
@@ -1010,6 +1146,218 @@ local function stepCharge(charge: TCharge, dt: number)
 		emit(found, "Ring", 1)
 		emit(found, "Motes", roll(NumberRange.new(10, 14)))
 	end
+end
+
+-- ================================================================ The book at rest
+-- Shut in hand or worn on the lobby's back, the book is never still: motes and runes rise off its eye cover, glints
+-- twinkle on it, two lights circle it trailing pixels, a soft light lies round it, and every few seconds it beats (its
+-- eye flares as its seal and the seal's echo go out across the cover). All of it in the charge's colour, as the eye's
+-- glow is.
+
+-- The eye cover of a shut book from its hinge (the book's own space: the eye's cover on -Z, the free edge to -X;
+-- Assets/models/GunSources/EyeBook's bake): its middle on the cover's face, +Y out of it, Z along the spine.
+local IDLE_COVER = CFrame.fromMatrix(Vector3.new(-0.72, 0, -0.39), Vector3.xAxis, -Vector3.zAxis)
+-- The Aura's slab lies just over the cover, and the light stands this far off it.
+local AURA_LIFT = CFrame.new(0, 0.07, 0)
+local LIGHT_LIFT = Vector3.new(0, 0.6, 0)
+
+-- A rest layer `name`, switched on: held from the pool in the Terrain, or with a `host` a copy of its own on it (a
+-- host can be destroyed with all it carries, so its copies never go back to the pool).
+local function restCopy(name: string, host: BasePart?): TLayers?
+	if not host then return hold(name) end
+	local template = (templates :: Instance):FindFirstChild(name)
+	if not template then return nil end
+	local layers = kitLayers.CopyOf(kit, template)
+	layers.Attachment.Parent = host
+	for _, emitter in layers.Emitters do
+		emitter.Enabled = true
+	end
+	return layers
+end
+
+-- The cover's motes, runes and glints on `host`: the template's own slab, welded to it.
+local function hostAura(host: BasePart): Weld?
+	local template = partTemplates["BookAura.Aura"]
+	if not template then return nil end
+	local part = template:Clone()
+	part.Anchored = false
+	part.Massless = true
+	local weld = Instance.new("Weld")
+	weld.Part0 = host
+	weld.Part1 = part
+	weld.Parent = part
+	part.Parent = host
+	return weld
+end
+
+local function newIdle(host: BasePart?): TIdle
+	local wisps = {}
+	for i = 1, 2 do
+		wisps[i] = restCopy("BookWisp", host)
+	end
+	local aura = if host then nil else take("BookAura", "Aura")
+	local auraWeld = if host then hostAura(host) else nil
+	local auraPart = if aura then aura.Part elseif auraWeld then auraWeld.Part1 else nil
+	local auraEmitters = {}
+	local auraLifts = {}
+	if auraPart then
+		for _, child in auraPart:GetChildren() do
+			if not child:IsA("ParticleEmitter") then continue end
+			auraEmitters[child.Name] = child
+			child.Enabled = true
+			-- Its length survives the turning, so a copy handed back and taken again still reads its own.
+			local lift = child.Acceleration.Magnitude
+			if lift > 0 then auraLifts[child.Name] = lift end
+		end
+	end
+	local light = newLight()
+	light.Range = Tune.IDLE_LIGHT_RANGE
+	return {
+		Layers = restCopy("BookIdle", host),
+		Wisps = wisps,
+		Aura = aura,
+		AuraEmitters = auraEmitters,
+		AuraLifts = auraLifts,
+		AuraUp = Vector3.zero,
+		Host = host,
+		AuraWeld = auraWeld,
+		Light = light,
+		Shown = -1,
+		TintShare = -1,
+		NextPulseAt = clock + between(Tune.IDLE_PULSE) * 0.5,
+		PulsedAt = -math.huge,
+		Phase = random:NextNumber(0, math.pi * 2),
+	}
+end
+
+-- Every Rate emitter at `shown` of its own Rate.
+local function rateEmitters(emitters: { [string]: ParticleEmitter }, shown: number)
+	for _, emitter in emitters do
+		local authored = authoredRates[emitter]
+		if not authored then
+			authored = emitter.Rate
+			authoredRates[emitter] = authored
+		end
+		if authored > 0 then emitter.Rate = authored * shown end
+	end
+end
+
+local function showIdle(idle: TIdle, shown: number)
+	if shown == idle.Shown then return end
+	idle.Shown = shown
+	if idle.Layers then rateEmitters(idle.Layers.Emitters, shown) end
+	for _, wisp in idle.Wisps do
+		rateEmitters(wisp.Emitters, shown)
+	end
+	rateEmitters(idle.AuraEmitters, shown)
+	if idle.Light then idle.Light.Enabled = shown > 0 end
+end
+
+local function tintIdle(idle: TIdle, share: number)
+	if share == idle.TintShare then return end
+	idle.TintShare = share
+	tintLayers(idle.Layers, share)
+	for _, wisp in idle.Wisps do
+		tintLayers(wisp, share)
+	end
+	tintEmitters(idle.AuraEmitters, share)
+	if idle.Light then idle.Light.Color = eyeBookFx.ChargeColor(share) end
+end
+
+-- The cover's motes and runes lifting to the world's up from the cover's frame (`cover`), once it has turned.
+local function liftAura(idle: TIdle, cover: CFrame)
+	local up = cover:VectorToObjectSpace(UP)
+	if up:Dot(idle.AuraUp) >= Tune.AURA_LIFT_TURN then return end
+	idle.AuraUp = up
+	for name, lift in idle.AuraLifts do
+		idle.AuraEmitters[name].Acceleration = up * lift
+	end
+end
+
+-- Wisp `i` round the cover (its space), on the module's clock, turned with its orbit: +X towards the orbit's middle,
+-- +Z back along it. Its particles are locked to it (they go where the book goes), and the templates lay them back
+-- along the orbit in this turning frame (make_eyebook_effects_rbxmx.py's WISP_*).
+local function wispFrame(idle: TIdle, i: number): CFrame
+	local angle = clock * math.pi * 2 / Tune.WISP_SECONDS + idle.Phase + (i - 1) * math.pi
+	local reach = if i == 1 then Tune.WISP_REACH else Tune.WISP_REACH * Tune.WISP_WIDER
+	local cos, sin = math.cos(angle), math.sin(angle)
+	local x, z = cos * reach.X, sin * reach.Y
+	local tilt = if i == 1 then Tune.WISP_TILT else -Tune.WISP_TILT
+	local at = Vector3.new(x, Tune.WISP_LIFT + tilt * x + Tune.WISP_BOB * math.sin(angle * 2 + i), z)
+
+	local ahead = Vector3.new(
+		-sin * reach.X,
+		-tilt * sin * reach.X + 2 * Tune.WISP_BOB * math.cos(angle * 2 + i),
+		cos * reach.Y
+	).Unit
+	local towards = Vector3.new(0, Tune.WISP_LIFT, 0) - at
+	local inward = (towards - ahead * towards:Dot(ahead)).Unit
+
+	return CFrame.fromMatrix(at, inward, inward:Cross(ahead))
+end
+
+-- The beat: a flash, its seal stamped on the cover and the seal's echo going out past it, a few sparks thrown wide.
+local function beatIdle(idle: TIdle)
+	local layers = idle.Layers
+	if not layers then return end
+	idle.PulsedAt = clock
+	emit(layers, "Core", 1)
+	emit(layers, "Seal", 1)
+	emit(layers, "Echo", 1)
+	emit(layers, "Sparks", roll(Tune.IDLE_PULSE_SPARKS))
+end
+
+-- Book `id` at rest this frame: `hinge` the shut book's hinge (world, the book's own space), `share` the charge's
+-- (its colour), `presence` how much of the rest shows (1 shut, 0 open and casting: the casts draw their own). Returns
+-- the EmissiveStrength its eye gains (the breath and the beat). Call every frame the book is out; Empty puts it away.
+-- `host`, for a book the engine moves (welded into a body), carries the rest, `hinge` then in its space: a welded
+-- part's CFrame read before the frame is where it was last frame while the body's joints move, and its locked
+-- particles jumped about the book on a walking body (2026-12-02). Given on the first call, kept until Empty.
+function eyeBookFx.Idle(id: any, hinge: CFrame, share: number, presence: number, host: BasePart?): number
+	if not eyeBookFx.Ready() or not hasIdleLayers then return 0 end
+	local idle = idles[id]
+	if not idle then
+		idle = newIdle(host)
+		idles[id] = idle
+	end
+
+	local cover = hinge * IDLE_COVER
+	local world = if idle.Host then idle.Host.CFrame * cover else cover
+	local isShown = isNear(world.Position, Tune.IDLE_REACH * GraphicsQualityController.Scale())
+	local shown = if isShown then math.floor(math.clamp(presence, 0, 1) * 10 + 0.5) / 10 else 0
+	showIdle(idle, shown)
+	tintIdle(idle, share)
+	-- Not written while unseen: its last particles live out their lives where they are.
+	if shown <= 0 then return 0 end
+
+	local layers = idle.Layers
+	if layers then layers.Attachment.CFrame = cover end
+	local auraWeld = idle.AuraWeld
+	if auraWeld then
+		-- A joint written wakes the body's assembly: only when it moves (the back's hinge never does).
+		local at = cover * AURA_LIFT
+		if auraWeld.C0 ~= at then auraWeld.C0 = at end
+	else
+		put(idle.Aura, cover * AURA_LIFT, Vector3.one)
+	end
+	liftAura(idle, world)
+	for i, wisp in idle.Wisps do
+		wisp.Attachment.CFrame = cover * wispFrame(idle, i)
+	end
+	if clock >= idle.NextPulseAt then
+		idle.NextPulseAt = clock + between(Tune.IDLE_PULSE)
+		if shown >= 0.8 then beatIdle(idle) end
+	end
+
+	local breath = 1 + Tune.IDLE_BREATH * math.sin(clock * math.pi * 2 * Tune.IDLE_BREATH_RATE)
+	local beat = math.exp(-(clock - idle.PulsedAt) / Tune.IDLE_PULSE_FADE)
+	local light = idle.Light
+	if light then
+		(light.Parent :: Attachment).WorldPosition = world * LIGHT_LIFT
+		light.Brightness = shown * Tune.IDLE_LIGHT_BRIGHTNESS * (breath + Tune.IDLE_LIGHT_PULSE * beat)
+	end
+
+	return shown * (Tune.IDLE_GLOW * breath + Tune.IDLE_PULSE_GLOW * beat)
 end
 
 -- ================================================================ The thrown hole
@@ -1335,11 +1683,7 @@ local function finish(shot: TShot)
 	while #shot.Held > 0 do
 		letGoOf(shot, shot.Held[1])
 	end
-	local light = shot.Light
-	if light then
-		light.Enabled = false
-		lights[#lights + 1] = light
-	end
+	giveBackLight(shot.Light)
 end
 
 -- One frame of a thrown hole; false once it is done.

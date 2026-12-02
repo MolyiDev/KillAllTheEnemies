@@ -279,7 +279,7 @@ function CodesUI.Build(state: Types.TCodesState, actions: Types.TCodesActions): 
 		GroupTransparency = function()
 			return 1 - shown()
 		end,
-		Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
+		Components.Panel({ Brackets = true, Tall = true }, {
 			Name = "Panel",
 			Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 			Size = function()

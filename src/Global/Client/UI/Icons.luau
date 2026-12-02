@@ -5,8 +5,8 @@ local Icons = {}
 Icons.IMAGE = "rbxassetid://128300076561529"
 Icons.CELL_SIZE = Vector2.new(128, 128)
 
--- The streaks on every panel's face: white, 1 px per design px. Its alpha is stretched to full range, so it is drawn
--- at PEAK (icons.py's TEXTURE_PEAK) to put the real strength back.
+-- The streaks the panels' faces wore before the glass look (2026-12-01): no screen draws them now, only stories still
+-- swap the id for its local PNG. White, 1 px per design px, drawn at PEAK (icons.py's TEXTURE_PEAK).
 Icons.PANEL_TEXTURE = "rbxassetid://137723133621453"
 Icons.PANEL_TEXTURE_SIZE = 1024
 Icons.PANEL_TEXTURE_PEAK = 0.16
@@ -184,6 +184,7 @@ Icons.Pictures = table.freeze({
 	SkullHorned = table.freeze({ Image = "rbxassetid://94601533357739", Offset = Vector2.new(256, 256) }),
 	SkullDemon = table.freeze({ Image = "rbxassetid://94601533357739", Offset = Vector2.new(512, 256) }),
 	SkullBurning = table.freeze({ Image = "rbxassetid://94601533357739", Offset = Vector2.new(768, 256) }),
+	PaperPlane = table.freeze({ Image = "rbxassetid://94601533357739", Offset = Vector2.new(0, 512) }),
 })
 -- END Pictures
 

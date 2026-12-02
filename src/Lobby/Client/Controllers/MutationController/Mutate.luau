@@ -60,7 +60,8 @@ local Layout = table.freeze({
 	DIVIDER_X = 236,
 	DIVIDER = Vector2.new(32, 200),
 	TEXT_X = 262,
-	NEW_TAG = Rect.new(262, 34, 383, 60),
+	-- The tags over the name (NEW POTION, DOUBLE LUCK).
+	TAGS_Y = 34,
 	NAME_Y = 70,
 	NAME_TEXT = 36,
 	-- The effect lines by how many there are (up to two his; a boss's souls make three or four, closer and smaller,
@@ -71,8 +72,11 @@ local Layout = table.freeze({
 		[4] = { Y = { 111, 128, 145, 162 }, Text = 16 },
 	},
 	RARITY_TAG_Y = 182,
-	RARITY_TAG_HEIGHT = 26,
+	-- Every tag on the card: its height, its letters, its word this far off its sides, and the gap beside it.
+	TAG_HEIGHT = 26,
 	TAG_TEXT = 20,
+	TAG_PAD = 14,
+	TAG_GAP = 12,
 	-- SELECT SOULS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
 	-- card reaches 17 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
 	HEADER_Y = 538,
@@ -537,6 +541,8 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		return state.Shown() ~= nil and not Brew.IsBusy(state)
 	end)
 	local rect = Layout.RESULT
+	-- Every line right of the divider, 20 px short of the card's right.
+	local textWidth = rect.Width - Layout.TEXT_X - 20
 	-- How far into the landing, 0 to 1 over its first LAND seconds; nil while there is none to show.
 	local landed = derive(function(): number?
 		local since = look().Since
@@ -626,6 +632,10 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		local made = recipe()
 		return made ~= nil and not state.Found()[made.Id]
 	end)
+	-- A preview's odds count the Luck pass, which is named in a tag: the odds' row has no room for it.
+	local isLucky = derive(function(): boolean
+		return not brewing() and state.Shown() == nil and recipe() ~= nil and state.Luck() > 1
+	end)
 	-- The rarity row: the potion's tag and its matches, or a preview's odds.
 	local rarityText = derive(function(): string
 		local rarity = look().Rarity
@@ -641,8 +651,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		if not recipe() then return "" end
 		local chances = PotionsCore.Chances(state.Luck())
 		local mythic = chances[Parts.MAX_RARITY] * 100
-		local luck = if state.Luck() > 1 then " (DOUBLE LUCK)" else ""
-		return `MYTHIC {string.format("%.0f", mythic)}%{luck}: LASTS 2 MATCHES`
+		return `MYTHIC {string.format("%.0f", mythic)}%: LASTS 2 MATCHES`
 	end)
 	local isFaded = derive(function(): boolean
 		return state.Shown() == nil and recipe() == nil
@@ -693,7 +702,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 				return UDim2.fromOffset(Layout.TEXT_X, effectsLayout().Y[index] or 0)
 			end,
 			Size = function()
-				return UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, effectsLayout().Text)
+				return UDim2.fromOffset(textWidth, effectsLayout().Text)
 			end,
 			FontFace = Font.Display,
 			TextSize = function()
@@ -828,15 +837,32 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 4,
-				Parts.Tag("NEW POTION", Palette.Gold, true, Layout.TAG_TEXT, {
-					Position = UDim2.fromOffset(Layout.NEW_TAG.Min.X, Layout.NEW_TAG.Min.Y),
-					Size = UDim2.fromOffset(Layout.NEW_TAG.Width, Layout.NEW_TAG.Height),
-					Visible = isNew,
+				create("Frame")({
+					Name = "Tags",
+					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.TAGS_Y),
+					Size = UDim2.fromOffset(textWidth, Layout.TAG_HEIGHT),
+					BackgroundTransparency = 1,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+						Padding = UDim.new(0, Layout.TAG_GAP),
+						SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+					Parts.Tag("NEW POTION", Palette.Gold, true, Layout.TAG_TEXT, {
+						LayoutOrder = 1,
+						Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+						Visible = isNew,
+					}, Layout.TAG_PAD),
+					Parts.Tag("DOUBLE LUCK", Palette.Green, true, Layout.TAG_TEXT, {
+						LayoutOrder = 2,
+						Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+						Visible = isLucky,
+					}, Layout.TAG_PAD),
 				}),
 				Label({
 					Name = "Name",
 					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.NAME_Y),
-					Size = UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, Layout.NAME_TEXT),
+					Size = UDim2.fromOffset(textWidth, Layout.NAME_TEXT),
 					TextSize = Layout.NAME_TEXT,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					TextColor3 = function()
@@ -852,7 +878,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 				create("Frame")({
 					Name = "RarityRow",
 					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.RARITY_TAG_Y),
-					Size = UDim2.fromOffset(rect.Width - Layout.TEXT_X - 20, Layout.RARITY_TAG_HEIGHT),
+					Size = UDim2.fromOffset(textWidth, Layout.TAG_HEIGHT),
 					BackgroundTransparency = 1,
 					Visible = function()
 						return look().Rarity > 0 or recipe() ~= nil or state.Shown() ~= nil
@@ -860,14 +886,14 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 					create("UIListLayout")({
 						FillDirection = Enum.FillDirection.Horizontal,
 						VerticalAlignment = Enum.VerticalAlignment.Center,
-						Padding = UDim.new(0, 12),
+						Padding = UDim.new(0, Layout.TAG_GAP),
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
 					create("Frame")({
 						Name = "TagBox",
 						LayoutOrder = 1,
 						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.RARITY_TAG_HEIGHT),
+						Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
 						BackgroundTransparency = 1,
 						create("UIScale")({ Scale = climbPunch }),
 						Parts.Tag(rarityText, function()
@@ -875,7 +901,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 						end, function()
 							local rarity = look().Rarity
 							return rarity > 0 and Parts.Rarity(rarity).IsInk
-						end, Layout.TAG_TEXT, { Size = UDim2.fromOffset(0, Layout.RARITY_TAG_HEIGHT) }, 14),
+						end, Layout.TAG_TEXT, { Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT) }, Layout.TAG_PAD),
 					}),
 					Label({
 						Name = "Matches",

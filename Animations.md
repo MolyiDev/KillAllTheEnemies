@@ -659,6 +659,9 @@ round trip with the player to learn; most of it is invisible in Blockbench and o
 
 - **Blockbench's Generic format flips nothing**: `world = parent . T(origin - parentOrigin + pos) . Rz.Ry.Rx`.
   Blender's `XYZ` euler is the same product, so a bone pointing +Y with zero roll takes every key AS TYPED.
+  **Not so in Blockbench 5.0.5's own preview** (2026-12-01, the Rocket Launcher's `shot` clip, Models.md section
+  23): a position key of +4.5 on X moved the group 4.5 toward -X on screen. Read a group's `mesh.position` after
+  `Timeline.setTime(t); Animator.preview()` before trusting a sign, and say which Blockbench it was read in.
 - **Blockbench -> the gun model, in studs**: `M(p) = 0.036 * (-z, y, x)`. On screen the rig sits at
   `camera . ModelMount . T(-HandleOffset) . M`. Camera: 90 degrees VERTICAL field of view (`sensor_fit =
   VERTICAL` in Blender).
@@ -2755,3 +2758,19 @@ person (picked over popping out to third person at the payoff).
   time), Tripwire `upload_asset` as Animation. **Still to do: set the four ids on the Game place's
   `ReplicatedStorage.Animations.Enemies.TRex` (ExecuteKill, ExecuteEscape) and `Animations.Executions.TRex` (Kill,
   Escape) in Studio**, and fetch the new uploads into `Assets/effects/trex/preview/rig/anims`.
+
+## 22. A swing in code: keys and a spring (the Spatula, 2026-12-02)
+
+`src/Global/Client/Utils/spatulaMotion.luau` swings the Spatula with no clip: pure code that the game's body, first
+person and the ror preview all pose from the same numbers (section 15's rule: every path blends).
+
+- **A swing is keys** (the palm's place, the blade's tip and face directions, at shares of the swing's time) **and
+  the hand rides a stiff spring after them** (rate 42, damping 0.72: a little under critical, so it carries through).
+  A swing begins from wherever the hand is, so one caught by the next turns into it instead of jumping.
+- **The keys follow the first-person rule**: a quick draw back (a tenth of the swing), a fast strike through the front,
+  a slower way home. Forehand and backhand take turns, so a held stream rocks back and forth; the big move (the flip)
+  is its own keys, a scoop from low that snaps up and over.
+- **The faster gun plays the same keys faster** (`Swing`'s interval, from the Fire Rate card), never other keys.
+- **What times off the swing is the motion's**: `ImpactAfter` (when the blade crosses the front: the smack's effects)
+  and `IsCutting` (from the draw back's end through the follow-through: the only time its trail is lit, VFX.md 30).
+

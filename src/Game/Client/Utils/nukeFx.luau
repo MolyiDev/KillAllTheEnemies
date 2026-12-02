@@ -25,6 +25,14 @@ local Tune = table.freeze({
 	PIXELS = NumberRange.new(38, 46),
 	FLECKS = NumberRange.new(18, 24),
 	PUFFS = NumberRange.new(12, 15),
+	-- The blast's glow, by layer name.
+	GLOW = table.freeze({
+		Afterglow = NumberRange.new(1, 1),
+		Rays = NumberRange.new(16, 20),
+		Streaks = NumberRange.new(24, 30),
+		Pops = NumberRange.new(8, 10),
+		Glints = NumberRange.new(20, 24),
+	}),
 	-- The head of the mushroom: this far over the blast (where the pillar's fastest pixels stop), this long after it.
 	CAP_HEIGHT = 30,
 	CAP_SECONDS = 0.24,
@@ -167,6 +175,9 @@ function nukeFx.Blast(origin: Vector3, speed: number, seconds: number)
 	emit(blast, "Pixels", roll(Tune.PIXELS))
 	emit(blast, "Flecks", roll(Tune.FLECKS))
 	emit(blast, "Puffs", roll(Tune.PUFFS))
+	for name, count in Tune.GLOW do
+		emit(blast, name, roll(count))
+	end
 
 	if (Workspace.CurrentCamera.CFrame.Position - ground).Magnitude <= Tune.LIGHT_REACH then
 		found.Light.Enabled = true

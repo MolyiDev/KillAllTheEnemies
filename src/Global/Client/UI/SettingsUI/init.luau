@@ -55,12 +55,13 @@ local Layout = table.freeze({
 	ROW_X = 40,
 	-- 5 px shorter than his, so two rows stand 16 apart: a row's brackets open to 8 px out under the hand.
 	ROW_SIZE = Vector2.new(959, 66),
-	-- From a row's corner. A row with a description carries its label higher.
+	-- From a row's corner. A row with a description carries its label higher, the two lines centred as one: the
+	-- label's capitals as far under the row's top as the description's baseline stands over its bottom.
 	LABEL_X = 24,
 	LABEL_Y = 20.5,
-	LABEL_HIGH_Y = 10.5,
+	LABEL_HIGH_Y = 6.5,
 	LABEL_SIZE = 27,
-	DESCRIPTION_Y = 42,
+	DESCRIPTION_Y = 38,
 	DESCRIPTION_SIZE = 20,
 	SLIDER_X = 654,
 	SWITCH_X = 823,
@@ -80,8 +81,8 @@ local Layout = table.freeze({
 	LIST_END = 25,
 	-- Rows scrolled under an edge fade out over this many px, only on a side with more to see.
 	EDGE_FADE = 40,
-	-- The panel's pink edge (Components' PANEL_EDGE), which the list's veils stop inside.
-	PANEL_EDGE = 2,
+	-- How far past a row's sides the list's veils reach: over its brackets opened under the hand (8 px out).
+	VEIL_SPILL = 12,
 	-- The bar's middle, in the panel's right margin (the rows end at 999, their brackets open to 1007), and how far in
 	-- from the scroll's ends it runs.
 	SCROLLBAR_X = 1020,
@@ -469,13 +470,14 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		end)
 		return create("Frame")({
 			Name = if isBottom then "BottomVeil" else "TopVeil",
-			-- Inside the panel's edge, which it would cover.
+			-- Across the rows and their brackets only, clear of the panel's edge and the light inside it, which a flat
+			-- colour would cut through.
 			AnchorPoint = Vector2.new(0, if isBottom then 1 else 0),
-			Position = UDim2.new(0, Layout.PANEL_EDGE, if isBottom then 1 else 0, 0),
+			Position = UDim2.new(0, Layout.ROW_X - Layout.VEIL_SPILL, if isBottom then 1 else 0, 0),
 			Size = function()
 				return UDim2.new(
-					1,
-					-2 * Layout.PANEL_EDGE,
+					0,
+					Layout.ROW_SIZE.X + 2 * Layout.VEIL_SPILL,
 					0,
 					math.min(Layout.EDGE_FADE, math.round(listHeight() * 0.45))
 				)
@@ -601,8 +603,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 				Position = UDim2.fromOffset(-Layout.MARGIN, -Layout.MARGIN),
 				Size = UDim2.new(1, 2 * Layout.MARGIN, 1, 2 * Layout.MARGIN),
 			}, {
-				-- Longer than the streak texture: its window starts at the corner and it is tiled across.
-				Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
+				Components.Panel({ Brackets = true, Tall = true }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -2 * Layout.MARGIN, 1, -2 * Layout.MARGIN),

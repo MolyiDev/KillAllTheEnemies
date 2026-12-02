@@ -38,22 +38,33 @@ local PAD_TAB_SHIFT_PERIOD = 0.25
 -- The designer's look, measured off his art (UIMatt.md, In-Game HUD; drawn at twice 1080, so his 2 px are 1 here).
 -- Every size handed to these is his OUTER drawn rect, stroke included, so his rects can be used as they are.
 local Look = table.freeze({
-	-- Dark panels: a 2 px pink edge, lighter along the top than the bottom, a darker lip under the top edge and a
-	-- lighter line inside the bottom one; his drop shadow 4 down.
-	PANEL_EDGE = 2,
-	PANEL_CORNER = 5,
-	EDGE_BOTTOM = 0.82,
-	LIP = Color3.fromRGB(11, 9, 23),
-	FACE = Color3.fromRGB(19, 13, 39),
-	FACE_TOP = Color3.fromRGB(24, 19, 44),
-	SHINE = Color3.fromRGB(122, 50, 93),
-	SHADE_BLUR = 20,
-	SHADE_DROP = 4,
-	SHADE_TRANSPARENCY = 0.6,
-	-- Cards: a 3 px edge of their accent, a dark face warming toward the accent at the bottom, a name band, an accent
-	-- glow.
+	-- Panels in the glass look (picked 2026-12-01 off Assets/ui/panels/preview): a dark rim, a 2 px violet edge lit at
+	-- its top, a pane of light across the top of the face, a reflection, a line inset round the face, a violet glow.
+	PANEL_CORNER = 8,
+	PANEL_RIM = Color3.fromRGB(7, 4, 18),
+	-- The face's top, and a little way down where its lift is gone (a card's warm toward its accent from these).
+	PANEL_FACE_TOP = Color3.fromRGB(36, 27, 70),
+	PANEL_FACE_HIGH = Color3.fromRGB(22, 16, 46),
+	PANEL_GLOW_BLUR = 40,
+	PANEL_GLOW_DROP = 6,
+	PANEL_GLOW_TRANSPARENCY = 0.6,
+	PANEL_GLASS = Color3.fromRGB(190, 170, 255),
+	PANEL_GLASS_TOP = 0.78,
+	PANEL_GLASS_REACH = 0.55,
+	PANEL_GLASS_REACH_TALL = 0.21,
+	PANEL_LIP = 0.25,
+	PANEL_UNDER = 0.35,
+	PANEL_INSET = 7,
+	PANEL_INSET_LINE = 1,
+	PANEL_INSET_TRANSPARENCY = 0.86,
+	PANEL_REFLECTION = 0.06,
+	-- How far up a window's sides its lights reach, as a share of its height: less on the tall ones.
+	PANEL_REACH = 0.12,
+	PANEL_REACH_TALL = 0.035,
+	-- Cards: a 3 px edge of their accent round a dark rim, the panels' face warming toward the accent at the bottom, a
+	-- name plate, an accent glow.
 	CARD_EDGE = 3,
-	CARD_FACE = Color3.fromRGB(19, 19, 40),
+	CARD_FACE = Color3.fromRGB(16, 11, 34),
 	CARD_TINT_MID = 0.08,
 	GLOW_BLUR = 20,
 	GLOW_DROP = 4,
@@ -98,21 +109,49 @@ local Look = table.freeze({
 	GLOSS_INSET_LINE = 1.5,
 	GLOSS_INSET_TRANSPARENCY = 0.74,
 	CARD_CORNER = 6,
-	-- A card's edge: its top this far toward white, its bottom this share of the accent.
-	CARD_EDGE_LIGHT = 0.42,
-	CARD_EDGE_DEEP = 0.6,
-	-- The pane of light across a card's top: how see-through at the top, and how far down it is gone.
-	CARD_GLASS = 0.9,
-	CARD_GLASS_REACH = 0.35,
+	-- An edge in an accent (every card's, a panel's in its own colour): its top this far toward white, the accent itself
+	-- this far down, its bottom this share of the accent. A card's rim outside it is this share.
+	EDGE_LIGHT = 0.6,
+	EDGE_MIDDLE = 0.15,
+	EDGE_DEEP = 0.5,
+	CARD_RIM = 0.22,
+	-- The pane of light across a card's top, in the accent this far toward white: how see-through at the top, and how
+	-- far down it is gone (less on a tall card).
+	CARD_GLASS_LIGHT = 0.6,
+	CARD_GLASS = 0.8,
+	CARD_GLASS_REACH = 0.55,
+	CARD_GLASS_REACH_TALL = 0.25,
+	CARD_GLOW_BLUR = 30,
+	CARD_GLOW_TRANSPARENCY = 0.6,
+	CARD_REFLECTION = 0.05,
+	CARD_REACH = 0.12,
+	CARD_REACH_TALL = 0.04,
 	-- A card's name plate: how far toward white its top, the share of the accent left at its bottom, and where down it
 	-- is the accent itself.
 	CARD_PLATE_LIGHT = 0.3,
 	CARD_PLATE_DEEP = 0.55,
 	CARD_PLATE_MIDDLE = 0.35,
-	CARD_LIP = 0.62,
-	CARD_UNDER = 0.55,
+	CARD_LIP = 0.3,
+	CARD_UNDER = 0.45,
 	PLAQUE_CORNER = 4,
 	PLAQUE_LIP = 0.8,
+	-- The word tags (Components.Tag): their corner and edge; strong, the rim's share of the accent and the rim light and
+	-- shade; quiet, its face's tint toward the accent, its rim light, its word this far toward white. A flash takes a
+	-- strong face this far toward white.
+	TAG_CORNER = 4,
+	TAG_EDGE = 1,
+	TAG_RIM = 0.3,
+	TAG_LIP = 0.3,
+	TAG_UNDER = 0.55,
+	TAG_QUIET_TINT = 0.1,
+	TAG_QUIET_LIP = 0.75,
+	TAG_QUIET_WORD = 0.12,
+	TAG_FLASH = 0.6,
+	-- A tag's word, the padding each side of it, the gap before it and its picture, as shares of the tag's height.
+	TAG_TEXT = 0.6,
+	TAG_PAD = 0.5,
+	TAG_GAP = 0.22,
+	TAG_ICON = 0.62,
 	-- An unpicked button's plate (Components.DarkPlate): a violet edge lighter at its top, an ink face lifted at its top.
 	DARK_CORNER = 5,
 	DARK_EDGE = 2,
@@ -122,8 +161,26 @@ local Look = table.freeze({
 	DARK_FACE_BOTTOM = Color3.fromRGB(10, 7, 21),
 	DARK_LIP = 0.78,
 	DARK_UNDER = 0.6,
-	-- A panel's rim light: fainter than a button's, it is a surface, not a thing to press.
-	PANEL_LIP = 0.82,
+	-- A well sunk into a panel (Components.Well): its corner, the shadow its top lip throws across the floor (a share of
+	-- its height and how dark at the lip), the light catching its lower lip, its edge.
+	WELL_CORNER = 8,
+	WELL_SHADOW_REACH = 0.3,
+	WELL_SHADOW = 0.35,
+	WELL_LIP_LIGHT = 0.72,
+	WELL_LIP_SHADE = 0.25,
+	WELL_REACH = 0.1,
+})
+-- A well's floor, in shadow at the top and lifted toward the light at the bottom, and its edge, dark where the lip
+-- hides it and lit where it catches the light. Dark ramps, so both go through Components.Gradient's split.
+local WELL_FLOOR = table.freeze({
+	{ 0, Color3.fromRGB(6, 4, 15) },
+	{ 0.45, Color3.fromRGB(11, 8, 25) },
+	{ 1, Color3.fromRGB(19, 14, 40) },
+})
+local WELL_EDGE = table.freeze({
+	{ 0, Color3.fromRGB(16, 11, 36) },
+	{ 0.5, Color3.fromRGB(52, 38, 100) },
+	{ 1, Color3.fromRGB(120, 92, 210) },
 })
 -- The slab's kinds in the gloss look: the rim, the edge's light top, the face's top, its full colour a third down and
 -- its bottom, the glow.
@@ -192,24 +249,27 @@ local Merge = table.freeze({
 	PERIOD = 0.4,
 	DAMPING = 1,
 })
+-- The panels' face, and the cards' under their accent: ink lifted toward violet at its top, deeper at its bottom.
 local PANEL_FACE = table.freeze({
-	{ 0, Look.LIP },
-	{ 0.04, Look.LIP },
-	{ 0.1, Look.FACE_TOP },
-	{ 0.18, Look.FACE },
-	{ 1, Look.FACE },
+	{ 0, Look.PANEL_FACE_TOP },
+	{ 0.18, Look.PANEL_FACE_HIGH },
+	{ 0.6, Color3.fromRGB(16, 11, 34) },
+	{ 1, Color3.fromRGB(12, 8, 27) },
 })
--- The same lip on a panel hundreds of px tall, where a share of its height would be a dark band.
-local PANEL_FACE_TALL = table.freeze({
-	{ 0, Look.LIP },
-	{ 0.006, Look.LIP },
-	{ 0.02, Look.FACE_TOP },
-	{ 0.035, Look.FACE },
-	{ 1, Look.FACE },
+-- The panels' edge, lit at its top (drawn over white, so its keys are the colours themselves).
+local PANEL_EDGE = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(206, 186, 255)),
+	ColorSequenceKeypoint.new(0.12, Color3.fromRGB(150, 104, 255)),
+	ColorSequenceKeypoint.new(0.6, Color3.fromRGB(92, 56, 196)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(52, 30, 120)),
 })
-local TEXTURE_TRANSPARENCY = 1 - Icons.PANEL_TEXTURE_PEAK
--- How far into the texture a panel's window may start, so a panel up to this size never runs off its edge.
-local TEXTURE_PHASES = Icons.PANEL_TEXTURE_SIZE // 2
+-- A reflection streak's fade along its length: gone at both ends, strongest a third of the way down.
+local REFLECTION_FADE = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1),
+	NumberSequenceKeypoint.new(0.3, 0),
+	NumberSequenceKeypoint.new(0.55, 0.15),
+	NumberSequenceKeypoint.new(1, 1),
+})
 
 local Components = {}
 
@@ -220,11 +280,8 @@ Components.BRACKET = table.freeze({
 	OUTSET = Look.BRACKET_OUTSET,
 	OPEN = Look.BRACKET_OPEN,
 })
--- A panel's face colour under its lip, for what is laid over a panel to fade things into it.
-Components.PANEL_FACE = Look.FACE
-
--- Counts the panels built, so each looks into the streak texture at a different place.
-local texturesMade = 0
+-- A panel's face low down, for what is laid over a panel to fade things into it (the settings list's veils).
+Components.PANEL_FACE = Color3.fromRGB(13, 9, 29)
 
 -- A block's edge: a lighter tint of its own colour. `color` and `transparency` may be sources.
 function Components.Edge(color: any?, transparency: any?): UIStroke
@@ -440,6 +497,22 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 	})
 
 	return { still, fading }
+end
+
+-- A UICorner of `radius` px, square on `squareSide` ("Left", "Right", "Top" or "Bottom"; nil rounds all four): where
+-- a piece meets another flush. Square, it sets the four corners one by one and never CornerRadius, which writes all
+-- four, since vide sets a table's properties in no fixed order.
+function Components.Corner(radius: number, squareSide: string?): UICorner
+	if not squareSide then return create("UICorner")({ CornerRadius = UDim.new(0, radius) }) end
+
+	local round = UDim.new(0, radius)
+	local square = UDim.new()
+	return create("UICorner")({
+		TopLeftRadius = if squareSide == "Left" or squareSide == "Top" then square else round,
+		TopRightRadius = if squareSide == "Right" or squareSide == "Top" then square else round,
+		BottomRightRadius = if squareSide == "Right" or squareSide == "Bottom" then square else round,
+		BottomLeftRadius = if squareSide == "Left" or squareSide == "Bottom" then square else round,
+	})
 end
 
 -- A band of white light swept once across its parent as `travel` runs 0 to 1: a surface catching the light as it comes
@@ -709,63 +782,16 @@ local function riseOf(brackets: any): (() -> number)?
 	return if type(brackets) == "function" then brackets else nil
 end
 
--- The streaks across a face (Icons.PANEL_TEXTURE), clipped to it. `phase` is where in the texture the window starts.
--- `isWide` is a face longer than the texture: it is tiled across it.
-local function streaks(phase: Vector2?, isWide: boolean?): Frame
-	texturesMade += 1
-	local at = phase or Vector2.new((texturesMade * 389) % TEXTURE_PHASES, (texturesMade * 211) % TEXTURE_PHASES)
-	local side = Icons.PANEL_TEXTURE_SIZE
-	return create("Frame")({
-		Name = "Streaks",
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		create("ImageLabel")({
-			Position = UDim2.fromOffset(-at.X, -at.Y),
-			Size = if isWide then UDim2.new(1, at.X, 1, at.Y) else UDim2.fromOffset(side, side),
-			BackgroundTransparency = 1,
-			Image = Icons.PANEL_TEXTURE,
-			ScaleType = if isWide then Enum.ScaleType.Tile else Enum.ScaleType.Stretch,
-			TileSize = UDim2.fromOffset(side, side),
-			ImageColor3 = Palette.Lavender,
-			ImageTransparency = TEXTURE_TRANSPARENCY,
-		}),
-	})
-end
-
-local function shadow(spec: TProps): UIShadow
-	if spec.Glow then
-		return create("UIShadow")({
-			Name = "Glow",
-			BlurRadius = UDim.new(0, Look.GLOW_BLUR),
-			Color = spec.Glow,
-			Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
-			Spread = UDim2.new(),
-			Transparency = spec.GlowTransparency or Look.GLOW_TRANSPARENCY,
-			ZIndex = -1,
-		})
-	end
-
-	return create("UIShadow")({
-		Name = "Shade",
-		BlurRadius = UDim.new(0, Look.SHADE_BLUR),
-		Color = Color3.new(),
-		Offset = UDim2.fromOffset(0, Look.SHADE_DROP),
-		Spread = UDim2.new(),
-		Transparency = Look.SHADE_TRANSPARENCY,
-		ZIndex = -1,
-	})
-end
-
 -- The face inset by `edge` in a frame painted the face's own colours (`keys`), so where the face's edges snap a
 -- pixel further in than the border's bands (PixelSnap) the gap is face, not a seam. The bands are drawn over it.
-local function face(edge: number, corner: number, keys: any, props: TProps): Frame
+-- `squareSide` as Components.Corner's.
+local function face(edge: number, corner: number, keys: any, props: TProps, squareSide: string?): Frame
 	return create("Frame")({
 		Name = "Face",
 		Position = UDim2.fromOffset(edge, edge),
 		Size = UDim2.new(1, -2 * edge, 1, -2 * edge),
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, math.max(corner - edge, 1)) }),
+		Components.Corner(math.max(corner - edge, 1), squareSide),
 		Components.Gradient(keys),
 		props,
 	})
@@ -800,12 +826,13 @@ type TBand = {
 -- A frame's edge as `bands` (a gloss slab's dark rim, then its edge), outermost first, each an Inner stroke of a frame
 -- laid over the face, reaching a whole number of screen px from the edge (PixelSnap). Each stroke reaches from the
 -- edge to its band's inner side and the bands before it are drawn over it, so it shows only its own band. `zIndex` (2
--- by default) puts it over a face standing higher among its siblings; `inside` adds what stands just inside the bands,
--- given the scale and the reaches.
+-- by default) puts it over a face standing higher among its siblings; `squareSide` as Components.Corner's; `inside` adds
+-- what stands just inside the bands, given the scale and the reaches.
 local function border(
 	corner: number,
 	bands: { TBand },
 	zIndex: number?,
+	squareSide: string?,
 	inside: ((scale: () -> number, reaches: () -> { number }) -> Instance)?
 ): Frame
 	local overlay = create("Frame")({
@@ -813,7 +840,7 @@ local function border(
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = zIndex or 2,
-		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Corner(corner, squareSide),
 	})
 	local scale = PixelSnap.Scale(overlay)
 	local px = table.create(#bands)
@@ -885,95 +912,25 @@ function Components.Hairline(px: number, color: any, transparency: any, props: T
 	return holder
 end
 
--- A line one screen px tall along the bottom of its parent, `lift()` design px over the bottom (a whole number of
--- screen px, PixelSnap), the full width. Placed by Scale in a holder one design px tall, as Offsets are whole design
--- px: the holder's height is the scale itself in screen px.
-local function bottomLine(scale: () -> number, lift: () -> number, color: Color3): Frame
-	return create("Frame")({
-		Name = "Line",
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.fromScale(0, 1),
-		Size = UDim2.new(1, 0, 0, 1),
-		BackgroundTransparency = 1,
-		create("Frame")({
-			AnchorPoint = Vector2.new(0, 1),
-			Position = function()
-				return UDim2.fromScale(0, 1 - lift())
-			end,
-			Size = function()
-				return UDim2.fromScale(1, PixelSnap.Whole(1, scale()))
-			end,
-			BackgroundColor3 = color,
-			BorderSizePixel = 0,
-		}),
-	})
-end
-
--- His dark panel (the WAVE plate, the boss strip, AUTO-SKIP, the money plate, Squad, Settings). `spec` fields may be
--- sources: Stroke (the edge's colour), Glow (a colour, nil for his dark shadow), GlowTransparency, Brackets (true, or
--- the hand's rise to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one outline),
--- TexturePhase (a Vector2 for a panel wider than half the texture), Wide (true for one longer than the texture), Tall
--- (true for one hundreds of px high). `props` is the outer Frame's, sized to his drawn rect; children are placed
--- against it.
-function Components.Panel(spec: TProps, props: TProps): Frame
-	local edge = Look.PANEL_EDGE
-	local keys = if spec.Tall then PANEL_FACE_TALL else PANEL_FACE
-	return create("Frame")({
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, Look.PANEL_CORNER) }),
-		Components.Gradient(keys),
-		shadow(spec),
-		face(edge, Look.PANEL_CORNER, keys, {
-			streaks(spec.TexturePhase, spec.Wide),
-			Components.RimLight(Palette.White, Look.PANEL_LIP, true),
-		}),
-		border(
-			Look.PANEL_CORNER,
-			{
-				{
-					Name = "Edge",
-					Px = edge,
-					Color = spec.Stroke or Palette.EdgePink,
-					Gradient = create("UIGradient")({
-						Rotation = 90,
-						Color = ColorSequence.new(
-							Palette.White,
-							Color3.new(Look.EDGE_BOTTOM, Look.EDGE_BOTTOM, Look.EDGE_BOTTOM)
-						),
-					}),
-				},
-			},
-			nil,
-			function(scale: () -> number, reaches: () -> { number }): Frame
-				-- A lighter line inside the bottom edge, one screen px whatever the scale.
-				return bottomLine(scale, function(): number
-					return reaches()[1]
-				end, Look.SHINE)
-			end
-		),
-		if spec.Brackets
-			then Components.Brackets(riseOf(spec.Brackets), nil, spec.BracketLength, spec.BracketsClosed)
-			else nil,
-		props,
-	})
-end
-
 -- A colour toward black: `share` of it kept.
 local function shade(color: Color3, share: number): Color3
 	return Color3.new(color.R * share, color.G * share, color.B * share)
 end
 
--- Light (`isTop`) or shade along a face's top or bottom edge as a stroke drawn inside the face's own border
--- (`BorderStrokePosition.Inner`), so it follows the face's UICorner exactly: an inset highlight on a rounded button.
--- Its gradient keeps it to the edge and its two corners, gone GLOSS_REACH up the sides (the user picked that over a
--- light fading a third of the way down, 2026-11-30). Put it on the face itself. A bar inset from the sides left a gap
--- at each end that showed it was a frame, and a frame inset by the stroke's thickness left a line of the face above it.
-function Components.RimLight(color: Color3, transparency: number, isTop: boolean): UIStroke
-	local reach = Look.GLOSS_REACH
+-- Light (`isTop`) or shade along a face's top or bottom edge, gone `reach` of its height up the sides (see RimLight).
+-- `fade` (a source, 0 to 1) fades it whole over its own shape.
+local function edgeLight(
+	color: Color3,
+	transparency: number,
+	isTop: boolean,
+	reach: number,
+	fade: (() -> number)?
+): UIStroke
 	return create("UIStroke")({
 		Name = if isTop then "Lip" else "Under",
 		Color = color,
 		Thickness = Look.GLOSS_LINE,
+		Transparency = fade or 0,
 		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		create("UIGradient")({
 			Rotation = if isTop then 90 else -90,
@@ -987,100 +944,317 @@ function Components.RimLight(color: Color3, transparency: number, isTop: boolean
 	})
 end
 
--- A thin line `inset` px inside a face's border in `color`, drawn by a stroke pulled in by its offset, so it rounds
--- with the face: the line round the inside of a glossy slab or card. Put it on the face itself.
-local function insetLine(inset: number, color: any, transparency: number): UIStroke
+-- Light (`isTop`) or shade along a face's top or bottom edge as a stroke drawn inside the face's own border
+-- (`BorderStrokePosition.Inner`), so it follows the face's UICorner exactly: an inset highlight on a rounded button.
+-- Its gradient keeps it to the edge and its two corners, gone GLOSS_REACH up the sides (the user picked that over a
+-- light fading a third of the way down, 2026-11-30). Put it on the face itself. A bar inset from the sides left a gap
+-- at each end that showed it was a frame, and a frame inset by the stroke's thickness left a line of the face above it.
+function Components.RimLight(color: Color3, transparency: number, isTop: boolean): UIStroke
+	return edgeLight(color, transparency, isTop, Look.GLOSS_REACH)
+end
+
+-- A thin line `inset` px inside a face's border in `color`, `thickness` px (GLOSS_INSET_LINE by default), drawn by a
+-- stroke pulled in by its offset, so it rounds with the face: the line round the inside of a glossy slab or a panel.
+-- Put it on the face itself.
+local function insetLine(inset: number, color: any, transparency: number, thickness: number?): UIStroke
 	return create("UIStroke")({
 		Name = "Inset",
 		Color = color,
-		Thickness = Look.GLOSS_INSET_LINE,
+		Thickness = thickness or Look.GLOSS_INSET_LINE,
 		Transparency = transparency,
 		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		BorderOffset = UDim.new(0, -inset),
 	})
 end
 
--- A plate's ramp in `accent` over the top `share` of it (1 the whole plate): lit at its top, the accent a third down,
--- deep at its bottom.
-local function plateKeys(accent: Color3, share: number): { { any } }
+-- A pane of light across the top `reach` of a face (a share of its height), in `color` (a source or a colour), `top`
+-- its transparency at the very top.
+local function glassPane(reach: number, top: number, corner: number, color: any): Frame
+	return create("Frame")({
+		Name = "Glass",
+		Size = UDim2.fromScale(1, reach),
+		BackgroundColor3 = color,
+		BorderSizePixel = 0,
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		create("UIGradient")({
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, top),
+				NumberSequenceKeypoint.new(0.35, top + (1 - top) * 0.55),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+		}),
+	})
+end
+
+-- A still reflection on a face's upper left, as on a pane of glass: a wide streak and a thin one leaning 25 degrees,
+-- each faded out at both ends, kept to the face's upper half. Never the whole height: a flat fade laid over a panel
+-- low down (the settings list's veils) cut through one that was.
+local function reflection(strength: number): Frame
+	local function streak(x: number, width: number, alpha: number): Frame
+		return create("Frame")({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(x, 0.27),
+			Size = UDim2.fromScale(width, 0.42),
+			Rotation = 25,
+			BackgroundColor3 = Palette.White,
+			BackgroundTransparency = 1 - strength * alpha,
+			BorderSizePixel = 0,
+			create("UIGradient")({ Rotation = 90, Transparency = REFLECTION_FADE }),
+		})
+	end
+
+	return create("Frame")({
+		Name = "Reflection",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		streak(0.19, 0.08, 1),
+		streak(0.26, 0.018, 0.6),
+	})
+end
+
+-- An edge's ramp in `accent`: lit at its top, the accent a little way down, deep at its bottom.
+local function accentEdge(accent: Color3): { { any } }
+	return {
+		{ 0, accent:Lerp(Palette.White, Look.EDGE_LIGHT) },
+		{ Look.EDGE_MIDDLE, accent },
+		{ 1, shade(accent, Look.EDGE_DEEP) },
+	}
+end
+
+-- A panel's edge band: the glass look's violet, or `stroke`'s colour (a source or a colour) where a panel asks for its
+-- own.
+local function panelEdge(stroke: any): TBand
+	if stroke == nil then
+		return {
+			Name = "Edge",
+			Px = Look.GLOSS_EDGE,
+			Color = Palette.White,
+			Gradient = create("UIGradient")({ Rotation = 90, Color = PANEL_EDGE }),
+		}
+	end
+
+	local color, gradient = ramp(function(): { { any } }
+		return accentEdge(read(stroke))
+	end)
+	return { Name = "Edge", Px = Look.GLOSS_EDGE, Color = color, Gradient = gradient }
+end
+
+-- A window or a surface (every screen's panel, the WAVE plate, the boss strip, the money plate, the head tags), in the
+-- glass look the user picked (2026-12-01, `tools/uimatt/Panels.story.luau`): a dark rim, a violet edge lit at its top,
+-- a smooth face (no streak texture: its lines fought the light), a pane of light across its top, a reflection, a strong
+-- lip, a line inset round the face, a violet glow. `spec` fields may be sources: Stroke (the edge's colour, where a
+-- panel has its own), Glow (the glow's colour, violet by default), GlowTransparency, Brackets (true, or the hand's rise
+-- to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one
+-- outline), Tall (true for one hundreds of px high: its lights reach less far down), HasInsetLine (false to leave out
+-- the line inset round the face). `props` is the outer Frame's; children are placed against it.
+function Components.Panel(spec: TProps, props: TProps): Frame
+	local corner = Look.PANEL_CORNER
+	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
+	local reach = if spec.Tall then Look.PANEL_REACH_TALL else Look.PANEL_REACH
+	return create("Frame")({
+		BorderSizePixel = 0,
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Gradient(PANEL_FACE),
+		create("UIShadow")({
+			Name = "Glow",
+			BlurRadius = UDim.new(0, Look.PANEL_GLOW_BLUR),
+			Color = spec.Glow or Palette.Violet,
+			Offset = UDim2.fromOffset(0, Look.PANEL_GLOW_DROP),
+			Spread = UDim2.new(),
+			Transparency = spec.GlowTransparency or Look.PANEL_GLOW_TRANSPARENCY,
+			ZIndex = -1,
+		}),
+		face(edge, corner, PANEL_FACE, {
+			glassPane(
+				if spec.Tall then Look.PANEL_GLASS_REACH_TALL else Look.PANEL_GLASS_REACH,
+				Look.PANEL_GLASS_TOP,
+				corner - edge,
+				Look.PANEL_GLASS
+			),
+			reflection(Look.PANEL_REFLECTION),
+			edgeLight(Palette.White, Look.PANEL_LIP, true, reach),
+			edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach),
+			if spec.HasInsetLine ~= false
+				then insetLine(Look.PANEL_INSET, Palette.White, Look.PANEL_INSET_TRANSPARENCY, Look.PANEL_INSET_LINE)
+				else nil,
+		}),
+		border(corner, {
+			{ Name = "Rim", Px = Look.GLOSS_RIM, Color = Look.PANEL_RIM },
+			panelEdge(spec.Stroke),
+		}),
+		if spec.Brackets
+			then Components.Brackets(riseOf(spec.Brackets), nil, spec.BracketLength, spec.BracketsClosed)
+			else nil,
+		props,
+	})
+end
+
+-- A well sunk into a panel (the reel's trough): the floor darker than the panel and in shadow under its top lip, the
+-- lip's shadow falling across the floor, the edge dark at the top and lit along the bottom where the lower lip catches
+-- the light. The inverse of a raised plate's light, so it reads as cut in, not stood on. `spec` fields may be sources:
+-- Transparency (0 to 1, everything of it; 0 by default). `props` is the outer Frame's; put what stands in it in a frame
+-- `Components.WELL_EDGE` px in, clipping if it must, rounded to `WELL_CORNER - WELL_EDGE`. The lights stand over it.
+Components.WELL_EDGE = 1
+Components.WELL_CORNER = Look.WELL_CORNER
+function Components.Well(spec: TProps, props: TProps): Frame
+	local corner = Look.WELL_CORNER
+	local function fade(): number
+		return read(spec.Transparency) or 0
+	end
+	local edgeColor, edgeRamp = ramp(WELL_EDGE)
+
+	return create("Frame")({
+		BorderSizePixel = 0,
+		BackgroundTransparency = fade,
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Gradient(WELL_FLOOR),
+		create("Frame")({
+			Name = "Shadow",
+			Size = UDim2.fromScale(1, Look.WELL_SHADOW_REACH),
+			BackgroundColor3 = Color3.new(),
+			BackgroundTransparency = fade,
+			BorderSizePixel = 0,
+			create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+			create("UIGradient")({
+				Rotation = 90,
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, Look.WELL_SHADOW),
+					NumberSequenceKeypoint.new(0.4, Look.WELL_SHADOW + (1 - Look.WELL_SHADOW) * 0.6),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+			}),
+		}),
+		-- Over what stands in the well: the shade under its top lip and the light along its lower one.
+		create("Frame")({
+			Name = "Lips",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 8,
+			create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+			edgeLight(Color3.new(), Look.WELL_LIP_SHADE, true, Look.WELL_REACH, fade),
+			edgeLight(Palette.White, Look.WELL_LIP_LIGHT, false, Look.WELL_REACH, fade),
+		}),
+		border(corner, {
+			{ Name = "Edge", Px = Components.WELL_EDGE, Color = edgeColor, Transparency = fade, Gradient = edgeRamp },
+		}, 9),
+		props,
+	})
+end
+
+-- A plate's ramp in `accent` from `from` to `to` of its height, laid over a frame that covers just that much: lit at
+-- its top, the accent a third down, deep at its bottom.
+local function plateRange(accent: Color3, from: number, to: number): { { any } }
 	local light = accent:Lerp(Palette.White, Look.CARD_PLATE_LIGHT)
 	local deep = shade(accent, Look.CARD_PLATE_DEEP)
 	local middle = Look.CARD_PLATE_MIDDLE
 	local function at(t: number): Color3
 		return if t <= middle then light:Lerp(accent, t / middle) else accent:Lerp(deep, (t - middle) / (1 - middle))
 	end
-	if share >= 1 then return { { 0, light }, { middle, accent }, { 1, deep } } end
-	if share <= middle then return { { 0, light }, { 1, at(share) } } end
-	return { { 0, light }, { middle / share, accent }, { 1, at(share) } }
+	if from < middle and to > middle then
+		return { { 0, at(from) }, { (middle - from) / (to - from), accent }, { 1, at(to) } }
+	end
+	return { { 0, at(from) }, { 1, at(to) } }
 end
 
--- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots, every ItemCard), in the gloss look: an
--- edge lit at the top and deep at the bottom in the accent, a dark face warming toward it, a pane of light across its
--- top, a rim light hugging its rounded top and a shade its bottom, and its name band (if it has one) a gloss plate in
--- the accent. No line inside it: one ran behind the pictures and met the band at a line of its own (the user,
--- 2026-11-30). `spec` fields may be sources: Accent, Tint (how far the bottom warms toward the accent, 0 to 1), Band (px
--- of name plate at the bottom, nil for none), Marks (unused since the inset line went; kept so callers need no change),
--- Glow / GlowTransparency (the accent's glow by default),
--- Brackets, BracketLength, BracketTransparency, BracketsClosed, Edge (px, where his is not the cards' 3), Wide (true for
--- a face longer than the streak texture), Tall (true for one hundreds of px high), Face (the dark of the face, where his
--- is not the cards' own). `props` is the outer Frame's, sized to his drawn rect.
+-- A plate's ramp in `accent` over the top `share` of it (1 the whole plate).
+local function plateKeys(accent: Color3, share: number): { { any } }
+	return plateRange(accent, 0, share)
+end
+
+-- A card's plate across the top `px` of its face (a day's header): lit at its top, square where it meets what is
+-- under it and round only at the card's own corners, with a soft shade along its foot. A UICorner rounds all four
+-- corners, so a square bottom half lies over the rounded plate, its ramp the plate's bottom half.
+local function headerPlate(px: any, corner: number, accent: () -> Color3): Frame
+	return create("Frame")({
+		Name = "Header",
+		Size = function()
+			return UDim2.new(1, 0, 0, read(px))
+		end,
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Gradient(function()
+			return plateKeys(accent(), 1)
+		end),
+		-- The face's own lip is under the plate: the plate carries it.
+		Components.RimLight(Palette.White, Look.CARD_LIP, true),
+		create("Frame")({
+			Name = "Foot",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0, 1),
+			Size = UDim2.fromScale(1, 0.5),
+			BorderSizePixel = 0,
+			Components.Gradient(function()
+				return plateRange(accent(), 0.5, 1)
+			end),
+			Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false),
+		}),
+	})
+end
+
+-- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots, every ItemCard, the quest rows, the shop's
+-- hero and bundles) in the glass look: the panels' smooth face round the card's own accent edge (lit at its top, a dark
+-- rim outside it), a pane of light in the accent across its top, a strong lip and a shade, the name plate, the accent's
+-- glow, and on a big card (Wide or Tall) the panels' reflection. No line inside it, and no reflection on a small card:
+-- one ran behind the pictures and met the band at a line of its own (the user, 2026-11-30). `spec` fields may be
+-- sources: Accent, Tint (how far the bottom warms toward the accent, 0 to 1), Band (px of name plate at the bottom, nil
+-- for none; may be a source), Header (px of plate across the top, nil for none; may be a source), Marks (unused since
+-- the inset line went; kept so callers need no change), Glow / GlowTransparency (the
+-- accent's glow by default), Brackets, BracketLength, BracketTransparency, BracketsClosed, Edge (px, where his is not
+-- the cards' 3), Wide (true for one hundreds of px wide), Tall (true for one hundreds of px high), Face (the dark of
+-- the face, where his is not the cards' own). `props` is the outer Frame's, sized to his drawn rect.
 function Components.Card(spec: TProps, props: TProps): Frame
 	local edge = spec.Edge or Look.CARD_EDGE
 	local band = spec.Band
 	local corner = Look.CARD_CORNER
-	local faceCorner = math.max(corner - edge, 1)
+	local inset = Look.GLOSS_RIM + edge
+	local faceCorner = math.max(corner - inset, 2)
+	local reach = if spec.Tall then Look.CARD_REACH_TALL else Look.CARD_REACH
 	local function faceKeys(): { { any } }
 		local accent = read(spec.Accent)
 		local dark = spec.Face or Look.CARD_FACE
 		local warm = dark:Lerp(accent, read(spec.Tint) or 0.25)
-		-- The lip is a few px whatever the card's height: on one hundreds of px tall a share of it is a band.
-		local lip = if spec.Tall then 0.25 else 1
-		-- No dark lip rows at its top: under the rim light they showed as a line of the face above it.
+		-- The lift is a few px whatever the card's height: on one hundreds of px tall a share of it is a band.
+		local lift = if spec.Tall then 0.3 else 1
 		return {
-			{ 0, Look.FACE_TOP },
-			{ 0.15 * lip, dark },
+			{ 0, Look.PANEL_FACE_TOP:Lerp(accent, 0.1) },
+			{ 0.18 * lift, Look.PANEL_FACE_HIGH:Lerp(accent, 0.04) },
 			{ 0.45, dark:Lerp(accent, Look.CARD_TINT_MID) },
-			{ if band then 0.74 else 0.99, warm },
+			{ if band and read(band) > 0 then 0.74 else 0.99, warm },
 			{ 1, warm },
 		}
 	end
+	local function accentOf(): Color3
+		return read(spec.Accent)
+	end
 	local edgeColor, edgeRamp = ramp(function(): { { any } }
-		local accent = read(spec.Accent)
-		return {
-			{ 0, accent:Lerp(Palette.White, Look.CARD_EDGE_LIGHT) },
-			{ 0.3, accent },
-			{ 1, shade(accent, Look.CARD_EDGE_DEEP) },
-		}
+		return accentEdge(read(spec.Accent))
 	end)
 	return create("Frame")({
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
 		Components.Gradient(faceKeys),
-		shadow({
-			Glow = spec.Glow or spec.Accent,
-			GlowTransparency = spec.GlowTransparency,
+		create("UIShadow")({
+			Name = "Glow",
+			BlurRadius = UDim.new(0, Look.CARD_GLOW_BLUR),
+			Color = spec.Glow or spec.Accent,
+			Offset = UDim2.fromOffset(0, Look.GLOW_DROP),
+			Spread = UDim2.new(),
+			Transparency = spec.GlowTransparency or Look.CARD_GLOW_TRANSPARENCY,
+			ZIndex = -1,
 		}),
-		face(edge, corner, faceKeys, {
-			streaks(nil, spec.Wide),
-			-- A pane of light across the top of the face, gone by GLASS of its height.
-			create("Frame")({
-				Name = "Glass",
-				Size = UDim2.fromScale(1, 1),
-				BackgroundColor3 = Palette.White,
-				BorderSizePixel = 0,
-				create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
-				create("UIGradient")({
-					Rotation = 90,
-					Transparency = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, Look.CARD_GLASS),
-						NumberSequenceKeypoint.new(
-							if spec.Tall then Look.CARD_GLASS_REACH / 2 else Look.CARD_GLASS_REACH,
-							1
-						),
-						NumberSequenceKeypoint.new(1, 1),
-					}),
-				}),
-			}),
+		face(inset, corner, faceKeys, {
+			glassPane(
+				if spec.Tall then Look.CARD_GLASS_REACH_TALL else Look.CARD_GLASS_REACH,
+				Look.CARD_GLASS,
+				faceCorner,
+				function()
+					return read(spec.Accent):Lerp(Palette.White, Look.CARD_GLASS_LIGHT)
+				end
+			),
+			if spec.Wide or spec.Tall then reflection(Look.CARD_REFLECTION) else nil,
+			if spec.Header then headerPlate(spec.Header, faceCorner, accentOf) else nil,
 			-- The name plate, lit at its top, square where it meets the picture and round only at the card's own corners: a
 			-- rounded plate rounded its top corners too (the user, 2026-11-30). A UICorner rounds all four, so a square top
 			-- half lies over the rounded plate, its ramp the top half of the plate's.
@@ -1089,7 +1263,12 @@ function Components.Card(spec: TProps, props: TProps): Frame
 					Name = "Band",
 					AnchorPoint = Vector2.new(0, 1),
 					Position = UDim2.fromScale(0, 1),
-					Size = UDim2.new(1, 0, 0, band),
+					Size = function()
+						return UDim2.new(1, 0, 0, read(band))
+					end,
+					Visible = function()
+						return read(band) > 0
+					end,
 					BorderSizePixel = 0,
 					create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
 					Components.Gradient(function()
@@ -1106,10 +1285,17 @@ function Components.Card(spec: TProps, props: TProps): Frame
 					}),
 				})
 				else nil,
-			Components.RimLight(Palette.White, Look.CARD_LIP, true),
-			Components.RimLight(Color3.new(), Look.CARD_UNDER, false),
+			edgeLight(Palette.White, Look.CARD_LIP, true, reach),
+			edgeLight(Color3.new(), Look.CARD_UNDER, false, reach),
 		}),
 		border(corner, {
+			{
+				Name = "Rim",
+				Px = Look.GLOSS_RIM,
+				Color = function()
+					return shade(read(spec.Accent), Look.CARD_RIM)
+				end,
+			},
 			{
 				Name = "Edge",
 				Px = edge,
@@ -1132,9 +1318,11 @@ end
 -- The gloss look round `look` (a source of a GLOSS-shaped table: Rim, Edge, Top, Mid, Bottom, Glow): a dark rim, an
 -- edge lit at the top, a face lit at the top, in its full colour a third down and deep at the bottom, a rim light
 -- hugging its rounded top and a shade its bottom, the glow in its own colour, and with `spec.Marks` a thin light line
--- inset round the face. `spec` fields: GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed.
+-- inset round the face. `spec` fields: GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed,
+-- SquareSide (as Components.Corner's).
 local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TProps): Frame
 	local corner = Look.GLOSS_CORNER
+	local squareSide = spec.SquareSide
 	local function faceKeys(): { { any } }
 		local kind = look()
 		return { { 0, kind.Top }, { 0.3, kind.Mid }, { 1, kind.Bottom } }
@@ -1145,7 +1333,7 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 	end)
 	return create("Frame")({
 		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
+		Components.Corner(corner, squareSide),
 		Components.Gradient(faceKeys),
 		create("UIShadow")({
 			Name = "Glow",
@@ -1163,7 +1351,7 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 			Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
 			Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false),
 			if spec.Marks then insetLine(Look.GLOSS_INSET, Palette.White, Look.GLOSS_INSET_TRANSPARENCY) else nil,
-		}),
+		}, squareSide),
 		border(corner, {
 			{
 				Name = "Rim",
@@ -1178,7 +1366,7 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 				Color = edgeColor,
 				Gradient = edgeRamp,
 			},
-		}),
+		}, nil, squareSide),
 		if spec.Brackets
 			then Components.Brackets(
 				riseOf(spec.Brackets),
@@ -1193,8 +1381,8 @@ end
 
 -- His glossy slab (SKIP WAVE, the countdown, the money packs, every button) in the gloss look, in its kind's own
 -- colour all through. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"),
--- Marks (the light line inset round the face), GlowTransparency, Brackets, BracketsClosed. `props` is the outer
--- Frame's, sized to his drawn rect.
+-- Marks (the light line inset round the face), GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets
+-- another piece flush on, as Components.Corner's). `props` is the outer Frame's, sized to his drawn rect.
 function Components.Slab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go
@@ -1283,6 +1471,185 @@ function Components.Plaque(props: TProps): Frame
 			{ Name = "Edge", Px = 1, Color = Look.PLAQUE_EDGE },
 		}),
 		props,
+	})
+end
+
+-- One word tag of Components.Tag's `spec`, square on `squareSide` where it meets the other half of a pair. A pair's
+-- half (`isHalf`) draws no edge (the pair draws one round both halves) and no frame under its face, which fills it.
+local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, props: TProps): Frame
+	local isQuiet = spec.IsQuiet == true
+	local tall = spec.Height or 30
+	local corner = Look.TAG_CORNER
+	local fade = spec.Transparency or 0
+	-- Most tags never change colour: those are painted once, with no derive or effect each.
+	local isLive = type(spec.Accent) == "function" or type(spec.Flash) == "function" or type(spec.IsInk) == "function"
+	local function painted(paint: () -> any): any
+		return if isLive then vide.derive(paint) else paint()
+	end
+	local function accent(): Color3
+		local color = read(spec.Accent)
+		local flash = if isQuiet then 0 else read(spec.Flash) or 0
+		return if flash > 0 then color:Lerp(Palette.White, Look.TAG_FLASH * flash) else color
+	end
+	local keys = painted(function(): { { any } }
+		local color = accent()
+		if isQuiet then
+			return { { 0, Look.DARK_FACE_TOP:Lerp(color, Look.TAG_QUIET_TINT) }, { 1, Look.DARK_FACE_BOTTOM } }
+		end
+		return plateKeys(color, 1)
+	end)
+	local wordColor = painted(function(): Color3
+		if not isQuiet then return if read(spec.IsInk) then Palette.Ink else Palette.White end
+		local color = read(spec.Accent):Lerp(Palette.White, Look.TAG_QUIET_WORD)
+		local flash = read(spec.Flash) or 0
+		return if flash > 0 then color:Lerp(Palette.White, flash) else color
+	end)
+
+	local edge
+	if not isHalf then
+		local band
+		if isQuiet then
+			local edgeColor, edgeRamp = ramp(painted(function(): { { any } }
+				return accentEdge(accent())
+			end))
+			band = { Name = "Edge", Px = Look.TAG_EDGE, Color = edgeColor, Gradient = edgeRamp, Transparency = fade }
+		else
+			band = {
+				Name = "Rim",
+				Px = Look.TAG_EDGE,
+				Color = painted(function(): Color3
+					return shade(accent(), Look.TAG_RIM)
+				end),
+				Transparency = fade,
+			}
+		end
+		edge = border(corner, { band }, 3, squareSide)
+	end
+
+	local isFixed = spec.Width ~= nil
+	local pad = spec.Pad or math.round(tall * Look.TAG_PAD)
+	return create("Frame")({
+		Name = "Tag",
+		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(spec.Width or 0, tall),
+		BackgroundTransparency = if isHalf then 1 else fade,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+		Components.Corner(corner, squareSide),
+		if isHalf then nil else Components.Gradient(keys),
+		face(if isHalf then 0 else Look.TAG_EDGE, corner, keys, {
+			BackgroundTransparency = fade,
+			ZIndex = 1,
+			edgeLight(
+				Palette.White,
+				if isQuiet then Look.TAG_QUIET_LIP else Look.TAG_LIP,
+				true,
+				Look.GLOSS_REACH,
+				spec.Transparency
+			),
+			if isQuiet
+				then nil
+				else edgeLight(Color3.new(), Look.TAG_UNDER, false, Look.GLOSS_REACH, spec.Transparency),
+		}, squareSide),
+		edge,
+		create("Frame")({
+			Name = "Content",
+			AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
+			Size = if isFixed then UDim2.fromScale(1, 1) else UDim2.fromOffset(0, tall),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIPadding")({ PaddingLeft = UDim.new(0, pad), PaddingRight = UDim.new(0, pad) }),
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, math.round(tall * Look.TAG_GAP)),
+			}),
+			if spec.Icon
+				then Components.Picture(spec.Icon, {
+					LayoutOrder = 1,
+					Size = Components.PictureBox(math.round(tall * Look.TAG_ICON)),
+					ImageTransparency = fade,
+					ZIndex = 4,
+				})
+				else nil,
+			create("TextLabel")({
+				Name = "Word",
+				LayoutOrder = 2,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, tall),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = spec.TextSize or math.round(tall * Look.TAG_TEXT),
+				TextColor3 = wordColor,
+				TextTransparency = fade,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				Text = spec.Text,
+				ZIndex = 4,
+			}),
+		}),
+		props,
+	})
+end
+
+-- A small word tag in the plate look (picked off `tools/uimatt/Tags.story.luau`, 2026-12-01). Strong, for what a thing
+-- is (a rarity, CLASS, BOSS, BEST VALUE, CLAIMED): the card's name plate made a tag, lit at the top, deep at the foot, a
+-- dark rim. Quiet (`IsQuiet`), for what is said of it (BITES, 3 ITEMS, a gun's traits): an ink face round a lit edge in
+-- the accent, the word in the accent. Every edge is inside the tag, so a strong tag and a quiet one beside it are one
+-- size: an edge drawn outside made the bare one read smaller. No glow, inset line or brackets on a piece this small.
+-- `spec` fields that may be sources: Accent, Text, IsInk (ink letters on a bright accent, white otherwise), Flash (0 to
+-- 1 toward white: a grant's punch), Transparency (fades it whole). Plain: IsQuiet, Height (px, 30 by default), Width
+-- (px: a fixed width, the word centred; nil, as wide as its word), TextSize, Pad (px each side of the word), Icon (an
+-- EIcons picture before the word). `props` is the outer Frame's.
+function Components.Tag(spec: TProps, props: TProps?): Frame
+	return tagPlate(spec, nil, false, props or NO_PROPS)
+end
+
+-- Two words as one tag: `spec.Text` strong ("+15,000", "+ HEAVY SNIPER") and `spec.Kind` quiet (GEMS, UNCOMMON) in one
+-- accent, under one edge, so they read as one piece. `spec` as Components.Tag's (Flash whitens the strong half only).
+function Components.TagPair(spec: TProps, props: TProps?): Frame
+	local tall = spec.Height or 30
+	local function half(isQuiet: boolean): Frame
+		local each = table.clone(spec)
+		each.Text = if isQuiet then spec.Kind else spec.Text
+		each.IsQuiet = isQuiet
+		each.Flash = if isQuiet then nil else spec.Flash
+		return tagPlate(each, if isQuiet then "Left" else "Right", true, { LayoutOrder = if isQuiet then 2 else 1 })
+	end
+	local edgeColor, edgeRamp = ramp(function(): { { any } }
+		return accentEdge(read(spec.Accent))
+	end)
+
+	return create("Frame")({
+		Name = "Pair",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, tall),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("Frame")({
+			Name = "Halves",
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, tall),
+			BackgroundTransparency = 1,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			half(false),
+			half(true),
+		}),
+		border(Look.TAG_CORNER, {
+			{
+				Name = "Edge",
+				Px = Look.TAG_EDGE,
+				Color = edgeColor,
+				Gradient = edgeRamp,
+				Transparency = spec.Transparency,
+			},
+		}, 5),
+		props or NO_PROPS,
 	})
 end
 

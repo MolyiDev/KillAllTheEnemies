@@ -8,7 +8,8 @@
 -- picked 0.2 s in), New (the screen opening on three found and not picked yet: their NEW ribbons slap in as their cards
 -- land and the page's NEW as its card does), Read (New at rest, the Basic Zombie picked at 1 s and its ribbon pulled
 -- off), Potions (the POTIONS page at rest, four recipes brewed, one of them new and wearing NEW, Vampire's Kiss
--- picked), PotionUnknown (the same with a recipe not brewed yet picked), Leave (shutting 0.2 s in), for
+-- picked), PotionUnknown (the same with a recipe not brewed yet picked), PotionBoss (the same with Queen's Hoard brewed
+-- and picked: two bosses' souls, four effects), Leave (shutting 0.2 s in), for
 -- `rur-native sequence`. The pieces read the
 -- lab's recipes through the index state, as MutationController waits on the network offline. The group-owned images
 -- 403 offline, so they are swapped for the local
@@ -63,7 +64,19 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Reveal", "Unknown", "Bosses", "New", "Read", "Potions", "PotionUnknown", "Leave" },
+		Moment = {
+			"Rest",
+			"Enter",
+			"Reveal",
+			"Unknown",
+			"Bosses",
+			"New",
+			"Read",
+			"Potions",
+			"PotionUnknown",
+			"PotionBoss",
+			"Leave",
+		},
 		-- The art behind the enemy (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 	},
@@ -97,12 +110,13 @@ return {
 		if isReveal then selected = EEnemiesIds.Heavy end
 		if moment == "Unknown" then selected = EEnemiesIds.Slammer end
 		if moment == "Bosses" then selected = EEnemiesIds.TRex end
-		local isPotions = moment == "Potions" or moment == "PotionUnknown"
+		local isPotions = moment == "Potions" or moment == "PotionUnknown" or moment == "PotionBoss"
 		local potions = {
 			[EPotionsIds.SecondWind] = { Brewed = 3, IsNew = false },
 			[EPotionsIds.IronHide] = { Brewed = 12, IsNew = false },
 			[EPotionsIds.GoldRush] = { Brewed = 1, IsNew = isPotions },
 			[EPotionsIds.VampiresKiss] = { Brewed = 2, IsNew = false },
+			[EPotionsIds.QueensHoard] = { Brewed = 7, IsNew = false },
 		}
 
 		local state = {
@@ -126,7 +140,10 @@ return {
 			Unread = source(unread),
 			PokedAt = source(-math.huge),
 			SelectedPotion = source(
-				if moment == "PotionUnknown" then EPotionsIds.KingsFeast else EPotionsIds.VampiresKiss
+				if moment == "PotionUnknown"
+					then EPotionsIds.KingsFeast
+					elseif moment == "PotionBoss" then EPotionsIds.QueensHoard
+					else EPotionsIds.VampiresKiss
 			),
 			Potions = source(potions),
 			-- The game marks a new recipe read as its page comes up; NEW stays on it until it is picked.

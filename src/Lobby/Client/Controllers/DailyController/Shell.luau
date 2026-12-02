@@ -230,11 +230,8 @@ function Shell.Build(
 				end,
 				Size = UDim2.fromOffset(Layout.PANEL_WIDTH + 2 * Layout.MARGIN, Layout.HEIGHTS[1] + 2 * Layout.MARGIN),
 			}, {
-				-- Longer than the streak texture: its window starts at the corner and it is tiled across.
 				Components.Panel({
 					Brackets = true,
-					TexturePhase = Vector2.zero,
-					Wide = true,
 					Tall = true,
 				}, {
 					Name = "Panel",

@@ -362,8 +362,8 @@ ServerNetworkEconomy.Gold.On(function(gold: number)
 	changed()
 end)
 
-ServerNetworkEconomy.Coins.On(function(position: Vector3, amount: number)
-	MatchController.OnCoins:Fire(position, amount)
+ServerNetworkEconomy.Coins.On(function(position: Vector3, amount: number, isJackpot: boolean)
+	MatchController.OnCoins:Fire(position, amount, isJackpot)
 	DamageNumbersController.ShowGold(position, amount)
 end)
 

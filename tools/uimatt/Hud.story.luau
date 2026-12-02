@@ -4,7 +4,9 @@
 --     --story tools/uimatt/Hud.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Phase": "Fighting"}' --dir <out>
 -- The weapon card's moments (Moment: Ready, Denied, Buy, Maxed), the gun slot's (Arrive, Swap) and the squad's
--- announcements (Nuke, Heal), a bought Gold pack (GoldPack, GoldPackBig), CHARGE NOW bought (UltBought from 62%,
+-- announcements (Nuke, Heal), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
+-- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
+-- CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a quest finished (Quest, QuestWeekly,
 -- QuestLong), the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
@@ -109,6 +111,7 @@ local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
 local Shop = require(hud.Shop)
 local Hotbar = require(hud.Hotbar)
+local Gold = require(hud.Gold)
 local HealthBar = require(hud.HealthBar)
 local Squad = require(hud.Squad)
 local QuestToast = require(hud.QuestToast)
@@ -144,14 +147,29 @@ local function swapImages(root: Instance)
 	root.DescendantAdded:Connect(swap)
 end
 
-local PRIVATE_MESHES = {
-	["rbxassetid://13656925925"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656925925.mesh",
-	["rbxassetid://13656942660"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656942660.png",
-}
-for _, mesh in ReplicatedStorage.Models.Equipment:GetDescendants() do
-	if not mesh:IsA("SpecialMesh") then continue end
-	mesh.MeshId = PRIVATE_MESHES[mesh.MeshId] or mesh.MeshId
-	mesh.TextureId = PRIVATE_MESHES[mesh.TextureId] or mesh.TextureId
+-- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
+-- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
+-- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
+local EQUIPMENT_FILES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/meshes/"
+for _, handle in ReplicatedStorage.Models.Equipment:GetDescendants() do
+	if not handle:IsA("MeshPart") then continue end
+	local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+	local stand = Instance.new("Part")
+	stand.Name = handle.Name
+	stand.Size = handle.Size
+	stand.CanCollide = false
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = EQUIPMENT_FILES .. string.match(handle.MeshId, "%d+")
+	-- The renderer knows the map by its Content property only.
+	local map = if surface then surface.ColorMapContent.Uri else nil
+	mesh.TextureId = if map then EQUIPMENT_FILES .. string.match(map, "%d+") .. ".png" else ""
+	mesh.Parent = stand
+	for _, child in handle:GetChildren() do
+		if child:IsA("Attachment") then child.Parent = stand end
+	end
+	stand.Parent = handle.Parent
+	handle:Destroy()
 end
 
 local LADDER = GunsCore.STARTER_LADDER
@@ -407,10 +425,8 @@ local function state(phase: string, moment: string)
 		NextBossRound = source(15),
 		Gold = source(60),
 		GoldShown = source(60),
-		GoldPulse = source(0),
-		GoldDenied = source(0),
 		GoldDeniedAt = source(-math.huge),
-		GoldDenied = source(0),
+		Wallet = Gold.NewWallet(),
 		Health = source(82),
 		MaxHealth = source(100),
 		BarHealth = source(82),
@@ -591,6 +607,11 @@ return {
 			"Heal",
 			"GoldPack",
 			"GoldPackBig",
+			"Coins",
+			"CoinsBig",
+			"WavePay",
+			"Spend",
+			"Broke",
 			"UltBought",
 			"UltBoughtEmpty",
 			"ChargeArrive",
@@ -624,9 +645,23 @@ return {
 		local weapon = hudState.Weapon
 		local startedAt = os.clock()
 		local at = startedAt + MOMENT_AT
+		-- The Gold the server has credited and what of it is still flying in as coins, and what changes them (seconds
+		-- from the story's start, the change to Gold, the change to what flies), stepped through Gold.Step as
+		-- HudController does.
+		local wallet = { Gold = 60, Pending = 0, Events = {} :: { { number } } }
+		local function event(seconds: number, gold: number, pending: number)
+			table.insert(wallet.Events, { seconds, gold, pending })
+		end
+		-- A kill's Gold credited with its four coins, which land on CoinsController's hangs: gaps closing over 0.22 s
+		-- from 0.3 s after the kill.
+		local function kill(seconds: number, amount: number)
+			event(seconds, amount, amount)
+			for coin = 1, 4 do
+				event(seconds + 0.3 + 0.22 * ((coin - 1) / 3) ^ 0.8, 0, -amount / 4)
+			end
+		end
 		if moment == "Ready" then
-			hudState.Gold(160)
-			hudState.GoldShown(160)
+			wallet.Gold = 160
 			weapon.CanAfford(true)
 			weapon.ReadyAt(at)
 		elseif moment == "Denied" then
@@ -680,9 +715,31 @@ return {
 			local amount = if moment == "GoldPack" then 1000 else 99999
 			hudState.GoldPack.Amount(amount)
 			hudState.GoldPack.At(at)
-			task.delay(MOMENT_AT + 1.5, function()
-				hudState.GoldShown(hudState.GoldShown() + amount)
-			end)
+			-- Its 24 coins land on gaps that close, from FIRST to LAST (CoinFlight.Shower).
+			event(MOMENT_AT, amount, amount)
+			local each = amount // 24
+			for coin = 1, 24 do
+				local share = ((coin - 1) / 23) ^ 0.8
+				event(MOMENT_AT + 0.62 + (1.5 - 0.62) * share, 0, -(if coin == 24 then amount - each * 23 else each))
+			end
+		elseif moment == "Coins" then
+			-- Three kills a second for two seconds, 8 Gold each: a streak that banks small.
+			for index = 0, 5 do
+				kill(MOMENT_AT + index / 3, 8)
+			end
+		elseif moment == "CoinsBig" then
+			-- A crowd mown down: seven kills a second for three seconds, the feed full, banked big.
+			for index = 0, 20 do
+				kill(MOMENT_AT + index / 7, 8)
+			end
+		elseif moment == "WavePay" then
+			-- A wave's pay: Gold with no coins, rolled in.
+			event(MOMENT_AT, 250, 0)
+		elseif moment == "Spend" then
+			wallet.Gold = 160
+			event(MOMENT_AT, -100, 0)
+		elseif moment == "Broke" then
+			hudState.GoldDeniedAt(at)
 		elseif moment == "UltBought" or moment == "UltBoughtEmpty" then
 			-- CHARGE NOW bought with the meter at 62% or empty, as HudController plays it: the bar climbs with each
 			-- landing, and the card fills on the last.
@@ -928,12 +985,24 @@ return {
 				seen.WonAt[EEquipmentIds.KnightShoulders] = os.clock()
 			end)
 		end
+		local goldMemory = Gold.NewMemory()
+		goldMemory.Shown = wallet.Gold
+		goldMemory.Target = wallet.Gold
 		local last = os.clock()
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
 			local dt = now - last
 			last = now
 			local t = now - startedAt
+			for index = #wallet.Events, 1, -1 do
+				local change = wallet.Events[index]
+				if change[1] > t then continue end
+				wallet.Gold += change[2]
+				wallet.Pending += change[3]
+				table.remove(wallet.Events, index)
+			end
+			Gold.Step(hudState, goldMemory, wallet.Gold, wallet.Pending, now, dt)
+			hudState.Wallet.Clock(now)
 			seen.WayKills = wayKills(t)
 			local isUp = (moment == "Boss" or isBossMoment or moment == "WayFull")
 				and now >= bossAt
@@ -1025,7 +1094,7 @@ return {
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
 			layer(1, { upgrades, abilities, hotbar, healthBar }),
-			layer(2, { wave, items }),
+			layer(2, { wave, items, Gold.Build(hudState) }),
 			layer(
 				3,
 				{ announce, weaponUpgrade, healthUpgrade, questToast, squad, if flight then flight.Layer else nil }

@@ -16,6 +16,12 @@ everything there still holds.
 §7 is the other half: shaping an ENEMY body in Blockbench so it sits beside the zombies. Its texture is
 Textures.md.
 
+§22 is this game's equipment: fitting a bought Minecraft armour pack onto R6 and building our own pieces in its
+style.
+
+§23 is the Rocket Launcher: a gun of ours in the pack's kit with a mesh in it, how blocky the pack's style is, and
+placing a held model's grips with the game's own hold code before anything is uploaded.
+
 ## 1. The pipeline, in order
 
 1. **Keep the source in the repo**: `Assets/models/<Kind>/<Thing>/model.gltf`, plus a `bake.py` next to it that
@@ -1239,10 +1245,12 @@ top, the rear grip, a feeder and its belt down to a can on one side, a motor on 
 - **Far away it is still mipmapped**, which averages neighbours: leave a pixel of air between faces in the texture
   and flood it with the nearest face's colour (`bake.flood`), or dark seams creep in at a distance. Staff were still
   fixing it on iOS when this was written.
-- **The game sets it, the model file cannot carry it yet.** lune 0.10.4 says "ResampleMode is not a valid member"
-  (whether Rojo 7.6.1 would pass it on from a file was not tested). A gun's data says `IsPixelArt = true` and
-  `GunsCore.GetModel` switches the source model's SurfaceAppearances once; every copy (the Tool, the first-person
-  copy, the back gun, the pictures) is a clone of it. Checked in ree on the real Tool: both come out Pixelated.
+- **The model file carries it, and the game sets it too.** lune 0.10.4 said "ResampleMode is not a valid member";
+  0.11.2 (rbx-dom database 741) writes it, so every builder sets it (2026-12-01; the Heavy Minigun's builds pass
+  `smooth` and write `Default` outright: once any file carries the property, `rojo build` writes a surface that
+  leaves it out as an invalid -1). A gun's data says `IsPixelArt = true` and `GunsCore.GetModel` still switches the
+  source model's SurfaceAppearances once; every copy (the Tool, the first-person copy, the back gun, the pictures) is
+  a clone of it. Checked in ree on the real Tool: both come out Pixelated.
 - **So a face is ONE quad with real UVs** (`bake.py`). Before this mode every texel had to be its own quad with its
   UVs on the texel's centre (the `mcmodel-to-roblox` skill's method, `../BeACastleLord/.claude/skills`): the same gun
   was 6,900 triangles that way and is 756 now (Body 326, Barrels 430). The model in the game before this one, a
@@ -1476,10 +1484,10 @@ close-up): the user judges it against them.
   ```sh
   python3 tools/uimatt/strip.py $G/HeavyMinigun/roblox/upload.rbxm $G/HeavyMinigun/roblox/upload_stripped.rbxm Tags
   cd $G/StarterMinigun && lune run build_rbxm.luau ../HeavyMinigun/roblox/upload_stripped.rbxm \
-    ../HeavyMinigun/roblox/bake.json ../HeavyMinigun/roblox/asset_ids.json ../../Guns/Common/HeavyMinigun.rbxm HeavyMinigun
+    ../HeavyMinigun/roblox/bake.json ../HeavyMinigun/roblox/asset_ids.json ../../Guns/Common/HeavyMinigun.rbxm HeavyMinigun smooth
   ```
 
-  The fifth argument names the model (the gun's `ModelName`). The file has the same shape as `4.rbxm`: `Frame` with
+  The fifth argument names the model (the gun's `ModelName`); `smooth` keeps its maps filtered. The file has the same shape as `4.rbxm`: `Frame` with
   `Muzzle`, `Body`, and `Spin` holding `Barrels` with the emissive mask at strength 0. No `IsPixelArt`: this sheet
   is meant to be filtered.
 - **The data file** (`src/Global/Data/Guns/HeavyMinigun.luau`, a new `EGunsIds` entry). A second gun in a tier needs
@@ -1833,3 +1841,718 @@ python3 upload.py MultiPistol         # through Tripwire (what needs an upload: 
 Not seen in Studio and not playtested: the look was judged in `bbrender`, in the user's Blockbench and in Blender
 (`out/MultiPistol/preview_*.png`), the hold and the pieces in ror and ree. The gun's sound and effects were made for
 the flintlock (a flint, a pan's flash) and were not changed.
+
+## 22. Armour from a Minecraft pack onto R6, and equipment in its style (2026-12-01)
+
+The user bought two armour packs (Berserk and Mage, `~/Downloads/equipmentmodels`: Blockbench models for a Minecraft
+body, four colourways each) and asked for two things: the packs usable on an R6 avatar as equipment, and the game's
+own three pieces (Knight Helmet, Knight Shoulders, Hip Pack) redone in their style. Everything is under
+`Assets/models/Equipment/` (not in git: `/Assets/` is ignored). On the user's word the same day it all went into
+the game: the two packs as Mythic sets of three pieces (Head, Torso, Legs) with their other colourways as skins,
+and our three pieces in place of the old accessories ("Into the game" below). Seen on the avatar, that upload's pixel was too big: everything was rebuilt at half the
+pixel, approved in Blockbench and uploaded in its place ("The half pixel" and the three sections after it:
+**start there**; "The fit, and the three rounds it took" is the first fit's history).
+
+```sh
+cd Assets/models/Equipment
+python3 packs/fit_r6.py preview          # packs/raw/<Pack>/<Colourway>.bbmodel -> packs/fitted/<Pack><Colourway>.bbmodel
+                                         # on the R6 stand-in, attach.json, packs/preview/*.png  (about 2 minutes)
+python3 packs/fit_fine.py preview holes  # the packs at the half pixel -> packs/fine/, packs/preview_fine/, and the
+                                         # checks a model (the fit to upload next: "The packs at the half pixel")
+python3 blocky/make_equipment.py preview # KnightHelmet / KnightShoulders / HipPack .bbmodel, EquipmentOnBody.bbmodel,
+                                         # attach.json, blocky/preview/*.png; fails on a box inside the body or a flicker
+python3 check_faces.py [-v] <model.bbmodel> ...   # pairs of faces that flicker, any box or mesh at any angle
+python3 export_obj.py [<model.bbmodel> ...]       # <folder>/export/<Model>/<Mesh>.obj + .png + .json, in studs
+python3 export_obj.py --to next [...]             # the same into <folder>/next/: a round to look at, "export" untouched
+blender -b --factory-startup --python to_fbx.py   # each export as <Model>.fbx, and preview_front / _back.png
+python3 upload.py [Model ...]                     # FBX + texture through Tripwire -> asset_ids.json, upload.rbxm
+./build.sh                                        # equipment_models.rbxm, which Rojo maps into both places
+python3 fetch_meshes.py                           # meshes/: local copies for the offline renderers
+```
+
+| File | What it owns |
+| --- | --- |
+| `blocky/bbfile.py` | the R6 stand-in body, the texture atlas, writing a `.bbmodel` (cubes, meshes, groups) |
+| `packs/fit_r6.py` | a pack onto R6; its header is the rule and why |
+| `packs/fit_fine.py` | the same packs at half the pixel, a try (see "Pixel size and edge lines") |
+| `blocky/make_equipment.py` | our three pieces, every box a `box(...)` line, painted by the script |
+| `check_faces.py` | the flicker check, imported by both generators |
+| `export_obj.py` | one mesh an R6 part (`PIECES`: a pack's eight groups are six meshes in three pieces), see-through pixels cut out as geometry, with its attachment |
+| `to_fbx.py`, `upload.py`, `build_models.luau`, `build.sh` | the meshes into the game: FBX, upload, the model file |
+| `fetch_meshes.py`, `worn_check.luau` | local copies of the uploaded meshes, and a stand-in body dressed in them for `ror` |
+| `old/` | the accessories the game wore before (the user's, SpecialMeshes by id) and their maker |
+
+### The packs, measured
+
+- **Format:** Blockbench "free", format 5.0: group names and pivots are in a top-level `groups` list, the outliner
+  holds only uuids. Per-face UVs, one 128 x 128 texture, **one pixel a unit** (16 a Minecraft block). `Raw models/`
+  has one file a colourway; the `GeckoLib` and plugin copies are the same geometry.
+- **Bones:** `head`, `body`, `right_arm`, `left_arm`, `right_leg`, `left_leg`, `right_feet`, `left_feet` under a root
+  `wiast`. Helmet = head, chestplate = body and arms, leggings = legs, boots = feet. The right arm is at +X, the
+  model faces -Z. The Mage's head bone is turned -5 degrees as a whole; no other group is turned.
+- **Size:** Berserk 183 boxes (head 46, body 67, an arm 18), Mage 127. 25 colours (iron Berserk), 13 to 18 (Mage).
+- **Build:** a dark shell wraps each limb half a unit proud (the body is inside it), bright plates over that, rings a
+  unit thick round a limb tilted 7.5 to 12.5 degrees, studs as boxes turned 45, horns as chains of boxes with
+  compound turns. Half the boxes are tipped off the upright (Berserk 93 of 137 below the neck).
+- **Painting:** a plate's face is a bevel in three tones of one ramp: top row and left column lit, bottom row and
+  right column in shade, the corner between a tone darker. Ramps turn in hue as they darken (steel: green-grey to
+  violet). The colours are in `make_equipment.py` (`STEEL`, `CLOTH`, `GREEN`, `GOLD`, `RED`, `HIDE`, `SACK`).
+- **See-through pixels:** rings, fur, mail and frames are cut out of box faces with alpha, and many hidden faces are
+  wholly transparent. A Roblox mesh drawn with alpha sorts wrongly against itself: `export_obj.py` cuts each face
+  into rectangles of its solid pixels instead (Berserk 1,938 triangles a set, Mage 1,340).
+- **Flicker comes with the packs:** 94 pairs of faces in the Berserk source and 38 in the Mage lie in one plane,
+  look the same way and show different colours (limb shells overlapping at the joints, plates stacked in one plane,
+  a tilted arm ring sharing a plane with a hip plate). A fit has to remove them, not only avoid adding any.
+
+### The fit, and the three rounds it took
+
+A unit is 0.25 studs. In those units the Minecraft body is R6's across and deep (torso 8 x 4, a limb 4 x 4, the same
+places) and half as tall again (a limb 12, R6's 8). The R6 head is 5 across against Minecraft's 8.
+
+| Round | The fit | What the user sent back |
+| --- | --- | --- |
+| 1 | pixel rows deleted on a staircase (one row out of each three), tilted pieces carried by their middle or hung from their top | "the models look different in the r6 character": a brooch buried between its collar plates, sleeve linings out through the sleeves; "it should look the exact same in the two bodies, it just adapted" |
+| 2 | every height scaled by 2/3, tilted boxes written as slanted meshes | "look stretched": caps flat, diamonds wide, pixels 2/3 high; "the model of the armors should be probably changed a bit so it doesn't look strange after the stretch" |
+| 3 | pieces placed by the 2/3 scale, none deformed (below) | standing |
+
+The rule that stood (`fit_r6.py`):
+
+- **Place by the scale:** every piece's middle goes where a height scale of 2/3 puts it. That keeps each piece
+  against its neighbours and its limb; any rule that moves pieces differently by kind breaks an arrangement.
+- **Never deform a piece or a pixel:** a piece up to three units tall (`SMALL`) keeps its shape and size. A taller
+  one is shortened by taking whole pixel rows out of its pictures (the plainest rows first, the same rows all round
+  the box); only its height past three units shrinks, at the rate that takes a limb's whole shell (`LIMB`, 12.5) to
+  exactly 2/3. So nothing ends up smaller than the plain scale would make it: what the pack covered stays covered.
+- **Small touching pieces are one thing:** a buckle is two posts and two bars. Pieces that keep their shape and
+  touch are joined (the closest-packed first, while the joined thing stays about three units tall) and move
+  together, or the gaps inside them close (the buckle's hole became a slit).
+- **A tall leaning piece** turns a little further over, as the scale turns it.
+- **The helmet** is scaled whole about the neck (`HEAD_SCALE`: 0.8 Berserk, 0.72 Mage): my eye against the stand-in,
+  one number a pack.
+- **Then every flickering pair is separated** (`separate`): the smaller face of a pair is lifted 0.05 units off the
+  other, a face lying on the body's skin off it, until `check_faces.py` finds none.
+
+Things that cost a round and are worth knowing first:
+
+- **Compare a fitted model with the pack's own picture piece by piece before handing it over**: the brooch, the
+  buckle, what shows inside a sleeve. The user checks in Blockbench and names the two boxes.
+- **A flicker check that only looks at unturned boxes misses most of it.** A box turned about Z keeps its Z planes:
+  the pair the user found was a hip plate and an arm ring tilted 10 degrees, both with a face at z = -3.
+- **Square pixels matter less than the pack's look, and the pack's look matters less than not being squashed.**
+- Which rows come out is picked from each colourway's own picture, so two colourways can drop different rows of the
+  same plate. Not yet forced identical.
+
+### Our pieces in that style (`make_equipment.py`)
+
+- One pixel a unit, the packs' colours, the bevel above on every plate, studs as boxes turned 45, rings as bars.
+  **Our unit is 0.125 studs, half the packs'** (`UNIT`; "Pixel size and edge lines" below).
+- **A piece goes round a body part, never through it** (the user: the Hip Pack's belt was "a literal block"; pieces
+  "should be around the body parts, not be inside them"). A shell is walls, a ring is bars, a helmet is walls
+  and a lid, a visor is two plates meeting in a ridge. **A helmet leaves the face open** (the user: "make the
+  KnightHelmet show the player head"): the front wall is a brow band and a cheek plate either side, and the visor
+  is built shut and swung up on its pivots (`swung`, `VISOR_UP` 40 degrees: at 55 the comb came through it and it
+  floated off the skull). `check_outside` fails the build when any box reaches more
+  than 0.02 units into the stand-in's head, torso, arms or legs.
+- **No see-through pixels** (the build asserts it), so the pieces need no alpha in the game.
+- `check_flicker` runs `check_faces.py` on each written model with any overlap counted, the body's faces included.
+- A belt at torso height cannot pass between an R6 arm and the torso (they are flush), so the Hip Pack's belt is
+  round the hips, just under the hands; the legs swing through its front and back straps a little.
+- Two plates meeting in a ridge: one runs half a unit past the ridge and the other stops against its back, or their
+  end faces lie on each other's outsides.
+- The left shoulder is the right one mirrored (`mirrored`): flipped in X, turned the other way, painted as its
+  twin's opposite face and flipped.
+
+### Into the game (2026-12-01, on the user's word)
+
+- **Three pieces a pack.** `export_obj.PIECES`: the helmet is the Head piece (one mesh), the chestplate's torso and
+  two arms the Torso piece, each leg's leggings and boot one mesh of the Legs piece. A model of ours is one piece.
+  `<Model>.json` gives each mesh its piece, R6 part, attachment, size, `middle` and `attachment_from_middle`.
+- **R6 attachments used**, all on a real R6 avatar (read in a playtest): `HatAttachment` (Head),
+  `WaistCenterAttachment` (Torso), `Left`/`RightShoulderAttachment` (arms), `Left`/`RightFootAttachment` (legs).
+  The body faces -Z with its right arm at +X, as an R6 character does: no turn anywhere.
+- **Upload**: `to_fbx.py` writes one FBX a model, every mesh where it sits on the body (the importer reads Blender's
+  x, y, z as the game's -x, z, y, as for the guns), and a Blender picture with back faces culled, so a face wound
+  the wrong way shows as a hole before anything is uploaded. `upload.py` sends the FBX as a Model and the texture
+  as a Decal and brings the Model back; `build_models.luau` asserts every mesh came in at its place, size and
+  unturned, and writes `equipment_models.rbxm`: a Folder a piece and look (`KnightHelmet`, `BerserkIronTorso`,
+  `MageNetheriteLegs`...), one Accessory a mesh, its Handle the uploaded MeshPart with a SurfaceAppearance and
+  the attachment it is worn by. Upload ONE model first and build it before sending the rest.
+- **The colourways are separate meshes**: the texture atlas is packed by content, so each colourway's UVs differ.
+  Eight pack models and three of ours: 11 Models, 11 Decals, 52 meshes (`asset_ids.json`).
+- **Pixelated is written by lune, never by hand.** `build_models.luau` sets it (lune 0.11.2 knows it, 2026-12-01),
+  and `equipmentPieces.Clone` switches the folder a piece is cloned from too, as `GunsCore.GetModel` does. Writing
+  `ResampleMode` into the `.rbxm` by hand (a PROP chunk, under lune 0.10.4) survived `rojo build` and broke the live
+  sync: Rojo's plugin cannot set a MeshPart's mesh, so it makes a blank
+  box and then swaps it for one deserialized from the server (its "sync fallback"), and with that property in the
+  file all 52 MeshParts stayed blank boxes textured with the whole atlas (the user: "all the models you uploaded
+  are not correct"). **Count blank MeshParts after any change to a model file**: in a playtest,
+  `run_luau_live` over `ReplicatedStorage.Models`, `MeshId == ""`. To make Rojo build a subtree again, write an
+  empty root to the file, wait, then write the real one.
+- **The game** (`EquipmentCore`): a piece names its `Set`; `EquipmentCore.SETS` is what a whole set adds (Berserk
+  +15% damage, Mage abilities 25% faster: stats no single piece has), `Skins` are its other looks
+  (`EquipmentCore.Look`, picked per piece, saved by skin Name; only the console gives one, `gear skin <piece>
+  <look>`, as with gun skins). Six pieces, all Mythic, 2% each: Berserk from the T-Rex, Mage from the Spider Queen.
+  The skin names (Gold, Diamond, Shadow; Emerald, Amethyst, Sunset) and every number are Claude's picks.
+- **Seeing it offline**: the offline renderers cannot fetch the group's meshes and rur cannot write a MeshPart's
+  MeshId, so a story swaps each Handle for a Part with a SpecialMesh on `meshes/<id>` (`fetch_meshes.py`;
+  `tools/uimatt/Equipment.story.luau`), and `worn_check.luau` writes a stand-in body dressed the same way for
+  `ror render`. Both are blurred (no Pixelated offline): they show place and fit, not the look.
+  `tools/ree/EquipmentPieces.luau` runs the game's clone and weld on every piece and look and prints each
+  ResampleMode.
+- Parts welded to the torso that hang over the legs (a tabard, a coat's tails, a belt) are swung through by the
+  legs: the packs do the same in Minecraft.
+
+| Model | Model asset | Texture (Image) |
+| --- | --- | --- |
+| KnightHelmet | 81443630742592 | 121943884229379 |
+| KnightShoulders | 111977455046905 | 100475379320081 |
+| HipPack | 87980650301633 | 135801085525302 |
+| BerserkIron / Golden / Diamond / Netherite | 133065238066753 / 98259689026744 / 78924953385178 / 114110425982929 | 135825859844730 / 107832302936674 / 120880751056922 / 71782140212175 |
+| MageGolden / Iron / Diamond / Netherite | 91102063795932 / 71169969731686 / 82023762833113 / 88714856355730 | 123727658334340 / 106479806719728 / 112136380528499 / 127071967313379 |
+
+### The half pixel (2026-12-01, after the first upload; approved in Blockbench, uploaded the same day)
+
+Sent back with pictures of the uploaded pieces on the avatar: "the actual pixel sizes that you're using might be too
+big for the player model", other games' equipment leaves the player "more 'free'", and "our armor seems to have
+bleeding edges". Then, on the packs: "try changing them to how the new knight pieces are". Three rounds of review in
+Blockbench followed, each a list of piece names; the last answer was "Good".
+
+- **Measure a worn piece's pixel against the body and against what else the player carries, before building.** A
+  quarter-stud pixel is an eighth of the torso; a gun's is 0.05 to 0.08 studs (four texels a unit), a zombie's about
+  0.12. And the first fit's body is 20 pack pixels tall where the Minecraft one is 32, so against the body's height
+  every plate was 1.6 times what it is in the pack's own pictures.
+- **Everything worn is now 0.125 studs a pixel** (the helmets of the two packs 0.156: below). One rule for ours and
+  for the packs: **what goes round a body part is as many more pixels long as the part is; everything else keeps
+  its pixels** (how far a plate stands off, a ring's thickness, a crest, a horn) and so is half the size.
+- **Ours** (`blocky/make_equipment.py`, `UNIT` 0.125, the stand-in `FINE` = 2 times bigger in those units): the same
+  design in pixels. Helmet 2.47 x 3.34 x 3.31 -> 1.75 x 2.17 x 2.47 studs, a shoulder 1.9 -> 1.44 deep with half a
+  stud of sleeve instead of one. Two plates that do not meet at 90 degrees cannot end flat on each other (their tops
+  overlap in one plane): both stop at the joint and a bar turned 45, a quarter taller, closes the notch
+  (`visor_keel`). `old/blocky_quarter_stud/` is the uploaded round (Assets/ is not in git: copy a round aside before
+  changing a generator).
+
+### The packs at the half pixel (`packs/fit_fine.py`)
+
+`fit_r6.py` and `packs/fitted/` are the first, quarter-stud fit (kept; no longer worn); `fit_fine.py` writes
+`packs/fine/` and `packs/preview_fine/` (each colourway beside the old fit, and `<Pack>Netherite_beside_pack.png`
+beside the raw pack). `python3 packs/fit_fine.py [Colourway ...] [preview] [holes]`, about a minute for all eight.
+
+**How it fits, in the order the script does it:**
+
+1. **Paint in what the pack hid** (`backed`). The packs leave a shell see-through wherever another piece covers it.
+   Every see-through pixel that a ray straight out of it finds hidden is painted with its face's nearest solid
+   pixel (the cover's colour on a wholly see-through face). Not the helmet, not a flat sheet (its two faces are one
+   picture: painted on one side it flickers through itself), not a face a grown piece lies right against.
+2. **One map for every point** (`stretch`, `CORES`): each bone's body part is a box; a point inside it moves as the
+   part grows (twice across and deep, a third taller), a point outside keeps its distance from the part's face.
+   The torso's box is the legs' height too, so a cape that reached the ankles still does.
+3. **Grown pieces: every corner goes where the map puts it** (`shaped`). So pieces that met still meet, exactly. A
+   turned piece comes out slanted and is written as a mesh element (`bbfile.mesh`); an upright one stays a cube.
+4. **Small pieces keep shape and size** (no side over three pixels): touching ones are one thing, joined with
+   their mirror image at the same time, placed at its middle, or by the side that pokes past the body part. Two
+   kinds of small piece grow anyway: a bar that ends on something outside its own thing (`ends_on`), and a piece
+   that carries a grown one on end to end, as wide and as thick (a toe cap's corner pieces).
+5. **What cannot be told from the boxes is a table, by piece number**: `FOLLOWS` (a grown piece's end sits on a
+   small piece as it did: the Mage's straps under the brooch, the Berserk's V bars on the chest stone), `GROWS`
+   (a small piece that spans two others: a boot's gable), `HANGS` (a small thing placed by its top), `LOWERED`
+   (a grown piece that lies across the neck and comes down onto the shoulders: the Mage's collar lid), `CLOSED`
+   (a face painted in whole, whatever looked out of it: that lid's front).
+6. **Pictures get their lines by repeating lines** (`repeats`): each place the outline changes (see-through to
+   solid) goes on the line nearest where the map takes it; the rest are spread evenly to the nearest plain line;
+   lines are served from both ends a pair at a time, so mirrored pictures come out mirrored.
+7. **The helmet is scaled whole** (`HEAD` 1.25, pixel 0.156 studs): a visor that is a box turned 45 degrees cannot
+   be stretched along the head.
+8. **Faces in one plane are separated** (`separate`, `in_one_plane`): every overlapping pair, same colours or not,
+   facing the same way or each other (Blockbench draws both sides); a flat slanted sheet moves whole and always
+   the same way.
+
+**The checks, and what they must print** (all in the script's one line a model):
+
+| Check | Must be | What it caught |
+| --- | --- | --- |
+| `broken` (pairs that met and no longer meet) | 0 between grown pieces; small-beside-broad pairs are listed to look at | ring corners apart, faces with nothing behind them |
+| pairs in one plane left | 0 | two skirt halves z-fighting with the same cloth on them |
+| `holes` (run with `holes`) | nothing on the torso or legs; what is left is under the hands | the body showing round a chest stone |
+| `in_the_head` (pieces standing more than 1 up the head) | 0 | the Mage's collar lid as a shelf through the head |
+| `bare_edges` (edges painted in for 6 pixels or more beside an open face) | a list to look at: 2 on the Berserk (hip plates), 7 on the Mage (the cape's panels, the lid's underside), all hidden against a piece or the body | the lid's top painted in with its front left open |
+| `export_obj.py`'s sides with another colour beside them | 0 | edge lines |
+
+**Before showing a fit:** all six checks; then render it beside the RAW pack on a Minecraft-shaped body, front and
+back, close on every emblem, buckle, toe cap, ring corner and trim, and **the neck from the front, the side and
+above with the helmet off** (the hat hides it in every whole-body picture, and it is the one place R6's body is
+narrower than what the pack was drawn round) (the user compares piece by piece and
+answers with names: `torso_19`, `left_arm_14`). Load it into their Blockbench when asked ("Working in the user's
+Blockbench").
+
+**What each round got wrong (the rule that came out of it):**
+
+- A box of its own for each piece (ends moved, sides squared up) opened gaps at every ring's corners: two touching
+  pieces moved by different arithmetic come apart. One map for every corner.
+- Rounding boxes to whole pixels showed skin between an arm's bands: geometry is exact, only pictures are whole.
+- Small things joined one side at a time put a chest stone off the middle: join mirrored pairs together.
+- Repeats given to the plainest lines dropped a neckline out from under its straps and left a boot's see-through
+  row above its toe plate: an outline change goes where the map takes it.
+- Repeats picked without mirroring cut a cape's trim a pixel short on one side.
+- Every automatic rule for "this end follows that stone" (by what touched, by how deep, by what was past the end)
+  dragged some slab's edge after a stud, and nudging small things toward what they met moved a boot's crest a
+  pixel and a half: it is a table, and small things stay where the map puts them.
+- Keeping one-pixel widths on grown pieces (`THIN`, now off) tore a boot plate's posts off its roof.
+- Pieces hanging below the waist that kept their pixels made a cape stop at the knees: the torso's box is the
+  legs' height too.
+- Painting hidden pixels on flat sheets, or on both of two faces lying on each other, made new flicker.
+- A flicker check that only counts pairs showing different colours misses what Blockbench still flickers.
+- **The pack's head hides what R6's does not** (found in the game, after the upload: "there is a plane that goes
+  through the player head"). Minecraft's head is as wide as the shoulders, so a slab across the neck (the Mage's
+  collar lid, `torso_03`: 10 x 3 x 9, a pixel of it showing each side of the head) is nearly all inside it. R6's
+  head is 10 units across on shoulders of 16, and the lid came out as a shelf round it, 1.1 to 1.9 units over the
+  torso's top. `LOWERED` brings it down whole (shape, tilt and pixels kept) until its top is `LIFT` (0.25) over
+  the torso's top at its lowest; it still covers the torso's top, which the shoulder plates do not. The fit was
+  only ever looked at with the hat on and from outside: look at the neck with the helmet off
+  (`packs/preview_fine/Mage_collar_before_after.png`), and at every body part's ends, where another part meets it.
+- **A face painted in beside one left open is a sheet of paper** (the next message: "visible from the top but not
+  from the side"). In the pack the lid's top is a U round the head, open to the front, and its front face is two
+  corners. `backed` paints the U in, because the hat is over it, and has to: left open (tried), the torso's top
+  shows as a ring round R6's narrower head. But the front face looked out at nothing between the lapels and stayed
+  open, so the painted top ended in an edge with nothing under it. `CLOSED` paints that face in whole
+  (`packs/preview_fine/Mage_collar_front_before_after.png`). After `backed` paints a face, look at the faces of
+  the same box that meet it.
+
+**In numbers:** Berserk 5.15 x 6.43 x 3.86 -> 4.58 x 5.76 x 3.01 studs (2,168 triangles, was 1,938), Mage 6.22 x
+7.46 x 4.16 -> 5.13 x 6.84 x 3.61 (1,732, was 1,340); 183 and 127 pieces, about 78 and 63 of them slanted meshes.
+The box round a set shrinks little (it wraps the body); every plate, ring, horn and hat is half the size, the
+helmet 0.78.
+
+### Edge lines
+
+- **The edge lines were the texture's neighbours.** `export_obj.py` drew each rectangle straight off the model's
+  texture with UVs on the pixel lines, and beside nearly every rectangle was the empty picture's black or another
+  face (460 of 460 sides on the helmet, 3,825 of 3,876 on Berserk). It is the guns' rule ("Far away it is still
+  mipmapped", section 18) that the equipment export never had. `islands` now lays the texture out again: each
+  rectangle with `GUTTER` (2) pixels of its own edge colour round it, the rest flooded, UVs `UV_INSET` (0.02 px)
+  short of the edge, and `bleeds` asserts no side has another colour beside it. Every mesh's UVs change, so it is
+  a new upload of all eleven models.
+- `export_obj.py` takes slanted meshes: a face is laid across its four corners as they are (`face_quads`).
+
+### The half-pixel upload (2026-12-01, on the user's word: "Export the new models of the equipment to the game")
+
+What the game wears now. The pipeline (`export_obj.py`, `to_fbx.py`, `upload.py`, `build.sh`, `build_models.luau`)
+reads `blocky/` and `packs/fine/`. The first upload is kept whole under `old/export_quarter_stud/` (both export
+folders, its `equipment_models.rbxm` and `meshes/`) and its ids in `asset_ids_old.json`. The order it took, for
+the next change of a mesh:
+
+1. `python3 packs/fit_fine.py` with no colourway (a run for one colourway leaves `attach.json` listing only that
+   one) and `python3 blocky/make_equipment.py`; read the counts.
+2. Move the model's entry from `asset_ids.json` to `asset_ids_old.json` (`upload.py` skips a model that is in the
+   json) and keep its old export folder aside.
+3. `python3 export_obj.py` (every line must end `-> 0`), `blender -b --factory-startup --python to_fbx.py`, look
+   at each `preview_front.png` / `preview_back.png` (sheets of all eleven: `preview/upload_half_pixel/`).
+4. `python3 upload.py` (Tripwire daemon up; permanent). `build.sh` writes `equipment_models.rbxm` in place, and
+   Rojo must see an empty file first: keep the built file aside, write an empty `Equipment` folder to the path
+   with lune, wait ten seconds, copy the built file back. `python3 fetch_meshes.py` for the offline renderers.
+5. `tools/ree/EquipmentPieces.luau` on the built file (52 SurfaceAppearances Default in the file, every piece and
+   look Pixelated once cloned), `tools/uimatt/sweep.py Equipment Hud` (60 runs, 0 errors), the Equipment story
+   at Rest, Set and Skin (`preview/upload_half_pixel/screen/`: the new pieces sit inside the avatar's frame).
+6. Studio, the lobby by place id: in edit mode `search_by_property MeshId ""` under
+   `ReplicatedStorage.Models.Equipment` found none of 52 MeshParts, and the Handles had the new sizes
+   (KnightHelmet 1.75 x 2.17 x 2.47, was twice that).
+7. Nothing in the data changed: the folder names (`<Model><Piece>`), mesh names and attachments are the same.
+
+**Both sides of every face are drawn** (`MeshPart.DoubleSided`, set by `build_models.luau`; the user, seeing the
+first build in Studio: "You probably need to activate the doublesided option"). The packs' cloth is single sheets
+and open boxes (a sleeve, a cape, a skirt), which Blockbench draws from both sides: with one side culled the
+inside of a sleeve was a hole. lune knows the property, so it is written by the library, not by hand, and Rojo
+synced it without a blank MeshPart. `to_fbx.py`'s pictures draw both sides too (`EQUIPMENT_CULL=1` for the
+winding check); the sheets in `preview/upload_half_pixel/` are from before, culled. The Knight pieces look the
+same either way.
+
+**In a lobby playtest** (after Studio stopped answering "a previous one is still in progress"): the server
+counted 52 MeshParts, 0 blank, 52 DoubleSided; a client probe cloned all 27 looks through `equipmentPieces.Clone`
+(52 handles, 0 blank, 52 Pixelated) and read the Mage set the avatar wore (6 handles, all Pixelated and
+DoubleSided, the hat 4.33 x 3.00 x 3.61). Not looked at by eye in Studio by Claude. The Game place had no
+`rojo serve` and no Studio connected that day: it takes the same file when it is served, and the blank count has
+to be read there too. Both places hold the models only once saved and published.
+
+**The four Mage models went up a second time the same day** (on the user's word, for the collar lid: "The packs
+at the half pixel", the last two lessons): each `Torso.obj` and the texture had changed, so four Models and four
+Decals. What a change to some models takes: copy each one's entry to `asset_ids_old.json` under another key (the
+first upload's entries have the plain names), delete it from `asset_ids.json` and `upload.rbxm`,
+`upload_stripped.rbxm`, `color_decal.rbxm` from its export folder, keep the old export folder aside
+(`old/export_half_pixel_collar_shelf/`), `export_obj.py <its .bbmodel>` (with no path it exports every model:
+then compare the others with `meshes/<image id>.png`, which must be the same bytes), `to_fbx.py -- <its folders>`,
+`upload.py <Model ...>`, and steps 4 to 6. Read back in a lobby playtest: 52 MeshParts, 0 blank, 52 DoubleSided,
+27 looks all Pixelated, the four Mage torsos on their new mesh ids, the avatar wearing the new torso.
+
+| Model | Model asset | Texture (Image) |
+| --- | --- | --- |
+| KnightHelmet | 125572475562626 | 85209084545606 |
+| KnightShoulders | 127832104094519 | 126902323395149 |
+| HipPack | 130325666094422 | 88378048791705 |
+| BerserkIron / Golden / Diamond / Netherite | 132372947977484 / 92288441509964 / 92527281208661 / 125836806066110 | 131637472964287 / 97417767327380 / 75285164835226 / 93221164957141 |
+| MageGolden / Iron / Diamond / Netherite | 80526659952563 / 83419574540380 / 126591469298473 / 136575981064287 | 135826139489280 / 84623805499680 / 132265389640744 / 133499263276954 |
+
+### Working in the user's Blockbench
+
+- Open a generated file as a tab: `loadModelFile({ path, content, name })` through `risky_eval`. To reload one,
+  read `ModelProject.all` first: close a tab only when its `saved` is true (`await project.close(true)` inside an
+  async function), then load the file again. An unsaved tab is the user's: leave it and say so.
+- Look through an offscreen view (`create_offscreen_view`, `set_camera_angle`, `capture_screenshot` with `project`
+  to pick the tab), never the user's viewport. It matched `bbrender` every time, mesh elements included.
+- A slanted box can be written as a mesh element (`bbfile.mesh`: corners round the face counter-clockwise from
+  outside, UVs per vertex in pixels). Blockbench drew them right; the fit no longer needs any.
+- The Blockbench MCP dropped and came back twice in one session, and the session's scratch folder was taken away
+  half way: keep check and study tools in the repo (`check_faces.py`), not in a scratch folder.
+- `bbrender.load(path)` returns `(triangles, model)`. A pack archive is untrusted: unpack it in its own folder and
+  read it with `python3 -I`.
+
+- **`loadModelFile` on a path that is already open switches to that tab instead of loading.** Whatever is then
+  done to `Project` lands on the user's tab (2026-12-01: their unsaved tab was renamed and its path cleared; put
+  back). Check `ModelProject.all.length` grew before touching `Project`. To show a new build beside an unsaved
+  tab, load the file's JSON with another `name` and a path that is not on disk, then clear `Project.save_path`.
+- Read the file inside Blockbench: `require('fs').readFileSync(path, 'utf-8')` in `risky_eval`. Reloading eight
+  tabs is one `async` eval: close each saved tab (`await tab.close(true)`), then `loadModelFile` each.
+- A fitted piece's name is its group and its number in the pack's order (`torso_16`, `left_arm_14`, `left_03` for
+  the left boot): the user names pieces that way, and `FOLLOWS` / `GROWS` / `HANGS` take the number.
+- A Blockbench tab of a generated file can be saved over it: `EquipmentOnBody.bbmodel` on disk once had the visor
+  shut again, from before the round that raised it. Compare against the pieces' own files.
+
+### Checked, and not
+
+- The fit and our pieces: rendered offline from every side (`packs/preview/`, `blocky/preview/`), seen in the
+  user's Blockbench through an offscreen view, 0 flickering pairs in all twelve models.
+- The uploads: each mesh asserted at its place and size by the build; the downloaded meshes drawn on a stand-in
+  body by `ror` (`preview/uploaded_*_on_r6.png`); in a lobby playtest on the user's R6 avatar the full Berserk set
+  was six handles welded to the right parts at the offsets the export gives, all Pixelated, the armour in its Gold
+  skin; and after the blank boxes, 0 of 52 MeshParts blank.
+- The screen: rur renders of the set row, the swatches and a locked look at 1080 and at the phone's shape
+  (`Assets/ui/equipment/preview/sets_*.png`), `sweep.py` clean.
+- The half-pixel round: every check in "The packs at the half pixel" on all eight colourways, renders beside the
+  raw pack, the Netherite sets through `export_obj.py` and Blender, three rounds of the user's own review in
+  Blockbench ending in "Good". Not on a real avatar, not in the game: nothing of it is uploaded.
+- Not seen by Claude in Studio's own picture (the window was not drawing frames), not played in a match, the Game
+  place's Studio had no `rojo serve` that day, the set numbers are not balanced against a run, and the round-3 fit
+  was never confirmed in words by the user (they asked for it to be uploaded).
+
+## 23. A launcher of ours in the pack's kit, with a mesh in it (the Rocket Launcher, 2026-12-01)
+
+The tier 4 Rare (PlanWeapons.md): an RPG-7 built by a generator in the BlockyGunz kit,
+`Assets/models/GunSources/RocketLauncher/`. Section 18 is the style and section 21 a coloured gun of ours; this
+section is what five rounds of feedback in one day added: how blocky "the pack's style" really is, the first mesh in
+one of our guns, and placing grips by running the game's hold code before the model exists in the game.
+**In the game since 2026-12-01** (baked, uploaded and built: "Into the game" below); its shot and effects are
+VFX.md section 47.
+
+```sh
+cd Assets/models/GunSources/RocketLauncher
+python3 make_rocketlauncher.py preview   # RocketLauncher.bbmodel (+ texture), the checks, preview/*.png
+hold/check.sh [length in studs]          # preview/hold_third.png and hold_first.png: the game's own hold code on a
+                                         # stand-in of plain parts ("The grips" below)
+# into the user's open Blockbench: close the RocketLauncher tab if it is saved, then loadModelFile({path, content,
+# name}) through risky_eval ("Blockbench facts" below)
+```
+
+### What it is
+
+- An RPG-7. Its parts and their order are read off the gold pack's own one (`GunsPackVol1Gold/models/gold_rpg_7`,
+  drawn beside ours in `preview/compare_gold_rpg.png`) and a photo of the real thing: the warhead standing out of
+  the muzzle on a thin stem, a front sight, two grips, the trigger group with the rear sight over it, a wooden heat
+  shield over the back half, a flared exhaust.
+- **19 cubes and 1 mesh**, 30.75 long, 7.7 tall, 3.5 wide, 35 colours, a 128 x 128 texture with 91 rows used. The
+  M107 is 30 long.
+- **Nothing round is modelled.** The tube is one 2 x 2 box (the Spas-12's body), a rim, a band or the exhaust's bell
+  is a wider box, the warhead is one 3.5 box. The paint makes them round (`side_rows`, `top_rows`): the lightest
+  tone along the top, a band of each darker tone down the sides with a row of teeth where two bands meet (the
+  pack's barrel paint, stretched to any height), one dark tone underneath. An END face gets the bands without the
+  teeth: the tooth pattern repeats every five pixels and is not the same left to right.
+- **The warhead's nose is a pyramid, a Blockbench mesh** (`pyramid`: five vertices, four triangles, its base left
+  open on the head's front face, which is left out). Each triangle has its own rectangle in the texture, drawn with
+  the point on the left like every side face, so the head's bands run on down the nose; the last three pixels of
+  the point are steel, the fuse.
+- **Colours are the real one's in the pack's tones**: its black steel on the tube (its barrel paint as it is), its
+  wood (read off the AK-47's handguard: long runs of two neighbouring tones along the grain) on the shield and the
+  fore grip, its lighter steel (84 to 53) on the muzzle, the bands and the exhaust. The warhead is olive drab
+  (`OLIVE`, a tone a step of the pack's grey ladder): the pack's own green, the M249 can's, is a mint that read as a
+  toy on a part this big.
+- **Our mark**: the minigun's skull (`make_minigun.SKULL`), stencil white, on each side of the warhead, a pixel of
+  olive all round it, and a yellow band behind it in the can's emblem yellows.
+- **Iron sights are the pack's sight wedge**: one as a post behind the muzzle, two thin ones (a pixel thick) with a
+  notch between them over the trigger.
+- Two groups: `Body` and `Rocket` (the nose, the head, the tail and the stem: it is what flies). `MUZZLE`,
+  `EXHAUST`, `ROCKET_SLIDE`, `ROCKET_CUBES`, `ROCKET_MESHES`, `HOT_CUBES` and `WARM_CUBES` are the constants a
+  `guns.py` entry would take.
+
+### What the user sent back, round by round
+
+1. **"You had an actual rocket launcher on the weapons files to study."** Asked for "the most satisfying and juicier
+   it can be", I read only the box list of the gold pack's RPG and invented the rest: a fat launch cup the rocket
+   dropped back into (so it could reload itself), a pump rear grip, a scope, three yellow chevrons. A request for
+   juice is not a licence to invent mechanisms or swap real parts for fancier ones. When the downloaded packs hold a
+   model of the thing asked for, render it and build from it and a photo of the real object.
+2. **The rocket "looks goofy, like a christmas hat"**: a short red stepped cone, a cream band, a brass tip. Watch
+   what a colour set reads as. Red was avoided afterwards on the olive warhead for the same reason (the band is
+   yellow, the skull white).
+3. **"I don't like that it has an actual scope, the normal ones have a more rudimentary thing to aim."** Plain iron
+   sights.
+4. **"Add to it a little sprite of something, like the skull that has the minigun."** Our guns carry our mark.
+5. **"You're going too much for the voxel look but our models are not that voxel"**, with a picture of a launcher
+   made of a few plain square boxes with raised bands. The second round had the real shape but every round part as
+   a stepped octagon of five boxes (the minigun's `disc`) and the warhead's cone a pixel a step: 70 boxes. The
+   minigun's octagons were accepted for its barrel cluster; they are not the house way to make something round.
+   Few big boxes and paint, and count the boxes against the pack (8 to 22 a model) before showing.
+6. **"You know that blockbench have other things rather than just cubes, right? you can use a pyramid for the tip
+   of the rocket."** The third round's nose was two step boxes and a wedge. A taper or a point is a mesh.
+7. **"The handles are maybe too together, check how you will put them in the viewmodel of first person and third
+   person."** See the next part.
+
+A reference picture the user sends may not be from the downloaded packs: search them by name first
+(`find ~/Downloads/models -iname`), render the nearest (`vs_cannon` here: a different gun), and say so.
+
+### The grips: placed by the game's hold code, before any upload
+
+The real RPG-7 has its second grip close behind the trigger's. Built that way the grips were 2.5 units apart, half
+a stud at this gun's length, and **an R6 hand is a block a stud wide**. `hold/check.sh` shows it without baking or
+uploading anything:
+
+- `hold/standin.py` writes the generator's boxes (the nose as four step boxes), the two hands and the barrel as the
+  data's shares; `hold/standin.luau` (lune) makes them a Model of plain coloured Parts with what `buildGunTool`
+  reads, an unseen `Frame` spanning the gun that carries `Muzzle`; the script copies `src/Global/Data` to a temp
+  folder, adds a gun record there (`Hold = "Launcher"`, the Hands, the Barrel, a Length) and mounts that copy in
+  place of the game's data, so the real `tools/ree/BodyPose.luau` and `Viewmodel.luau` harnesses hold it. ror draws
+  plain Parts as they are, so no mesh is needed.
+- It prints each hand's distance from its grip (about 0.32 is ON it: the hold's inset and drop together) and how far
+  each arm slid out of its shoulder (0.50 is the limit), and writes the body from the front, the right, behind and
+  above, and one first-person frame.
+
+| Left hand's grip | Result (Length 6.0) |
+| --- | --- |
+| 2.5 units behind the trigger (the real one's) | both hands land, the two arms are one lump |
+| 6.5 behind | left arm at its limit, the grip ends at the right shoulder and the arms cross |
+| 4.5 or 5.5 AHEAD of the trigger | both land, the hands touch |
+| **6.5 ahead (1.3 studs)** | both land (0.32 each), a clear gap; slides 0.06 and 0.50 |
+
+So the wooden grip is a FORE grip under the front of the tube and the trigger group sits just ahead of the shield.
+A grip behind the right hand cannot work with this hold however far back it goes: the right hand is a stud in front
+of the chest (`Tune.HOLDS.Launcher.Grip`), and behind it is the shoulder. The stand-in's numbers for the data:
+Hands Right (0.329, 0.431), Left (0.541, 0.447), Barrel 0.773. Run `hold/check.sh` again after moving a grip.
+
+### Generator facts this cost
+
+- **A posed copy must keep every part.** The texture is packed from the list of faces, so a frame of the shot
+  written without the rocket's cubes packed differently and drew the old picture on the wrong faces. A part that
+  is not drawn is parked far out of the picture instead (`rocket_parts(500)`).
+- `pack_faces` and `write_model` take meshes beside cubes; a mesh face is keyed by the mesh's name and the face's.
+  `check_coplanar` and `check_sides` see cubes only: a mesh is checked by eye.
+- `check_marks` asserts every face that looks along the barrel is the same left to right (the muzzle, the exhaust,
+  the rocket's ends), that the skull is the same on both sides and clear of the face's edges, and prints the
+  muzzle, the exhaust and the warhead's side as characters.
+- `bbrender.py` already draws mesh elements (its vertices are offsets from the element's origin).
+
+### Blockbench facts this cost (5.0.5, through the MCP)
+
+- **A mesh element in a `.bbmodel`**: `type: "mesh"`, `origin`, `rotation`, `vertices` (a name each, offsets from
+  the origin), `faces` (a name each: `vertices` in winding order, `uv` a pair for each vertex in the texture's UV
+  units, `texture`). The Generic format loads it; `Mesh.all` holds it.
+- **The model's "shot" animation is written by the generator** (`shot_clip`: keys every thirtieth of a second on the
+  Rocket group, position and scale, a part hidden by scaling it to 0.001). **An animated X runs against the
+  model's**: a key of +4.5 moved a group 4.5 toward -X (`SLIDE_SIGN`). Read a group's `mesh.position` at a few
+  times after `Timeline.setTime(t); Animator.preview()` to check a clip, in Animate mode
+  (`Modes.options.animate.select()`), then go back to Edit.
+- Keys changed in place through `risky_eval` did not change what the preview played: close the tab and load the
+  file again. `await Project.close(true)` inside an `async` eval, then `loadModelFile`. Read the tab's `saved`
+  first and stop if it is not: unsaved work in the tab is the user's.
+- Compare what Blockbench holds with the file after loading (`Codecs.project.compile()`): cubes by name, from, to,
+  rotation, origin and each face's uv; meshes by vertices and each face's vertices and uv. An animator with no keys
+  (`Body`) is in the compile too.
+- `delete_offscreen_view` answers "onContextMenu is not defined" and the view is gone all the same (`list_views`).
+  The MCP's tools drop out and come back within a session: load them again with ToolSearch, and say when a
+  screenshot could not be taken.
+
+### Into the game (2026-12-01, on the user's word)
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Rocket_Launcher     # 334 triangles (Body 290, Rocket 44), maps 128 x 91, Hands R(0.329, 0.431) L(0.541, 0.447) Barrel 0.773
+blender -b --factory-startup --python export.py -- RocketLauncher
+python3 upload.py RocketLauncher
+./build.sh RocketLauncher           # Assets/models/Guns/Rare/RocketLauncher.rbxm
+```
+
+- **`bake.py` reads a Blockbench mesh** (a piece's `meshes` in `guns.py`): each face is baked as its own triangles
+  with its own UVs (`mesh_triangles`, a face of four split in two), wound counter-clockwise seen from outside, which
+  is away from the mesh's middle. A mesh face is a shape laid on the texture, not a grid of texels, so it is not cut
+  into texel rectangles as a cube's face is. `uv_extent` and `corners_of` read meshes too.
+- **The `guns.py` entry** takes the generator's constants (`MUZZLE`, `EXHAUST` as its port, `ROCKET_CUBES`,
+  `ROCKET_MESHES`, `ROCKET_SLIDE`, `HOT_CUBES`), and its hands from the grips the same way `hold/standin.py` places
+  them (`launcher_hand`): the bake printed the stand-in's numbers to the thousandth. A `slide` under 0 is AHEAD of
+  the seat: the `Rocket` piece's Peak is 2.5 units out of the muzzle.
+- **The `Rocket` piece is spent, not moved back**: `gunAction.MOTIONS.Rocket` (`IsSpent`) hides it from the shot
+  until its Hold is over (`Transparency` on the Tool's own part and on the first-person copy's, written only when it
+  changes), then
+  the next one appears at the far end and coasts home: gone 0.22 s, home in 0.28, inside the gun's 0.6 s (1 s since 2026-12-02). What flies
+  is the same mesh (gunFx's `BulletPiece`, VFX.md section 47). `GunsCore.PIECES` names it.
+- **Checked**: `tools/ree/guns.sh "Rocket Launcher"` (both hands on their grips, the barrel line down the tube,
+  first person's muzzle under and right of the crosshair: `Assets/models/Guns/preview/viewmodel/check/`),
+  `tools/ree/bodyposeall.sh` (shouldered, the hands a gap apart), the back fit (`backgunfits.sh` from a copy, this
+  gun's block alone put back, `backgunall.sh`: diagonal, the warhead over the shoulder) and the shot in ror
+  (`Assets/effects/guns/preview/rocket_reload`: the rocket leaves, the next is pushed in).
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body, Rocket) | Model 139384551246234 |
+| Colour map, 128 x 91 | Image 125342013851444 (Decal 77466724466003) |
+| Emissive mask, 128 x 91 | Image 113802654320090 (Decal 133184285081024) |
+
+### Checked, and not
+
+- The generator's checks (no two faces in one plane, at rest and with the next rocket ahead of the muzzle; the
+  mirrors; the skull); offline renders from every side and beside the pack's guns; the Blockbench tab compared with
+  the file part by part, mesh included, and seen there through an offscreen view up to the round before the mesh.
+- The hold: the game's own third- and first-person code on the stand-in (untextured, a stepped nose), so it judges
+  where the hands go and nothing else.
+- Not seen in Blockbench after the mesh went in (the MCP's tools had dropped out). The user's word on the last
+  round: "Good". Baked, uploaded and built on 2026-12-01 (above); not seen in Studio and not played.
+
+## 24. A drum launcher of ours in the pack's kit (the Grenade Launcher, 2026-12-01)
+
+The tier 3 Rare: a six-shot drum launcher built by `Assets/models/GunSources/GrenadeLauncher/make_grenadelauncher.py`
+in the BlockyGunz kit (its header says what it is and why). Section 23 is the method; this is only what differed.
+**In the game since 2026-12-01** (baked, uploaded and built, on the user's word); its lob and effects are VFX.md
+section 48.
+
+### Into the game
+
+```sh
+cd Assets/models/GunSources/GrenadeLauncher
+hold/check.sh 4.4                     # the hold on a stand-in, before the bake
+cd ../BlockyPack
+python3 bake.py Grenade_Launcher      # 322 triangles (Body 302, Cylinder 20), maps 128 x 90, Hands R(0.334, 0.325) L(0.716, 0.278) Barrel 0.584
+blender -b --factory-startup --python export.py -- GrenadeLauncher
+python3 upload.py GrenadeLauncher
+./build.sh GrenadeLauncher            # Assets/models/Guns/Rare/GrenadeLauncher.rbxm
+```
+
+- **The `guns.py` entry** takes the generator's constants (`MUZZLE`, `PORT` None: the cases stay in the drum,
+  `HOT_CUBES` banded over the barrel's 8 units, `WARM_CUBES`) and its hands the Rocket Launcher's way
+  (`launcher_hand` takes the generator as a second argument). Its one piece, `Cylinder`, is the drum mesh alone
+  (`cubes=[]`, `meshes=DRUM_MESHES`), turning `DRUM_TURN` (60) about x through `DRUM_PIVOT`. The bake needed no
+  change for a mesh piece that turns: a piece's Pivot and Peak are written from its turn, whatever it is made of.
+- **The turn's sign**: positive, as the generator's posed frames turn it (a cube's or a mesh's own rotation, and
+  `guns.py`'s turn, are both counter-clockwise seen from +X). Only the generator's Blockbench clip runs the other
+  way (`TURN_SIGN`). The drum is the same after each sixth, so gunAction's stepped Cylinder snaps it home unseen.
+- **Length 4.4 studs**: 22 units long, so 0.2 studs a unit, among the long guns (AK-47 0.198, M249 0.207, the
+  Rocket Launcher 0.195). It is 10.2 units tall, the drum hanging under the barrel: 2 studs in the hand.
+- **The Rifle hold**, as a stocked launcher is held. `hold/check.sh` reads the left hand 0.49 off its grip with it
+  and 0.32 with the Launcher hold, which reads as a miss but is not: the Rifle hold drops the left hand 0.45 under
+  its grip (`Tune.HOLDS`), the Launcher 0.25. Both hands land with either; the Launcher hold shoulders it with the
+  stock out past the head.
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body, Cylinder) | Model 94742162380776 |
+| Colour map, 128 x 90 | Image 121005174255654 (Decal 138393505331644) |
+| Emissive mask, 128 x 90 | Image 128584925190639 (Decal 81070403115148) |
+
+### Checked, and not
+
+- `tools/ree/guns.sh "Grenade Launcher"` (both hands on their grips, the barrel line down the barrel, first
+  person's muzzle under and right of the crosshair with the ladder sight standing just right of it:
+  `Assets/models/Guns/preview/viewmodel/check/`), `tools/ree/bodyposeall.sh` (shouldered, the left hand under the
+  fore grip, the right on the trigger grip), the back fit (`backgunfits.sh` from a copy, this gun's block alone put
+  back, `backgunall.sh`: diagonal and flat on the back, `GrenadeLauncher/preview/back_fit.png`) and the export's
+  own renders at rest and turned, heat on (`BlockyPack/out/GrenadeLauncher/preview_*.png`).
+- Untextured in ree and ror (the group's images are private), so the paint was judged on the export renders only.
+  Not seen in Studio, not played, and silent until its sound round.
+
+## 25. A magazine shotgun of ours in the pack's kit (the Auto Shotgun, 2026-12-01)
+
+The tier 2 Rare: a magazine-fed shotgun on the AK's pattern (a Saiga / Vepr-12), built by
+`Assets/models/GunSources/AutoShotgun/make_autoshotgun.py` in the BlockyGunz kit (its header says what it is and why:
+a ported brake, a fat barrel, a handguard with slanted vents, a rail with iron sights, a box magazine with a window
+on its shells, olive furniture and the skull). Section 23 is the method; this is only what differed. **In the game
+since 2026-12-01** (baked, uploaded and built, on the user's word); its effects are VFX.md section 49.
+
+### Into the game
+
+```sh
+cd Assets/models/GunSources/AutoShotgun
+hold/check.sh 4.3                    # the hold on a stand-in, before the bake
+cd ../BlockyPack
+python3 bake.py Auto_Shotgun         # 322 triangles (Body 302, Bolt 20), maps 128 x 79, Hands R(0.305, 0.466) L(0.633, 0.592) Barrel 0.729
+blender -b --factory-startup --python export.py -- AutoShotgun
+python3 upload.py AutoShotgun
+./build.sh AutoShotgun               # Assets/models/Guns/Rare/AutoShotgun.rbxm
+```
+
+- **The `guns.py` entry** takes the generator's constants (`MUZZLE` on the brake's face, `PORT` over the magazine on
+  the shooter's right, `HOT_CUBES` the barrel banded over 4 units, `WARM_CUBES` the brake) and its one piece, `Bolt`:
+  the generator's own two handles (`BOLT_CUBES`, one each side, so first person sees one) thrown back `BOLT_SLIDE` (2
+  units, the track painted on the receiver), gunAction's snapped Bolt. Its hands come from `shotgun_hands`, which
+  places them as `hold/standin.py` does (the right on the grip's middle half a unit up it, the left under the
+  handguard's rail at `LEFT_X`): the bake printed the stand-in's numbers to the thousandth.
+- **Length 4.3 studs**: 22.5 units, 0.19 studs a unit, among the rifles (AK-47 0.198). The Rifle hold.
+- The bbmodel was the generator's file as the user last saw it in Blockbench; nothing was changed for the bake.
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body, Bolt) | Model 125377833408444 |
+| Colour map, 128 x 79 | Image 123122571772995 (Decal 105610724328043) |
+| Emissive mask, 128 x 79 | Image 93083438642840 (Decal 94787972213270) |
+
+### Checked, and not
+
+- `tools/ree/guns.sh "Auto Shotgun"` (the right hand on the grip, the left under the handguard, the barrel line down
+  the barrel, first person's muzzle under and right of the crosshair: `Assets/models/Guns/preview/viewmodel/check/`),
+  `tools/ree/bodyposeall.sh` (shouldered, both hands on), the back fit (`backgunfits.sh` from a copy, this gun's block
+  alone put back, `backgunall.sh`: diagonal and flat on the back, `AutoShotgun/preview/back_fit.png`) and the
+  export's own renders at rest and worked, heat on (`BlockyPack/out/AutoShotgun/preview_*.png`).
+- A Lobby playtest built its Tool on the server: both MeshParts with their mesh, size and SurfaceAppearance, the
+  `Bolt` Weld, `Muzzle` and `Port` on the Handle. Not fired there, not seen in the Game place (its Studio was not
+  open), and silent until its sound round.
+
+## 26. A melee weapon of ours in the pack's kit (the Spatula, 2026-12-02)
+
+The tier 1 Mythic (PlanWeapons.md): a gold grill turner, built by `Assets/models/GunSources/Spatula/make_spatula.py`
+(its docstring has the shape and the paint) and reviewed in the user's Blockbench. Only the default look went into the
+game: the all-gold "variant" the generator draws for `preview/variants.png` was not uploaded (the user's word).
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Spatula              # reads ../Spatula/Spatula.bbmodel as it was saved in Blockbench
+blender -b --factory-startup --python export.py -- Spatula
+python3 upload.py Spatula
+./build.sh Spatula                   # Assets/models/Guns/Mythic/Spatula.rbxm
+python3 tools/ree/gunmeshes.py 98989509740904   # the mesh for ror and ree, from the repo root
+```
+
+- **Its mask is its polish, not heat.** `guns.py` takes `shine` (the generator's `SHINE_PARTS`, `SHINE_TONES`): the
+  blade's boxes and both meshes glow by their painted tone (the glint 1, the lightest gold 0.8, then 0.5, 0.25), the
+  stamped skull, the shank, the wood and the collars not at all. `bake.py` masks a mesh's faces too for it (its heat
+  mask never did: `paint_mesh_shine`). The game lights it (SpatulaController: a breath at rest, a flash each strike,
+  climbing with the flip's charge), so "shiny by default" is the mask and the glints spatulaFx throws on it.
+- **Nothing moves and nothing heats**: no pieces, `hot` empty. `muzzle` is the blade's tip and `port` none.
+- **`Hold = "Melee"`**: `buildGunTool` names its tip attachment `Tip`, not `Muzzle`, so BodyPoseController's gun holds
+  leave it alone; `SpatulaController` poses it (third person: the right arm reached for the palm after the Animator,
+  the Handle placed through `RightGrip` so the palm is the arm's own hand; first person: `ViewmodelController.Posers`).
+  Both hands' data points are the handle's middle (`GRIP`): `Hands` 0.25 / 0.5, `Barrel` 0.5.
+- **Length 3.8 studs** (19 units, 0.2 studs a unit, the rifles').
+- **The charge meter is in the model file** (2026-12-02, "the player has no indicator in the model of how much charged
+  is the big attack like the eye book"): `guns.py` `cells` (the generator's `charge_cells`: three cells in each slot,
+  a hair short each way so no face shares a plane) go into `bake.json` and `build_rbxm.luau` builds them as Neon Parts
+  named `Charge1` to `Charge3`, unseen at rest. buildGunTool welds them like any part, so the server's tool, first
+  person's copy and the lobby's back all carry them; SpatulaController lights them. A change to them is a rebuild
+  (`bake.py`, `build.sh`), no upload.
+- **The polish glows in its own tint**: `shine` `tint` (warm gold) goes into `bake.json` as `EmissiveTint`, which
+  `build_rbxm.luau` writes in place of the guns' red heat.
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body) | Model 133544737373544 (MeshId 98989509740904) |
+| Colour map, 120 x 49 | Image 127440308453564 (Decal 79122565236469) |
+| Shine mask, 120 x 49 | Image 121157307817434 (Decal 124018270368305) |
+
+### Checked, and not
+
+- The bake's maps and the export's renders (`BlockyPack/out/Spatula/`), the swing and its effects in ror on a stand-in
+  of the generator's boxes in its colours (`Assets/effects/spatula/preview/`: ror draws no Pixelated texture).
+- Not built in a playtest: the Lobby's Studio would not start one (minimized), and the Game place's was not open.
+- **The back fit** (`backgunfits.sh` from a copy, this gun's block alone put back): it lies flat, diagonal across the
+  back with the blade over the right shoulder (`backgunall.sh`), no lean or roll to correct.

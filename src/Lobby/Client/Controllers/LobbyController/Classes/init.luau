@@ -25,6 +25,7 @@ local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Item
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
@@ -55,10 +56,6 @@ local Layout = table.freeze({
 	-- The two side panels; the info panel's right edge is INFO_RIGHT from the screen's.
 	LIST = Vector2.new(40, 190),
 	INFO_RIGHT = 40,
-	-- Where each panel looks into the streak texture: it is 1024 px square, and the panels up to about 940 tall once
-	-- grown under the top bar.
-	LIST_TEXTURE = Vector2.new(120, 60),
-	INFO_TEXTURE = Vector2.new(380, 80),
 	PANEL_SIZE = Vector2.new(440, 850),
 	PANEL_BRACKET_LENGTH = 24,
 	-- A panel's header (Heading's panel title), from its corner: the title row's left and middle, the count's right and
@@ -97,17 +94,10 @@ local Layout = table.freeze({
 	-- Every details panel's stars (the weapons screen's).
 	STAR_STEP = 32,
 	STAR_GLYPH = 23,
+	-- The stat rows (StatParts.Meter), their width and tops.
 	STAT_X = 24,
-	STAT_TOPS = { 342, 418 },
-	STAT_SIZE = Vector2.new(392, 64),
-	STAT_LABEL = Vector2.new(18, 23),
-	STAT_LABEL_TEXT = 20,
-	STAT_VALUE_RIGHT = 378,
-	STAT_VALUE_Y = 16,
-	STAT_VALUE_TEXT = 32,
-	-- The arrow between a stat's value and the next level's (his is the font's own), and the room either side of it.
-	STAT_ARROW_TEXT = 24,
-	STAT_ARROW_GAP = 8,
+	STAT_TOPS = { 350, 422 },
+	STAT_WIDTH = 392,
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
 	COST = Vector2.new(24, 542),
@@ -138,9 +128,7 @@ local lift = panelTop.Lift(Layout.LIST.Y)
 -- and face, an unlit star, the price tag's edge, the ULT tag.
 local Colors = table.freeze({
 	GLYPH_BOX_FACE = Color3.fromRGB(40, 35, 60),
-	-- A stat box's edge and face and an unlit star, the same on every details panel (the weapons screen's).
-	STAT_EDGE = Color3.fromRGB(54, 47, 73),
-	STAT_FACE = Color3.fromRGB(29, 25, 47),
+	-- An unlit star, the same on every details panel (the weapons screen's).
 	STAR_OFF = Color3.fromRGB(61, 57, 76),
 	ULT = Color3.fromRGB(232, 176, 56),
 	-- His cards' edge is their accent this much darker, the glyph box's edge more; how far a card's face warms toward
@@ -194,8 +182,6 @@ local Timing = table.freeze({
 	ROW_SLABS = { 7, 8 },
 	-- Each star grows in this long, STAR_STEP after the one before.
 	STAR = 0.3,
-	-- A stat's number shows in the first share of its count.
-	COUNT_FADE = 1 / 3,
 	-- How fast the ?'s description comes and goes.
 	HELP = 0.14,
 	-- A press refused: the price flashes and shakes this long, this many px.
@@ -431,7 +417,6 @@ local function panel(
 	state: Types.TLobbyState,
 	titleAt: number,
 	name: string,
-	phase: Vector2,
 	glyph: number,
 	title: string,
 	info: string?,
@@ -443,7 +428,6 @@ local function panel(
 		Tall = true,
 		Brackets = true,
 		BracketLength = Layout.PANEL_BRACKET_LENGTH,
-		TexturePhase = phase,
 	}, {
 		Name = name,
 		Size = function()
@@ -601,32 +585,28 @@ local function classCard(state: Types.TLobbyState, index: number, class: TData.T
 				Text = string.upper(class.Name),
 			}),
 			if isEquipped
-				then create("Frame")({
+				then Components.Tag({
+					Accent = Palette.Green,
+					Text = "EQUIPPED",
+					IsInk = true,
+					Height = Layout.TAG_SIZE.Y,
+					Width = Layout.TAG_SIZE.X,
+					TextSize = Layout.TAG_TEXT,
+					Pad = 0,
+				}, {
 					Name = "Equipped",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(
 						Layout.TAG.X + Layout.TAG_SIZE.X / 2,
 						Layout.TAG.Y + Layout.TAG_SIZE.Y / 2
 					),
-					Size = UDim2.fromOffset(Layout.TAG_SIZE.X, Layout.TAG_SIZE.Y),
-					BackgroundColor3 = Palette.Green,
-					BorderSizePixel = 0,
 					ZIndex = 5,
-					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 					-- Stamped on once the card has landed: it comes down from a little bigger.
 					create("UIScale")({
 						Scale = function()
 							local t = tag()
 							return if t <= 0 then 0 else 1 + Gesture.STAMP * (1 - t)
 						end,
-					}),
-					label({
-						Size = UDim2.fromScale(1, 1),
-						TextXAlignment = Enum.TextXAlignment.Center,
-						TextYAlignment = Enum.TextYAlignment.Center,
-						TextSize = Layout.TAG_TEXT,
-						TextColor3 = Palette.Ink,
-						Text = "EQUIPPED",
 					}),
 				})
 				else nil,
@@ -649,7 +629,6 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Insta
 			state,
 			Timing.LIST + Shared.TITLE_DELAY,
 			"ClassList",
-			Layout.LIST_TEXTURE,
 			EIcons.Helmet,
 			"ALL CLASSES",
 			-- Every class here is owned by everybody (DatabaseService's default).
@@ -801,12 +780,13 @@ local function statsOf(ability: TData.TAbility, level: number): { TStatLine }
 	return lines
 end
 
--- `value` of `stat` written `share` of the way up its count, in the steps its whole value is written in: whole
--- numbers, or tenths for one that has them.
-local function statText(stat: TData.TAbilityStat, value: number, share: number): string
+-- `value` of `stat` written `share` of the way up its count, in the steps its whole value (`target`'s, where it rolls
+-- toward another) is written in: whole numbers, or tenths for one that has them.
+local function statText(stat: TData.TAbilityStat, value: number, share: number, target: number?): string
 	local toShown = SHOWN[stat]
 	local shown = if toShown then toShown(value) else value
-	local isWhole = math.abs(shown - math.round(shown)) < 1e-6
+	local whole = if toShown then toShown(target or value) else (target or value)
+	local isWhole = math.abs(whole - math.round(whole)) < 1e-6
 	local counted = shown * share
 	local number = if isWhole then tostring(math.round(counted)) else string.format("%.1f", counted)
 	local words = WORDS[stat]
@@ -814,120 +794,132 @@ local function statText(stat: TData.TAbilityStat, value: number, share: number):
 end
 
 -- The shown ability's level as the screen draws it: `Landed` once its Gems are in its star, `Asked` with the presses
--- still waiting on the server (what the next press buys), each star's moment its Gems set off, and the last landing.
+-- still waiting on the server (what the next press buys), and each star's moment its Gems set off.
 type TLevels = {
 	Landed: () -> number,
 	Asked: () -> number,
 	PaidAt: () -> { [number]: number }?,
 	-- Each star's moment, for the star and its flight (LevelStars.PaidAt).
 	StarPaidAt: { () -> number },
-	LandedAt: () -> number,
 }
 
--- A stat row: his violet-edged row, unrolling from its left end, its caption fading in and its numbers counting up:
--- the value now, and his green arrow to the next level's. It deals again as each level lands.
-local function statRow(state: Types.TLobbyState, abilities: { TData.TAbility }, levels: TLevels, index: number): Frame
-	local row = Timing.ROW_STATS[index]
-	local unrolled = dealt(state, row, Timing.DEAL, levels.LandedAt)
-	local counted = dealt(state, row, Shared.COUNT, levels.LandedAt)
-	local stat = derive(function(): TStatLine?
-		local ability = abilities[state.ShownAbility()]
-		return if ability then statsOf(ability, levels.Landed())[index] else nil
-	end)
-	local hasNext = derive(function(): boolean
-		local current = stat()
-		return current ~= nil and current.Next ~= nil
-	end)
-	local countFade = derive(function(): number
-		return 1 - Motion.Out(math.min(counted() / Timing.COUNT_FADE, 1))
-	end)
-	-- Derived, so a count writes its text only when the number it shows moves on.
-	local function countedText(field: "Current" | "Next"): () -> string
-		return derive(function(): string
-			local current = stat()
-			local value = if current then current[field] else nil
-			if not current or not value then return "" end
-			return statText(current.Stat, value, Motion.Out(counted()))
-		end)
-	end
+-- Each ability stat's picture.
+local STAT_ICONS: { [TData.TAbilityStat]: string } = table.freeze({
+	Cooldown = EIcons.Stopwatch,
+	Duration = EIcons.Stopwatch,
+	ChargeKills = EIcons.Skull,
+	Range = EIcons.Magnifier,
+	AngleDeg = EIcons.Magnifier,
+	Radius = EIcons.Magnifier,
+	BlastRadius = EIcons.Bomb,
+	Blows = EIcons.UpgradeArmor,
+	Damage = EIcons.UpgradeDamage,
+	DamageTaken = EIcons.UpgradeDamage,
+	BossShare = EIcons.BossSigil,
+})
+-- Where a stat's label says more than its kind: the Decoy's pop is a blast, the cannon's beam its charge.
+local LABEL_ICONS: { [string]: string } = table.freeze({
+	["POP DAMAGE"] = EIcons.Bomb,
+	["BEAM SIZE"] = EIcons.UpgradeOvercharge,
+})
+-- A stat's level bar: a cell a level bought.
+local STAT_CELLS = MAX_LEVEL - 1
 
-	return create("Frame")({
-		Name = `Stat{index}`,
-		Position = UDim2.fromOffset(Layout.STAT_X, Layout.STAT_TOPS[index]),
-		Size = function()
-			return UDim2.fromOffset(math.round(Layout.STAT_SIZE.X * Motion.Decelerate(unrolled())), Layout.STAT_SIZE.Y)
+-- A stat row (StatParts.LevelRow, every screen's): its picture, caption and number, the next level's in green, and the
+-- level bar filling to the levels bought with the next one's reach a green ghost. Its numbers run up from nothing as the
+-- page opens or an ability is picked; as a level lands the row stays where it is and rolls on.
+local function statRow(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	abilities: { TData.TAbility },
+	levels: TLevels,
+	index: number
+): { Instance }
+	local row = Timing.ROW_STATS[index]
+	local shown = dealt(state, row, Timing.DEAL)
+	local ability = function(): TData.TAbility?
+		return abilities[state.ShownAbility()]
+	end
+	local stat = derive(function(): TStatLine?
+		local current = ability()
+		return if current then statsOf(current, levels.Landed())[index] else nil
+	end)
+	-- A number of the row's stat in its own words, written in the steps its `field`'s value is.
+	local function written(field: "Current" | "Next"): (number) -> string
+		return function(value: number): string
+			local current = stat()
+			if not current then return "" end
+			return statText(current.Stat, value, 1, current[field])
+		end
+	end
+	local writtenNext = written("Next")
+
+	return Components.FadeGroup(`Stat{index}`, function(): number
+		return Motion.Out(shown())
+	end, {
+		Position = function()
+			return UDim2.fromOffset(
+				Layout.STAT_X,
+				Layout.STAT_TOPS[index] - math.round(Shared.PIECE_DROP * (1 - Motion.Decelerate(shown())))
+			)
 		end,
-		-- A level that raises one stat has one row.
-		Visible = function()
-			return stat() ~= nil
-		end,
-		BackgroundColor3 = Colors.STAT_FACE,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
+		Size = UDim2.fromOffset(Layout.STAT_WIDTH, StatParts.Look.ROW_HEIGHT),
 		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = Colors.STAT_EDGE } }),
-		label({
-			Name = "Caption",
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(200, Layout.STAT_LABEL_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.STAT_LABEL_TEXT,
-			TextColor3 = Palette.Lavender,
-			TextTransparency = function()
-				return 1 - Motion.Out(unrolled())
+	}, {
+		StatParts.LevelRow({
+			Icon = function()
+				local current = stat()
+				if not current then return EIcons.Star end
+				return LABEL_ICONS[current.Label] or STAT_ICONS[current.Stat] or EIcons.Star
 			end,
-			Text = function()
+			Caption = function()
 				local current = stat()
 				return if current then current.Label else ""
 			end,
-			ZIndex = 2,
-		}),
-		create("Frame")({
-			Name = "Values",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromOffset(Layout.STAT_VALUE_RIGHT, Layout.STAT_VALUE_Y),
-			Size = UDim2.fromOffset(240, Layout.STAT_VALUE_TEXT),
-			BackgroundTransparency = 1,
-			ZIndex = 2,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Right,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, Layout.STAT_ARROW_GAP),
-			}),
-			label({
-				Name = "Value",
-				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				TextSize = Layout.STAT_VALUE_TEXT,
-				TextTransparency = countFade,
-				Text = countedText("Current"),
-			}),
-			label({
-				Name = "Arrow",
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_ARROW_TEXT),
-				TextSize = Layout.STAT_ARROW_TEXT,
-				TextColor3 = Palette.Green,
-				TextTransparency = countFade,
-				Text = "→",
-				Visible = hasNext,
-			}),
-			label({
-				Name = "Next",
-				LayoutOrder = 3,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				TextSize = Layout.STAT_VALUE_TEXT,
-				TextColor3 = Palette.Green,
-				TextTransparency = countFade,
-				Text = countedText("Next"),
-				Visible = hasNext,
-			}),
+			Accent = function()
+				local current = ability()
+				return if current then ACCENTS[current.Kind] or Palette.Gold else Palette.Gold
+			end,
+			Value = function(): number
+				local current = stat()
+				return if current then current.Current else 0
+			end,
+			Format = written("Current"),
+			-- A level can raise another stat than the row showed: it rolls on from that stat's own value a level before.
+			ValueFrom = function(): number?
+				local current, shownAbility = stat(), ability()
+				local level = levels.Landed()
+				if not current or not shownAbility or level <= 1 then return nil end
+				return (AbilitiesCore.AtLevel(shownAbility, level - 1) :: any)[current.Stat]
+			end,
+			Next = function(): number?
+				local current = stat()
+				return if current then current.Next else nil
+			end,
+			NextFormat = function(value: number): string
+				return `→ {writtenNext(value)}`
+			end,
+			NextFrom = function(): number?
+				local current = stat()
+				return if current then current.Current else nil
+			end,
+			Level = function(): number
+				return levels.Landed() - 1
+			end,
+			Cells = STAT_CELLS,
+			Identity = state.ShownAbility,
+			Start = function(): number?
+				if not isPageShown(state) then return nil end
+				local page, picked = pageAt(state), state.AbilityPickedAt()
+				return if picked > page then picked + rowAt(row, true) else page + rowAt(row)
+			end,
+			Now = state.Now,
+			Stir = actions.Stir,
+		}, {
+			-- A level that raises one stat has one row.
+			Visible = function()
+				return stat() ~= nil
+			end,
 		}),
 	})
 end
@@ -959,6 +951,7 @@ end
 -- bought, the first not lit outlined.
 local function details(
 	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
 	abilities: { TData.TAbility },
 	levels: TLevels,
 	marks: { GuiObject }
@@ -1045,9 +1038,9 @@ local function details(
 			ZIndex = 4,
 			marks,
 		}),
-		statRow(state, abilities, levels, 1),
-		statRow(state, abilities, levels, 2),
-		Components.Panel({ Glow = Palette.Green, GlowTransparency = Gesture.ABILITY_GLOW }, {
+		statRow(state, actions, abilities, levels, 1),
+		statRow(state, actions, abilities, levels, 2),
+		Components.Panel({ Glow = Palette.Green, GlowTransparency = Gesture.ABILITY_GLOW, HasInsetLine = false }, {
 			Name = "Description",
 			-- It grows down from the middle of its top edge and shrinks back there: the panel has no transparency to fade.
 			AnchorPoint = Vector2.new(0.5, 0),
@@ -1241,9 +1234,6 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		end),
 		PaidAt = paidAt,
 		StarPaidAt = table.create(STARS),
-		LandedAt = derive(function(): number
-			return LevelStars.LastLanding(paidAt(), state.Now())
-		end),
 	}
 	local cost = derive(function(): number?
 		return AbilitiesCore.UpgradeCost(levels.Asked())
@@ -1284,61 +1274,52 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	end
 
 	return pageGroup("ClassInfoGroup", shown, {
-		panel(
-			state,
-			Timing.INFO + Shared.TITLE_DELAY,
-			"ClassInfo",
-			Layout.INFO_TEXTURE,
-			EIcons.Star,
-			"ABILITIES",
-			nil,
-			{
-				AnchorPoint = Vector2.new(1, 0),
+		panel(state, Timing.INFO + Shared.TITLE_DELAY, "ClassInfo", EIcons.Star, "ABILITIES", nil, {
+			AnchorPoint = Vector2.new(1, 0),
+			Position = function()
+				return UDim2.new(
+					1,
+					-Layout.INFO_RIGHT + pageSpread.Spread(),
+					0,
+					Layout.LIST.Y - lift() + math.round(drop())
+				)
+			end,
+			Components.Sheen(landed, 3),
+			cards,
+			details(state, actions, abilities, levels, marks),
+			flights,
+			-- His rect, so the price and the slabs keep their place as the panel grows over them.
+			create("Frame")({
+				Name = "Bottom",
 				Position = function()
-					return UDim2.new(
-						1,
-						-Layout.INFO_RIGHT + pageSpread.Spread(),
-						0,
-						Layout.LIST.Y - lift() + math.round(drop())
-					)
+					return UDim2.fromOffset(0, lift())
 				end,
-				Components.Sheen(landed, 3),
-				cards,
-				details(state, abilities, levels, marks),
-				flights,
-				-- His rect, so the price and the slabs keep their place as the panel grows over them.
-				create("Frame")({
-					Name = "Bottom",
-					Position = function()
-						return UDim2.fromOffset(0, lift())
+				Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				costLine(state, cost),
+				infoSlab(state, {
+					Index = 1,
+					At = Layout.UPGRADE,
+					Kind = upgradeKind,
+					Content = { DetailParts.SlabWords(EIcons.Rank, word) },
+					IsLive = canPay,
+					OnPress = function()
+						actions.UpgradeAbility(class.Id, state.ShownAbility())
 					end,
-					Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
-					BackgroundTransparency = 1,
-					ZIndex = 4,
-					costLine(state, cost),
-					infoSlab(state, {
-						Index = 1,
-						At = Layout.UPGRADE,
-						Kind = upgradeKind,
-						Content = { DetailParts.SlabWords(EIcons.Rank, word) },
-						IsLive = canPay,
-						OnPress = function()
-							actions.UpgradeAbility(class.Id, state.ShownAbility())
-						end,
-					}),
-					infoSlab(state, {
-						Index = 2,
-						At = Layout.EQUIP,
-						Kind = "Go",
-						Content = { DetailParts.SlabWords(EIcons.Check, "EQUIPPED") },
-						-- The class is equipped already (there is one).
-						IsLive = function()
-							return false
-						end,
-					}),
 				}),
-			}
-		),
+				infoSlab(state, {
+					Index = 2,
+					At = Layout.EQUIP,
+					Kind = "Go",
+					Content = { DetailParts.SlabWords(EIcons.Check, "EQUIPPED") },
+					-- The class is equipped already (there is one).
+					IsLive = function()
+						return false
+					end,
+				}),
+			}),
+		}),
 	})
 end
 

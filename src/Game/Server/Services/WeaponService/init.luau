@@ -2,7 +2,10 @@
 -- A shot is re-cast here from the character's own head with this side's seed and spread, against the arena and the
 -- enemies' aim shapes (EnemiesCore), and pays out as one DamageMultiple per damage figure. The client only says where
 -- it aimed. Each player climbs their own ladder through the run (GunsCore.Ladder, from their lobby loadout), one bought
--- step at a time. A spell (TGun.Spell, the Eye Book's) is no bullet: its module in Spells/ deals its shots.
+-- step at a time. A spell (TGun.Spell: the Eye Book's eyes, the Spatula's swing) is no bullet: its module in Spells/
+-- deals its shots. A gun
+-- whose shot flies (TGun.ProjectileSpeed, a rocket, or a grenade on its arc: TGun.Lob) is dealt where it stops when it
+-- gets there, so its blast lands on the beat every client draws it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -35,6 +38,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local Eye = require(script.Spells.Eye)
+local Smack = require(script.Spells.Smack)
 local Types = require(script.Types)
 
 local ServerNetworkWeapons = Network.Server.Weapons
@@ -45,6 +49,7 @@ local GunsTune = GunsCore.Tune
 -- The code behind each TGunSpell: a new spell is a module in Spells/ and its line here.
 local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Eye = Eye,
+	Smack = Smack,
 })
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 -- A long body's pieces reach far past its feet, where the spatial hash keeps it, so these are tested on every shot.
@@ -63,9 +68,26 @@ local Tune = table.freeze({
 	-- A body that took less than this share of a shoving shot is not shoved: any shove at all costs a body about a
 	-- second getting back up to speed, which a one-pellet graze has not earned.
 	KNOCKBACK_MIN_SHARE = 0.25,
+	-- A blast (TGun.ProjectileSpeed) shoves a survivor at its edge this share of one at its middle.
+	BLAST_SHOVE_EDGE = 0.5,
+	-- A lob (TGun.Lob) gathers the bodies this many degrees either side of its line: a bounce off a wall at an angle
+	-- leaves the line.
+	LOB_GATHER_DEG = 8,
 	AIMS_PER_SECOND = 10,
 	ANGLE_SCALE = 32767 / math.pi,
 })
+
+-- A shot in flight (TGun.ProjectileSpeed): where it stops, the body it stopped in (if any), and when it gets there on
+-- TimeCore.GameClock.
+type TProjectile = {
+	Caster: jecs.Entity<any>,
+	Gun: TData.TGun,
+	At: Vector3,
+	Body: jecs.Entity<any>?,
+	Damage: number,
+	LandAt: number,
+	IsCrit: boolean,
+}
 
 type TArmed = {
 	Gun: TData.TGun,
@@ -101,10 +123,18 @@ local castIndices: { number } = {}
 local castDistances: { number } = {}
 local reusableCandidates: { jecs.Entity<any> } = {}
 local hitDamage: { [jecs.Entity<any>]: number } = {}
+-- Rolls each shot's crit (GunsCore.Tune.CRIT_CHANCE).
+local critRandom = Random.new()
 local byFigure: { [number]: { jecs.Entity<any> } } = {}
 local figureLists: { { jecs.Entity<any> } } = {}
 local aims: { { Character: number, Pitch: number, Yaw: number } } = {}
+local projectiles: { TProjectile } = {}
+-- A blast's bodies, kept past payOut for their shove, and one body to shove.
+local blastBodies: { jecs.Entity<any> } = {}
+local one: { jecs.Entity<any> } = table.create(1)
 local aimsAccumulator = 0
+-- The pad a lob's bodies are widened by, for lobCast.
+local lobPad = 0
 
 local function collect(enemyEntity: any)
 	reusableCandidates[#reusableCandidates + 1] = enemyEntity
@@ -160,6 +190,7 @@ end
 function WeaponService.ResetRun()
 	table.clear(steps)
 	table.clear(chosen)
+	table.clear(projectiles)
 	for _, spell in SPELLS do
 		spell.Clear()
 	end
@@ -239,10 +270,21 @@ local function addSplash(at: Vector3, radius: number, damage: number, directHit:
 	end
 end
 
+-- What a lob meets between two points (GunsCore.TLobCast): the bodies gathered for its shot, then the arena.
+local function lobCast(from: Vector3, offset: Vector3): (number?, RaycastResult?, number)
+	local length = offset.Magnitude
+	if length < 1e-6 then return nil, nil, 0 end
+	local wall, wallDistance = sightCast(from, offset)
+	local body, bodyDistance = GunsCore.CastBodies(bodies, from, offset / length, wallDistance, lobPad, -1)
+	if body > 0 then return bodyDistance, nil, body end
+	if wall then return wallDistance, wall, 0 end
+	return nil, nil, 0
+end
+
 -- The volley's damage grouped by figure: a body three pellets hit takes one figure, a body one hit another, and each
 -- figure is one DamageMultiple. A gun that shoves (TGun.Knockback) shoves each figure's bodies along the shot by the
 -- share of the shot they took, after the damage: the dead are gone by then and only what still stands gives ground.
-local function payOut(characterEntity: jecs.Entity<any>, gun: TData.TGun, direction: Vector3)
+local function payOut(characterEntity: jecs.Entity<any>, gun: TData.TGun, direction: Vector3, isCrit: boolean)
 	local used = 0
 	for enemyEntity, damage in hitDamage do
 		local list = byFigure[damage]
@@ -262,7 +304,7 @@ local function payOut(characterEntity: jecs.Entity<any>, gun: TData.TGun, direct
 	local knockback = gun.Knockback
 	local shoveFrom = gun.Damage * Tune.KNOCKBACK_MIN_SHARE
 	for damage, enemyEntities in byFigure do
-		EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
+		EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage, isCrit)
 		if knockback and damage >= shoveFrom then
 			EnemyMovementService.Push(enemyEntities, direction, knockback * math.min(damage / gun.Damage, 1))
 		end
@@ -277,35 +319,80 @@ local function shoot(
 	gun: TData.TGun,
 	origin: Vector3,
 	direction: Vector3,
+	aimDistance: number,
 	seed: number,
 	isFocused: boolean
 )
 	local pellets = math.min(gun.Pellets, GunsTune.MAX_PELLETS)
-	local pelletDamage = gun.Damage / gun.Pellets
+	local isCrit = critRandom:NextNumber() < GunsTune.CRIT_CHANCE
+	local pelletDamage = gun.Damage / gun.Pellets * (if isCrit then GunsTune.CRIT_MULTIPLIER else 1)
+	-- What a blow lands as (the Damage card, equipment), to know which bodies a pellet pulverizes.
+	local landedScale = EnemiesService.LandedDamage(characterEntity, 1)
 	local pad = gun.HitRadius + GunsTune.LAG_PAD
 	local splashRadius = gun.SplashRadius
 	local pierce = gun.Pierce or 0
 	local spreadDeg = GunsCore.SpreadDeg(gun, isFocused)
-	gatherBodies(origin, direction, gun.Range, GunsCore.ReachDeg(gun, isFocused), pad)
+	local lob = gun.Lob
+	local gatherDeg = GunsCore.ReachDeg(gun, isFocused)
+	gatherBodies(origin, direction, gun.Range, if lob then math.max(gatherDeg, Tune.LOB_GATHER_DEG) else gatherDeg, pad)
 	GunsCore.PelletDirections(direction, seed, spreadDeg, pellets, pelletDirections, GunsCore.FanDeg(gun, isFocused))
 
+	local projectileSpeed = gun.ProjectileSpeed
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
+		-- A lob comes down on the aim (its cone's share of it) and is dealt where its way ends, when it gets there.
+		if lob then
+			lobPad = pad
+			local path = GunsCore.Lob(gun, origin, origin + unit * aimDistance, lobCast)
+			projectiles[#projectiles + 1] = {
+				Caster = characterEntity,
+				Gun = gun,
+				At = path.At,
+				Body = if path.Body > 0 then bodyEntities[path.Body] else nil,
+				Damage = pelletDamage,
+				LandAt = TimeCore.GameClock + path.Seconds,
+				IsCrit = isCrit,
+			}
+			continue
+		end
 		local wall, wallDistance = sightCast(origin, unit * gun.Range)
 		local hitCount = GunsCore.CastBodiesAll(bodies, origin, unit, wallDistance, pad, castIndices, castDistances)
+		-- A shot that flies stops in the first body in its way, or on the arena, or at the end of its range, and is
+		-- dealt there when it arrives.
+		if projectileSpeed then
+			local distance = if hitCount > 0 then castDistances[1] else wallDistance
+			projectiles[#projectiles + 1] = {
+				Caster = characterEntity,
+				Gun = gun,
+				At = origin + unit * distance,
+				Body = if hitCount > 0 then bodyEntities[castIndices[1]] else nil,
+				Damage = pelletDamage,
+				LandAt = TimeCore.GameClock + distance / projectileSpeed,
+				IsCrit = isCrit,
+			}
+			continue
+		end
 		-- The pellet hurts the first body in its way and the `pierce` behind it, each in full. It stops in the last of
-		-- those, or goes on to the arena when it runs out of bodies first (`distance` is then the wall's).
+		-- those, or goes on to the arena when it runs out of bodies first (`distance` is then the wall's). A body it
+		-- pulverizes costs it no pierce, and it goes on weaker (OVERKILL_PIERCE_KEEP).
 		-- A long body's pieces come one after another along the ray: the body is hit once, and the next piece of it is
 		-- no new body to pierce.
 		local stoppedIn = nil
 		local distance = wallDistance
 		local piercesLeft = pierce
 		local lastHit = nil
+		local dealt = pelletDamage
 		for hit = 1, hitCount do
 			local enemyEntity = bodyEntities[castIndices[hit]]
 			if enemyEntity == lastHit then continue end
 			lastHit = enemyEntity
-			hitDamage[enemyEntity] = (hitDamage[enemyEntity] or 0) + pelletDamage
+			local total = (hitDamage[enemyEntity] or 0) + dealt
+			hitDamage[enemyEntity] = total
+			local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
+			if maxHealth and total * landedScale >= maxHealth * EnemiesService.OVERKILL_DAMAGE_RATIO then
+				dealt *= GunsTune.OVERKILL_PIERCE_KEEP
+				continue
+			end
 			if piercesLeft == 0 then
 				stoppedIn = enemyEntity
 				distance = castDistances[hit]
@@ -319,7 +406,55 @@ local function shoot(
 		end
 	end
 
-	payOut(characterEntity, gun, direction)
+	if projectileSpeed then return end
+	payOut(characterEntity, gun, direction, isCrit)
+end
+
+-- A shot in flight gets there: the body it stopped in takes its damage if it is still in the blast, everything else
+-- in it GunsCore's share, and each survivor is shoved straight away from it (TGun.Knockback).
+local function land(projectile: TProjectile)
+	local gun, at = projectile.Gun, projectile.At
+	local radius = gun.SplashRadius or 0
+	table.clear(reusableCandidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(at.X, at.Z, radius, collect)
+	for _, enemyEntity in reusableCandidates do
+		local isStruck = enemyEntity == projectile.Body
+		hitDamage[enemyEntity] = if isStruck then projectile.Damage else projectile.Damage * GunsTune.SPLASH_SHARE
+	end
+
+	local knockback = gun.Knockback
+	if not knockback then
+		payOut(projectile.Caster, gun, Vector3.zero, projectile.IsCrit)
+		return
+	end
+
+	-- The survivors are shoved after the damage, as payOut's own shove is: the dead are gone by then.
+	table.clear(blastBodies)
+	table.move(reusableCandidates, 1, #reusableCandidates, 1, blastBodies)
+	payOut(projectile.Caster, gun, Vector3.zero, projectile.IsCrit)
+	local falloff = (1 - Tune.BLAST_SHOVE_EDGE) / math.max(radius, 1)
+	for _, enemyEntity in blastBodies do
+		local position = if EnemyWorld:contains(enemyEntity)
+			then EnemyWorld:get(enemyEntity, Components.Position)
+			else nil
+		if not position then continue end
+		local away = Vector3.new(position.x - at.X, 0, position.z - at.Z)
+		local distance = away.Magnitude
+		if distance < 0.1 then away = Vector3.xAxis end
+		one[1] = enemyEntity
+		EnemyMovementService.Push(one, away, knockback * (1 - math.min(distance * falloff, 1 - Tune.BLAST_SHOVE_EDGE)))
+	end
+end
+
+local function stepProjectiles(now: number)
+	for index = #projectiles, 1, -1 do
+		local projectile = projectiles[index]
+		if now < projectile.LandAt then continue end
+		projectiles[index] = projectiles[#projectiles]
+		projectiles[#projectiles] = nil
+		-- A caster gone (left, or its character removed) deals nothing: its Gold and kills have nobody to go to.
+		if World:contains(projectile.Caster) then land(projectile) end
+	end
 end
 
 -- Every armed character's look, from the camera sync. The records are reused: Blink writes them out on the call.
@@ -376,7 +511,7 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	if spell then
 		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, entry.Gun, origin, aimPoint, entry.ShotCount)
 	else
-		shoot(characterEntity, entry.Gun, origin, toAim.Unit, entry.ShotCount, isFocused)
+		shoot(characterEntity, entry.Gun, origin, toAim.Unit, toAim.Magnitude, entry.ShotCount, isFocused)
 	end
 
 	local instanceId = World:get(characterEntity, Components.InstanceId)
@@ -467,6 +602,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		for _, spell in SPELLS do
 			spell.Step(now, gameDt)
 		end
+		if #projectiles > 0 then stepProjectiles(now) end
 	end
 
 	aimsAccumulator += dt

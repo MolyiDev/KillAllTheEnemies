@@ -32,7 +32,6 @@ local Label = Parts.Label
 local Layout = table.freeze({
 	PANEL = Vector2.new(40, 190),
 	SIZE = Vector2.new(440, 850),
-	TEXTURE = Vector2.new(120, 60),
 	BRACKET_LENGTH = 24,
 	-- The filter tabs: 83 wide and 21 apart over his span (his 92 and 8): a Take tab's brackets reach 12 px out under
 	-- a press. The slab under the picked one is a px bigger all round.
@@ -349,7 +348,10 @@ local function card(
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(Layout.PICTURE_BOX, Layout.PICTURE_BOX),
-		}),
+		}, function(): number
+			-- In the look it is worn in.
+			return Parts.HeldLook(state, item.Id)
+		end),
 		Children = {
 			Parts.Badge("Lock", ItemCard.BADGE, {
 				Name = "Lock",
@@ -480,7 +482,6 @@ function Grid.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Tall = true,
 			Brackets = true,
 			BracketLength = Layout.BRACKET_LENGTH,
-			TexturePhase = Layout.TEXTURE,
 		}, {
 			Name = "Panel",
 			Size = UDim2.fromScale(1, 1),

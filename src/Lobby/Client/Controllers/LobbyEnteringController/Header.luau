@@ -461,7 +461,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		if not state.IsOpen() then return 0 end
 		return 1 - ScreenMotion.Shown(true, clock.Elapsed(), titleAt)
 	end
-	local panel = Components.Panel({ Brackets = true, Wide = true }, {
+	local panel = Components.Panel({ Brackets = true }, {
 		Name = "Panel",
 		Size = UDim2.fromScale(1, 1),
 		create("Frame")({

@@ -133,8 +133,8 @@ export type TLabState = {
 	Refused: Source<string>,
 	RefusedAt: Source<number>,
 	RefusedText: Source<string>,
-	-- A potion put in or taken out of a slot: its Id and when.
-	SlottedId: Source<number>,
+	-- A potion put in or taken out of a slot: that slot's index (0 for none) and when.
+	SlottedSlot: Source<number>,
 	SlottedAt: Source<number>,
 }
 

@@ -161,9 +161,13 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	if state.IsOpen() == isShown then return end
 	if not isShown then
 		local now = UiClock.Now()
-		state.IsOpen(false)
-		-- Taken off before it came in: it stays out, rather than showing up to fade.
-		stamp(state.ToggledAt, if now < state.ToggledAt() then -math.huge else now)
+		-- One batch, as the open is: in between, the page reads as shut long ago (day 7's ribbon left, then slapped in
+		-- again as the page faded).
+		vide.batch(function()
+			state.IsOpen(false)
+			-- Taken off before it came in: it stays out, rather than showing up to fade.
+			stamp(state.ToggledAt, if now < state.ToggledAt() then -math.huge else now)
+		end)
 		return
 	end
 

@@ -9,9 +9,11 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkConsole = NetworkMeta.Server.Console
@@ -73,8 +75,54 @@ local function getContextPlayer(): Player?
 	return (Conch.get_command_context() :: any).executor.player
 end
 
+-- Owns the skin named `look`, whatever its case, of the piece named `target` (a lowercased EEquipmentIds key) and
+-- wears the piece in it; for nil, wears it in its own look again.
+local function skinPiece(player: Player, target: string, look: string?)
+	local item: TData.TEquipment? = nil
+	for name, itemId in EEquipmentIds :: { [string]: number } do
+		if string.lower(name) == target then item = DataCore.Equipment.ById[itemId] end
+	end
+	if not item then return end
+
+	local number = 0
+	for index, skin in item.Skins or {} do
+		if look and string.lower(skin.Name) == string.lower(look) then number = index end
+	end
+	if look and number == 0 then
+		Conch.log("error", `{item.Name} has no skin named {look}.`)
+		return
+	end
+
+	local hasChanged = EquipmentService.GiveLook(player, item, number)
+	Conch.log("normal", if hasChanged then `{item.Name}: {look or "its own look"}.` else "Nothing changed.")
+end
+
+-- Owns every skin of every owned piece, each piece worn in the last one new to it; with `look`, only the skins of that
+-- name, whatever its case. A piece not owned is skipped (GiveLook refuses it), so `gear give all` comes first.
+local function skinAll(player: Player, look: string?)
+	local wanted = if look then string.lower(look) else nil
+
+	local given = 0
+	for _, item in DataCore.Equipment.All do
+		for index, skin in item.Skins or {} do
+			if wanted and string.lower(skin.Name) ~= wanted then continue end
+			-- GiveLook also re-wears an owned skin, which would count it and write the profile for nothing.
+			local profile = DatabaseService.Get(player)
+			if not profile or EquipmentCore.OwnsLook(EquipmentCore.SaveOf(profile.Equipment), item, index) then
+				continue
+			end
+			if EquipmentService.GiveLook(player, item, index) then
+				given += 1
+			end
+		end
+	end
+	Conch.log("normal", `Gave {given} skin(s).`)
+end
+
 -- `gear give <piece|all>` gives pieces as a boss drop would (in a match, its reveal plays); `gear clear` takes every
--- piece and choice back to a new player's.
+-- piece and choice back to a new player's; `gear skin <piece> [look]` owns one of an owned piece's skins
+-- (TData.TEquipmentSkin) and wears the piece in it, or wears it in its own look without one; `gear skin all [look]`
+-- owns every owned piece's skins (or those named `look`).
 local function registerGear()
 	Conch.register("gear", {
 		permissions = { PERMISSION_DEV },
@@ -89,9 +137,22 @@ local function registerGear()
 					description = "Clear your equipment",
 					arguments = { args.literal("clear") },
 				},
+				{
+					description = "Own one of a piece's skins and wear it in it, or wear it in its own look; or every skin",
+					arguments = {
+						args.literal("skin"),
+						CommandTypes.equipmentOrAll("piece", "The piece, or all."),
+						args.optional(
+							args.string(
+								"look",
+								"The skin's name (the piece's own look without one; every skin for all)."
+							)
+						),
+					},
+				},
 			})
 		end,
-		callback = function(verb: string, target: string?)
+		callback = function(verb: string, target: string?, look: string?)
 			local player = getContextPlayer()
 			if not player or not DatabaseService.Get(player) then
 				Conch.log("error", "Your profile is not loaded.")
@@ -105,6 +166,15 @@ local function registerGear()
 				end)
 				EquipmentService.Sync(player)
 				Conch.log("normal", "Equipment cleared.")
+				return
+			end
+
+			if verb == "skin" then
+				if target == "all" then
+					skinAll(player, look)
+				else
+					skinPiece(player, target or "", look)
+				end
 				return
 			end
 

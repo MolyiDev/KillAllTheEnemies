@@ -78,6 +78,18 @@ local Pull = table.freeze({
 	SHOWER_SPIN = 3,
 })
 
+-- A jackpot kill (RoundCore.JACKPOT_*): this many coins at most, thrown all round this much higher and wider, their
+-- hangs spread over longer, under a gold flash and fountain of pixels (EnemyFx's Overkill layers in gold).
+local Jackpot = table.freeze({
+	COINS = 22,
+	UP = 1.7,
+	SIDE = 1.3,
+	HANG_SPREAD = 0.7,
+	GOLD = Color3.fromRGB(255, 196, 40),
+	SCALE = 1.1,
+	LAYERS = table.freeze({ Bloom = 1, Core = 1, Frame = 1, Pixels = 30, Flecks = 14 }),
+})
+
 local Effects = table.freeze({
 	POP_STREAKS = 7,
 	POP_FLASHES = 1,
@@ -129,6 +141,9 @@ local moveParts: { BasePart } = table.create(MAX_COINS)
 local moveCFrames: { CFrame } = table.create(MAX_COINS)
 -- Reused per kill: who lands when, shuffled apart from where it was thrown.
 local hangOrder: { number } = table.create(COINS_PER_KILL)
+-- The jackpot's burst (jackpotBurst), built on the first.
+local jackpotAnchor: Attachment? = nil
+local jackpotEmitters: { ParticleEmitter } = {}
 
 -- Kill coins in the air now (the debug readout's).
 function CoinsController.InAir(): number
@@ -417,16 +432,54 @@ local function update(dt: number)
 	onLanded(target, now)
 end
 
-MatchController.OnCoins:Connect(function(position: Vector3, amount: number)
+-- The jackpot's flash and fountain: EnemyFx's Overkill layers (Jackpot.LAYERS) copied once, in gold. Nothing when
+-- the templates are not in the place.
+local function jackpotBurst(at: Vector3)
+	local anchor = jackpotAnchor
+	if not anchor then
+		local effects = ReplicatedStorage:FindFirstChild("Effects")
+		local kit = if effects then effects:FindFirstChild("EnemyFx") else nil
+		local template = if kit then kit:FindFirstChild("Overkill") else nil
+		if not template then return end
+		anchor = Instance.new("Attachment")
+		anchor.Name = "JackpotBurst"
+		for _, child in template:GetChildren() do
+			if not child:IsA("ParticleEmitter") or not Jackpot.LAYERS[child.Name] then continue end
+			local emitter = child:Clone()
+			local keys = emitter.Size.Keypoints
+			local scaled = table.create(#keys)
+			for i, key in keys do
+				scaled[i] =
+					NumberSequenceKeypoint.new(key.Time, key.Value * Jackpot.SCALE, key.Envelope * Jackpot.SCALE)
+			end
+			emitter.Size = NumberSequence.new(scaled)
+			emitter.Color = ColorSequence.new(Jackpot.GOLD)
+			emitter.Parent = anchor
+			jackpotEmitters[#jackpotEmitters + 1] = emitter
+		end
+		anchor.Parent = Workspace.Terrain
+		jackpotAnchor = anchor
+	end
+
+	anchor.WorldPosition = at
+	for _, emitter in jackpotEmitters do
+		fxBudget.Emit(emitter, Jackpot.LAYERS[emitter.Name], at)
+	end
+end
+
+MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJackpot: boolean)
 	local at = position + Pop.LIFT
-	local count = math.clamp(amount, 1, COINS_PER_KILL)
+	local count = math.clamp(amount, 1, if isJackpot then Jackpot.COINS else COINS_PER_KILL)
 	local share = amount // count
 	local remainder = amount - share * count
 	local root = selfRoot
 	local toward = if root then root.Position - position else Vector3.zero
 	toward = Vector3.new(toward.X, 0, toward.Z)
-	-- Fanned over the side away from him; round the whole circle when he stands on the kill.
-	local arc = if toward.Magnitude > 1 then Pop.THROW_ARC else TAU
+	-- Fanned over the side away from him; round the whole circle when he stands on the kill, or for a jackpot.
+	local arc = if toward.Magnitude > 1 and not isJackpot then Pop.THROW_ARC else TAU
+	local up = if isJackpot then Jackpot.UP else 1
+	local wide = if isJackpot then Jackpot.SIDE else 1
+	local hangSpread = if isJackpot then Jackpot.HANG_SPREAD else Pop.HANG_SPREAD
 	local center = if toward.Magnitude > 1 then math.atan2(-toward.Z, -toward.X) else random:NextNumber(0, TAU)
 
 	table.clear(hangOrder)
@@ -441,11 +494,11 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number)
 	for i = 1, count do
 		local value = share + (if i <= remainder then 1 else 0)
 		local angle = center + ((i - 0.5) / count - 0.5 + random:NextNumber(-0.12, 0.12) / count) * arc
-		local side = random:NextNumber(0.7, 1) * Pop.SIDE_SPEED
+		local side = random:NextNumber(0.7, 1) * Pop.SIDE_SPEED * wide
 		local velocity =
-			Vector3.new(math.cos(angle) * side, random:NextNumber(0.9, 1.1) * Pop.UP_SPEED, math.sin(angle) * side)
+			Vector3.new(math.cos(angle) * side, random:NextNumber(0.9, 1.1) * Pop.UP_SPEED * up, math.sin(angle) * side)
 		local order = if count > 1 then (hangOrder[i] - 1) / (count - 1) else 0
-		local hang = Pop.HANG_FIRST + Pop.HANG_SPREAD * order ^ 0.8 + random:NextNumber(-1, 1) * Pop.HANG_JITTER
+		local hang = Pop.HANG_FIRST + hangSpread * order ^ 0.8 + random:NextNumber(-1, 1) * Pop.HANG_JITTER
 		local coin = newCoin(at, value)
 		if coin then coin.Flight = CoinFlight.New(at, velocity, hang) end
 	end
@@ -453,6 +506,7 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number)
 	burstAnchor.Position = at
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, at)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
+	if isJackpot then jackpotBurst(at) end
 end)
 
 -- The buyer's own pack: its Gold thrown out of him all round and pulled back in, each coin landing on its beat. With

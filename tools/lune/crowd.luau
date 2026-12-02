@@ -8,14 +8,26 @@
 -- after its flight, drags the bodies round its point in for its gather (Push: slowed by Mass, never a boss) and
 -- bursts; every HOLE_EVERY-th shot is the hole, which drags its reach in (a body once pulled is spared it for the
 -- respite) and bursts.
+-- A shot that flies (TGun.ProjectileSpeed, the Rocket Launcher's) is dealt as WeaponService deals it: it stops in the
+-- first body in its way (or at its range), and when it gets there the body it stopped in takes its damage if still in
+-- the blast, the rest in it SPLASH_SHARE, and each survivor is shoved away from it.
+-- The Spatula's swing (TGun.Spell "Smack") is dealt as WeaponService/Spells/Smack deals it on SpatulaCore's numbers:
+-- the player swings at the nearest body once it is in the swing's reach (a melee waits for the crowd to walk in), every
+-- body in the sector takes the blow and the survivors are shoved out along it, each body it kills is batted away low
+-- and bowls over every body near its line (those it kills batted on in turn), and every FLIP_EVERY-th swing is the
+-- flip, whose kills go up and land in a burst.
+-- A trigger pull is a crit as WeaponService rolls it (GunsCore.Tune.CRIT_*: every pellet, a rocket or a lob's blast
+-- doubled; a spell's bursts never), and a pellet that pulverizes a body spends no pierce on it and goes on at
+-- OVERKILL_PIERCE_KEEP. Jackpots are Gold, run.luau's.
 --   local Crowd = require("./crowd")(H)
 local roblox = require("@lune/roblox")
 
 local Vector3 = roblox.Vector3
 
--- WeaponService's Tune.KNOCKBACK_MIN_SHARE, EnemiesService's OVERKILL_DAMAGE_RATIO and CharacterService's
--- Tune.HURT_WINDOW_SECONDS: keep them in step.
+-- WeaponService's Tune.KNOCKBACK_MIN_SHARE and BLAST_SHOVE_EDGE, EnemiesService's OVERKILL_DAMAGE_RATIO and
+-- CharacterService's Tune.HURT_WINDOW_SECONDS: keep them in step.
 local KNOCKBACK_MIN_SHARE = 0.25
+local BLAST_SHOVE_EDGE = 0.5
 local OVERKILL_RATIO = 4
 local HURT_WINDOW = 0.35
 -- An R6 body's root over its feet: the shot leaves EYE_HEIGHT above it.
@@ -38,6 +50,8 @@ return function(H)
 	local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
 	local Eye = EyeBookCore.Tune
 	local PULL_AT, _, HOLE_BURST_AT = EyeBookCore.HoleBeats()
+	local SpatulaCore = H.require("ReplicatedStorage/GlobalShared/Core/SpatulaCore")
+	local Spatula = SpatulaCore.Tune
 
 	local LAG_PAD = GunsCore.Tune.LAG_PAD
 	local EYE = Vector3.new(0, ROOT_HEIGHT + GunsCore.Tune.EYE_HEIGHT, 0)
@@ -46,9 +60,25 @@ return function(H)
 
 	local Crowd = {}
 
+	-- The damage a pellet of `gun` does on a trigger pull that is a crit or not.
+	function Crowd.PelletDamage(gun, isCrit)
+		return gun.Damage / gun.Pellets * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+	end
+
+	-- Whether a trigger pull is a crit, rolled as WeaponService rolls it.
+	function Crowd.RollCrit(random)
+		return random:NextNumber() < GunsCore.Tune.CRIT_CHANCE
+	end
+
+	-- What crits add to a gun's damage on average (an eye's bursts are never one; a swing is, as a trigger pull).
+	function Crowd.CritFactor(gun)
+		if gun.Spell == "Eye" then return 1 end
+		return 1 + GunsCore.Tune.CRIT_CHANCE * (GunsCore.Tune.CRIT_MULTIPLIER - 1)
+	end
+
 	-- One shot at `aim` against `crowd` (bodies with x, z, hp): the damage each body takes, as WeaponService.shoot adds
 	-- it up. Returns the map body -> damage and the shot's direction.
-	function Crowd.Resolve(gun, crowd, aim, seed)
+	function Crowd.Resolve(gun, crowd, aim, seed, isCrit)
 		bodies.Count = 0
 		for _, body in crowd do
 			GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
@@ -56,7 +86,7 @@ return function(H)
 
 		local direction = (aim - EYE).Unit
 		local pellets = math.min(gun.Pellets, GunsCore.Tune.MAX_PELLETS)
-		local pelletDamage = gun.Damage / gun.Pellets
+		local pelletDamage = Crowd.PelletDamage(gun, isCrit)
 		local pad = gun.HitRadius + LAG_PAD
 		local pierce = gun.Pierce or 0
 		local damage = {}
@@ -66,14 +96,20 @@ return function(H)
 			local index, distance = GunsCore.CastBodies(bodies, EYE, unit, gun.Range, pad, -1)
 			local piercesLeft = pierce
 			local stoppedIn = nil
+			local dealt = pelletDamage
 			while index > 0 do
 				local body = crowd[index]
-				damage[body] = (damage[body] or 0) + pelletDamage
-				if piercesLeft == 0 then
+				local total = (damage[body] or 0) + dealt
+				damage[body] = total
+				-- A body it pulverizes costs it no pierce, and it goes on weaker.
+				if total >= body.max * OVERKILL_RATIO then
+					dealt *= GunsCore.Tune.OVERKILL_PIERCE_KEEP
+				elseif piercesLeft == 0 then
 					stoppedIn = body
 					break
+				else
+					piercesLeft -= 1
 				end
-				piercesLeft -= 1
 				index, distance = GunsCore.CastBodies(bodies, EYE, unit, gun.Range, pad, distance)
 			end
 
@@ -145,6 +181,8 @@ return function(H)
 	-- in reach striking as often as its attack allows, the hardest blow of each hurt window).
 	local function fight(gun, round, seed, alive, count)
 		local random = H.Random.new(seed)
+		-- Its own stream, so the crowd drawn is the same with crits or without.
+		local critRandom = H.Random.new(seed * 7907 + 13)
 		local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
 		local pool = {}
 		local weight = RoundCore.GetPool(round, "Baseplate", DataCore.Enemies.All, pool)
@@ -227,6 +265,129 @@ return function(H)
 			return Eye.GATHER_SPEED
 		end
 
+		-- The Spatula's bodies in flight: { Flight, LeftAt, SweptTo, Generation, IsFlip, Struck, Damage }.
+		local flights = {}
+
+		-- `hit`'s bodies take `blow` (Smack's own: Damage, the swing's Figure, Shove, and the way the struck go, IsAway
+		-- from From or bent off Way by a body flying at From, and what it bats, Generation and IsFlip); then each dead
+		-- one (not a boss) is batted on while its chain may still bowl, and each living one shoved.
+		local function smackDeal(hit, blow, now)
+			if #hit == 0 then return end
+			local taken, feet = {}, {}
+			for _, body in hit do
+				taken[body] = blow.Damage
+				feet[body] = Vector3.new(body.x, 0, body.z)
+			end
+			land(taken, nil)
+			for _, body in hit do
+				local at = feet[body]
+				local way = if blow.IsAway
+					then SpatulaCore.Away(blow.From, at, blow.Way)
+					else SpatulaCore.Deflect(blow.Way, blow.From, at)
+				if body.hp <= 0 then
+					if not body.data.IsBoss and blow.Generation <= Spatula.BOWL_GENERATIONS then
+						flights[#flights + 1] = {
+							Flight = SpatulaCore.Bat(at, way, blow.IsFlip),
+							LeftAt = now,
+							SweptTo = 0,
+							Generation = blow.Generation,
+							IsFlip = blow.IsFlip,
+							Struck = {},
+							Damage = blow.Figure,
+						}
+					end
+				elseif blow.Shove > 0 and not body.data.IsBoss then
+					body.x += way.X * blow.Shove / body.mass
+					body.z += way.Z * blow.Shove / body.mass
+				end
+			end
+		end
+
+		-- What a flying body deals (a bowl or a landing): `share` of its swing, `isAway` from `from` or bent off its way.
+		local function chainBlow(spell, share, isAway, from)
+			return {
+				Damage = spell.Damage * share,
+				Figure = spell.Damage,
+				Shove = Spatula.BOWL_SHOVE,
+				IsAway = isAway,
+				From = from,
+				Way = spell.Flight.Way,
+				Generation = spell.Generation + 1,
+				IsFlip = false,
+			}
+		end
+
+		-- Swing number `count` at `target` from the player's feet.
+		local function smack(target, count, isCrit, now)
+			local way = SpatulaCore.Away(Vector3.zero, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1))
+			local isFlip = SpatulaCore.IsFlip(count)
+			local reach, cosHalf, most = SpatulaCore.Sector(count)
+			local figure = gun.Damage * (if isFlip then Spatula.FLIP_SCALE else 1)
+			local hit = {}
+			for _, body in crowd do
+				if SpatulaCore.InSector(body.x, body.z, body.aim.z, way.X, way.Z, reach, cosHalf) then
+					hit[#hit + 1] = body
+				end
+			end
+			-- The nearest `most` of them.
+			table.sort(hit, function(a, b)
+				return a.x * a.x + a.z * a.z < b.x * b.x + b.z * b.z
+			end)
+			for index = #hit, most + 1, -1 do
+				hit[index] = nil
+			end
+			smackDeal(hit, {
+				Damage = figure * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+				Figure = figure,
+				Shove = if isFlip then Spatula.FLIP_SHOVE else gun.Knockback or 0,
+				IsAway = true,
+				From = Vector3.zero,
+				Way = way,
+				Generation = 1,
+				IsFlip = isFlip,
+			}, now)
+		end
+
+		-- Each flight's step: a low one bowls over the bodies near its line under it, a flip's bursts where it lands.
+		local function stepFlights(now)
+			for index = #flights, 1, -1 do
+				local spell = flights[index]
+				local flight = spell.Flight
+				local t = math.min(now - spell.LeftAt, flight.Seconds)
+				if spell.IsFlip then
+					if t < flight.Seconds then continue end
+					table.remove(flights, index)
+					local at = SpatulaCore.At(flight, flight.Seconds)
+					local hit = {}
+					for _, body in crowd do
+						local dx, dz = body.x - at.X, body.z - at.Z
+						if dx * dx + dz * dz <= Spatula.LAND_RADIUS * Spatula.LAND_RADIUS then hit[#hit + 1] = body end
+					end
+					smackDeal(hit, chainBlow(spell, Spatula.LAND_SHARE, true, at), now)
+					continue
+				end
+
+				local hit = {}
+				local steps = math.max(1, math.ceil((t - spell.SweptTo) * flight.Speed / 1.5))
+				for step = 1, steps do
+					local at = spell.SweptTo + (t - spell.SweptTo) * step / steps
+					if SpatulaCore.Height(flight, at) > Spatula.BOWL_HEIGHT then continue end
+					local point = SpatulaCore.At(flight, at)
+					for _, body in crowd do
+						if spell.Struck[body] or body.hp <= 0 then continue end
+						local dx, dz = body.x - point.X, body.z - point.Z
+						if dx * dx + dz * dz <= Spatula.BOWL_RADIUS * Spatula.BOWL_RADIUS then
+							spell.Struck[body] = true
+							hit[#hit + 1] = body
+						end
+					end
+				end
+				spell.SweptTo = t
+				if t >= flight.Seconds then table.remove(flights, index) end
+				smackDeal(hit, chainBlow(spell, Spatula.BOWL_SHARE, false, SpatulaCore.At(flight, t)), now)
+			end
+		end
+
 		-- Each spell's step: dragging while it gathers or pulls, its burst once due.
 		local function stepSpells(now)
 			for index = #spells, 1, -1 do
@@ -251,6 +412,30 @@ return function(H)
 				end
 
 				table.remove(spells, index)
+				if spell.Kind == "Rocket" then
+					local radius = gun.SplashRadius or 0
+					local damage = {}
+					for _, body in crowd do
+						local dx, dz = body.x - spell.X, body.z - spell.Z
+						if dx * dx + dz * dz > radius * radius then continue end
+						damage[body] = if body == spell.Body
+							then spell.Damage
+							else spell.Damage * GunsCore.Tune.SPLASH_SHARE
+					end
+					land(damage, nil)
+					if gun.Knockback then
+						for _, body in crowd do
+							if not damage[body] or body.data.IsBoss then continue end
+							local dx, dz = body.x - spell.X, body.z - spell.Z
+							local distance = math.max(math.sqrt(dx * dx + dz * dz), 0.1)
+							local near = 1 - math.min(distance / math.max(radius, 1), 1) * (1 - BLAST_SHOVE_EDGE)
+							local push = gun.Knockback * near / body.mass
+							body.x += dx / distance * push
+							body.z += dz / distance * push
+						end
+					end
+					continue
+				end
 				local radius = if isHole then Eye.HOLE_BURST_RADIUS else Eye.BURST_RADIUS
 				local figure = if isHole then gun.HoleDamage or gun.Damage else gun.Damage
 				local damage = {}
@@ -321,9 +506,10 @@ return function(H)
 			end
 
 			if #spells > 0 then stepSpells(now) end
+			if #flights > 0 then stepFlights(now) end
 
 			if #crowd == 0 then
-				if toSpawn == 0 and #spells == 0 then
+				if toSpawn == 0 and #spells == 0 and #flights == 0 then
 					ran = now
 					break
 				end
@@ -331,15 +517,29 @@ return function(H)
 			end
 
 			if now < nextShotAt then continue end
+			-- A swing waits for a body in its reach: swung at the air it would only be spent.
+			if gun.Spell == "Smack" then
+				local reach = SpatulaCore.Sector(shots + 1)
+				local isNear = false
+				for _, body in crowd do
+					local far = reach + body.aim.z
+					if body.x * body.x + body.z * body.z <= far * far then
+						isNear = true
+						break
+					end
+				end
+				if not isNear then continue end
+			end
 			-- Kept on the gun's own rhythm, not re-armed from this step: the game checks every frame, and re-arming at
 			-- this 20 Hz step would round a 0.1 s gun down to one shot every 0.15 s.
 			nextShotAt = math.max(nextShotAt + gun.FireInterval, now - DT)
 			shots += 1
+			local isCrit = Crowd.RollCrit(critRandom)
 
 			-- A spell's aim passes over a body an eye up (flying or gathering) will burst on, unless every body is one
 			-- (WeaponController's spellPoint).
 			local taken = nil
-			if gun.Spell then
+			if gun.Spell == "Eye" then
 				taken = {}
 				for _, spell in spells do
 					if spell.Kind ~= "Eye" then continue end
@@ -365,6 +565,11 @@ return function(H)
 			end
 			target = target or fallback
 
+			if gun.Spell == "Smack" then
+				smack(target, shots, isCrit, now)
+				continue
+			end
+
 			if gun.Spell == "Eye" then
 				-- Aimed at the nearest body's chest, as the aim assist picks it; the hole hangs over the floor there.
 				local chest = Crowd.ChestOf(target)
@@ -385,7 +590,50 @@ return function(H)
 				continue
 			end
 
-			local damage, direction = Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots)
+			-- A lob (TGun.Lob) comes down on the body aimed at, after its hang and its time over the ground.
+			local lob = gun.Lob
+			if lob and gun.ProjectileSpeed then
+				local flat = Vector3.new(target.x - EYE.X, 0, target.z - EYE.Z).Magnitude
+				local landAt = now + lob.Hang + math.min(flat, gun.Range) / gun.ProjectileSpeed
+				spells[#spells + 1] = {
+					Kind = "Rocket",
+					Body = target,
+					Damage = Crowd.PelletDamage(gun, isCrit),
+					X = target.x,
+					Z = target.z,
+					LandAt = landAt,
+					EndAt = landAt,
+					Pulled = {},
+				}
+				continue
+			end
+
+			if gun.ProjectileSpeed then
+				-- It stops in the first body on its line to the lined-up aim, or at its range.
+				local direction = (Crowd.LineUp(gun, crowd, target) - EYE).Unit
+				bodies.Count = 0
+				for _, body in crowd do
+					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+				end
+				local index, distance =
+					GunsCore.CastBodies(bodies, EYE, direction, gun.Range, gun.HitRadius + LAG_PAD, -1)
+				if index == 0 then distance = gun.Range end
+				local at = EYE + direction * distance
+				spells[#spells + 1] = {
+					Kind = "Rocket",
+					Body = if index > 0 then crowd[index] else nil,
+					Damage = Crowd.PelletDamage(gun, isCrit),
+					X = at.X,
+					Z = at.Z,
+					LandAt = now + distance / gun.ProjectileSpeed,
+					EndAt = now + distance / gun.ProjectileSpeed,
+					Pulled = {},
+				}
+				continue
+			end
+
+			local damage, direction =
+				Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots, isCrit)
 			land(damage, direction)
 		end
 

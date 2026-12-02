@@ -8,8 +8,8 @@ export type Source<T> = vide.Source<T>
 -- The grid's filter: every piece, or one slot's (EquipmentCore.SLOTS).
 export type TFilter = "All" | "Head" | "Torso" | "Legs"
 
--- What a press is waiting on the server for.
-export type TRequest = "Equip" | "Unequip" | "Show"
+-- What a press is waiting on the server for. "Look" is an Equip of a piece already worn, into another look.
+export type TRequest = "Equip" | "Unequip" | "Show" | "Look"
 
 export type TEquipmentState = {
 	-- UiClock time, written only while a timed gesture runs.
@@ -25,11 +25,18 @@ export type TEquipmentState = {
 	-- The piece in the info panel (a piece Id), and when it was picked.
 	Selected: Source<number>,
 	SelectedAt: Source<number>,
-	-- From Equipment.Sync: the pieces owned (Id -> true), the piece each slot holds (slot -> Id, absent for none) and
-	-- the pieces drawn off the avatar (Id -> true).
+	-- The look of it on show (EquipmentCore.Look: 0 its own, or the number of one of its skins), owned or not, and
+	-- when that look was picked.
+	Look: Source<number>,
+	LookAt: Source<number>,
+	-- From Equipment.Sync: the pieces owned (Id -> true), the piece each slot holds (slot -> Id, absent for none),
+	-- the pieces drawn off the avatar (Id -> true), the look each owned piece is worn in (Id -> look, absent for its
+	-- own) and the looks owned of each (Id -> a bit a skin, the first skin's the lowest).
 	Owned: Source<{ [number]: boolean }>,
 	Equipped: Source<{ [string]: number }>,
 	Hidden: Source<{ [number]: boolean }>,
+	Looks: Source<{ [number]: number }>,
+	OwnedLooks: Source<{ [number]: number }>,
 	-- The press waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
 	-- The last answer worth a gesture: the piece, what happened to it, and when.
@@ -49,7 +56,10 @@ export type TEquipmentState = {
 export type TEquipmentActions = {
 	Filter: (filter: TFilter) -> (),
 	Select: (itemId: number) -> (),
-	-- The info panel's slab: puts the selected piece on, takes it off, or for one not owned says where it comes from.
+	-- Puts look number `look` of the selected piece on show (a swatch); wearing it is the slab's.
+	PickLook: (look: number) -> (),
+	-- The info panel's slab: puts the selected piece on in the look on show, changes a worn one's look to it, takes
+	-- it off, or for one not owned says where it comes from.
 	Press: () -> (),
 	ToggleShown: () -> (),
 	ToggleHelp: () -> (),

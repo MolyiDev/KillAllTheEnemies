@@ -1249,6 +1249,74 @@ played. What it added to the method:
   `explosion_small` 01, 03, 04 measure like them. Its LargeExplosion is Gamemaster's `explosion_large_08`. The
   library's `Maybe/` folder is GnG's extracted samples byte for byte, Epidemic ones included: never shipped.
 
+### The Rocket Launcher (2026-12-01, `Assets/sounds/Review/RocketLauncher/`, four rounds, shipped)
+
+Four moments: the launch, the rocket in flight, the blast, the next rocket seated. The README has every candidate, the
+picks, levels and where each is played. What it added to the method:
+
+- **A shot that flies is filmed with its flight.** The review's `scene.luau` prints `FLY <from>|<to>|<seconds>` beside
+  its `BEAT`s, and the mixer moves the flight's sound along that line (gain and pan every 10 ms, Min 20) and cuts it
+  on the blast. Stand the crowds at least 40 studs apart: a 17.5-stud blast throws bodies 20 studs out, and the first
+  film's blasts threw two crowds at once. The bricks a blast throws already land with the shipped `Debris.Land`.
+- **A second launch laid under a first lands its own hit again.** Round 1's juiced launch put ESM's missile launch
+  (its roar wanted) 30 ms under the rocket launch; the missile's blast peaks 0.1-0.18 s after its start, heard as "a
+  sound after the launch, like a punch". The roar went in from past its own blast, taking over 0.2 s in at the
+  launch's level, so the take only falls from the launch (no rise over 4 dB, the roar's own flutter). Envelope each
+  layer to find the one that hits late before taking any out: round 2 also dropped the sub boom as a suspect, which
+  was the wrong layer.
+- **"The start is too loud" at the same loudness was its balance.** Round 2's launch measured within 0.2 dB of round
+  1's over its first 0.15 s, but 2-3 dB brighter over 2 kHz (the launch's click and hiss) and 1.5-3 dB lighter under
+  150 Hz: the sub boom taken out had filled the start and set the crack back. Compare a start's bands, not only its
+  level, against the one the user liked.
+- **A layer the user liked keeps its own tail.** The juiced blast faded its fireball from 0.3 s to fit a 0.6 s
+  cadence; sent back as "cutted out, leave the explosion echo and trail that has the original sound". Shipped whole,
+  the held trigger stayed at -11.6. Gamemaster's `explosion_large_*` are not its `explosion_large_no_tail_*` with
+  their tails (no pair correlates over 0.26), so "the original trail" is what the no-tail files hold.
+- **A bag built from layers cycles each layer on its own.** Starts made as launch `i % 3` over roars put the same
+  launch on two takes the bag then chose together (two pairs of identical starts); launch `i % 3` with fire burst
+  `i % 2` gives six different starts. Check the first 0.15 s of every pair before shipping.
+- **`alike.py` reads high for a take with a lead.** A reload starting 0.28 s before its lock measures 3.2-6.9 between
+  one recording and its 2.5-4% speed copies: the lock moves 11 ms inside the 400 ms the measure reads. One sound to
+  the ear.
+- **The picks heard together can clip where each round did not**: round 3's video of the picks peaked 1.2 dB over
+  round 1's gain (the launch's roar under the blast's whole tail) and took a gain of its own; say so, since those
+  videos then compare only with each other.
+- **The flight in the game**: `PlayWorldNamed` returns the Sound on its own throwaway Attachment, which `gunFx` moves
+  with the rocket's head and fades over 0.05 s on landing. A stopped Sound never fires `Ended`, so the fade destroys
+  that Attachment itself.
+- **Sources**: the library has no recording of a rocket in flight. Its closest are ESM's `missile_launch_blast_
+  distorted_launch_heavy_bass` (a steady burn past its blast), the Mecha pack's `FLYBY` from its peak (a roar tearing
+  away) and ESM Fantasy's `Felflame` (a fire swoosh); the pick layers all three. The web had no free, clearly licensed
+  one (Freesound's CC0 fly-bys need a login, Mixkit has its own licence, the rest are paid). ESM's `Rocket_Launcher`
+  folder holds the launches ("launching 1 rocket ... long gas") and reloads used here.
+
+### The Grenade Launcher (2026-12-01, `Assets/sounds/Review/GrenadeLauncher/`, one round, all d shipped)
+
+Five moments: the launch, the drum's sixth turning home, the grenade in flight, its bounce, its blast. The README has
+every candidate, the levels and where each is played. What it added to the method:
+
+- **A lob is filmed along its arc.** The review's `scene.luau` prints `ARC <seconds>|<p>;<p>;...` (a point every
+  0.02 s, the first leg from the muzzle as `gunFx.Lob` draws it) and the mixer moves the flight's sound along it; the
+  bounce's beat is the floor impact gunFx already plays there (`SND 3d|Impacts|...`).
+- **Measure a source's bands before choosing it for a whoosh.** Gamemaster's `fan_spin_whoosh_*`, `whoosh_low_deep_*`
+  and `whoosh_swish_med_*` hold 98-100% of their energy under 150 Hz: levelled by the body metric they come up as a
+  rumble a phone or laptop barely plays. `whoosh_weapon_spin_*` (90% mid), `whoosh_slow_deep` 02, 03, 08, 09, 11, 12
+  and `bullet_flyby_designed_*` carry the swish.
+- **A bounce says it is about to blow**: the pick lays the burning fuse loop under the clink for the Lob's Fuse (0.4 s).
+
+### The crit (2026-12-02, `Assets/sounds/Review/Crit/`, one round, B shipped)
+
+`Enemies.Crit`, played over the hit or the kill a gun's crit lands with (`enemyImpacts.PlayCrit`, once a volley).
+The pick is Be A Castle Lord's crit (heavy glass bullet impacts and a metal ring) with a Lego brick and a deep punch in
+place of its gunshot and sword layers. What it added to the method:
+
+- **A crit rides a gunshot, so it sits over a kill (-12).** At -14 it stood only 1.6-6 dB over a plain shot in the
+  game's crit film.
+- **A crit rolls on every shot**, so a minigun plays it about twice a second: judge it on a stream as well as on a
+  pistol. The round's minigun video is a still with the stream's sounds laid by `mix_sounds.py`.
+- **Glass transients reach a take's peak limit before its body is up**: write the takes low (body -20) and let the
+  Volume (2.512) bring them to the level, or the limited takes of a bag play quieter than the rest.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,

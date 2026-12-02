@@ -761,9 +761,9 @@ function SerdesFunctions.Server_Classes_WriteEVENT_Sync(Value: { { Class: number
 	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Value2: { number }, Value3: { number }): ()
-	-- Allocate BLOCK: 7 bytes
-	local BLOCK_START = Allocate(7)
+function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }): ()
+	-- Allocate BLOCK: 11 bytes
+	local BLOCK_START = Allocate(11)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 25)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
@@ -801,11 +801,35 @@ function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Va
 		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
 	end
 	-- END ARRAY
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 7, #Value4)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value4)
+	for Index = 1, #Value4 do
+		local Item_1 = Value4[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 9, #Value5)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value5)
+	for Index = 1, #Value5 do
+		local Item_1 = Value5[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2: { number }, Value3: { number }): ()
+	-- Allocate BLOCK: 5 bytes
+	local BLOCK_START = Allocate(5)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 26)
 	table.insert(SendInstances, Value1 or Null)
 	-- START ARRAY
@@ -814,6 +838,18 @@ function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2
 	local ARRAY_START_1 = Allocate(1 * #Value2)
 	for Index = 1, #Value2 do
 		local Item_1 = Value2[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 3, #Value3)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value3)
+	for Index = 1, #Value3 do
+		local Item_1 = Value3[Index]
 		-- Allocate 1
 		local OPERATION_OFFSET_0 = ARRAY_START_1
 		ARRAY_START_1 += 1
@@ -1316,11 +1352,12 @@ function SerdesFunctions.Client_Classes_ReadEVENT_Upgrade(): (number, number)
 	return Value1, Value2
 end
 
-function SerdesFunctions.Client_Equipment_ReadEVENT_Equip(): (number)
-	-- Read BLOCK: 1 bytes
-	local BLOCK_START = Read(1)
-	local Value = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	return Value
+function SerdesFunctions.Client_Equipment_ReadEVENT_Equip(): (number, number)
+	-- Read BLOCK: 2 bytes
+	local BLOCK_START = Read(2)
+	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
+	return Value1, Value2
 end
 
 function SerdesFunctions.Client_Equipment_ReadEVENT_Unequip(): (number)
@@ -2123,14 +2160,14 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 				table.insert(Queue.Reliable[60], {Player, Value1, Value2} :: {any})
 			end
 		elseif Index == 61 then
-			local Value: number = SerdesFunctions.Client_Equipment_ReadEVENT_Equip()
+			local Value1: number, Value2: number = SerdesFunctions.Client_Equipment_ReadEVENT_Equip()
 			if Events.Reliable[61] ~= nil then
-				task.spawn(Events.Reliable[61], Player, Value)
+				task.spawn(Events.Reliable[61], Player, Value1, Value2)
 			else
 				if #Queue.Reliable[61] > 256 then
 					warn("[Blink]: Event queue of \"Equip\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[61], {Player, Value} :: {any})
+				table.insert(Queue.Reliable[61], {Player, Value1, Value2} :: {any})
 			end
 		elseif Index == 62 then
 			local Value: number = SerdesFunctions.Client_Equipment_ReadEVENT_Unequip()
@@ -3447,14 +3484,14 @@ local Returns = table.freeze({
 			Player = {
 			},
 			Sync = {
-				Fire = function(Player: Player, Value1: { number }, Value2: { number }, Value3: { number }): ()
+				Fire = function(Player: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: { number }, Value2: { number }, Value3: { number }): ()
+				FireAll = function(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -3464,9 +3501,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: { number }, Value2: { number }, Value3: { number }): ()
+				FireList = function(List: {Player}, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -3476,9 +3513,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: { number }, Value2: { number }, Value3: { number }): ()
+				FireExcept = function(Except: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -3493,14 +3530,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Worn = {
-				Fire = function(Player: Player, Value1: Player, Value2: { number }): ()
+				Fire = function(Player: Player, Value1: Player, Value2: { number }, Value3: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: Player, Value2: { number }): ()
+				FireAll = function(Value1: Player, Value2: { number }, Value3: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -3510,9 +3547,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: Player, Value2: { number }): ()
+				FireList = function(List: {Player}, Value1: Player, Value2: { number }, Value3: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -3522,9 +3559,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: Player, Value2: { number }): ()
+				FireExcept = function(Except: Player, Value1: Player, Value2: { number }, Value3: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -4435,7 +4472,7 @@ local Returns = table.freeze({
 		},
 		Equipment = {
 			Equip = {
-				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
+				On = function(Listener: (Player: Player, Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[61] = Listener
 					for Index, Arguments in Queue.Reliable[61] do
 						task.spawn(Listener, table.unpack(Arguments))

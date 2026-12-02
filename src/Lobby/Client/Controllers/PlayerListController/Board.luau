@@ -28,7 +28,8 @@ local Progress = Motion.Progress
 local Layout = Parts.Layout
 local Timing = Parts.Timing
 
--- The page the board stands on, the lobby's: his 1920 x 1080 fitted inside the screen and held to its right edge.
+-- The page the board stands on, the lobby's: his 1920 x 1080 fitted inside the screen and held to its top right
+-- corner, not its middle, so a window taller than 16:9 does not carry the board down with the page.
 local PAGE = Vector2.new(1920, 1080)
 -- The Gems picture's middle over its column: the column's numbers are right-aligned, so over their last digits.
 local GEMS_PICTURE_X = Layout.PAD + Layout.GEMS_RIGHT - 18
@@ -202,15 +203,16 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 		return if state.IsFolded() then 1 - t else t
 	end)
 
-	-- The board's top under Roblox's top bar, and the window's room down to the bottom it may reach.
+	-- The board's top under Roblox's top bar, and the window's room down to the bottom it may reach. The cards on the
+	-- right stand on the page held to the screen's middle, so their top is carried down by the page's.
 	local top = derive(function(): number
 		local scale = math.max(state.PageScale(), 0.01)
-		local bar = (state.TopInset() - state.PageTop()) / scale
-		return math.max(Layout.TOP_MIN, math.ceil(bar + Layout.TOP_GAP))
+		return math.max(Layout.TOP_MIN, math.ceil(state.TopInset() / scale + Layout.TOP_GAP))
 	end)
 	local room = Hand.Spring(function(): number
 		local cardTop = state.RightCardTop()
-		local bottom = if cardTop then cardTop - Layout.CARD_CLEAR else Layout.BOTTOM
+		local pageDrop = state.PageTop() / math.max(state.PageScale(), 0.01)
+		local bottom = if cardTop then cardTop + pageDrop - Layout.CARD_CLEAR else Layout.BOTTOM
 		return math.max(bottom - top() - Layout.LIST_TOP - Layout.LIST_BOTTOM, Layout.ROW_PITCH)
 	end, Timing.ROOM_PERIOD)
 	-- The board's right edge off the page's: level with the Settings button's panel once the lobby has it.
@@ -292,7 +294,7 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 		end),
 	})
 
-	local panel = Components.Panel({ Tall = true, Brackets = true }, {
+	local panel = Components.Panel({ Tall = true, Brackets = true, HasInsetLine = false }, {
 		Name = "Panel",
 		Size = function()
 			return UDim2.fromOffset(Layout.WIDTH, height())
@@ -307,7 +309,11 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 				return math.max(window() - 2 * Layout.BAR_INSET, 0)
 			end,
 			Accent = Palette.Pink,
-			Shown = unfolded,
+			-- Off the rows' overflow at full room: a fold shrinks the window under the canvas, which the bar's own test
+			-- reads as an overflow.
+			Shown = function(): number
+				return unfolded() * barRoom() / Layout.BAR_ROOM
+			end,
 		}, {
 			AnchorPoint = Vector2.new(1, 0),
 			Position = UDim2.fromOffset(Layout.WIDTH - Layout.PANEL_EDGE, Layout.LIST_TOP + Layout.BAR_INSET),
@@ -328,9 +334,10 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 		end,
 		create("Frame")({
 			Name = "Root",
-			-- Held to the screen's right edge, as the invite card is, so on a wide screen the board keeps its place off it.
-			AnchorPoint = Vector2.new(1, 0.5),
-			Position = UDim2.fromScale(1, 0.5),
+			-- Held to the screen's right edge, as the invite card is, so on a wide screen the board keeps its place off it;
+			-- to its top, unlike the card (PAGE).
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.fromScale(1, 0),
 			Size = UDim2.fromOffset(PAGE.X, PAGE.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),

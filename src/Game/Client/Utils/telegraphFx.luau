@@ -24,7 +24,7 @@ local RECOLORED: { [string]: { string } } = table.freeze({
 	Mote = { "Pixels" },
 	Ping = { "Frame" },
 	Ground = { "Shock" },
-	Blast = { "Core" },
+	Blast = { "Core", "Afterglow", "Rays", "Streaks", "Pops", "Glints" },
 	Spray = { "Pixels" },
 })
 
@@ -64,6 +64,14 @@ local Tune = table.freeze({
 	BLAST_LIFT = 1.5,
 	FLECKS_MIN = 12,
 	FLECKS_MAX = 18,
+	-- Its glow, thrown with the heart: how many of each, by layer name.
+	BLAST_GLOW = table.freeze({
+		Afterglow = NumberRange.new(1, 1),
+		Rays = NumberRange.new(8, 10),
+		Streaks = NumberRange.new(10, 14),
+		Pops = NumberRange.new(4, 5),
+		Glints = NumberRange.new(8, 10),
+	}),
 	-- Pixels are born white-hot for this share of their life, then the warning's colour.
 	HOT = Color3.fromRGB(255, 248, 215),
 	HOT_SHARE = 0.12,
@@ -312,6 +320,11 @@ function telegraphFx.Land(palette: number, center: Vector3, radius: number, hasS
 		emitters.Bloom:Emit(1)
 		emitters.Core:Emit(1)
 		emitters.Flecks:Emit(random:NextInteger(Tune.FLECKS_MIN, Tune.FLECKS_MAX))
+		-- A template pasted before the glow was added has none of it.
+		for name, count in Tune.BLAST_GLOW do
+			local emitter = emitters[name]
+			if emitter then emitter:Emit(random:NextInteger(count.Min, count.Max)) end
+		end
 	end
 	return true
 end

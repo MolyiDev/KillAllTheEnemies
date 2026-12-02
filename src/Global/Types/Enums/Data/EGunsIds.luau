@@ -17,4 +17,8 @@ return table.freeze({
 	M107 = 33,
 	EyeBook = 34,
 	MultiPistol = 35,
+	RocketLauncher = 36,
+	GrenadeLauncher = 37,
+	AutoShotgun = 38,
+	Spatula = 39,
 })

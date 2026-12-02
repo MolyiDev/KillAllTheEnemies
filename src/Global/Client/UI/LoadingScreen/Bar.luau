@@ -177,7 +177,7 @@ function Bar.Build(state: Types.TState, clock: Types.TClock): { Instance }
 		Brackets = true,
 		Glow = Palette.Pink,
 		GlowTransparency = Look.GLOW_TRANSPARENCY,
-		Wide = true,
+		HasInsetLine = false,
 	}, {
 		Name = "Plate",
 		AnchorPoint = Vector2.new(0.5, 0.5),

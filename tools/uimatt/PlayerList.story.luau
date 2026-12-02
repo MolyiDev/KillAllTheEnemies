@@ -14,6 +14,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Board = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.PlayerListController.Board)
@@ -140,6 +141,9 @@ return {
 		local count = math.clamp(props.controls.Players(), 1, #PEOPLE)
 		local topInset = if props.controls.Phone() then PHONE_TOP_INSET else TOP_INSET
 		local margin = props.controls.Margin()
+		local viewport = Workspace.CurrentCamera.ViewportSize
+		local pageScale = math.min(viewport.Y / 1080, viewport.X / 1920)
+		local pageTop = (viewport.Y - 1080 * pageScale) / 2
 		local start = os.clock()
 		local at = start + MOMENT_AT
 
@@ -155,11 +159,12 @@ return {
 		local state = {
 			Now = clock,
 			Entries = source(ordered(people)),
+			-- The lobby's page: 1920 x 1080 fitted inside the viewport, held to its middle.
 			PageScale = function()
-				return 1
+				return pageScale
 			end,
 			PageTop = function()
-				return 0
+				return pageTop
 			end,
 			TopInset = function()
 				return topInset
@@ -269,7 +274,7 @@ return {
 
 		if card == "Gift" then
 			local toastState = {
-				Scale = source(1),
+				Scale = source(pageScale),
 				Now = source(start),
 				Friend = source({ UserId = 104, Username = "ChapexEZ", IsOnline = true }),
 				Gems = source(5000),

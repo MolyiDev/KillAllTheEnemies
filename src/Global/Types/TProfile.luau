@@ -77,10 +77,14 @@ export type TSpins = {
 -- The equipment (EquipmentCore), by data Name. Owned: each piece got, true (an EarlyUnlock piece is everybody's and
 -- never in it). Equipped: slot ("Head", "Torso", "Legs") -> Name, or "" for a slot emptied by hand; a slot never
 -- picked holds its EarlyUnlock piece. Hidden: the pieces drawn off the avatar, true (worn, they still count).
+-- Skins: piece Name -> the Name of the skin it is worn in (TData.TEquipmentSkin; none for the piece's own look).
+-- SkinsOwned: piece Name -> skin Name -> true. Both nil until the first skin, so adding them needed no store wipe.
 export type TEquipmentSave = {
 	Owned: { [string]: boolean },
 	Equipped: { [string]: string },
 	Hidden: { [string]: boolean },
+	Skins: { [string]: string }?,
+	SkinsOwned: { [string]: { [string]: boolean } }?,
 }
 
 -- One potion brewed and not used up (PotionsCore): its recipe by data Name, its rarity by ERarities key, and the

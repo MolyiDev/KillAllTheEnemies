@@ -418,7 +418,7 @@ local function panel(state: Types.TShopState, elapsed: () -> number, drop: () ->
 		BackgroundTransparency = 1,
 		ZIndex = 2,
 		Components.FadeGroup("Back", shown, { Size = UDim2.fromScale(1, 1) }, {
-			Components.Panel({ Brackets = true, Tall = true, Wide = true }, {
+			Components.Panel({ Brackets = true, Tall = true }, {
 				Name = "Panel",
 				Size = UDim2.fromScale(1, 1),
 				Components.Sheen(landed, 3, Layout.PANEL_SIZE.X / Layout.PANEL_SIZE.Y),

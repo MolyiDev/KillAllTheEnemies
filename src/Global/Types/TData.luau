@@ -479,7 +479,9 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 
 -- How the arms hold it, first and third person (ViewmodelController, BodyPoseController).
 -- "Book": a grimoire, floating over the right palm, the left hand casting (Client/Utils/eyeBookMotion), never a gun's hold.
-export type TGunHold = "Rifle" | "Pistol" | "Heavy" | "Launcher" | "Book"
+-- "Melee": swung in the right hand, posed by its own code (Client/Utils/spatulaMotion); its Handle carries a `Tip`,
+-- never a Muzzle, so no gun hold takes it.
+export type TGunHold = "Rifle" | "Pistol" | "Heavy" | "Launcher" | "Book" | "Melee"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -497,8 +499,19 @@ export type TGunSkin = {
 	CasingPort: Vector3?,
 }
 
+-- How a lobbed shot (TGun.Lob) flies: studs/s² it falls, seconds it hangs in the air on top of its time over the
+-- ground (a short lob still arcs), the share of its speed into a surface it keeps off it on the bounce and the share
+-- along it, and seconds from the bounce to the blast at most.
+export type TGunLob = {
+	Gravity: number,
+	Hang: number,
+	Bounce: number,
+	Slide: number,
+	Fuse: number,
+}
+
 -- A gun that shoots no bullet: its shots are dealt by WeaponService/Spells/<name>.
-export type TGunSpell = "Eye"
+export type TGunSpell = "Eye" | "Smack"
 
 export type TGun = {
 	Id: number,
@@ -536,6 +549,15 @@ export type TGun = {
 	IsPixelArt: boolean?,
 	-- Blast radius where a bullet stops; everything in it takes GunsCore's share of the damage.
 	SplashRadius: number?,
+	-- Studs a second its shot flies, for a gun whose shot is a thing you watch go (a rocket): the server deals where
+	-- it stops when it gets there (WeaponService's projectiles), so the blast the clients draw and its damage land
+	-- together. The body it stopped in takes the shot's damage if it is still in the blast; with a SplashRadius and
+	-- a Knockback, every survivor in the blast is shoved away from it. Without, a shot lands the moment it is fired.
+	ProjectileSpeed: number?,
+	-- A shot lobbed on an arc onto the aim (GunsCore.Lob) instead of flying straight: ProjectileSpeed is then its
+	-- speed over the ground. It blows where it meets a body; the arena bounces it once, and it blows where it next
+	-- meets anything or Fuse seconds after the bounce.
+	Lob: TGunLob?,
 	-- Bodies a bullet goes on through after the first it hits, each hurt in full.
 	Pierce: number?,
 	-- Studs a whole shot shoves a body of Mass 1 that survives it, along the shot (EnemyMovementService.Push); a body
@@ -555,6 +577,15 @@ export type TGun = {
 	-- Sound yet fires silently until its sound round.
 	Sound: string?,
 	CycleSound: string?,
+	-- Seconds from the shot to its CycleSound, for a gun whose piece lands its far end at another time than the pump's
+	-- (WeaponController's Tune.CYCLE_DELAY).
+	CycleDelay: number?,
+	-- A shot that flies (ProjectileSpeed): the sound riding it until it lands, and its blast's sound where it lands
+	-- (Client/Utils/gunFx).
+	FlightSound: string?,
+	BlastSound: string?,
+	-- A lobbed shot's (Lob) bounce, played where it bounces over the surface's own impact sound.
+	BounceSound: string?,
 	-- The last shot's ring when a stream of shots stops: for a gun whose shot takes are cut short so a fast stream
 	-- stays a run of hits, the release continuing where they fade (WeaponController's Tune.RELEASE_DELAY).
 	ReleaseSound: string?,
@@ -580,7 +611,9 @@ export type TGun = {
 	-- A spell instead of a bullet (PlanWeapons.md): "Eye" is the Eye Book's (EyeBookCore), a small eye that flies to
 	-- the aim, gathers the bodies round it and bursts on them for Damage, every EyeBookCore HOLE_EVERY-th shot the hole,
 	-- bursting for HoleDamage. Dealt by its module in WeaponService/Spells on EyeBookCore's beats, drawn by
-	-- EyeBookController; no bullet, muzzle flash or tracer.
+	-- EyeBookController; no bullet, muzzle flash or tracer. "Smack" is the Spatula's swing (SpatulaCore): what is in
+	-- the sector in front takes Damage (a crit as a gun's), the dead are batted away to bowl over the crowd, and every
+	-- FLIP_EVERY-th swing is the flip; drawn by SpatulaController.
 	Spell: TGunSpell?,
 	HoleDamage: number?,
 	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
@@ -710,8 +743,9 @@ export type TPotion = {
 export type TEquipmentSlot = "Head" | "Torso" | "Legs"
 
 -- What a piece adds in a match (EquipmentService.StatOf): MaxHealth in health points, Armor the share of every blow
--- taken off it, KillGold the share added to the Gold each kill pays.
-export type TEquipmentStat = "MaxHealth" | "Armor" | "KillGold"
+-- taken off it, KillGold the share added to the Gold each kill pays, Damage the share added to every blow dealt,
+-- Haste what is added to the abilities' Haste (UpgradesCore.Cooldown).
+export type TEquipmentStat = "MaxHealth" | "Armor" | "KillGold" | "Damage" | "Haste"
 
 export type TEquipmentBonus = {
 	Stat: TEquipmentStat,
@@ -723,6 +757,23 @@ export type TEquipmentBonus = {
 export type TEquipmentDrop = {
 	Enemy: number,
 	Chance: number,
+}
+
+-- Another look for a piece: its own accessories, every number the piece's. A player picks one of those owned per
+-- piece on the equipment screen (TProfile.Equipment.Skins, SkinsOwned) and wears the piece's own record in that look
+-- (EquipmentCore.Look).
+export type TEquipmentSkin = {
+	-- Shown on the piece, and the key saved in the profile: changing it renames it in every save.
+	Name: string,
+	-- Its accessories under ReplicatedStorage.Models.Equipment, as the piece's.
+	ModelName: string,
+}
+
+-- Pieces made to be worn together (EquipmentCore.SETS): with one of them in every slot, the set adds its own Stats
+-- on top of the pieces'.
+export type TEquipmentSet = {
+	Name: string,
+	Stats: { TEquipmentBonus },
 }
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
@@ -738,6 +789,11 @@ export type TEquipment = {
 	-- Everybody owns it from their first visit, so the profile never needs to hold it.
 	EarlyUnlock: boolean?,
 	Drop: TEquipmentDrop?,
+	-- The set it belongs to: a key of EquipmentCore.SETS.
+	Set: string?,
+	Skins: { TEquipmentSkin }?,
+	-- Only on a look's record (EquipmentCore.Look): the skin it is drawn in.
+	Skin: string?,
 }
 
 return nil

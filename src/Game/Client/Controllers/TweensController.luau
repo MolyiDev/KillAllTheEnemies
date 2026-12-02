@@ -1,6 +1,6 @@
 -- The camera's field of view: a boost with the character's speed, punches, and the push in while the aim is held
--- (WeaponController's focus). This module is the match's only writer of FieldOfView: it writes it every frame, so a
--- second writer would fight it.
+-- and on each heavy shot (WeaponController's focus and ShotFov). This module is the match's only writer of
+-- FieldOfView: it writes it every frame, so a second writer would fight it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -55,7 +55,7 @@ local function updateFov(dt: number)
 		if fovPunch < 0.01 then fovPunch = 0 end
 	end
 
-	local fov = Tune.BASE_FOV + fovBoost + fovPunch - WeaponController.FocusFov()
+	local fov = Tune.BASE_FOV + fovBoost + fovPunch - WeaponController.FocusFov() - WeaponController.ShotFov()
 	if fov == fovWritten then return end
 	fovWritten = fov
 	Workspace.CurrentCamera.FieldOfView = fov

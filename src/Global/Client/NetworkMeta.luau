@@ -837,9 +837,9 @@ function SerdesFunctions.Server_Classes_ReadEVENT_Sync(): ({ { Class: number, Le
 	return Value
 end
 
-function SerdesFunctions.Server_Equipment_ReadEVENT_Sync(): ({ number }, { number }, { number })
-	-- Read BLOCK: 6 bytes
-	local BLOCK_START = Read(6)
+function SerdesFunctions.Server_Equipment_ReadEVENT_Sync(): ({ number }, { number }, { number }, { number }, { number })
+	-- Read BLOCK: 10 bytes
+	local BLOCK_START = Read(10)
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
@@ -885,12 +885,42 @@ function SerdesFunctions.Server_Equipment_ReadEVENT_Sync(): ({ number }, { numbe
 		table.insert(Value3, Item_1)
 	end
 	-- END ARRAY
-	return Value1, Value2, Value3
+	-- START ARRAY
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 6)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value4 = table.create(Length)
+		-- Read BLOCK: 1 bytes
+	local ARRAY_START_1 = Read(1 * Length)
+	for Index = 1, Length do
+		-- Read 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		local Item_1 = buffer.readu8(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value4, Item_1)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 8)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value5 = table.create(Length)
+		-- Read BLOCK: 1 bytes
+	local ARRAY_START_1 = Read(1 * Length)
+	for Index = 1, Length do
+		-- Read 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		local Item_1 = buffer.readu8(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value5, Item_1)
+	end
+	-- END ARRAY
+	return Value1, Value2, Value3, Value4, Value5
 end
 
-function SerdesFunctions.Server_Equipment_ReadEVENT_Worn(): (Player, { number })
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
+function SerdesFunctions.Server_Equipment_ReadEVENT_Worn(): (Player, { number }, { number })
+	-- Read BLOCK: 4 bytes
+	local BLOCK_START = Read(4)
 	RecieveInstanceCursor += 1
 	local Value1 = RecieveInstances[RecieveInstanceCursor]
 	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
@@ -910,7 +940,22 @@ function SerdesFunctions.Server_Equipment_ReadEVENT_Worn(): (Player, { number })
 		table.insert(Value2, Item_1)
 	end
 	-- END ARRAY
-	return Value1, Value2
+	-- START ARRAY
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value3 = table.create(Length)
+		-- Read BLOCK: 1 bytes
+	local ARRAY_START_1 = Read(1 * Length)
+	for Index = 1, Length do
+		-- Read 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		local Item_1 = buffer.readu8(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value3, Item_1)
+	end
+	-- END ARRAY
+	return Value1, Value2, Value3
 end
 
 function SerdesFunctions.Server_Equipment_ReadEVENT_Dropped(): (number)
@@ -1468,11 +1513,12 @@ function SerdesFunctions.Client_Classes_WriteEVENT_Upgrade(Value1: number, Value
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 end
 
-function SerdesFunctions.Client_Equipment_WriteEVENT_Equip(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
+function SerdesFunctions.Client_Equipment_WriteEVENT_Equip(Value1: number, Value2: number): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 61)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
+	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
 
 function SerdesFunctions.Client_Equipment_WriteEVENT_Unequip(Value: number): ()
@@ -2165,24 +2211,24 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[24], {Value} :: {any})
 			end
 		elseif Index == 25 then
-			local Value1: { number }, Value2: { number }, Value3: { number } = SerdesFunctions.Server_Equipment_ReadEVENT_Sync()
+			local Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number } = SerdesFunctions.Server_Equipment_ReadEVENT_Sync()
 			if Events.Reliable[25] ~= nil then
-				task.spawn(Events.Reliable[25], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[25], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[25] > 256 then
 					warn("[Blink]: Event queue of \"Sync\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[25], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[25], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 26 then
-			local Value1: Player, Value2: { number } = SerdesFunctions.Server_Equipment_ReadEVENT_Worn()
+			local Value1: Player, Value2: { number }, Value3: { number } = SerdesFunctions.Server_Equipment_ReadEVENT_Worn()
 			if Events.Reliable[26] ~= nil then
-				task.spawn(Events.Reliable[26], Value1, Value2)
+				task.spawn(Events.Reliable[26], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[26] > 256 then
 					warn("[Blink]: Event queue of \"Worn\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[26], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[26], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 27 then
 			local Value: number = SerdesFunctions.Server_Equipment_ReadEVENT_Dropped()
@@ -2718,7 +2764,7 @@ local Returns = table.freeze({
 			Player = {
 			},
 			Sync = {
-				On = function(Listener: (Value1: { number }, Value2: { number }, Value3: { number }) -> ()): () -> ()
+				On = function(Listener: (Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: { number }) -> ()): () -> ()
 					Events.Reliable[25] = Listener
 					for Index, Arguments in Queue.Reliable[25] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -2732,7 +2778,7 @@ local Returns = table.freeze({
 				end
 			},
 			Worn = {
-				On = function(Listener: (Value1: Player, Value2: { number }) -> ()): () -> ()
+				On = function(Listener: (Value1: Player, Value2: { number }, Value3: { number }) -> ()): () -> ()
 					Events.Reliable[26] = Listener
 					for Index, Arguments in Queue.Reliable[26] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -3060,8 +3106,8 @@ local Returns = table.freeze({
 		},
 		Equipment = {
 			Equip = {
-				Fire = function(Value: number): ()
-					SerdesFunctions.Client_Equipment_WriteEVENT_Equip(Value)
+				Fire = function(Value1: number, Value2: number): ()
+					SerdesFunctions.Client_Equipment_WriteEVENT_Equip(Value1, Value2)
 				end
 			},
 			Unequip = {

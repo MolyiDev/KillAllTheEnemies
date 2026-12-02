@@ -180,7 +180,6 @@ function Announce.Build(state: Types.THudState): Frame
 				Glow = accent,
 				GlowTransparency = 0.45,
 				Brackets = true,
-				TexturePhase = Vector2.new(120, 300),
 			}, {
 				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),

@@ -194,6 +194,23 @@ export type TBlow = {
 	Seed: Source<number>,
 }
 
+-- The Gold counter as Gold.Step drives it. Every stamp is on Clock, the counter's own UiClock, which runs only while
+-- one of its gestures moves: coins land through the whole of a fight, and on the HUD's clock they would run every
+-- gesture on screen.
+export type TWallet = {
+	Clock: Source<number>,
+	-- How hard Gold is pouring in, 0 to 1: a smoothed rate of landings, never a kick each (UI.md 5j).
+	Fed: Source<number>,
+	-- How far the light running across the slab while Gold pours in has gone, 0 to 1.
+	Light: Source<number>,
+	-- Gold landing in a lump (a streak banked, a pack's last coin): when it strikes the counter and how hard, 0 to 1.
+	StruckAt: Source<number>,
+	StruckSize: Source<number>,
+	SpentAt: Source<number>,
+	-- The light catching the coin.
+	GlintAt: Source<number>,
+}
+
 -- A health bar as BarJuice moves it, in the bar's own units: the fill, and the ghost behind it, which is what was
 -- just taken or, while IsHealing, what is being given back.
 export type TBarTrack = {
@@ -324,10 +341,10 @@ export type THudState = {
 	Gold: Source<number>,
 	-- The counter rolls toward Gold rather than jumping (GDD 17).
 	GoldShown: Source<number>,
-	-- 1 when Gold came in, fading; 1 when a purchase was refused for want of it, fading, and when it was refused.
-	GoldPulse: Source<number>,
-	GoldDenied: Source<number>,
+	-- When a purchase was last refused for want of Gold (Wallet's clock).
 	GoldDeniedAt: Source<number>,
+	-- The Gold counter's life (Gold.Step).
+	Wallet: TWallet,
 
 	Health: Source<number>,
 	MaxHealth: Source<number>,

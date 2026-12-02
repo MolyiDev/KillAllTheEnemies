@@ -219,25 +219,19 @@ local function avatar(member: () -> Types.TSquadMember): Frame
 end
 
 local function classTag(member: () -> Types.TSquadMember): Frame
-	return create("Frame")({
+	return Components.Tag({
+		Accent = TAG_COLOR,
+		Text = function()
+			return string.upper(member().ClassName())
+		end,
+		IsInk = true,
+		Height = Layout.TAG_HEIGHT,
+		TextSize = Layout.TAG_SIZE,
+		Pad = 12,
+	}, {
 		Name = "Class",
 		Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
-		Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
-		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundColor3 = TAG_COLOR,
-		BorderSizePixel = 0,
 		ZIndex = 2,
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("UIPadding")({ PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 10) }),
-		label({
-			Size = UDim2.fromScale(0, 1),
-			AutomaticSize = Enum.AutomaticSize.X,
-			TextSize = Layout.TAG_SIZE,
-			TextColor3 = Palette.Ink,
-			Text = function()
-				return string.upper(member().ClassName())
-			end,
-		}),
 	})
 end
 
@@ -997,8 +991,7 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 				GroupTransparency = function()
 					return 1 - shown()
 				end,
-				-- Longer than the streak texture: its window starts at the corner and it is tiled across.
-				Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
+				Components.Panel({ Brackets = true, Tall = true }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),

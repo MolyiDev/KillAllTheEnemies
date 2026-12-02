@@ -39,7 +39,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -18.5, Bottom = 7, Height = 7, Radius = 2.5 },
 	},
 	Mass = 50,
-	BaseMaxHealth = 6000,
+	BaseMaxHealth = 6600,
 	BaseDamage = 30,
 	BaseMovementSpeed = 13,
 	Attacks = {

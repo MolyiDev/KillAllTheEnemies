@@ -416,6 +416,7 @@ function Controls.Reset(
 			events,
 			create("UIScale")({ Scale = scale }),
 			Components.Panel({
+				HasInsetLine = false,
 				Stroke = function()
 					return Palette.EdgePink:Lerp(Palette.Pink, hover()):Lerp(Color3.new(), idle())
 				end,

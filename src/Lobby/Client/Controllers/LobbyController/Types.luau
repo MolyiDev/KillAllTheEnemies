@@ -32,6 +32,25 @@ export type TInvitePlayer = {
 	DisplayName: string,
 }
 
+-- A Roblox friend online somewhere else, as the invite list shows them: where they are ("Lobby": another server of
+-- this lobby, "Match": a run of this game, "Online": anywhere else on Roblox). One table per friend and place, so the
+-- list keeps their card while they stay where they are.
+export type TFriendWhere = "Lobby" | "Match" | "Online"
+export type TOnlineFriend = {
+	UserId: number,
+	Name: string,
+	DisplayName: string,
+	Where: TFriendWhere,
+}
+
+-- Where this player's Roblox invite to a friend stands: "Asking" while Roblox's prompt is up, "Sent" once it shut,
+-- "Refused" when Roblox would not let one go; and the os.clock() it got there.
+export type TFriendPhase = "Asking" | "Sent" | "Refused"
+export type TFriendInvite = {
+	Phase: TFriendPhase,
+	At: number,
+}
+
 -- What the server last answered about an invite to a player (PadsCore.EInvite), and when.
 export type TInviteResult = {
 	Result: number,
@@ -124,6 +143,10 @@ export type TLobbyState = {
 	InvitePlayers: Source<{ TInvitePlayer }>,
 	InviteResults: Source<{ [number]: TInviteResult }>,
 	InviteOnPad: Source<{ [number]: number }>,
+	-- This player's Roblox friends online elsewhere (nil until first read), the ones worth inviting first, and each
+	-- invite sent to one through Roblox (by user id).
+	OnlineFriends: Source<{ TOnlineFriend }?>,
+	FriendInvites: Source<{ [number]: TFriendInvite }>,
 	-- The party's invite on show (kept while it leaves), when it came in and when it went (-math.huge while it is up),
 	-- how it went ("Join", "Decline" or "Lapse"), its whole seconds left, and when the light last crossed JOIN.
 	Invitation: Source<TInvitation?>,
@@ -234,6 +257,8 @@ export type TLobbyActions = {
 	OpenInvite: () -> (),
 	CloseInvite: () -> (),
 	InvitePlayer: (userId: number) -> (),
+	-- Roblox's invite to one friend online elsewhere.
+	InviteFriend: (userId: number) -> (),
 	-- JOIN (true) or DECLINE on the party's invite on show.
 	AnswerInvitation: (isJoining: boolean) -> (),
 	OpenClasses: () -> (),

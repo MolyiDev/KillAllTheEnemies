@@ -259,8 +259,7 @@ function Confirm.Build(state: Types.TSettingsState, actions: Types.TActions): Fr
 				GroupTransparency = function()
 					return 1 - shown()
 				end,
-				-- Longer than half the streak texture: its window starts at the corner and it is tiled across.
-				Components.Panel({ Brackets = true, TexturePhase = Vector2.zero, Wide = true, Tall = true }, {
+				Components.Panel({ Brackets = true, Tall = true }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 					Size = UDim2.new(1, -2 * Layout.MARGIN, 1, -2 * Layout.MARGIN),

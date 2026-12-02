@@ -33,11 +33,12 @@ event Killed {
 	data: (CharacterInstanceId.Type, EnemyInstanceId.Type, Damage, boolean)
 }
 
+-- (killer, enemies, damage, overkill, crit): crit is a gun's doubled shot (WeaponService), drawn harder.
 event KilledMultiple {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], Damage, boolean)
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], Damage, boolean, boolean)
 }
 
 event Damaged {
@@ -47,11 +48,12 @@ event Damaged {
 	data: (CharacterInstanceId.Type, EnemyInstanceId.Type, Damage)
 }
 
+-- (attacker, enemies, damage, crit)
 event DamagedMultiple {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], Damage)
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], Damage, boolean)
 }
 
 -- An enemy began a wind-up, so the client plays that attack's clip. (enemy, index into TEnemy.Attacks)

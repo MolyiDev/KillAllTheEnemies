@@ -56,6 +56,21 @@ type TPiece = {
 	Born: number,
 	Bounces: number,
 	SinkUntil: number,
+	-- A hero's own bounce (ThrowHero; nil: Tune's), and until when it lies still before it sinks.
+	Hero: THero?,
+	RestUntil: number,
+}
+
+-- A piece thrown to be followed by the eye (an overkill's head): bouncing as it says with no LIFE cut, lying Rest
+-- seconds after its last bounce before it sinks, and Moved told how far it went each step while it has bounced fewer
+-- than MovedBounces times.
+export type THero = {
+	Bounce: number,
+	Bounces: number,
+	ReboundMax: number,
+	Rest: number,
+	Moved: ((position: Vector3, travelled: number) -> ())?,
+	MovedBounces: number,
 }
 
 export type TPool = {
@@ -107,18 +122,16 @@ function thrownPieces.Allowed(pool: TPool, wanted: number, distance: number): nu
 	return math.min(wanted, math.ceil(wanted * (limit - #pool.Pieces) / limit))
 end
 
--- Throws a copy of `template` (in `color`, or its own) from `position` over a floor at height `floor`; nothing when
--- the pool is out.
-function thrownPieces.Throw(
+local function throw(
 	pool: TPool,
 	template: BasePart,
 	color: Color3?,
 	position: Vector3,
 	velocity: Vector3,
 	floor: number
-)
+): TPiece?
 	local mover = motorParts.Take(pool.Parts, template)
-	if not mover then return end
+	if not mover then return nil end
 	if color then mover.Part.Color = color end
 
 	local axis = random:NextUnitVector()
@@ -140,7 +153,37 @@ function thrownPieces.Throw(
 		Born = pool.Clock,
 		Bounces = 0,
 		SinkUntil = 0,
+		Hero = nil,
+		RestUntil = 0,
 	}
+	return pieces[#pieces]
+end
+
+-- Throws a copy of `template` (in `color`, or its own) from `position` over a floor at height `floor`; nothing when
+-- the pool is out.
+function thrownPieces.Throw(
+	pool: TPool,
+	template: BasePart,
+	color: Color3?,
+	position: Vector3,
+	velocity: Vector3,
+	floor: number
+)
+	throw(pool, template, color, position, velocity, floor)
+end
+
+-- Throws a piece as Throw does, bouncing and lying as `hero` says.
+function thrownPieces.ThrowHero(
+	pool: TPool,
+	template: BasePart,
+	color: Color3?,
+	position: Vector3,
+	velocity: Vector3,
+	floor: number,
+	hero: THero
+)
+	local piece = throw(pool, template, color, position, velocity, floor)
+	if piece then piece.Hero = hero end
 end
 
 local function remove(pool: TPool, index: number)
@@ -172,7 +215,10 @@ local function touchDown(
 
 	piece.Bounces += 1
 	piece.Spin *= 0.5
-	local rebound = math.min(-velocity.Y * Tune.BOUNCE, Tune.REBOUND_MAX)
+	local hero = piece.Hero
+	local rebound = if hero
+		then math.min(-velocity.Y * hero.Bounce, hero.ReboundMax)
+		else math.min(-velocity.Y * Tune.BOUNCE, Tune.REBOUND_MAX)
 	return Vector3.new(position.X, floor + piece.Half, position.Z),
 		Vector3.new(velocity.X * Tune.FRICTION, rebound, velocity.Z * Tune.FRICTION),
 		true
@@ -195,6 +241,11 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 	for index = #pieces, 1, -1 do
 		local piece = pieces[index]
 		local position = piece.Position
+		if piece.RestUntil > 0 then
+			if now < piece.RestUntil then continue end
+			piece.RestUntil = 0
+			piece.SinkUntil = now + (piece.Extent + Tune.SINK_MARGIN) / Tune.SINK_SPEED
+		end
 		if piece.SinkUntil > 0 then
 			if now >= piece.SinkUntil then
 				remove(pool, index)
@@ -202,6 +253,7 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 			end
 			position -= sink
 		else
+			local hero = piece.Hero
 			local velocity = piece.Velocity - fall
 			position += velocity * dt
 			-- Thrown off something tall, its floor may be further down than the last look reached.
@@ -218,15 +270,27 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 			if velocity.Y < 0 and position.Y - piece.Half <= piece.Floor then
 				local isBounce
 				position, velocity, isBounce = touchDown(piece, position, velocity, params)
+				local isLast = if hero
+					then piece.Bounces >= hero.Bounces
+					else piece.Bounces >= Tune.BOUNCES or now - piece.Born >= Tune.LIFE
 				-- Only ever on a bounce, so it sinks from the floor and never from the air.
-				if isBounce and (piece.Bounces >= Tune.BOUNCES or now - piece.Born >= Tune.LIFE) then
-					-- Down by its whole size, so even tumbled on a slope it is under before it goes.
-					piece.SinkUntil = now + (piece.Extent + Tune.SINK_MARGIN) / Tune.SINK_SPEED
-					piece.Spin *= 0.3
+				if isBounce and isLast then
+					if hero and hero.Rest > 0 then
+						-- Lies where it came down, then sinks.
+						piece.RestUntil = now + hero.Rest
+						velocity = Vector3.zero
+						piece.Spin = 0
+					else
+						-- Down by its whole size, so even tumbled on a slope it is under before it goes.
+						piece.SinkUntil = now + (piece.Extent + Tune.SINK_MARGIN) / Tune.SINK_SPEED
+						piece.Spin *= 0.3
+					end
 				end
 				if isBounce and landed then landed(position, piece.Bounces) end
 			end
 			piece.Velocity = velocity
+			local moved = if hero and piece.Bounces < hero.MovedBounces then hero.Moved else nil
+			if moved then moved(position, (position - piece.Position).Magnitude) end
 		end
 
 		piece.Position = position

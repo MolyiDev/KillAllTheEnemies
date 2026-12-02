@@ -3,16 +3,16 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Mutation.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (two souls picked, their recipe previewed), Empty (nothing picked, the boss's souls locked), Brew
--- (BREW pressed 0.2 s in, answered 0.3 s later with the potion of `Rarity`: film it with `rur-native sequence`),
--- Batch (the same, `Count` potions at once in the tray, the rarest `Rarity`, each thrown into the POTIONS tab), Shown (a potion of
--- `Rarity` on the card at rest), Menu (the count menu open), Buy (out of brews: BREW sells one for Robux), Potions
--- (the POTIONS page: two slots open, one filled, the pass's closed, nine potions held), Full (every slot open and
--- filled), Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film them
--- with `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). The
--- group-owned images 403 offline, so they are swapped
--- for the local PNGs they were made from. The enemy rigs live in the places, not on disk, so the energy pictures come
--- out empty here: judge them in a playtest.
+-- Moment: Rest (two souls picked, their recipe previewed), Empty (nothing picked, the boss's souls locked), Brew (BREW
+-- pressed 0.2 s in, answered 0.3 s later with the potion of `Rarity`: film it with `rur-native sequence`), Batch (the
+-- same, `Count` potions at once in the tray, the rarest `Rarity`, each thrown into the POTIONS tab), Shown (a potion of
+-- `Rarity` on the card at rest), Menu (the count menu open), Buy (out of brews: BREW sells one for Robux), Potions (the
+-- POTIONS page: two slots open, one filled, the pass's closed, nine potions held), Full (every slot open and filled),
+-- Dissolve (picking potions to dissolve, two picked), Enter / Leave (opening / shutting 0.2 s in: film them with
+-- `rur-native sequence`), Switch (POTIONS picked over MUTATE 0.2 s in: the tab bar's pick, to film). Souls: the two
+-- picked (Bosses: the Spider Queen's and the T-Rex's, four effect lines). Luck: 2 is the Luck pass. The group-owned
+-- images 403 offline, so they are swapped for the local PNGs they were made from. The enemy rigs live in the places,
+-- not on disk, so the energy pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -83,6 +83,8 @@ return {
 		},
 		Rarity = { "Epic", "Common", "Uncommon", "Rare", "Legendary", "Mythic" },
 		Count = { "5", "3", "10" },
+		Souls = { "Plain", "Bosses" },
+		Luck = { "1", "2" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -117,7 +119,11 @@ return {
 		local slots = if moment == "Full"
 			then { { Kind = 1, IsOpen = true }, { Kind = 2, IsOpen = true }, { Kind = 3, IsOpen = true } }
 			else { { Kind = 1, IsOpen = true }, { Kind = 3, IsOpen = true }, { Kind = 2, IsOpen = false } }
-		local picks = if moment == "Empty" then {} else { EEnemiesIds.Basic, EEnemiesIds.Heavy }
+		local isBosses = props.controls.Souls() == "Bosses"
+		local picks = if moment == "Empty"
+			then {}
+			elseif isBosses then { EEnemiesIds.SpiderQueen, EEnemiesIds.TRex }
+			else { EEnemiesIds.Basic, EEnemiesIds.Heavy }
 		local discovered = {
 			[EEnemiesIds.Basic] = true,
 			[EEnemiesIds.Fast] = true,
@@ -126,6 +132,7 @@ return {
 			[EEnemiesIds.Slammer] = true,
 		}
 		if moment ~= "Empty" then discovered[EEnemiesIds.TRex] = true end
+		if isBosses then discovered[EEnemiesIds.SpiderQueen] = true end
 
 		local state = {
 			Scale = source(1),
@@ -142,6 +149,7 @@ return {
 				[EEnemiesIds.Heavy] = 18,
 				[EEnemiesIds.Slammer] = 9,
 				[EEnemiesIds.TRex] = if moment == "Empty" then 0 else 2,
+				[EEnemiesIds.SpiderQueen] = if isBosses then 2 else 0,
 			}),
 			CanBuyBrew = source(true),
 			Potions = source(potions),
@@ -150,7 +158,7 @@ return {
 			BrewsLeft = source(if moment == "Buy" then 0 elseif moment == "Batch" then 12 else 2),
 			BrewsPerDay = source(2),
 			BrewsBackAt = source(os.time() + 3600 * 5),
-			Luck = source(1),
+			Luck = source(tonumber(props.controls.Luck()) :: number),
 			Found = source(found),
 			Gems = source(48250),
 			Picks = source(picks),
@@ -183,7 +191,7 @@ return {
 			Refused = source(""),
 			RefusedAt = source(-math.huge),
 			RefusedText = source(""),
-			SlottedId = source(0),
+			SlottedSlot = source(0),
 			SlottedAt = source(-math.huge),
 		}
 

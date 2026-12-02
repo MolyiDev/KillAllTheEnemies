@@ -79,13 +79,13 @@ The user's picks say (picked). "Fits today" means the gun's data can already do 
 | Rare | **Multi Pistol** (picked) | three flintlock barrels fanned out: one pull fires three balls in a fan, a pistol that shoots like a small shotgun | ours, built in the BlockyGunz kit (`GunSources/MultiPistol`, Models.md section 21); the voxelspawns `vs_pistol_multi` it replaced did not go with the pack | in the game (`Pellets` 3, a flat fan) |
 | Epic | **Fire Book** (picked) | the brown grimoire opens and throws fireballs that burst on a body | `magicbook` / `magicbookopened` | splash fits today; the book's hold and open are new |
 | Legendary | **Star Book** (picked) | the blue grimoire with the pink gem throws small stars that curve onto the nearest bodies | `magicbook4` / `magicbook4opened` | homing shots |
-| Mythic | **Spatula** (picked) | one smack sends the zombie flying across the map, a ragdoll with a trail of sparks. The silly one kids beg for | `the_spatula` (Tugkandeman, has its own sparks) | a melee swing, a launch on the kill |
+| Mythic | **Spatula** (picked) | swung in one hand, forehand and backhand in turn: each smack meets the nearest body in front (the gold wave it throws goes out to 12 studs), and a body it kills is batted off low and fast, a ragdoll trailing sparks, bowling over the bodies it flies through (each it kills batted on in turn). Every 8th swing is the flip: a giant gold ghost of the spatula scoops the nearest 6 in a wide sector and throws them high, each landing in a golden burst. The reference's own sparks pop round it at rest, and its three slots fill with light as the flip charges (the Eye Book's cube, on the model). A crescent of air sweeps out to the swing's exact reach with an arc on the floor where its damage stops. At the range the dummies are batted and bowled too | ours, a gold grill turner built in the BlockyGunz kit (`GunSources/Spatula`, Models.md section 26); the Tugkandeman `the_spatula` was its reference | **in the game, 2026-12-02** (Models.md 26, VFX.md 52, Balance.md section 3: 1.43, 34 a smack every 0.6 s, 2,000 Gems): `TGun.Spell` "Smack" (`WeaponService/Spells/Smack` on `SpatulaCore`), Hold "Melee" (`SpatulaController`, `spatulaMotion`), the corpses' flights through `launches`. Its templates wait for `spatula_effects.luau` to be pasted; silent until its sound round |
 
 ### Tier 2 (shotguns and SMGs, waves 4-9)
 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
-| Rare | **Auto Shotgun** | a shotgun that fires as fast as you click | `gold_vepr_12` reads as a gold AK: wants a shotgun model (the flintlock set's `vs_rifle_double` is not rendered yet) | fits today |
+| Rare | **Auto Shotgun** | a shotgun that fires as fast as you click: the Pump Shotgun's eight pellets three times a second | ours, a magazine-fed shotgun on the AK's pattern built in the BlockyGunz kit (`GunSources/AutoShotgun`, Models.md section 25; `gold_vepr_12` was its reference for the parts) | **in the game, 2026-12-01** (Models.md 25, VFX.md 49): its own kit, `AutoShotgunFx`, in the shotgun's pink (the brake's blast fanning out of both sides, a red shell out of the port). Its templates wait for `gun_effects_5.luau` to be pasted; silent until its sound round |
 | Epic | **Ice Hammer** (picked) | the slam sends out a ring of frost: bodies in it freeze over and shatter on the next hit. Frozen, a body still creeps on, or thaws after about a second (section 2: no hold) | `ice_hammer` (Tugkandeman) | the slam ring; freezing reuses foam's `Components.Brittle` |
 | Legendary | **Flamethrower** | a short cone of fire that sets the crowd burning | **no model yet** | a stream, burning |
 | Mythic | **Magnet Hammer** | the swing pulls the crowd in toward you, then the slam blows it apart. Toward you is what keeps it apart from the Eye Book, which gathers where you aim: a risk taken for the slam, not a shield. If that is not different enough, it goes back to section 5 | `magnet_hammer` (animated, glows) | the slam ring, a pull |
@@ -94,7 +94,7 @@ The user's picks say (picked). "Fits today" means the gun's data can already do 
 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
-| Rare | **Grenade Launcher** | grenades lobbed in an arc that bounce once, then blow | `gold_m79` | splash fits today; the arc and the bounce are new |
+| Rare | **Grenade Launcher** | grenades lobbed in an arc onto the aim: a body stops one and it blows, anything else bounces it once and it blows on the next touch or 0.4 s later | ours, a six-shot drum launcher built in the BlockyGunz kit (`GunSources/GrenadeLauncher`, Models.md section 24; `gold_m79` was its reference for the barrel, sight and stock) | **in the game, 2026-12-01** (Models.md 24, VFX.md 48): a lob (`TGun.Lob`, traced by `GunsCore.Lob` on every side), the rocket's flight and blast; the drum turns a sixth a shot (gunAction's `Cylinder`). Its templates wait for `gun_effects_4.luau` to be pasted; silent until its sound round |
 | Epic | **Poison Book** (picked) | the green grimoire spits a glob that leaves a poison puddle: whatever walks through it melts | `magicbook2` / `magicbook2opened` | a ground zone |
 | Legendary | **Lightning Staff** (picked) | every bolt jumps on to 4 more bodies near the one it hits | `awakened_mage_runestaff` (SamusDev) | chain hits. It renders thin and small: its head may need making bigger |
 | Mythic | **Ghost Katana** | each swing throws a slash of pink petals that cuts through everything in a wide line | `sakura_ghostkatana` (glows) | mostly fits today (a big `Pierce` and `HitRadius`); the slash is the effect |
@@ -103,7 +103,7 @@ The user's picks say (picked). "Fits today" means the gun's data can already do 
 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
-| Rare | **Rocket Launcher** | big slow rockets with a wide blast | `gold_rpg_7` | fits today (splash) |
+| Rare | **Rocket Launcher** | rockets you watch fly, one a second, that burst in a 25 stud blast, throwing what they kill out of it and shoving the rest | ours, an RPG-7 built in the BlockyGunz kit (`GunSources/RocketLauncher`, Models.md section 23; `gold_rpg_7` was its reference for the parts) | **in the game, 2026-12-01** (Models.md 23, VFX.md 47): a shot that flies (`TGun.ProjectileSpeed`, dealt when it lands), splash, a shove out of the blast; the next rocket is pushed in from the front (gunAction's `Rocket`). Its sounds shipped 2026-12-01 (launch, flight, blast, the next rocket seated: Sounds.md section 8); its templates wait for `gun_effects_3.luau` to be pasted |
 | Epic | **Summon Book** (picked) | the old tome with the blue gem opens and calls up a few spirit helpers that fly at the nearest bodies and fight beside you for some seconds | `magicbook3` / `magicbook3opened` | summons (`DefenseService`'s turret targeting, on bodies that move) |
 | Legendary | **Doom Cannon** | hold to charge, let go for a beam that wipes a whole lane and scorches a boss. **Open:** hold to charge breaks section 2's one button (a phone holds to keep firing): the charge wants another trigger | `awakened_gunslinger_doomblaster` (SamusDev, glows) | a charge, a beam. Held with the hand inside its gold gauntlet, not like a rifle |
 | Mythic | **Eye Book** (picked) | every shot is a small eye: where it lands it gathers the bodies within a few studs onto its point for about 0.3 s, then bursts (they keep coming, bunched up: its worth is the burst's, scored as splash). Every eighth shot, or on a cooldown, the eye opens all the way: the black hole, thrown as the next shot where you aim, drags the crowd in, then collapses and bursts; a body it pulled cannot be pulled again for a few seconds. The charge's growing cube is the cooldown shown on the book. No hold to charge (section 2) | `magicbook1` / `magicbook1opened` (the eye is on the back cover) | a pull, a burst |
@@ -114,7 +114,7 @@ Build a piece and the weapons on it come together. A weapon in brackets is one o
 
 | Piece | Weapons | Reuses |
 | --- | --- | --- |
-| A melee swing (an arc in front, a swing clip, its hold) | Spatula, Ice Hammer, Magnet Hammer, Ghost Katana | the shot's hit tests on `EnemiesCore.EnemiesSpatialHash` |
+| A melee swing (an arc in front, a swing clip, its hold) | Spatula, Ice Hammer, Magnet Hammer, Ghost Katana | **built with the Spatula (2026-12-02)**: a `TGun.Spell` swung in code (Hold "Melee": `spatulaMotion`, posed by its controller in both views), the sector and its nearest bodies in `SpatulaCore`. A hammer or a katana is a new spell and motion on the same hold |
 | A slam ring | Ice Hammer, Magnet Hammer (Lava Hammer) | the enemies' Ring warning shape (`TelegraphCore`) as the footprint |
 | A pull | Magnet Hammer, Eye Book | `EnemyMovementService.Push`, the other way. A gather, not a hold (section 2), weighed by the body (a Heavy shuffles, a boss does not move), and a body held by the Eye Book's full hole cannot be held again for a few seconds. Its worth is measured in `tools/lune/run.luau`: the share of bodies that reach the player, against the Machine Gun's |
 | Ground zones (burning, poison) | Poison Book, Flamethrower's fire (Lava Hammer, Meteor Staff) | the Spider Queen's web patch for the drawing and the footprint |
@@ -123,7 +123,7 @@ Build a piece and the weapons on it come together. A weapon in brackets is one o
 | A charge | Doom Cannon (Railgun) | holding the aim (`WeaponController`'s focus). Open: a phone has no aim button and its fire button is held to keep firing (section 2) |
 | Summons | Summon Book (Dragon Staff) | `DefenseService`'s turret targeting |
 | The book's hold | every grimoire | one hold and an open clip for the five covers: built once, all five books are in |
-| A launch on the kill | Spatula | `Client/Utils/ragdoll` with a push |
+| A launch on the kill | Spatula | **built (2026-12-02)**: `Client/Utils/launches` hands EnemiesController the flight the server bowls along, and the ragdoll flies it under its own gravity |
 
 ## 5. More ideas
 
@@ -179,7 +179,8 @@ two weapons kill the same way. Its M79, RPG-7 and Vepr-12 are used above as mode
 2. The book's hold and open clip, then the Fire Book: the first special in, on splash that fits today.
 3. The Multi Pistol and the Rocket Launcher, which fit today: the specials' price bands and the weapons screen's
    look for Rare to Mythic, on guns that need no new piece.
-4. One piece at a time from section 4, each with the weapons it opens: the melee swing (Spatula, Ice Hammer), then
+4. One piece at a time from section 4, each with the weapons it opens: the melee swing (built with the Spatula,
+   2026-12-02: the Ice Hammer next on it), then
    the slam ring, the pull, chain hits, ground zones, homing, the charge, summons.
 5. For each weapon: its numbers with an overrides file in `tools/lune/guns.luau` (Balance.md section 5), its model
    (section 6), its effects and its sound round. A weapon stays silent until its sound round.

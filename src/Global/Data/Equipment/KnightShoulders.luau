@@ -11,6 +11,8 @@ local data: TData.TEquipment = {
 	Description = "Steel plates bolted over both shoulders. Claws skid right off them.",
 	Stats = { { Stat = "Armor", Value = 0.1 } },
 	ModelName = "KnightShoulders",
+	-- The first, realistic model, kept to compare with the blocky one.
+	Skins = { { Name = "Realistic", ModelName = "KnightShouldersRealistic" } },
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.15 },
 }
 

@@ -15,6 +15,7 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -28,12 +29,10 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
-local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
-local COUNT = ScreenMotion.Timing.COUNT
 local GUNS = DataCore.Guns.ById
 local STARS = LevelStars.Count(LoadoutCore.MAX_LEVEL)
 -- The next level in the upgrade's header, as rich text.
@@ -57,27 +56,20 @@ local Layout = table.freeze({
 	STAR_STEP = 32,
 	STAR_Y = 144,
 	STAR = 23,
-	STAT_XS = { 24, 172, 320 },
-	STAT_Y = 176,
-	STAT_SIZE = Vector2.new(136, 87),
-	STAT_LABEL = Vector2.new(12, 14),
-	STAT_LABEL_TEXT = 20,
-	-- The number and the next level's bonus beside it, both bottom-aligned; the row shrinks to fit the box ("54.5 +5.5"
-	-- at words that read on a phone ran out of it), from its left.
-	STAT_VALUE = Vector2.new(12, 38),
-	STAT_VALUE_TEXT = 32,
-	STAT_BONUS_DROP = 6,
-	STAT_BONUS_TEXT = 24,
-	STAT_ROW_GAP = 4,
+	-- The three stat rows (StatParts.Meter): the first's top, a row's step down, their width.
+	STAT_X = 24,
+	STAT_Y = 170,
+	STAT_STEP = 62,
+	STAT_WIDTH = 432,
 	-- The upgrade's header (Heading's panel title): its row's left and middle, the level's right, the rule.
-	HEADER_ROW = Vector2.new(24, 303),
+	HEADER_ROW = Vector2.new(24, 383),
 	HEADER_RIGHT = 456,
-	HEADER_RULE = Vector2.new(24, 328),
+	HEADER_RULE = Vector2.new(24, 408),
 	RULE_WIDTH = 432,
 	-- The cost block (every details panel's: DetailParts.Cost), its width.
-	COST = Vector2.new(24, 346),
+	COST = Vector2.new(24, 426),
 	COST_WIDTH = 432,
-	ACTION = Vector2.new(23, 463),
+	ACTION = Vector2.new(23, 543),
 	SLAB_SIZE = Vector2.new(434, 78),
 	TRY = Vector2.new(24, 666),
 	-- 3 px narrower each than his, 22 apart (his 16): under a press one's brackets reach 14 px out, and his crossed.
@@ -116,9 +108,7 @@ local Timing = table.freeze({
 	TICK_POP = 0.5,
 })
 
--- His colours that are not in the Palette: the stat boxes. TRY's edge is every small button's (DetailParts).
-local STAT_FACE = Color3.fromRGB(29, 25, 47)
-local STAT_EDGE = Color3.fromRGB(54, 47, 73)
+-- His colours that are not in the Palette: an unlit star. TRY's edge is every small button's (DetailParts).
 local STAR_OFF = Color3.fromRGB(61, 57, 76)
 -- The panel is raised to just under the top bar, its bottom staying put: what is written on it rides up with the top,
 -- and so does the button under the cost; TRY, SHOW and EQUIP keep their place.
@@ -190,159 +180,57 @@ local function stat(value: number): string
 	return if tenths == math.floor(tenths) then tostring(math.floor(tenths)) else string.format("%.1f", tenths)
 end
 
--- A number that rolls to `target` whenever it changes, and up from 0 each time the screen opens, from `delay` into the
--- open (its row's start).
-local function rolled(
-	state: Types.TWeaponsState,
-	actions: Types.TWeaponsActions,
-	target: () -> number,
-	delay: number
-): () -> number
-	local from, to, at = source(0), source(0), source(-math.huge)
-	local lastOpen = -math.huge
-	vide.effect(function()
-		local value = target()
-		local opened = state.ToggledAt()
-		local isOpen = state.IsOpen()
-		vide.untrack(function()
-			local now = UiClock.Now()
-			local current = Motion.Lerp(from(), to(), Motion.Out(Progress(now, at(), COUNT)))
-			if isOpen and opened ~= lastOpen then
-				lastOpen = opened
-				from(0)
-				at(opened + delay)
-			else
-				from(current)
-				at(now)
-			end
-			to(value)
-			actions.Stir(delay + COUNT)
-		end)
-	end)
+-- A stat's level bar: a cell a level bought.
+local STAT_CELLS = LoadoutCore.MAX_LEVEL - 1
 
-	return derive(function(): number
-		return Motion.Lerp(from(), to(), Motion.Out(Progress(state.Now(), at(), COUNT)))
-	end)
-end
-
--- One of his three stat boxes: its caption, its number and what the next level adds.
-local function statBox(
+-- One of the gun's three stat rows (StatParts.LevelRow, every screen's): its picture and caption, its number rolling to
+-- each value it takes, what the next level adds in green, and for a stat that levels (`Level`) the bar filling to the
+-- levels bought with the next one's reach a green ghost. Its numbers run up from nothing as the screen opens.
+local function statRow(
 	state: Types.TWeaponsState,
 	actions: Types.TWeaponsActions,
 	index: number,
-	caption: string,
-	value: () -> number,
-	bonus: (() -> number?)?
+	spec: {
+		Caption: string,
+		Icon: string,
+		Accent: Color3,
+		Value: () -> number,
+		Bonus: (() -> number?)?,
+		Level: (() -> number?)?,
+		Gun: () -> TData.TGun,
+	}
 ): Frame
-	local shown = rolled(state, actions, value, ScreenMotion.Deal(Timing.PANEL_DELAY, Timing.ROWS.STATS, index))
-	local text = derive(function(): string
-		return stat(shown())
-	end)
-	local bonusText = if bonus
-		then derive(function(): string
-			local amount = bonus()
-			return if amount then `+{stat(amount)}` else ""
-		end)
-		else nil
-	-- The row's room, and how far it is shrunk to fit it. Its natural width is read off an unshrunk copy drawn
-	-- invisible beside it, never off the shrunk row: that one's width is not quite in proportion to the shrink
-	-- (TextSizeController rounds its text to whole pixels) and reads stale while the shrink is written, so a fit
-	-- measured from it asks for another without end ("Maximum event re-entrancy depth exceeded").
-	local rowWidth = Layout.STAT_SIZE.X - 2 * Layout.STAT_VALUE.X
-	local fit = source(1)
-	local row: Frame? = nil
-	local measure: Frame? = nil
-	local function fitRow()
-		local room, natural = row, measure
-		if not room or not natural or natural.AbsoluteSize.X <= 0 then return end
-		local wanted = math.min(1, room.AbsoluteSize.X / natural.AbsoluteSize.X)
-		if math.abs(wanted - fit()) > 0.001 then fit(wanted) end
-	end
-
-	-- The number and the bonus beside it, bottom-aligned; `isMeasure` draws them invisible.
-	local function rowContents(isMeasure: boolean): { any }
-		local transparency = if isMeasure then 1 else 0
-		return {
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, Layout.STAT_ROW_GAP),
-			}),
-			Label({
-				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				TextSize = Layout.STAT_VALUE_TEXT,
-				TextTransparency = transparency,
-				Text = text,
-				ZIndex = 5,
-			}),
-			if bonusText
-				then Label({
-					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.STAT_BONUS_TEXT + Layout.STAT_BONUS_DROP / 2),
-					TextSize = Layout.STAT_BONUS_TEXT,
-					TextColor3 = Palette.Green,
-					TextTransparency = transparency,
-					Text = bonusText,
-					ZIndex = 5,
-				})
-				else nil,
-		}
-	end
-
-	return create("Frame")({
-		Name = caption,
-		Position = UDim2.fromOffset(Layout.STAT_XS[index], Layout.STAT_Y),
-		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.STAT_SIZE.Y),
-		BackgroundColor3 = STAT_FACE,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = STAT_EDGE } }),
-		Label({
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(Layout.STAT_SIZE.X - 20, Layout.STAT_LABEL_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.STAT_LABEL_TEXT,
-			TextColor3 = Palette.Lavender,
-			Text = caption,
-			ZIndex = 5,
-		}),
-		create("Frame")({
-			Name = "Row",
-			Position = UDim2.fromOffset(Layout.STAT_VALUE.X, Layout.STAT_VALUE.Y),
-			Size = UDim2.fromOffset(rowWidth, Layout.STAT_VALUE_TEXT),
-			BackgroundTransparency = 1,
-			ZIndex = 5,
-			vide.action(function(instance: Instance)
-				row = instance :: Frame
-				instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRow)
-			end),
-			create("Frame")({
-				Name = "Measure",
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				BackgroundTransparency = 1,
-				ZIndex = 5,
-				vide.action(function(instance: Instance)
-					measure = instance :: Frame
-					instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitRow)
-				end),
-				rowContents(true),
-			}),
-			create("Frame")({
-				Name = "Fit",
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STAT_VALUE_TEXT),
-				BackgroundTransparency = 1,
-				ZIndex = 5,
-				create("UIScale")({ Scale = fit }),
-				rowContents(false),
-			}),
-		}),
+	local delay = ScreenMotion.Deal(Timing.PANEL_DELAY, Timing.ROWS.STATS, index)
+	local levelOf = spec.Level
+	return StatParts.LevelRow({
+		Icon = spec.Icon,
+		Caption = spec.Caption,
+		Accent = spec.Accent,
+		Value = spec.Value,
+		Format = stat,
+		Next = spec.Bonus,
+		NextFormat = function(amount: number): string
+			return `+{stat(amount)}`
+		end,
+		Level = if levelOf
+			then function(): number?
+				local level = levelOf()
+				return if level then level - 1 else nil
+			end
+			else nil,
+		Cells = STAT_CELLS,
+		Identity = function()
+			return spec.Gun().Id
+		end,
+		Start = function(): number?
+			return if state.IsOpen() then state.ToggledAt() + delay else nil
+		end,
+		Now = state.Now,
+		Stir = actions.Stir,
+	}, {
+		Name = spec.Caption,
+		Position = UDim2.fromOffset(Layout.STAT_X, Layout.STAT_Y + (index - 1) * Layout.STAT_STEP),
+		Size = UDim2.fromOffset(Layout.STAT_WIDTH, StatParts.Look.ROW_HEIGHT),
 	})
 end
 
@@ -387,40 +275,24 @@ local function slab(
 	}) :: TextButton
 end
 
--- One trait's tag, outlined in the gun's rarity colour and shown only on a gun that has it.
+-- One trait's tag, quiet in the gun's rarity colour (Components.Tag) and shown only on a gun that has it.
 local function trait(order: number, gun: () -> TData.TGun, accent: () -> Color3): Frame
 	local spec = TRAITS[order]
-	return create("Frame")({
+	return Components.Tag({
+		Accent = accent,
+		Text = function()
+			return spec.Word(gun())
+		end,
+		IsQuiet = true,
+		Height = Layout.TAG_HEIGHT,
+		TextSize = Layout.TAG_TEXT,
+		Pad = Layout.TRAIT_PAD,
+	}, {
 		Name = "Trait",
 		LayoutOrder = order,
 		Visible = function()
 			return spec.Has(gun())
 		end,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
-		BackgroundTransparency = 1,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("UIStroke")({
-			Color = accent,
-			Thickness = 1.5,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-		}),
-		create("UIPadding")({
-			PaddingLeft = UDim.new(0, Layout.TRAIT_PAD),
-			PaddingRight = UDim.new(0, Layout.TRAIT_PAD),
-		}),
-		Label({
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.TAG_TEXT,
-			TextColor3 = accent,
-			Text = function()
-				return spec.Word(gun())
-			end,
-			ZIndex = 5,
-		}),
 	})
 end
 
@@ -746,35 +618,20 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 								SortOrder = Enum.SortOrder.LayoutOrder,
 								Padding = UDim.new(0, Layout.TAG_GAP),
 							}),
-							create("Frame")({
-								Name = "Rarity",
-								LayoutOrder = 1,
-								AutomaticSize = Enum.AutomaticSize.X,
-								Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
-								BackgroundColor3 = function()
+							Components.Tag({
+								Accent = function()
 									return rarity().Accent
 								end,
-								BorderSizePixel = 0,
-								ZIndex = 4,
-								create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-								create("UIPadding")({
-									PaddingLeft = UDim.new(0, Layout.TAG_PAD),
-									PaddingRight = UDim.new(0, Layout.TAG_PAD),
-								}),
-								Label({
-									AutomaticSize = Enum.AutomaticSize.X,
-									Size = UDim2.fromScale(0, 1),
-									TextYAlignment = Enum.TextYAlignment.Center,
-									TextSize = Layout.TAG_TEXT,
-									TextColor3 = function()
-										return if rarity().IsInk then Palette.Ink else Palette.White
-									end,
-									Text = function()
-										return rarity().Text
-									end,
-									ZIndex = 5,
-								}),
-							}),
+								Text = function()
+									return rarity().Text
+								end,
+								IsInk = function()
+									return rarity().IsInk
+								end,
+								Height = Layout.TAG_HEIGHT,
+								TextSize = Layout.TAG_TEXT,
+								Pad = Layout.TAG_PAD,
+							}, { Name = "Rarity", LayoutOrder = 1 }),
 						}),
 					}
 				end),
@@ -818,19 +675,41 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				end),
 				row("StarsRow", Timing.ROWS.STARS, true, { stars }),
 				row("Stat1", Timing.ROWS.STATS, true, {
-					statBox(state, actions, 1, "DMG / SEC", function()
-						return LoadoutCore.DamagePerSecond(gun(), landed() or 1)
-					end, nextBonus(LoadoutCore.DamagePerSecond)),
+					statRow(state, actions, 1, {
+						Caption = "DMG / SEC",
+						Icon = EIcons.Chart,
+						Accent = Palette.Violet,
+						Value = function()
+							return LoadoutCore.DamagePerSecond(gun(), landed() or 1)
+						end,
+						Bonus = nextBonus(LoadoutCore.DamagePerSecond),
+						Level = landed,
+						Gun = gun,
+					}),
 				}, 1),
 				row("Stat2", Timing.ROWS.STATS, true, {
-					statBox(state, actions, 2, "DAMAGE", function()
-						return LoadoutCore.Damage(gun(), landed() or 1)
-					end, nextBonus(LoadoutCore.Damage)),
+					statRow(state, actions, 2, {
+						Caption = "DAMAGE",
+						Icon = EIcons.UpgradeDamage,
+						Accent = Palette.Pink,
+						Value = function()
+							return LoadoutCore.Damage(gun(), landed() or 1)
+						end,
+						Bonus = nextBonus(LoadoutCore.Damage),
+						Level = landed,
+						Gun = gun,
+					}),
 				}, 2),
 				row("Stat3", Timing.ROWS.STATS, true, {
-					statBox(state, actions, 3, "FIRE RATE", function()
-						return LoadoutCore.FireRate(gun())
-					end),
+					statRow(state, actions, 3, {
+						Caption = "FIRE RATE",
+						Icon = EIcons.UpgradeFireRate,
+						Accent = Palette.Gold,
+						Value = function()
+							return LoadoutCore.FireRate(gun())
+						end,
+						Gun = gun,
+					}),
 				}, 3),
 				titleRow("HeaderRow", Timing.ROWS.HEADER, false, function(ruled)
 					return {

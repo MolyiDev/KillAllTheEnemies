@@ -264,7 +264,7 @@ local function timer(state: Types.TDailyState, elapsed: () -> number, shown: () 
 		BackgroundTransparency = 1,
 		GroupTransparency = faded,
 		ZIndex = 3,
-		Components.Panel({ Brackets = true }, {
+		Components.Panel({ Brackets = true, HasInsetLine = false }, {
 			Name = "Plate",
 			Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 			Size = UDim2.fromOffset(Layout.TIMER_SIZE.X, Layout.TIMER_SIZE.Y),

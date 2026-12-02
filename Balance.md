@@ -1,17 +1,19 @@
 # Balance.md
 
-How the guns are balanced against each other, worked out on 2026-11-22 by measuring every gun in
-`tools/lune/guns.luau`. The guns themselves changed on 2026-11-29: the old place's twenty went, and the twelve of the
-BlockyGunz pack came in beside the Starter Minigun (Models.md section 20), each new starter with the numbers of the
-starter it replaced, so the run did not move. Read it before adding a gun or changing one's numbers in `src/Global/Data/Guns`. Section 7 is
-what abilities cost in a run, section 8 how hard a boss hits and how fair its warnings are, section 9 the pace of a
-whole run: how long waves and bosses last, when each gun step is bought, how tough a body is.
+How the guns are balanced against each other, worked out on 2026-11-22 by measuring every gun in `tools/lune/guns.luau`.
+The guns themselves changed on 2026-11-29: the old place's twenty went, and the twelve of the BlockyGunz pack came in
+beside the Starter Minigun (Models.md section 20), each new starter with the numbers of the starter it replaced, so the
+run did not move. On 2026-12-02 the tools learned crits, the overkill pierce and jackpots, and the bodies, the bosses,
+the ladder and four guns were set again for them (section 9, "Crits and jackpots"). Read it before adding a gun or
+changing one's numbers in `src/Global/Data/Guns`. Section 7 is what abilities cost in a run, section 8 how hard a boss
+hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each gun
+step is bought, how tough a body is.
 
 ## 1. The ladder a run climbs
 
 - **Four tiers, four steps.** The lobby loadout holds one gun per tier (`LoadoutCore`, `TProfile.Loadout.Equipped`).
   A run starts on the tier 1 gun and buys the next tier's gun for run Gold: `GunsCore.LADDER_PRICES` is
-  0 / 150 / 1000 / 4000 (`GunsCore.Ladder`, `WeaponService`). Section 9 has the wave each is bought on.
+  0 / 150 / 1100 / 4000 (`GunsCore.Ladder`, `WeaponService`). Section 9 has the wave each is bought on.
 - **Every step must be a step up, whatever the player equipped.** So the weakest gun of a tier, its free starter,
   has to beat the strongest gun of the tier below it.
 - **The four starters set the difficulty.** A player who bought nothing climbs Pistol, Double Barrel (shotgun),
@@ -27,8 +29,8 @@ special weapons (PlanWeapons.md).
 
 | Tier | Starter (free) | Paid guns (Uncommon) | Gems |
 | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200) | 700-900 |
-| 2 | Double Barrel | SMG, Pump Shotgun | 1,800-2,600 |
+| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Mythic Spatula, 2,000) | 700-900 |
+| 2 | Double Barrel | SMG, Pump Shotgun (and the Rare Auto Shotgun, 3,400) | 1,800-2,600 |
 | 3 | Assault Rifle | AK-47, SCAR, Sniper | 6,000-7,000 |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun | 12,000-13,000 (a Legendary or Mythic to come: 25,000-28,000) |
 
@@ -56,18 +58,25 @@ crowd alone. Damage a second says nothing here: a slow gun that one-shots wastes
 pierces kills several bodies a shot. The boss column is damage a second into each boss's body standing 20 and 45 studs
 off, pellets that miss and a slow gun's wait counted.
 
-The scores on 2026-11-29, the spacing to keep, with each gun's damage a second into a boss:
+The scores on 2026-12-02, the spacing to keep, with each gun's damage a second into a boss (crits counted):
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.31 (30) | UZI 0.58 (56), Revolver 0.90 (55), Multi Pistol 0.96 (60) |
-| 2 | Double Barrel 1.59 (115) | SMG 2.19 (120), Pump Shotgun 2.44 (136) |
-| 3 | Assault Rifle 2.82 (160) | AK-47 3.45 (212), SCAR 3.89 (250), Sniper 4.31 (190) |
-| 4 | Starter Minigun 4.70 (280) | Heavy Sniper 5.53 (343), Machine Gun 6.07 (420), Eye Book 6.60 (848) |
+| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Spatula 1.43 (74) |
+| 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145) |
+| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), SCAR 3.96 (266), Sniper 4.29 (224), Grenade Launcher 4.52 (236) |
+| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Eye Book 6.60 (933) |
 
-The starters' scores are the old starters' to the hundredth (the Starter Pistol's, the Terminator Gun's, the Starter
-Rifle's): their numbers were carried over whole. Every score fell on 2026-11-27 because the bodies got tougher
-(section 9), not the guns weaker: a score only means something against the scores of the same run. That day's
+Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
+2026-11-29 ones (0.31, 1.59, 2.82, 4.70), and every boss column is about 10% over what it was, as every boss's health
+is. Four guns moved: the Sniper 95 -> 102 damage (at 95 it no longer one-shot the Exploding Zombie of round 8, and
+fell to 4.07, level with the SCAR), the SCAR 30 -> 29 (4.06, x1.16 over the AK-47; 29 is x1.13), the Eye Book 190 ->
+209 and its hole 760 -> 836 (a burst is never a crit, so it fell to 6.10, under the Machine Gun), and the Rocket
+Launcher (below).
+
+The starters' scores on 2026-11-29 were the old starters' to the hundredth (the Starter Pistol's, the Terminator Gun's,
+the Starter Rifle's): their numbers were carried over whole. Every score fell on 2026-11-27 because the bodies got
+tougher (section 9), not the guns weaker: a score only means something against the scores of the same run. That day's
 rebalance raised the rifle and the minigun (damage 18 -> 24 and 10 -> 14) so tiers 3 and 4 are a clear step over the
 shotgun, and on 2026-11-28 the guns under their free gun on a boss took more damage a shot and less pierce (section 4).
 
@@ -82,8 +91,54 @@ with an aim the game did not have). So a spell's aim passes over any body an eye
 on (WeaponController's `spellPoint`, the tool's the same), and the eyes spread over the crowd. With that, damage counts
 and the cast rate counts less: slowed to 0.28 s at Damage 190 (the hole 760), with the eye's gather 7 and burst 6.5
 studs wide, it scores 6.60. Without the aim's pass, no rate or damage reached the Machine Gun (0.22 to 0.32 s at the
-boss cap: 4.65 to 4.90). Its boss column is the bursts' damage alone: capped at about 880 so the wave 30 Spider Queen's
-fight on her body stays over a minute (section 9, step 4).
+boss cap: 4.65 to 4.90). Its boss column is the bursts' damage alone: capped so the wave 30 Spider Queen's fight on
+her body stays over a minute (section 9, step 4), about 970 since her health went to 8,800 (933 is 62 s with the
+average hand). Its bursts are never crits, so once every gun's crits were counted it took 10% more damage to keep its
+place (209, the hole 836, on 2026-12-02: 6.60 again).
+
+**A shot that flies (the Rocket Launcher, 2026-12-01)** is dealt in the tools as `WeaponService` deals it: it stops in
+the first body on its line (or at its range) and bursts when it gets there, the bodies having walked on meanwhile. Its
+worth is the blast's width, not its rate: a 10 stud blast once a second scored 3.84, 14 studs every half second 5.80,
+and 17.5 studs every 0.6 s with 300 damage and a shove of 4 scored 6.36, between the Machine Gun and the Eye Book.
+The shove spreads the crowd the next rocket meets, so it costs a little score (0 to 4: about 0.2). On 2026-12-02 it
+was slowed to one rocket a second (the user: it "should have less fire rate"), and the blast had to grow to keep its
+place: 24 studs scored 6.22 at 450 damage, 25 studs 6.42 at 450 or 500 (500 keeps its boss column at 550, the old 500
+and its crits); 23 studs every 0.9 s was 6.38. Its look is sized from the radius (`gunFx`'s `BlastScale`).
+
+**A lob (the Grenade Launcher, 2026-12-01)** comes down on the body aimed at in the tools, after its hang and its time
+over the ground (`TGun.Lob`), as `GunsCore.Lob` brings it down on the aim in the game; dealt as a rocket from there.
+Played as a rocket on its line it scored 4.29 at 140 every 0.7 s: the line stops at the first body and the lob does not.
+At 150 every 0.7 s with a 12 stud blast and a shove of 3 it scores 4.49, between the Sniper and the Minigun with room
+either side (150 every 0.65 s was 4.67), on the flatter lob of the same day (4.53 on the first, higher one). Its worth
+is the crowd (8.1 kills a second into 45 bodies, the Sniper's 5.8); into 6 bodies it is under the Sniper (1.6 to 2.0).
+
+**A shotgun that fires as fast as you click (the Auto Shotgun, 2026-12-01)** is the Pump Shotgun's eight pellets and
+pierce 2 every 0.3 s instead of 0.7, each pellet 5 instead of 12. Pierce is what places it, as section 4 says for a
+paid shotgun: with pierce 1 it took 52 damage to reach 2.48, and that dealt a boss 171, over the Assault Rifle's 160;
+with pierce 2, 38 to 42 damage scores 2.61 to 2.77. At 40 it scores 2.70 (x1.11 over the Pump Shotgun, x1.04 under
+the Assault Rifle) and deals a boss 132, a little under the Pump Shotgun's 136: its worth is the crowd (3.23 kills a
+second into 45 bodies, the pump's 2.82). Its shove is 3, under the pump's 7, so a shot every 0.3 s does not spread
+the crowd its next shot meets. `aim.luau`'s "worse" column is 0 on every floor.
+
+**A swing (the Spatula, 2026-12-02)** is dealt in the tools as `WeaponService/Spells/Smack` deals it
+(`crowd.luau`): the player swings at the nearest body once it is in the swing's reach (a melee waits for the crowd to
+walk in, so the 6-alive crowd is its weakest: 0.85), the body it meets takes the blow, each body it kills is batted on
+SpatulaCore's flight and bowls over the bodies near its line for 35% of the blow (those it kills batted on in turn,
+two deep), and every 8th swing is the flip (2.5 times, the nearest 6 in a wide 16 stud sector, thrown high to land in
+a 7 stud burst). What it measured:
+
+- **Every body in the sector, the first design, scored 4.10** (8 kills a second into 45 bodies): the crowd walks in and
+  queues at the player's feet, so a 12 stud, 110 degree sector caught all of it every 0.45 s. Narrowing the sector
+  (7 studs, 40 degrees: 3.28) or the damage (8 a blow to reach 1.54, under the Pistol on a boss) could not place it
+  without making a smack a tickle. **The blade meets the nearest body only** (`MAX_STRUCK` 1, the flip 6): the crowd
+  behind is the batted bodies' to bowl over, which is the weapon's trick.
+- **Damage 34 every 0.6 s** puts a wave 1 Basic (33) down in one smack, the fantasy of the weapon, and scores 1.43
+  (x1.43 over the Multi Pistol, x1.11 under the Double Barrel, room for the Epic and Legendary books between) at 74 a
+  second into a boss (the Pistol's 33, the Multi Pistol's 66). 24 every 0.45 s scored 1.37 but took two smacks a Basic.
+- **The bowl is worth a little** (gens 0 to 2: about 0.1); it shows most in a packed crowd (2.05 kills a second into
+  45 bodies, the Double Barrel's 1.56). A bowled body that lives is shoved 4 studs along the flight.
+- The boss column is every blow landing (the flip's too) on a boss stood at: a melee's range is not the guns' 20 and
+  45 studs.
 
 **A score written down is the last run's.** Change the tool (a rule in `crowd.luau`, how it aims) and run `guns.luau`
 again before recording any number: the Eye Book's 6.72 stayed in this table after the aim it was measured with was
@@ -110,8 +165,9 @@ by what the gun is:
 - **A paid shotgun** (Pump Shotgun) takes `Pierce` over the starter's before damage: 96 over the Double Barrel's 88 with
   pierce 2 put it over the SMG (2.44) at 136 a second into a boss, under the Assault Rifle's 160. Ten pellets and 110 damage
   came out at 2.75 and 168: past the next tier's starter on a boss.
-- **A slow gun's score moves in jumps too**: the Sniper is 3.92 at 92 damage and 4.31 at 95, where a shot starts
-  to kill the commonest body outright. Try the values either side.
+- **A slow gun's score moves in jumps too**: the Sniper was 3.92 at 92 damage and 4.31 at 95, where a shot starts
+  to kill the commonest body outright; with the bodies 10% tougher (2026-12-02) the same jump is 4.07 at 100 and 4.29
+  at 102 (an Exploding Zombie of round 8 has 102.5). Try the values either side.
 - **Only when nothing else reaches the score, `FireInterval`.** With few enemies about, a slow gun kills at most one
   body a shot, so pierce and splash cannot lift it there. The Heavy Sniper at one shot a second scored 3.98 with 330 damage
   and pierce 5, under the minigun it is bought over; at 0.7 s, 240 and pierce 6 it is 5.53. It is still the cheaper
@@ -155,6 +211,14 @@ by what the gun is:
 - **Focus.** Holding the aim keeps 0.4 of a gun's cone (`GunsCore.Tune.FOCUS_SPREAD`, 2026-11-29). Every tool here
   shoots the full cone: a player who holds the aim lands more pellets at range than the tables say, most on the
   guns with the widest cones (the shotguns, the miniguns). Not measured, and it costs the player nothing to hold.
+- **Crits, pierce kept on an overkill, jackpots** (2026-12-01, VFX.md section 50) are modelled since 2026-12-02. A
+  trigger pull is a crit 10% of the time at double damage (`GunsCore.Tune.CRIT_*`), rolled per shot in the crowds
+  (`crowd.luau`, its own stream, so the crowd drawn is the same) and at its average (x1.1) on a boss; a spell's bursts
+  are never one. A body a pellet pulverizes (4x its max health) costs it no pierce and the pellet goes on at 75%
+  (`OVERKILL_PIERCE_KEEP`), as WeaponService deals it; past wave 4 few bodies are that weak, so it moves no score by
+  more than the crits' noise. 2% of kills pay 5x their Gold (`RoundCore.JACKPOT_*`): `run.luau` pays kill Gold at its
+  average (x1.08, never a boss's). What none of them shows is luck: a run's ladder step can come a wave early on a
+  good streak of jackpots.
 
 ## 7. Ability prices in a run
 
@@ -179,6 +243,7 @@ The two shapes come from Survive a Million Monkeys, measured in game:
 - Check a new ladder with `AbilitiesCore.CastCost` in lune, not by hand.
 - **An ability's levels** (`Levels`, bought with Gems in the lobby, played in a run) are one entry a level past the
   first. The fifth (level 6, 2026-11-30) carries on each ability's own line, picked, not measured: Decoy pop 195 -> 270
+  (215 -> 300 since 2026-12-02, with the bodies' health)
   and lure range 40 -> 48, Foam Cannon extra damage 1.8 -> 2.0 and range 36 -> 42, Orbital Cannon beam 10 -> 12 and
   charge 65 -> 55 kills.
 
@@ -203,14 +268,15 @@ player standing in it) at waves 15, 30 and 45. Try numbers with an overrides fil
 PlanBosses.md has the T-Rex's.
 
 **The goal-changer** (the T-Rex's guards, the Spider Queen's sacs) asks a solo player for a damage a second to beat it
-in time, and that stays under the starter a player holds by then with no card adding to it (the Assault Rifle's 160 a
-second at wave 15, the Starter Minigun's 280 after):
+in time, and that stays under the starter a player holds by then with no card adding to it (the Assault Rifle's 176 a
+second at wave 15 with its crits, the Minigun's 308 after; 160 and 280 until 2026-12-02, with the summons at 170 and
+160):
 
 | Boss, wave | Summons, health each (wave 1) | Time | Needed a second, solo |
 | --- | --- | --- | --- |
-| T-Rex, 15 | 4 Fossil Guards, 170 | 25 s | 84 |
-| Spider Queen, 30 | 4 Egg Sacs, 160 | 20 s, about 7 s of it running between them | 263 |
-| T-Rex, 45 | 4 Fossil Guards, 170 | 25 s | 207 |
+| T-Rex, 15 | 4 Fossil Guards, 187 | 25 s | 93 |
+| Spider Queen, 30 | 4 Egg Sacs, 176 | 20 s, about 7 s of it running between them | 290 |
+| T-Rex, 45 | 4 Fossil Guards, 187 | 25 s | 227 |
 
 Summons take the wave's and the party's health scale (`RoundCore.GetSummonHealthScale`, put on the boss as
 `Components.SummonScale` by `RoundService`), never what a later boss has over it (section 9): a shield asks the same of
@@ -251,7 +317,7 @@ other moves; its landing effect is sized to the circle (`spiderFx.SLAM_RADIUS`).
 spines, and the sticky patch it leaves is the rest of its threat.
 
 Its health and its sacs' were set again the same day with the rest of the run (section 9): 8,000 (64,200 at wave 30,
-solo, with a later boss's 1.5 times) and 160 a sac. How long its fight lasts is timed there, not fought: how long it is
+solo, with a later boss's 1.5 times) and 160 a sac; 8,800 (70,620) and 176 since 2026-12-02, for the guns' crits. How long its fight lasts is timed there, not fought: how long it is
 open to fire (the hang, the flights) is an estimate.
 
 ### What the tool does not show
@@ -286,30 +352,31 @@ share of bodies that reached a player who never moved and the health their blows
 against the way there, for three hands (no damage card, the average, Damage or Fire Rate whenever shown). Last, how
 many blows of each enemy down a player, bare and built.
 
-On 2026-11-27, solo (run again on 2026-11-29 with the pack's guns: the same to the second):
+On 2026-12-02, solo, crits and jackpots counted (the Basic's shots are without a crit):
 
 | Wave | Bodies | Gun held | Basic: shots, seconds | Wave, seconds | Bought after it |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 6 | Pistol | 3, 0.80 | 7 | |
+| 1 | 6 | Pistol | 3, 0.80 | 6 | |
 | 3 | 14 | Pistol | 4, 1.18 | 19 | Double Barrel |
 | 4 | 18 | Double Barrel | 1, 0 | 9 | |
 | 9 | 38 | Double Barrel | 1, 0 | 24 | Assault Rifle |
 | 10 | 42 | Assault Rifle | 3, 0.28 | 16 | |
 | 15 | 62 | Assault Rifle | 4, 0.40 | 26 | |
-| 16 | 66 | Assault Rifle | 4, 0.39 | 29 | Starter Minigun |
-| 17 | 70 | Starter Minigun | 7, 0.26 | 21 | |
-| 30 | 122 | Starter Minigun | 9, 0.31 | 47 | |
-| 45 | 182 | Starter Minigun | 11, 0.35 | 86 | |
+| 16 | 66 | Assault Rifle | 4, 0.39 | 29 | Minigun |
+| 17 | 70 | Minigun | 7, 0.26 | 20 | |
+| 30 | 122 | Minigun | 10, 0.35 | 47 | |
+| 45 | 182 | Minigun | 12, 0.39 | 85 | |
 
 | Boss, wave | Health, solo | Gun | Way there | No damage card | Average hand | Damage and Fire Rate first |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-Rex, 15 | 18,600 | Assault Rifle | 6:37 | 3:55 | 3:03 (0.46 of the way) | 2:11 |
-| Spider Queen, 30 | 64,200 | Starter Minigun | 10:22 | 6:34 | 4:00 (0.39) | 3:06 |
-| T-Rex, 45 | 102,600 | Starter Minigun | 18:53 | 10:08 | 4:56 (0.26) | 4:38 |
+| T-Rex, 15 | 20,460 | Assault Rifle | 6:40 | 3:55 | 3:03 (0.46 of the way) | 2:11 |
+| Spider Queen, 30 | 70,620 | Minigun | 10:21 | 6:34 | 4:00 (0.39) | 3:06 |
+| T-Rex, 45 | 112,860 | Minigun | 18:53 | 10:08 | 4:56 (0.26) | 4:38 |
 
-A party of four: 2:34, 3:20 and 4:06 with the average hand. With the average hand and a paid gun (worked from the
-table: the fight's shield seconds kept, its time on the body scaled by the gun's damage a second into a boss): 2:19
-(SCAR) to 2:43 (Sniper) at wave 15, 2:57 (Machine Gun) and 3:25 (Heavy Sniper) at 30, 3:36 and 4:12 at 45.
+A party of four: 2:34, 3:20 and 4:06 with the average hand, and the gun steps after waves 3, 10 and 19, as before
+2026-12-02. With the average hand and a paid gun (worked from the table: the fight's shield seconds kept, its time on
+the body scaled by the gun's damage a second into a boss): 2:21 (SCAR) to 2:36 (Sniper) at wave 15, 2:57 (Machine
+Gun) and 3:25 (Heavy Sniper) at 30, 3:36 and 4:12 at 45; the Eye Book 1:53 at 30, 62 s of it on her body.
 
 **What it was before, and what changed.** The same tool on the numbers of 2026-11-26: the whole ladder was bought by
 wave 10, a Basic fell to 1 or 2 bullets until then, waves 1 to 15 took 6 to 12 s each, and the wave 15 T-Rex (63,600)
@@ -333,6 +400,33 @@ nothing from more than half of their blows: any blow, however weak, shut out eve
 Enemy damage, a player's health and its levels, the cards and the wave rewards were measured and left: a bare player
 stands 13 blows of a Basic at wave 1 and 9 at wave 15, 4 and 3 of a boss, and a built one (every health level, the
 average hand's armor) twice that.
+
+### Crits and jackpots (2026-12-02)
+
+Crits (+10% to every gun's damage, never a spell's) and jackpots (+8% kill Gold) went into `crowd.luau`, `guns.luau`
+and `run.luau`, with the overkill pierce. Measured on the numbers of the day before, solo: every wave about 9% shorter
+(6.0 s at wave 1, 24 at 15, 43 at 30, 78 at 45), every boss about 8% (2:49, 3:41, 4:32 with the average hand), the
+Assault Rifle bought a wave early (after wave 8, with 43 Gold to spare), and the Machine Gun level with the Rocket
+Launcher. Set again in the order of section 9's rebalance:
+
+| What | Before | Now |
+| --- | --- | --- |
+| Basic, Fast, Heavy, Exploding, AoE Zombie, Spiderling health | 30, 18, 180, 45, 90, 120 | 33, 20, 198, 50, 99, 132 |
+| T-Rex, Spider Queen health (wave 1) | 6,000, 8,000 | 6,600, 8,800 |
+| Fossil Guard, Egg Sac health | 170, 160 | 187, 176 |
+| Ladder prices | 150 / 1000 / 4000 | 150 / 1100 / 4000 |
+| The Decoy's pop (it never crits) | 90 (135, 195, 270 by level) | 100 (150, 215, 300) |
+| Sniper, SCAR, Eye Book (its hole) damage | 95, 30, 190 (760) | 102, 29, 209 (836) |
+| Rocket Launcher | 300 every 0.6 s, 17.5 stud blast | 500 every 1 s, 25 stud blast |
+
+- **A body takes what crits add**: 10% more health puts the waves and the starters' scores back where they were, and
+  the Basic's shots stay 3 or 4 from the Pistol. The Pistol's 3 shots on a Basic of wave 2 became 4 (13.7 s, 11.6
+  before), and wave 1 stays a second short (a crit and a shot kill a Basic).
+- **The bosses and their summons took the same 10%**, so every fight is the same to the second, and a shield asks
+  the same share of the starter it did.
+- **The ladder's price is the jackpots' 8%**: the Gold by wave 8 is now 1,043 and by wave 9 1,354 (after the 150), so
+  1,100 buys the rifle after wave 9 again, 57 Gold over the low end (a run's jackpots by then vary by about 25, an
+  estimate). The Minigun's 4,000 keeps its wave 16, now with 207 to spare (9 before).
 
 ### Rebalancing the run
 

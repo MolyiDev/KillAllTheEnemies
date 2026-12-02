@@ -9,11 +9,12 @@ local data: TData.TGun = {
 	Rarity = "Mythic",
 	Tier = 4,
 	Price = 26000,
-	-- Balance.md section 3 (2026-11-30): 6.60 against the Machine Gun's 6.07, 848 a second into a boss, so the wave 30
+	-- Balance.md section 3 (2026-12-02): 6.60 against the Machine Gun's 6.06, 933 a second into a boss, so the wave 30
 	-- Spider Queen's fight on her body stays over a minute (section 9, step 4). Slower and harder than it was (0.16 s,
-	-- 100): its aim passes over the bodies an eye up will already take (WeaponController's spellPoint).
-	Damage = 190,
-	HoleDamage = 760,
+	-- 100): its aim passes over the bodies an eye up will already take (WeaponController's spellPoint). A burst is
+	-- never a crit, so it hits harder than a gun's average would need.
+	Damage = 209,
+	HoleDamage = 836,
 	Spell = "Eye",
 	FireInterval = 0.28,
 	Pellets = 1,

@@ -29,14 +29,14 @@ older section of this file disagrees, this section wins; the "Superseded here" l
 
 | Piece | What it is |
 | --- | --- |
-| Dark panel (plates, boss strip, AUTO-SKIP, money plate, Squad, Settings) | 2 px muted pink edge, darker at the bottom; a darker lip under the top edge; a light pink line inside the bottom edge; the streak texture; his black drop shadow, blur 20, 4 down, at 0.6 |
+| Dark panel (plates, boss strip, AUTO-SKIP, money plate, Squad, Settings) | Since 2026-12-01 the glass look, not his: a dark rim, a 2 px violet edge lit at its top, a smooth face with a pane of light across its top, a reflection, a line inset round the face, a violet glow (`Components.Panel`) |
 | Card (items, upgrades, abilities, hotbar slots) | 3 px accent edge, darker at the top; dark face warming toward the accent at the bottom; a 35 px name band on the tall cards; faint corner marks low in the face on the tinted ones; the accent's glow at 0.7 |
 | Slab (SKIP WAVE, the countdown, the money packs) | 1 px dark rim, 2 px hot pink edge, a glossy green or gold face with a dark line under the edge; dark corner marks inside where he drew them; a pink glow |
 | Plaque (keys, the vote count) | grey edge round an ink square |
 | Corner brackets | white, 1.5 px, the bend ROUNDED (a rounded outline's corner seen through a window a leg square), only where he drew them: not on Settings, the vote count, AUTO-SKIP, the countdown or the money plate |
 
-- **The streaks on every face are one texture** (`Icons.PANEL_TEXTURE`, drawn by `tools/uimatt/icons.py` to his
-  measured statistics), each panel looking into it at a different place. His faces were too small to tile from.
+- **No streaks on any face since 2026-12-01.** His streak texture (`Icons.PANEL_TEXTURE`) went with the glass look: its
+  hard lines fought the smooth light (the user: "the one that makes lines all over the ui"). Faces are smooth ramps.
 
 ### Modern, never a toy: the check every new piece passes (2026-11-23)
 
@@ -144,6 +144,12 @@ at 0.77 is an even but faint 0.77 px. Sized to a whole number of screen px, it i
   screen px (`Whole`, `Bands`). Never write a thickness worked out from the scale into an Offset.
 - **A rim light stays a stroke on the face** (`Components.RimLight`): moved onto the Border, its gradient (a share of
   the height) started a few px further down and the light came out weaker.
+
+**Studio's device emulator shrinks the picture, not the layout** (measured 2026-12-01). With "HD 1080" picked and a
+viewport smaller than that on screen, the client reads `ViewportSize` 1919 x 1080 (scale 1, so PixelSnap draws 1 px
+lines) and Studio scales the finished image down to fit (0.76 on a 1454 px wide viewport): every 1 px line is
+resampled away there whatever the code does, and no player sees it. Judge thin lines with the emulator at a size that
+fits the viewport, or off (the game then reads the real size and PixelSnap works), or with `pixels.py`.
 
 **The check.** `python3 tools/uimatt/pixels.py <out> [scale] [Story ...]` renders every story under a UIScale on its
 mount (0.7746 by default; 0.3 for a phone) and lists, by piece, the BORDERs drawn unevenly, the LINEs whose screen
@@ -515,6 +521,7 @@ it never draws its own version, and a new look is a change to the shared part, m
 | Tabs that pick what a screen shows (Daily, Quests, Mutation Lab, Shop sections, Classes pages) | `GlobalClient.UI.TabBar` | the plates, the pink slab, the page's gold words, the header's rule and the pick's gesture; the daily screen's header is the model |
 | Lines, window / panel / section titles, gold info words | `GlobalClient.UI.Heading` | `Heading.Rule`, `Heading.Title("Window" / "Panel" / "Section")`, `Heading.Info`, `Heading.Look` |
 | A details panel's ? , cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | ported from the weapons screen, which is the model |
+| A stat (a gun's, an ability's, a monster's, a potion's), a bonus (a piece's, a set's, a potion's effect) | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked` for half a row), `LevelRow` for a stat that levels: its numbers and bar roll through one path |
 | The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
 
@@ -575,6 +582,34 @@ it never draws its own version, and a new look is a change to the shared part, m
 5. **Render the wide case** (3000 x 1080): `pageSpread` pushes the classes, weapons and equipment side panels past his
    1920. A `CanvasGroup` clips to its own box, so a page-sized fade group cut them off while they faded; the classes
    page's `pageGroup` is as wide as the spread reaches.
+
+### Stats: one part, one path for a level landing (2026-12-01, rendered in rur, not playtested)
+
+`GlobalClient.UI.StatParts`, picked off a bench of four looks against the old flat boxes (previews and films in
+`Assets/ui/stats/preview`; the in-game renders in its `ingame`): every stat is a row of its picture, caption and number
+over a level bar (a cell a level bought, the next level's reach a green ghost), or over a line when it has nothing to
+measure against (a monster's health); a bonus is its picture, amount and words on a band lit from a bar at its left.
+The cost block (`DetailParts.Cost`) is a lit plate whose floor glows in the Gems' blue from its left, gold at the top.
+
+- **One gesture, one code path.** The weapons and classes screens each animated their rows their own way, and a level
+  landed differently on each (the ability's ghost vanished and grew back, the gun's slid on). Both now go through
+  `StatParts.LevelRow` (`rolling` underneath): a screen hands in its numbers, its level, and when its counts start from
+  nothing (`Start`: the screen opening, a pick). Anything that moves alike on two screens is one function.
+- **A level landing never replays the row's entrance.** The row stays; its numbers and bar roll on from where they
+  stood. A level can raise another stat than the row showed: it rolls from that stat's value a level before
+  (`ValueFrom`), never from 0.
+- **A bar has to mean something.** Health had a bar against nothing ("it has nothing to compare to"); only levels and
+  a scale of steps (threat) get one.
+- **What a bar meets is square there**: the bonus's bar is round on its left and square where it meets its band
+  (`Components.Corner(radius, side)`); a fully rounded bar read as a pill stuck on.
+- **Room on a phone decides the layout**: the index panel is not raised there, so a recipe's effects are chips two to
+  a row named as the run's upgrade cards ("+10% GREED"), and words every potion shares (RARER BREWS, MYTHIC LASTS 2
+  MATCHES on the potions tab already) are left out.
+- **A row that shrinks to fit gives its pieces fixed widths**: tags sized by their own word drew more room after the
+  word than before it under the row's UIScale. The index measures each word (`GetTextBoundsAsync`) and sets the tag's
+  width. **That measure answers at once offline, so it is deferred**: asked from inside a derive and answered there,
+  it wrote a source while vide was still running the derive ("effect error: attempt to call a boolean value" in
+  vide's graph). Never write a source from inside the derive that reads it.
 
 ### Cards in the world (the upgrade pick, `UpgradePickController`, 2026-11-21)
 
@@ -902,7 +937,7 @@ cards, the flat slab, the Gems counter, a plaque, CREATE and EXIT). Previews and
 | `FlatSlab(spec)` | the lobby's PLAY / WEAPONS / CLASSES (one colour, `Face`) | `gloss()` with colours worked out of `Face` |
 | `Card(spec)` | anything carrying a picture (every `ItemCard`, HEAL ALL, ability and upgrade cards, the mode plate) | its own, with a name plate when `Band` is set |
 | `DarkPlate(spec)` | every button NOT picked (tabs, tiles, TRY / SHOW, REROLL, week tabs, the count picker) | its own |
-| `Panel(spec)` | a window or a surface, never a button | its own, the faintest rim light |
+| `Panel(spec)` | a window or a surface, never a button | its own, the glass look (picked off `tools/uimatt/Panels.story.luau`, 2026-12-01) |
 | `Plaque(props)` | key badges, the vote count | its own |
 
 **How a slab is built** (`gloss()`), outside in, every corner rounded (`GLOSS_CORNER` 6):

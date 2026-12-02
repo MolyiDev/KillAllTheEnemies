@@ -1,7 +1,8 @@
 -- The lobby's shooting range on the server (RangeCore). Whoever stands in it is offered guns (Range.Offer) and holds
 -- the one they picked of those, and loses both on the way out. Walked in, the offer is their loadout, one gun a tier;
 -- brought by the weapons screen's TRY, only the gun they are trying, owned or not, since trying costs nothing. Every shot is run as the match's WeaponService runs one: re-cast from
--- the character's own head with this side's seed and spread, against the hall and the standing dummies' aim shapes.
+-- the character's own head with this side's seed and spread, against the hall and the standing dummies' aim shapes,
+-- and a shot that flies (TGun.ProjectileSpeed) is dealt where it stops when it gets there, as the match deals it.
 -- A dummy's health, its fall and its standing back up are decided here; every client draws them (RangeController).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
+local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -34,6 +36,9 @@ local ClientNetworkRange = Network.Client.Range
 
 local GUNS = DataCore.Guns.ById
 local GunsTune = GunsCore.Tune
+local SpatulaTune = SpatulaCore.Tune
+-- A flight is swept in steps of at most this many studs (the match's Smack's), so no dummy is jumped.
+local SWEEP_STEP = 1.5
 local FLAT_XZ = Vector3.new(1, 0, 1)
 
 local Tune = table.freeze({
@@ -65,6 +70,45 @@ type TArmed = {
 	LookedAt: number,
 }
 
+type TProjectile = {
+	InstanceId: number,
+	Gun: TData.TGun,
+	At: Vector3,
+	Body: number,
+	Damage: number,
+	LandAt: number,
+	IsCrit: boolean,
+}
+
+-- A dummy the Spatula batted, flying (SpatulaCore.TFlight): the shooter's id, when it left, how far its line is swept, the swing's damage figure, its chain's generation, whether a flip's, and the dummies it has bowled.
+type TRangeFlight = {
+	InstanceId: number,
+	Flight: SpatulaCore.TFlight,
+	LeftAt: number,
+	SweptTo: number,
+	Figure: number,
+	Generation: number,
+	IsFlip: boolean,
+	Struck: { [number]: true },
+}
+
+-- What bats a dummy (batDummies): the shooter's id, the swing's damage figure, the chain's generation of what it bats,
+-- whether a flip's, and its way: away (IsAway) from From (along Way when on top of it), or bent off Way by a body
+-- flying at From.
+type TBatCause = {
+	InstanceId: number,
+	Figure: number,
+	Generation: number,
+	IsFlip: boolean,
+	IsAway: boolean,
+	From: Vector3,
+	Way: Vector3,
+}
+
+-- A Spatula swing (smack): from the head along the aim, its damage figure at the gun's level before a crit, whether
+-- it is one, and the shooter's id.
+type TSwing = { Origin: Vector3, Direction: Vector3, Figure: number, IsCrit: boolean, InstanceId: number }
+
 local RangeService = {}
 
 local dummies: { RangeCore.TDummy } = {}
@@ -93,6 +137,15 @@ local bodyDummies: { number } = {}
 local standingFeet: { [number]: Vector3 } = {}
 local pelletDirections: { Vector3 } = {}
 local hitDamage: { [number]: number } = {}
+-- Shots in flight: where each stops, the dummy it stopped in (0 for none), and the os.clock it gets there.
+local projectiles: { TProjectile } = {}
+-- The Spatula's dummies in flight (SpatulaCore): batted by a swing, a flying dummy or a flip's landing, each bowling the
+-- standing dummies near its line, on os.clock.
+local rangeFlights: { TRangeFlight } = {}
+-- Scratch: the feet of each dummy a blow is about to empty, to bat it from there.
+local battedFeet: { [number]: Vector3 } = {}
+-- Rolls each shot's crit (GunsCore.Tune.CRIT_CHANCE), as the match's WeaponService does.
+local critRandom = Random.new()
 local aims: { { Character: number, Pitch: number, Yaw: number } } = {}
 local checkAccumulator = 0
 local aimsAccumulator = 0
@@ -247,7 +300,7 @@ local function addSplash(at: Vector3, radius: number, damage: number, directHit:
 end
 
 -- Each dummy's share of the volley as one blow (only standing ones were hit): down it goes when that empties it.
-local function payOut(instanceId: number, now: number)
+local function payOut(instanceId: number, now: number, isCrit: boolean)
 	for index, damage in hitDamage do
 		local left = healths[index] - damage
 		local outcome = EOutcome.Hit
@@ -257,10 +310,147 @@ local function payOut(instanceId: number, now: number)
 			outcome = if damage >= RangeCore.HEALTH * RangeCore.OVERKILL_RATIO then EOutcome.Overkill else EOutcome.Kill
 		end
 		healths[index] = left
-		ServerNetworkRange.Hit.FireAll(index, instanceId, damage, outcome)
+		ServerNetworkRange.Hit.FireAll(index, instanceId, damage, outcome, isCrit)
 	end
 
 	table.clear(hitDamage)
+end
+
+-- `hitDamage`'s blows, from `cause`, paid out (payOut), and each dummy they empty batted on while its chain may still
+-- bowl (SpatulaCore's BOWL_GENERATIONS): it flies as the match's bodies do.
+local function batDummies(cause: TBatCause, now: number, isCrit: boolean)
+	table.clear(battedFeet)
+	for index, damage in hitDamage do
+		if healths[index] - damage <= 0 then battedFeet[index] = standingFeet[index] end
+	end
+	payOut(cause.InstanceId, now, isCrit)
+	if cause.Generation > SpatulaTune.BOWL_GENERATIONS then return end
+
+	local from, way = cause.From, cause.Way
+	for _, feet in battedFeet do
+		local away = if cause.IsAway then SpatulaCore.Away(from, feet, way) else SpatulaCore.Deflect(way, from, feet)
+		rangeFlights[#rangeFlights + 1] = {
+			InstanceId = cause.InstanceId,
+			Flight = SpatulaCore.Bat(feet, away, cause.IsFlip),
+			LeftAt = now,
+			SweptTo = 0,
+			Figure = cause.Figure,
+			Generation = cause.Generation,
+			IsFlip = cause.IsFlip,
+			Struck = {},
+		}
+	end
+end
+
+-- What a flying dummy deals (a bowl or a landing), `isAway` from `from` or bent off its way by a body flying there.
+local function chainCause(flight: TRangeFlight, isAway: boolean, from: Vector3): TBatCause
+	return {
+		InstanceId = flight.InstanceId,
+		Figure = flight.Figure,
+		Generation = flight.Generation + 1,
+		IsFlip = false,
+		IsAway = isAway,
+		From = from,
+		Way = flight.Flight.Way,
+	}
+end
+
+-- The Spatula's swing (SpatulaCore), as the match's Smack deals it: the nearest standing dummies in its sector take
+-- the blow, and each it kills is batted away to bowl over the dummies it flies through (stepFlights).
+local function smack(entry: TArmed, swing: TSwing, now: number)
+	local count = entry.ShotCount
+	local reach, cosHalf, most = SpatulaCore.Sector(count)
+	local isFlip = SpatulaCore.IsFlip(count)
+	local origin = swing.Origin
+	local way = SpatulaCore.Away(origin, origin + swing.Direction, swing.Direction)
+	local swung = swing.Figure * (if isFlip then SpatulaTune.FLIP_SCALE else 1)
+	local met: { { Index: number, DistanceSq: number } } = {}
+	for index, feet in standingFeet do
+		local dx, dz = feet.X - origin.X, feet.Z - origin.Z
+		if not SpatulaCore.InSector(dx, dz, dummies[index].Aim.z, way.X, way.Z, reach, cosHalf) then continue end
+		met[#met + 1] = { Index = index, DistanceSq = dx * dx + dz * dz }
+	end
+	table.sort(met, function(a, b)
+		return a.DistanceSq < b.DistanceSq
+	end)
+	for rank = 1, math.min(most, #met) do
+		hitDamage[met[rank].Index] = swung * (if swing.IsCrit then GunsTune.CRIT_MULTIPLIER else 1)
+	end
+	batDummies({
+		InstanceId = swing.InstanceId,
+		Figure = swung,
+		Generation = 1,
+		IsFlip = isFlip,
+		IsAway = true,
+		From = origin,
+		Way = way,
+	}, now, swing.IsCrit)
+end
+
+-- A low flight swept on to `t` seconds in: every standing dummy near its line, under it, not yet struck by it, takes
+-- the bowl's share and is batted on when it dies.
+local function sweepFlight(flight: TRangeFlight, t: number, now: number)
+	local path = flight.Flight
+	local from = flight.SweptTo
+	flight.SweptTo = t
+	local steps = math.max(1, math.ceil((t - from) * path.Speed / SWEEP_STEP))
+	for step = 1, steps do
+		local at = from + (t - from) * step / steps
+		if SpatulaCore.Height(path, at) > SpatulaTune.BOWL_HEIGHT then continue end
+		local point = SpatulaCore.At(path, at)
+		for index, feet in standingFeet do
+			if flight.Struck[index] or ((feet - point) * FLAT_XZ).Magnitude > SpatulaTune.BOWL_RADIUS then continue end
+			flight.Struck[index] = true
+			hitDamage[index] = flight.Figure * SpatulaTune.BOWL_SHARE
+		end
+	end
+	if not next(hitDamage) then return end
+
+	batDummies(chainCause(flight, false, SpatulaCore.At(path, t)), now, false)
+end
+
+-- A flip's dummy coming down: every standing dummy within its burst takes its share, and what dies is batted away.
+local function landFlight(flight: TRangeFlight, now: number)
+	local path = flight.Flight
+	local landing = SpatulaCore.At(path, path.Seconds)
+	for index, feet in standingFeet do
+		if ((feet - landing) * FLAT_XZ).Magnitude > SpatulaTune.LAND_RADIUS then continue end
+		hitDamage[index] = flight.Figure * SpatulaTune.LAND_SHARE
+	end
+	if not next(hitDamage) then return end
+	batDummies(chainCause(flight, true, landing), now, false)
+end
+
+-- Every batted dummy's frame, against the dummies standing now.
+local function stepFlights(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeFlights, 1, -1 do
+		local flight = rangeFlights[index]
+		local seconds = flight.Flight.Seconds
+		local t = math.min(now - flight.LeftAt, seconds)
+		if not flight.IsFlip then
+			if flight.Generation <= SpatulaTune.BOWL_GENERATIONS then sweepFlight(flight, t, now) end
+		elseif t >= seconds then
+			landFlight(flight, now)
+		end
+		if t < seconds then continue end
+		rangeFlights[index] = rangeFlights[#rangeFlights]
+		rangeFlights[#rangeFlights] = nil
+	end
+end
+
+-- The pad a lob's dummies are widened by, for lobCast.
+local lobPad = 0
+
+-- What a lob meets between two points (GunsCore.TLobCast): the standing dummies, then the range's walls and floor.
+local function lobCast(from: Vector3, offset: Vector3): (number?, RaycastResult?, number)
+	local length = offset.Magnitude
+	if length < 1e-6 then return nil, nil, 0 end
+	local wall, wallDistance = sightCast(from, offset, sightParams)
+	local body, bodyDistance = GunsCore.CastBodies(bodies, from, offset / length, wallDistance, lobPad, -1)
+	if body > 0 then return bodyDistance, nil, body end
+	if wall then return wallDistance, wall, 0 end
+	return nil, nil, 0
 end
 
 local function shoot(
@@ -268,6 +458,7 @@ local function shoot(
 	entry: TArmed,
 	origin: Vector3,
 	direction: Vector3,
+	aimDistance: number,
 	instanceId: number,
 	isFocused: boolean
 )
@@ -275,13 +466,25 @@ local function shoot(
 	local profile = DatabaseService.Get(player)
 	local level = (if profile then LoadoutCore.LevelOf(profile.Loadout.Owned, gun) else nil) or 1
 	local pellets = math.min(gun.Pellets, GunsTune.MAX_PELLETS)
-	local pelletDamage = LoadoutCore.Damage(gun, level) / gun.Pellets
+	local isCrit = critRandom:NextNumber() < GunsTune.CRIT_CHANCE
+	local pelletDamage = LoadoutCore.Damage(gun, level) / gun.Pellets * (if isCrit then GunsTune.CRIT_MULTIPLIER else 1)
 	local pad = gun.HitRadius + GunsTune.LAG_PAD
 	local splashRadius = gun.SplashRadius
 	local pierce = gun.Pierce or 0
 	local now = os.clock()
 	local serverTime = Workspace:GetServerTimeNow() - player:GetNetworkPing()
 	gatherBodies(serverTime, now)
+	if gun.Spell == "Smack" then
+		local swing = {
+			Origin = origin,
+			Direction = direction,
+			Figure = LoadoutCore.Damage(gun, level),
+			IsCrit = isCrit,
+			InstanceId = instanceId,
+		}
+		smack(entry, swing, now)
+		return
+	end
 	local spreadDeg = GunsCore.SpreadDeg(gun, isFocused)
 	GunsCore.PelletDirections(
 		direction,
@@ -292,10 +495,39 @@ local function shoot(
 		GunsCore.FanDeg(gun, isFocused)
 	)
 
+	local projectileSpeed = gun.ProjectileSpeed
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
+		-- A lob comes down on the aim and is dealt where its way ends, when it gets there.
+		if gun.Lob then
+			lobPad = pad
+			local path = GunsCore.Lob(gun, origin, origin + unit * aimDistance, lobCast)
+			projectiles[#projectiles + 1] = {
+				InstanceId = instanceId,
+				Gun = gun,
+				At = path.At,
+				Body = if path.Body > 0 then bodyDummies[path.Body] else 0,
+				Damage = pelletDamage,
+				LandAt = now + path.Seconds,
+				IsCrit = isCrit,
+			}
+			continue
+		end
 		local wall, wallDistance = sightCast(origin, unit * gun.Range, sightParams)
 		local body, distance = GunsCore.CastBodies(bodies, origin, unit, wallDistance, pad, -1)
+		if projectileSpeed then
+			local reach = if body > 0 then distance else wallDistance
+			projectiles[#projectiles + 1] = {
+				InstanceId = instanceId,
+				Gun = gun,
+				At = origin + unit * reach,
+				Body = if body > 0 then bodyDummies[body] else 0,
+				Damage = pelletDamage,
+				LandAt = now + reach / projectileSpeed,
+				IsCrit = isCrit,
+			}
+			continue
+		end
 		local stoppedIn = nil
 		local piercesLeft = pierce
 		while body > 0 do
@@ -314,7 +546,29 @@ local function shoot(
 		end
 	end
 
-	payOut(instanceId, now)
+	if projectileSpeed then return end
+	payOut(instanceId, now, isCrit)
+end
+
+-- A shot in flight gets there: the dummy it stopped in takes its damage if still in the blast, the rest in it
+-- GunsCore's share.
+local function stepProjectiles(now: number)
+	for index = #projectiles, 1, -1 do
+		local projectile = projectiles[index]
+		if now < projectile.LandAt then continue end
+		projectiles[index] = projectiles[#projectiles]
+		projectiles[#projectiles] = nil
+
+		gatherBodies(Workspace:GetServerTimeNow(), now)
+		local radius = projectile.Gun.SplashRadius or 0
+		local struck = projectile.Body
+		local struckFeet = standingFeet[struck]
+		if struckFeet and ((projectile.At - struckFeet) * FLAT_XZ).Magnitude <= radius then
+			hitDamage[struck] = projectile.Damage
+		end
+		addSplash(projectile.At, radius, projectile.Damage * GunsTune.SPLASH_SHARE, struck)
+		payOut(projectile.InstanceId, now, projectile.IsCrit)
+	end
 end
 
 -- The booth nobody stands in, the nearest the middle first; all taken, the least crowded.
@@ -389,7 +643,7 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	entry.Look = toAim.Unit
 	entry.LookedAt = now
 
-	shoot(player, entry, origin, toAim.Unit, instanceId, isFocused)
+	shoot(player, entry, origin, toAim.Unit, toAim.Magnitude, instanceId, isFocused)
 	ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount, isFocused)
 end)
 
@@ -444,6 +698,9 @@ RangeService.OnStart = function()
 	sightParams = RangeCore.SightParams()
 
 	RunService.Heartbeat:Connect(function(dt: number)
+		if #projectiles > 0 then stepProjectiles(os.clock()) end
+		if #rangeFlights > 0 then stepFlights(os.clock()) end
+
 		checkAccumulator += dt
 		if checkAccumulator >= Tune.CHECK_SECONDS then
 			checkAccumulator = 0

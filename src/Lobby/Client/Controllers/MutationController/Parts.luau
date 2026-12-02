@@ -1,9 +1,10 @@
 --!nonstrict
 -- What the Mutation Lab's pieces share: his panel's rect, the open's clock and curves, the rarities' looks, a
--- potion's words, and his section header and flat tag.
+-- potion's words, and his section header and word tag.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -228,47 +229,20 @@ function Parts.Header(
 	})
 end
 
--- His flat tag (x10, NEW POTION, EPIC): a block of `accent` with a dark lip, its word in ink or white. `text` and
--- `accent` may be sources. Its frame is sized by the caller (`props.Size`), or, given `padX`, it is that many px
--- wider than its word on each side and only its height is the caller's: the word sizes the frame, never a scaled
--- child, which AutomaticSize cannot measure.
+-- A word tag (x10, NEW POTION, EPIC; Components.Tag) in `accent`, its word in ink or white. `text`, `accent` and
+-- `isInk` may be sources. Its size is the caller's (`props.Size`), the word centred; or, given `padX`, it is that many
+-- px wider than its word on each side and only its height is the caller's.
 function Parts.Tag(text: any, accent: any, isInk: any, textSize: number, props: { [any]: any }, padX: number?): Frame
-	return create("Frame")({
-		Name = "Tag",
-		AutomaticSize = if padX then Enum.AutomaticSize.X else nil,
-		BackgroundColor3 = accent,
-		BorderSizePixel = 0,
-		ZIndex = 5,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Lip",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.fromScale(0, 1),
-			Size = UDim2.new(1, 0, 0, 2),
-			BackgroundColor3 = Color3.new(),
-			BackgroundTransparency = 0.7,
-			BorderSizePixel = 0,
-		}),
-		create("TextLabel")({
-			AnchorPoint = if padX then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5),
-			Position = if padX then UDim2.fromScale(0, 0.5) else UDim2.fromScale(0.5, 0.5),
-			Size = if padX then UDim2.fromOffset(0, textSize) else UDim2.new(1, 0, 0, textSize),
-			AutomaticSize = if padX then Enum.AutomaticSize.X else nil,
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = textSize,
-			TextColor3 = function()
-				local ink = if type(isInk) == "function" then isInk() else isInk
-				return if ink then Palette.Ink else Palette.White
-			end,
-			Text = text,
-			ZIndex = 2,
-			if padX
-				then create("UIPadding")({ PaddingLeft = UDim.new(0, padX), PaddingRight = UDim.new(0, padX) })
-				else nil,
-		}),
-		props,
-	})
+	local size: UDim2 = props.Size
+	return Components.Tag({
+		Accent = accent,
+		Text = text,
+		IsInk = isInk,
+		Height = size.Y.Offset,
+		Width = if padX then nil else size.X.Offset,
+		TextSize = textSize,
+		Pad = padX or 0,
+	}, { ZIndex = 5, props })
 end
 
 -- One ring thrown out of a piece: its own outline grown `reach` px off it and fading as `t` runs 0 to 1. Out of the

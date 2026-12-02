@@ -117,7 +117,24 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
 - **The pack's guns into the game:** `Assets/models/GunSources/BlockyPack/` (`guns.py` describes each gun, then
   `bake.py`, `export.py` in Blender, `upload.py` through Tripwire, `build.sh`): Models.md section 20. A gun of
   ours built in the pack's kit goes through the same files (`made` in `guns.py`; its generator in its own folder,
-  `GunSources/MultiPistol/`): Models.md section 21, with what each kind of change has to upload again.
+  `GunSources/MultiPistol/`): Models.md section 21, with what each kind of change has to upload again. **The
+  pack's style is few plain boxes** (8 to 22 a model), round things painted round and a taper or a point a
+  Blockbench mesh, never steps of boxes; a model of the thing in `~/Downloads/models` is studied first; and a held
+  model's grips are placed by running the game's hold code on a stand-in of plain parts before it is shown
+  (`GunSources/RocketLauncher/hold/check.sh`): Models.md section 23, Viewmodel.md section 10.
+- **Equipment models** (`Assets/models/Equipment/`): `packs/fit_fine.py` fits a bought Minecraft armour pack
+  (Berserk, Mage) onto R6 at 0.125 studs a pixel (what the game wears since 2026-12-01; `packs/fit_r6.py` is the first,
+  quarter-stud fit, kept), `blocky/make_equipment.py` builds our own pieces in that style at the same pixel,
+  `check_faces.py` finds faces that flicker, `export_obj.py` writes one mesh a body part with its attachment and a
+  texture with gutters, then `to_fbx.py` (Blender), `upload.py` (Tripwire) and `build.sh` make
+  `equipment_models.rbxm`, which Rojo maps into both places. The rules the user set: a worn piece's pixel is
+  measured against the body and the guns before building; what goes round a body part grows with it and everything
+  else keeps its pixels; pieces that met in the pack still meet; no flicker (any two faces in one plane); the body
+  never shows where the pack hid it; a piece goes round a body part and never through it (the head too: look at
+  the neck with the helmet off). The fit prints a count
+  for each of those: read them before showing anything. **Never write a property into a model
+  file by hand** (`ResampleMode` in the `.rbxm` left every MeshPart Rojo synced a blank box): after any change to a
+  model file, count blank MeshParts in a playtest. Models.md section 22 is the method and the rounds it took.
 - **Hand-painted guns, built in Blender** (the pack in `models/fbx`): a gun is one short file of pieces on
   `Assets/models/GunSources/painted/gunkit.py` (unwrap with shared texels, bake, `paint.py` for the colour map and
   the emissive mask, the upload files), run inside the user's open Blender; `painted/study/` measures a pack and a
@@ -125,6 +142,9 @@ live in the project files (`servePlaceIds`, old ones in a comment) and in `EPlac
   the whole method and what the user sent back; `GunSources/HeavyMinigun/` is the example.
 - **A reference clip's camera shake:** `python3 tools/clipshake.py <clip> <start s> <seconds> [crop]` prints the
   whole-frame shift between frames for every fifth of a second. Measure the reference before tuning ours.
+- **A reference game's effects** (a Unity export, `../Guns N Goblins`): `python3 -I tools/unity/psdump.py <Assets>
+  <prefab or folder>` prints every particle system as numbers. Ideas taken from one are filmed before and after
+  first (`Assets/effects/gng`, VFX.md section 50): the user picks from films.
 
 ## Architecture
 
@@ -205,7 +225,8 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
 - **MatchService**: arrival (handshake via `GlobalServer.Utils.JoinData`), run setup and teardown, the wipe, revive
   offers after a clear (`EProducts.Revive`).
 - **RoundService** + **RoundCore**: wave sizes, scales, the boss, rewards (Gold, Gems, XP %, records per map and party
-  category) paid once per clear; kill Gold on each kill with its coin picture (`Economy.Coins`).
+  category) paid once per clear; kill Gold on each kill with its coin picture (`Economy.Coins`), a jackpot now and
+  then (`RoundCore.JACKPOT_*`: several kills' Gold thrown as a fountain).
 - **BossService**'s executions (PlanBosses.md): a player any enemy's blow kills while a boss is up is not burst.
   The boss claims the body (`CharacterService.Claim`: a revive of them meanwhile is the scene's to answer, and the wipe waits), goes to
   it, plays its scene, and settles the ending a little before the clips' trigger: a revive asked for by then is the
@@ -249,8 +270,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   (`Weapons.Fire`; held, the cone is `GunsCore.SpreadDeg`'s focused one); the server shoots from the
   character's head with its own seed and spread, tests the arena and the enemies' aim shapes (`GunsCore.RayCylinder`
   over the spatial hash; no rewind yet, `GunsCore.Tune.LAG_PAD` instead) and pays one `DamageMultiple` per damage
-  figure. Bullets can go on through bodies (`TGun.Pierce`) and a shot can shove survivors (`TGun.Knockback`,
-  `EnemyMovementService.Push`). **A shot is a line from the head, not the camera's**: the point under the crosshair,
+  figure. Bullets can go on through bodies (`TGun.Pierce`; a body a pellet pulverizes costs it no pierce,
+  `GunsCore.Tune.OVERKILL_PIERCE_KEEP`) and a shot can shove survivors (`TGun.Knockback`,
+  `EnemyMovementService.Push`). A trigger pull is a crit now and then (`GunsCore.Tune.CRIT_*`: double damage, its
+  flag on `Enemies.DamagedMultiple` / `KilledMultiple`, drawn as `enemyImpacts`' Crit and a Crit number). **A shot is a line from the head, not the camera's**: the point under the crosshair,
   shot from the head, climbs over the bodies behind or digs into the floor, so every gun's shot is lined up on the
   client (`GunsCore.LineUp`: still into the aimed body, through as many as its pierce allows, past floors and ledges,
   judged with the server's pad), and tracers are the head's line drawn from the muzzle. Client: `WeaponController`
@@ -278,10 +301,19 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   its `TGun.Sound` bag under `Sounds.Guns`; a spell plays none of it: its own controller plays its sounds
   (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). A spell's aim passes over a body an eye already up
   will burst on (`WeaponController`'s `spellPoint`; the balance tool aims the same, Balance.md section 3), and a
-  tool that poses itself (the book) is drawn in first person by `ViewmodelController` through its `Pose` hook, never a
-  view of its own (Viewmodel.md section 4).
+  tool that poses itself (the book, the Spatula) is drawn in first person by `ViewmodelController` through its hold's
+  Poser (`Posers`), never a view of its own (Viewmodel.md sections 4 and 11).
+  A gun whose shot flies (`TGun.ProjectileSpeed`, the Rocket Launcher) is dealt where it stops when it gets there,
+  on the beat its clients' `gunFx` lands it; a kit with a `Blast` throws what it kills out of it (`Client/Utils/blasts`).
+  A lobbed one (`TGun.Lob`, the Grenade Launcher) comes down on the aim on an arc `GunsCore.Lob` traces on every side
+  with that side's own cast: a body stops it, the arena bounces it once, then it blows (VFX.md 48).
+  Its sounds are data too: `TGun.FlightSound` rides the shot until it lands and `BlastSound` plays where it lands
+  (`gunFx`), and `CycleDelay` times a `CycleSound` whose piece lands at another moment than the pump's.
   A gun that fires no bullet names its spell (`TGun.Spell`): its shots are dealt by `WeaponService/Spells/<name>`
-  (one module a `TGunSpell`, the Eye Book's `Eye`), and every other gun is data alone.
+  (one module a `TGunSpell`, the Eye Book's `Eye`, the Spatula's swing `Smack`), drawn by the caster its controller
+  puts in `WeaponController.SpellCasters`, and every other gun is data alone. A melee weapon (Hold "Melee", the
+  Spatula) has a `Tip`, not a Muzzle, and poses itself (`SpatulaController`, `ViewmodelController.Posers`); the bodies
+  it kills fly the server's flights through `Client/Utils/launches` (Models.md 26, VFX.md 52).
   Console: `gun <name>` swaps the gun.
 - **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each, listed from
   `Data/Abilities`; everybody is Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and
@@ -298,11 +330,16 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   targets; turrets shoot the nearest enemy and credit their owner.
 - **EquipmentService** (global) + **EquipmentCore**: pieces kept for good (`Data/Equipment`, `TProfile.Equipment` by
   Name; an `EarlyUnlock` piece is everybody's), one per slot, each shown on the avatar or not. A match reads what the
-  worn ones add (`StatOf`: max health in CharacterService, armor on each blow, kill Gold in RoundService);
-  **EquipmentDropsService** rolls a boss's pieces for every player as it dies. Every client draws everybody's shown
-  pieces (`EquipmentWearController`: classic rigid accessories in `Models.Equipment`, welded by the attachment each
-  names, which R6 bodies carry). Lobby screen: the classes screen's EQUIPMENT tab (`EquipmentController`). Console:
-  `gear give <piece|all>` / `gear clear`.
+  worn ones add (`StatOf`: max health in CharacterService, armor on each blow, kill Gold in RoundService, damage in
+  EnemiesService, ability haste in AbilityService and, for the client's own count, `GlobalClient.Utils.wornEquipment`);
+  **EquipmentDropsService** rolls a boss's pieces for every player as it dies. **A set** (`TEquipment.Set`,
+  `EquipmentCore.SETS`: Berserk, Mage) adds its own stats once one of its pieces is in every slot. **A skin** is the
+  piece's own record with another model's look (`TEquipment.Skins`, `EquipmentCore.Look`; owned and picked per piece
+  in `TProfile.Equipment.SkinsOwned` and `Skins`, on the equipment screen's swatches), as a gun's is. Every client
+  draws everybody's shown pieces in their looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
+  Folder a piece and look, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
+  can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). Lobby screen: the classes screen's
+  EQUIPMENT tab (`EquipmentController`). Console: `gear give <piece|all>` / `gear clear` / `gear skin <piece> [look]`.
 
 ### Enemies and navigation
 
@@ -322,8 +359,10 @@ This is the part that makes the game: keep its rules when the enemies change.
   `EnemiesController` becomes a blend, every one-shot is watched to its end, and a hand-over the camera holds on (an
   intro's end) is authored into the clip instead.
 - **A kill ragdolls** on the client (`Client/Utils/ragdoll`), colliding with the floor only (raycasts at
-  `Workspace.Arena`), then sinks and is destroyed; `MAX_CORPSES` caps them. An **overkill** (a blow worth 4x max
-  health, decided by `EnemiesService`) bursts instead. **Nothing may raycast or overlap-query an enemy**: ask
+  `Workspace.Arena`), then sinks and is destroyed; `MAX_CORPSES` caps them. A corpse keeps its own Highlight, the
+  kill's flash fading into ash (`stepCorpseHighlight`), the first to give way at the cap: a rig's texture is a
+  `TextureID`, so nothing else can tint it. An **overkill** (a blow worth 4x max health, decided by
+  `EnemiesService`) bursts instead, its head thrown highest (`enemyImpacts`' `throwHead`). **Nothing may raycast or overlap-query an enemy**: ask
   `EnemiesCore.EnemiesSpatialHash`.
 - **A boss is a giant under fire**: no flinch, no last-few outline and only a faint tint a blow; each bullet's light
   and sound land where it goes in (`EnemyImpacts.EmitBossHit`, from the client's own bullets), and the body reacts at
@@ -382,6 +421,9 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   can throw one template from two places in a frame takes its copies in turn (`gunFx`, `enemyImpacts`).
 - A new boss's effects: VFX.md section 44 is the order of work and what the user expects (the last boss's weight,
   nothing appearing in one frame, no Neon lines on the floor), section 43 the Spider Queen's kit to start from.
+- An explosion carries the shared glow (`kit.afterglow`, `rays`, `streaks`, `pops`, `glints` in
+  `Assets/effects/pistol`): VFX.md section 51 has the layers, how to size them to a blast and how to check them. A
+  preview whose log says `yielded` or `script error` drew nothing: fix the preview before judging the effect.
 - The tier also switches the place's own Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
   `performance/optimization-2026-11-26/RESULTS.md`.
@@ -409,7 +451,8 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
   `UI/ScreenMotion` (open and shut: panels drop in top to bottom, titles slide in from the left, a panel's content one
   short wave of rows, grids a diagonal wave, EXIT with the first panel, everything lifting out together), `UI/TabBar`
   (every tab bar; the daily screen's header is the model), `UI/Heading` (rules, window / panel / section titles, gold
-  info words), `UI/DetailParts` (a details panel's ?, cost block, SHOW / HIDE, slab words). A new look is a change to
+  info words), `UI/DetailParts` (a details panel's ?, cost block, SHOW / HIDE, slab words), `UI/StatParts` (every
+  stat: a row over a level bar, a bonus on its band, a stat that levels through `LevelRow`). A new look is a change to
   the shared part, made once for every screen: matching numbers screen by screen drifted for six rounds in one day.
   Before showing a UI change, compare it across screens (`tools/uimatt/compare.py rest` and `film`) and run
   `tools/uimatt/sweep.py`.

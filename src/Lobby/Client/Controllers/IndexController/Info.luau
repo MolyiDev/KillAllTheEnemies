@@ -10,6 +10,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -17,7 +18,9 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -29,6 +32,7 @@ local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
@@ -77,19 +81,17 @@ local Layout = table.freeze({
 	DESCRIPTION = Vector2.new(24, 552),
 	DESCRIPTION_SIZE = Vector2.new(392, 66),
 	DESCRIPTION_TEXT = 21,
-	-- The stat boxes: each column's left, each row's top, their size; inside one the caption and the value.
-	STAT_XS = { 24, 226 },
-	STAT_YS = { 646, 742 },
-	STAT_SIZE = Vector2.new(190, 84),
-	STAT_LABEL = Vector2.new(16, 15),
-	STAT_LABEL_TEXT = 20,
-	STAT_VALUE = Vector2.new(16, 38),
-	STAT_VALUE_TEXT = 32,
-	-- A recipe's effects box, across both columns of the second row: its two lines' tops and letters.
-	EFFECT_YS = { 36, 58 },
-	EFFECT_TEXT = 21,
-	-- Three or four effects (a boss's souls) go two to a line, both lines at one size.
-	EFFECT_PAIRED_TEXT = 20,
+	-- The stats under the description (StatParts): their top, width and the gap between rows. An enemy's are rows; a
+	-- recipe's are its BREWED row, then EFFECTS and its effects as chips two to a row: four rows of effects would not
+	-- fit under the description on a phone, where the panel is not raised. An enemy's four rows (three line rows and
+	-- the threat's bar) end 24 over the panel's foot (826).
+	STATS_TOP = 626,
+	STATS_WIDTH = 392,
+	ROW_GAP = 4,
+	CHIP_GAP = 12,
+	EFFECTS_GAP = 10,
+	EFFECTS_TITLE = 24,
+	EFFECT_GAP = 8,
 })
 
 -- The info's panel drops in third, after the grid and the categories (ScreenMotion); its stage grows in with it and the
@@ -153,8 +155,6 @@ local HOME_FRICTION = 2 * Turn.HOME_DAMPING * 2 * math.pi / Turn.HOME_PERIOD
 local UNKNOWN_DESCRIPTION = "Kill one in a run to discover it."
 local UNKNOWN_RECIPE = "Brew it in the Mutation Lab to discover it."
 -- What a rarer brew adds and how long the rarest lasts, worded off the lab's rules.
-local RARER_WORDS = `UP TO {PotionsCore.MULTIPLIERS[ERarities.Mythic]}X`
-local MYTHIC_WORDS = `MYTHIC LASTS {PotionsCore.MYTHIC_MATCHES} MATCHES`
 
 -- The panel is raised to just under the top bar, its bottom staying put: the stage grows into the room, its picture
 -- kept in its middle, and what is written under it keeps its place.
@@ -191,133 +191,44 @@ local function rolled(
 	end)
 end
 
--- One of his four stat boxes: its caption and its value.
-local function statBox(column: number, row: number, caption: string, value: () -> string, color: () -> Color3): Frame
-	return create("Frame")({
-		Name = caption,
-		Position = UDim2.fromOffset(Layout.STAT_XS[column], Layout.STAT_YS[row]),
-		Size = UDim2.fromOffset(Layout.STAT_SIZE.X, Layout.STAT_SIZE.Y),
-		BackgroundColor3 = Parts.STAT_FACE,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.STAT_EDGE } }),
-		Label({
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(Layout.STAT_SIZE.X - 24, Layout.STAT_LABEL_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.STAT_LABEL_TEXT,
-			TextColor3 = Palette.Lavender,
-			Text = caption,
-			ZIndex = 5,
-		}),
-		Label({
-			Position = UDim2.fromOffset(Layout.STAT_VALUE.X, Layout.STAT_VALUE.Y),
-			Size = UDim2.fromOffset(Layout.STAT_SIZE.X - 24, Layout.STAT_VALUE_TEXT),
-			TextScaled = true,
-			TextColor3 = color,
-			Text = value,
-			ZIndex = 5,
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.STAT_VALUE_TEXT }),
-		}),
-	})
-end
-
--- A recipe's effects at Common: a stat box across both columns of the second row, its caption, how long the rarest
--- lasts on the right, and a line for each effect.
-local function effectsBox(effects: () -> { string }): Frame
-	local width = Layout.STAT_XS[2] + Layout.STAT_SIZE.X - Layout.STAT_XS[1]
-	local inner = width - 2 * Layout.STAT_LABEL.X
-	local isPaired = derive(function(): boolean
-		return #effects() > 2
-	end)
-	local lines = derive(function(): { string }
-		return if isPaired() then PotionsCore.TwoToALine(effects()) else effects()
-	end)
-	local textSize = derive(function(): number
-		return if isPaired() then Layout.EFFECT_PAIRED_TEXT else Layout.EFFECT_TEXT
-	end)
-	local function line(index: number): TextLabel
-		return Label({
-			Name = `Effect{index}`,
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.EFFECT_YS[index]),
-			Size = UDim2.fromOffset(inner, Layout.EFFECT_TEXT),
-			TextScaled = true,
-			Text = function()
-				return lines()[index] or ""
-			end,
-			ZIndex = 5,
-			create("UITextSizeConstraint")({ MaxTextSize = textSize }),
-		})
+-- A recipe's effect at Common for its chip: the upgrade's picture, how much it adds and its name, as the run's upgrade
+-- cards name it.
+type TEffectChip = { Icon: string, Amount: string, Words: string, IsUnknown: boolean? }
+local function effectChips(recipe: TData.TPotion): { TEffectChip }
+	local chips = {}
+	for index, effect in PotionsCore.Effects(recipe, ERarities.Common) do
+		local upgrade = DataCore.Upgrades.ById[effect.Upgrade]
+		local amount = math.floor(effect.Amount * upgrade.PercentScale + 0.5)
+		chips[index] = {
+			Icon = upgrade.Icon,
+			Amount = `+{amount}{if upgrade.PercentScale == 100 then "%" else ""}`,
+			Words = string.upper(upgrade.Name),
+		}
 	end
-
-	return create("Frame")({
-		Name = "EFFECTS",
-		Position = UDim2.fromOffset(Layout.STAT_XS[1], Layout.STAT_YS[2]),
-		Size = UDim2.fromOffset(width, Layout.STAT_SIZE.Y),
-		BackgroundColor3 = Parts.STAT_FACE,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = Parts.STAT_EDGE } }),
-		Label({
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(inner, Layout.STAT_LABEL_TEXT),
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.STAT_LABEL_TEXT,
-			TextColor3 = Palette.Lavender,
-			Text = "EFFECTS",
-			ZIndex = 5,
-		}),
-		-- Both captions span the box, one from each side: together they must fit `inner`.
-		Label({
-			Position = UDim2.fromOffset(Layout.STAT_LABEL.X, Layout.STAT_LABEL.Y),
-			Size = UDim2.fromOffset(inner, Layout.STAT_LABEL_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			FontFace = Font.DisplayBold,
-			TextSize = Layout.STAT_LABEL_TEXT,
-			TextColor3 = Theme.Rarities.Mythic.Accent,
-			Text = MYTHIC_WORDS,
-			ZIndex = 5,
-		}),
-		line(1),
-		line(2),
-	})
+	return chips
 end
 
--- A tag: filled in its colour (lettered in ink), or outlined in it.
-local function tag(word: string, color: Color3, isFilled: boolean, order: number): Frame
-	return create("Frame")({
-		Name = word,
-		LayoutOrder = order,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
-		BackgroundColor3 = color,
-		BackgroundTransparency = if isFilled then 0 else 1,
-		BorderSizePixel = 0,
-		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		if isFilled
-			then nil
-			else create("UIStroke")({
-				Color = color,
-				Thickness = 1.5,
-				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			}),
-		create("UIPadding")({
-			PaddingLeft = UDim.new(0, Layout.TAG_PAD),
-			PaddingRight = UDim.new(0, Layout.TAG_PAD),
-		}),
-		Label({
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = Layout.TAG_TEXT,
-			TextColor3 = if isFilled then Palette.Ink else color,
-			Text = word,
-			ZIndex = 5,
-		}),
-	})
+-- A recipe not brewed yet: two locked chips in the unknown's lavender, no amount.
+local UNKNOWN_CHIP = table.freeze({ Icon = EIcons.Lock, Amount = "", Words = "???", IsUnknown = true })
+local UNKNOWN_CHIPS = table.freeze({ UNKNOWN_CHIP, UNKNOWN_CHIP })
+
+-- The most effects a recipe has: a chip each, two to a row.
+local MOST_EFFECTS = 4
+
+-- A tag (Components.Tag): the category strong in its colour (lettered white on pink and violet as the rarities are, ink
+-- on the brighter ones), or a quiet one in it.
+-- `width` fixes its width (its word centred in it); nil sizes it to its word.
+local function tag(word: string, color: Color3, isFilled: boolean, order: number, width: number?): Frame
+	return Components.Tag({
+		Accent = color,
+		Text = word,
+		IsInk = color ~= Palette.Pink and color ~= Palette.Violet,
+		IsQuiet = not isFilled,
+		Height = Layout.TAG_HEIGHT,
+		TextSize = Layout.TAG_TEXT,
+		Pad = Layout.TAG_PAD,
+		Width = width,
+	}, { Name = word, LayoutOrder = order })
 end
 
 -- The stage: the picked enemy on its floor between his rings, turning to the hand; on the POTIONS page the picked
@@ -782,15 +693,98 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local found = if recipe then state.Potions()[recipe.Id] else nil
 		return if found then found.Brewed else 0
 	end, Timing.ROWS.STATS, 1)
-	local effects = derive(function(): { string }
+
+	-- The threat's step, run up from nothing as the enemy's numbers are.
+	local threatShown = rolled(state, actions, function(): number
+		return if isKnown() then threat().Step else 0
+	end, Timing.ROWS.STATS_LOW, 1)
+	local recipeChips = derive(function(): { TEffectChip }
 		local recipe = potion()
 		if not recipe then return {} end
-		if not isBrewed() then return { Parts.UNKNOWN, Parts.UNKNOWN } end
-		return LabParts.EffectLines(recipe, ERarities.Common)
+		if not isBrewed() then return UNKNOWN_CHIPS end
+		return effectChips(recipe)
 	end)
 
+	-- One of an enemy's stats as a row (StatParts.Meter), `index` down from the description.
+	local function statRow(index: number, spec: { [string]: any }): Frame
+		-- Every row above the threat's is a line row.
+		local top = Layout.STATS_TOP + (index - 1) * (StatParts.Look.LINE_ROW_HEIGHT + Layout.ROW_GAP)
+		return StatParts.Meter(spec, {
+			Position = UDim2.fromOffset(Layout.STAGE.X, top),
+			Size = UDim2.fromOffset(
+				Layout.STATS_WIDTH,
+				if spec.Cells then StatParts.Look.ROW_HEIGHT else StatParts.Look.LINE_ROW_HEIGHT
+			),
+		})
+	end
+
+	-- A recipe's BREWED row, then its effects as chips two to a row under EFFECTS.
+	local chipWidth = (Layout.STATS_WIDTH - Layout.CHIP_GAP) / 2
+	local effectsTop = Layout.STATS_TOP + StatParts.Look.LINE_ROW_HEIGHT + Layout.EFFECTS_GAP
+	local chipsTop = effectsTop + Layout.EFFECTS_TITLE + Layout.EFFECT_GAP
+	local chips = table.create(MOST_EFFECTS)
+	for index = 1, MOST_EFFECTS do
+		local column = (index - 1) % 2
+		local line = (index - 1) // 2
+		local chip = function(): TEffectChip?
+			return recipeChips()[index]
+		end
+		chips[index] = StatParts.Bonus({
+			IsStacked = true,
+			Icon = function()
+				local current = chip()
+				return if current then current.Icon else EIcons.Potion
+			end,
+			Amount = function()
+				local current = chip()
+				return if current then current.Amount else ""
+			end,
+			Words = function()
+				local current = chip()
+				return if current then current.Words else ""
+			end,
+			Accent = function()
+				local current = chip()
+				return if current and current.IsUnknown then Palette.Lavender else Palette.Green
+			end,
+		}, {
+			Name = `Effect{index}`,
+			Position = UDim2.fromOffset(
+				Layout.STAGE.X + column * (chipWidth + Layout.CHIP_GAP),
+				chipsTop + line * (StatParts.Look.STACKED_HEIGHT + Layout.EFFECT_GAP)
+			),
+			Size = UDim2.fromOffset(chipWidth, StatParts.Look.STACKED_HEIGHT),
+			Visible = function()
+				return chip() ~= nil
+			end,
+		})
+	end
+
+	-- Each tag word's width in design px, measured off the thread (TextService waits for the font): a tag in the row
+	-- that shrinks to fit is given its width, so its word stays in its middle. Sized by its own word, the shrunk row
+	-- drew more room after the word than before it.
+	local tagWidths = source({} :: { [string]: number })
+	local measuring: { [string]: boolean } = {}
+	local function measureTag(word: string)
+		if measuring[word] then return end
+		measuring[word] = true
+		-- Deferred: asked from inside the tags' derive, a measure answered at once would write its source while vide
+		-- is still running that derive.
+		task.defer(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Font = Font.Display
+			params.Size = Layout.TAG_TEXT - TextSizeBoost()
+			params.Text = word
+			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+			if not isMeasured then return end
+			local widths = table.clone(tagWidths())
+			widths[word] = math.ceil(bounds.X) + 2 * Layout.TAG_PAD
+			tagWidths(widths)
+		end)
+	end
+
 	-- A recipe's souls as its tags, one plus the other; hidden until it is brewed.
-	local function recipeTags(recipe, isShown: boolean): { Instance }
+	local function recipeTags(recipe, isShown: boolean, widths: { [string]: number }): { Instance }
 		local row = {}
 		for index, enemyId in recipe.Energies do
 			local energyEnemy = ENEMIES[enemyId]
@@ -812,10 +806,25 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					})
 				)
 			end
-			table.insert(row, tag(word, color, false, 2 * index - 1))
+			local width = widths[word]
+			if not width then measureTag(word) end
+			table.insert(row, tag(word, color, false, 2 * index - 1, width))
 		end
 
 		return row
+	end
+
+	-- How far the tags' row is shrunk to fit the panel. Its natural width is its drawn width over the shrink (a UIScale
+	-- scales the drawn width with it), and a shrink is written only on a real change, so the fit never chases itself.
+	local tagsFit = source(1)
+	local tagsRoom: Frame? = nil
+	local tagsRow: Frame? = nil
+	local function fitTags()
+		local room, drawn = tagsRoom, tagsRow
+		if not room or not drawn or drawn.AbsoluteSize.X <= 0 then return end
+		local natural = drawn.AbsoluteSize.X / tagsFit()
+		local wanted = math.min(1, room.AbsoluteSize.X / natural)
+		if math.abs(wanted - tagsFit()) > 0.01 then tagsFit(wanted) end
 	end
 
 	-- Rebuilt for each pick and as the enemy becomes known: a row's tags are laid out once. The old row is destroyed
@@ -826,9 +835,10 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local isShown = isKnown()
 		local recipe = potion()
 		local isRecipeShown = isBrewed()
+		local widths = tagWidths()
 		return vide.untrack(function()
 			if recipe then
-				local row = recipeTags(recipe, isRecipeShown)
+				local row = recipeTags(recipe, isRecipeShown, widths)
 				vide.cleanup(function()
 					for _, item in row do
 						task.defer(item.Destroy, item)
@@ -927,13 +937,31 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
 						BackgroundTransparency = 1,
 						ZIndex = 4,
-						create("UIListLayout")({
-							FillDirection = Enum.FillDirection.Horizontal,
-							VerticalAlignment = Enum.VerticalAlignment.Center,
-							SortOrder = Enum.SortOrder.LayoutOrder,
-							Padding = UDim.new(0, Layout.TAG_GAP),
+						vide.action(function(instance: Instance)
+							tagsRoom = instance :: Frame
+						end),
+						-- Shrunk from its left to fit the panel: two bosses' souls are wider than it.
+						create("Frame")({
+							Name = "Row",
+							AnchorPoint = Vector2.new(0, 0.5),
+							Position = UDim2.fromScale(0, 0.5),
+							AutomaticSize = Enum.AutomaticSize.X,
+							Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT),
+							BackgroundTransparency = 1,
+							ZIndex = 4,
+							vide.action(function(instance: Instance)
+								tagsRow = instance :: Frame
+								instance:GetPropertyChangedSignal("AbsoluteSize"):Connect(fitTags)
+							end),
+							create("UIScale")({ Scale = tagsFit }),
+							create("UIListLayout")({
+								FillDirection = Enum.FillDirection.Horizontal,
+								VerticalAlignment = Enum.VerticalAlignment.Center,
+								SortOrder = Enum.SortOrder.LayoutOrder,
+								Padding = UDim.new(0, Layout.TAG_GAP),
+							}),
+							tags,
 						}),
-						tags,
 					}),
 				}, nil, true),
 				row("NameRow", Timing.ROWS.NAME, {
@@ -971,8 +999,8 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						end,
 					}),
 				}),
-				-- An enemy's numbers, and in their place a recipe's: never both, never one page's left empty.
-				-- His rect, so the numbers keep their place as the panel grows over them.
+				-- An enemy's numbers, and in their place a recipe's: never both, never one page's left empty. They keep
+				-- their place as the panel grows over them, as the description does, and are laid from under it down.
 				create("Frame")({
 					Name = "EnemyStats",
 					Position = function()
@@ -985,33 +1013,59 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					end,
 					ZIndex = 4,
 					row("Defeated", Timing.ROWS.STATS, {
-						statBox(1, 1, "DEFEATED", function()
-							return Components.Commas(if isKnown() then math.round(kills()) else 0)
-						end, function()
-							return Palette.White
-						end),
-					}, 1),
+						statRow(1, {
+							Icon = EIcons.Skull,
+							Caption = "DEFEATED",
+							Value = function()
+								return Components.Commas(if isKnown() then math.round(kills()) else 0)
+							end,
+						}),
+					}),
 					row("FoundIn", Timing.ROWS.STATS, {
-						statBox(2, 1, "FOUND IN", function()
-							return Parts.MapsText(enemy())
-						end, function()
-							return Palette.White
-						end),
-					}, 2),
+						statRow(2, {
+							Icon = EIcons.WaveFlag,
+							Caption = "FOUND IN",
+							Value = function()
+								return Parts.MapsText(enemy())
+							end,
+						}),
+					}),
 					row("Health", Timing.ROWS.STATS_LOW, {
-						statBox(1, 2, "HEALTH", function()
-							return if isKnown() then Components.Commas(math.round(health())) else Parts.UNKNOWN
-						end, function()
-							return Palette.Pink
-						end),
-					}, 1),
+						statRow(3, {
+							Icon = EIcons.Revive,
+							Caption = "HEALTH",
+							Value = function()
+								return if isKnown() then Components.Commas(math.round(health())) else Parts.UNKNOWN
+							end,
+							Color = Palette.Pink,
+						}),
+					}),
 					row("Threat", Timing.ROWS.STATS_LOW, {
-						statBox(2, 2, "THREAT", function()
-							return if isKnown() then threat().Word else Parts.UNKNOWN
-						end, function()
-							return if isKnown() then threat().Accent else Palette.Lavender
-						end),
-					}, 2),
+						statRow(4, {
+							Icon = EIcons.Warning,
+							Caption = "THREAT",
+							Value = function()
+								return if isKnown() then threat().Word else Parts.UNKNOWN
+							end,
+							Color = function()
+								return if isKnown() then threat().Accent else Palette.Lavender
+							end,
+							Accent = function()
+								return threat().Accent
+							end,
+							Cells = Parts.THREAT_STEPS,
+							Fill = function()
+								return if isKnown() then threatShown() / Parts.THREAT_STEPS else 0
+							end,
+							Head = function()
+								return math.clamp(
+									math.abs((if isKnown() then threat().Step else 0) - threatShown()),
+									0,
+									1
+								)
+							end,
+						}),
+					}),
 				}),
 				create("Frame")({
 					Name = "PotionStats",
@@ -1023,20 +1077,27 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					Visible = isPotions,
 					ZIndex = 4,
 					row("Brewed", Timing.ROWS.STATS, {
-						statBox(1, 1, "BREWED", function()
-							return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
-						end, function()
-							return Palette.White
-						end),
-					}, 1),
-					row("Rarer", Timing.ROWS.STATS, {
-						statBox(2, 1, "RARER BREWS", function()
-							return RARER_WORDS
-						end, function()
-							return Palette.Gold
-						end),
-					}, 2),
-					row("Effects", Timing.ROWS.STATS_LOW, { effectsBox(effects) }, 1),
+						statRow(1, {
+							Icon = EIcons.Flask,
+							Caption = "BREWED",
+							Value = function()
+								return `x{Components.Commas(if isBrewed() then math.round(brewed()) else 0)}`
+							end,
+						}),
+					}),
+					row("Effects", Timing.ROWS.STATS_LOW, {
+						Label({
+							Name = "EffectsTitle",
+							Position = UDim2.fromOffset(Layout.STAGE.X, effectsTop),
+							Size = UDim2.fromOffset(Layout.STATS_WIDTH, Layout.EFFECTS_TITLE),
+							FontFace = Font.DisplayBold,
+							TextSize = 20,
+							TextYAlignment = Enum.TextYAlignment.Center,
+							TextColor3 = Palette.Lavender,
+							Text = "EFFECTS",
+						}),
+						chips,
+					}),
 				}),
 			}),
 		}),

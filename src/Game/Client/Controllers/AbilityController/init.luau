@@ -17,6 +17,7 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local MatchController = require(script.Parent.MatchController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
 local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
+local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local Decoy = require(script.Kinds.Decoy)
 local FoamCannon = require(script.Kinds.FoamCannon)
 local OrbitalCannon = require(script.Kinds.OrbitalCannon)
@@ -130,7 +131,8 @@ function AbilityController.CostOf(slot: TSlot): number
 end
 
 function AbilityController.CooldownOf(ability: TData.TAbility): number
-	return UpgradesCore.Cooldown(ability.Cooldown or 0, UpgradePickController.GetStat(EUpgradesIds.Haste))
+	local haste = UpgradePickController.GetStat(EUpgradesIds.Haste) + wornEquipment.StatOf("Haste")
+	return UpgradesCore.Cooldown(ability.Cooldown or 0, haste)
 end
 
 function AbilityController.ChargeKillsOf(ability: TData.TAbility): number

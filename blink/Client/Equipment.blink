@@ -1,12 +1,13 @@
 -- The equipment screen's requests (EquipmentService), each only the piece's Id: whether it is owned and the slot it
 -- goes in are the server's.
 
--- Put an owned piece in its slot, taking out whatever was there.
+-- Put an owned piece in its slot, taking out whatever was there, worn in one of its looks owned (0 its own, or the
+-- number of one of its skins); for a piece already in its slot, change the look. (piece Id, look)
 event Equip {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: u8
+	data: (u8, u8)
 }
 
 -- Take a piece out of its slot, leaving the slot empty.

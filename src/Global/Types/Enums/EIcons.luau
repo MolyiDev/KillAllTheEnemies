@@ -89,4 +89,5 @@ return table.freeze({
 	SkullHorned = "SkullHorned",
 	SkullDemon = "SkullDemon",
 	SkullBurning = "SkullBurning",
+	PaperPlane = "PaperPlane",
 })

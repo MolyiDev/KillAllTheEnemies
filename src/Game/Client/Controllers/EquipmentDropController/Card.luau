@@ -255,39 +255,30 @@ function Card.Build(spec: TSpec): ScreenGui
 							ZIndex = 4,
 							create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE }),
 						}),
-						create("Frame")({
-							Name = "Tag",
+						Components.Tag({
+							Accent = accent,
+							Text = function()
+								return rarity().Text
+							end,
+							IsInk = function()
+								return rarity().IsInk
+							end,
+							Transparency = function()
+								return 1 - tagIn()
+							end,
+							Height = Layout.TAG_SIZE.Y,
+							Width = Layout.TAG_SIZE.X,
+							TextSize = Layout.TAG_TEXT,
+							Pad = 0,
+						}, {
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromOffset(
 								Layout.TEXT_LEFT + Layout.TAG_SIZE.X / 2,
 								Layout.TAG_TOP + Layout.TAG_SIZE.Y / 2
 							),
-							Size = UDim2.fromOffset(Layout.TAG_SIZE.X, Layout.TAG_SIZE.Y),
-							BackgroundColor3 = accent,
-							BackgroundTransparency = function()
-								return 1 - tagIn()
-							end,
-							BorderSizePixel = 0,
-							ZIndex = 4,
-							create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 							create("UIScale")({
 								Scale = function()
 									return 1 + Timing.TAG_STAMP * (1 - tagIn())
-								end,
-							}),
-							create("TextLabel")({
-								Size = UDim2.fromScale(1, 1),
-								BackgroundTransparency = 1,
-								FontFace = Font.Display,
-								TextSize = Layout.TAG_TEXT,
-								TextColor3 = function()
-									return if rarity().IsInk then Palette.Ink else Palette.White
-								end,
-								TextTransparency = function()
-									return 1 - tagIn()
-								end,
-								Text = function()
-									return rarity().Text
 								end,
 							}),
 						}),

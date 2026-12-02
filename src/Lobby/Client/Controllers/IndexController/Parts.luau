@@ -55,12 +55,13 @@ Parts.UNKNOWN = "???"
 
 -- How dangerous a type reads, by the first wave it comes in (a boss is always the top): its word and its accent, the
 -- colour of its card, its stage and its THREAT.
+-- How dangerous an enemy reads, each with its step on the threat bar (of THREAT_STEPS).
 local THREATS = table.freeze({
-	table.freeze({ UpTo = 2, Word = "LOW", Accent = Palette.Steel }),
-	table.freeze({ UpTo = 4, Word = "MEDIUM", Accent = Palette.Green }),
-	table.freeze({ UpTo = math.huge, Word = "HIGH", Accent = Palette.Gold }),
+	table.freeze({ UpTo = 2, Word = "LOW", Accent = Palette.Steel, Step = 1 }),
+	table.freeze({ UpTo = 4, Word = "MEDIUM", Accent = Palette.Green, Step = 2 }),
+	table.freeze({ UpTo = math.huge, Word = "HIGH", Accent = Palette.Gold, Step = 3 }),
 })
-local BOSS_THREAT = table.freeze({ Word = "EXTREME", Accent = Palette.Pink })
+local BOSS_THREAT = table.freeze({ Word = "EXTREME", Accent = Palette.Pink, Step = 4 })
 -- Each attack's word on the info panel's tags.
 local ATTACK_WORDS = table.freeze({
 	Melee = "MELEE",
@@ -140,7 +141,9 @@ function Parts.CategoryOf(enemy: TData.TEnemy): number
 	return if enemy.IsBoss then 2 else 1
 end
 
--- How dangerous `enemy` reads: { Word, Accent }.
+Parts.THREAT_STEPS = 4
+
+-- How dangerous `enemy` reads: { Word, Accent, Step }.
 function Parts.Threat(enemy: TData.TEnemy)
 	if enemy.IsBoss then return BOSS_THREAT end
 	for _, threat in THREATS do

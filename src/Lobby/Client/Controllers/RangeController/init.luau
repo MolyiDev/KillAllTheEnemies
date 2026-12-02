@@ -3,7 +3,8 @@
 -- damage numbers); this adds what only the range has:
 --   - its dummies drawn where the server has them (some swaying side to side), each an EnemyWorld row the guns aim at,
 --     answering every blow (RangeService's Range.Hit) as an enemy does: the white flash, the jolt away from the
---     shooter, the stand-in monster's bursts and sounds, and a killed one knocked flat and back up;
+--     shooter, the stand-in monster's bursts and sounds, and a killed one knocked flat and back up (one the Spatula
+--     killed batted off its stand on the server's flight, launches, and hopped back onto it to get up);
 --   - the strip of the guns the range offers across the bottom while the player stands in it and no lobby screen is up
 --     (Strip): their loadout, or only the gun TRY brought;
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
@@ -23,10 +24,12 @@ local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClie
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
+local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
+local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -77,6 +80,15 @@ local Tune = table.freeze({
 	BOUNCE_SPEED = 26,
 	BOUNCE_DAMPER = 9,
 	OVERKILL_FALL_SHARE = 0.6,
+	-- A dummy the Spatula batted turns over this many times on its way (a flip's twice), lies where it lands with its
+	-- middle this far over the floor, and in the last HOP_SECONDS before it gets up hops back onto its stand, this high.
+	BAT_TURNS = 1,
+	LIE_UP = 0.5,
+	HOP_SECONDS = 0.45,
+	HOP_HEIGHT = 3,
+	-- The floor under a landing is looked for from this far over it to this far under.
+	FLOOR_LOOK_UP = 4,
+	FLOOR_SEARCH = 60,
 	-- A pick (or TRY) the server has not answered in this long gives way to the gun really in hand: a pick it let go
 	-- (RangeService's PICK_SECONDS) must not leave the strip showing another gun.
 	PICK_ANSWER_SECONDS = 0.6,
@@ -108,6 +120,12 @@ type TBody = {
 	HitSoundAt: number,
 	-- Drawn at rest last frame: a still dummy is not moved again until something moves it.
 	IsAtRest: boolean,
+	-- Batted by the Spatula (launches): its flight, the body spatulaFx trails (its `center`), and where and when (its
+	-- flight's seconds) it comes down.
+	Launch: launches.TLaunch?,
+	Corpse: { center: Vector3 },
+	LandMiddle: Vector3,
+	LandAt: number,
 }
 
 local RangeController = {}
@@ -261,6 +279,10 @@ local function gather()
 			IsAiming = true,
 			HitSoundAt = -math.huge,
 			IsAtRest = false,
+			Launch = nil,
+			Corpse = { center = Vector3.zero },
+			LandMiddle = Vector3.zero,
+			LandAt = 0,
 		}
 	end
 
@@ -312,6 +334,38 @@ local function flinched(body: TBody, cframe: CFrame, elapsed: number): CFrame?
 		* cframe.Rotation
 end
 
+-- A dummy the Spatula batted, as drawn: turning over along its flight (about its middle, so it leaves its stand where
+-- it stood), lying where it comes down, and hopped back onto its stand lying flat just in time to get up (overOf's
+-- rise). nil when it was not batted, or once it is getting up.
+local function flown(body: TBody, feet: CFrame, now: number): CFrame?
+	local launch = body.Launch
+	if not launch then return nil end
+	local since = now - body.DownAt
+	local riseAt = RangeCore.FALL_SECONDS + RangeCore.HOLD_SECONDS
+	if since >= riseAt then
+		body.Launch = nil
+		return nil
+	end
+
+	local toFeet = CFrame.new(0, -SpatulaCore.Tune.BAT_HEIGHT, 0)
+	local t = now - launch.LeftAt
+	local landAt = body.LandAt
+	if t < landAt then
+		local middle = SpatulaCore.At(launch.Flight, t)
+		body.Corpse.center = middle
+		local turns = Tune.BAT_TURNS * (if launch.IsFlip then 2 else 1)
+		local over = (Tune.FLAT + TAU * turns) * t / landAt
+		return CFrame.new(middle) * feet.Rotation * CFrame.Angles(over, 0, 0) * toFeet
+	end
+
+	local lying = CFrame.new(body.LandMiddle) * feet.Rotation * CFrame.Angles(Tune.FLAT, 0, 0) * toFeet
+	local hopAt = math.max(landAt, riseAt - Tune.HOP_SECONDS)
+	if since < hopAt then return lying end
+	local share = (since - hopAt) / (riseAt - hopAt)
+	local home = feet * CFrame.Angles(Tune.FLAT, 0, 0)
+	return lying:Lerp(home, share) + V3_YAXIS * (Tune.HOP_HEIGHT * math.sin(math.pi * share))
+end
+
 local function setAiming(body: TBody, isAiming: boolean)
 	if body.IsAiming == isAiming then return end
 	body.IsAiming = isAiming
@@ -343,7 +397,8 @@ local function drawBodies(now: number)
 
 		EnemyWorld:set(body.Entity, Components.CFrame, feet)
 		local upright = pose or feet
-		local frame = if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
+		local frame = flown(body, feet, now)
+			or if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
 		for index, part in dummy.Parts do
 			count += 1
 			moveParts[count] = part
@@ -356,6 +411,27 @@ local function drawBodies(now: number)
 		moveFrames[index] = nil
 	end
 	if count > 0 then Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
+end
+
+-- Where a batted dummy comes down (its middle, lying, over the floor under its flight's end) and when: its flight goes
+-- on past its own seconds until it gets there. It is drawn flying from now on (flown), and trailed (launches.Fly).
+local function bat(body: TBody, launch: launches.TLaunch)
+	local flight = launch.Flight
+	local over = SpatulaCore.At(flight, flight.Seconds)
+	local hit = Workspace:Raycast(
+		over + V3_YAXIS * Tune.FLOOR_LOOK_UP,
+		-V3_YAXIS * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH),
+		RangeCore.SightParams()
+	)
+	local floorY = if hit then hit.Position.Y else flight.From.Y - SpatulaCore.Tune.BAT_HEIGHT
+	local drop = floorY + Tune.LIE_UP - flight.From.Y
+	local reach = flight.Up * flight.Up - 2 * flight.Gravity * drop
+	local landAt = (flight.Up + math.sqrt(math.max(reach, 0))) / flight.Gravity
+	body.Launch = launch
+	body.LandAt = landAt
+	body.LandMiddle = SpatulaCore.At(flight, landAt)
+	body.Corpse.center = flight.From
+	launches.Fly(launch, body.Corpse)
 end
 
 -- The shooter's root, when this client knows the character.
@@ -436,8 +512,9 @@ local function frame()
 		drawBodies(now)
 	end
 
-	-- The view pushes in while the aim is held (WeaponController's focus): nothing else in the lobby writes it.
-	local fov = BASE_FOV - WeaponController.FocusFov()
+	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov): nothing
+	-- else in the lobby writes it.
+	local fov = BASE_FOV - WeaponController.FocusFov() - WeaponController.ShotFov()
 	if fov ~= fovWritten then
 		fovWritten = fov
 		camera.FieldOfView = fov
@@ -461,7 +538,7 @@ end
 -- ============================== Wiring ==============================
 
 -- Every blow on a dummy, anybody's: what an enemy shows of it, and the crosshair's and the numbers' share.
-ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: number, outcome: number)
+ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: number, outcome: number, isCrit: boolean)
 	local body = bodies[index]
 	if not body then return end
 	local now = os.clock()
@@ -484,16 +561,23 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	end
 
 	if outcome == 0 then
-		EnemyImpacts.EmitHit(body.Look, chest, aim, from)
+		if isCrit then
+			EnemyImpacts.EmitCrit(body.Look, chest, aim, from)
+		else
+			EnemyImpacts.EmitHit(body.Look, chest, aim, from)
+		end
 		if now - body.HitSoundAt >= Tune.HIT_SOUND_DEBOUNCE then
 			body.HitSoundAt = now
 			EnemyImpacts.PlayHit(body.Look, chest, heard)
 		end
-		targetHits.Damaged:Fire(index, attackerId, damage, chest)
+		targetHits.Damaged:Fire(index, attackerId, damage, chest, nil, isCrit)
 		return
 	end
 
-	local isOverkill = outcome == 2
+	-- A dummy the Spatula batted flies whole, however hard the blow was.
+	local launch = launches.Take(feet.Position)
+	local isOverkill = outcome == 2 and not launch
+	if launch then bat(body, launch) end
 	if isOverkill then
 		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from)
 	else
@@ -505,7 +589,7 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	body.DownAt = now
 	body.IsOverkill = isOverkill
 	setAiming(body, false)
-	targetHits.Killed:Fire(index, attackerId, damage, isOverkill, chest)
+	targetHits.Killed:Fire(index, attackerId, damage, isOverkill, chest, nil, isCrit)
 end)
 
 -- What the strip holds. A withdrawn offer (the player walked out) is let go only once the strip has dropped away, so

@@ -295,7 +295,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			BackgroundTransparency = 1,
 			ZIndex = 2,
 			Components.FadeGroup("Panel", panelShown, { Size = UDim2.fromScale(1, 1) }, {
-				Components.Panel({ Brackets = true, Wide = true, Tall = true }, {
+				Components.Panel({ Brackets = true, Tall = true }, {
 					Name = "Panel",
 					Position = UDim2.fromOffset(panel.Min.X, panel.Min.Y),
 					Size = function()

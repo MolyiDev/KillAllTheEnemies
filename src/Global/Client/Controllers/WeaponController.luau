@@ -3,8 +3,8 @@
 -- or the gun's own effect kit through gunFx, the sound, the camera kick, the arms' jolt), and the focus (the aim held).
 -- It tells the server only where it aimed and whether focused (Weapons.Fire); hits and damage are the server's, and
 -- the bodies' flashes and numbers come from its damage events. Other players' shots arrive as Weapons.Shot and are
--- drawn here the same way. A spell (TGun.Spell, a book) draws no bullet, flash or tracer: its shots go to CastSpell,
--- which EyeBookController sets.
+-- drawn here the same way. A spell (TGun.Spell: a book's eyes, the Spatula's swing) draws no bullet, flash or tracer:
+-- its shots go to its caster in SpellCasters, which its controller sets (EyeBookController, SpatulaController).
 --
 -- What a gun can hit is every EnemyWorld row tagged Enemy with a CFrame (its feet) and an AimShape: the match's
 -- enemies (EnemiesController) and the range's dummies (RangeController) alike.
@@ -87,6 +87,13 @@ local Tune = table.freeze({
 	SHAKE_MAX = 3,
 	SHAKE_SECONDS = 0.25,
 	SHAKE_SWINGS = 3,
+	-- A shot that is no stream narrows the view for a blink: SHOT_FOV_BASE plus a degree a degree of kick, at most
+	-- SHOT_FOV_MAX (the Revolver about 2, a Heavy Sniper 4), this share of it while focused, easing back with a time
+	-- constant of SHOT_FOV_RETURN. A bigger punch replaces what is left of the last; a smaller one waits it out.
+	SHOT_FOV_BASE = 0.8,
+	SHOT_FOV_MAX = 4,
+	SHOT_FOV_FOCUS = 0.5,
+	SHOT_FOV_RETURN = 0.2,
 	-- Holding a gun with the cursor free, the body turns to face the aim (the lock already faces it): this fast
 	-- (per second, exponential), never quicker than TURN_MAX_SPEED, and not for an aim this close to the feet, whose
 	-- direction swings wildly as the cursor crosses them.
@@ -145,6 +152,14 @@ local Tune = table.freeze({
 	STREAM_SHAKE_EVERY = 0.1,
 	STREAM_SHAKE_SECONDS = 0.2,
 	STREAM_SHAKE_SWINGS = 4,
+	-- A blast (gunFx.OnBlast, anyone's rocket) shakes the view by how near it is: BLAST_SHAKE at its middle, falling
+	-- off with the square of the distance to nothing BLAST_SHAKE_REACH radii out, BLAST_SHAKE_CLOSE as much in first
+	-- person, over BLAST_SHAKE_SECONDS at BLAST_SHAKE_SWINGS.
+	BLAST_SHAKE = 2.6,
+	BLAST_SHAKE_REACH = 6,
+	BLAST_SHAKE_CLOSE = 0.5,
+	BLAST_SHAKE_SECONDS = 0.45,
+	BLAST_SHAKE_SWINGS = 5,
 })
 
 local RECOIL_PEAK_PER_IMPULSE = CameraController.RecoilPeakPerImpulse(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING)
@@ -153,6 +168,7 @@ local SWAP_KICK_IMPULSE = Tune.SWAP_KICK_PEAK
 -- CameraController.Shake makes 4 swings every `roughness` seconds.
 local SHAKE_ROUGHNESS = 4 * Tune.SHAKE_SECONDS / Tune.SHAKE_SWINGS
 local STREAM_SHAKE_ROUGHNESS = 4 * Tune.STREAM_SHAKE_SECONDS / Tune.STREAM_SHAKE_SWINGS
+local BLAST_SHAKE_ROUGHNESS = 4 * Tune.BLAST_SHAKE_SECONDS / Tune.BLAST_SHAKE_SWINGS
 
 type TPendingSound = { At: number, Node: string, Position: Vector3, IsOwn: boolean }
 
@@ -190,10 +206,10 @@ end
 -- What a shot stops on: nil for sightCast's default, Workspace.Arena. The lobby has no arena, so its range names its
 -- own hall (RangeController); the server casts against the same.
 WeaponController.SightParams = nil :: RaycastParams?
--- A spell's shot, own or another's: the gun, its holder, where it was aimed and its count since the gun was handed
--- over (the server's, which picks EyeBookCore's hole).
-WeaponController.CastSpell =
-	nil :: ((gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> ())?
+-- Each spell's shot, own or another's, by TGun.Spell: the gun, its holder, where it was aimed and its count since the
+-- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip).
+WeaponController.SpellCasters =
+	{} :: { [TData.TGunSpell]: (gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> () }
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -216,6 +232,9 @@ local shotCount = 0
 local eyesUp: { { At: Vector3, EndAt: number } } = {}
 -- os.clock of the stream's last rumble (shoot).
 local streamShakeAt = -math.huge
+-- The last shot's narrowing (Tune.SHOT_FOV_*): its degrees and when it was fired.
+local shotFov = 0
+local shotFovAt = -math.huge
 -- This controller has turned AutoRotate off to face the body to the aim.
 local isFacingAim = false
 -- By bag. The player's own gun has pools of its own: SoundsCore merges a cue's repeats, and an ally's shot must never
@@ -270,6 +289,16 @@ local bossContactAt: { [number]: number } = {}
 -- Degrees the field of view closes by now, for whoever writes it (the match's TweensController, the lobby's range).
 function WeaponController.FocusFov(): number
 	return WeaponController.Focus * Tune.FOCUS_FOV
+end
+
+-- Degrees the last heavy shot closes the field of view by now, for the same writers. Snapped to 0 at its tail, so a
+-- view at rest is not written.
+function WeaponController.ShotFov(): number
+	if shotFov == 0 then return 0 end
+	local left = shotFov * math.exp(-(os.clock() - shotFovAt) / Tune.SHOT_FOV_RETURN)
+	if left >= 0.01 then return left end
+	shotFov = 0
+	return 0
 end
 
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
@@ -374,6 +403,17 @@ local function castLine(
 	end
 
 	return origin + unit * length, wall, 0, bossBody, bossDistance
+end
+
+-- What a lob meets between two points (GunsCore.TLobCast): the drawn bodies gathered for its shot, then the arena.
+local function lobCast(from: Vector3, offset: Vector3): (number?, RaycastResult?, number)
+	local length = offset.Magnitude
+	if length < 1e-6 then return nil, nil, 0 end
+	local wall, wallDistance = sightCast(from, offset, WeaponController.SightParams)
+	local body, bodyDistance = GunsCore.CastBodies(bodies, from, offset / length, wallDistance, 0, -1)
+	if body > 0 then return bodyDistance, nil, body end
+	if wall then return wallDistance, wall, 0 end
+	return nil, nil, 0
 end
 
 -- Keeps the assist's ASSIST_CHECKS lowest scores, best first.
@@ -636,8 +676,12 @@ local function drawShot(
 	local isOwn = shooter == selfCharacter
 	playSound(gun.Sound, from, isOwn)
 	if gun.CycleSound then
-		pendingSounds[#pendingSounds + 1] =
-			{ At = os.clock() + Tune.CYCLE_DELAY, Node = gun.CycleSound, Position = from, IsOwn = isOwn }
+		pendingSounds[#pendingSounds + 1] = {
+			At = os.clock() + (gun.CycleDelay or Tune.CYCLE_DELAY),
+			Node = gun.CycleSound,
+			Position = from,
+			IsOwn = isOwn,
+		}
 	end
 	local releaseNode = gun.ReleaseSound
 	if releaseNode then
@@ -665,6 +709,16 @@ local function drawShot(
 		GunsCore.FanDeg(gun, isFocused)
 	)
 	local kit = gunFx.KitFor(gun)
+	-- A lob is traced as the server traces it, from the head onto the aim, and drawn out of the muzzle.
+	if gun.Lob then
+		local reach = toTarget.Magnitude
+		for pellet = 1, pellets do
+			local path = GunsCore.Lob(gun, eye, eye + pelletDirections[pellet] * reach, lobCast)
+			if gunFx.Lob(kit, from, path, isClose) then continue end
+			tracers.Fire(from, path.At, isClose)
+		end
+		return
+	end
 	local pierce = gun.Pierce or 0
 	local pelletDamage = gun.Damage / gun.Pellets
 	local isShoving = (gun.Knockback or 0) > 0
@@ -730,9 +784,10 @@ local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector
 	ClientNetworkWeapons.Fire.Fire(target, isFocused)
 	shotCount = (shotCount + 1) % 65536
 	WeaponController.FiredAt = now
-	if gun.Spell then
-		noteEye(head, target, shotCount, now)
-		local cast = WeaponController.CastSpell
+	local spell = gun.Spell
+	if spell then
+		if spell == "Eye" then noteEye(head, target, shotCount, now) end
+		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast then cast(gun, character, target, shotCount, true) end
 		local kickDeg = kickOf(gun)
 		local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
@@ -752,6 +807,16 @@ local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector
 	CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
 	CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
 	shakeView(gun, kickDeg, isClose, isFocused, now)
+	if gun.FireInterval >= Tune.SHAKE_SECONDS then
+		local punch = math.min(Tune.SHOT_FOV_BASE + kickDeg, Tune.SHOT_FOV_MAX)
+		if isFocused then
+			punch *= Tune.SHOT_FOV_FOCUS
+		end
+		if punch > WeaponController.ShotFov() then
+			shotFov = punch
+			shotFovAt = now
+		end
+	end
 
 	BodyPoseController.Kick(selfCharacter, poseKick)
 	ViewmodelController.Kick(poseKick)
@@ -786,6 +851,18 @@ local function releaseFacing(humanoid: Humanoid?)
 	if not isFacingAim then return end
 	isFacingAim = false
 	if humanoid and not CameraController.IsFacingAim then humanoid.AutoRotate = true end
+end
+
+local function shakeForBlast(at: Vector3, radius: number)
+	local distance = (Workspace.CurrentCamera.CFrame.Position - at).Magnitude
+	local share = 1 - distance / (radius * Tune.BLAST_SHAKE_REACH)
+	if share <= 0 then return end
+
+	local shake = Tune.BLAST_SHAKE * share * share
+	if ViewmodelController.IsActive then
+		shake *= Tune.BLAST_SHAKE_CLOSE
+	end
+	CameraController.Shake(shake, BLAST_SHAKE_ROUGHNESS, Tune.BLAST_SHAKE_SECONDS)
 end
 
 local function stepEffects(now: number)
@@ -904,8 +981,11 @@ local function step(dt: number)
 	if isFiring and now >= nextShotAt and WeaponController.CanFire() then
 		nextShotAt = now + (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
-		local shotPoint = if (gun :: TData.TGun).Spell
+		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at.
+		local shotPoint = if (gun :: TData.TGun).Spell == "Eye"
 			then spellPoint(head, aimPoint, now)
+			elseif (gun :: TData.TGun).Spell then aimPoint
+			elseif (gun :: TData.TGun).Lob then aimPoint
 			else lineUp(gun :: TData.TGun, head, aimPoint)
 		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint)
 	end
@@ -944,10 +1024,13 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 	local model = if entity then World:get(entity, Components.Model) else nil
 	local tool = if model then model:FindFirstChildOfClass("Tool") else nil
 	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
-	if gun and gun.Spell then
+	local spell = if gun then gun.Spell else nil
+	if gun and spell then
 		local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
-		if root then noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock()) end
-		local cast = WeaponController.CastSpell
+		if root and spell == "Eye" then
+			noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock())
+		end
+		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false) end
 		return
 	end
@@ -997,6 +1080,7 @@ WeaponController.OnStart = function()
 	-- The loadout is this game's, not Roblox's backpack bar.
 	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
 	tracers.Init(Workspace:WaitForChild("Temporal"))
+	gunFx.OnBlast = shakeForBlast
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
 		if isProcessed then return end

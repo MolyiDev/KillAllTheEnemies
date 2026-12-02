@@ -1,19 +1,23 @@
 -- A piece of equipment's accessories (ReplicatedStorage.Models.Equipment, one per body attachment), and the ways they
 -- are put on: welded to a body by the attachment each one names, as Roblox's own accessories are (R6 bodies carry every
 -- attachment these use: HatAttachment on the Head, Left/RightShoulderAttachment on the arms, WaistCenterAttachment on
--- the Torso), or laid out as they would sit on a body, for a picture.
+-- the Torso, Left/RightFootAttachment on the legs), or laid out as they would sit on a body, for a picture. A handle
+-- is a MeshPart with its colour map on a SurfaceAppearance, pixel art drawn with crisp texels.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Motion = require(script.Parent.Parent.UI.Motion)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Where each attachment sits on a standard R6 body, from the Torso's middle: the Head 1.5 up with HatAttachment 0.6 up
--- in it, the arms 1.5 out with their shoulder attachments 1 up, the waist 1 down.
+-- in it, the arms 1.5 out with their shoulder attachments 1 up, the waist 1 down, the legs half a stud out with
+-- their foot attachments at the soles.
 local BODY_ATTACHMENTS = table.freeze({
 	HatAttachment = CFrame.new(0, 2.1, 0),
 	HairAttachment = CFrame.new(0, 2.1, 0),
 	LeftShoulderAttachment = CFrame.new(-1.5, 1, 0),
 	RightShoulderAttachment = CFrame.new(1.5, 1, 0),
 	WaistCenterAttachment = CFrame.new(0, -1, 0),
+	LeftFootAttachment = CFrame.new(-0.5, -3, 0),
+	RightFootAttachment = CFrame.new(0.5, -3, 0),
 })
 
 -- The avatar's own accessories a piece on an attachment covers, hidden while it is shown: a closed helm hides the hats,
@@ -56,14 +60,20 @@ export type TPiece = {
 	Attachment: Attachment,
 	BodyAttachment: Attachment?,
 	Weld: Weld?,
-	-- The mesh's own scale, as it rests.
+	-- The mesh's own scale, as it rests, and the handle's size (what a handle with no SpecialMesh is scaled by).
 	BaseScale: Vector3,
+	BaseSize: Vector3,
 }
 
 local equipmentPieces = {}
 
--- A fresh copy of each of `item`'s accessories, unparented; empty when its model is missing (warned once).
+-- A fresh copy of each of `item`'s accessories (a piece, or one of its looks: EquipmentCore.Look), unparented; empty
+-- when its model is missing (warned once). The model's SurfaceAppearances are switched to Pixelated here, on the
+-- folder every copy is cloned from. The file carries it too since 2026-12-01 (lune 0.11.2); written in by hand
+-- before that, it left every MeshPart Rojo synced a blank box.
 local warned: { [string]: boolean } = {}
+-- Weak: a folder Rojo replaces is done again.
+local sharpened: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 function equipmentPieces.Clone(item: TData.TEquipment): { Accessory }
 	-- Looked up here, not waited for at require: every screen that draws a picture requires this module.
 	local models = ReplicatedStorage:FindFirstChild("Models")
@@ -75,6 +85,13 @@ function equipmentPieces.Clone(item: TData.TEquipment): { Accessory }
 			warn(`[equipmentPieces] no ReplicatedStorage.Models.Equipment.{item.ModelName}`)
 		end
 		return {}
+	end
+
+	if not sharpened[folder] then
+		sharpened[folder] = true
+		for _, descendant in folder:GetDescendants() do
+			if descendant:IsA("SurfaceAppearance") then descendant.ResampleMode = Enum.ResamplerMode.Pixelated end
+		end
 	end
 
 	local copies = {}
@@ -111,6 +128,7 @@ local function pieceOf(accessory: Accessory): TPiece?
 		BodyAttachment = nil,
 		Weld = nil,
 		BaseScale = if mesh then mesh.Scale else Vector3.one,
+		BaseSize = handle.Size,
 	}
 end
 
@@ -143,11 +161,16 @@ equipmentPieces.SETTLE_SECONDS = Fall.ARRIVE + Fall.SETTLE
 equipmentPieces.LEAVE_SECONDS = Fall.LEAVE
 
 -- Holds `piece` `offset` (studs, in its spot's space) off its spot, turned `spinDeg` about its up axis and scaled by
--- `scale` (per axis) about its spot, by writing its weld and mesh only: the body it is welded to never moves for it.
+-- `scale` (per axis) about its spot, by writing its weld and its mesh (a MeshPart's size) only: the body it is welded
+-- to never moves for it.
 local function pose(piece: TPiece, offset: Vector3, spinDeg: number, scale: Vector3)
 	local weld = piece.Weld
 	if not weld then return end
-	if piece.Mesh then piece.Mesh.Scale = piece.BaseScale * scale end
+	if piece.Mesh then
+		piece.Mesh.Scale = piece.BaseScale * scale
+	else
+		piece.Handle.Size = piece.BaseSize * scale
+	end
 	local own = piece.Attachment.CFrame
 	local moved = CFrame.new(offset) * CFrame.Angles(0, math.rad(spinDeg), 0)
 	weld.C1 = CFrame.new(own.Position * scale) * own.Rotation * moved:Inverse()

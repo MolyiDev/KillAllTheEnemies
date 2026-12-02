@@ -4,7 +4,8 @@
 --     --story tools/uimatt/LobbyHud.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (everything landed, his numbers: LV 9 at 62%, 48,250), Enter (the lobby opening 0.2 s in: the pieces
--- slide in, then the bar and the Gems roll up), LevelUp (the bar rolling from 90% over into the next level), Gems (a
+-- slide in, then the bar and the Gems roll up), LevelUp (the bar rolling from 90% over into the next level), XpFed (a
+-- spin's XP landing a slice at a time from 80%, over into the next level, as the plate's roll restarts on each), Gems (a
 -- gain rolling in and landing), Fed (Gems flown in landing a slice at a time, then the last), Spend (Gems paid out, the
 -- count rolling down), Dock (the classes or weapons page opening: the Gems counter glides into his coin slot), PlayCall
 -- (the light crossing PLAY), Play (PLAY pressed: the launch), PlayRefused (no pad free: PLAY shakes), Waiting (every
@@ -88,6 +89,11 @@ local GEMS = 48250
 local FED = 600
 local SLICES = 12
 local SLICE_SECONDS = 0.07
+-- XpFed: this many percents land in XP_SLICES slices from XP_FROM percent, one every XP_SLICE_SECONDS.
+local XP_FED = 35
+local XP_FROM = 80
+local XP_SLICES = 10
+local XP_SLICE_SECONDS = 0.08
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -119,6 +125,7 @@ return {
 			"Rest",
 			"Enter",
 			"LevelUp",
+			"XpFed",
 			"Gems",
 			"Fed",
 			"Spend",
@@ -157,8 +164,16 @@ return {
 		local state = {
 			Now = source(os.clock()),
 			EnteredAt = source(if moment == "Enter" then at else -math.huge),
-			XpFrom = source(if moment == "Enter" then LEVEL elseif moment == "LevelUp" then LEVEL + 0.9 else shown),
-			XpTo = source(if moment == "LevelUp" then LEVEL + 1.3 else shown),
+			XpFrom = source(
+				if moment == "Enter"
+					then LEVEL
+					elseif moment == "LevelUp" then LEVEL + 0.9
+					elseif moment == "XpFed" then LEVEL + XP_FROM / 100
+					else shown
+			),
+			XpTo = source(
+				if moment == "LevelUp" then LEVEL + 1.3 elseif moment == "XpFed" then LEVEL + XP_FROM / 100 else shown
+			),
 			XpAt = source(if moment == "Enter" then at + 0.55 elseif moment == "LevelUp" then at else -math.huge),
 			GemsFrom = source(
 				if moment == "Enter"
@@ -172,6 +187,7 @@ return {
 			GemsAt = source(
 				if moment == "Enter" then at + 0.55 elseif moment == "Gems" or moment == "Spend" then at else -math.huge
 			),
+			XpHeld = source(if moment == "XpFed" then XP_FED else 0),
 			GemsHeld = source(0),
 			IsGemsFed = source(false),
 			GemGlintAt = source(-math.huge),
@@ -208,6 +224,7 @@ return {
 		}
 
 		local landed = 0
+		local xpLanded = 0
 		local nextCall = if moment == "Waiting" then at + 0.1 else math.huge
 		if isMoving then
 			RunService.Heartbeat:Connect(function()
@@ -225,6 +242,20 @@ return {
 					state.CallAt(now)
 				end
 				if moment == "Dock" and now >= at and not state.IsGemsDocked() then state.IsGemsDocked(true) end
+				if moment == "XpFed" then
+					-- As init's showProfile: each slice aims the roll on at what has landed, a new roll once it is over.
+					local due = math.clamp(math.floor((now - at) / XP_SLICE_SECONDS) + 1, 0, XP_SLICES)
+					if due == xpLanded then return end
+					xpLanded = due
+					local fed = math.round(XP_FED * due / XP_SLICES)
+					if now >= state.XpAt() + Hud.ROLL_SECONDS then
+						state.XpFrom(Hud.Rolled(state.XpFrom(), state.XpTo(), state.XpAt(), now))
+						state.XpAt(now)
+					end
+					state.XpTo(LEVEL + (XP_FROM + fed) / 100)
+					state.XpHeld(XP_FED - fed)
+					return
+				end
 				if moment ~= "Fed" then return end
 				-- As init's holdGems: each landing snaps the count to what has landed.
 				local due = math.clamp(math.floor((now - at) / SLICE_SECONDS) + 1, 0, SLICES)

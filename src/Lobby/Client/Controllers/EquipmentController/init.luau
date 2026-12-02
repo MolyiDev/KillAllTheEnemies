@@ -50,9 +50,13 @@ local state: Types.TEquipmentState = {
 	FilterAt = source(-math.huge),
 	Selected = source(EquipmentCore.All[1].Id),
 	SelectedAt = source(-math.huge),
+	Look = source(0),
+	LookAt = source(-math.huge),
 	Owned = source({} :: { [number]: boolean }),
 	Equipped = source({} :: { [string]: number }),
 	Hidden = source({} :: { [number]: boolean }),
+	Looks = source({} :: { [number]: number }),
+	OwnedLooks = source({} :: { [number]: number }),
 	Pending = source(nil :: Types.TRequest?),
 	ChangedItem = source(0),
 	Change = source("Equip" :: Types.TRequest),
@@ -93,6 +97,8 @@ function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 	if state.IsShown() == isShown then return end
 	if isShown then takeAvatar() end
 	vide.batch(function()
+		-- It comes up on the picked piece in the look it is worn in.
+		if isShown then state.Look(Parts.HeldLook(state, state.Selected())) end
 		state.IsShown(isShown)
 		state.IsByScreen(isByScreen)
 		stamp(state.ShownAt)
@@ -108,7 +114,18 @@ local function selectItem(itemId: number)
 	if state.Selected() == itemId then return end
 	vide.batch(function()
 		state.Selected(itemId)
+		state.Look(Parts.HeldLook(state, itemId))
 		stamp(state.SelectedAt)
+	end)
+end
+
+-- Puts look number `look` of the picked piece on show; it is worn by the slab.
+local function pickLook(look: number)
+	local item = PIECES[state.Selected()]
+	if not item or state.Look() == look or look < 0 or look > #(item.Skins or {}) then return end
+	vide.batch(function()
+		state.Look(look)
+		stamp(state.LookAt)
 	end)
 end
 
@@ -144,6 +161,7 @@ local actions: Types.TEquipmentActions = {
 		end)
 	end,
 	Select = selectItem,
+	PickLook = pickLook,
 	-- Each press is checked here first only to answer at once: the server checks it again.
 	Press = function()
 		local item = PIECES[state.Selected()]
@@ -153,13 +171,19 @@ local actions: Types.TEquipmentActions = {
 			setHelpOpen(true)
 			return
 		end
+		local look = state.Look()
+		if not Parts.OwnsLook(state, item.Id, look) then
+			refuse()
+			return
+		end
 
-		if state.Equipped()[item.Slot] == item.Id then
+		local isWorn = state.Equipped()[item.Slot] == item.Id
+		if isWorn and Parts.HeldLook(state, item.Id) == look then
 			ask("Unequip", item.Id)
 			ClientNetworkEquipment.Unequip.Fire(item.Id)
 		else
-			ask("Equip", item.Id)
-			ClientNetworkEquipment.Equip.Fire(item.Id)
+			ask(if isWorn then "Look" else "Equip", item.Id)
+			ClientNetworkEquipment.Equip.Fire(item.Id, look)
 		end
 	end,
 	ToggleShown = function()
@@ -181,20 +205,30 @@ local actions: Types.TEquipmentActions = {
 }
 
 -- The answer to whatever was pending, as a gesture on the piece it was about.
-local function answer(owned: { [number]: boolean }, equipped: { [string]: number }, hidden: { [number]: boolean })
+local function answer(
+	owned: { [number]: boolean },
+	equipped: { [string]: number },
+	hidden: { [number]: boolean },
+	looks: { [number]: number },
+	ownedLooks: { [number]: number }
+)
 	local pending = state.Pending()
 	state.Pending(nil)
 	local item = PIECES[pendingItem]
 	local wasEquipped = item ~= nil and state.Equipped()[item.Slot] == item.Id
 	local wasHidden = item ~= nil and state.Hidden()[item.Id] == true
+	local wasLook = if item then Parts.HeldLook(state, item.Id) else 0
 	state.Owned(owned)
 	state.Equipped(equipped)
 	state.Hidden(hidden)
+	state.Looks(looks)
+	state.OwnedLooks(ownedLooks)
 	if not pending or not item then return end
 
 	local isEquipped = equipped[item.Slot] == item.Id
 	local isHidden = hidden[item.Id] == true
 	local isDone = (pending == "Equip" and isEquipped and not wasEquipped)
+		or (pending == "Look" and isEquipped and (looks[item.Id] or 0) ~= wasLook)
 		or (pending == "Unequip" and wasEquipped and not isEquipped)
 		or (pending == "Show" and isHidden ~= wasHidden)
 	if not isDone then
@@ -205,7 +239,7 @@ local function answer(owned: { [number]: boolean }, equipped: { [string]: number
 	state.ChangedItem(item.Id)
 	state.Change(pending)
 	stamp(state.ChangedAt)
-	if pending == "Equip" then
+	if pending == "Equip" or pending == "Look" then
 		SoundsCore.PlayUINamed("UI.UpgradePick", PICK_SOUNDS[item.Rarity])
 	else
 		SoundsCore.PlayClick()
@@ -258,23 +292,34 @@ function EquipmentController.SelectedName(): string?
 	return if item then item.Name else nil
 end
 
-ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number }, hiddenIds: { number })
-	local owned, hidden = {}, {}
-	for _, itemId in ownedIds do
-		owned[itemId] = true
-	end
-	for _, itemId in hiddenIds do
-		hidden[itemId] = true
-	end
-	local equipped = {}
-	for index, slot in EquipmentCore.SLOTS do
-		local itemId = equippedIds[index]
-		if itemId and itemId ~= 0 then equipped[slot] = itemId end
-	end
+ServerNetworkEquipment.Sync.On(
+	function(
+		ownedIds: { number },
+		equippedIds: { number },
+		hiddenIds: { number },
+		lookNumbers: { number },
+		ownedLookBits: { number }
+	)
+		local owned, hidden, looks, ownedLooks = {}, {}, {}, {}
+		for index, itemId in ownedIds do
+			owned[itemId] = true
+			local look = lookNumbers[index] or 0
+			if look ~= 0 then looks[itemId] = look end
+			ownedLooks[itemId] = ownedLookBits[index] or 0
+		end
+		for _, itemId in hiddenIds do
+			hidden[itemId] = true
+		end
+		local equipped = {}
+		for index, slot in EquipmentCore.SLOTS do
+			local itemId = equippedIds[index]
+			if itemId and itemId ~= 0 then equipped[slot] = itemId end
+		end
 
-	vide.batch(function()
-		answer(owned, equipped, hidden)
-	end)
-end)
+		vide.batch(function()
+			answer(owned, equipped, hidden, looks, ownedLooks)
+		end)
+	end
+)
 
 return Ignis.Register(EquipmentController)

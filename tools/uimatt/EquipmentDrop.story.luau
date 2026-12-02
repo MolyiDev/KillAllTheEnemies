@@ -86,16 +86,31 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
-local PRIVATE_MESHES = {
-	["rbxassetid://13656925925"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656925925.mesh",
-	["rbxassetid://13656942660"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656942660.png",
-}
 local MOMENT_AT = 0.2
 
-for _, mesh in ReplicatedStorage.Models.Equipment:GetDescendants() do
-	if not mesh:IsA("SpecialMesh") then continue end
-	mesh.MeshId = PRIVATE_MESHES[mesh.MeshId] or mesh.MeshId
-	mesh.TextureId = PRIVATE_MESHES[mesh.TextureId] or mesh.TextureId
+-- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
+-- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
+-- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
+local EQUIPMENT_FILES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/meshes/"
+for _, handle in ReplicatedStorage.Models.Equipment:GetDescendants() do
+	if not handle:IsA("MeshPart") then continue end
+	local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+	local stand = Instance.new("Part")
+	stand.Name = handle.Name
+	stand.Size = handle.Size
+	stand.CanCollide = false
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = EQUIPMENT_FILES .. string.match(handle.MeshId, "%d+")
+	-- The renderer knows the map by its Content property only.
+	local map = if surface then surface.ColorMapContent.Uri else nil
+	mesh.TextureId = if map then EQUIPMENT_FILES .. string.match(map, "%d+") .. ".png" else ""
+	mesh.Parent = stand
+	for _, child in handle:GetChildren() do
+		if child:IsA("Attachment") then child.Parent = stand end
+	end
+	stand.Parent = handle.Parent
+	handle:Destroy()
 end
 
 local function swapImages(root: Instance)

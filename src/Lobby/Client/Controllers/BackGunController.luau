@@ -2,7 +2,8 @@
 -- copy of the gun's model slung across the back. Put on, it swings over the shoulder, small and turned, lands with a
 -- knock and rocks still; taken off, it lifts away rolling and shrinks to nothing. A worn gun held in hand (the range)
 -- leaves the back for as long as it is held. The copy is a child of the character, so first person hides it with the
--- body. Lobby only: a match shows no back gun.
+-- body. A book on the back rests as it does shut in hand: its eye cover lit and breathing, shedding light
+-- (eyeBookFx.Idle). Lobby only: a match shows no back gun.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,6 +12,8 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local eyeBookFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.eyeBookFx)
+local eyeBookMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.eyeBookMotion)
 local backGunModel = require(script.Parent.Parent.Utils.backGunModel)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -47,6 +50,10 @@ local Tune = table.freeze({
 	MIN_SCALE = 0.05,
 	-- Further from the camera than this a gun goes on and off at once and silently.
 	MOTION_RANGE = 120,
+	-- A book's eye cover glows as the shut book's in hand does (eyeBookMotion's SHUT_GLOW, at EyeBookController's
+	-- strength) plus what its rest adds, written when it moves this much.
+	BOOK_GLOW = eyeBookMotion.Tune.SHUT_GLOW * 1.6,
+	BOOK_GLOW_STEP = 0.05,
 })
 
 type TBack = {
@@ -66,6 +73,13 @@ type TBack = {
 	IsLeaving: boolean,
 	LeaveSeconds: number,
 	HasKnocked: boolean,
+	-- A book's: its hinge (the Handle, the book's own space), its covers' and spine's surfaces (the leaves lie hidden
+	-- inside it), the strength they were last given, and whether it rests on the back (lit) rather than flying on or
+	-- off.
+	Handle: BasePart,
+	Surfaces: { SurfaceAppearance },
+	Glow: number,
+	IsLit: boolean,
 }
 
 type TWearer = {
@@ -86,6 +100,8 @@ local moving: { TBack } = {}
 -- Each gun's model built once (backGunModel), cloned for every back, and where it sits. Unparented, so they cost
 -- nothing.
 local templates: { [TData.TGun]: { Model: Model, Fit: backGunModel.TFit } | false } = {}
+-- Every book on a back, lit or not.
+local books: { TBack } = {}
 
 local function getTemplate(gun: TData.TGun): { Model: Model, Fit: backGunModel.TFit }?
 	local cached = templates[gun]
@@ -101,6 +117,28 @@ end
 local function isNearCamera(part: BasePart): boolean
 	local offset = part.Position - Workspace.CurrentCamera.CFrame.Position
 	return offset:Dot(offset) < Tune.MOTION_RANGE * Tune.MOTION_RANGE
+end
+
+-- A book's outside: the covers' and the spine's surfaces, in the empty charge's colour (the held book's at rest).
+local function bookSurfacesOf(model: Model): { SurfaceAppearance }
+	local surfaces = {}
+	for _, surface in model:GetDescendants() do
+		if not surface:IsA("SurfaceAppearance") then continue end
+		local part = surface.Parent
+		local piece = if part and part.Parent ~= model then part.Parent else part
+		if not piece or (piece.Name ~= "Front" and piece.Name ~= "Back" and piece.Name ~= "Spine") then continue end
+		surface.EmissiveTint = eyeBookFx.ChargeColor(0)
+		surfaces[#surfaces + 1] = surface
+	end
+	return surfaces
+end
+
+-- A book resting on the back starts or stops shedding light. Its eye keeps its last glow: stopped, it is on its way
+-- off the back or destroyed.
+local function setLit(back: TBack, isLit: boolean)
+	if back.Gun.Hold ~= "Book" or back.IsLit == isLit then return end
+	back.IsLit = isLit
+	if not isLit then eyeBookFx.Empty(back) end
 end
 
 -- Moved by hand: in motion every part is anchored and unwelded, since scaling or moving a copy welded into a body
@@ -128,6 +166,7 @@ local function rest(back: TBack)
 	for _, part in back.Parts do
 		part.Anchored = false
 	end
+	setLit(back, true)
 end
 
 local function stop(back: TBack)
@@ -139,6 +178,12 @@ end
 
 local function remove(back: TBack)
 	stop(back)
+	setLit(back, false)
+	local index = table.find(books, back)
+	if index then
+		books[index] = books[#books]
+		books[#books] = nil
+	end
 	back.Model:Destroy()
 	back.Weld:Destroy()
 end
@@ -178,13 +223,19 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 		IsLeaving = false,
 		LeaveSeconds = Tune.LEAVE,
 		HasKnocked = false,
+		Handle = model.PrimaryPart :: BasePart,
+		Surfaces = if gun.Hold == "Book" then bookSurfacesOf(model) else {},
+		Glow = 0,
+		IsLit = false,
 	}
+	if gun.Hold == "Book" then table.insert(books, back) end
 	-- Straight on: the clone is already whole and unanchored, so only the torso's weld is wanted.
 	if not isMoved or not isNearCamera(torso) then
 		weld.C0 = back.Slot
 		weld.Enabled = true
 		weld.Parent = torso
 		model.Parent = wearer.Character
+		setLit(back, true)
 		return back
 	end
 
@@ -204,6 +255,7 @@ local function takeOff(back: TBack, seconds: number)
 	end
 
 	loosen(back)
+	setLit(back, false)
 	back.At = os.clock()
 	back.IsLeaving = true
 	back.LeaveSeconds = seconds
@@ -268,6 +320,19 @@ local function frame()
 	end
 end
 
+-- Every book resting on a back: its rest drawn on its cover, carried by the Handle (its hinge), its eye lit by it.
+local function lightBooks()
+	for _, back in books do
+		if not back.IsLit then continue end
+		local glow = Tune.BOOK_GLOW + eyeBookFx.Idle(back, CFrame.identity, 0, 1, back.Handle)
+		if math.abs(glow - back.Glow) < Tune.BOOK_GLOW_STEP then continue end
+		back.Glow = glow
+		for _, surface in back.Surfaces do
+			surface.EmissiveStrength = glow
+		end
+	end
+end
+
 local function isHolding(character: Model, gun: TData.TGun): boolean
 	local tool = character:FindFirstChild(GunsCore.ToolName(gun))
 	return tool ~= nil and tool:IsA("Tool")
@@ -295,6 +360,7 @@ end
 
 BackGunController.OnStart = function()
 	RunService.PreRender:Connect(frame)
+	RunService.PreRender:Connect(lightBooks)
 end
 
 BackGunController.OnCharacterAdded = function(character: TCharacter.TCharacter)

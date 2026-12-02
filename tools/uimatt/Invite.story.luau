@@ -2,9 +2,11 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Invite.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (eight players, one of each answer), Enter (the list rising over the queue), Send (INVITE pressed on a
--- card, the server's SENT, then the player landing on the pad), Declined (a SENT card turned down), Empty (nobody else
--- in the server), Leave (EXIT going back to the queue), for `rur-native sequence`.
+-- Moment: Rest (eight players, one of each answer, and friends online), Enter (the list rising over the queue), Send
+-- (INVITE pressed on a card, the server's SENT and its paper plane, then the player landing on the pad), Declined (a
+-- SENT card turned down), Empty (nobody else in the server, friends online), Friend (a friend invited: Roblox's prompt
+-- up, then shut and the plane), Arrive (a friend comes online while the list is up), Alone (nobody here, no friend
+-- online), Leave (EXIT going back to the queue), for `rur-native sequence`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -45,6 +47,14 @@ local PLAYERS = {
 	{ UserId = 107, Name = "NightOwlRex", DisplayName = "NightOwl" },
 	{ UserId = 108, Name = "PixelPaladin", DisplayName = "PixelPaladin" },
 }
+local FRIENDS = {
+	{ UserId = 201, Name = "SkyDiver_09", DisplayName = "SkyDiver", Where = "Lobby" },
+	{ UserId = 202, Name = "TacoWizard", DisplayName = "TacoWizard", Where = "Lobby" },
+	{ UserId = 203, Name = "lunaaa_xo", DisplayName = "Luna", Where = "Online" },
+	{ UserId = 204, Name = "BrickBreaker77", DisplayName = "BrickBreaker", Where = "Online" },
+	{ UserId = 205, Name = "ZombieSlayerPro", DisplayName = "ZombieSlayer", Where = "Match" },
+}
+local LATE_FRIEND = { UserId = 206, Name = "NewcomerNate", DisplayName = "Nate", Where = "Lobby" }
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -73,7 +83,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Send", "Declined", "Empty", "Leave" },
+		Moment = { "Rest", "Enter", "Send", "Declined", "Empty", "Friend", "Arrive", "Alone", "Leave" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -112,7 +122,16 @@ return {
 			Now = source(start),
 			IsInviteOpen = source(not isEnter),
 			InviteAt = source(-math.huge),
-			InvitePlayers = source(if moment == "Empty" then {} else PLAYERS),
+			InvitePlayers = source(
+				if moment == "Empty"
+						or moment == "Alone"
+						or moment == "Friend"
+						or moment == "Arrive"
+					then {}
+					else PLAYERS
+			),
+			OnlineFriends = source(if moment == "Alone" then {} else FRIENDS),
+			FriendInvites = source(if moment == "Rest" then { [204] = { Phase = "Sent", At = start } } else {}),
 			InviteResults = source(results),
 			InviteOnPad = source(onPad),
 			UnlockMap = source(0),
@@ -131,6 +150,12 @@ return {
 		actions.Leave = actions.CloseInvite
 		actions.OpenInvite = function() end
 		actions.InviteFriends = function() end
+		actions.InviteFriend = function(userId: number)
+			local next = table.clone(state.FriendInvites())
+			next[userId] = { Phase = "Asking", At = os.clock() }
+			state.FriendInvites(next)
+			actions.Stir(1.6)
+		end
 		actions.InvitePlayer = function(userId: number)
 			local next = table.clone(state.InviteResults())
 			next[userId] = { Result = EInvite.Sent, At = os.clock() }
@@ -162,6 +187,22 @@ return {
 		elseif moment == "Declined" then
 			steps[1] = function()
 				answer(102, EInvite.Declined)
+			end
+		elseif moment == "Friend" then
+			steps[1] = function()
+				actions.InviteFriend(203)
+			end
+			steps[2] = function()
+				local next = table.clone(state.FriendInvites())
+				next[203] = { Phase = "Sent", At = os.clock() }
+				state.FriendInvites(next)
+				actions.Stir(1.6)
+			end
+		elseif moment == "Arrive" then
+			steps[1] = function()
+				local next = table.clone(FRIENDS)
+				table.insert(next, 2, LATE_FRIEND)
+				state.OnlineFriends(next)
 			end
 		elseif moment == "Leave" then
 			steps[1] = function()

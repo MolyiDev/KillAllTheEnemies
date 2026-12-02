@@ -42,11 +42,11 @@ local lineDistances: { number } = {}
 
 -- The child Models of a gun's model that move on their own Weld, named the same (buildGunTool): `Spin` turns while
 -- the gun fires (Client/Utils/gunSpin), the others work on each shot (Client/Utils/gunAction).
-GunsCore.PIECES = table.freeze({ "Slide", "Bolt", "Barrel", "Hammer", "Cylinder", "Pump", "Break", "Spin" })
+GunsCore.PIECES = table.freeze({ "Slide", "Bolt", "Barrel", "Hammer", "Cylinder", "Pump", "Break", "Spin", "Rocket" })
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
 -- buy moves one step on.
-GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1000, 4000 })
+GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 4000 })
 
 -- Step `index` of a ladder, holding `gun`.
 function GunsCore.LadderStep(gun: TData.TGun, index: number): TLadderStep
@@ -74,6 +74,13 @@ GunsCore.Tune = table.freeze({
 	EYE_HEIGHT = 1.5,
 	-- What a blast does to everything in its radius but the body it hit, as a share of the pellet's damage.
 	SPLASH_SHARE = 0.75,
+	-- A gun's shot is a crit this often, rolled once a trigger pull: every pellet of it does this many times the
+	-- damage, and the clients draw it harder (the crit burst and number).
+	CRIT_CHANCE = 0.1,
+	CRIT_MULTIPLIER = 2,
+	-- A bullet that pulverizes a body (a blow worth EnemiesService's OVERKILL_DAMAGE_RATIO of its max health) spends no
+	-- pierce on it and goes on with this share of its damage.
+	OVERKILL_PIERCE_KEEP = 0.75,
 	-- A shotgun's pellet count is the data's; past this a shot is refused as malformed data, not drawn.
 	MAX_PELLETS = 24,
 	-- The camera kick, degrees: from a gun's damage when it names none.
@@ -95,7 +102,35 @@ GunsCore.Tune = table.freeze({
 	-- A focused shot (the aim button held) keeps this share of the gun's cone: the crosshair draws the cone, so it
 	-- closes to this.
 	FOCUS_SPREAD = 0.4,
+	-- A lob (Lob) is traced in steps this many seconds long, for at most this long past the time it was thrown for
+	-- (an aim at the sky lands nowhere), and leaves a bounce this far off the surface.
+	LOB_STEP = 1 / 30,
+	LOB_OVERRUN = 1.5,
+	LOB_LIFT = 0.05,
 })
+
+-- One leg of a lobbed shot: from `From`, `Start` seconds after the shot, at `Velocity`, falling, for `Seconds`.
+export type TLobLeg = { From: Vector3, Velocity: Vector3, Start: number, Seconds: number }
+
+-- A lobbed shot's whole way (Lob): its legs (two once it bounced), where it blows and how long after the shot, and
+-- what it blew on: the caller's index of the body (0 for none) or the surface (nil for a body or the air). Where,
+-- when and off what it bounced, when it did.
+export type TLobPath = {
+	Legs: { TLobLeg },
+	Gravity: number,
+	At: Vector3,
+	Seconds: number,
+	Body: number,
+	Surface: RaycastResult?,
+	BounceAt: Vector3?,
+	BounceTime: number,
+	BounceSurface: RaycastResult?,
+}
+
+-- What a lob meets on its way from `from` along `offset`: how far along it (nil for nothing), the arena's surface
+-- (nil for a body), and the caller's index of the body (0 for the arena). Each side casts its own: the server its
+-- bodies, a client the ones it draws, both the arena through sightCast.
+export type TLobCast = (from: Vector3, offset: Vector3) -> (number?, RaycastResult?, number)
 
 -- Every gun by its Tool's name, each of its looks too, and each gun's looks by the skin's Name.
 local byName: { [string]: TData.TGun } = {}
@@ -143,8 +178,7 @@ end
 
 -- A model sits in the folder named for its gun's rarity: ReplicatedStorage.Models.Guns.<Rarity>.<ModelName>.
 -- A pixel art model's SurfaceAppearances are switched to Pixelated here, on the model every copy is cloned from (the
--- Tool, the first-person copy, the back gun, the pictures): the model files cannot carry the setting yet (lune,
--- which writes them, does not know the property, 2026-11-29).
+-- Tool, the first-person copy, the back gun, the pictures). The files carry it too since 2026-12-01 (lune 0.11.2).
 function GunsCore.GetModel(gun: TData.TGun): Model?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local guns = if models then models:FindFirstChild("Guns") else nil
@@ -281,6 +315,87 @@ function GunsCore.PelletDirections(
 		local axis = CFrame.fromAxisAngle(aim, turn):VectorToWorldSpace(across)
 		out[pellet] = CFrame.fromAxisAngle(axis, cone):VectorToWorldSpace(aim)
 	end
+end
+
+-- Where a lob on `leg` is `t` seconds into it.
+function GunsCore.LobPoint(leg: TLobLeg, gravity: number, t: number): Vector3
+	return leg.From + leg.Velocity * t - Vector3.yAxis * (0.5 * gravity * t * t)
+end
+
+-- The way `gun`'s lob (TGun.Lob) from `origin` goes, thrown to come down on `target` (held to the gun's Range): over
+-- the ground at its ProjectileSpeed after a Hang in the air, so a far shot arcs high and a near one still lifts. It
+-- blows in the first body `cast` meets; the first surface bounces it, the next it meets blows it, and so does the end
+-- of its Fuse. Every side traces the same way from the same seed's target, so a blast lands where every client draws it.
+function GunsCore.Lob(gun: TData.TGun, origin: Vector3, target: Vector3, cast: TLobCast): TLobPath
+	local lob = gun.Lob :: TData.TGunLob
+	local tune = GunsCore.Tune
+	local gravity = lob.Gravity
+	local offset = target - origin
+	if offset.Magnitude > gun.Range then offset = offset.Unit * gun.Range end
+	local flat = Vector3.new(offset.X, 0, offset.Z)
+	local seconds = lob.Hang + flat.Magnitude / (gun.ProjectileSpeed or 1)
+	local leg: TLobLeg = {
+		From = origin,
+		Velocity = flat / seconds + Vector3.yAxis * (offset.Y / seconds + 0.5 * gravity * seconds),
+		Start = 0,
+		Seconds = 0,
+	}
+	local path: TLobPath = {
+		Legs = { leg },
+		Gravity = gravity,
+		At = origin,
+		Seconds = 0,
+		Body = 0,
+		Surface = nil,
+		BounceAt = nil,
+		BounceTime = 0,
+		BounceSurface = nil,
+	}
+
+	local limit = seconds + tune.LOB_OVERRUN
+	local t = 0
+	local from = origin
+	while true do
+		local stepEnd = math.min(t + tune.LOB_STEP, limit)
+		local to = GunsCore.LobPoint(leg, gravity, stepEnd)
+		local step = to - from
+		local distance, surface, body = cast(from, step)
+		if distance then
+			local share = distance / math.max(step.Magnitude, EPSILON)
+			local hitTime = t + (stepEnd - t) * share
+			local at = from + step * share
+			leg.Seconds = hitTime
+			if body > 0 or path.BounceAt or not surface then
+				path.At, path.Body, path.Surface = at, body, surface
+				break
+			end
+
+			-- Off the surface: what went into it comes back at Bounce, what ran along it keeps Slide.
+			local normal = surface.Normal
+			local velocity = leg.Velocity - Vector3.yAxis * gravity * hitTime
+			local into = velocity:Dot(normal)
+			path.BounceAt, path.BounceTime, path.BounceSurface = at, leg.Start + hitTime, surface
+			leg = {
+				From = at + normal * tune.LOB_LIFT,
+				Velocity = (velocity - normal * into) * lob.Slide - normal * into * lob.Bounce,
+				Start = leg.Start + hitTime,
+				Seconds = 0,
+			}
+			path.Legs[2] = leg
+			t, limit, from = 0, lob.Fuse, leg.From
+			continue
+		end
+
+		t, from = stepEnd, to
+		if t < limit then continue end
+		-- Out of time in the air: the fuse after a bounce, or a lob at nothing.
+		leg.Seconds = t
+		path.At = to
+		break
+	end
+
+	path.Seconds = leg.Start + leg.Seconds
+	return path
 end
 
 -- Distance along `unit` from `origin` to where the ray first is inside an upright cylinder (centre x/z, `radius`,

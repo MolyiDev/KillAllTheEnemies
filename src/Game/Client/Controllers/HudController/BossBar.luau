@@ -126,8 +126,6 @@ local Boss = table.freeze({
 	-- DROPS: the row's right end (the bar's) and its top. The row stands against that end and reaches toward the middle
 	-- as the boss drops more: the caption, then the cards.
 	DROPS = Vector2.new(760, 82),
-	-- Wider than half the streak texture: where the strip's face looks into it as it grows.
-	TEXTURE_PHASE = Vector2.new(40, 160),
 })
 
 -- The room round the strip's panel for its shade (about 34 px under it), inside the group it fades out as.
@@ -1327,7 +1325,7 @@ local function body(mix: () -> number, props: { [any]: any }): Frame
 			Visible = function()
 				return mix() < 0.999
 			end,
-			Components.Panel({ Brackets = true, TexturePhase = Boss.TEXTURE_PHASE }, {
+			Components.Panel({ Brackets = true }, {
 				Position = UDim2.fromOffset(SHADE_ROOM, SHADE_ROOM),
 				Size = UDim2.new(1, -2 * SHADE_ROOM, 1, -2 * SHADE_ROOM),
 			}),

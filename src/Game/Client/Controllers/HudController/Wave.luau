@@ -123,8 +123,8 @@ end
 
 -- One outline leaving an element. It grows by PIXELS at one weight (a UIScale fattens the line and runs a wide plate
 -- off sideways), and it stays Visible: an element turned Visible is drawn at its last layout for a frame, which was the
--- ring at full reach. `at` is when it leaves; nil when it should not.
-local function shockwave(state: Types.THudState, at: () -> number?, reach: number): Frame
+-- ring at full reach. `at` is when it leaves; nil when it should not. `color` is the element's own.
+local function shockwave(state: Types.THudState, at: () -> number?, reach: number, color: Color3 | () -> Color3): Frame
 	local life = function(): number
 		local start = at()
 		return if start then Progress(state.Now(), start, Timing.RING) else 1
@@ -141,7 +141,7 @@ local function shockwave(state: Types.THudState, at: () -> number?, reach: numbe
 		BackgroundTransparency = 1,
 		ZIndex = 0,
 		create("UIStroke")({
-			Color = Palette.Pink,
+			Color = color,
 			Thickness = RING_LINE,
 			LineJoinMode = Enum.LineJoinMode.Miter,
 			-- Spent or not started: unseen. Otherwise it fades from 0.15 on the clock.
@@ -445,7 +445,7 @@ local function plate(state: Types.THudState): { Instance }
 			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 		}),
 
-		shockwave(state, ringAt, RING_REACH),
+		shockwave(state, ringAt, RING_REACH, Palette.Pink),
 	})
 
 	-- His countdown square, under the NEXT WAVE IN plate.
@@ -509,7 +509,9 @@ local function plate(state: Types.THudState): { Instance }
 			}),
 		}),
 		-- Each of the last seconds sends a ring out of the square.
-		shockwave(state, beatRingAt, COUNT_RING_REACH),
+		shockwave(state, beatRingAt, COUNT_RING_REACH, function()
+			return if isPaused() then Palette.Steel else Palette.Green
+		end),
 	})
 
 	return { plateFrame, countdown }

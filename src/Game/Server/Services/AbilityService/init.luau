@@ -11,6 +11,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local CharacterService = require(script.Parent.CharacterService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -172,7 +173,7 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
 		local cost = UpgradesCore.Cost(price, upgradeStats.Get(player, EUpgradesIds.Discount))
 		if not EconomyService.TrySpendGold(player, cost) then return end
-		local haste = upgradeStats.Get(player, EUpgradesIds.Haste)
+		local haste = upgradeStats.Get(player, EUpgradesIds.Haste) + EquipmentService.StatOf(player, "Haste")
 		loadout.ReadyAt[slot] = now + UpgradesCore.Cooldown(cooldown, haste) * Tune.COOLDOWN_TOLERANCE
 		loadout.Casts[slot] += 1
 		sendState(player, loadout)

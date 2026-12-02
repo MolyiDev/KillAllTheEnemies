@@ -3,7 +3,8 @@
 -- replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
 -- range (RangeCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
 -- as they walk out. Every tag does the same while the classes or weapons page is up on this client, and this player's
--- own while they are in first person.
+-- own while they are in first person. A tag deals itself in each time it appears, and the light crosses it every few
+-- seconds at rest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +15,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local LobbyController = require(script.Parent.LobbyController)
@@ -33,10 +35,11 @@ local accelerate = Motion.Accelerate
 local decelerate = Motion.Decelerate
 
 -- The tag in studs (its drawn rect with room, at his 448 x 178 ratio: 5.6 studs were 448 px with 24 of room), how far over the head's middle its middle
--- floats (the panel's bottom edge a little over the top of the head), and how far away it is still drawn.
+-- floats (the panel's bottom edge 1.8 over the head's middle, clear of a Berserk helm's horns at 1.6), and how far away
+-- it is still drawn.
 local WIDTH_STUDS = 5.6 / (448 + 2 * 24) * Tag.BOX.X
 local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X
-local OFFSET = Vector3.new(0, 1.9, 0)
+local OFFSET = Vector3.new(0, 2.8, 0)
 local MAX_DISTANCE = 70
 -- Hidden (in the range, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
 -- shown again it is back in SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its
@@ -44,8 +47,15 @@ local MAX_DISTANCE = 70
 local HIDE_SECONDS = 0.22
 local SHOW_SECONDS = 0.32
 local SHRUNK = 0.8
+-- Seconds between the light's sweeps across a tag at rest, and how much more at random, so tags side by side never
+-- sweep together.
+local SWEEP_EVERY = 9
+local SWEEP_JITTER = 4
 
 type THeadTag = {
+	-- What it draws and its gestures.
+	View: Tag.TTag,
+	Public: () -> Tag.TPublic?,
 	Root: BasePart,
 	-- This player's own head, which the PlayerModule fades with the body in first person; nil on anybody else's tag.
 	OwnHead: BasePart?,
@@ -57,6 +67,11 @@ type THeadTag = {
 	At: number,
 	-- 1 shown, 0 gone.
 	Shown: vide.Source<number>,
+	-- Drawn last frame (shown and its figures in), so its arrival plays as it appears; whether it has ever arrived (its
+	-- figures count up only the first time); when the light next crosses it.
+	WasDrawn: boolean,
+	HasArrived: boolean,
+	NextSweep: number,
 }
 
 local HeadTagController = {}
@@ -104,6 +119,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	local ownHead = if player == LocalPlayer then character.Head else nil
 	local isHidden = LobbyController.IsPageOpen() or isHiddenAt(root.Position, ownHead)
 	local shown = vide.source(if isHidden then 0 else 1)
+	local view: Tag.TTag
 
 	local unmount = vide.root(function(destroy: () -> ())
 		local scale = vide.source(1)
@@ -164,7 +180,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 				fading,
 			}),
 		})
-		create("Frame")({
+		local scaled = create("Frame")({
 			Name = "Scaled",
 			Size = UDim2.fromOffset(box.X, box.Y),
 			BackgroundTransparency = 1,
@@ -174,10 +190,11 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 			create("UIScale")({
 				Scale = scale,
 			}),
-			Tag.Build(player.Name, public, function()
-				return VipController.IsVip(player.UserId)
-			end),
 		})
+		view = Tag.Build(player.Name, public, function()
+			return VipController.IsVip(player.UserId)
+		end)
+		view.Frame.Parent = scaled
 		vide.cleanup(function()
 			billboard:Destroy()
 		end)
@@ -185,12 +202,17 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	end)
 
 	tags[character] = {
+		View = view,
+		Public = public,
 		Root = root,
 		OwnHead = ownHead,
 		Unmount = unmount,
 		IsHidden = isHidden,
 		At = -math.huge,
 		Shown = shown,
+		WasDrawn = false,
+		HasArrived = false,
+		NextSweep = math.huge,
 	}
 end
 
@@ -211,13 +233,34 @@ local function turn(tag: THeadTag, now: number)
 end
 
 -- A source ignores a write of the value it holds, so a tag at rest costs its range and pad checks and nothing else.
+-- Run before the frame is drawn, so a tag that appears this frame is told to arrive before it is first drawn.
+local function nextSweep(now: number): number
+	return now + SWEEP_EVERY + math.random() * SWEEP_JITTER
+end
+
 local function follow()
-	local now = os.clock()
+	local now = UiClock.Now()
 	local isPageOpen = LobbyController.IsPageOpen()
 	for _, tag in tags do
 		local isHidden = isPageOpen or isHiddenAt(tag.Root.Position, tag.OwnHead)
 		if isHidden ~= tag.IsHidden then turn(tag, now) end
 		tag.Shown(shownBy(tag, now))
+
+		local isDrawn = not tag.IsHidden and tag.Public() ~= nil
+		if isDrawn and not tag.WasDrawn then
+			-- Drawn whole from the start (its figures came while it stood shown), it still grows in as a whole.
+			if tag.Shown() >= 1 then
+				tag.At = now
+				tag.Shown(0)
+			end
+			tag.View.Arrive(not tag.HasArrived)
+			tag.HasArrived = true
+			tag.NextSweep = nextSweep(now)
+		elseif isDrawn and now >= tag.NextSweep then
+			tag.View.Sweep()
+			tag.NextSweep = nextSweep(now)
+		end
+		tag.WasDrawn = isDrawn
 	end
 end
 

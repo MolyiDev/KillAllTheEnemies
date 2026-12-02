@@ -22,6 +22,8 @@ local MatchController = require(script.Parent.MatchController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
+local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
+local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local Ragdoll = require(script.Parent.Parent.Utils.ragdoll)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -81,6 +83,14 @@ local Tune = table.freeze({
 	KNOCK_SPEED = 12,
 	KNOCK_BASE_SHARE = 0.2,
 	KNOCK_SPREAD_DEG = 25,
+	-- A body a blast killed (Utils/blasts) is thrown out of it and up instead, studs/s at its middle, and tumbles by
+	-- BLAST_TIP more at the shoulders; as hard as BLAST_LEAST of that at the blast's edge.
+	BLAST_OUT = 26,
+	BLAST_UP = 38,
+	BLAST_TIP = 16,
+	BLAST_LEAST = 0.45,
+	-- A body the Spatula batted tumbles by this share of its flight's speed more at the shoulders.
+	BAT_TIP = 0.3,
 	-- Under Workspace.Gravity a 5-stud body is down in a fifth of a second, too quick to read as a fall; at 0.6 it
 	-- lands in 0.3-0.45 s (tools/lune/ragdoll.luau).
 	RAGDOLL_GRAVITY_SCALE = 0.6,
@@ -106,6 +116,11 @@ local Tune = table.freeze({
 	-- The hit flash: white, gone in this long.
 	FLASH_TIME = 0.12,
 	FLASH_COLOR = Color3.new(1, 1, 1),
+	-- After a corpse's flash, its own Highlight comes over it in ash, to this transparency over this long, so in a crowd
+	-- the dead read apart from the living at a glance. It is the first Highlight to give way when the budget is full.
+	CORPSE_ASH_COLOR = Color3.fromRGB(38, 36, 42),
+	CORPSE_ASH_TRANSPARENCY = 0.35,
+	CORPSE_ASH_SECONDS = 0.3,
 	-- A hit's jolt: a lean away from the shooter, pivoted on the feet, peaking at 15 deg and 0.5 studs of push 0.05 s
 	-- in and spent at 2*pi / FLINCH_SPEED (0.26 s), with a sideways shake decaying over FLINCH_SHAKE_TIME (3 swings).
 	-- A hit within FLINCH_RETRIGGER of the last does not restart it, or a fast gun would pin the body at the start.
@@ -325,6 +340,10 @@ type TCorpse = {
 	sinkDepth: number,
 	highlight: Highlight?,
 	flashRemaining: number,
+	-- How far the ash has come over it (Tune.CORPSE_ASH_SECONDS); -1 until its flash is spent.
+	ashShare: number,
+	-- A body the Spatula batted falls under the flight's own gravity (SpatulaCore), the one the server bowls along.
+	gravity: number?,
 }
 local CORPSE_STUB: TCorpse = {
 	model = nil :: any,
@@ -339,6 +358,7 @@ local CORPSE_STUB: TCorpse = {
 	sinkDepth = -1,
 	highlight = nil,
 	flashRemaining = 0,
+	ashShare = -1,
 }
 local corpses: { TCorpse } = {}
 
@@ -357,6 +377,7 @@ type TClipCorpse = {
 	sinkDepth: number,
 	highlight: Highlight?,
 	flashRemaining: number,
+	ashShare: number,
 }
 local clipCorpses: { TClipCorpse } = {}
 
@@ -984,7 +1005,8 @@ local function startRagdoll(
 	model: TData.TEnemyModel,
 	enemyData: TData.TEnemy,
 	killerPosition: Vector3?,
-	cframe: CFrame
+	cframe: CFrame,
+	launch: launches.TLaunch?
 ): TCorpse?
 	local rig = ragdollRigs[enemyData.Id]
 	if not rig then return nil end
@@ -1012,27 +1034,63 @@ local function startRagdoll(
 	torso.Transform = CFrame.identity
 
 	local center = torsoFrame * rig.shape.TorsoCenter
-	local direction = knockDirection(killerPosition, center, cframe)
+	local blastAt, closeness = blasts.Near(center)
+	local direction = knockDirection(blastAt or killerPosition, center, cframe)
 	local speed = Tune.KNOCK_SPEED * rig.scale * (0.85 + random() * 0.3)
+	local velocity, topVelocity = direction * (speed * Tune.KNOCK_BASE_SHARE), direction * speed
+	if blastAt then
+		local force = (Tune.BLAST_LEAST + (1 - Tune.BLAST_LEAST) * closeness) * (0.85 + random() * 0.3)
+		velocity = (direction * Tune.BLAST_OUT + Vector3.yAxis * Tune.BLAST_UP) * force
+		topVelocity = direction * (Tune.BLAST_TIP * force)
+	end
+	-- A body the Spatula batted leaves on its flight (launches), tumbling head over heels along it.
+	if launch then
+		local flight = launch.Flight
+		velocity = flight.Way * flight.Speed + Vector3.yAxis * flight.Up
+		topVelocity = flight.Way * (flight.Speed * Tune.BAT_TIP)
+	end
 	local corpse = table.clone(CORPSE_STUB)
 	corpse.model = model
 	corpse.rig = rig
 	corpse.root = root
 	corpse.limbs = limbs
-	corpse.body = Ragdoll.Start(
-		rig.shape,
-		torsoFrame,
-		limbFrames,
-		direction * (speed * Tune.KNOCK_BASE_SHARE),
-		direction * speed,
-		probeFloor(center, cframe.Position.Y)
-	)
+	corpse.body =
+		Ragdoll.Start(rig.shape, torsoFrame, limbFrames, velocity, topVelocity, probeFloor(center, cframe.Position.Y))
 	corpse.probedAt = center
+	if launch then corpse.gravity = launch.Flight.Gravity end
 	return corpse
 end
 
 -- Turns a killed body into one falling as its Death clip has it, in the ground frame it died in. Everything else it
 -- was playing stops, so the fall is the clip's alone.
+-- What both kinds of corpse carry for their Highlight.
+type TCorpseFlash = { highlight: Highlight?, flashRemaining: number, ashShare: number }
+
+-- A corpse's Highlight: the killing blow's white flash, then the ash coming over it. Over budget it is what gives way,
+-- never a living body's.
+local function stepCorpseHighlight(corpse: TCorpseFlash, dt: number)
+	local highlight = corpse.highlight
+	if not highlight then return end
+	if highlightCount > Tune.MAX_HIGHLIGHTS then
+		highlight:Destroy()
+		corpse.highlight = nil
+		highlightCount -= 1
+		return
+	end
+
+	corpse.flashRemaining -= dt
+	local remaining = corpse.flashRemaining
+	if remaining > 0 then
+		highlight.FillTransparency = 1 - remaining / Tune.FLASH_TIME
+		return
+	end
+	if corpse.ashShare >= 1 then return end
+	if corpse.ashShare < 0 then highlight.FillColor = Tune.CORPSE_ASH_COLOR end
+	local share = math.min(-remaining / Tune.CORPSE_ASH_SECONDS, 1)
+	corpse.ashShare = share
+	highlight.FillTransparency = 1 - (1 - Tune.CORPSE_ASH_TRANSPARENCY) * share
+end
+
 local function startDeathClip(model: TData.TEnemyModel, clip: Animation, cframe: CFrame, lift: CFrame): TClipCorpse
 	stopAll(model)
 	local track = getTrack(model, clip, Enum.AnimationPriority.Action4, false)
@@ -1049,6 +1107,7 @@ local function startDeathClip(model: TData.TEnemyModel, clip: Animation, cframe:
 		sinkDepth = model:GetExtentsSize().Y + Tune.SINK_MARGIN,
 		highlight = nil,
 		flashRemaining = 0,
+		ashShare = -1,
 	}
 	corpse.root.Transform = corpse.frame
 	return corpse
@@ -1097,14 +1156,25 @@ local function removeEnemy(
 			clipCorpse.flashRemaining = Tune.FLASH_TIME
 			clipCorpses[#clipCorpses + 1] = clipCorpse
 		end
+		-- A body the Spatula batted flies whole, however hard the blow was (launches).
+		local launch = if killerId
+				and killerId ~= 0
+				and not clipCorpse
+				and isOnScreen
+				and not enemyData.IsBoss
+				and not stiffYaws[instanceId]
+			then launches.Take((cframe :: CFrame).Position)
+			else nil
+		if launch then isOverkill = false end
 		local corpse = if killerId
 				and not clipCorpse
 				and killerId ~= 0
 				and not isOverkill
 				and isOnScreen
 				and #corpses < Tune.MAX_CORPSES
-			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame)
+			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame, launch)
 			else nil
+		if corpse and launch then launches.Fly(launch, corpse.body) end
 		if corpse then
 			-- Every killing blow flashes (a kill that does not flash reads as a miss). The flash is
 			-- spent by duration, so it is a corpse's Highlight that gives way when the budget is full.
@@ -1228,16 +1298,26 @@ end
 
 -- Flashes every hit, and bursts and jolts every one in view; the sound is the caller's, so a volley can play one for
 -- all of it.
-local function onDamaged(attackerId: number, attackerPosition: Vector3?, instanceId: number, damage: number): Vector3?
+local function onDamaged(
+	attackerId: number,
+	attackerPosition: Vector3?,
+	instanceId: number,
+	damage: number,
+	isCrit: boolean
+): Vector3?
 	local isBoss = EnemiesController.Bosses[instanceId] ~= nil
 	flash(instanceId, if isBoss then Tune.BOSS_FLASH_TRANSPARENCY else 0)
 	local at, aim, cframe, enemyData = hitPosition(instanceId)
 	if not at then return nil end
-	EnemiesController.OnEnemyDamaged:Fire(instanceId, attackerId, damage, at, if aim then aim.z else nil)
+	EnemiesController.OnEnemyDamaged:Fire(instanceId, attackerId, damage, at, if aim then aim.z else nil, isCrit)
 
 	-- A boss's blow is drawn where its bullet lands (EnemyImpacts.EmitBossHit), and it stands its ground.
 	if not aim or not cframe or not enemyData or isBoss then return at end
-	EnemyImpacts.EmitHit(enemyData, at, aim, attackerPosition)
+	if isCrit then
+		EnemyImpacts.EmitCrit(enemyData, at, aim, attackerPosition)
+	else
+		EnemyImpacts.EmitHit(enemyData, at, aim, attackerPosition)
+	end
 	flinch(instanceId, at, cframe, attackerPosition)
 	return at
 end
@@ -1287,7 +1367,8 @@ local function onKilled(
 	killerPosition: Vector3?,
 	instanceId: number,
 	damage: number,
-	isOverkill: boolean
+	isOverkill: boolean,
+	isCrit: boolean
 ): (Vector3?, TData.TEnemy?)
 	-- Read before the row goes.
 	local enemyData = enemyDataOf(instanceId)
@@ -1300,7 +1381,8 @@ local function onKilled(
 			damage,
 			isOverkill,
 			chest or at,
-			if aim then aim.z else nil
+			if aim then aim.z else nil,
+			isCrit
 		)
 	end
 	return at, enemyData
@@ -1397,8 +1479,7 @@ local function update(dt: number)
 		end
 	end
 
-	-- Corpses: falling, then lying still, then sinking. A corpse's Highlight is dropped the moment its flash ends, so
-	-- the budget is spent by duration, not by how long the body takes to go under. The fall runs on game time, so a
+	-- Corpses: falling, then lying still, then sinking, in ash (stepCorpseHighlight). The fall runs on game time, so a
 	-- pause holds it; an enemy freeze does not, since the body is no longer an enemy.
 	local gameDt = TimeCore.GetDeltaTime(dt)
 	local timeScale = TimeCore.TimeScale
@@ -1406,17 +1487,7 @@ local function update(dt: number)
 
 	for i = #clipCorpses, 1, -1 do
 		local corpse = clipCorpses[i]
-		local highlight = corpse.highlight
-		if highlight then
-			corpse.flashRemaining -= dt
-			if corpse.flashRemaining <= 0 or highlightCount > Tune.MAX_HIGHLIGHTS then
-				highlight:Destroy()
-				corpse.highlight = nil
-				highlightCount -= 1
-			else
-				highlight.FillTransparency = 1 - corpse.flashRemaining / Tune.FLASH_TIME
-			end
-		end
+		stepCorpseHighlight(corpse, dt)
 
 		-- Every frame: the clip keys Root too (at rest), and its write lands before this one.
 		corpse.root.Transform = CFrame.new(0, -corpse.sunk, 0) * corpse.frame
@@ -1450,18 +1521,7 @@ local function update(dt: number)
 
 	for i = #corpses, 1, -1 do
 		local corpse = corpses[i]
-		local highlight = corpse.highlight
-		if highlight then
-			-- Over budget, a corpse's flash is what gives way, never a living body's.
-			corpse.flashRemaining -= dt
-			if corpse.flashRemaining <= 0 or highlightCount > Tune.MAX_HIGHLIGHTS then
-				highlight:Destroy()
-				corpse.highlight = nil
-				highlightCount -= 1
-			else
-				highlight.FillTransparency = 1 - corpse.flashRemaining / Tune.FLASH_TIME
-			end
-		end
+		stepCorpseHighlight(corpse, dt)
 
 		if gameDt <= 0 then continue end
 
@@ -1469,7 +1529,7 @@ local function update(dt: number)
 		local body = corpse.body
 		local isGone = false
 		if corpse.sinkDepth < 0 then
-			Ragdoll.Step(body, gameDt, gravity)
+			Ragdoll.Step(body, gameDt, corpse.gravity or gravity)
 			local center = body.center
 			local moved = center - corpse.probedAt
 			if moved.X * moved.X + moved.Z * moved.Z > Tune.FLOOR_REPROBE_DISTANCE * Tune.FLOOR_REPROBE_DISTANCE then
@@ -1688,55 +1748,61 @@ ServerNetworkEnemies.Removed.On(function(instanceId: number)
 end)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
-	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill)
+	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false)
 	if at then playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill) end
 end)
 
 -- One hit and one death cry for the whole volley, at the body nearest the camera: a wipe is one sound, not a dozen
 -- stacked on a frame. The whole count still feeds the wipe layer.
 ServerNetworkEnemies.KilledMultiple.On(
-	function(killerId: number, instanceIds: { number }, damage: number, isOverkill: boolean)
+	function(killerId: number, instanceIds: { number }, damage: number, isOverkill: boolean, isCrit: boolean)
 		beginVolley()
 		local killerPosition = characterPosition(killerId)
 		local nearestAt: Vector3? = nil
 		local nearestData: TData.TEnemy? = nil
 
 		for _, instanceId in instanceIds do
-			local at, enemyData = onKilled(killerId, killerPosition, instanceId, damage, isOverkill)
+			local at, enemyData = onKilled(killerId, killerPosition, instanceId, damage, isOverkill, isCrit)
 			if at and isNearestInVolley(at) then
 				nearestAt = at
 				nearestData = enemyData
 			end
 		end
 
-		if nearestAt then
-			playKillSounds(nearestData, nearestAt, heardFrom(killerId, nearestAt), #instanceIds, isOverkill)
-		end
+		if not nearestAt then return end
+		local from = heardFrom(killerId, nearestAt)
+		playKillSounds(nearestData, nearestAt, from, #instanceIds, isOverkill)
+		if isCrit then EnemyImpacts.PlayCrit(from) end
 	end
 )
 
 ServerNetworkEnemies.Damaged.On(function(attackerId: number, instanceId: number, damage: number)
-	local at = onDamaged(attackerId, characterPosition(attackerId), instanceId, damage)
+	local at = onDamaged(attackerId, characterPosition(attackerId), instanceId, damage, false)
 	if at then playHitSound(instanceId, at, heardFrom(attackerId, at)) end
 end)
 
-ServerNetworkEnemies.DamagedMultiple.On(function(attackerId: number, instanceIds: { number }, damage: number)
-	beginVolley()
-	local attackerPosition = characterPosition(attackerId)
-	local nearestId = 0
-	local nearestAt: Vector3? = nil
+ServerNetworkEnemies.DamagedMultiple.On(
+	function(attackerId: number, instanceIds: { number }, damage: number, isCrit: boolean)
+		beginVolley()
+		local attackerPosition = characterPosition(attackerId)
+		local nearestId = 0
+		local nearestAt: Vector3? = nil
 
-	for _, instanceId in instanceIds do
-		local at = onDamaged(attackerId, attackerPosition, instanceId, damage)
-		-- A boss is heard as its bullets land (playHitSound), so the volley's one sound goes to the nearest other body.
-		if at and not EnemiesController.Bosses[instanceId] and isNearestInVolley(at) then
-			nearestId = instanceId
-			nearestAt = at
+		for _, instanceId in instanceIds do
+			local at = onDamaged(attackerId, attackerPosition, instanceId, damage, isCrit)
+			-- A boss is heard as its bullets land (playHitSound), so the volley's one sound goes to the nearest other body.
+			if at and not EnemiesController.Bosses[instanceId] and isNearestInVolley(at) then
+				nearestId = instanceId
+				nearestAt = at
+			end
 		end
-	end
 
-	if nearestAt then playHitSound(nearestId, nearestAt, heardFrom(attackerId, nearestAt)) end
-end)
+		if not nearestAt then return end
+		local from = heardFrom(attackerId, nearestAt)
+		playHitSound(nearestId, nearestAt, from)
+		if isCrit then EnemyImpacts.PlayCrit(from) end
+	end
+)
 
 ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: number)
 	local entity = EnemyWorldRef:Search(instanceId)

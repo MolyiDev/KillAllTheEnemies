@@ -85,14 +85,32 @@ local Tune = table.freeze({
 	PIXEL_LIGHTEN = 0.25,
 	PUFF_LIGHTEN = 0.5,
 	NO_COLORS = Color3.fromRGB(150, 150, 150),
+	-- An overkill's head: one brick in the skin's colour off the top of the body, thrown highest of everything (studs a
+	-- second up, away from the blow and across), so the eye has one piece of the body to follow. It bounces BOUNCES
+	-- times keeping BOUNCE of its speed, lies REST seconds, then sinks, and trails the skin's pixels one every
+	-- TRAIL_EVERY studs through its first TRAIL_BOUNCES bounces. Its own copies of the pixel layer, taken in turn.
+	HEAD_UP = NumberRange.new(34, 40),
+	HEAD_OUT = NumberRange.new(6, 10),
+	HEAD_ACROSS = 4,
+	HEAD_BOUNCE = 0.62,
+	HEAD_BOUNCES = 3,
+	HEAD_REBOUND_MAX = 30,
+	HEAD_REST = 1.2,
+	HEAD_TRAIL_EVERY = 0.7,
+	HEAD_TRAIL_BOUNCES = 2,
+	HEAD_TRAIL_SIZE = 0.9,
+	HEAD_TRAILS = 4,
 })
 
 -- One rung of the ladder: which template it throws and how many of each layer (a range, so no two bursts match; an
 -- emitter has no burst count of its own), and its stud pieces: how many off a REFERENCE_HEIGHT body and how fast,
 -- studs a second (Side any way across the floor, Out away from where the blow came from, Lift up). IsWhole takes a
--- piece from every slice of the body instead of from where the blow landed. Everything else is on the templates.
+-- piece from every slice of the body instead of from where the blow landed. Everything else is on the templates. A
+-- tier may draw another's template (Template) at a share of its size (SizeShare): it is then a pool of its own.
 type TTier = {
 	Burst: string,
+	Template: string?,
+	SizeShare: number?,
 	Layers: { [string]: NumberRange },
 	Pieces: NumberRange,
 	Side: number,
@@ -121,6 +139,25 @@ local TIERS: { [string]: TTier } = table.freeze({
 		Side = 11,
 		Out = NumberRange.new(0, 9),
 		Lift = NumberRange.new(12, 20),
+		IsWhole = false,
+	}),
+	-- A crit (the server doubled the shot): the overkill's white-hot heart, ring and flecks at most of its size on the
+	-- blow's side, the body still standing, so it reads as a harder hit and not as the body coming apart.
+	Crit = table.freeze({
+		Burst = "Crit",
+		Template = "Overkill",
+		SizeShare = 0.8,
+		Layers = table.freeze({
+			Bloom = ONE,
+			Core = ONE,
+			Frame = ONE,
+			Flecks = NumberRange.new(8, 10),
+			Pixels = NumberRange.new(10, 14),
+		}),
+		Pieces = NumberRange.new(3, 4),
+		Side = 10,
+		Out = NumberRange.new(0, 8),
+		Lift = NumberRange.new(12, 18),
 		IsWhole = false,
 	}),
 	Overkill = table.freeze({
@@ -195,7 +232,11 @@ type TBurstPool = {
 }
 
 -- The kit's templates, found once.
-type TKit = { Bricks: { BasePart }, Pools: { [string]: TBurstPool } }
+type TKit = { Bricks: { BasePart }, Head: BasePart?, Pools: { [string]: TBurstPool } }
+
+-- A trail an overkill's head leaves (Tune.HEAD_*): one emitter on its own attachment, so two heads in one frame never
+-- share one (an emitter moved and fired twice a frame draws one burst), and how far its head went since its last pixel.
+type THeadTrail = { Attachment: Attachment, Emitter: ParticleEmitter, Travel: number }
 
 -- A type's body as its bursts draw it: its colours (TEnemy.Colors) and its scale against REFERENCE_HEIGHT.
 type TBodyLook = {
@@ -220,6 +261,7 @@ local overkillPools = SoundsCore.CreateVariantPools(KILL_GROUP, "Overkill", MASS
 local killBigPools = SoundsCore.CreateVariantPools(KILL_GROUP, "KillBig", MASS_VOICES_EACH)
 local killHugePools = SoundsCore.CreateVariantPools(KILL_GROUP, "KillHuge", MASS_VOICES_EACH)
 local bossHitPools = SoundsCore.CreateVariantPools(HIT_GROUP, "BossHit", HIT_VOICES_EACH)
+local critPools = SoundsCore.CreateVariantPools(HIT_GROUP, "Crit", HIT_VOICES_EACH)
 
 local killsThisFrame = 0
 local massKillTier = 0
@@ -237,6 +279,9 @@ local cameraPosition = Vector3.zero
 local kit: TKit? = nil
 local hasWarned = false
 local looks: { [number]: TBodyLook } = {}
+-- The heads' trails, taken in turn.
+local headTrails: { THeadTrail } = {}
+local nextHeadTrail = 1
 -- A boss's look at each bullet's scale: its colours, sized by the shot.
 local bossLooks: { [number]: { [number]: TBodyLook } } = {}
 
@@ -253,6 +298,12 @@ function EnemyImpacts.PlayHit(enemyData: TData.TEnemy?, position: Vector3, heard
 	if sounds and sounds.Hit and SoundsCore.PlayWorldNamed(sounds.Group, sounds.Hit, position) then return end
 
 	SoundsCore.PlayPooledRandom(hitPools, heardFrom)
+end
+
+-- A gun's crit, over the hit or the kill it lands with. Kept out of the body's hit debounce: a crit on a body hit a
+-- moment before would go silent.
+function EnemyImpacts.PlayCrit(heardFrom: Vector3)
+	SoundsCore.PlayPooledRandom(critPools, heardFrom)
 end
 
 -- The gore plays under a type's own death cry, not instead of it: the cry says what died, the gore what the blow did.
@@ -284,7 +335,16 @@ local function emitterNamed(parent: Instance, name: string): ParticleEmitter?
 	return if child and child:IsA("ParticleEmitter") then child else nil
 end
 
-local function newPool(template: Attachment, layers: { [string]: NumberRange }): TBurstPool
+local function scaledSequence(sequence: NumberSequence, scale: number): NumberSequence
+	local keypoints = sequence.Keypoints
+	local scaled = table.create(#keypoints)
+	for i, key in keypoints do
+		scaled[i] = NumberSequenceKeypoint.new(key.Time, key.Value * scale, key.Envelope * scale)
+	end
+	return NumberSequence.new(scaled)
+end
+
+local function newPool(template: Attachment, layers: { [string]: NumberRange }, sizeShare: number): TBurstPool
 	local names, least, most, sizes = {}, {}, {}, {}
 	for name, count in layers do
 		local emitter = emitterNamed(template, name)
@@ -293,7 +353,7 @@ local function newPool(template: Attachment, layers: { [string]: NumberRange }):
 		names[index] = name
 		least[index] = count.Min
 		most[index] = count.Max
-		sizes[index] = emitter.Size
+		sizes[index] = if sizeShare == 1 then emitter.Size else scaledSequence(emitter.Size, sizeShare)
 	end
 
 	return {
@@ -323,22 +383,26 @@ local function kitOf(): TKit?
 	end
 
 	local bricks = {}
+	-- An overkill's head is the kit's Brick.
+	local head = nil
 	local debris = templates:FindFirstChild("Debris")
 	if debris then
 		for _, child in debris:GetChildren() do
-			if child:IsA("BasePart") then bricks[#bricks + 1] = child end
+			if not child:IsA("BasePart") then continue end
+			bricks[#bricks + 1] = child
+			if child.Name == "Brick" then head = child end
 		end
 	end
 
 	-- Two tiers may throw one template (a kill's light is a hit's): it is one pool.
 	local pools = {}
 	for _, tier in TIERS do
-		local template = templates:FindFirstChild(tier.Burst)
+		local template = templates:FindFirstChild(tier.Template or tier.Burst)
 		if pools[tier.Burst] or not template or not template:IsA("Attachment") then continue end
-		pools[tier.Burst] = newPool(template, tier.Layers)
+		pools[tier.Burst] = newPool(template, tier.Layers, tier.SizeShare or 1)
 	end
 
-	local found = { Bricks = bricks, Pools = pools }
+	local found = { Bricks = bricks, Head = head, Pools = pools }
 	kit = found
 	return found
 end
@@ -417,12 +481,7 @@ local function sizesAt(pool: TBurstPool, scale: number): { NumberSequence }
 	local base = pool.Sizes[1]
 	local sizes = table.create(#base)
 	for index, sequence in base do
-		local keypoints = sequence.Keypoints
-		local scaled = table.create(#keypoints)
-		for i, key in keypoints do
-			scaled[i] = NumberSequenceKeypoint.new(key.Time, key.Value * scale, key.Envelope * scale)
-		end
-		sizes[index] = NumberSequence.new(scaled)
+		sizes[index] = scaledSequence(sequence, scale)
 	end
 
 	pool.Sizes[scale] = sizes
@@ -534,11 +593,85 @@ local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim
 	end
 end
 
+local function headTrailOf(found: TKit): THeadTrail?
+	local trail = headTrails[nextHeadTrail]
+	if not trail then
+		local pool = found.Pools.Hit
+		local pixels = if pool then emitterNamed(pool.Template, "Pixels") else nil
+		if not pixels then return nil end
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "HeadTrail"
+		local emitter = pixels:Clone()
+		emitter.Speed = NumberRange.new(0)
+		emitter.Acceleration = Vector3.zero
+		emitter.Drag = 0
+		emitter.Lifetime = NumberRange.new(0.25, 0.35)
+		emitter.Parent = attachment
+		attachment.Parent = Workspace.Terrain
+		trail = { Attachment = attachment, Emitter = emitter, Travel = 0 }
+		headTrails[nextHeadTrail] = trail
+	end
+	nextHeadTrail = nextHeadTrail % Tune.HEAD_TRAILS + 1
+	return trail
+end
+
+local function throwHead(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+	local found = kitOf()
+	if not found then return end
+	local distance = (cameraPosition - chest).Magnitude
+	if thrownPieces.Allowed(pieces, 1, distance) == 0 then return end
+	local brick = found.Head
+	if not brick then return end
+
+	local look = lookOf(enemyData, aim.y)
+	local feet = chest.Y - aim.x
+	local head = Vector3.new(chest.X, feet + aim.y * (Tune.HEAD_SHARE + 1) / 2, chest.Z)
+	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
+	local away = if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis
+	local across = Vector3.yAxis:Cross(away)
+	local velocity = away * random:NextNumber(Tune.HEAD_OUT.Min, Tune.HEAD_OUT.Max)
+		+ across * random:NextNumber(-Tune.HEAD_ACROSS, Tune.HEAD_ACROSS)
+		+ Vector3.new(0, random:NextNumber(Tune.HEAD_UP.Min, Tune.HEAD_UP.Max), 0)
+
+	local trail = headTrailOf(found)
+	local moved = nil
+	if trail then
+		local emitter = trail.Emitter
+		emitter.Color = look.Pixels
+		local size = Tune.HEAD_TRAIL_SIZE * look.Scale
+		emitter.Size = NumberSequence.new(size, 0)
+		trail.Travel = 0
+		moved = function(position: Vector3, travelled: number)
+			trail.Travel += travelled
+			local count = trail.Travel // Tune.HEAD_TRAIL_EVERY
+			if count < 1 then return end
+			trail.Travel -= count * Tune.HEAD_TRAIL_EVERY
+			trail.Attachment.WorldPosition = position
+			fxBudget.Emit(emitter, count, position)
+		end
+	end
+	thrownPieces.ThrowHero(pieces, brick, look.Skin, head, velocity, feet, {
+		Bounce = Tune.HEAD_BOUNCE,
+		Bounces = Tune.HEAD_BOUNCES,
+		ReboundMax = Tune.HEAD_REBOUND_MAX,
+		Rest = Tune.HEAD_REST,
+		Moved = moved,
+		MovedBounces = Tune.HEAD_TRAIL_BOUNCES,
+	})
+end
+
 -- A blow that landed: a white-hot pixel, pixels of the body's skin and a few of its stud pieces knocked off.
 function EnemyImpacts.EmitHit(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
 	if hitBursts >= Tune.MAX_HIT_BURSTS_PER_FRAME then return end
 	hitBursts += 1
 	burstOn(TIERS.Hit, enemyData, chest, aim, from)
+end
+
+-- A crit that did not kill: a harder hit's light and a few more pieces, on the blow's side.
+function EnemyImpacts.EmitCrit(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+	if hitBursts >= Tune.MAX_HIT_BURSTS_PER_FRAME then return end
+	hitBursts += 1
+	burstOn(TIERS.Crit, enemyData, chest, aim, from)
 end
 
 -- The killing blow: a hit's light, and more of the body coming off as it falls.
@@ -554,6 +687,7 @@ function EnemyImpacts.EmitOverkill(enemyData: TData.TEnemy, chest: Vector3, aim:
 	if endBursts >= Tune.MAX_END_BURSTS_PER_FRAME then return end
 	endBursts += 1
 	burstOn(TIERS.Overkill, enemyData, chest, aim, from)
+	throwHead(enemyData, chest, aim, from)
 end
 
 -- A body that goes on the spot (blown up, or past the corpse cap): puffs hide that it popped out of the world, and a

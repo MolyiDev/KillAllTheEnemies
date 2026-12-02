@@ -44,6 +44,9 @@ RoundCore.SPAWNS_PER_SECOND = 20
 
 -- Game seconds between the kill that ends a boss's way and its arrival: the HUD's strip fills, charges, and lets it in.
 RoundCore.BOSS_ARRIVE_SECONDS = 1.6
+-- A kill that is no boss's is a jackpot this often: it pays this many times its Gold, thrown as a fountain of coins.
+RoundCore.JACKPOT_CHANCE = 0.02
+RoundCore.JACKPOT_GOLD = 5
 
 function RoundCore.IsBossRound(round: number): boolean
 	return round > 0 and round % RoundCore.BOSS_EVERY == 0

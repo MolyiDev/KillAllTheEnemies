@@ -1,7 +1,8 @@
 # First-person guns
 
 How a gun is held in first person (`ViewmodelController`), and how to add or fix one without a round of guessing.
-Section 7 is the same gun worn across the back, section 8 the same grips in third person.
+Section 7 is the same gun worn across the back, section 8 the same grips in third person, section 10 how to check a
+hold on a model that is not in the game yet.
 The look was matched to reference screenshots of a first-person arena shooter at 90 FOV; this game's base FOV is 70.
 
 ## 1. The picture to hit
@@ -50,7 +51,9 @@ Which grip each hand takes:
   shouldered, it sat against the chest.
 - **Heavy:** right on the rear handle, left on the TOP carry handle. A handle that runs across the gun looks like a
   thin post from the side: look at a three-quarter view before deciding it is a sight.
-- **Launcher:** right on the front (trigger) grip, left on the rear grip.
+- **Launcher:** right on the trigger grip, left on the grip AHEAD of it (a fore grip under the tube), 1.3 studs or
+  more apart. A second grip behind the trigger's, where a real RPG-7 has it, does not work on an R6 body (section
+  10): the right hand is a stud in front of the chest and behind it is the shoulder.
 
 ## 3. Adding or fixing a gun
 
@@ -139,7 +142,7 @@ How to move things:
   (`CoinsController`'s `FIRST_PERSON_SIDE`).
 
 - 2026-11-30: a second first-person view for the Eye Book (its own copy and arms in its controller): the arms came out
-  plain, thin and unlike every gun's. A new hold kind gets a hold here and, if it moves itself, the `Pose` hook.
+  plain, thin and unlike every gun's. A new hold kind gets a hold here and, if it moves itself, a Poser (section 11).
 - 2026-11-30: one arm width in studs for every hold. The same block reads thinner the further its hand is from the
   eye: size it by the hand's depth.
 - 2026-11-30: an arm sized from the right hand's depth and used for both: the rifle's left hand sits twice as far out
@@ -371,3 +374,61 @@ everything else reads it. Touch has no aim button (the one-button rule).
 - **Not done:** a spin-up sound (it needs its own listening round), other players seeing the barrels wind up before
   the first shot (the focus is not replicated; they see them turn from the first shot), and a cost for holding it
   (nothing stops a player holding the aim all match).
+
+## 10. Checking a hold before the model is in the game (the Rocket Launcher, 2026-12-01)
+
+Sections 3 and 8 need the gun's `.rbxm`, which a model of ours only has after a bake and an upload. Where its grips
+go is a question for the MODEL, so it is answered first, on a stand-in:
+`Assets/models/GunSources/RocketLauncher/hold/check.sh [length in studs]` (Models.md section 23).
+
+- **The stand-in** is the generator's boxes as plain coloured Parts in a Model with what `buildGunTool` reads: an
+  unseen `Frame` spanning the gun (the biggest part, so `GunsCore.FindAxes` takes the barrel from it) carrying a
+  `Muzzle` attachment. Built by lune at 0.2 studs a unit; the game scales it to `Length`. lune's `CFrame.Angles`
+  is not trusted (CLAUDE.md): a turned box's CFrame is written as its twelve numbers.
+- **The gun record** is written into a COPY of `src/Global/Data` (an Id no gun has, the Name, `Hold`, `Hands` and
+  `Barrel` worked out from the boxes, a `Length`), and the copy is mounted in place of the game's data
+  (`--mount ReplicatedStorage/Data=<copy>`), so nothing in `src` changes.
+- **Both harnesses run as they are** (`tools/ree/BodyPose.luau`, `tools/ree/Viewmodel.luau`). ror draws plain Parts
+  with no mesh files, so the `MESHES` step is not needed. `ree record` prints nothing a script printed: the hands'
+  numbers come from a second, short `ree run` with `"Debug":true`.
+- **Read it** as section 8 says: each hand's `off` about 0.32 is on its grip, `slides` 0.50 is an arm at its limit.
+  Look from above as well as from the front, the right and behind: two arms merged into one lump, or crossing,
+  show there.
+
+What it found for the launcher (Length 6.0, 0.195 studs a unit):
+
+- **An R6 hand is a block a stud wide.** Two grips half a stud apart (the real RPG-7's spacing at this size) put
+  both hands on their grips and the two arms through each other.
+- **A left grip behind the trigger's fails at any distance.** At 1.3 studs behind, the grip is beside the head, the
+  left arm is at its limit and lies across the right one.
+- **A left grip ahead of the trigger's works from 1.3 studs** (6.5 units): both hands land, a gap between them, the
+  left arm at its limit (0.50) and the right barely out (0.06). At 0.9 and 1.1 studs the hands touch.
+- **First person** (the Launcher hold): the gun sits low on the right with its back half filling the bottom right
+  corner, the left arm comes in from the bottom to the fore grip, the right arm is under the gun.
+- **Not judged on a stand-in**: anything of the look (it has no texture and a stepped nose), the back fit, the kick.
+  Run sections 3, 7 and 8 on the real model once it is built.
+- The Launcher hold has no gun in the game yet: its `Grip`, `Blade` and `Drop` were never tuned against a real
+  model. If the left arm at its limit reads as a stretch on the real gun, that is the hold's to fix (section 8's
+  table), not the grips'.
+
+## 11. A tool that poses itself in one hand (the Spatula's "Melee", 2026-12-02)
+
+The second hold whose tool is posed by its own code, after the Eye Book's "Book". What a new one takes:
+
+- **`ViewmodelController.Posers[hold]`**, a table by hold (it was one `Pose` hook, which a second self-posed tool
+  would have taken from the first). A Poser answers the Handle's frame and each hand's point in the view's space; the
+  copy then follows the held tool's own parts (`POSED_HOLDS`), its Welds, fades and glow, so anything the controller
+  lights on the held tool (the Spatula's charge cells' Transparency, its polish's EmissiveStrength) shows in first
+  person with no code of its own.
+- **Its `HOLDS` entry is only where the palm rests and the shoulders are**: `Grip` is the palm at rest in first person
+  (`spatulaMotion.FirstPerson` of its rest hand), the right shoulder behind it under the view, the left one low and
+  out of sight (a one-handed tool's left hand hangs below the screen: `SpatulaController`'s `FIRST_PERSON_LEFT`).
+- **The tool carries a `Tip`, not a `Muzzle`** (`buildGunTool` for "Melee"): BodyPoseController takes a Handle with a
+  Muzzle as a gun and would aim both arms at the target. Third person is the controller's: the right arm reached at
+  the palm after the Animator (`reachArm`), the Handle placed through `RightGrip` so the palm is the arm's own hand end
+  (the Eye Book's book floats; a held handle cannot).
+- **First person is the third-person pose pushed out from the eye** (`spatulaMotion.FIRST_PERSON_REACH`, `_SHIFT`):
+  at the shoulder it filled the right third of the screen; pushed back and right, it stands at the right edge with
+  its blade up and its swings crossing the lower screen. Effects off it in first person leave from the tip, the
+  furthest point from the eye.
+

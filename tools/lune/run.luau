@@ -8,6 +8,7 @@
 --   * gunner: Damage or Fire Rate whenever a hand shows one (53% of hands), at the average rarity.
 -- A boss is not fought here, only timed: its health over the gun's damage a second while it can be shot
 -- (BOSS_UPTIME, an estimate) plus each shield (its summons' health over the same gun, or the shield's own seconds).
+-- Crits are in the waves (crowd.luau) and at their average on a boss; kill Gold counts jackpots at their average.
 -- Run from the repo root:
 --   lune run tools/lune/run.luau "$PWD" [players] [last wave]
 local process = require("@lune/process")
@@ -94,7 +95,10 @@ local function gunWith(gun, damage: number, rate: number)
 	return out
 end
 
--- The Gold one body of `round`'s mix pays on average, and the health of one.
+-- What jackpots add to a body's kill Gold on average (RoundCore.JACKPOT_*: never a boss's, and a pool holds none).
+local JACKPOT_FACTOR = 1 + RoundCore.JACKPOT_CHANCE * (RoundCore.JACKPOT_GOLD - 1)
+
+-- The Gold one body of `round`'s mix pays on average, jackpots counted, and the health of one.
 local function mixOf(round: number): (number, number)
 	local pool = {}
 	local weight = RoundCore.GetPool(round, MAP, DataCore.Enemies.All, pool)
@@ -102,7 +106,7 @@ local function mixOf(round: number): (number, number)
 	local gold, health = 0, 0
 	for _, enemyData in pool do
 		local share = enemyData.SpawnWeight / weight
-		gold += RoundCore.GetKillGold(enemyData, round) * share
+		gold += RoundCore.GetKillGold(enemyData, round) * share * JACKPOT_FACTOR
 		health += enemyData.BaseMaxHealth * healthScale * share
 	end
 
@@ -220,7 +224,7 @@ for round = 1, LAST_WAVE do
 	for index, hand in HANDS do
 		local handDamage, handRate = hand.Of(round)
 		local carried = gunWith(held, handDamage, handRate)
-		local dps = carried.Damage / carried.FireInterval
+		local dps = carried.Damage / carried.FireInterval * Crowd.CritFactor(carried)
 		row.Hands[index] = { Dps = dps, Seconds = bossSeconds(boss, round, dps) }
 		if hand == AVERAGE then
 			seconds += row.Hands[index].Seconds

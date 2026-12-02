@@ -20,21 +20,28 @@ local Progress = Motion.Progress
 
 local DetailParts = {}
 
--- In px at 1080: the ?, the cost block (his gem tile, the price, GEMS, YOU HAVE), the slabs' and the small buttons'
--- words and glyphs.
+-- In px at 1080: the ?, the cost block (its gem, the price, GEMS, YOU HAVE), the slabs' and the small buttons' words
+-- and glyphs.
 DetailParts.Look = table.freeze({
 	HELP_SIZE = 40,
 	HELP_TEXT = 26,
 	COST_HEIGHT = 96,
-	TILE = Vector2.new(12, 12),
-	TILE_SIZE = 72,
-	-- The gem fills its tile: at 40 it read as a speck on a phone.
-	TILE_GLYPH = 60,
-	COST_VALUE = Vector2.new(100, 10),
+	COST_CORNER = 5,
+	-- The gem (the crown at the top level) standing in the floor's glow, by its middle.
+	GEM = 64,
+	GEM_MIDDLE = Vector2.new(46, 48),
+	COST_VALUE = Vector2.new(96, 12),
 	COST_VALUE_TEXT = 40,
 	COST_CURRENCY_TEXT = 21,
-	BALANCE = Vector2.new(100, 60),
+	BALANCE = Vector2.new(96, 58),
 	BALANCE_TEXT = 20,
+	-- How strong the floor glows at its left (the top level's gold glows more), the top level's edge and glow, a
+	-- refusal's wash.
+	FLOOR = 0.28,
+	MAX_FLOOR = 0.4,
+	MAX_EDGE = 0.3,
+	MAX_GLOW = 0.6,
+	REFUSED_WASH = 0.2,
 	SLAB_TEXT = 30,
 	SLAB_GLYPH = 30,
 	SLAB_TRACKING = 2,
@@ -44,12 +51,8 @@ DetailParts.Look = table.freeze({
 })
 local Look = DetailParts.Look
 
--- His colours that are not in the Palette: the cost block's edge and face, its tile's, the small buttons' edge.
+-- His colours that are not in the Palette: the small buttons' edge.
 local Colors = table.freeze({
-	COST_EDGE = Color3.fromRGB(90, 70, 46),
-	COST_FACE = Color3.fromRGB(28, 23, 45),
-	TILE_EDGE = Color3.fromRGB(106, 79, 47),
-	TILE_FACE = Color3.fromRGB(54, 41, 44),
 	SMALL_EDGE = Color3.fromRGB(150, 28, 92),
 })
 DetailParts.SMALL_EDGE = Colors.SMALL_EDGE
@@ -119,9 +122,11 @@ function DetailParts.Help(onPress: () -> (), grown: () -> number, props: { [any]
 	}) :: TextButton
 end
 
--- His cost block, `width` wide: the gem on its tile, the price and GEMS, and YOU HAVE the Gems held under them, or
--- `maxed` (the words for nothing left to buy) once `cost` is nil. `refused` (0 to 1) flashes the price and the balance
--- pink. `props` places it (by its top left).
+-- The cost block, `width` wide (the Plates look with the Wells' floor, picked 2026-12-01; the candidates in
+-- Assets/ui/stats/preview): a lit dark plate whose floor glows in the Gems' blue from its left, the gem standing in
+-- it, the price and GEMS, and YOU HAVE the Gems held under them. Once `cost` is nil it reads the top level: the floor
+-- and the edge gold, a crown for the gem, MAX LEVEL over `maxed`'s words. `refused` (0 to 1) washes it pink and flashes
+-- the price and the balance pink. `props` places it (by its top left).
 function DetailParts.Cost(
 	spec: {
 		Width: number,
@@ -135,83 +140,106 @@ function DetailParts.Cost(
 	local refused = spec.Refused or function(): number
 		return 0
 	end
+	-- Derived, so the floor, edge, glow and gem change as the top level is reached, not with each price.
+	local isMaxed = derive(function(): boolean
+		return spec.Cost() == nil
+	end)
+	local accent = derive(function(): Color3
+		return if isMaxed() then Palette.Gold else Theme.Color.Gem
+	end)
 
-	return create("Frame")({
+	return Components.DarkPlate({
+		Glow = Palette.Gold,
+		GlowTransparency = function(): number
+			return if isMaxed() then Look.MAX_GLOW else 1
+		end,
+	}, {
 		Name = "Cost",
 		Size = UDim2.fromOffset(spec.Width, Look.COST_HEIGHT),
-		BackgroundColor3 = Colors.COST_FACE,
-		BorderSizePixel = 0,
 		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = Colors.COST_EDGE } }),
+		-- The floor's glow, strongest at the left where the gem stands.
 		create("Frame")({
-			Name = "Tile",
-			Position = UDim2.fromOffset(Look.TILE.X, Look.TILE.Y),
-			Size = UDim2.fromOffset(Look.TILE_SIZE, Look.TILE_SIZE),
-			BackgroundColor3 = Colors.TILE_FACE,
+			Name = "Floor",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = accent,
 			BorderSizePixel = 0,
 			ZIndex = 2,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			Components.Border(2, { { Name = "Edge", Px = 2, Color = Colors.TILE_EDGE } }),
-			Components.Picture(EIcons.Gem, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = Components.PictureBox(Look.TILE_GLYPH),
-				ZIndex = 3,
+			create("UICorner")({ CornerRadius = UDim.new(0, Look.COST_CORNER) }),
+			create("UIGradient")({
+				Transparency = function()
+					local strength = if isMaxed() then Look.MAX_FLOOR else Look.FLOOR
+					return NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1 - strength),
+						NumberSequenceKeypoint.new(0.45, 1 - strength * 0.3),
+						NumberSequenceKeypoint.new(1, 1),
+					})
+				end,
 			}),
 		}),
 		create("Frame")({
+			Name = "Refused",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Palette.Pink,
+			BorderSizePixel = 0,
+			BackgroundTransparency = function()
+				return 1 - Look.REFUSED_WASH * refused()
+			end,
+			Visible = function()
+				return refused() > 0.002
+			end,
+			ZIndex = 3,
+			create("UICorner")({ CornerRadius = UDim.new(0, Look.COST_CORNER) }),
+		}),
+		create("UIStroke")({
+			Name = "MaxEdge",
+			Color = Palette.Gold,
+			Thickness = 2,
+			Transparency = function()
+				return if isMaxed() then Look.MAX_EDGE else 1
+			end,
+			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+		}),
+		Components.Picture(function()
+			return if isMaxed() then EIcons.Crown else EIcons.Gem
+		end, {
+			Name = "Gem",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Look.GEM_MIDDLE.X, Look.GEM_MIDDLE.Y),
+			Size = Components.PictureBox(Look.GEM),
+			ZIndex = 5,
+		}),
+		label({
 			Name = "Price",
 			Position = UDim2.fromOffset(Look.COST_VALUE.X, Look.COST_VALUE.Y),
-			Size = UDim2.fromOffset(spec.Width - Look.COST_VALUE.X - 12, Look.COST_VALUE_TEXT),
-			BackgroundTransparency = 1,
-			ZIndex = 3,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 8),
-			}),
-			label({
-				LayoutOrder = 1,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Look.COST_VALUE_TEXT),
-				TextSize = Look.COST_VALUE_TEXT,
-				TextColor3 = function()
-					return Palette.Gold:Lerp(Palette.Pink, refused())
-				end,
-				Text = function()
-					local price = spec.Cost()
-					return if price then Components.Commas(price) else "MAX"
-				end,
-				ZIndex = 3,
-			}),
-			label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Look.COST_CURRENCY_TEXT + 6),
-				TextSize = Look.COST_CURRENCY_TEXT,
-				TextColor3 = Palette.Gold,
-				Text = function()
-					return if spec.Cost() then "GEMS" else ""
-				end,
-				ZIndex = 3,
-			}),
+			Size = UDim2.fromOffset(spec.Width - Look.COST_VALUE.X - 12, Look.COST_VALUE_TEXT + 2),
+			TextSize = Look.COST_VALUE_TEXT,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			RichText = true,
+			TextColor3 = function()
+				return Palette.Gold:Lerp(Palette.Pink, refused())
+			end,
+			Text = function()
+				local price = spec.Cost()
+				if not price then return "MAX LEVEL" end
+				return `{Components.Commas(price)} <font size="{Look.COST_CURRENCY_TEXT}">GEMS</font>`
+			end,
+			ZIndex = 5,
 		}),
 		label({
 			Name = "Balance",
 			Position = UDim2.fromOffset(Look.BALANCE.X, Look.BALANCE.Y),
-			Size = UDim2.fromOffset(spec.Width - Look.BALANCE.X - 12, Look.BALANCE_TEXT),
+			Size = UDim2.fromOffset(spec.Width - Look.BALANCE.X - 12, Look.BALANCE_TEXT + 4),
 			FontFace = Font.DisplayBold,
 			TextSize = Look.BALANCE_TEXT,
+			TextYAlignment = Enum.TextYAlignment.Center,
 			TextColor3 = function()
 				return Palette.Lavender:Lerp(Palette.Pink, refused())
 			end,
 			Text = function()
-				if not spec.Cost() then return spec.Maxed() end
+				if isMaxed() then return spec.Maxed() end
 				return `YOU HAVE {Components.Commas(spec.Gems())}`
 			end,
-			ZIndex = 3,
+			ZIndex = 5,
 		}),
 		props,
 	})

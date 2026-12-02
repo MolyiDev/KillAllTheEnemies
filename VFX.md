@@ -325,6 +325,32 @@ Enemy counts reach the hundreds, so an enemy's effect is costed at a full wave o
   (`ShovelClient.SpinDown`). Catch the stop in the per-frame pose where the flag is read, not in the ability's
   handler, or a frame can draw the rest pose first. Same family as section 6's fade on an over-bright colour: an
   ending has to be seen.
+- **A locked particle's Acceleration is in its emitter's frame** (the part's, or the attachment's), a free one's in the
+  world's. Not in Roblox's docs: a forum test and a staff reply say so, and ror draws it the same way
+  (`render/particles.rs`, "particle-locked-accel"). A locked layer that must rise to the world's up writes
+  `Acceleration = frame:VectorToObjectSpace(up) * lift` when its holder turns (`eyeBookFx`'s `liftAura`, written only
+  past a degree, so a walking body's lean does not write it every frame).
+- **A locked particle rides its emitter rigidly, so a trail left along a path needs the path's own motion.** The Eye
+  Book's resting lights circle the cover; locked, each dot sat on its light. Their attachment turns with the orbit
+  (+X to its middle, +Z back along it) and the dots leave backwards with a pull inward and a drag fitted to the orbit
+  (`Assets/effects/eyebook/fit_wisp_trail.py`: within 0.03 studs of a 1.5 stud circle over 0.48 s). Change the orbit's
+  size or speed and fit again.
+- **A Rate emitter's front pulses at its rate**: each new particle is born full size at the emitter, so the head of a
+  dotted trail at 20 a second was a new dot popping in every 0.05 s, read as a flicker (2026-12-02). A steady head is
+  four glows at once, each in and out over its life (Rate 8, Lifetime 0.5, Transparency 1 to 0.4 to 1): their sum
+  stays within 3% at 60 fps and 8% at 30. The dots fade in under it. Particles born in one frame also share one spot
+  and one age, in the engine and in ror.
+- **A welded part's CFrame read in PreRender is where it was drawn last frame while the body's joints change.**
+  BodyPoseController writes every body's lean and twist (`RootJoint.C0`) in PreRender, and the solve that moves what
+  is welded to the torso comes after. Effects placed each frame from `back.Handle.CFrame` stood off the drawn back book
+  by a different amount every frame while walking, and the locked runes on its cover jumped about ("flicker a lot when
+  I walk", 2026-12-02); standing still, nothing showed. Hang them on the part instead (`eyeBookFx.Idle`'s `host`:
+  attachments on it, the aura's slab welded to it), so the engine draws them where it draws the part. Copies on a host
+  are its own, never pooled: a body can be destroyed with all it carries. Let go, they stay in the world until their
+  particles have lived out (`dropHosted`). A Motor6D's `Transform` written in PreRender still draws that frame.
+- **Roblox sorts see-through things by emitter, not by particle** (a staff reply, 2026): a moving emitter whose order
+  flips against another see-through object flickers. Additive layers (`LightEmission` 1) blend the same in any order,
+  so the flip shows only against alpha-blended ones.
 
 ## 7. A Nest bringing a body out (the Retch, shipped)
 
@@ -2038,7 +2064,11 @@ pixel art, so the textures do not carry over. The craft does:
 - **Hard steps inside a particle's life**: Transparency sequences like `0@0 0@0.2 1@0.2 0@0.2 ... 1@0.6` make a
   particle flicker on and off. That fits pixel art (no smooth fade) better than anything else in the pack.
 - **Orientation does the shaping**: VelocityParallel for streaks, flames and slashes (with Squash 0.3 to 3),
-  VelocityPerpendicular for rings on the floor, FacingCamera only for glows and puffs.
+  VelocityPerpendicular for rings on the floor, FacingCamera only for glows and puffs. VelocityParallel lays the
+  picture's WIDTH (its right side) along the flight: a square or round picture streaks along its flight squashed
+  wide (negative Squash), and squashed tall it stands across it. Every kit of ours got this wrong once (the Spider
+  Queen's splinters, the Grenade Launcher's shrapnel, the Auto Shotgun's jets), so `emitter` in
+  `../pistol/make_pistol_effects_rbxmx.py` refuses a positive Squash on VelocityParallel.
 - **Camera**: CameraShaker `ShakeOnce(2.85, 25, 0, 0.45)` on a thrust, and lights tweened down Quad Out in 0.2 to
   0.4 s.
 
@@ -2372,6 +2402,8 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
 
    Off a muzzle, the rings are two `fatframe`s puffed down the barrel (2.2 to 3 studs, 0.1 to 0.15 s, 12 and 28
    studs a second) and the pixels fly in a 36 degree cone. On a body the ring is 2.2 studs and there is no wash.
+   An explosion adds its glow on top: an afterglow, rays, hot streaks, secondary pops and glints (`kit.afterglow` and
+   the rest, section 51).
 3. **Throw the pieces as Parts**: stud Parts (`TopSurface` Studs, `BottomSurface` Inlet, 1 x 0.4 x 1 plates and a
    1 x 1.2 x 1 brick) in the colour of what was hit, 3 a hit, thrown 9 to 16 studs a second off the surface with 10
    up, falling at 85, bouncing twice (0.42 of the speed kept), then sinking by their whole size. Every Part is a
@@ -2406,6 +2438,17 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
 - **A Color3 is no table key**: it is a userdata, so two equal colours are two keys. gunFx's per-surface tint cache
   never hit and grew a hit at a time until it was keyed by the colour's packed bytes.
 - **Find a kit's templates once.** A shot looked eight of them up by name; they are one record a kit now.
+- **An effect on something that moves is born on it and locked to it.** The Spatula's idle sparks, thrown at points
+  round the blade, were left behind as it moved and read as a trail; an emitter in an unseen box Part riding the
+  blade (the box's volume is where they are born), `LockedToPart` on, keeps them on it (section 52). Hang the holder
+  on the moving part itself (an attachment on it, a part welded to it): placed each frame from a welded part's CFrame,
+  it is a frame behind while the body's joints move, and locked particles jump about it (section 6).
+- **A swing's trail lights by the swing's own timeline, never by speed**: lit over a speed, walking and turning in
+  first person (the view's bob and sway move the held thing) lit it, and it flickered on and off. BeACastleLord's
+  sword lights its trail for the cut alone (section 52).
+- **A soft glow stretched along a Trail or a Beam draws blobs, not a streak**: the sprite is round, so a short ribbon
+  of it is one glowing oval ("particles circles"). A streak is a solid ribbon (no texture) fading along its life; a
+  row of light is the pixel sprite repeated along it (`TextureMode` Wrap).
 
 ### Working it out with the user (what would have saved the rounds)
 
@@ -2419,7 +2462,8 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
 - **Say how an ambiguous ask was read**, in one line, and build it: "the studs coming out of the gun" was read as
   every stud particle, and said so.
 - **Glowy, juicy, punchy, playful** meant: additive light and a lit wall; a long tail after a hard first frame; a
-  big white first frame; simple shapes and floaty pieces. Not more detail.
+  big white first frame; simple shapes and floaty pieces. Not more detail. An explosion is the exception: there
+  "more little details" meant section 51's layers of light (streaks, rays, pops, glints), never more pieces.
 
 ### In ror and ree
 
@@ -3528,7 +3572,9 @@ and two pierce rings; the Sniper violet 0.84 and three; the Heavy Sniper violet 
 
 - **A colour is a way of firing, nothing else.** A new plain gun gets its colour from its numbers. A special weapon
   (PlanWeapons.md) draws its own kit in its element's colour, never one of these four: gold, red, pink and violet
-  already say how a gun fires. MinigunFx went; the Minigun draws the stream's kit at its own size.
+  already say how a gun fires. A special with no element of its own, that kills the way a plain gun does, keeps that
+  way's colour in its own kit (the Auto Shotgun's pink, section 49): never a hue picked for a reason the player cannot
+  see. MinigunFx went; the Minigun draws the stream's kit at its own size.
 - **First person draws the same effects at a quarter of their size** (`Tune.CLOSE_SCALE`, the user's number,
   2026-11-30), on top of the size by damage; the bullet starts `CLOSE_SKIP` studs out. The rounds that got there the
   same day: taking the rings, gates and puffs out of first person ("the solution should not be remove them"), a
@@ -3553,3 +3599,402 @@ and two pierce rings; the Sniper violet 0.84 and three; the Heavy Sniper violet 
 - **Not seen in game yet**: the kits need `gun_effects_1.luau` and `gun_effects_2.luau` pasted (they build `PistolFx`
   too and take out `MinigunFx`); the first person from the real viewmodel (the preview's gun is a box at full size, so its
   casings look far bigger than the game's); the flicker at a held stream's real rate.
+
+## 47. Kill All The Monsters: the Rocket Launcher, a shot you watch go and a blast (built 2026-12-01, seen in ror, unplayed)
+
+The tier 4 Rare (PlanWeapons.md, Models.md section 23). Asked for "the most satisfying and juicier it can be". It is
+the first special weapon whose shot is a thing in flight, so the mechanic and the look were built together:
+`RocketLauncherFx` in `Assets/effects/guns/make_gun_effects_rbxmx.py` (`rocket_launcher`), drawn by `gunFx`.
+
+**The hit lands with the blast.** A plain gun's damage is dealt the moment it fires and its bullet is drawn after;
+at 140 studs a second a rocket's bodies would have fallen before it got there. So `TGun.ProjectileSpeed`: the server
+(`WeaponService`'s projectiles, `RangeService`'s for the range) finds where the shot stops (the first body, the arena,
+or its range) when it is fired and deals it when it gets there, on `TimeCore.GameClock`; every client flies the
+shot at the same speed (`gunFx.KitFor` hands the kit the gun's own), so the blast it draws and the kills arrive
+together, the kills a round trip behind. The body it stopped in takes the full 300 if still in the blast, the rest
+`SPLASH_SHARE`, and each survivor is shoved straight out of it, harder near its middle (`Knockback` 4, a shove: no
+hold, PlanWeapons section 2). `tools/lune/crowd.luau` deals it the same way.
+
+| Moment | What it draws |
+|---|---|
+| The shot | the muzzle's flash, a fat ring and a puff of soot; the **back blast** out of the exhaust (the kit's `Pan` at the gun's `Port`, every layer thrown along +Z with `EmissionDirection` Back: a white-hot flash, a ring, a cone of fire, a grey puff); the camera's kick (`RecoilDeg` 3.2, `Shake` 1.6) |
+| The rocket | the model's own `Rocket` mesh (`TLook.BulletPiece`, read off `GunsCore.GetModel` at the gun's Length), spinning about its line at 9 rad/s, a Neon flame on its tail, fire pixels that cool to red tapering behind it (`Pixels1..4`) and a grey puff at every drop that hangs (`Smoke`, the trail's extra emitter); the one in the launcher is gone (gunAction's `Rocket`, Models.md 23) until the next is pushed in |
+| The blast | upright at the end of the flight, on a body, a wall (0.8 off it) or in the air: a white-hot heart, a bloom and an orange afterglow behind the fire, faint glowing rays shot out of the heart, hot streaks flung out on arcs, a fireball of big glowing pixels cooling yellow to orange to dark, small secondary pops round its edge a quarter second later, flickering glints, sparks thrown high that fall, slow embers, a column of soot; a light four times a muzzle's |
+| On the floor under it | `Ground`, when a floor is within half the blast's radius: a fat square ring out to the blast's reach (35 studs: the ring is the hitbox), its echo, a pool of light, a scorch that stays 4-5 s, and the floor's own pixels, dust and stud bricks thrown up |
+| What it kills | thrown out of it and up (`Utils/blasts` remembers the blast 0.8 s; `EnemiesController.startRagdoll` throws a body near one at `BLAST_OUT` 26 / `BLAST_UP` 38 studs/s with a tumble, less toward the edge) |
+| The view | `gunFx.OnBlast`: `WeaponController` shakes it by how near the blast is (2.6 at its middle, falling off with the square of the distance to nothing at six radii, half in first person) |
+
+- **A blast's look is drawn for its radius**: `TLook.Radius` 17.5, and a gun of the kit with another `SplashRadius`
+  draws its Blast and Ground that much bigger (`BlastScale`), on top of the size by damage.
+- **Its sounds** (2026-12-01, Sounds.md section 8, "The Rocket Launcher"): the launch and the next rocket seated
+  are WeaponController's (`Sound`, `CycleSound` at `CycleDelay` 0.22), the flight and the blast `gunFx`'s
+  (`FlightSound` riding the rocket, `BlastSound` in `landBlast`, outside the bursts' budget and range).
+
+What the renders sent back (`Assets/effects/guns/preview_rocket.sh`, four videos in `preview/rocket_*`):
+
+- **A third-person camera sits where a back blast goes.** Thrown 20 studs with a 3-stud cloud that hung 1.7 s, the
+  back blast filled the over-the-shoulder view for a second. Every back layer stops within about three studs now
+  (drag), the puff lives 0.6-0.9 s and starts a third see-through.
+- **A square ring facing the camera, 17 studs wide, reads as a pane of glass** (section 30's rule for fat rings,
+  again for a thin one this big). The air's `Flash` went; the ring on the floor shows the reach.
+- **The fireball is sized to the blast, not the bullet**: at a pistol hit's proportions it was a small ball in a
+  35-stud ring. Pixels 3.4 to 7 studs, 16 to 22 of them, thrown 10 to 30 studs a second.
+- **Soot that hangs buries the next target**: 2.6 s of cloud at a rocket every 0.6 s stacked over the crowd being
+  aimed at. 1.0-1.6 s.
+
+- **Its glow** (2026-12-01, after the user found the grenade's blast richer): an afterglow, rays, hot streaks, secondary
+  pops and glints, section 51, which every explosion now shares.
+
+Seeing it: `ROR_REE=<dir with target/release/ree> Assets/effects/guns/preview_rocket.sh` (from the repo root) renders
+`rocket_side`, `rocket_blast` (quarter speed), `rocket_reload` (the gun, quarter speed) and `rocket_shooter` (over
+the shoulder). The model's meshes and colour map are private: the script lays the downloaded meshes
+(`Assets/models/Guns/meshes`) and the baked `color.png` on by path, as a plain texture, so the launcher's colours
+there are not the game's. The bodies are boxes the harness throws with EnemiesController's numbers.
+
+**Not seen in game yet**: the templates need `gun_effects_3.luau` pasted into the Game place (and the Lobby's for the
+range); the blast under the place's bloom; the first-person back blast and flight from the real viewmodel; the
+ragdolls' throw on real rigs; a crowd of blasts against fxBudget.
+
+## 48. Kill All The Monsters: the Grenade Launcher, a lob, a bounce and a blast (built 2026-12-01, seen in ror, unplayed)
+
+The tier 3 Rare (PlanWeapons.md, Models.md section 24), asked for as "the most satisfying and juicier it can be".
+Section 47's flying shot with an arc on it: `GrenadeLauncherFx` in `Assets/effects/guns/make_gun_effects_rbxmx.py`
+(`grenade_launcher`), drawn by `gunFx.Lob`.
+
+**The lob is traced, not simulated.** `TGun.Lob` (Gravity, Hang, Bounce, Slide, Fuse) makes a shot come down on the
+aim: over the ground at its `ProjectileSpeed` after a `Hang` in the air, leaving 5 degrees over the aim to a crowd 40
+studs off and 11 to one 120 off, near the barrel's line. `GunsCore.Lob` walks that arc in 1/30 s steps from the head with a cast
+each side hands it (`TLobCast`: WeaponService and RangeService their bodies, WeaponController its drawn ones, all the
+arena through sightCast): **a body stops it and it blows; the arena bounces it once** (what went into the surface
+comes back at `Bounce`, what ran along it keeps `Slide`), and it blows on the next thing it meets or `Fuse` seconds
+after the bounce. The server deals the blast where the arc ends when it gets there (section 47's projectiles), every
+client draws the same arc from the same seed, so the blast and the kills land together. The shooter's shot is the
+aim itself, not lined up (`WeaponController`): lined up, the arc would land behind the body aimed at.
+
+| Moment | What it draws |
+|---|---|
+| The shot | a short gold flash, a fat ring, pixels, and a ring of soft grey smoke pushed out of the fat barrel that slows and hangs (a launcher's shot is a push, not a bang); the drum turns a sixth (gunAction's Cylinder); no casing |
+| The grenade | plain boxes in the gun's colours (a gold nose, an olive body and its yellow band, a copper driving band, a glowing tail), its first leg drawn from the muzzle onto the head's first stop in the same time (`gunFx.Lob`), nose along its flight, spinning on its line; yellow sparks cooling to red dropped every 0.8 studs and a thin grey line of smoke |
+| The bounce | `Bounce`, +Y off the surface: a white-hot tick, a fat ring flat on it, yellow sparks flung low along it, the surface's own dust and pixels, half a hit's bricks chipped off, the surface's impact sound (`Sounds.Impacts`, as any shot that lands on the arena); then it tumbles end over end (`LOB_TUMBLE`) |
+| The blast | `Blast`, upright: a white-hot heart, a bloom and an afterglow, faint rays of light, a dome of fire pixels thrown up more than out (so it stands over the crowd it went off in), secondary pops round its edge, flickering glints, shrapnel streaks flung flat and far, sparks thrown high that fall, a short grey puff |
+| On the floor under it | `Ground`: a thin ring out to the blast's reach (24 studs: the hitbox), its echo, a faint pool of light, a scorch, the floor's pixels and a ring of its dust rolling out along it, its bricks thrown up |
+| What it kills, the view | as the rocket's: thrown out of the blast (`Utils/blasts`), the view shaken by how near it is (`gunFx.OnBlast`) |
+
+What the renders sent back (`Assets/effects/guns/preview_grenade.sh`, five videos in `preview/grenade_*`):
+
+- **A fat ring 24 studs wide is a yellow slab over the crowd**, and with the rocket's pool of light under it the
+  blast's fire was lost behind the bodies. The ring is thin and the pool faint and smaller.
+- **The fire has to stand over the crowd**: thrown evenly it stayed among the bodies; thrown up (spread 70, rising)
+  it reads from behind them.
+- **A muzzle light at 2.2 times a muzzle's spilt yellow over the floor round the shooter**: 1.4.
+What the user sent back, tested at the range:
+
+- **"The grenades don't come from the actual tip of the gun."** The arc is traced from the head (where the server
+  shoots from) and the grenade was blended from the muzzle onto it over 0.2 s, so it slid off the barrel's line. Its
+  first leg is now drawn from the muzzle itself, the same fall onto the same first stop in the same time: it leaves
+  the tip and still lands where the server deals it.
+- **"The arc might be too large considering how the player holds the weapon."** The gun is held level at the aim,
+  and the grenade left up to 30 degrees over it (a 0.22 s hang, 120 studs/s² of fall, 100 studs/s over the ground).
+  Now 0.08 s, 60 and 150: 5 degrees at 40 studs, 8 at 80, 11 at 120. A flat lob meets things fast (26 studs/s down
+  onto the floor from head height, 110 into a wall), so the bounce went down (0.38 to 0.2) and the fuse (0.4 to
+  0.3): at 0.5 it hopped past its fuse and blew in the air 11 studs on, and came 23 studs back off a wall. Now a hop
+  of about 5 studs off the floor, 7 back off a wall.
+- **"These things should not be rotated?"**: the shrapnel streaks stood across their flight, a ring round the blast
+  seen from above. VelocityParallel lays the picture's width along the flight, so a streak is squashed WIDE (negative
+  `Squash`, the splinters' rule in section 43); it was squashed tall. Seen from above before and after
+  (`ror video` of the Blast's `Shrapnel` alone): a ring of dashes, then rays out of the middle.
+- **A bounce the size of a bullet's landing is not seen**: the ring is fat and twice the size, the sparks half as many
+  again.
+
+The numbers (Balance.md section 3): 150 every 0.7 s, a 12 stud blast with a shove of 3, 4.49 between the Sniper and
+the Minigun. Seeing it: `ROR_REE=<dir with target/release/ree> Assets/effects/guns/preview_grenade.sh [side|shooter|bounce|blast|drum]`
+from the repo root; the bodies stand back up 1.6 s after a blast so every lob lands on a crowd.
+
+**Not seen in game yet**: the templates need `gun_effects_4.luau` pasted into the Game place (and the Lobby's for the
+range) and the place saved; first person from the real viewmodel; the arc against a real map's decks and stairs;
+the drum's turn (it looks the same after each sixth, so only the paint's grenades show it). Its sounds (launch, drum,
+flight, bounce, blast) are Sounds.md, "The Grenade Launcher".
+
+## 49. Kill All The Monsters: the Auto Shotgun, the shotgun's pink at three shots a second (built 2026-12-01, seen in ror, unplayed)
+
+The tier 2 Rare (PlanWeapons.md, Models.md section 25), asked for as "the most satisfying and juicier it can be". Its
+mechanic fits today's data (eight pellets, pierce 2, a shove of 3, a shot every 0.3 s: Balance.md section 3), so the
+whole of it is the look: `AutoShotgunFx` in `Assets/effects/guns/make_gun_effects_rbxmx.py` (`auto_shotgun`), drawn by
+`gunFx` like any kit (a special draws `<ModelName>Fx`), its counts in `LOOKS.AutoShotgunFx`.
+
+**Its colour is the shotgun's pink** (`PINK`). A special takes its own colour only from an element of its own (the
+rocket's fire, the grenade's explosive, the Multi Pistol's black powder); one that kills the way a plain gun does
+keeps that way's colour (section 46), and this one fires a spread. What makes it its own is the kit's shapes: the
+brake's fans, the shell out of the port, a smaller flash at a faster rate. It was first drawn green, for a reason a
+player cannot see ("an AK-pattern gun, and the AK's tracers burn green"); the user: "it was saved that the color of
+the effects could only be some types and don't go outside of them".
+
+| Moment | What it draws |
+|---|---|
+| The shot | a white-hot flash cooling to pink, a fat ring and a thin one, a cone of pink pixels, a few slow sparks falling, grey smoke that clears before the next shot; and the ported brake's **blast**: a fan of flame streaks out of each side (`JetL`, `JetR`), widest along the barrel, stopping 4 to 7 studs out |
+| The port | `Pan` at the gun's `Port` (over the magazine, the shooter's right): the red shell kicked out at once (no pump: the casing leaves with the shot), sized to the shells in the magazine, with a grey puff and two sparks thrown right |
+| Each pellet | a short pink comet, a little faster or slower than the next (`SpeedJitter`), so the eight land over a few frames |
+| On the arena | a small pop: a flash, a thin ring, one or two sparks that drop, the wall's own pixels and bricks |
+| On a body | a flash and pixels (eight land together, so each is small); a pierce's ring out of the far side and the shove's rings, as every kit |
+
+The muzzle's layers are thrown from the `Muzzle` template's frame (`kit.muzzle`: +Y out of the barrel, +Z the gun's
+right), so a side jet is `EmissionDirection` Front or Back (`NORMAL_FRONT`, `kit.NORMAL_BACK`). Its `SpreadAngle` X
+fans it along the barrel (40) and Y across it (14): the Multi Pistol's `Fan` is spread the same way.
+
+What the renders and the user sent back (`Assets/effects/guns/preview_autoshotgun.sh`, five videos in
+`preview/autoshotgun_*`):
+
+- **A green floor hides green effects**: the first renders stood on the gun previews' grass. The preview's floor is
+  the baseplate's grey, as the game's map.
+- **A flash the Pump Shotgun's size three times a second whites out the view**, and its fat ring stood a pane of
+  colour in front of the crowd every 0.3 s from over the shoulder. Bloom 7.5 -> 4.6, core 3.6 -> 2.6, rings 4.0 / 2.6
+  -> 2.8 / 2.0, the light's reach 1.5 -> 1.2.
+- **The brake's jets did not read at a quarter of a stud**: 0.8 to 1.1 studs, thrown 24 to 44 studs a second, six to
+  eight a side.
+- **The jets stood across their own flight** (another session's catch, the user's on the grenade's shrapnel): squashed
+  tall (`Squash` 1.8), each was a bar lying across its path. A streak along its flight is squashed WIDE (negative
+  `Squash`, section 43's rule): -1.8 to -1.2. `kit.emitter` now refuses a positive Squash on VelocityParallel.
+- **Thin rays out of both sides and the top stamped a plus sign on every shot** (the user: "all of them form a '+'
+  shape because of the emit direction they have"). A plus reads as a health pickup (Textures.md, the Boomer's
+  pustules). The top jet went, and each side is a fan (spread 40 along the barrel, 14 across) with its streaks at a
+  different angle every shot: from behind, a flat flash out to both sides; from above, a wing each side. A burst
+  thrown along fixed directions is a stamp: look at it from where the player looks (behind the gun) for the shape
+  the directions draw together. Before (green, the cross) and after (pink, the fans) from over the shoulder:
+  `preview/autoshotgun_pink_before_after.png`.
+- The `close` render holds the full-size gun at the camera, so its shell flies past the eye far bigger than first
+  person's (which throws it at the copy's scale, `casingAt`); the effects themselves are at `CLOSE_SCALE` there.
+
+Seeing it: `ROR_REE=<dir with target/release/ree> Assets/effects/guns/preview_autoshotgun.sh [side|shooter|muzzle|crowd|close]`
+from the repo root: the trigger held on a crowd of boxes (a pellet goes on through two, the first body a shot meets is
+shoved back and walks home), then on a wall, through the real `gunFx`, `gunAction` (the bolt) and the built model.
+
+**Not seen in game yet**: the templates need `gun_effects_5.luau` pasted into the Game place's command bar and the
+Lobby's (for the range), and both saved; the fans and flash under the place's bloom; first person from the real
+viewmodel. Silent until its sound round.
+
+## 50. What Guns N Goblins' effects taught (studied 2026-12-01; six ideas filmed, liked, in the game, unplayed)
+
+`../Guns N Goblins` is a Unity game ripped by AssetRipper: a DOTS crowd of flat sprite goblins turned to the camera,
+drawn small and scaled up for a PS1 look, its particles from bought packs (a pixel fire set, a retro effects atlas).
+Its look has nothing for us. What it has is **what it does at each moment and with what numbers**, and they are worth
+reading for any wave shooter. The user asked for before / after films of every idea before anything went in, liked all
+of them, and they went in the same day.
+
+### Reading a Unity game's effects
+
+- **Where they are** in an export (`AssetRipper_export_*/ExportedProject/Assets`): the effect prefabs in
+  `GameObject/*.prefab` (one ParticleSystem a layer, its renderer and material beside it), the code that fires them in
+  `Scripts/Assembly-CSharp` (here `ParticlesManager`, `UnitVisualSystem`, `BossFx`, `HudFx`, `ScreenFx`,
+  `SlowMotion`, the `cowsins` template's `CamShake`, `CameraFOVManager`, `Hitmarker`), a shader's knobs in the
+  Properties block of `Shader/*.shader` (the code itself is not exported), and the tuned numbers in
+  `MonoBehaviour/*.asset` (`GameSettings.asset`, one asset a weapon). Numbers baked into a DOTS subscene
+  (`StreamingAssets/EntityScenes`, binary) cannot be read: their hit-flash timings were not found.
+- **Read the prefabs as numbers, not by eye**: `python3 -I tools/unity/psdump.py <Assets> <prefab or folder>` prints
+  every system (life, speed, size, colour, bursts, shape, the modules that are on, the renderer's mode, material,
+  texture and blend). 692 systems in this game, the whole folder in seconds. Compiled scripts are mostly generated
+  boilerplate: read the `Execute(ref ...)` bodies and the `OnUpdate`, skip the rest.
+
+### What it does that was worth taking (and its numbers)
+
+| Moment | Theirs | Ours now |
+| --- | --- | --- |
+| A body dies | every corpse fades to a "dying colour" (red) as it drops, so the dead read apart in a crowd | a corpse's own Highlight goes from the white flash to ash (below) |
+| An overkill | at 4x max health, as ours; blood chunks bounce (0.3) leaving trails, and one SKULL pops up, spins, bounces at 0.7 and lies 2-3 s | the head (below) |
+| A crit | a third rung: chance a shot, double damage, its own burst (8 slash streaks, 20 red sparks), its own sound, a number 2x the size in orange | the Crit tier and number (below), no sound yet |
+| An overkill and pierce | the bullet keeps the pierce it would have spent, at 75% damage after (GameSettings `overkillDamageReduction` 0.25) | the same, in WeaponService |
+| Each heavy shot | the field of view narrows 2 degrees (pistol, rifle) or 4 (shotgun, rocket), 1-2 while aiming, and lerps back | ShotFov (below) |
+| A muzzle | flash rings 0.18-0.25 s, stretched sparks, a dynamic light (Lights module, 0.4 of the particles), and smoke wisps at 6% opacity rising slowly for 1-2 s | the wisp, only after a stream (below) |
+| A kill's loot | XP crystals thrown up, bouncing (0.8) with sparkle trails; a "super loot" chance throws a geyser (40 a second, 50 sparks, a stream up) with its own sound | the jackpot (below) |
+| The boss dies | a kill blast, then six explosions on the body closing in (1.5 s apart down to 0.46 s), each narrowing the view 10 degrees and shaking the body harder, a 2 s build-up sound, the final blast narrowing it 50 | not in the game |
+| A barricade hit | its shake grows with how many attack it (0.012 + 0.1 x n / 200), its alert sounds faster | nothing yet: barricades left the shop |
+
+Already as good or better here: the overkill rule (the same 4x), the damage numbers (theirs are thrown in 3D and
+fall for 1 s; ours stamp, drift and add up a kill's Gold), the camera shake (their trauma model is ours: noise,
+decay, a cap), the muzzle and impact lights, surface-coloured debris (they keep one impact prefab a surface; our
+bricks take the surface's colour), kill coins with trails. **Not to copy**: their stretched streaks and fire puffs
+(our particles are pixels, never turned: section 30), a physics push on every enemy from every bullet (we shove only
+by `Knockback`, the flinch covers the rest), the white screen flash (theirs is for a repair), slow motion on a level
+up (our card pick already holds the match).
+
+### The six in the game, where and how
+
+- **Corpse ash** (`EnemiesController`, `stepCorpseHighlight`, `Tune.CORPSE_ASH_*`): after the killing blow's white
+  flash, the corpse's own Highlight fills in ash (38, 36, 42) to 0.35 transparency over 0.3 s, ragdolls and death-clip
+  corpses alike. **Our enemy rigs carry their texture as `MeshPart.TextureID`, not a SurfaceAppearance**, so
+  `Color` cannot tint them and performance/13's cheap SurfaceAppearance tint does not apply; the body's own Highlight
+  is the one tint left, already counted and already the first to give way over the 255 cap. So in a full crowd the
+  ash gives way when it would matter most; under 215 alive it shows.
+- **The overkill head** (`enemyImpacts`, `throwHead`, `Tune.HEAD_*`; `thrownPieces.ThrowHero`): the kit's `Brick` in
+  the skin's colour from the top of the body, thrown 34-40 studs a second up and 6-10 away, the highest thing in the
+  burst, bouncing three times at 0.62 (rebound capped at 30, not the 16 every other piece has), lying 1.2 s, then
+  sinking, with pixels dropped every 0.7 studs through its first two bounces. A hero piece is a `THero` on the piece
+  (nil on every other piece, which keeps Tune's numbers), so the other owners' pieces are untouched (section 31's
+  rule). Each trail is its own emitter on its own attachment, four taken in turn: one emitter fired from two heads in a
+  frame would draw once (section 6, "One burst per emitter per frame").
+- **The shot's zoom** (`WeaponController.ShotFov`, `Tune.SHOT_FOV_*`, read by `TweensController` and the lobby's
+  `RangeController`): a gun that is no stream (`FireInterval` 0.25 s or more) narrows the view by 0.8 plus its kick in
+  degrees, at most 4 (the Revolver about 2, the Heavy Sniper 4), half while focused, easing back with a 0.2 s time
+  constant. A bigger punch replaces what is left; a view at rest is not written.
+- **The barrel smoke** (`gunFx`, `stepWisps`, `Tune.WISP_*`): shots no more than 0.3 s apart are one stream; one that
+  ran 0.5 s or longer leaves faint grey puffs (the kit's own `Puffs` sprite, 0.78 transparency at best, 0.25 to 1.5
+  studs, rising at 1.4 under drag 1) off the muzzle for 2 s, up to 9 a second for a 1.5 s stream, thinning to none; a
+  new shot stops it. Every kit's Muzzle has `Puffs`, so every gun smokes. First person draws it at half size.
+- **Crits** (`GunsCore.Tune.CRIT_*`, `WeaponService.shoot`): one roll a trigger pull at 10%, every pellet doubled,
+  flown shots too. `Enemies.DamagedMultiple` / `KilledMultiple` carry the flag (EnemiesService's `DamageMultiple` and
+  `KillMultiple` take it); the client draws the `Crit` tier (`enemyImpacts`: the Overkill template's Bloom, Core,
+  Frame and Flecks at 0.8 of its size through `TTier.Template` / `SizeShare`, a pool of its own) and the `Crit` number
+  (52, white to orange to red), and `Enemies.Crit` over the hit (Sounds.md section 8, "The crit"). The lobby
+  range has none.
+- **Overkill keeps the pierce** (`GunsCore.Tune.OVERKILL_PIERCE_KEEP`, WeaponService's pierce loop): a body whose
+  damage this shot, times the Damage card (`EnemiesService.LandedDamage`), reaches 4x its max health costs the pellet
+  no pierce, and the pellet goes on at 75%. The client still lines the bullet up by the gun's own pierce
+  (`GunsCore.LineUp`), so its drawn line can stop a body short of the last one the server burst.
+- **The jackpot** (`RoundCore.JACKPOT_*`, `RoundService`'s kill Gold; `CoinsController`'s `Jackpot`): 2% of kills that
+  are no boss's pay 5x their Gold; `Economy.Coins` says so, and up to 22 coins are thrown all round 1.7x as high and
+  1.3x as wide, hanging over 0.7 s, under the Overkill template's layers in gold. Silent but for the coins.
+
+Balance: a crit is +10% to every gun alike, the jackpot about +8% to kill Gold, the pierce refund helps a heavy gun
+in a weak crowd. `tools/lune/guns.luau` and `run.luau` model none of them yet.
+
+### Films before ideas (`Assets/effects/gng`, its README)
+
+`preview_gng.luau` films each idea twice through the game's own effect modules, Before as the game drew it and After
+with the idea added in the film alone, and `preview.sh [scenes]` lays the pair side by side (`preview/<Scene>.mp4`).
+Mode `Game` films a scene through the game's code with nothing added: run it after an idea goes in. What making them
+taught:
+
+- **Show a reference's ideas as films before building any**: the user picks from films, not from a list.
+- **A film is two passes**: record the scene (the script moves `Workspace.CurrentCamera`; ror keeps `camera.json`),
+  hold the pooled parts' jumps (`trex/fix_playback.py`), play it back along `--camera-track`. A field of view punch is
+  only seen this way.
+- **A sound film**: log every cue as `SND ...` (the stand-in SoundsCore does it for the modules; a scene's own cues
+  with `trexSounds.Lead`), then `trex/mix_sounds.py` with ONE `--gain` for both halves, each its own file: a
+  side-by-side carries one soundtrack.
+- **Frame it as the game does**: a stand-in player holding the gun, the camera over its shoulder, 10 studs or more
+  behind the muzzle (closer, the muzzle's rings fill the frame and coins fly into the lens); bodies spread wider than
+  their arms' span; corpses seen from above (from a player's height they fall behind the standing ones). First person:
+  the gun low and to the side, its back past the eye, its casings left out (at the box's size they fly huge through
+  the lens).
+- **The older films have gone stale**: `guns/preview.sh` and `trex/preview_hits.sh` no longer run (their stand-in
+  Core lacks `GunsCore`, which gunFx requires now; `preview_hits` still uses `gun.Fx` and `StarterSmg`).
+  `gng/preview_stubs` has a Core that works: point them at it when they are next needed. `gunFx.Shot`'s boss hit now
+  needs its `At`.
+- **Tool paths in the script**: the scratchpad is cleared mid-session; `gng/preview.sh` defaults `ROR_REE`,
+  `ROR_ROBLOX_CONTENT` and `ROR_RUR` to this machine's places when the environment names none.
+
+## 51. Kill All The Monsters: an explosion's glow (built 2026-12-01 on the rocket, liked, then on five more; seen in ror, unplayed)
+
+The user: "The explosion of the grenade launcher looks ~better (has more little details) than the explosion of the
+rocket launcher. Make the one of the rocket launcher better, with glowing vfx, like the ones of BeACastleLord." The
+rocket's blast was one yellow blob of big squares under soot; the grenade's read richer only for its thin glowing
+shrapnel. Five layers of light made the difference. The user liked the rocket's and asked for them on the other
+explosions, and for this section so the next effect starts from them.
+
+### The five layers
+
+Functions in `Assets/effects/pistol/make_pistol_effects_rbxmx.py`, which every generator imports as `kit`:
+`kit.afterglow`, `kit.rays`, `kit.streaks`, `kit.pops`, `kit.glints`. The numbers are the rocket's, for its 17.5 stud
+blast (`kit.GLOW_RADIUS`), with a fireball of pixels 3.4 to 7 studs out to about 9.
+
+| Layer | Sprite | Life | What it does | Why |
+|---|---|---|---|---|
+| `Afterglow` | soft | 0.4 to 0.5 s | one glow 14 growing to 20 studs, 40% see-through, behind the fire (ZOffset -0.5), pale to the hue to deep | the bloom is gone in 0.13 s; this keeps the fire standing in light instead of going out with the flash |
+| `Rays` | block, VelocityParallel, Squash -2.8 | 0.16 to 0.26 s | 12 to 16 bars thrown every way at 34 to 52, Drag 9: they open, hold and die where they stop; 30% see-through, Brightness 2 | light, not things (BeACastleLord's ray rule: even width, light falling away, faint ones overlapping) |
+| `Streaks` | block, VelocityParallel, Squash -2.4 | 0.3 to 0.5 s | 18 to 24 thrown at 60 to 110 in an 80 degree cone up, falling at 45, white-hot to the hue to ash | the grenade's shrapnel on arcs: the "little details" |
+| `Pops` | block, half light | 0.55 to 0.8 s | 6 to 8 thrown at 45 to 70, Drag 5 (they stop 13 to 20 studs out, past the fireball), nothing for 40% of their life, then 2 to 2.8 studs white-hot cooling through the fire | the blast rolls on round its edge after its heart is gone; a delay with no delay property (the echo ring's trick, section 30) |
+| `Glints` | block | 0.7 to 1.2 s | 14 to 18 points 0.8 studs across drifting out at 16 to 34, their see-through flickering (0, 0.7, 0, 0.8, 0.1, 0.75) | a twinkle left after the fire, BeACastleLord's sparkle |
+
+Each takes its kit's colours (a pale, the hue, a deep, what it cools to) and a `size`; `reach` (speeds and fall)
+follows `size` unless given. For a blast of another radius pass `radius / kit.GLOW_RADIUS`, or the ratio of its heart
+to the rocket's 9 when its heart says more than its reach:
+
+| Explosion | Scale | Colours | Counts (code) |
+|---|---|---|---|
+| Rocket Launcher (`RocketLauncherFx.Blast`) | 1 | the rocket's fire | `gunFx` LOOKS |
+| Grenade Launcher (`GrenadeLauncherFx.Blast`) | 12 / 17.5; no Streaks (its `Shrapnel` is them) | high explosive | `gunFx` LOOKS |
+| Exploding Zombie (`TelegraphFx.Blast`) | size 1.5 / 17.5 a stud of radius, reach 15 / 17.5 | the warning's, recoloured per palette (`RECOLORED`) | `telegraphFx` `BLAST_GLOW` |
+| Orbital Cannon's slam (`HumanFx.OrbitalSlam`) | 1.8 | the beam's red | `orbitalFx` `SLAM_GLOW` |
+| Decoy's pop (`HumanFx.DecoyPop`) | 12 / 17.5 | the doll's pink | `decoyFx` `POP_GLOW` |
+| Nuke (`NukeFx.Blast`) | 2.2 | gold fire | `nukeFx` `GLOW` |
+
+A layer keeps its name in every kit, so a count table is one entry a layer, and every kit's emit skips a layer its
+template lacks: the code ships before the user pastes the new templates.
+
+### What the renders sent back
+
+- **Pure light over the sky burns to white boxes.** The pops at LightEmission 1 hung round the blast as white squares;
+  at half light (`kit.SHAPE_EMISSION`, as the fireball) they keep the fire's colours.
+- **A pop thrown with the fire goes off inside it**, unseen (20 to 40 studs a second stopped within the fireball).
+  Thrown past its edge, it reads.
+- **Glints at 0.45 studs were nothing from 25 studs away**: 0.8.
+- **A small heart wants its glow bigger than its reach says.** The Exploding Zombie's heart is 0.8 studs a stud of
+  radius against the rocket's 1.5 (26 at 17.5): drawn at its own radius the glow did not read, at 1.5 times it does.
+- **A kit that already throws its own rays and flecks gains nothing.** The Eye Book's burst was tried, filmed the same
+  as before and taken back out: the glow is for a blast that reads as a blob. Look at what the kit already draws first.
+- **Every layer stays inside the blast from over the shoulder** (`rocket_shooter`, `grenade_shooter`): check each
+  explosion from the shooter's camera too.
+
+### Checking it (what cost time)
+
+- **Render the Before first, before touching any source.** Every preview script regenerates its templates from the
+  generator, so a before rendered after an edit is an after. A lost before is rendered from a copy of the generator
+  with the new layers stripped and `HERE` set to the kit's folder.
+- **A frame sheet across a whole clip misses a blast of a fifth of a second**: sample its own half second at 10 fps,
+  before above after.
+- **A preview that draws nothing is broken, not the effect.** Read its log's `"status"` (`yielded` is a harness
+  waiting forever, with no error) and `script error` lines before judging a render. The abilities and items previews
+  had rotted as the game moved on (`enemyImpacts` moved to GlobalClient, `fxBudget` began requiring
+  GraphicsQualityController, `orbitalFx` TimeCore, the decoy's doll copyCharacter, which requires BodyPoseController
+  by the PlayerScripts path): they are mounted or stubbed now, and the harness copies `StarterPlayerScripts.GlobalClient`
+  into PlayerScripts as the telegraphs' does. A wait on a moved module is found with prints in a scratch copy of the
+  harness.
+- In zsh an ffmpeg filter's `$F:text=...` reads as a path modifier on `$F`: write `${F}`.
+
+Films, before beside after: `Assets/effects/guns/preview/rocket_blast_before_after.mp4`, `rocket_shooter_`,
+`grenade_blast_`, `grenade_shooter_`; `telegraphs/preview/explosion_before_after.mp4`;
+`abilities/preview/orbital_before_after.mp4`, `decoy_pop_`; `items/preview/nuke_slow_before_after.mp4`.
+
+**Not seen in game yet**: the templates need `gun_effects_3.luau` and `gun_effects_4.luau` (the Game place and the
+Lobby's, for the range), `telegraph_effects.luau`, `ability_effects.luau` and `item_effects.luau` pasted and the
+places saved; the glow under the place's bloom; a crowd of Exploding Zombies going off together.
+
+## 52. Kill All The Monsters: the Spatula, a swing, its polish and the bodies it bats (built 2026-12-02, seen in ror, unplayed)
+
+Kit `SpatulaFx` (`Assets/effects/spatula`, its README), drawn by `src/Global/Client/Utils/spatulaFx.luau` from
+`SpatulaController`; the swing's motion is `spatulaMotion` (pure, the game and the preview pose the same numbers). The
+colour is the blade's own polished gold (section 46: a special keeps its own colour), white-hot at every punch.
+
+| What | Template | How |
+| --- | --- | --- |
+| The polish, at rest | `Sparkle` (Image 97254705028279; `Shine` in a place without it) | the reference model's own spark (`make_spatula_sprites.py`, read off `the_spatula_anim.png`: a dot, a cross, a four-pointed star seven pixels tall breaking apart and cooling to orange, a 4 x 4 flipbook played once over 0.8 s), born in a box riding the blade and locked to it (a spark thrown at a point was left behind as the blade moved, a trail of them), every 0.16 to 0.4 s, up to three times as often as the flip charges; the mask's breath in the polish's own gold tint, a flash at each strike, brighter with the charge, shimmering when the flip is due (`spatulaMotion.Glow`) |
+| The charge | the model's `Charge` cells | nine Neon cells in the blade's three slots (BlockyPack's `cells`), a row lit for each third of the way to the flip, rising from the shoulders to the tip; all three pulse while the flip is due, as the Eye Book's cube fills (first person's copy takes their Transparency) |
+| The swing | `Slash` (a Trail) | two attachments moved onto the blade's root and tip each frame, a solid ribbon (no texture) lit only through the swing's cut (`spatulaMotion.IsCutting`: from the draw back's end through the follow-through), as BeACastleLord's sword trail is. Lit by the blade's speed, walking and turning lit it and the spatula trailed, and the soft glow stretched along it read as blobs, "particles circles" (the user, 2026-12-02) |
+| The blade crossing the front | `Smack`, `Wave` | a flash and a 2.4 stud square ring facing along the swing at the blade's middle (its tip in first person); light streaks fanned flat across the sector, stopping at its reach (12 studs, grown to the flip's 16) |
+| Its reach: the air | `Air`, `AirFloor`, `Dust` | a crescent of upright glowing streaks (the pixel sprite repeated along a curved Beam, 2.6 tall every 1 stud) sweeping out from 2 studs to exactly the reach over 0.26 s, and a dotted arc on the floor that stays a moment longer, marking where the damage stops; dust kicked up along it as it arrives. Each half of the sector is one Beam bent into a circle's arc (CurveSize 4/3 tan(angle / 4) of the radius) |
+| A body batted | `Bat`, `Trail` | a ring and pixels where it leaves, then sparks off its middle every 0.025 s as it flies (the corpse's own ragdoll, thrown on SpatulaCore's flight by EnemiesController through `launches`) |
+| The flip | `Flip`, the ghost | a big flash, a flat 8 stud ring, rays, hot streaks up, glints; a copy of the spatula's mesh grown 2.6 times about the grip (0.6 of that in first person) swung with the real one and fading 0.3 s after the strike |
+| A flip's body landing | `Land` | a pool and a flat ring as wide as its burst (7 studs), the explosion's glow at that size (section 51), pixels and dust; a shake within 40 studs |
+
+- **What a swing meets is the server's, what it throws is worked out on each client.** The server bats a body it
+  kills along SpatulaCore's flight and bowls along that line; each client keeps the swings it saw (`launches.Swing`)
+  and the bodies flying, and when the kill arrives (a round trip later) it throws the corpse on the same flight from
+  where it stood, so the body flies through the bodies the server is hitting. A launched body is never burst as an
+  overkill: it flies whole.
+- **The preview's first crowd died to every blow** and the whole crowd flew on the first swing: it now takes the game's
+  numbers (a wave 1 Basic's 33 health, the smack's 34, the bowl's 35%), where a bowl knocks a body back and only kills
+  one already hurt.
+- **First person**: the wave started at the eye and filled the screen with pixels, so it leaves 2.5 studs out along the
+  swing and at 0.7 of its size there; the smack flashes at the tip, further from the eye than the blade's middle.
+- **The air, from research the user asked for** ("an effect to show its range ... like air of the force"): melee reads
+  when a quick effect shows the damage area (a bright arc in front, a ring on the ground growing out, a shake), gone
+  fast; Roblox games draw slashes and wind as curved Beams. A soft glow stretched along the whole arc was bright only
+  at its middle in ror and read as nothing; the pixel sprite repeated along it (Wrap) is the house look and reads.
+  A Beam's ribbon lies along its attachments' Y and its curve leaves along their X (filmed in ror).
+- **The reference's sparks were asked for by the user**, four-pointed stars that VFX.md 30 otherwise keeps out (a plus
+  reads as a health pickup): they are the reference's own long-armed stars, gold and orange, never a fat plus.
+- **The range shows it all**: a dummy the smack kills flies the server's flight (RangeService bowls the dummies on its
+  line, as the match does), lies where it lands and hops back onto its stand to get up (RangeController's `flown`).
+- **Played by the user in the Lobby's Studio (2026-12-02)**, in first person: the sparks and the meter's cells were
+  liked as they were; the ribbon trailed as they walked and read as round blobs, and was rebuilt (the rules in
+  section 30). Since then: the sparks locked to the blade and the cut's solid ribbon, seen in ror only, and the
+  templates must be pasted again (`spatula_effects.luau`, both places). Silent until its sound round.

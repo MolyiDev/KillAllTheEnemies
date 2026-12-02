@@ -76,18 +76,6 @@ function LevelStars.Landed(level: number, paidAt: { [number]: number }?, now: nu
 	return shown
 end
 
--- The last moment a star of `paidAt` lit, up to `now`.
-function LevelStars.LastLanding(paidAt: { [number]: number }?, now: number): number
-	if not paidAt then return -math.huge end
-	local last = -math.huge
-	for _, at in paidAt do
-		local landsAt = at + GemFlight.SECONDS
-		if landsAt <= now and landsAt > last then last = landsAt end
-	end
-
-	return last
-end
-
 -- `stars` (each star's moment its Gems set off) with the levels from `from` up to `to` set off from `at`, the first
 -- `queued` staggers late (levels granted before them in the same answer), and how many that is. A new table: the
 -- source holding these is replaced, never written into.

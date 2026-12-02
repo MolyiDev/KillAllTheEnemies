@@ -8,6 +8,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AOIService = require(script.Parent.AOIService)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -125,11 +126,19 @@ local function getKillerPlayer(inflictorEntity: jecs.Entity<any>?): Player?
 	return getPlayerFromCharacterEntity(inflictorEntity)
 end
 
--- The Damage card is on every blow its player deals, whatever deals it (a gun, an ability, a turret in its owner's
--- name), so it is laid on here, where they all land, and on nothing else.
+-- The Damage card, and the Damage a whole set of equipment adds, are on every blow their player deals, whatever
+-- deals it (a gun, an ability, a turret in its owner's name), so they are laid on here, where they all land, and on
+-- nothing else.
 local function withDamageCard(inflictorEntity: jecs.Entity<any>?, damage: number): number
 	local player = getKillerPlayer(inflictorEntity)
-	return if player then damage * (1 + upgradeStats.Get(player, EUpgradesIds.Damage)) else damage
+	if not player then return damage end
+	return damage * (1 + upgradeStats.Get(player, EUpgradesIds.Damage) + EquipmentService.StatOf(player, "Damage"))
+end
+
+-- What a blow of `damage` from `inflictorEntity` lands as, Damage card and equipment included: WeaponService asks it
+-- to know whether a bullet will pulverize a body before dealing it (an overkill gives the bullet its pierce back).
+function EnemiesService.LandedDamage(inflictorEntity: jecs.Entity<any>?, damage: number): number
+	return withDamageCard(inflictorEntity, damage)
 end
 
 -- `landed` is what the blow took off, never past what the boss had left, so the parts add up to its bar.
@@ -343,10 +352,12 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	EnemiesService.OnEnemyKilled:Fire(killerPlayer, 1)
 end
 
+-- `isCrit`: the blow was a gun's crit (WeaponService), which the clients draw harder.
 function EnemiesService.KillMultiple(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
-	damage: number
+	damage: number,
+	isCrit: boolean?
 )
 	local killerPlayer = getKillerPlayer(inflictorEntity)
 	table.clear(reusableKilledIds)
@@ -379,7 +390,7 @@ function EnemiesService.KillMultiple(
 	local inflictorId = getInflictorId(inflictorEntity)
 	local isOverkill = toughestMaxHealth > 0 and damage >= toughestMaxHealth * OVERKILL_DAMAGE_RATIO
 	for player, ids in reusablePerPlayer do
-		ServerNetworkEnemies.KilledMultiple.Fire(player, inflictorId, ids, damage, isOverkill)
+		ServerNetworkEnemies.KilledMultiple.Fire(player, inflictorId, ids, damage, isOverkill, isCrit == true)
 	end
 	AOIService.ReleasePerPlayerLists(reusablePerPlayer)
 	EnemiesService.OnEnemyKilled:Fire(killerPlayer, killedCount)
@@ -448,7 +459,8 @@ local function damageBatch(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
 	damage: number,
-	isBrittleBatch: boolean
+	isBrittleBatch: boolean,
+	isCrit: boolean
 ): (number, number)
 	table.clear(reusableKilledEntities)
 	table.clear(reusableDamagedIds)
@@ -483,12 +495,12 @@ local function damageBatch(
 	end
 
 	local killCount = #reusableKilledEntities
-	if killCount > 0 then EnemiesService.KillMultiple(inflictorEntity, reusableKilledEntities, damage) end
+	if killCount > 0 then EnemiesService.KillMultiple(inflictorEntity, reusableKilledEntities, damage, isCrit) end
 	if #reusableDamagedIds > 0 then
 		AOIService.BuildSubscribedPerPlayerLists(reusableDamagedIds, reusablePerPlayer)
 		local inflictorId = getInflictorId(inflictorEntity)
 		for player, ids in reusablePerPlayer do
-			ServerNetworkEnemies.DamagedMultiple.Fire(player, inflictorId, ids, damage)
+			ServerNetworkEnemies.DamagedMultiple.Fire(player, inflictorId, ids, damage, isCrit)
 		end
 
 		AOIService.ReleasePerPlayerLists(reusablePerPlayer)
@@ -499,17 +511,20 @@ end
 
 -- One blow on many bodies (a cleave, a blast, a turret's volley). One event for the survivors and one for the
 -- dead per player, however many it caught; the brittle ones among them (Components.Brittle) take the blow times
--- their multiplier as a volley of their own, since a volley carries one figure. Returns how many it killed.
+-- their multiplier as a volley of their own, since a volley carries one figure. Returns how many it killed. `isCrit`:
+-- a gun's crit (WeaponService), already in `damage`, which the clients draw harder.
 function EnemiesService.DamageMultiple(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
-	damage: number
+	damage: number,
+	isCrit: boolean?
 ): number
 	damage = withDamageCard(inflictorEntity, damage)
+	local crit = isCrit == true
 	table.clear(reusableBrittle)
-	local killCount, brittleScale = damageBatch(inflictorEntity, enemyEntities, damage, false)
+	local killCount, brittleScale = damageBatch(inflictorEntity, enemyEntities, damage, false, crit)
 	if #reusableBrittle > 0 then
-		killCount += damageBatch(inflictorEntity, reusableBrittle, damage * brittleScale, true)
+		killCount += damageBatch(inflictorEntity, reusableBrittle, damage * brittleScale, true, crit)
 		table.clear(reusableBrittle)
 	end
 

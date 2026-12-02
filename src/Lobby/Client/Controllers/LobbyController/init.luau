@@ -68,6 +68,7 @@ local Shot = require(script.Shot)
 local Board = require(script.Party.Board)
 local Ghosts = require(script.Party.Ghosts)
 local Invite = require(script.Party.Invite)
+local Friends = require(script.Friends)
 local Invitation = require(script.Party.Invitation)
 local PartyParts = require(script.Party.Parts)
 local Types = require(script.Types)
@@ -127,6 +128,15 @@ local InviteTune = table.freeze({
 	ANSWER_SECONDS = 4,
 	CALL_SECONDS = 2.6,
 	QUEUE = 4,
+	-- Friends online elsewhere: how many cards at most (Roblox's own picker, the last card, has every friend), how often
+	-- the open list reads them again, and how long a Roblox invite to one stands on their card. Roblox says nothing of
+	-- what its prompt did (GameInvitePromptClosed's ids are always empty), so a prompt that shut reads as SENT; one that
+	-- never came up (it can take 20 s or never show) lets the card go after ASK_SECONDS.
+	FRIENDS_SHOWN = 20,
+	FRIENDS_READ_SECONDS = 30,
+	FRIEND_SENT_SECONDS = 60,
+	FRIEND_ASK_SECONDS = 25,
+	FRIEND_REFUSED_SECONDS = 3,
 })
 -- The keys swallowed while the body is held on a pad (updateControls), over everything else bound to them.
 local HOLD_ACTION = "PadHold"
@@ -211,6 +221,8 @@ local state: Types.TLobbyState = {
 	InvitePlayers = source({} :: { Types.TInvitePlayer }),
 	InviteResults = source({} :: { [number]: Types.TInviteResult }),
 	InviteOnPad = source({} :: { [number]: number }),
+	OnlineFriends = source(nil :: { Types.TOnlineFriend }?),
+	FriendInvites = source({} :: { [number]: Types.TFriendInvite }),
 	Invitation = source(nil :: Types.TInvitation?),
 	InvitationAt = source(-math.huge),
 	InvitationGoneAt = source(-math.huge),
@@ -314,6 +326,12 @@ local ghostLayer: ScreenGui? = nil
 -- Every other player in this server as the invite list shows them, by user id: one table each while they are here.
 local invitePlayers: { [number]: Types.TInvitePlayer } = {}
 local nextOnPadLook = 0
+-- Friends online elsewhere as last read (nil before the first read), one table each by user id and place so a card
+-- stays while its friend stays put, and when the open list reads them next.
+local friendsRead: { Types.TOnlineFriend }? = nil
+local friendCards: { [string]: Types.TOnlineFriend } = {}
+local isReadingFriends = false
+local nextFriendsRead = 0
 -- Parties' invites waiting behind the one on show, oldest first, and when the light next crosses its JOIN.
 local invitationQueue: { Types.TInvitation } = {}
 local nextInvitationCall = math.huge
@@ -379,16 +397,19 @@ local function showProfile()
 	local now = UiClock.Now()
 	local xp = ProfileController.Level + (ProfileController.Xp - state.XpHeld()) / 100
 	local at = math.max(now, state.EnteredAt() + ROLL_DELAY)
+	-- XP landing while the plate still rolls aims that roll further, so each slice steps the fill on: rolled again from
+	-- its start, each slice set off slower than the fill was going, and a spin's XP crawled in long after its pieces.
+	local isXpRolling = isProfileShown and now < state.XpAt() + Hud.ROLL_SECONDS
 	vide.batch(function()
 		if isProfileShown then
-			state.XpFrom(Hud.Rolled(state.XpFrom(), state.XpTo(), state.XpAt(), now))
+			if not isXpRolling then state.XpFrom(Hud.Rolled(state.XpFrom(), state.XpTo(), state.XpAt(), now)) end
 			state.GemsFrom(Hud.Rolled(state.GemsFrom(), state.GemsTo(), state.GemsAt(), now))
 		else
 			state.XpFrom(ProfileController.Level)
 			state.GemsFrom(0)
 		end
 		state.XpTo(xp)
-		state.XpAt(at)
+		if not isXpRolling then state.XpAt(at) end
 		state.GemsTo(ProfileController.Gems - state.GemsHeld())
 		state.GemsAt(at)
 		state.Gems(ProfileController.Gems)
@@ -843,6 +864,45 @@ local function listInvitePlayers()
 	state.InvitePlayers(list)
 end
 
+-- The invite list's friends online elsewhere: the last read, best first, less anyone in this server, at most
+-- FRIENDS_SHOWN.
+local function listFriends()
+	local read = friendsRead
+	if not read then return end
+
+	local list: { Types.TOnlineFriend } = {}
+	local count = 0
+	for _, friend in read do
+		if count >= InviteTune.FRIENDS_SHOWN then break end
+		if invitePlayers[friend.UserId] then continue end
+		count += 1
+		list[count] = friend
+	end
+
+	state.OnlineFriends(list)
+end
+
+-- Reads the friends online again in the background (Roblox yields), keeping each one's table while they stay put.
+local function readFriends()
+	if isReadingFriends then return end
+	isReadingFriends = true
+	task.spawn(function()
+		local read = Friends.Read()
+		isReadingFriends = false
+		if not read then return end
+		local kept: { [string]: Types.TOnlineFriend } = {}
+		for index, friend in read do
+			local key = `{friend.UserId}:{friend.Where}`
+			local card = friendCards[key] or friend
+			kept[key] = card
+			read[index] = card
+		end
+		friendCards = kept
+		friendsRead = read
+		listFriends()
+	end)
+end
+
 -- Which pad each other player stands on, from their bodies, written only as it changes.
 local function lookOnPads()
 	local onPad: { [number]: number } = {}
@@ -882,6 +942,8 @@ local function setInviteOpen(isOpen: boolean)
 		listInvitePlayers()
 		lookOnPads()
 		nextOnPadLook = os.clock() + InviteTune.ON_PAD_SECONDS
+		readFriends()
+		nextFriendsRead = os.clock() + InviteTune.FRIENDS_READ_SECONDS
 	end
 	local now = UiClock.Now()
 	vide.batch(function()
@@ -897,6 +959,13 @@ local function setInviteResult(userId: number, result: number?)
 	local results = table.clone(state.InviteResults())
 	results[userId] = if result then { Result = result, At = os.clock() } else nil
 	state.InviteResults(results)
+end
+
+-- Writes where this player's Roblox invite to friend `userId` stands, or takes it off with nil.
+local function setFriendInvite(userId: number, phase: Types.TFriendPhase?)
+	local invites = table.clone(state.FriendInvites())
+	invites[userId] = if phase then { Phase = phase, At = os.clock() } else nil
+	state.FriendInvites(invites)
 end
 
 -- The next party's invite in line comes on, once the one before has gone.
@@ -946,11 +1015,27 @@ local function expireInviteResults(now: number)
 	end
 end
 
--- The open list sees again who stands where every so often, and shuts once the party is no longer open.
+-- Friends' cards whose invite has had its time go back to INVITE.
+local function expireFriendInvites(now: number)
+	for userId, invite in state.FriendInvites() do
+		local seconds = if invite.Phase == "Asking"
+			then InviteTune.FRIEND_ASK_SECONDS
+			elseif invite.Phase == "Sent" then InviteTune.FRIEND_SENT_SECONDS
+			else InviteTune.FRIEND_REFUSED_SECONDS
+		if now - invite.At >= seconds then setFriendInvite(userId, nil) end
+	end
+end
+
+-- The open list sees again who stands where every so often and reads the friends online again, and shuts once the
+-- party is no longer open.
 local function updateInviteList(now: number)
 	if not state.IsInviteOpen() then return end
 	local pad = pads[state.CurrentPad()]
 	if not pad or pad.Phase() ~= EPhase.Open then setInviteOpen(false) end
+	if now >= nextFriendsRead then
+		nextFriendsRead = now + InviteTune.FRIENDS_READ_SECONDS
+		readFriends()
+	end
 	if now < nextOnPadLook then return end
 	nextOnPadLook = now + InviteTune.ON_PAD_SECONDS
 	lookOnPads()
@@ -1009,6 +1094,26 @@ local actions: Types.TLobbyActions = {
 		stir(UiClock.Now() + Invite.SETTLE_SECONDS)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "PickRare")
 		ClientNetworkLobby.InvitePlayer.Fire(userId)
+	end,
+	-- One Roblox prompt at a time: a second press while one is up would only queue behind it.
+	InviteFriend = function(userId: number)
+		if not state.IsInviteOpen() or state.FriendInvites()[userId] then return end
+		for _, invite in state.FriendInvites() do
+			if invite.Phase == "Asking" then return end
+		end
+		setFriendInvite(userId, "Asking")
+		stir(UiClock.Now() + Invite.SETTLE_SECONDS)
+		task.spawn(function()
+			local isChecked, canInvite = pcall(SocialService.CanSendGameInviteAsync, SocialService, LocalPlayer, userId)
+			if isChecked and canInvite then
+				local options = Instance.new("ExperienceInviteOptions")
+				options.InviteUser = userId
+				if pcall(SocialService.PromptGameInvite, SocialService, LocalPlayer, options) then return end
+			end
+			-- Checked after the yield: the prompt may have been let go meanwhile.
+			local invite = state.FriendInvites()[userId]
+			if invite and invite.Phase == "Asking" then setFriendInvite(userId, "Refused") end
+		end)
 	end,
 	-- JOIN shuts whatever screen is up first, so the queue the server's answer brings is the one thing on screen.
 	AnswerInvitation = function(isJoining: boolean)
@@ -1150,13 +1255,16 @@ local function updateRightMargin()
 	if state.RightMargin() ~= margin then state.RightMargin(margin) end
 end
 
--- The box is read, not the button, which shrinks while the icons step aside.
+-- The box is read, not the button, which shrinks while the icons step aside. Measured off TopbarPlus's Holders, which
+-- stands at its gui's left, so the gui's origin is counted once however AbsolutePosition counts it.
 local function updateTopbarRightEdge()
 	local icon = lastRightIcon
 	if not icon or icon.AbsoluteSize.X <= 0 then return end
 	local gui = icon:FindFirstAncestorWhichIsA("ScreenGui")
-	local origin = if gui then gui.AbsolutePosition.X else 0
-	topbarRightEdge = origin + icon.AbsolutePosition.X + icon.AbsoluteSize.X - Topbar.INSET
+	local holders = icon:FindFirstAncestor("Holders") :: GuiObject?
+	if not gui or not holders then return end
+	local inGui = icon.AbsolutePosition.X + icon.AbsoluteSize.X - holders.AbsolutePosition.X
+	topbarRightEdge = gui.AbsolutePosition.X + inGui - Topbar.INSET
 	updateRightMargin()
 end
 
@@ -1173,6 +1281,7 @@ local function updateScale()
 		state.TopbarRoom((viewport.X / 2 - GuiService.TopbarInset.Min.X) / scale)
 	end)
 	updateTopbarRoomRight()
+	updateTopbarRightEdge()
 	updateRightMargin()
 end
 
@@ -1404,6 +1513,7 @@ local function update()
 	frameShot()
 	updateGhosts(now)
 	expireInviteResults(realNow)
+	expireFriendInvites(realNow)
 	updateInviteList(realNow)
 	updateInvitation(now, realNow)
 	-- A stun the server never answered lets go.
@@ -1651,17 +1761,26 @@ LobbyController.OnPlayerConnected = function(player: Player)
 		DisplayName = player.DisplayName,
 	}
 	listInvitePlayers()
+	listFriends()
 end :: TPlayerEvents.OnPlayerConnected
 
 LobbyController.OnPlayerDisconnected = function(player: Player)
 	if not invitePlayers[player.UserId] then return end
 	invitePlayers[player.UserId] = nil
 	listInvitePlayers()
+	listFriends()
 	setInviteResult(player.UserId, nil)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 LobbyController.OnStart = function()
 	CameraController.UseRobloxMouse()
+	-- A friend's invite asked from the list goes to SENT as Roblox's prompt shuts (it never says whether one went).
+	SocialService.GameInvitePromptClosed:Connect(function(player: Player)
+		if player ~= LocalPlayer then return end
+		for userId, invite in state.FriendInvites() do
+			if invite.Phase == "Asking" then setFriendInvite(userId, "Sent") end
+		end
+	end)
 	SettingsController.SetTopReach(panelTop.Reach)
 	DebugInfoController.SetClear(Hud.RAIL_CLEAR)
 
@@ -1976,7 +2095,7 @@ LobbyController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = state.IsInviteOpen,
 		Close = actions.CloseInvite,
-		First = GamepadController.FirstIn("Invite", { "InviteFriends", "Exit" }),
+		First = GamepadController.FirstIn("Invite", { "Here1", "Friend1", "AllFriends", "Exit" }),
 		Root = GamepadController.RootOf("Invite"),
 	})
 	GamepadController.Screen({

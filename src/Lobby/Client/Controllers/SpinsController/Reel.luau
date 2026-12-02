@@ -48,26 +48,31 @@ local Layout = table.freeze({
 	-- The cards walked round, and how far from the pointer one is still one of his seven at rest, in slots.
 	POOL = 9,
 	SHOWN = 3.6,
-	-- Inside his card, from its top: the glyph's middle and longer side, the value, the word, the bar.
-	GLYPH_Y = 37,
-	GLYPH = 36,
-	VALUE_Y = 72,
+	-- Inside his card, from its top: the glyph's middle and longer side, the value; the word on the card's name plate
+	-- (every card's look: ItemCard), which took the place of his flat bar.
+	GLYPH_Y = 41,
+	GLYPH = 42,
+	VALUE_Y = 70,
 	VALUE_TEXT = 38,
-	WORD_Y = 114,
+	PLATE = 36,
 	WORD_TEXT = 20,
-	BAR_Y = 143,
-	BAR = Vector2.new(90, 4),
-	-- Inside a slim card: the glyph and the value side by side, this far apart and at most this big, centred together
-	-- in the room over the bar, which stands this far over its bottom.
+	-- The card's face is inside its rim and edge.
+	CARD_EDGE = 4,
+	-- Inside a slim card: the glyph and the value side by side, this far apart and at most this big, centred together;
+	-- the plate goes, there is no room for it.
 	SLIM_GLYPH = 34,
 	SLIM_VALUE = 28,
 	SLIM_GAP = 2,
-	SLIM_BAR_UP = 10,
 	-- His value and word and the slim value trade places within the first and last 1 / SWAP of the reflow.
 	SWAP = 3,
-	-- The white ring round the card under the pointer: 6 px off the card, 2 px thick.
+	-- The white ring round the card under the pointer: 4 px off the card, 2 px thick, its corner the card's grown by it
+	-- so the two run parallel.
 	RING_OUTSET = 4,
 	RING_LINE = 2,
+	RING_CORNER = 10,
+	-- Overlays on a card take its corner (UI.md, the gloss look); a ring off it the next size up.
+	CARD_CORNER = 6,
+	BURST_CORNER = 8,
 	-- The pointer: its tip's top middle (across the panel, and over its well's top), its size, and the gold line under it
 	-- through the well.
 	POINTER_X = 650,
@@ -76,10 +81,14 @@ local Layout = table.freeze({
 	LINE_WIDTH = 2,
 })
 
--- His colours that are not in the Palette: the well's edge and face, and the pointer line's strength.
-local WELL_EDGE = Color3.fromRGB(62, 50, 100)
-local WELL_FACE = Color3.fromRGB(14, 10, 29)
+-- The well's floor where its ends darken while the reel turns (Components.Well's middle), and the pointer line's
+-- strength.
+local WELL_FACE = Color3.fromRGB(11, 8, 25)
+-- What lies over the well's floor takes its corner inside the edge.
+local WELL_INNER_CORNER = Components.WELL_CORNER - Components.WELL_EDGE
 local LINE_TRANSPARENCY = 0.44
+-- The edge round the word on a card's plate (ItemCard's).
+local PLATE_STROKE = 0.6
 -- His cards' edge is their accent a little darker; the glow is the accent itself.
 local EDGE_SHARE = 0.85
 local CARD_TINT = 0.4
@@ -323,6 +332,14 @@ local function card(
 	local smear = derive(function(): number
 		return Turn.SMEAR * math.clamp(math.abs(reading().Y) / ReelMotion.TOP, 0, 1) ^ 1.5
 	end)
+	-- How see-through his card's pieces (glyph, value, word) and the slim row are: smeared at speed, and traded as the
+	-- card reflows. Worked out once a frame for every piece that reads them.
+	local bigFaded = derive(function(): number
+		return math.min(smear() + slim() * Layout.SWAP, 1)
+	end)
+	local slimFaded = derive(function(): number
+		return math.min(smear() + (1 - slim()) * Layout.SWAP, 1)
+	end)
 	local flash = derive(function(): number
 		local since = if isWon() then landed() else nil
 		if not since then return 0 end
@@ -349,6 +366,11 @@ local function card(
 		return 1 - fall
 	end)
 
+	-- His card's plate; none on a slim card.
+	local plate = derive(function(): number
+		return math.round(Layout.PLATE * (1 - slim()))
+	end)
+
 	return Components.Card({
 		Accent = edge,
 		Glow = accent,
@@ -356,7 +378,7 @@ local function card(
 			return GLOW_TRANSPARENCY - Land.GLOW * lit()
 		end,
 		Tint = CARD_TINT,
-		Marks = true,
+		Band = plate,
 		Brackets = true,
 		BracketLength = Layout.CARD_BRACKET_LENGTH,
 		BracketTransparency = bracketsFaded,
@@ -384,9 +406,7 @@ local function card(
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.CARD_WIDTH / 2, Layout.GLYPH_Y),
 			Size = Components.PictureBox(Layout.GLYPH),
-			ImageTransparency = function()
-				return math.min(smear() + slim() * Layout.SWAP, 1)
-			end,
+			ImageTransparency = bigFaded,
 			Visible = function()
 				return slim() < 0.99
 			end,
@@ -400,9 +420,7 @@ local function card(
 			TextXAlignment = Enum.TextXAlignment.Center,
 			TextSize = Layout.VALUE_TEXT,
 			TextColor3 = accent,
-			TextTransparency = function()
-				return math.min(smear() + slim() * Layout.SWAP, 1)
-			end,
+			TextTransparency = bigFaded,
 			Visible = function()
 				return slim() < 0.99
 			end,
@@ -410,30 +428,37 @@ local function card(
 		}),
 		Parts.Label({
 			Name = "Word",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(Layout.CARD_WIDTH / 2, Layout.WORD_Y),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(
+					Layout.CARD_WIDTH / 2,
+					math.round(height() - Layout.CARD_EDGE - Layout.PLATE / 2)
+				)
+			end,
 			Size = UDim2.fromOffset(Layout.CARD_WIDTH, Layout.WORD_TEXT),
 			TextXAlignment = Enum.TextXAlignment.Center,
+			TextYAlignment = Enum.TextYAlignment.Center,
 			TextSize = Layout.WORD_TEXT,
-			TextTransparency = function()
-				return math.min(smear() + slim() * Layout.SWAP, 1)
-			end,
+			TextTransparency = bigFaded,
 			Visible = function()
 				return slim() < 0.99
 			end,
 			Text = function()
 				return if prize().Kind == "Xp" then "XP" else "GEMS"
 			end,
+			create("UIStroke")({
+				Color = Color3.new(),
+				Thickness = 1.5,
+				Transparency = function()
+					return PLATE_STROKE + (1 - PLATE_STROKE) * bigFaded()
+				end,
+			}),
 		}),
 		create("Frame")({
 			Name = "SlimRow",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			-- In the middle of the room over the bar.
 			Position = function()
-				return UDim2.fromOffset(
-					Layout.CARD_WIDTH / 2,
-					math.round((height() - Layout.SLIM_BAR_UP - Layout.BAR.Y) / 2)
-				)
+				return UDim2.fromOffset(Layout.CARD_WIDTH / 2, math.round(height() / 2))
 			end,
 			AutomaticSize = Enum.AutomaticSize.X,
 			Size = function()
@@ -457,9 +482,7 @@ local function card(
 				Size = function()
 					return Components.PictureBox(slimGlyph())
 				end,
-				ImageTransparency = function()
-					return math.min(smear() + (1 - slim()) * Layout.SWAP, 1)
-				end,
+				ImageTransparency = slimFaded,
 				ZIndex = 4,
 			}),
 			Parts.Label({
@@ -472,23 +495,9 @@ local function card(
 				TextSize = slimValue,
 				TextYAlignment = Enum.TextYAlignment.Center,
 				TextColor3 = accent,
-				TextTransparency = function()
-					return math.min(smear() + (1 - slim()) * Layout.SWAP, 1)
-				end,
+				TextTransparency = slimFaded,
 				Text = amount,
 			}),
-		}),
-		create("Frame")({
-			Name = "Bar",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = function()
-				local slimY = height() - Layout.SLIM_BAR_UP - Layout.BAR.Y
-				return UDim2.fromOffset(Layout.CARD_WIDTH / 2, math.round(Motion.Lerp(Layout.BAR_Y, slimY, slim())))
-			end,
-			Size = UDim2.fromOffset(Layout.BAR.X, Layout.BAR.Y),
-			BackgroundColor3 = accent,
-			BorderSizePixel = 0,
-			ZIndex = 4,
 		}),
 		create("Frame")({
 			Name = "Dim",
@@ -502,7 +511,7 @@ local function card(
 			BackgroundTransparency = function()
 				return 1 - Land.DIM * dim()
 			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			create("UICorner")({ CornerRadius = UDim.new(0, Layout.CARD_CORNER) }),
 		}),
 		create("Frame")({
 			Name = "Flash",
@@ -516,7 +525,7 @@ local function card(
 			BackgroundTransparency = function()
 				return 1 - Land.FLASH_STRENGTH * flash()
 			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			create("UICorner")({ CornerRadius = UDim.new(0, Layout.CARD_CORNER) }),
 		}),
 	})
 end
@@ -611,6 +620,7 @@ local function shade(turning: () -> number, isRight: boolean): Frame
 		BackgroundTransparency = function()
 			return 1 - Turn.SHADE * math.sqrt(turning())
 		end,
+		create("UICorner")({ CornerRadius = UDim.new(0, WELL_INNER_CORNER) }),
 		create("UIGradient")({
 			Rotation = if isRight then 180 else 0,
 			Transparency = NumberSequence.new(0, 1),
@@ -720,39 +730,27 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 	end)
 
 	return {
-		create("Frame")({
+		-- Sunk into the panel (Components.Well), the cards resting in it.
+		Components.Well({
+			Transparency = function()
+				return 1 - present()
+			end,
+		}, {
 			Name = `Well{reel.Index}`,
 			Position = function()
 				return UDim2.fromOffset(Layout.WELL_X, reel.WellY())
 			end,
 			Size = function()
-				return UDim2.fromOffset(Layout.WELL_WIDTH, reel.Face() + 2)
+				return UDim2.fromOffset(Layout.WELL_WIDTH, reel.Face() + 2 * Components.WELL_EDGE)
 			end,
-			BackgroundColor3 = WELL_FACE,
-			BackgroundTransparency = function()
-				return 1 - present()
-			end,
-			BorderSizePixel = 0,
 			ZIndex = 2,
-			-- The edge in whole screen px over the face and its cards (Components.Border): an edge left showing round
-			-- an inset face snapped a px wider on some sides than others below 1080.
-			Components.Border(0, {
-				{
-					Name = "Edge",
-					Px = 1,
-					Color = WELL_EDGE,
-					Transparency = function()
-						return 1 - present()
-					end,
-				},
-			}, 3),
 			create("Frame")({
 				Name = "Face",
-				Position = UDim2.fromOffset(1, 1),
+				Position = UDim2.fromOffset(Components.WELL_EDGE, Components.WELL_EDGE),
 				Size = function()
-					return UDim2.fromOffset(Layout.WELL_WIDTH - 2, reel.Face())
+					return UDim2.fromOffset(Layout.WELL_WIDTH - 2 * Components.WELL_EDGE, reel.Face())
 				end,
-				BackgroundColor3 = WELL_FACE,
+				BackgroundTransparency = 1,
 				BorderSizePixel = 0,
 				ClipsDescendants = true,
 				Visible = function()
@@ -787,7 +785,7 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 							return Motion.Lerp(0.8, 1, ringIn())
 						end,
 					}),
-					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+					create("UICorner")({ CornerRadius = UDim.new(0, Layout.RING_CORNER) }),
 					create("UIStroke")({
 						Color = Palette.White,
 						Thickness = Layout.RING_LINE,
@@ -808,6 +806,7 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 					BackgroundTransparency = function()
 						return 1 - Land.WELL_FLASH * wellFlash()
 					end,
+					create("UICorner")({ CornerRadius = UDim.new(0, WELL_INNER_CORNER) }),
 				}),
 			}),
 		}),
@@ -957,7 +956,7 @@ function Reel.BuildFx(reel: TReel): { Instance }
 				return UDim2.fromOffset(size.X + 2 * grow, size.Y + 2 * grow)
 			end,
 			BackgroundTransparency = 1,
-			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+			create("UICorner")({ CornerRadius = UDim.new(0, Layout.BURST_CORNER) }),
 			create("UIStroke")({
 				Color = accent,
 				Thickness = Land.RING_LINE,

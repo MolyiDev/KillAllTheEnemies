@@ -139,12 +139,9 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 		if isOpen() then return Parts.LOCKED end
 		return if kind() == 3 then Palette.Gold else Palette.Pink
 	end)
-	-- The flash and punch of a potion going in or out.
+	-- The flash and punch of a potion going in or out, on its own slot only.
 	local slotted = derive(function(): number
-		local held = potion()
-		local id = state.SlottedId()
-		if id == 0 then return 1 end
-		if held and held.Id ~= id then return 1 end
+		if state.SlottedSlot() ~= index then return 1 end
 		return Progress(state.Now(), state.SlottedAt(), Timing.SLOTTED)
 	end)
 	local shake = shakeOf(state, `Slot{index}`)

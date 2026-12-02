@@ -5,7 +5,8 @@
 -- player standing still who aims at the chest of the nearest body, as the aim assist does, with the shot lined up
 -- through the bodies behind it as the game lines it up (GunsCore.LineUp). A shove is only a step back here: the second
 -- a shoved body then takes to get back up to speed (enemiesUpdate) is not modelled, so a shoving gun holds a crowd off
--- better than this shows. Four readings:
+-- better than this shows. A trigger pull is a crit as the game rolls it, and a pellet that pulverizes a body goes on
+-- (crowd.luau). Four readings:
 --   * one Basic alone at a distance: seconds to put it down (the starters' ladder);
 --   * a crowd of the round's own mix walking in from the spawn ring, kept at a count: kills a second (the same);
 --   * every gun by tier and price: the geometric mean of its kills a second over five crowds, so a gun that only
@@ -24,6 +25,7 @@ local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
+local SpatulaCore = H.require("ReplicatedStorage/GlobalShared/Core/SpatulaCore")
 local Crowd = require("./crowd")(H)
 
 local SEEDS = 4
@@ -44,19 +46,28 @@ local function timeToKill(gun, round, distance)
 	local basic = DataCore.Enemies.ById[1]
 	local healthScale = RoundCore.GetScales(round)
 	local total, trials = 0, 300
+	local critRandom = H.Random.new(round * 101 + distance)
 	for trial = 1, trials do
 		local body = Crowd.NewBody(basic, healthScale, 1, 0, -distance)
 		local crowd = { body }
 		local shots = 0
 		while body.hp > 0 and shots < 200 do
 			shots += 1
+			if gun.Spell == "Smack" then
+				-- Swung once it is in reach: the walk up is not counted.
+				local scale = if SpatulaCore.IsFlip(shots) then SpatulaCore.Tune.FLIP_SCALE else 1
+				local isCrit = Crowd.RollCrit(critRandom)
+				body.hp -= gun.Damage * scale * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
 			if gun.Spell then
 				-- Its burst lands on the body it is aimed at; the flight's wait is not counted.
 				local isHole = EyeBookCore.IsHole(shots)
 				body.hp -= if isHole then gun.HoleDamage or gun.Damage else gun.Damage
 				continue
 			end
-			local damage = Crowd.Resolve(gun, crowd, Crowd.ChestOf(body), trial * 977 + shots)
+			local damage =
+				Crowd.Resolve(gun, crowd, Crowd.ChestOf(body), trial * 977 + shots, Crowd.RollCrit(critRandom))
 			body.hp -= damage[body] or 0
 		end
 		total += (shots - 1) * gun.FireInterval
@@ -128,7 +139,7 @@ for _, round in { 1, 4, 8, 12 } do
 end
 
 -- Its damage a second into one boss standing 20 and 45 studs off, every boss's body averaged: pellets that miss and a
--- slow gun's wait count, pierce and splash do not.
+-- slow gun's wait count, pierce and splash do not, crits at their average.
 local BOSS_DISTANCES = { 20, 45 }
 local BOSS_SHOTS = 200
 local bossBodies = {}
@@ -137,6 +148,12 @@ for _, enemyData in DataCore.Enemies.All do
 end
 
 local function bossDps(gun): number
+	-- A swing on a boss it stands at: every blow lands, the flip's too (what it bats bowls nothing here).
+	if gun.Spell == "Smack" then
+		local every = SpatulaCore.Tune.FLIP_EVERY
+		local blows = (every - 1 + SpatulaCore.Tune.FLIP_SCALE) / every
+		return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun)
+	end
 	-- A spell's every burst lands on the boss it is aimed at.
 	if gun.Spell then
 		local every = EyeBookCore.Tune.HOLE_EVERY
@@ -156,7 +173,7 @@ local function bossDps(gun): number
 		end
 	end
 
-	return total / count
+	return total / count * Crowd.CritFactor(gun)
 end
 
 print(

@@ -6,7 +6,9 @@
 -- Moment: Rest (the page up and settled on the helmet, worn), Tab (EQUIPMENT picked 0.2 s in: the page fading in over
 -- the classes page), Pick (the shoulders picked 0.2 s in), Equip (the shoulders put on 0.2 s in), Locked (the hip pack
 -- picked and its slab pressed 0.2 s in: refused, where it comes from opened), Filter (TORSO picked 0.2 s in), Close
--- (the screen shutting 0.2 s in), for `rur-native sequence`. Owned is what the player has got. The avatar is the
+-- (the screen shutting 0.2 s in), Set (the Berserk Armor picked with the whole Berserk set worn), Part (the Mage Hat
+-- picked, the only piece of its set worn), Skin (the Mage Hat on show in a look not owned, worn in its first skin),
+-- for `rur-native sequence`. Owned is what the player has got. The avatar is the
 -- classes story's blocky stand-in, with an R6 body's attachments for the pieces. rur reads the project file as plain
 -- JSON, so strip its comments into a copy first. The group-owned images 403 offline, so they are swapped for the local
 -- PNGs they were made from.
@@ -101,16 +103,29 @@ local SWAPS = {
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
 local MOMENT_AT = 0.2
--- The meshes offline asset delivery refuses (401: the Hip Pack's is not public), read from their downloaded sources.
-local PRIVATE_MESHES = {
-	["rbxassetid://13656925925"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656925925.mesh",
-	["rbxassetid://13656942660"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/sources/13656942660.png",
-}
-
-for _, mesh in ReplicatedStorage.Models.Equipment:GetDescendants() do
-	if not mesh:IsA("SpecialMesh") then continue end
-	mesh.MeshId = PRIVATE_MESHES[mesh.MeshId] or mesh.MeshId
-	mesh.TextureId = PRIVATE_MESHES[mesh.TextureId] or mesh.TextureId
+-- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
+-- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
+-- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
+local EQUIPMENT_FILES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/meshes/"
+for _, handle in ReplicatedStorage.Models.Equipment:GetDescendants() do
+	if not handle:IsA("MeshPart") then continue end
+	local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+	local stand = Instance.new("Part")
+	stand.Name = handle.Name
+	stand.Size = handle.Size
+	stand.CanCollide = false
+	local mesh = Instance.new("SpecialMesh")
+	mesh.MeshType = Enum.MeshType.FileMesh
+	mesh.MeshId = EQUIPMENT_FILES .. string.match(handle.MeshId, "%d+")
+	-- The renderer knows the map by its Content property only.
+	local map = if surface then surface.ColorMapContent.Uri else nil
+	mesh.TextureId = if map then EQUIPMENT_FILES .. string.match(map, "%d+") .. ".png" else ""
+	mesh.Parent = stand
+	for _, child in handle:GetChildren() do
+		if child:IsA("Attachment") then child.Parent = stand end
+	end
+	stand.Parent = handle.Parent
+	handle:Destroy()
 end
 
 local function swapImages(root: Instance)
@@ -145,6 +160,8 @@ local function dummy(): Model
 		Torso = { WaistCenterAttachment = Vector3.new(0, -1, 0) },
 		["Left Arm"] = { LeftShoulderAttachment = Vector3.new(0, 1, 0) },
 		["Right Arm"] = { RightShoulderAttachment = Vector3.new(0, 1, 0) },
+		["Left Leg"] = { LeftFootAttachment = Vector3.new(0, -1, 0) },
+		["Right Leg"] = { RightFootAttachment = Vector3.new(0, -1, 0) },
 	}
 	for _, spec in parts do
 		local part = Instance.new("Part")
@@ -173,7 +190,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Tab", "Pick", "Equip", "Locked", "Filter", "Close" },
+		Moment = { "Rest", "Tab", "Pick", "Equip", "Locked", "Filter", "Close", "Set", "Part", "Skin" },
 		-- What the player has got besides the helmet everybody has.
 		Owned = { "Shoulders", "None", "All" },
 		-- The art behind the avatar (Showcase.LOOKS); Game is the look the game draws.
@@ -187,16 +204,29 @@ return {
 		local at = os.clock() + MOMENT_AT
 		local helmet, shoulders, hipPack =
 			EEquipmentIds.KnightHelmet, EEquipmentIds.KnightShoulders, EEquipmentIds.HipPack
+		local berserk = { EEquipmentIds.BerserkHelmet, EEquipmentIds.BerserkArmor, EEquipmentIds.BerserkLeggings }
+		local mageHat = EEquipmentIds.MageHat
+		local isSets = moment == "Set" or moment == "Part" or moment == "Skin"
 		local owned = { [helmet] = true }
 		if ownedPick ~= "None" then owned[shoulders] = true end
-		if ownedPick == "All" then owned[hipPack] = true end
+		if ownedPick == "All" or isSets then
+			for _, itemId in EEquipmentIds :: { [string]: number } do
+				owned[itemId] = true
+			end
+		end
 
 		local selected = if moment == "Pick"
 				or moment == "Equip"
 				or moment == "Filter"
 			then shoulders
 			elseif moment == "Locked" then hipPack
+			elseif moment == "Set" then berserk[2]
+			elseif moment == "Part" or moment == "Skin" then mageHat
 			else helmet
+		local equipped: { [string]: number } = if moment == "Set"
+			then { Head = berserk[1], Torso = berserk[2], Legs = berserk[3] }
+			elseif moment == "Part" or moment == "Skin" then { Head = mageHat }
+			else { Head = helmet }
 		local lobby = {
 			Scale = source(1),
 			PageScale = source(1),
@@ -228,9 +258,14 @@ return {
 			SelectedAt = source(
 				if moment == "Pick" or moment == "Locked" or moment == "Filter" then at else -math.huge
 			),
+			-- Skin: the hat is worn in its first skin, which is the only one owned, with its third on show.
+			Look = source(if moment == "Skin" then 3 else 0),
+			LookAt = source(-math.huge),
 			Owned = source(owned),
-			Equipped = source({ Head = helmet } :: { [string]: number }),
+			Equipped = source(equipped),
 			Hidden = source({}),
+			Looks = source(if moment == "Skin" then { [mageHat] = 1 } else {}),
+			OwnedLooks = source(if moment == "Skin" then { [mageHat] = 1 } else {}),
 			Pending = source(nil),
 			ChangedItem = source(0),
 			Change = source("Equip"),
@@ -243,6 +278,7 @@ return {
 		local actions = {
 			Filter = noop,
 			Select = noop,
+			PickLook = noop,
 			Press = noop,
 			ToggleShown = noop,
 			ToggleHelp = noop,

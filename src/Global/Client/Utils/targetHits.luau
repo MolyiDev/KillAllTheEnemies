@@ -6,8 +6,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Signal = require(ReplicatedStorage.Packages.Signal)
 
 return table.freeze({
-	-- (bodyId, attackerId, damage, chest, halfWidth?): the body's half width, which its number is thrown within.
+	-- (bodyId, attackerId, damage, chest, halfWidth?, isCrit?): the body's half width, which its number is thrown
+	-- within; isCrit a gun's crit (WeaponService), drawn harder.
 	Damaged = Signal.new(),
-	-- (bodyId, killerId, damage, isOverkill, chest, halfWidth?)
+	-- (bodyId, killerId, damage, isOverkill, chest, halfWidth?, isCrit?)
 	Killed = Signal.new(),
 })

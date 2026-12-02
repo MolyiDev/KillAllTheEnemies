@@ -17,6 +17,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WeaponsParts = require(script.Parent.Parent.WeaponsController.Parts)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -51,6 +52,9 @@ Parts.LOCKED_TINT = WeaponsParts.LOCKED_TINT
 Parts.LOCKED_TRANSPARENCY = WeaponsParts.LOCKED_TRANSPARENCY
 Parts.EdgeOf = WeaponsParts.EdgeOf
 Parts.Badge = WeaponsParts.Badge
+Parts.Ring = WeaponsParts.Ring
+-- One swatch a look, as many as the piece with the most has.
+Parts.MAX_LOOKS = EquipmentCore.MOST_LOOKS
 
 function Parts.Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -130,11 +134,23 @@ function Parts.Landing(state: Types.TEquipmentState, delay: number): () -> numbe
 	end)
 end
 
--- A piece of equipment's own model, seen as worn (GunPicture.FromEquipment). `spec` is GunPicture.Build's.
-function Parts.Picture(itemId: () -> number, spec: { [any]: any }, props: { [any]: any }): Frame
+-- A piece of equipment's own model, seen as worn (GunPicture.FromEquipment). `spec` is GunPicture.Build's; `look` is
+-- the look it is drawn in (EquipmentCore.Look), its own without one.
+function Parts.Picture(itemId: () -> number, spec: { [any]: any }, props: { [any]: any }, look: (() -> number)?): Frame
 	return GunPicture.Build(function()
-		return GunPicture.FromEquipment(itemId())
+		return GunPicture.FromEquipment(itemId(), if look then look() else 0)
 	end, spec, props)
+end
+
+-- Whether the player owns piece `itemId`'s look number `look` (0, its own, with the piece). Reads a vide source.
+function Parts.OwnsLook(state: Types.TEquipmentState, itemId: number, look: number): boolean
+	if look == 0 then return true end
+	return bit32.btest(state.OwnedLooks()[itemId] or 0, bit32.lshift(1, look - 1))
+end
+
+-- The look piece `itemId` is worn in. Reads a vide source.
+function Parts.HeldLook(state: Types.TEquipmentState, itemId: number): number
+	return state.Looks()[itemId] or 0
 end
 
 -- A colour toward black: `share` of it kept.

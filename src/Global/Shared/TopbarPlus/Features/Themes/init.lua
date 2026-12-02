@@ -63,9 +63,10 @@ function Themes.refresh(icon, instance, specificProperty)
 	end
 	for _, detail in pairs(stateGroup) do
 		local checkingInstanceName, checkingPropertyName, checkingValue = unpack(detail)
-		local instanceToUpdate = validInstances[checkingInstanceName]
-		if instanceToUpdate then
-			Themes.apply(icon, instanceToUpdate.Name, checkingPropertyName, checkingValue, true)
+		-- Local change: applied by the theme's key, not the found instance's Name. A collective's member is named
+		-- "UICorner", and that name looks up the last UICorner in the widget: UI.Topbar's skin, not the collective.
+		if validInstances[checkingInstanceName] then
+			Themes.apply(icon, checkingInstanceName, checkingPropertyName, checkingValue, true)
 		end
 	end
 	return

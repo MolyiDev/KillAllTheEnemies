@@ -25,19 +25,15 @@ Parts.Timing = table.freeze({
 	SETTLED = 1.8,
 })
 
--- His colours that are not in the Palette: the gem's blue (and its word's), the edge round a GEMS tag, the dark band
--- at the top of a day card.
+-- His colours that are not in the Palette: the gem's blue (and its word's).
 Parts.GEM_BLUE = Color3.fromRGB(89, 191, 255)
-Parts.GEMS_EDGE = Color3.fromRGB(55, 103, 143)
-Parts.BAND = Color3.fromRGB(15, 12, 32)
 -- His card edges are their accent a little darker; the glow is the accent itself.
 Parts.EDGE_SHARE = 0.85
 
--- The GEMS tag and the CLAIM NOW tag, his sizes and letters.
-Parts.GEMS_TAG = Vector2.new(67, 26)
-Parts.GEMS_TAG_TEXT = 19
-Parts.CLAIM_TAG = Vector2.new(121, 30)
-Parts.CLAIM_TAG_TEXT = 19
+-- The GEMS word under a day's value, and CLAIM NOW's slab where it stands on today's card.
+Parts.GEMS_TEXT = 20
+Parts.CLAIM_SLAB = Vector2.new(164, 38)
+Parts.CLAIM_TEXT = 20
 
 function Parts.EdgeOf(accent: Color3): Color3
 	local share = Parts.EDGE_SHARE
@@ -110,35 +106,18 @@ function Parts.Shown(state: Types.TDailyState, elapsed: () -> number): () -> num
 	end)
 end
 
--- His GEMS tag: an ink chip edged in a steel blue, the word in the gem's blue. `size` and `text` are his small tag's
--- unless given.
-function Parts.GemsTag(props: { [any]: any }, size: Vector2?, text: number?): Frame
-	local box = size or Parts.GEMS_TAG
-	return create("Frame")({
-		Name = "GemsTag",
-		Size = UDim2.fromOffset(box.X, box.Y),
-		BackgroundColor3 = Parts.GEMS_EDGE,
-		BorderSizePixel = 0,
+-- The GEMS word in the gem's blue, `size` big (his small tag's unless given), centred on where `props` puts it.
+function Parts.GemsWord(props: { [any]: any }, size: number?): TextLabel
+	local text = size or Parts.GEMS_TEXT
+	return Parts.Label({
+		Name = "GemsWord",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(160, text),
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextSize = text,
+		TextColor3 = Parts.GEM_BLUE,
+		Text = "GEMS",
 		ZIndex = 5,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(2, 2),
-			Size = UDim2.new(1, -4, 1, -4),
-			BackgroundColor3 = Palette.Ink,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-		}),
-		Parts.Label({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.new(1, 0, 0, text or Parts.GEMS_TAG_TEXT),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = text or Parts.GEMS_TAG_TEXT,
-			TextColor3 = Parts.GEM_BLUE,
-			Text = "GEMS",
-			ZIndex = 2,
-		}),
 		props,
 	})
 end

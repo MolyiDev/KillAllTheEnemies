@@ -718,7 +718,41 @@ function SerdesFunctions.Server_Enemies_ReadEVENT_Killed(): (number, number, num
 	return Value1, Value2, Value3, Value4
 end
 
-function SerdesFunctions.Server_Enemies_ReadEVENT_KilledMultiple(): (number, { number }, number, boolean)
+function SerdesFunctions.Server_Enemies_ReadEVENT_KilledMultiple(): (number, { number }, number, boolean, boolean)
+	-- Read BLOCK: 10 bytes
+	local BLOCK_START = Read(10)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	-- START ARRAY
+	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value2 = table.create(Length)
+		-- Read BLOCK: 2 bytes
+	local ARRAY_START_1 = Read(2 * Length)
+	for Index = 1, Length do
+		-- Read 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value2, Item_1)
+	end
+	-- END ARRAY
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 8) == 1)
+	local Value5 = (buffer.readu8(RecieveBuffer, BLOCK_START + 9) == 1)
+	return Value1, Value2, Value3, Value4, Value5
+end
+
+function SerdesFunctions.Server_Enemies_ReadEVENT_Damaged(): (number, number, number)
+	-- Read BLOCK: 8 bytes
+	local BLOCK_START = Read(8)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	return Value1, Value2, Value3
+end
+
+function SerdesFunctions.Server_Enemies_ReadEVENT_DamagedMultiple(): (number, { number }, number, boolean)
 	-- Read BLOCK: 9 bytes
 	local BLOCK_START = Read(9)
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
@@ -740,38 +774,6 @@ function SerdesFunctions.Server_Enemies_ReadEVENT_KilledMultiple(): (number, { n
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 8) == 1)
 	return Value1, Value2, Value3, Value4
-end
-
-function SerdesFunctions.Server_Enemies_ReadEVENT_Damaged(): (number, number, number)
-	-- Read BLOCK: 8 bytes
-	local BLOCK_START = Read(8)
-	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
-	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
-	return Value1, Value2, Value3
-end
-
-function SerdesFunctions.Server_Enemies_ReadEVENT_DamagedMultiple(): (number, { number }, number)
-	-- Read BLOCK: 8 bytes
-	local BLOCK_START = Read(8)
-	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	-- START ARRAY
-	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
-	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
-	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
-	local Value2 = table.create(Length)
-		-- Read BLOCK: 2 bytes
-	local ARRAY_START_1 = Read(2 * Length)
-	for Index = 1, Length do
-		-- Read 2
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 2
-		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
-		table.insert(Value2, Item_1)
-	end
-	-- END ARRAY
-	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
-	return Value1, Value2, Value3
 end
 
 function SerdesFunctions.Server_Enemies_ReadEVENT_AttackStarted(): (number, number)
@@ -954,15 +956,16 @@ function SerdesFunctions.Server_Economy_ReadEVENT_Gold(): (number)
 	return Value1
 end
 
-function SerdesFunctions.Server_Economy_ReadEVENT_Coins(): (Vector3, number)
-	-- Read BLOCK: 14 bytes
-	local BLOCK_START = Read(14)
+function SerdesFunctions.Server_Economy_ReadEVENT_Coins(): (Vector3, number, boolean)
+	-- Read BLOCK: 15 bytes
+	local BLOCK_START = Read(15)
 	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
 	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
 	local Value1 = Vector3.new(X, Y, Z)
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 12)
-	return Value1, Value2
+	local Value3 = (buffer.readu8(RecieveBuffer, BLOCK_START + 14) == 1)
+	return Value1, Value2, Value3
 end
 
 function SerdesFunctions.Server_Defenses_ReadEVENT_Placed(): (number, number, Player, Vector3)
@@ -1310,14 +1313,15 @@ function SerdesFunctions.Server_Range_ReadEVENT_Offer(): ({ number })
 	return Value1
 end
 
-function SerdesFunctions.Server_Range_ReadEVENT_Hit(): (number, number, number, number)
-	-- Read BLOCK: 8 bytes
-	local BLOCK_START = Read(8)
+function SerdesFunctions.Server_Range_ReadEVENT_Hit(): (number, number, number, number, boolean)
+	-- Read BLOCK: 9 bytes
+	local BLOCK_START = Read(9)
 	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 1)
 	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
 	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 7)
-	return Value1, Value2, Value3, Value4
+	local Value5 = (buffer.readu8(RecieveBuffer, BLOCK_START + 8) == 1)
+	return Value1, Value2, Value3, Value4, Value5
 end
 
 function SerdesFunctions.Server_Cutscenes_ReadEVENT_SkipVotes(): (number, number)
@@ -2168,14 +2172,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[50], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 51 then
-			local Value1: number, Value2: { number }, Value3: number, Value4: boolean = SerdesFunctions.Server_Enemies_ReadEVENT_KilledMultiple()
+			local Value1: number, Value2: { number }, Value3: number, Value4: boolean, Value5: boolean = SerdesFunctions.Server_Enemies_ReadEVENT_KilledMultiple()
 			if Events.Reliable[51] ~= nil then
-				task.spawn(Events.Reliable[51], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[51], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[51] > 256 then
 					warn("[Blink]: Event queue of \"KilledMultiple\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[51], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[51], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 52 then
 			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Enemies_ReadEVENT_Damaged()
@@ -2188,14 +2192,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[52], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 53 then
-			local Value1: number, Value2: { number }, Value3: number = SerdesFunctions.Server_Enemies_ReadEVENT_DamagedMultiple()
+			local Value1: number, Value2: { number }, Value3: number, Value4: boolean = SerdesFunctions.Server_Enemies_ReadEVENT_DamagedMultiple()
 			if Events.Reliable[53] ~= nil then
-				task.spawn(Events.Reliable[53], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[53], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[53] > 256 then
 					warn("[Blink]: Event queue of \"DamagedMultiple\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[53], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[53], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 54 then
 			local Value1: number, Value2: number = SerdesFunctions.Server_Enemies_ReadEVENT_AttackStarted()
@@ -2328,14 +2332,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[66], {Value1} :: {any})
 			end
 		elseif Index == 67 then
-			local Value1: Vector3, Value2: number = SerdesFunctions.Server_Economy_ReadEVENT_Coins()
+			local Value1: Vector3, Value2: number, Value3: boolean = SerdesFunctions.Server_Economy_ReadEVENT_Coins()
 			if Events.Reliable[67] ~= nil then
-				task.spawn(Events.Reliable[67], Value1, Value2)
+				task.spawn(Events.Reliable[67], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[67] > 256 then
 					warn("[Blink]: Event queue of \"Coins\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[67], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[67], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 68 then
 			local Value1: number, Value2: number, Value3: Player, Value4: Vector3 = SerdesFunctions.Server_Defenses_ReadEVENT_Placed()
@@ -2528,14 +2532,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[86], {Value1} :: {any})
 			end
 		elseif Index == 87 then
-			local Value1: number, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Range_ReadEVENT_Hit()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean = SerdesFunctions.Server_Range_ReadEVENT_Hit()
 			if Events.Reliable[87] ~= nil then
-				task.spawn(Events.Reliable[87], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[87], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[87] > 256 then
 					warn("[Blink]: Event queue of \"Hit\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[87], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[87], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 88 then
 			local Value1: number, Value2: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_SkipVotes()
@@ -3262,7 +3266,7 @@ local Returns = table.freeze({
 				end
 			},
 			KilledMultiple = {
-				On = function(Listener: (Value1: number, Value2: { number }, Value3: number, Value4: boolean) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: { number }, Value3: number, Value4: boolean, Value5: boolean) -> ()): () -> ()
 					Events.Reliable[51] = Listener
 					for Index, Arguments in Queue.Reliable[51] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -3290,7 +3294,7 @@ local Returns = table.freeze({
 				end
 			},
 			DamagedMultiple = {
-				On = function(Listener: (Value1: number, Value2: { number }, Value3: number) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: { number }, Value3: number, Value4: boolean) -> ()): () -> ()
 					Events.Reliable[53] = Listener
 					for Index, Arguments in Queue.Reliable[53] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -3510,7 +3514,7 @@ local Returns = table.freeze({
 				end
 			},
 			Coins = {
-				On = function(Listener: (Value1: Vector3, Value2: number) -> ()): () -> ()
+				On = function(Listener: (Value1: Vector3, Value2: number, Value3: boolean) -> ()): () -> ()
 					Events.Reliable[67] = Listener
 					for Index, Arguments in Queue.Reliable[67] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -3888,7 +3892,7 @@ local Returns = table.freeze({
 				end
 			},
 			Hit = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number) -> ()): () -> ()
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean) -> ()): () -> ()
 					Events.Reliable[87] = Listener
 					for Index, Arguments in Queue.Reliable[87] do
 						task.spawn(Listener, table.unpack(Arguments))

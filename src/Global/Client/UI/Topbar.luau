@@ -1,6 +1,6 @@
 --!nonstrict
--- The designer's Squad and Settings buttons (UIMatt.md, In-Game HUD) drawn inside TopbarPlus icons: his panel with
--- its streaks, stroke and corner brackets behind the icon's own image and label. The widget clips, so the brackets
+-- The designer's Squad and Settings buttons (UIMatt.md, In-Game HUD) drawn inside TopbarPlus icons: the panel with
+-- its edge and corner brackets behind the icon's own image and label. The widget clips, so the brackets
 -- stand inside its box rather than past it. Worn by the HUD's icons and the lobby's.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -125,6 +125,7 @@ local function skinPanel(options: TOptions, isHovered: () -> boolean, pressedAt:
 			}),
 			-- His dark drop shadow at rest, warming to a pink glow under the hand or while something waits.
 			Components.Panel({
+				HasInsetLine = false,
 				Stroke = function()
 					return Palette.EdgePink:Lerp(Palette.Pink, lit())
 				end,

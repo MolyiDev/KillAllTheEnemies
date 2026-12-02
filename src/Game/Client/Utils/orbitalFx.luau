@@ -64,6 +64,14 @@ local Tune = table.freeze({
 	SLAM_PIXELS = NumberRange.new(34, 42),
 	SLAM_FLECKS = NumberRange.new(16, 22),
 	SLAM_PUFFS = NumberRange.new(10, 13),
+	-- The slam's glow, by layer name.
+	SLAM_GLOW = table.freeze({
+		Afterglow = NumberRange.new(1, 1),
+		Rays = NumberRange.new(14, 18),
+		Streaks = NumberRange.new(20, 26),
+		Pops = NumberRange.new(6, 8),
+		Glints = NumberRange.new(16, 20),
+	}),
 	SLAM_BRICKS = NumberRange.new(10, 14),
 	-- What the burn throws, a second: counted against the frame's length, so it is the same at any frame rate.
 	FLASH_RATE = 26,
@@ -385,6 +393,9 @@ local function slam(beam: TBeam, slot: TSlot, ground: Vector3, floor: BasePart?,
 	emit(layers, "Pixels", roll(Tune.SLAM_PIXELS))
 	emit(layers, "Flecks", roll(Tune.SLAM_FLECKS))
 	emit(layers, "Puffs", roll(Tune.SLAM_PUFFS))
+	for name, count in Tune.SLAM_GLOW do
+		emit(layers, name, roll(count))
+	end
 	emit(slot.Burn, "Ember", 1)
 	throwBricks(ground, floor, roll(Tune.SLAM_BRICKS), distance)
 end

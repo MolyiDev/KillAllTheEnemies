@@ -1,9 +1,10 @@
 -- The Eye Book in every hand, in the match and the lobby's range (PlanWeapons.md, the tier 4 Mythic): the book
 -- floating open over the right palm, its covers spread and its leaves turning without end, shut a moment after the last
 -- cast and thrown open by the next, the arms casting, its pages' marks and cover's eye lit as it casts
--- (Client/Utils/eyeBookMotion), and every shot drawn (Client/Utils/eyeBookFx): a small eye rising off the pages and
--- homing on the body it was aimed at, the big one filling over the book as the cooldown and thrown on the hole's shot.
--- The shots come from WeaponController (CastSpell), own and others'; what they do is the server's (WeaponService,
+-- (Client/Utils/eyeBookMotion), glowing and shedding light while it rests, and every shot drawn
+-- (Client/Utils/eyeBookFx): a small eye rising off the pages and homing on the body it was aimed at, the big one
+-- filling over the book as the cooldown and thrown on the hole's shot.
+-- The shots come from WeaponController (SpellCasters.Eye), own and others'; what they do is the server's (WeaponService,
 -- RangeService), on EyeBookCore's beats. In first person ViewmodelController draws it, as it draws a gun, posed from
 -- here (Pose: the book pushed out from the eye, eyeBookMotion.Drawn) and following the held book's pieces. The book's
 -- covers and leaves hang on Welds of their names (buildGunTool's book path): their C0s and the leaves' fade are written
@@ -215,8 +216,9 @@ local function setTint(book: TBook, surfaces: { SurfaceAppearance }, share: numb
 	end
 end
 
-local function setGlow(book: TBook, surfaces: { SurfaceAppearance })
-	local glow = eyeBookMotion.Glow(book.State) * Tune.GLOW_STRENGTH
+-- `rest` is the EmissiveStrength the book at rest adds (eyeBookFx.Idle).
+local function setGlow(book: TBook, surfaces: { SurfaceAppearance }, rest: number)
+	local glow = eyeBookMotion.Glow(book.State) * Tune.GLOW_STRENGTH + rest
 	if math.abs(glow - book.Glow) < Tune.GLOW_STEP then return end
 	book.Glow = glow
 	for _, surface in surfaces do
@@ -339,8 +341,10 @@ local function stepBook(book: TBook, dt: number)
 	local isOwnView = book.Character == LocalPlayer.Character and ViewmodelController.IsActive
 	poseHeld(book, torsoFrame, cover, isOwnView)
 	eyeBookFx.Follow(book.Tool, book.Above, book.Pages)
+	-- The rest shows as the covers close and is gone while they are open: the casts draw their own.
+	local rest = eyeBookFx.Idle(book.Tool, book.Hinge, state.Fill, 1 - math.clamp(state.Open, 0, 1))
 	setTint(book, book.Surfaces, state.Fill)
-	setGlow(book, book.Surfaces)
+	setGlow(book, book.Surfaces, rest)
 	voiceShutAndWake(book)
 
 	-- The runes lift off the pages only while they are open to the cube.
@@ -503,8 +507,8 @@ end
 
 EyeBookController.OnStart = function()
 	eyeBookFx.Ready()
-	WeaponController.CastSpell = cast
-	ViewmodelController.Pose = pose
+	WeaponController.SpellCasters.Eye = cast
+	ViewmodelController.Posers.Book = pose
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
 	RunService.PreRender:Connect(render)
 	RunService.PreSimulation:Connect(animate)

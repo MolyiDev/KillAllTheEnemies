@@ -33,8 +33,11 @@ local TOP = 214
 local CARD = 172
 -- 24 px between cards: under a press a card's brackets reach 16 px out.
 local STEP = 196
-local KEY = Vector2.new(129, 9)
+-- The key in the top right corner, as far in from the top as from the side: nearer, it touches the card's edge (the
+-- lobby rail's cards keep theirs as far, CARD_PAD_INSET).
 local KEY_SIZE = 34
+local KEY_INSET = 12
+local KEY = Vector2.new(CARD - KEY_SIZE - KEY_INSET, KEY_INSET)
 local PRICE = Vector2.new(14, 82)
 local PRICE_TEXT = 32
 -- The band is the lobby cards' (ItemCard's), one line of name: the name never wraps, a long one shrinks to fit. It

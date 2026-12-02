@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -153,32 +154,25 @@ function Stage.Build(
 			end,
 			Text = string.upper(class.Name),
 		}),
-		create("Frame")({
+		Components.Tag({
+			Accent = rarity.Accent,
+			Text = rarity.Text,
+			IsInk = rarity.IsInk,
+			Transparency = function()
+				return 1 - shown.Tag()
+			end,
+			Height = Layout.TAG_SIZE.Y,
+			Width = Layout.TAG_SIZE.X,
+			TextSize = Layout.TAG_TEXT,
+			Pad = 0,
+		}, {
 			Name = "Rarity",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, Layout.TAG.X + Layout.TAG_SIZE.X / 2, 0, Layout.TAG.Y + Layout.TAG_SIZE.Y / 2),
-			Size = UDim2.fromOffset(Layout.TAG_SIZE.X, Layout.TAG_SIZE.Y),
-			BackgroundColor3 = rarity.Accent,
-			BackgroundTransparency = function()
-				return 1 - shown.Tag()
-			end,
-			BorderSizePixel = 0,
-			ZIndex = 4,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			create("UIScale")({
 				Scale = function()
 					return 1 + Arrive.STAMP * (1 - shown.Tag())
 				end,
-			}),
-			label({
-				Size = UDim2.fromScale(1, 1),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = Layout.TAG_TEXT,
-				TextColor3 = if rarity.IsInk then Palette.Ink else Palette.White,
-				TextTransparency = function()
-					return 1 - shown.Tag()
-				end,
-				Text = rarity.Text,
 			}),
 		}),
 	})

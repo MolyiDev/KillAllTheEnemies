@@ -12,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -32,6 +33,7 @@ local Tune = table.freeze({
 -- One piece of equipment on a body: its accessories, and its motion while it has one.
 type TWorn = {
 	Character: Model,
+	-- The piece as it is drawn: its record in the look it is worn in (EquipmentCore.Look).
 	Item: TData.TEquipment,
 	Parts: { equipmentPieces.TPiece },
 	At: number,
@@ -52,8 +54,9 @@ type TWearer = {
 
 local EquipmentWearController = {}
 
--- Each player's worn and shown piece Ids as the server last sent them.
+-- Each player's worn and shown piece Ids as the server last sent them, and the look each is worn in.
 local wornIds: { [Player]: { number } } = {}
+local wornLooks: { [Player]: { number } } = {}
 local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
@@ -138,16 +141,17 @@ local function takeOff(worn: TWorn, isMoved: boolean)
 end
 
 -- Puts on and takes off the wearer's pieces to match what they wear. `isMoved` false sets them straight there (a
--- character just in), true plays their motion.
+-- character just in), true plays their motion. A piece worn in another look is taken off and put on again.
 local function refresh(wearer: TWearer, isMoved: boolean)
 	local wanted = {}
-	for _, itemId in wornIds[wearer.Player] or {} do
+	local looks = wornLooks[wearer.Player] or {}
+	for index, itemId in wornIds[wearer.Player] or {} do
 		local item = PIECES[itemId]
-		if item then wanted[itemId] = item end
+		if item then wanted[itemId] = EquipmentCore.Look(item, looks[index] or 0) end
 	end
 
 	for itemId, worn in wearer.Worn do
-		if wanted[itemId] then continue end
+		if wanted[itemId] == worn.Item then continue end
 		wearer.Worn[itemId] = nil
 		takeOff(worn, isMoved)
 	end
@@ -241,14 +245,16 @@ end :: TCharacterEvents.OnCharacterRemoving
 
 EquipmentWearController.OnPlayerDisconnected = function(player: Player)
 	wornIds[player] = nil
+	wornLooks[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The first word for a player is what they wore on joining, not a change: their character is often in before their
 -- profile loads, so it goes straight on, silently.
-ServerNetworkEquipment.Worn.On(function(player: Player, itemIds: { number })
+ServerNetworkEquipment.Worn.On(function(player: Player, itemIds: { number }, looks: { number })
 	if not player or player.Parent ~= Players then return end
 	local isChange = wornIds[player] ~= nil
 	wornIds[player] = itemIds
+	wornLooks[player] = looks
 	for _, wearer in wearers do
 		if wearer.Player == player then refresh(wearer, isChange) end
 	end

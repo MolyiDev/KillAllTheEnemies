@@ -554,10 +554,12 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	-- Not only while Fighting: a skipped wave keeps pouring in through the next countdown, and its kills pay too.
 	if not killer or RoundService.State == ERoundState.Idle then return end
 	local greed = 1 + upgradeStats.Get(killer, EUpgradesIds.Greed) + EquipmentService.StatOf(killer, "KillGold")
-	local amount = math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed + 0.5)
+	local isJackpot = not enemyData.IsBoss and random:NextNumber() < RoundCore.JACKPOT_CHANCE
+	local jackpot = if isJackpot then RoundCore.JACKPOT_GOLD else 1
+	local amount = math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed * jackpot + 0.5)
 	EconomyService.AddGold(killer, amount)
 	-- The coins are a picture of Gold already credited (GDD 17): they fly to the killer whatever happens to them.
-	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount)
+	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount, isJackpot)
 end)
 
 -- The kills on boss round `round`'s way are made: its boss is on its way. Before OnRoundKilled is told, so its

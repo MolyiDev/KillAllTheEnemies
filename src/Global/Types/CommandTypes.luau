@@ -38,12 +38,13 @@ end
 table.sort(classTargets)
 table.insert(classTargets, 1, "all")
 
--- Every piece of equipment, "all" first.
-local equipmentTargets = {}
+-- Every piece of equipment, and the same with "all" first.
+local equipmentNames = {}
 for name in EEquipmentIds :: { [string]: number } do
-	equipmentTargets[#equipmentTargets + 1] = string.lower(name)
+	equipmentNames[#equipmentNames + 1] = string.lower(name)
 end
-table.sort(equipmentTargets)
+table.sort(equipmentNames)
+local equipmentTargets = table.clone(equipmentNames)
 table.insert(equipmentTargets, 1, "all")
 
 local potionNames = {}
@@ -97,6 +98,7 @@ return {
 	gunName = Conch.register_type("gun_name", args.enum_new(gunNames, "gun_name")),
 	gunOrAll = Conch.register_type("gun_or_all", args.enum_new(gunTargets, "gun_or_all")),
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),
+	equipmentName = Conch.register_type("equipment_name", args.enum_new(equipmentNames, "equipment_name")),
 	equipmentOrAll = Conch.register_type("equipment_or_all", args.enum_new(equipmentTargets, "equipment_or_all")),
 	questBoardOrAll = Conch.register_type("quest_board_or_all", args.enum_new(questBoardTargets, "quest_board_or_all")),
 	pauseTarget = Conch.register_type(

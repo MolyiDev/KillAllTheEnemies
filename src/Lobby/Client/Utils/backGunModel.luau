@@ -16,6 +16,8 @@ local Tune = table.freeze({
 	SLANT_DEG = 50,
 	RISE = 0.15,
 	GAP = 0.03,
+	-- A book lies flat on the back instead, its spine up and leaning this far toward the right shoulder.
+	BOOK_TILT_DEG = 10,
 })
 
 -- Where a built gun sits: its Handle's place against the middle of the back (torso space, before the back's own
@@ -75,6 +77,12 @@ local function turnOf(): CFrame
 	)
 end
 
+-- A book's handle (the book's own space: the hinge on Y, the eye's cover on -Z) on the back: half a turn shows the
+-- cover with the spine on the left, as a book is read, and the tilt leans its top toward the right shoulder.
+local function bookTurnOf(): CFrame
+	return CFrame.Angles(0, 0, -math.rad(Tune.BOOK_TILT_DEG)) * CFrame.Angles(0, math.pi, 0)
+end
+
 -- An unmeasured gun's side: GunsCore.FindAxes takes the gun's top from the MODEL's pivot, which on some models is tens
 -- of degrees off their parts (every part of a model is turned alike), so its side is snapped to the nearest of the
 -- biggest visible part's own axes.
@@ -99,6 +107,14 @@ local function sideOf(parts: { BasePart }, frame: CFrame): Vector3
 	return side
 end
 
+-- Scales `model` to the gun's Length along its barrel and returns its axes there.
+local function scaleToLength(model: Model, gun: TData.TGun): CFrame
+	local frame = GunsCore.FindAxes(model, gun)
+	local low, high = reach(partsOf(model, false), frame.Position, frame.XVector)
+	model:ScaleTo(model:GetScale() * gun.Length / math.max(high - low, 1e-3))
+	return GunsCore.FindAxes(model, gun)
+end
+
 -- The gun's model at its Length, a Handle on its axes (X out of the barrel, Y its top, Z the side it lies on), every
 -- part welded to the Handle and touching nothing; nil when the place has no model for it. Also where it sits on the
 -- back.
@@ -106,11 +122,10 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 	local source = GunsCore.GetModel(gun)
 	if not source then return nil, nil end
 
+	-- A book is held at its own size in its own space, its pivot on the hinge (buildGunTool's book path).
+	local isBook = gun.Hold == "Book"
 	local model = source:Clone()
-	local frame = GunsCore.FindAxes(model, gun)
-	local low, high = reach(partsOf(model, false), frame.Position, frame.XVector)
-	model:ScaleTo(model:GetScale() * gun.Length / math.max(high - low, 1e-3))
-	frame = GunsCore.FindAxes(model, gun)
+	local frame = if isBook then model:GetPivot() else scaleToLength(model, gun)
 
 	for _, item in model:GetDescendants() do
 		if
@@ -123,10 +138,14 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 		end
 	end
 
-	local measured = backGunFits[GunsCore.ToolName(gun)]
+	-- backgunfits.sh measures every gun as a gun, a book too, so a book's entry is never its own.
+	local measured = if isBook then nil else backGunFits[GunsCore.ToolName(gun)]
 	local visible = partsOf(model, true)
 	local barrel, top
-	if measured then
+	if isBook then
+		barrel = frame.XVector
+		top = frame.YVector
+	elseif measured then
 		barrel = frame:VectorToWorldSpace(measured.Barrel)
 		top = frame:VectorToWorldSpace(measured.Top)
 	else
@@ -161,9 +180,10 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 
 	-- What is seen of it, along the back's own axes once it is turned onto the back: centred across the back on its
 	-- silhouette (a pistol's box is mostly air under its slide), and its nearest face on the back.
-	local turn = turnOf()
+	local turn = if isBook then bookTurnOf() else turnOf()
 	local across = turn:VectorToObjectSpace(Vector3.xAxis)
 	local up = turn:VectorToObjectSpace(Vector3.yAxis)
+	local out = turn:VectorToObjectSpace(Vector3.zAxis)
 	local lowX, highX, lowY, highY, lowZ
 	if measured then
 		lowX, highX = span(measured.Outline, Vector2.new(across.X, across.Y))
@@ -173,7 +193,7 @@ function backGunModel.Build(gun: TData.TGun): (Model?, TFit?)
 		local origin = handle.Position
 		lowX, highX = reach(visible, origin, handle.CFrame:VectorToWorldSpace(across))
 		lowY, highY = reach(visible, origin, handle.CFrame:VectorToWorldSpace(up))
-		lowZ = reach(visible, origin, handle.CFrame.ZVector)
+		lowZ = reach(visible, origin, handle.CFrame:VectorToWorldSpace(out))
 	end
 
 	local fit: TFit = {

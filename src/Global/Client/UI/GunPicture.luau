@@ -8,6 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 
 local create = vide.create
@@ -95,16 +96,18 @@ function GunPicture.FromModel(model: Model, yawDeg: number, pitchDeg: number): T
 	return { Model = model, Origin = model:GetBoundingBox().Position, Barrel = frame.XVector, Up = frame.YVector }
 end
 
+-- By piece Id and look, as Id * LOOKS + look.
 local fromEquipmentCache: { [number]: TPicture | false } = {}
 
--- The picture of a piece of equipment, its accessories laid out as worn (equipmentPieces.Arrange), or nil when the
--- place has no model for it.
-function GunPicture.FromEquipment(itemId: number): TPicture?
-	local cached = fromEquipmentCache[itemId]
+-- The picture of a piece of equipment in its look number `look` (EquipmentCore.Look; its own without one), its
+-- accessories laid out as worn (equipmentPieces.Arrange), or nil when the place has no model for it.
+function GunPicture.FromEquipment(itemId: number, look: number?): TPicture?
+	local key = itemId * LOOKS + (look or 0)
+	local cached = fromEquipmentCache[key]
 	if cached ~= nil then return cached or nil end
 
 	local item = PIECES[itemId]
-	local accessories = if item then equipmentPieces.Clone(item) else {}
+	local accessories = if item then equipmentPieces.Clone(EquipmentCore.Look(item, look or 0)) else {}
 	local picture: TPicture | false = false
 	if #accessories > 0 then
 		picture = GunPicture.FromModel(
@@ -114,7 +117,7 @@ function GunPicture.FromEquipment(itemId: number): TPicture?
 		)
 	end
 
-	fromEquipmentCache[itemId] = picture
+	fromEquipmentCache[key] = picture
 	return picture or nil
 end
 

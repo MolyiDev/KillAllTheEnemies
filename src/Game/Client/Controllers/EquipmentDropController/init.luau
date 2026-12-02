@@ -15,6 +15,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Card = require(script.Card)
@@ -92,12 +93,20 @@ ServerNetworkEquipment.Dropped.On(function(itemId: number)
 	table.insert(queue, itemId)
 end)
 
-ServerNetworkEquipment.Sync.On(function(ownedIds: { number })
+ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number })
 	local owned = EquipmentDropController.Owned
 	table.clear(owned)
 	for _, itemId in ownedIds do
 		owned[itemId] = true
 	end
+
+	-- The slots that hold none are 0.
+	local worn = {}
+	for _, itemId in equippedIds do
+		local item = PIECES[itemId]
+		if item then table.insert(worn, item) end
+	end
+	wornEquipment.Set(worn)
 end)
 
 return Ignis.Register(EquipmentDropController)

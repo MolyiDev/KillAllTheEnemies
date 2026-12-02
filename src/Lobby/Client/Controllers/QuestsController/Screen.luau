@@ -103,7 +103,7 @@ local function panel(state: Types.TQuestsState, elapsed: () -> number): Frame
 		BackgroundTransparency = 1,
 		GroupTransparency = faded,
 		ZIndex = 2,
-		Components.Panel({ Brackets = true, Tall = true, Wide = true }, {
+		Components.Panel({ Brackets = true, Tall = true }, {
 			Name = "Panel",
 			Position = UDim2.fromOffset(margin, margin),
 			Size = function()

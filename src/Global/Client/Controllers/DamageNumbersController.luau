@@ -109,6 +109,19 @@ local Styles = table.freeze({
 		BaseTransparency = 0,
 		ZIndex = 2,
 	} :: TStyle),
+	-- A crit (a gun's doubled shot, WeaponService): bigger than a kill's in a hotter red, slammed harder.
+	Crit = table.freeze({
+		TextSize = 52,
+		Gradient = gradient(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 120, 40), Color3.fromRGB(255, 30, 60)),
+		Stroke = Color3.fromRGB(70, 0, 14),
+		StrokeShare = 0.11,
+		Life = 1.1,
+		PunchFrom = 3.2,
+		RisePixels = 80,
+		ShakePixels = 12,
+		BaseTransparency = 0,
+		ZIndex = 3,
+	} :: TStyle),
 	-- The killing blow: hotter, bigger, held longer.
 	Kill = table.freeze({
 		TextSize = 44,
@@ -500,9 +513,12 @@ local function update(dt: number)
 	if liveCount == 0 and screenGui.Enabled then screenGui.Enabled = false end
 end
 
-targetHits.Damaged:Connect(function(bodyId: number, attackerId: number, damage: number, at: Vector3, halfWidth: number?)
-	showBlow(attackerId, damage, anchorOf(bodyId, attackerId, at, halfWidth), Styles.Hit)
-end)
+targetHits.Damaged:Connect(
+	function(bodyId: number, attackerId: number, damage: number, at: Vector3, halfWidth: number?, isCrit: boolean?)
+		local style = if isCrit then Styles.Crit else Styles.Hit
+		showBlow(attackerId, damage, anchorOf(bodyId, attackerId, at, halfWidth), style)
+	end
+)
 
 targetHits.Killed:Connect(
 	function(bodyId: number, killerId: number, damage: number, isOverkill: boolean, at: Vector3, halfWidth: number?)

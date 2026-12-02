@@ -11,6 +11,8 @@ local data: TData.TEquipment = {
 	Description = "A pouch on the belt with room for every coin a monster drops.",
 	Stats = { { Stat = "KillGold", Value = 0.2 } },
 	ModelName = "HipPack",
+	-- The first, realistic model, kept to compare with the blocky one.
+	Skins = { { Name = "Realistic", ModelName = "HipPackRealistic" } },
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
 }
 

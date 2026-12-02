@@ -1,6 +1,6 @@
 -- A gun's moving pieces working on a shot: a slide or a bolt running back and home, a hammer, a revolver's cylinder
 -- turning a chamber on, a pump worked by the left hand, a break-action's barrels dropping open, a heavy barrel
--- recoiling. Each is a child Model of the gun's model named in GunsCore.PIECES, hung by buildGunTool on a Weld of
+-- recoiling, a launcher's next rocket pushed in from the front. Each is a child Model of the gun's model named in GunsCore.PIECES, hung by buildGunTool on a Weld of
 -- that name; where it goes is on the model (its body's `Pivot` and `Peak` attachments, Models.md section 20), how it
 -- gets there is its name's motion here. A picture only, written on this client for every gun it sees fire: nothing
 -- replicates. The first-person copy places its own pieces from `Amount`.
@@ -8,7 +8,9 @@ local gunAction = {}
 
 -- How a piece moves after a shot, seconds: it waits Delay, goes to the end of its travel over Back, stays Hold and
 -- comes home over Home. A snapped piece (thrown by the shot) is out fast and coasts home; a worked one (moved by a
--- hand) eases both ways. A stepped piece never comes home: each shot leaves it one travel further round.
+-- hand) eases both ways. A stepped piece never comes home: each shot leaves it one travel further round. A piece that
+-- is what the shot sends off (a rocket) is gone from the shot until its Hold is over, then the next one comes home
+-- from the far end of its travel.
 export type TMotion = {
 	Delay: number,
 	Back: number,
@@ -16,6 +18,7 @@ export type TMotion = {
 	Home: number,
 	IsWorked: boolean?,
 	IsStepped: boolean?,
+	IsSpent: boolean?,
 }
 
 gunAction.MOTIONS = table.freeze({
@@ -28,11 +31,17 @@ gunAction.MOTIONS = table.freeze({
 	-- Both land their far end on the cycle sound (WeaponController's CYCLE_DELAY, 0.32 s after the shot).
 	Pump = table.freeze({ Delay = 0.2, Back = 0.11, Hold = 0.04, Home = 0.11, IsWorked = true }),
 	Break = table.freeze({ Delay = 0.14, Back = 0.14, Hold = 0.16, Home = 0.14, IsWorked = true }),
+	-- The launcher's rocket flies off on the shot (gunFx draws it from the muzzle); the next one is pushed in from
+	-- the front and coasts into its seat, done in 0.5 s, well inside the Rocket Launcher's second between shots.
+	Rocket = table.freeze({ Delay = 0, Back = 0, Hold = 0.22, Home = 0.28, IsSpent = true }),
 }) :: { [string]: TMotion }
 
 type TPiece = {
 	Name: string,
 	Weld: Weld,
+	Body: BasePart,
+	-- Gone this frame (TMotion.IsSpent), as last written to Body.
+	IsGone: boolean,
 	Motion: TMotion,
 	-- The Weld's C0 at rest, read once, when the gun first fires (one read later may be mid-travel), its inverse,
 	-- and where it is now.
@@ -86,6 +95,13 @@ function gunAction.Amount(tool: Tool, name: string): number
 	return if piece then piece.Amount else 0
 end
 
+-- Whether the piece named `name` of `tool` is gone now (TMotion.IsSpent): what the first-person copy hides too.
+function gunAction.IsGone(tool: Tool, name: string): boolean
+	local action = actions[tool]
+	local piece = if action then action.ByName[name] else nil
+	return piece ~= nil and piece.IsGone
+end
+
 -- Where the piece named `name` of `tool` has gone from its rest, in the Handle's space: what a hand holding it goes
 -- with. nil at rest and for a gun with no such piece.
 function gunAction.Shift(tool: Tool, name: string): CFrame?
@@ -128,6 +144,8 @@ local function find(tool: Tool): TAction | false
 		local piece: TPiece = {
 			Name = name,
 			Weld = weld :: Weld,
+			Body = body,
+			IsGone = false,
 			Motion = motion,
 			Rest = rest,
 			Unrest = rest:Inverse(),
@@ -199,6 +217,14 @@ function gunAction.Step(now: number)
 			else
 				amount = gunAction.Offset(motion, age, piece.From)
 				isMoving = isMoving or age < motion.Delay + motion.Back + motion.Hold + motion.Home
+			end
+			if motion.IsSpent then
+				-- Transparency, not LocalTransparencyModifier: first person and the scene cameras own that one.
+				local isGone = age < motion.Delay + motion.Back + motion.Hold
+				if isGone ~= piece.IsGone then
+					piece.IsGone = isGone
+					piece.Body.Transparency = if isGone then 1 else 0
+				end
 			end
 			if amount == piece.Amount then continue end
 
