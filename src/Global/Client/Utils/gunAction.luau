@@ -3,7 +3,10 @@
 -- recoiling, a launcher's next rocket pushed in from the front. Each is a child Model of the gun's model named in GunsCore.PIECES, hung by buildGunTool on a Weld of
 -- that name; where it goes is on the model (its body's `Pivot` and `Peak` attachments, Models.md section 20), how it
 -- gets there is its name's motion here. A picture only, written on this client for every gun it sees fire: nothing
--- replicates. The first-person copy places its own pieces from `Amount`.
+-- replicates. The first-person copy places its own pieces from `Amount`. The Hand Crossbow's pieces are posed together
+-- by crossbowAction, which a shot and the frame's step here hand on to.
+local crossbowAction = require(script.Parent.crossbowAction)
+
 local gunAction = {}
 
 -- How a piece moves after a shot, seconds: it waits Delay, goes to the end of its travel over Back, stays Hold and
@@ -171,6 +174,7 @@ end
 
 -- A shot: every moving piece of `tool` is set going.
 function gunAction.Kick(tool: Tool)
+	crossbowAction.Kick(tool)
 	local action = actions[tool]
 	if action == nil then
 		action = find(tool)
@@ -199,6 +203,7 @@ function gunAction.Kick(tool: Tool)
 end
 
 function gunAction.Step(now: number)
+	crossbowAction.Step(now)
 	for index = #moving, 1, -1 do
 		local action = moving[index]
 		local isMoving = false

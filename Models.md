@@ -22,6 +22,12 @@ style.
 §23 is the Rocket Launcher: a gun of ours in the pack's kit with a mesh in it, how blocky the pack's style is, and
 placing a held model's grips with the game's own hold code before anything is uploaded.
 
+§31 is the Dice Cup: a round, hollow thing made of meshes, the cracks a mesh face draws when its corners leave its
+picture in the texture, and the check that stops them.
+
+§36 is equipment made from a boss's body (the Tyrant set): measuring the boss's model as numbers before drawing, so
+the piece is its miniature and not another creature in its colours, and seating every crystal in its bone.
+
 ## 1. The pipeline, in order
 
 1. **Keep the source in the repo**: `Assets/models/<Kind>/<Thing>/model.gltf`, plus a `bake.py` next to it that
@@ -1822,6 +1828,16 @@ python3 upload.py MultiPistol         # through Tripwire (what needs an upload: 
   gunzip it (a fresh download is gzipped).
 - **`bake.py` prints the data's `Hands` and `Barrel`**: they are shares of the gun's box, so a hammer that stands
   higher at rest changes both.
+- **A gun with Blockbench meshes is wound in its file and checked before upload** (2026-12-03): Roblox draws one side
+  of a face and Blockbench and the export's Blender previews draw both, so a face wound inside out is seen everywhere
+  but the game (the Hand Crossbow's limbs, the Boombox's woofer cones, the Fireball's licks and the inside of the
+  Laser Cannon's claws were missing in Studio). Without `keep_winding` the bake winds each triangle away from
+  the mesh's middle, which is right only for a convex mesh: a bend, a curl, a hook or a hole puts that middle
+  behind some faces. So a generator winds every face itself, away from the middle of a CONVEX piece it bounds (never
+  a whole bent mesh's: `make_lasercannon.py`'s `CLAW_PARTS`), and `python3 check_winding.py` (in `BlockyPack`,
+  beside `bake.py`) passes with 0 findings before an upload: it runs the bake's own triangulation on every gun's
+  meshes and names any mesh wound against itself, by the bake (the gun needs `keep_winding` in `guns.py`) or by its
+  generator, or facing inward all round. See the result in ror on the built `.rbxm`, not in Blender's previews.
 - **The checks, from the repo root**: `tools/ree/GunTool.luau` (each piece's Weld, the mask on every surface,
   Pixelated); `tools/ree/guns.sh "Multi Pistol"` (the hand marks on the grip, the barrel line, first person);
   `tools/ree/bodyposeall.sh "Multi Pistol"`; a `tools/ree/Viewmodel.luau` run with `"Only":"Shoot","Debug":true`
@@ -1852,6 +1868,9 @@ the game: the two packs as Mythic sets of three pieces (Head, Torso, Legs) with 
 and our three pieces in place of the old accessories ("Into the game" below). Seen on the avatar, that upload's pixel was too big: everything was rebuilt at half the
 pixel, approved in Blockbench and uploaded in its place ("The half pixel" and the three sections after it:
 **start there**; "The fit, and the three rounds it took" is the first fit's history).
+
+**A piece made from a boss's body** (the T-Rex's Rex Skull, Fossil Plate and Rex Legs, `blocky/make_rex.py`) is
+section 36: the same kit and pixel, with meshes for what tapers or bends, and the boss's model measured first.
 
 ```sh
 cd Assets/models/Equipment
@@ -2345,6 +2364,8 @@ Hands Right (0.329, 0.431), Left (0.541, 0.447), Barrel 0.773. Run `hold/check.s
   the rocket's ends), that the skull is the same on both sides and clear of the face's edges, and prints the
   muzzle, the exhaust and the warhead's side as characters.
 - `bbrender.py` already draws mesh elements (its vertices are offsets from the element's origin).
+- **A mesh face's corners must stay inside its own picture in the texture**: one a hair past it draws the air
+  beside the picture, a dark crack along that edge (the Dice Cup's cut corners, section 31, which has the check).
 
 ### Blockbench facts this cost (5.0.5, through the MCP)
 
@@ -2556,3 +2577,1042 @@ python3 tools/ree/gunmeshes.py 98989509740904   # the mesh for ror and ree, from
 - Not built in a playtest: the Lobby's Studio would not start one (minimized), and the Game place's was not open.
 - **The back fit** (`backgunfits.sh` from a copy, this gun's block alone put back): it lies flat, diagonal across the
   back with the blade over the right shoulder (`backgunall.sh`), no lean or roll to correct.
+
+## 27. A thrown weapon of ours in the pack's kit (the Poison Flask, 2026-12-02)
+
+The tier 3 Epic (PlanWeapons.md): a round-bellied flask of poison thrown by hand, built by
+`Assets/models/GunSources/PoisonFlask/make_poisonflask.py` (its docstring has the shape and the paint). Uploaded on the
+user's word ("Upload the potion flask onto the game"); its throw and puddle are VFX.md section 53.
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py PoisonFlask              # 104 triangles (Body), maps 126 x 63, Hands R(0.275, 0.527) Barrel 0.527
+blender -b --factory-startup --python export.py -- PoisonFlask
+python3 upload.py PoisonFlask
+./build.sh PoisonFlask                   # Assets/models/Guns/Epic/PoisonFlask.rbxm
+python3 tools/ree/gunmeshes.py 96630171378668   # the mesh for ror and ree, from the repo root
+```
+
+- **Its mask is the poison alight**, not heat: `guns.py` takes the generator's `shine` (`SHINE_PARTS`, `SHINE_TONES`,
+  its green `SHINE_TINT`, written as `EmissiveTint`). FlaskController lights it: a slow breath, a flare as each new
+  flask comes up from the hip.
+- **Nothing moves and nothing heats**: no pieces, `hot` empty, `port` none; `muzzle` is the stopper's top.
+- **`Hold = "Throw"`**: `buildGunTool` names its tip `Tip`, as the Spatula's, so no gun hold takes it;
+  `FlaskController` poses it on `flaskMotion` (third person: the right arm reached for the palm after the Animator, the
+  Handle placed through `RightGrip`; first person: `ViewmodelController.Posers.Throw`). Both hands' data points are the
+  belly's middle (`GRIP`).
+- **Length 2 studs** (10 units, 0.2 studs a unit, the rifles' pixel).
+- **The flask in flight is the held one's own mesh**, copied at the release (`flaskFx.Throw`): no second model.
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body) | Model 126252730931664 (MeshId 96630171378668): the tag left of the middle, 2026-12-03 |
+| The mesh it replaced (the tag on the right, under first person's arm) | `BlockyPack/asset_ids_old.json` |
+| Colour map, 126 x 63 | Image 107605531020006 (Decal 85913479475148) |
+| Shine mask, 126 x 63 | Image 119798517530662 (Decal 115971614031500) |
+
+### Checked, and not
+
+- The bake's maps and the export's renders (`BlockyPack/out/PoisonFlask/`); the throw, the flight, the break, the
+  puddle and the melt in ror on the real mesh and colour map (`Assets/effects/flask/preview/`).
+- **Played in the Lobby's Studio by a probe only** (2026-12-02): the range handed it over (a Tip on the Handle), and
+  with the trigger held for 8 s (FiredAt moved 14 times, more than the 11 throws its interval allows: not explained)
+  a flask was in the air, two puddles of 40 cells and their pools were up at once, and corks were out. The viewport
+  could not be captured (the lobby's screen backdrop): not seen in Studio, not played by hand, and the Game place was
+  not open.
+- **The back fit** (`backgunfits.sh` into a scratch copy, this gun's block alone put back): it converged with no lean
+  or roll to correct (seen down its belly nearly as wide as tall: ratio 1.04). Not looked at on a body
+  (`backgunall.sh`).
+
+## 28. A staff of ours in the pack's kit (the Lightning Staff, 2026-12-02)
+
+The tier 3 Legendary (PlanWeapons.md): the SamusDev `awakened_mage_runestaff` the user picked, remade part by part in
+our kit by `Assets/models/GunSources/LightningStaff/make_lightningstaff.py` (its docstring has the shape and the paint;
+the two versions before are in `versions/`). Its bolts are VFX.md section 54. **In the game since 2026-12-02** (baked,
+uploaded and built, on the user's word).
+
+```sh
+cd Assets/models/GunSources/LightningStaff
+hold/check.sh 5.6                    # the hold on a stand-in, before the bake
+cd ../BlockyPack
+python3 bake.py Lightning_Staff      # 492 triangles (Body 480, Spin 12), maps 128 x 138, Hands R(0.283, 0.5) L(0.512, 0.5) Barrel 0.5
+blender -b --factory-startup --python export.py -- LightningStaff
+python3 upload.py LightningStaff
+./build.sh LightningStaff            # Assets/models/Guns/Legendary/LightningStaff.rbxm
+python3 tools/ree/gunmeshes.py 94801635269552   # the mesh for ror and ree, from the repo root
+```
+
+- **Its mask is the crystals' glow**, as the Spatula's is its polish: `guns.py` takes `shine` (`SHINE_PARTS`, the five
+  crystals, the spikes' planes and the pommel; `SHINE_TONES` by how pale each is painted; `SHINE_TINT` the glow) and
+  nothing else glows. The heat every gun has (`gunSpin`) raises it as it casts.
+- **The middle crystal is its `Spin` piece** (`SPIN_MESHES`, a mesh piece with `turn` 0 about x through `SPIN_PIVOT`:
+  its Pivot and Peak are unread, `gunSpin` turns a `Spin` about its own X, and the crystal is square about the staff's
+  line). Each cast spins it up and it coasts down; the four round it stay, as they would pass through the frames.
+- **Held upright like a staff, not like a gun** (Hold "Staff", 2026-12-02: the user, "Is strange how the player helds
+  the staff, like a gun instead of an actual staff", pointing at the reference pack, which holds it upright in the
+  hand with its head up). It poses itself as the Spatula does (`StaffController`, `staffMotion`: Animations.md 23,
+  Viewmodel.md 12), its tip a `Tip` (buildGunTool) where its bolts leave. Length 5.6 (0.187 studs a unit): the palm on
+  the shaft over the lower collar (`GRIP_AT`, the data's `Hands.Right`), the head 4 studs above it. The first round was
+  the Rifle hold, the right hand there and the left on the upper collar (`UPPER_AT`), shouldered.
+- **The thunder strike's charge is on the model** (as the Spatula's flip is): `charge_cells` in the generator, five
+  nested cubes centred 2 units out of the head block among the crystals (`CHARGE_SIZES` 1.0 to 3.4 units,
+  `CHARGE_COLOR` the pack's violet), built as Neon Parts `Charge1..5` by `build_rbxm.luau` (`cells` in `guns.py`, its
+  new `cell_color`, which `bake.py` writes as `CellColor`). StaffController lights one more a cast, so the cube grows. A
+  rebuild (`bake.py`, `build.sh`), no upload.
+- The Blockbench tab was the generator's file as saved (cubes, meshes and texture compared with the file before the
+  bake: the same, the texture to the pixel).
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body, Spin) | Model 123600278723108 (MeshId 94801635269552) |
+| Colour map, 128 x 138 | Image 103772031026569 (Decal 75162339301308) |
+| Shine mask, 128 x 138 | Image 98673507879775 (Decal 132827269429751) |
+
+### Checked, and not
+
+- On the first round's Rifle hold: `tools/ree/guns.sh "Lightning Staff"` (both hands on their collars, the line down
+  the middle, the head ahead in first person; its tall square frames stood round the crosshair there) and
+  `tools/ree/bodyposeall.sh` (shouldered, both hands on). The Staff hold is posed by its own code, which those harnesses
+  do not run (they read a `Muzzle`): it is seen in the kit's preview through the real `staffMotion`
+  (`Assets/effects/lightning/preview/`). The back fit (`backgunfits.sh` from a copy, this staff's block alone put back; diagonal across the back, the head
+  over the right shoulder, its frames standing off it; round down its line, so its lean wobbles under 0.1 degrees a
+  pass) and the export's renders (`BlockyPack/out/LightningStaff/preview_*.png`).
+- Untextured in ree and ror (the group's images are private). Not seen in Studio, not played.
+
+## 29. A shoulder cannon of ours in the pack's kit, into the game (the Laser Cannon, 2026-12-02)
+
+The tier 4 Legendary (PlanWeapons.md), the concept build `GunSources/LaserCannon/make_lasercannon.py` (its docstring
+is the design and the five rounds that got there; memory: a special weapon gets its own silhouette and carry). This
+section is what taking it into the game added. Its beam is VFX.md section 55.
+
+```sh
+cd Assets/models/GunSources/LaserCannon && python3 make_lasercannon.py       # LaserCannon.bbmodel
+cd ../BlockyPack && python3 bake.py Laser_Cannon                              # out/LaserCannon/
+blender -b --factory-startup --python export.py -- LaserCannon
+python3 upload.py LaserCannon && ./build.sh LaserCannon                       # Assets/models/Guns/Legendary/LaserCannon.rbxm
+```
+
+- **Its mesh faces are wound in the file** (guns.py `keep_winding`, bake.py `mesh_triangles`): the bake winds a mesh's
+  faces away from the mesh's middle, which turns the walls of a cut hole (the head's windows, the pack's vents, the
+  end plate's well) inside out. Checked before trusting the file: on every mesh with no hole (coil, ribs, claws,
+  crystal) the file's order agreed with the middle's rule on every triangle; only the holed ones (pack 24, end plate 8,
+  head 40) differ, and those are the hole walls.
+- **The claws were wound wrong in the file too** (found 2026-12-03 by `check_winding.py`): each band face was wound
+  away from the whole claw's middle, and a claw is a hook, so that middle is outside its finger and the `finger`
+  face (the finger's inside, toward the crystal) faced in, invisible in the game. Each face is now wound away from
+  the middle of the convex piece it bounds (`CLAW_PARTS`: arm, elbow, finger); only the four `finger` faces changed.
+  `Spin` went up a second time; the first upload is model 117981518481247 (Spin mesh id not recorded).
+- **Two pieces turn about the barrel's line, each its own way** (`Spin` and the new `Crystal` in `GunsCore.PIECES`,
+  both `turn=0` pieces whose `Pivot` is the axis): the head and claws spin with the beam (gunSpin's Spin); the crystal
+  is never still while the gun is in a hand (gunSpin's `Hold`, called for every armed body by BodyPoseController): it
+  drifts and tips at rest, and with the head driven it turns the other way, its power trailing the head's by a 0.25 s
+  lag, pushed forward and shivering (the generator's `crystal_pose`, in studs). First person draws the held tool's pose
+  on the copy (`gunSpin.CrystalPose`, scaled by the hold). A held crystal gun glows a little at rest, breathing
+  (`CRYSTAL_REST_STRENGTH`); the beam's heat raises it as every gun's does.
+- **Its own hold, "Cannon"** (TData `TGunHold`): third person the generator's measured line (`Tune.HOLDS.Cannon`: Grip
+  (1.6, 1.55, -1.0), Blade 60 degrees), which keeps the fat pack out of the head where the Launcher hold put it half a
+  stud inside. First person the Launcher's numbers left the pack beside the eye, half the screen: the Cannon hold
+  carries it smaller (0.65), further out and lower (Grip (0.6, -0.78, -2.0)), so the head sits under and right of the
+  crosshair and the pack and end plate fill only the bottom right corner (`tools/ree/guns.sh "Laser Cannon"`,
+  `Assets/models/Guns/preview/viewmodel/check/Laser Cannon.png`).
+- **The back fit** converged at once (0.00 degrees: `backgunfits.sh` from a copy, this gun's block alone put back).
+- Data: `Hands` Right (0.304, 0.247) on the grip under the pack's front, Left (0.585, 0.278) under the first rib,
+  `Barrel` 0.618, Length 4.4, `IsPixelArt`.
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Spin, Crystal) | Model 81244195444545 (MeshIds 115056814521328, 107126605362710, 139448601992810) |
+| Colour map | Image 118413824462244 (Decal 97869474297167) |
+| Emissive mask | Image 125576343516839 (Decal 138511267237907) |
+
+- Seen: the export's renders (`BlockyPack/out/LaserCannon/preview_*.png`, rest and lit), the side and first-person
+  check, the third-person sheet (`Assets/models/Guns/preview/bodypose/Laser Cannon/views.png`), all untextured in
+  ree and ror (the group's images are private). Not seen in Studio (its viewport drew nothing that day), not played.
+
+## 30. A thrown fireball of ours in the pack's kit (the Fireball, 2026-12-03)
+
+The tier 1 Epic (PlanWeapons.md): a ball of fire held over the open palm and pushed out, built by
+`Assets/models/GunSources/Fireball/make_fireball.py` (its docstring has the shape and the paint: the reference pack's
+own fireballs, a cut cube for the heart, a hooked main flame and four licks round it, embers rising). Uploaded on the
+user's word ("Upload the fireball onto the game").
+
+```sh
+cd Assets/models/GunSources/Fireball && python3 make_fireball.py preview   # Fireball.bbmodel, preview/
+cd ../BlockyPack
+python3 bake.py Fireball                 # 330 triangles (Body 44, Spin 286), maps 127 x 104, Hands R(-0.038, 0.5) Barrel 0.5
+blender -b --factory-startup --python export.py -- Fireball
+python3 upload.py Fireball
+./build.sh Fireball                      # Assets/models/Guns/Epic/Fireball.rbxm
+python3 tools/ree/gunmeshes.py 83997987538981 115475759734573   # the meshes for ror and ree, from the repo root
+```
+
+- **Its mask is all of it alight**, not heat: `guns.py` takes the generator's `shine` (`SHINE_PARTS` the ball, every
+  flame and ember; `SHINE_TONES` by how pale each is painted, the white-hot and yellow heart brightest, the deep red
+  0.12; `SHINE_TINT` (255, 176, 70)). The skull's brand and the ember red stay dark. The export's peak renders lit it
+  that way (`BlockyPack/out/Fireball/preview_*_peak.png`).
+- **The flames and embers are its `Spin` piece** (`SPIN_MESHES` the main flame, four licks and their forks;
+  `SPIN_CUBES` the four embers; `turn` 0 about x through `SPIN_PIVOT`, the ball's middle, as the Lightning Staff's
+  crystal): `FireballController` turns it about the ball's line every frame it is held (a slow twirl, whipped up by
+  each push), the ball holding still. Its Pivot and Peak are unread.
+- **The palm is outside its box.** `GRIP` is half a unit under the ball (the ball floats over the hand), behind the
+  box's back end, so `Hands` comes out a little under 0 along the length (-0.038): right, not a bake error. Both hands'
+  points are the same: it is held in one.
+- **`muzzle` is the ball's middle** (the whole of it is what leaves), `port` none, `hot` empty. **That put it upside
+  down in the game** (2026-12-03): the ball's middle is 0.725 studs behind the middle of the box (the main flame and the
+  embers stand tall over it), and `GunsCore.FindAxes` takes the gun's front as the side of the box's middle its
+  `Muzzle` is on, so the ball's bottom became the front, `Hands` were read from the flame's tip and the ball hung under
+  the palm. The data says `IsFlipped = true`. A model whose `Muzzle` is not at its front end (a thrown or cast thing
+  whose whole is what leaves) needs it too: check `(Muzzle - box middle)` against the way the bake took as front.
+- **Length 2.65 studs** (the flames' point to the licks' roots; 0.2 studs a unit, the rifles' and the flask's pixel).
+- The file: `Fireball` > `Frame` (unseen, 2.65 x 1.77 x 1.77, its `Muzzle` attachment 0.725 studs back of its middle:
+  the ball's middle), `Body` (MeshPart, the ball), `Spin` (Model) > `Spin` (MeshPart, with `Pivot` and `Peak`), each
+  MeshPart's SurfaceAppearance carrying the colour map and the mask.
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Spin) | Model 94470453321019 (MeshIds 83997987538981, 115475759734573) |
+| Colour map, 127 x 104 | Image 84155453037912 (Decal 135854660421516) |
+| Shine mask, 127 x 104 | Image 115770768414701 (Decal 117708677095467) |
+
+- **`Spin` went up a second time** (2026-12-03, `keep_winding`, section 21): the bake had turned 15 triangles of the
+  flames inside out (a lick's middle lies outside its curl). The first upload is model 128063146592529, Spin mesh
+  76237404988880.
+
+### Checked, and not
+
+- The bake's maps (the mask by tone: the heart brightest, the brand and ember red dark) and the export's renders,
+  rest and lit (`BlockyPack/out/Fireball/`); the built file's tree read back with lune (the parts above, the ids, the
+  mask and `ResampleMode` in it, as the Poison Flask's).
+- **Held and cast in ror** through the real `fireballMotion` and `fireballFx`, on its own meshes and baked colour map
+  (`Assets/effects/fireball/preview/`, VFX.md 56). Those films showed it upside down from the first and were read
+  only for the effects. Untextured mask there (the group's images are private). Not seen in
+  Studio, not played; no back fit measured (`backgunfits.sh`): on the back it is fitted by its parts' boxes.
+- **`Hold = "Cast"`** (TData `TGunHold`): `buildGunTool` names its `Muzzle` a `Tip`, as the flask's, so no gun hold
+  takes it; `FireballController` poses it on `fireballMotion` (Viewmodel.md section 13).
+
+## 31. A hollow cup of ours in the pack's kit (the Dice Cup, 2026-12-03)
+
+The tier 2 Mythic (PlanWeapons.md): a casino dice cup with its two dice in it, built by
+`Assets/models/GunSources/DiceCup/make_dicecup.py` (its docstring has the shape and the paint) and reviewed in the
+user's Blockbench. Uploaded on the user's word ("Upload the dice cup onto the game", 2026-12-03): "Into the game" at
+the end of this section; its throw is VFX.md section 58. This section is what a round, HOLLOW thing made of meshes
+added, and what the user sent back.
+
+```sh
+cd Assets/models/GunSources/DiceCup
+python3 make_dicecup.py preview   # DiceCup.bbmodel (+ texture), the checks, preview/*.png
+# into the user's open Blockbench: loadModelFile({path, content, name}) the first time; after a change, close the
+# DiceCup tab if it is saved and load the file again ("Blockbench facts" below)
+```
+
+### What it is
+
+- No pack holds a dice cup (searched by name), so its parts are the real thing's, off the user's nine reference
+  pictures: black leather that widens toward the mouth, a rolled rim, a band round the foot, stitching under the rim
+  and over the foot, a seam down two sides, red felt inside, a gold seal on the other two. Its gold is what makes it
+  a Mythic: the rim, the foot, the thread and the seals.
+- **Seven parts, 198 triangles, 26 colours, a 128 x 140 texture**: five meshes (`rim`, `cup`, `coin_s`, `coin_n`,
+  `foot`) and two cubes (`die_1`, `die_2`). 12.4 units long with the dice, 8.75 across the rim; meant to be 2.3 studs.
+- **A wide round thing is square with its four corners cut**, as the Fireball's ball is. The first build was plain
+  square (a tapered wall, a rim of four boxes) and read as a planter or a waste bin in every three-quarter view; with
+  the corners cut 4 pixels on a 25-pixel side it reads as a cup. Not a stepped octagon of boxes (section 23) and not
+  a regular octagon: sides stay wide (25 pixels at the mouth, 17 at the foot), corners narrow (6).
+- **It is really hollow**: eight slanted faces outside, eight inside, a felt floor 5 units under the rim's top. A
+  mouth painted on a lid would have been the "only added as textures" of the Laser Cannon's rounds.
+- **The dice show from the side, not only from above**: one lies on the felt, the other leans on it and stands 1.9
+  units out over the rim. What the weapon throws has to be in its outline (the weapons screen's picture and third
+  person see it from the side).
+- **A die is painted the same on every face** (its edge lit all round, its corners knocked off, no light from
+  above): it tumbles, and paint lit from one side would turn with it (the minigun's barrels, section 18). Twelve
+  pixels a side, pips two pixels square on a three by three, the one a big red pip; opposite faces add up to seven.
+- Three groups: `Body`, and `Die1` and `Die2`, each die a piece about its own middle. They are what leaves.
+- Our skull three times: stamped into each seal (an eight-sided coin a pixel proud of the slanted wall), and sewn in
+  gold into the felt floor, which shows once the dice are out (`preview/empty.png`).
+
+### What the user sent back (one round)
+
+1. **"Lower one pixel the skull to its bottom part"** (a seal). A nine by eight skull on a field eleven rows tall
+   leaves three spare rows: I had put one over it and two under. The user wants two over and one under: the horns
+   need the air, the teeth can sit near the edge. When a mark does not centre, the spare row goes ABOVE it.
+2. **"The connection between the diagonal slices are not correct (not really connecting)"**, with close-ups of dark
+   lines along the cut corners of the rim and the felt. They were real cracks: see "A mesh face stays inside its
+   picture" below. My own reading, not the user's words: the corners also read as slices of their own because I had
+   painted them a tone lighter (leather) or darker (felt, rim) than the sides next to them, so every band now runs
+   on round a corner in the same tone, and the engine's own shading is what tells a corner from a side.
+3. **"The skull on the inside of the cup should be rotated 90 degrees so it doesn't point to any of the two skulls
+   in the outside."** A mark on a floor or a lid has a way it points too: turn it a quarter off the marks on the
+   sides, toward a side that carries none (here a seam side).
+
+### A mesh face stays inside its picture (the cracks)
+
+- A cut corner is not a whole number of pixels wide: 1.25 units cut is 7.07 pixels along the diagonal, 0.75 is 4.24.
+  Its picture in the texture is the nearest whole number (7, 4). Laid out at its true width and centred, the face's
+  corners sat 0.04 and 0.12 of a pixel PAST the picture, in the one pixel of air the packer leaves between faces.
+  Air is see-through, so every such edge drew as a dark line between the corner and the side next to it in
+  Blockbench (too thin to see in a picture of the whole model, mine or `bbrender`'s: found by the user up close).
+- **Fit the face to its picture**: scale its width so the wider end is exactly the picture's width (`band` in the
+  generator). 7.07 pixels drawn in 7 is a stretch nobody sees.
+- **`check_meshes` fails the build** when any corner of any mesh face is outside its own picture, when a face is not
+  flat or its corners are out of order, or when its picture is stretched more than a tenth. A new generator with
+  mesh faces of odd sizes takes this check with it.
+- **Look at every join up close before showing**, from an offscreen view a few units away: a hairline never shows
+  in a picture of the whole model.
+
+### Generator facts this added
+
+- **A mesh face's picture is drawn STANDING** (row 0 toward the mouth, left to right as seen from outside), not
+  laid out as a box's side is (the flask's `frustum`). The texture then shows the cup upright, and a painter is
+  `fn(rows down, pixels in from the face's left edge, the face's width there)` (`tapered`): a side that narrows
+  repeats its edge pixel into the rest of its picture, so nothing bleeds in at a distance.
+- **Rings and bands**: `ring` puts eight corners at a height (each side's left and right end), `band` makes the
+  eight faces between two rings (four sides, four cut corners), `cap` closes a ring. The wall, the rim (outside,
+  inside, top, underside) and the foot are all bands and caps.
+- **A Blockbench face has four corners at most**: an eight-sided end (the floor, the foot's bottom, a coin's face)
+  is three faces that share ONE picture, each mapped into it by where its corners are.
+- **A flat face of one tone shares a tiny picture** (the rim's underside: every face onto one 4 x 4 square).
+- **Every part's half-width is a whole number of pixels and a half** (3.125, 4.125, 4.375), so every side is an odd
+  number of pixels wide and the skull and the seam sit on a middle pixel.
+- **Every face is wound in the file** (`face(..., toward, ...)`: counter-clockwise seen from where it is looked at),
+  as the Laser Cannon's are (section 29): the inside of the cup and the rim's opening face the mesh's own middle,
+  which the bake's rule would turn inside out. Its `guns.py` entry needs `keep_winding` (the generator's
+  `KEEP_WINDING`).
+- **`check_dice`** fails the build when a die is under the felt, through the wall or the rim's opening at its
+  height, or crossing the other die (two boxes turned differently: a separating-axis test; they may not even touch).
+  The poses were found by a small search over it, not by hand: three hand guesses in a row failed it.
+- **`check_marks`**: both seals the same, each skull whole, on its middle and inside its field; every die face
+  shows its number and is the same turned half round; opposite faces add up to seven.
+- The pictures: `preview/` has it standing from eight sides, from above, from below, EMPTY (what is left in the hand
+  while the dice are out), each die alone, lying as the file has it, on an R6 arm's end at its size, and beside the
+  flask, the Revolver and the Spatula.
+
+### Blockbench facts this added (5.0.5, through the MCP)
+
+- **Several sessions were in one Blockbench** (the Whip's and the Boombox's tabs beside this one). Every call
+  selected the `DiceCup` tab by name, did all its work, and put the tab that was active back
+  (Textures.md section 6, "Several sessions in one Blockbench"). No other tab was saved, closed or looked through.
+- **`capture_screenshot` takes `project`**: an offscreen view draws the named tab without selecting it, so a
+  picture never moves the user or another session. `set_camera_angle` on that view still answers with the ACTIVE
+  tab's picture: ignore it and capture.
+- **A texture is not loaded when `loadModelFile` returns.** Its canvas read in the same call was empty (a checksum
+  of 0). Compare the texture with the file in a second call (the same sum over its pixels in Python and in the tab).
+- **What Blockbench thinks a face's front is**: `face.getNormal(true)` and `face.getCenter()` for every face of every
+  mesh, checked against where it should look (outward, inward, up, down). The 71 checked agreed with the file's
+  winding (the coins' sixteen edge faces were not checked).
+- A mesh model is loaded again by closing its tab (`await Project.close(true)` in an `async` call, only when
+  `saved`) and `loadModelFile`, then compared with the file part by part (section 23).
+
+### Checked, and not
+
+- The generator's checks; offline renders from every side; the Blockbench tab the same as the file (cubes, meshes
+  with their corners' order and UVs, the texture to the pixel); the rim's outer corner and the felt's inner corner
+  seen there up close after the fix, no crack, the bands meeting.
+- Its hold, its bake and its upload: "Into the game" below.
+- `~/Downloads/models` was empty on 2026-12-03: the packs are read from their copies under
+  `Assets/models/GunSources/` (BlockyGunz, GunsPackVol1Gold, the Tugkandeman folders, voxelspawns, the samus2002
+  folders, Grimoire Magic Books).
+
+### Into the game (2026-12-03)
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py DiceCup                  # 198 triangles (Body 174, Die1 12, Die2 12), maps 127 x 140, Hands R(0.443, 0.5) Barrel 0.5
+blender -b --factory-startup --python export.py -- DiceCup
+python3 upload.py DiceCup
+./build.sh DiceCup                       # Assets/models/Guns/Mythic/DiceCup.rbxm
+python3 tools/ree/gunmeshes.py 80550689658826 123037545022640 86121272068795   # for ror and ree, from the repo root
+```
+
+- **Its `guns.py` entry** takes the generator's `KEEP_WINDING`, its gold's `shine` (the rim, the foot and the seals
+  light by their polish; the leather, felt and dice not at all) and a piece for each die (`DIE_CUBES`, `turn` 0 about
+  its own middle, `DIE_PIVOTS`): `Die1` and `Die2` are names in `GunsCore.PIECES`, so `buildGunTool` hangs each on a
+  Weld of its own off the Handle. `DiceController` rattles them on those Welds and hides them while the dice are out;
+  first person's copy follows the same Welds (Viewmodel.md section 16).
+- **`muzzle` is the mouth's middle**, in front of the box's middle: no `IsFlipped`. Its `Tip` (`Hold = "Cup"`) is
+  where the mouth is for the effects.
+- **A die's faces are turned inside its mesh.** The bake writes each die as an axis-aligned MeshPart with the turned
+  cube in its vertices, so the game cannot see which face is up. `diceFx`'s `CUBES` and `FACES` hold each die's
+  cube axes in its part's space and the value on each, worked out from the generator's `DICE` turns (Blockbench turns
+  about X, then Y, then Z: `make_multipistol.turned`) and `DIE_FACES`. A change to either needs them worked out again
+  (the python one-liner turning the six axes through `turned` and keying them by `DIE_FACES`), or a thrown die lands
+  on the wrong number. Seen right in ror: every die in the films lands on the face DiceCore rolled.
+- **A die's side is read off its part**, not written down: the turned cube's box is its part's Size, so its side is
+  `Size.X / (|east.X| + |up.X| + |south.X|)` (`diceFx`'s `sideOf`).
+- **Length 2.3 studs** (12.4 units with the dice, 0.185 studs a unit).
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Die1, Die2) | Model 83916043039669 (MeshIds 80550689658826, 123037545022640, 86121272068795) |
+| Colour map, 127 x 140 | Image 82417911516670 (Decal 83328054191775) |
+| Shine mask, 127 x 140 | Image 84622399350609 (Decal 99566344392916) |
+
+#### Checked, and not
+
+- The bake's maps and the export's renders, rest and lit (`BlockyPack/out/DiceCup/`); the built file's tree read back
+  with lune (Frame, Body, the two die pieces each with its Pivot and Peak, the ids, every part unturned).
+- **Held, shaken, slammed and thrown in ror** through the real `diceMotion`, `diceFx` and `DiceCore`, on its own
+  meshes and baked colour map (`Assets/effects/dice/preview/`, VFX.md 58). Untextured mask there (the group's images are
+  private). Not seen in Studio, not played; no back fit measured (`backgunfits.sh`): on the back it is fitted by its
+  parts' boxes.
+
+## 32. A boombox of ours in the pack's kit, its speakers eight-sided meshes (the Boombox, 2026-12-03)
+
+The tier 2 Legendary (PlanWeapons.md): a cassette boombox carried on the shoulder, built by
+`Assets/models/GunSources/Boombox/make_boombox.py` (its docstring has the shape, the paint and the carry) and reviewed
+in the user's Blockbench, then taken into the game on the user's word (2026-12-03: "Upload the boombox onto the game and
+make its vfx and animations"; "Into the game" below). This section is what a model whose round parts are seen FACE ON
+added, and what the user sent back.
+
+```sh
+cd Assets/models/GunSources/Boombox
+python3 make_boombox.py preview   # Boombox.bbmodel (+ texture), the checks, preview/*.png
+hold/check.sh                     # preview/hold_third.png and hold_first.png: a stand-in on the body ("The carry")
+# into the user's open Blockbench: loadModelFile({path, content, name}) the first time; after a change, close the
+# Boombox tab if it is saved and load the file again (section 31, "Blockbench facts")
+```
+
+### What it is
+
+- No pack holds a boombox (searched by name), so its parts are read off the user's four pictures: three cassette
+  boomboxes (one with rings of coloured light round its speakers) and a modern party speaker. It is the classic
+  one, with one part of the party speaker: a bass radiator on each END.
+- **30 cubes and 8 meshes, about 800 triangles, 42 colours, a 128 x 256 texture** (all 256 rows used: the next face
+  doubles it). The case is 18 x 9.25 x 5.25 units, 19 long over its end rings and 21 with the antenna's lean. Meant to
+  be 4.2 studs (0.2 a unit, the rifles' pixel).
+- Front to back along the carry it is symmetric but for the antenna. The face that looks away from the head has the
+  two woofers either side of the tape deck (a level display over the cassette door); the deck's face has the tuner's
+  lit dial; its top the piano keys (play held down a pixel, record red), two knobs and a level meter; over it the
+  handle; the face toward the head a battery door, louvres and a maker's plate. Each end's radiator carries our
+  skull, where the party speaker has its maker's mark.
+- **Colours**: charcoal with a little violet, a cool light steel, and one accent, the lights. A ring of lamps round
+  each speaker goes once round the colour wheel, one colour a side (the user's "glow" picture); the dial is cream,
+  the meter green, yellow and red. Sound has no element's colour (VFX.md 46), so its mark is a party's lights.
+  `SHINE_TINT` is white, so a mask over them glows each lamp in its own painted colour.
+- **Silver cones with a DARK dust cap** read as a speaker from across the room; a pale cap on a pale cone did not.
+- **What has depth is modelled** (the Laser Cannon's rounds): each ring stands 3 pixels off the case, its cone sits a
+  pixel down inside it and is dished 2 pixels, the bolts, doors, louvres, keys and knobs are boxes a pixel or two
+  proud. Nothing is cut INTO the case: depth by standing parts off a face needs no hole in it.
+- **The case is an odd number of pixels deep and tall** (21 and 27), and every speaker outline an odd number across
+  (25, 19, 15, 7; 19, 13, 11), so the nine-pixel skull and every ring sit on whole pixels about their middles
+  (section 18, round 4). The skull has two rows of disc over it and one under (section 31, round 1).
+- **Five groups**: `Body`; `Cones` (both woofers' cones, a closed plug each, punched 0.5 out of the ring past its
+  rim); `BassFront` and `BassBack` (the end radiators, each out of its own end); `Antenna` (the rod and its ball,
+  about the rod's foot). The generator's `beat` clip plays four beats, the fourth the drop.
+  `CONE_MESHES`, `CONE_SLIDE`, `BASS_FRONT_MESHES`, `BASS_BACK_MESHES`, `ANTENNA_CUBES`, `MUZZLE` and the `SHINE_*`
+  constants are what a `guns.py` entry would take; the three piece names would be new in `GunsCore.PIECES`.
+- **The bass drop's charge** is `charge_cells`: a bar of the display and a cell of the deck's meter for each of the
+  three beats before the drop, to be built as lit parts (the Spatula's, section 26). They are painted unlit in the
+  file; `preview/charge.png` draws them filling. The meter is on the half of the deck toward the head, beside the
+  handle: that is the half first person sees.
+- **A piece that springs back never goes into what it sits on**: the clip's ring-back took the cone behind the
+  case's face, and the case showed through the dish as a dark ring. `punch` is held at 0 or more.
+
+### What the user sent back (one round, both found zoomed in on a named part)
+
+1. **"The antenna is not actually connecting to antenna_socket."** A rod tipped 30 degrees about the middle of its
+   foot lifts one edge of its end off the box it stands on. The rod now runs 0.5 down INTO the socket
+   (`ANTENNA_SUNK`), turning about the socket's top: its end stays inside the socket through the clip's whip (9
+   degrees more). Sink the end of any tipped or swung part by more than the swing lifts it, and work the corners
+   out: at 0.25 the lifted corner was 0.03 inside at rest and 0.04 out at the whip's end.
+2. **"On the diagonals you forgot to add pixels to cover the invisible spaces"**, on the rings, cones and discs. See
+   the next part.
+
+### A face seen face on gets its own picture (the diagonals)
+
+Each ring and each cone was first ONE picture of the speaker seen from outside, its faces mapped into it by where
+their corners are (section 31 does this for a flat eight-sided end). Two things went wrong along every cut corner:
+
+- **An edge at 45 degrees runs through pixels corner to corner.** A pixel whose middle is exactly on the outline was
+  "outside" and left clear, so half of it showed through the ring as a triangle: 28 on each woofer ring, 20 on each
+  bass ring.
+- **A crease between two faces cuts pixels too.** On the cone nothing was clear, but each cut pixel was the
+  neighbouring face's colour on half of it: dark teeth along every crease of the dish, which look the same as holes.
+  A pixel has one colour; two faces that meet at a slant cannot share it.
+
+What fixed both (`picture`, `painted`, `band` in the generator):
+
+- **Every face seen from outside has its own picture**: the whole pixels round its own corners, and EVERY pixel of it
+  painted in that face's colours, asked of the pixel's middle (`colour(across, up)`). The pixels an edge cuts are
+  then the face's own on its side of the edge.
+- **A face of a cone or a cap is one flat tone** (a cut gem's faces, section 29's crystal): a groove or a band drawn
+  across a slanted face meets its neighbour's in teeth again.
+- **Along a cut corner a one-pixel line is a row of pixels touching at their corners**: lit all the way, it reads as
+  separate lamps. **The pixel at each end of a side's row is dark**: the edge between two sides cuts it, and two
+  lamp colours in one cut pixel read as a fault.
+- **`check_covered` fails the build** when any pixel a mesh face lies on, however little of it, is clear. With
+  section 31's `check_meshes` (no corner outside its picture) a mesh's texture is checked from both sides: take both
+  to the next generator with mesh faces.
+- The cost: 42 small pictures in place of 4 big ones, the same texture height.
+
+### The carry (`hold/check.sh`, the Laser Cannon's stand-in method, section 29 and Viewmodel.md section 14)
+
+- The user: "the player will held it in it's shoulder, mostly like the laser cannon". Along the shoulder, an end
+  toward the aim, the woofers looking out to the side: a camera behind sees the rear radiator and the deck, which is
+  why both of those move and light.
+- **The woofers look toward -z**: with the front toward -x, a holder's right is -z, and the model is on the right
+  shoulder with the head on its +z side. The stand-in's pink and yellow boxes showed it on the first picture.
+- What the check found, and what is still open, is in Viewmodel.md section 14.
+
+### Checked, and not
+
+- The generator's checks (no two faces in one plane, `check_covered`, the mirrors, the skull's place); offline
+  renders from every side, beside the Laser Cannon, the Spas-12 and the Rocket Launcher at one scale, four moments
+  of a beat and the charge filling; the Blockbench tab the same as the file part by part after each load (cubes,
+  meshes with their corners' order and UVs), the `beat` clip's directions read back there (cones toward -z, each
+  radiator out of its own end), and the diagonals and the antenna's foot seen there up close after the fix.
+- The carry on a stand-in of plain parts only: where it sits, what is inside the head, what first person shows.
+- Not compared pixel for pixel with the texture in the tab (Blockbench writes the PNG again: its bytes differ).
+
+### Into the game (2026-12-03)
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Boombox                  # 886 triangles (Body 596, Cones 140, BassFront 54, BassBack 54, Antenna 42), maps 128 x 256
+blender -b --factory-startup --python export.py -- Boombox
+python3 upload.py Boombox
+./build.sh Boombox                       # Assets/models/Guns/Legendary/Boombox.rbxm
+python3 tools/ree/gunmeshes.py 88735855185968 72011577959661 71803841420231 136543942053213 73146267622019   # from the repo root
+```
+
+- **Four pieces its own code moves, none of them gunAction's**: `Cones`, `BassFront`, `BassBack` and `Antenna` in
+  `GunsCore.PIECES`, so `buildGunTool` hangs each on a Weld of its name. The bake can only slide a piece along x or turn
+  it, and a cone slides along z, so each is baked as a `turn` of 0 about its own middle (a Weld and a Pivot, nothing
+  else read) and `BoomboxController` moves the Weld itself: each slides along its body's own axis out of its ring (the
+  model's -z, -x, +x: a piece's body is unturned in the model), the antenna turns about its Pivot (the socket's top,
+  `axis` z, `turn` 9 for its Peak). In first person the copy follows the Welds (ViewmodelController leaves a posed
+  tool's pieces other than Spin and Crystal on their mirror).
+- **The drop's charge** is `charge_cells` as `cells`, each now carrying its own colour (bake.py writes `Color` into a
+  cell, build_rbxm.luau lights it in it): rows 1 to 3 green, yellow, red, a bar of the display and a cell of the meter
+  each.
+- **Its mask is its lights** (`shine`: the lamps round each speaker in their own colours, the dial, the record key),
+  tint white.
+- **No flip**: the `Muzzle` (the front radiator's middle) is at the front end of the box, so `FindAxes` takes the front
+  right. `Hands` both (0.597, 0.0), under the base a unit ahead of the case's middle (`RIGHT_AT`); `Barrel` 0.603 (the
+  deck's top, unread by its own hold). Length 4.2, `IsPixelArt`.
+- **The weapons screen needs no `PictureView`**: its default looks at the right side, the woofers' face, front to the
+  right.
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Cones, BassFront, BassBack, Antenna) | Model 96276798567566 (MeshIds 88735855185968, 71803841420231, 136543942053213, 73146267622019, 72011577959661) |
+| Colour map, 128 x 256 | Image 79352291224943 (Decal 86739133289160) |
+| Shine mask, 128 x 256 | Image 117813220377113 (Decal 109581667728995) |
+
+- **`Body` and `Cones` went up a second time** (2026-12-03, `keep_winding`, section 21): the bake had turned each
+  ring's inner wall and each woofer cone inside out (a ring's middle is in its hole), so in Studio both cones were
+  gone. The first upload is model 127505154604804 (Body 117402918893627, Cones 114320127050520).
+
+- Seen: the export's renders rest and lit (`BlockyPack/out/Boombox/preview_*.png`), the built file's tree read back with
+  lune (the five MeshParts, the six coloured Neon cells, each piece's Pivot and Peak), the carry and the beat in ror on
+  its own meshes and colour map (VFX.md 57), and a Lobby playtest at the range by probe (the tool built with its Welds
+  and a `Tip`, the cones moving, every cell lit by the drop's beat, no error). Studio's viewport drew nothing that day,
+  so never seen there. The back fit is not measured (`backgunfits.sh`): on the back it is fitted by its parts' boxes.
+
+## 33. A guitar of ours in the pack's kit, into the game (the Electric Guitar, 2026-12-03)
+
+The tier 3 Mythic (PlanWeapons.md): a black metal guitar slung across the body, built by
+`Assets/models/GunSources/ElectricGuitar/make_electricguitar.py` (its docstring has the shape, the paint and the carry)
+in two shapes the user chose between: **the star**, taken into the game, and the warlock, kept beside it unbaked. Taken
+into the game on the user's word (2026-12-03: "Upload the electric metal guitar (not the warlock) onto the game and make
+it's vfx and animations").
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py ElectricGuitar           # 286 triangles (Body 276, Strings 10), maps 144 x 133
+blender -b --factory-startup --python export.py -- ElectricGuitar
+python3 upload.py ElectricGuitar
+./build.sh ElectricGuitar                # Assets/models/Guns/Mythic/ElectricGuitar.rbxm
+python3 tools/ree/gunmeshes.py 77787772845089 96333497001961   # from the repo root
+```
+
+- **A change to the paint alone** (round 5's meter panel): `make_electricguitar.py`, `bake.py ElectricGuitar` (check
+  that only `color.png` and `bake.json` changed: the meshes, `Body.json` and `Strings.json`, are byte for byte the
+  same), `upload.py ElectricGuitar --maps` (it uploads both maps, the unchanged mask again too), `build.sh
+  ElectricGuitar`, then read the built file's `SurfaceAppearance` ids back with lune. Cells alone (their places or
+  colours) need no upload: `bake.py` and `build.sh`.
+- **The Handle is not the model's middle**: `buildGunTool` puts a 0.2 stud Handle near the hands (on this guitar
+  0.99 studs toward the tail from the box's middle, by the strum point); the box's middle is the tool's `Frame`. An
+  effect laid out in the generator's units (the fire's boxes, VFX.md 59) is placed off the `Frame`'s place in the
+  Handle's space, read once per tool (`GuitarController`'s `Middle`): laid off the Handle, it sat beside the guitar.
+- **One piece its own code moves**: `Strings` (the generator's `strings` plane) in `GunsCore.PIECES`, baked as a `turn`
+  of 0 about its own middle so `buildGunTool` hangs it on a Weld; `GuitarController` slides it across itself (the
+  Handle's +Y) as it shivers after a strum. The strings are a plane with see-through texels between them: the bake
+  cuts them out (bake.py), so in the game each string is its own strip.
+- **The pyro's charge** is `charge_cells` as `cells`: each sharktooth inlay as boxes of light (21 in all, rows 1 to 7
+  from the body up the neck), lit in the shine tint's yellow (`cell_color`), and the same meter on the body's back
+  (round 4, 2026-12-03: "the player has no indicator of the big attack on the back of the guitar"; first person sees
+  the guitar from behind). Round 5: bars over the neck plate looked bad, and the user picked a panel from five
+  mock-ups (`Assets/effects/guitar/hold/back_ideas.sh`): painted into the lacquer a pixel past the neck plate (now 7
+  pixels wide), 22 by 8 pixels, a chrome bezel lit along its top, a screw in each corner, a black face, seven slots
+  2 pixels wide and 4 tall, each painted its light's colour dark; each slot's cell its own colour (`METER_LIT`: four
+  yellow, two amber, a red, deeper than the tint, which bloomed white), row 1 nearest the tail. `GuitarController`
+  hides an unlit cell, so the painted slot shows. The generator asserts the panel is wholly on the flat a pixel in
+  from its edge (the V cut into the tail leaves no more room). Re-baked: the meshes and the mask byte for byte the
+  same, only the colour map new. On the neck's back the bars were slivers (an inlay's space is 2 to 4 pixels) and
+  the fretting hand covers the neck's end as it changes chord. Cells are Parts built from `bake.json`: adding them re-baked the model with its
+  meshes and maps byte for byte the same, so nothing was uploaded again, and `build.sh` wrote the model file (28
+  cells, read back with lune).
+- **Its mask is its outline** (`shine`: the strings, the pole pieces, the binding and the yellow bevels by their painted
+  tone, `shine_tones`), tint the volt's yellow.
+- **Flipped**: the `Muzzle` (the strings under the strumming hand) is behind the middle of its box, so `FindAxes` took
+  the tail for the front: the data says `IsFlipped` (section 30's case), and the Handle's -Z runs down the neck to the
+  headstock, its +X out of the strings' face, its +Y across the strings. `Hands` Right (0.277, 0.545) on the strings
+  between the pickups (`STRUM_AT`), Left (0.712, 0.545) on the neck at the second fret (`FRET_AT`); `Barrel` 0.545.
+  Length 5.5 (`LENGTH_STUDS`: 33 units at a sixth of a stud), `IsPixelArt`, `PictureTiltDeg` 25 (the Spatula's and the
+  staff's diagonal; the weapons screen looks at the strings' face).
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Strings) | Model 133696725442337 (MeshIds 77787772845089, 96333497001961) |
+| Colour map, 144 x 133 | Image 88845710480669 since round 5's meter panel (was 73821612143654) |
+| Shine mask, 144 x 133 | Image 135716793079818 since round 5, the same pixels uploaded again with the map (was 74890154762981) |
+
+- Seen: the export's renders (`BlockyPack/out/ElectricGuitar/preview_*.png`), the built file's tree read back with lune
+  (Body and Strings, the Strings piece's Pivot and Peak, 21 Neon cells, 28 since round 4, the Muzzle), the carry, the strum and the pyro
+  in ror on its own meshes and colour map (VFX.md 59). Not seen in Studio or a playtest; the back fit is not measured
+  (`backgunfits.sh`): on the back it is fitted by its parts' boxes.
+
+## 34. A bullwhip of ours in the pack's kit, its lash skinned on bones (the Whip, 2026-12-03)
+
+The tier 2 Epic (PlanWeapons.md): a bullwhip carried coiled, built by `Assets/models/GunSources/Whip/make_whip.py` (its
+docstring has the shape, the paint and the bones) and reviewed in the user's Blockbench. It is the first gun whose
+piece bends: the lash is ONE skinned MeshPart on a chain of 19 bones that the game turns every frame
+(`Client/Utils/whipLash`), so the carried coil unrolls into a crack and rolls back up (Animations.md 27).
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Whip                     # 250 triangles (Body 102, Lash 148), maps 128 x 40, Hands R(0.489, 0.807) Barrel 0.807
+blender -b --factory-startup --python export.py -- Whip
+python3 upload.py Whip
+./build.sh Whip                          # Assets/models/Guns/Epic/Whip.rbxm
+python3 tools/ree/gunmeshes.py 135410075446446 126534033814438   # for ror and ree, from the repo root
+```
+
+### A skinned piece through the pack's files (`guns.py` `skin`)
+
+- **`guns.py` names it**: `skin=whip.skin_spec()`: the piece (`Lash`), its bones parents first (`LashRoot` on the knot,
+  never turned, then `Lash01` to `Lash18` on the joints, the generator's `lash_bones`), which bone the cubes ride (the
+  cracker on the last) and each mesh stretch's two ends.
+- **`bake.py` weighs every vertex**: a stretch's corner is half to each of the two bones at its end of the stretch (the
+  nearer of its two joints along it), as the generator's `corner_bones` says, so a bent joint stays closed; the boxes
+  all ride their one bone. The part's json carries `Bones` (name, parent, joint in studs) and `Weights`, and
+  `bake.json` the bones.
+- **`export.py` builds an armature** for it, each bone on its joint pointing along Blender +Z with no roll (the rigs'
+  `to_fbx.py` way), a vertex group a bone, and exports `MESH` and `ARMATURE` with no leaf bones.
+- **The importer hangs the bones off a `RootPart` of its own**, not the MeshPart, axis-aligned and each exactly on its
+  joint (checked to 1e-5 against `bake.json`). `build_rbxm.luau` checks every bone's place (lune keeps no world frames:
+  each is its parents' CFrames from the RootPart) and moves `LashRoot` under the lash's MeshPart, as an enemy rig's
+  are; the RootPart is dropped with the rest of the upload.
+- **In the game**: `Lash` is in `GunsCore.PIECES`, so buildGunTool hangs it on a Weld of its name; `Model:ScaleTo`
+  carries the bones with the mesh. Every bone is turned like the model (identity), so a bone's turn about its own Z is
+  a turn in the coil's plane, and the rest (every Transform identity) is the coil as built.
+- **Running the generator again rewrites `Whip.bbmodel`** (deterministic ids): edits made in Blockbench are lost, so
+  change the generator.
+
+### The rest
+
+- **Its mask is the cracker** (`shine`: the generator's `SHINE_PARTS`, by how pale it is painted), tint warm white; the
+  game lights it (a breath at rest, lit through the throw, a flare at the crack: `whipMotion.Glow`).
+- **`muzzle` is the knot** where the lash leaves the handle, ahead of the box's middle: no `IsFlipped`. Its `Tip`
+  (`Hold = "Whip"`) is there.
+- **Hands** both on the handle against the collar (`GRIP_AT`); Length 3.4 studs (0.2 a unit). Unrolled, the lash is
+  4.6 studs; the game stretches it out to the crack's reach, most at its thin end.
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, Lash) | Model 83416884537699 (MeshIds 135410075446446, 126534033814438) |
+| Colour map, 128 x 40 | Image 80436560515607 (Decal 114975994112704) |
+| Shine mask, 128 x 40 | Image 128031508604384 (Decal 88125601159568) |
+
+### Checked, and not
+
+- The export's renders (`BlockyPack/out/Whip/preview_*.png`), the FBX read back in Blender (19 bones, the mesh
+  deforming when a bone turns), the upload's tree and the built file's read back with lune (the bones under the Lash
+  MeshPart, each on its joint), and the whole crack in ror on its own meshes and colour map (VFX.md 60): the bones bend
+  the skinned mesh as the motion asks.
+- Not seen in Studio or a playtest yet; the back fit is not measured (`backgunfits.sh`): on the back it is fitted by its
+  parts' boxes.
+
+## 35. A pistol crossbow of ours in the pack's kit, its string one length (the Hand Crossbow, 2026-12-03)
+
+The tier 1 Legendary (PlanWeapons.md), built by `Assets/models/GunSources/HandCrossbow/make_handcrossbow.py` (its
+docstring has the shape, the paint and the string's geometry) and reviewed in the user's Blockbench (one round sent
+back: memory `no-crossing-boxes-no-bare-faces`). Uploaded on the user's word ("Upload the hand crossbow model onto the
+game and make it's vfx and animations").
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Hand_Crossbow            # 324 triangles (Body 174, LimbLeft 32, LimbRight 32, StringLeft 12, StringRight 12, Nock 12, Quarrel 40, Lever 10), maps 128 x 60, Hands R(0.193, 0.397) L(0.186, 0.336) Barrel 0.811
+blender -b --factory-startup --python export.py -- HandCrossbow
+python3 upload.py HandCrossbow
+./build.sh HandCrossbow                  # Assets/models/Guns/Legendary/HandCrossbow.rbxm
+python3 tools/ree/gunmeshes.py 117865265560968 101056084311330 133726007463723 101211904935886 138387983611576 97615597655987 98946027675697 85090530576475
+```
+
+- **Seven pieces, posed together, not each on a travel of its own.** `LimbLeft`, `LimbRight` (each turns about its root:
+  `turn` about `y`, a new axis in `build_rbxm.luau`, whose Pivot's X is the model's up), `StringLeft`, `StringRight`
+  (`turn` 0 about `y` through the limb's tip at rest), `Nock` (`slide` ahead by the stroke), `Quarrel` (the bolt on the
+  rail, `turn` 0 about its middle) and `Lever` (`turn` 40 about `z` through its pin). Each is in `GunsCore.PIECES`, so
+  buildGunTool hangs it on a Weld. gunAction's one travel a piece cannot keep the string on both its tip and the knot:
+  `Client/Utils/crossbowAction` works every pose from the generator's own geometry (Animations.md 28), reading the
+  studs and the axes off the Pivots, so the half strings stay joined to the tips and the knot in every frame (checked
+  from above and from the side: `Assets/effects/crossbow/preview/stills*`). The export's `preview_*_peak.png` move each
+  piece alone to its Peak, so the strings stand off their tips there: that render is not the game's pose.
+- **Its mask** (`shine`) is the string and the loaded bolt's shaft, by how pale their gold is painted (`SHINE_TONES`),
+  tint the gold's own (255, 214, 120): the generator's `SHINE_PARTS` gained `bolt_shaft`, and its `.bbmodel` and texture
+  came out byte for byte the same. `gunSpin` heats it as any gun's.
+- **`muzzle` is the bolt's point**, ahead of the box's middle: no `IsFlipped`. `port` is the latch (no casing:
+  `HasCasing = false`). Length 3.0 (0.245 studs a unit, the Multi Pistol's pixel).
+
+| Asset | Id |
+| --- | --- |
+| Meshes (Body, the seven pieces) | Model 78298236763313 (MeshIds 117865265560968 Body, 101211904935886 LimbLeft, 101056084311330 LimbRight, 133726007463723 StringLeft, 98946027675697 StringRight, 97615597655987 Nock, 85090530576475 Quarrel, 138387983611576 Lever) |
+| Colour map, 128 x 60 | Image 89575622716420 (Decal 95167540854166) |
+| Shine mask, 128 x 60 | Image 92967519307736 (Decal 129575950694179) |
+
+- **The limbs went up a second time** (2026-12-03, `keep_winding`, section 21): the bake had turned each limb's
+  `outer_back` inside out (a bent limb's middle lies behind it), invisible in Studio and fine in Blockbench. The first
+  upload is model 96810059423941 (LimbLeft 83420045634581, LimbRight 93458244755522).
+
+- Seen: the export's renders, the built file's tree read back with lune (every piece's Pivot and Peak, both maps
+  Pixelated), the hold (`tools/ree/guns.sh`: both hands on the grip, the barrel line on the bolt), third person
+  (`tools/ree/bodyposeall.sh`), the back fit measured (`backgunfits.sh`, converged at once; only its block went into
+  `backGunFits.luau`), the cycle in ror on its own meshes, and a lobby playtest at the range (the limbs swing 25
+  degrees and the knot runs 0.78 studs each shot).
+
+## 36. Equipment made from a boss's body (the Tyrant set, 2026-12-03)
+
+The T-Rex's drops (PlanEquipment.md section 5): **Rex Skull** (Head), **Fossil Plate** (Torso: torso and both arms)
+and **Rex Legs** (Legs: both legs, and a pelvis and tail on the Torso's waist). Built in section 22's kit at its
+pixel (0.125 studs), by `Assets/models/Equipment/blocky/make_rex.py`. Approved in Blockbench after four rounds; **not
+uploaded, no data files, no trick built**. Three of the four rounds were one mistake: drawing shapes of my own in the
+boss's colours. **Start from "The order that would have saved three rounds".** Section 37 (the Brood set) is the
+second set on this kit and what it added: a round body part, things that hold other things, and joins.
+
+```sh
+cd Assets/models/Equipment
+python3 blocky/make_rex.py preview          # RexSkull / FossilPlate / RexLegs .bbmodel, RexOnBody.bbmodel (the set on
+                                            # the stand-in), its models added to blocky/attach.json, preview/rex/*.png;
+                                            # fails on a piece in the body, two faces in a plane, a crystal not seated
+python3 blocky/study/trex_parts.py          # the boss's head and jaw as connected pieces with sizes
+python3 blocky/study/trex_neon.py           # its crystal pieces (teeth, fins, claws) with every corner
+python3 blocky/study/trex_surface.py Head   # its skull's outer surface as tables of numbers (LEVEL=<degrees>)
+LEVEL=29 python3 blocky/study/trex_surface.py Jaw
+python3 export_obj.py --to next blocky/RexSkull.bbmodel blocky/FossilPlate.bbmodel blocky/RexLegs.bbmodel
+EQUIPMENT_CULL=1 blender -b --factory-startup --python to_fbx.py -- blocky/next/RexSkull   # holes = a face wound wrong
+```
+
+| File | What it owns |
+| --- | --- |
+| `blocky/make_rex.py` | the three pieces: boxes from `make_equipment.py`'s kit, and meshes for what tapers, slants or bends |
+| `blocky/study/trex_mesh.json` | the boss's `Bone` and `Neon` meshes out of `TRex.blend`: vertices, faces, each vertex's bone |
+| `blocky/study/trex_parts.py`, `trex_neon.py`, `trex_surface.py`, `trex_head.py` | the measurements below, and big renders of the head |
+| `blocky/preview/rex/` | the set worn, each piece, the skull beside the boss's head from five sides, the joints close up |
+| `blocky/next/` | a look-at round of the export and FBX (section 22, `--to next`): not what the game is built from |
+
+`make_equipment.py` now keeps other generators' entries when it writes `attach.json` (it used to write only its own
+three), and `export_obj.py` takes a mesh face whose picture is laid at the face's own shape (a tapering side: each
+corner keeps its own UV). The Knight pieces and both Iron packs export byte for byte as before.
+
+### The order that would have saved three rounds
+
+1. **Get the boss's mesh out of Blender as data, once.** In the user's open file, read each mesh's rest vertices in
+   world space, its faces, and for every vertex the bone it is weighted to most; write them to a JSON beside the
+   generator. Nothing is added to the user's scene. (The MCP's `look` with a short `distance` cuts through the model
+   like a section: useless for a close view. Render the JSON with `bbrender` instead, one flat colour a mesh.)
+2. **Take it apart.** Union the vertices by position into connected pieces (`trex_parts.py`, `trex_neon.py`) and print
+   each piece's box and, for one of each kind, every corner. That is where "a tooth is two stretches and its point
+   is over one edge" comes from; no render shows it.
+3. **Level it and read its surface as numbers** (`trex_surface.py`): for every place on its side, how far out the
+   bone reaches (and the green); from above and below, how high and how low. A boss at rest is posed: the T-Rex's
+   head hangs 14 degrees nose-down and its jaw 29 degrees open, found from the slope of the snout's underside and the
+   jaw's rim. Unlevelled, the same numbers read as "the snout slopes down". Every proportion below is off these
+   tables. Renders read by eye gave a snout half as tall as the boss's and a plate on it the boss does not have.
+4. **Write the boss's proportions down beside the piece's** (next part) before any box is drawn, and for each one the
+   body will not allow, decide where the ratio is taken from and say so to the user.
+5. Build. Read the three checks' lines. Render the piece **beside the boss at one size from the side, three quarters,
+   the front, above and behind** (`Rex_skull_beside_boss.png`): the user compares each of those views, and sent a
+   round back on the view from above and one on the view from the front after the side matched.
+6. Load the files into the user's Blockbench (section 22, "Working in the user's Blockbench") and stop. No upload.
+
+### What the T-Rex is, measured
+
+Units are the boss's own (its skull is 4.8 across the back, 3.9 tall, 7 long, levelled).
+
+| Part | Measured | In the set |
+| --- | --- | --- |
+| Tooth, claw | 9 corners: a foot, a waist half way up (0.8 as thick, 0.74 as long, leaning a fifth of the foot's length), a point over one EDGE of the foot. A tooth is 0.45 thick, 0.73 long, 0.9 tall, one every 0.9 | `fang`: two stretches of one mesh, `rake` how far the point leans |
+| Toe claw | its sole flat on the ground, its top falling to a point at the ground; 0.54 wide, 0.94 tall, 1.5 long | `toe_claw` |
+| Fin of the spine | blunt: a top half as thick and 0.47 as long as its foot, pushed 0.39 of the foot's length toward the tail so its back edge overhangs; 0.6 thick, 1 long, 1.2 tall. Under the tail, small ones 0.5 square | `fin` |
+| Eye | a window of flat green SUNK 0.6 in the skull's side: back edge straight, top under the ridge, then a slant at 41 degrees down to a point at 0.62 of the skull's height, a short straight drop, a notch back under the point. A lighter square 0.65 across low in its front half. Frame: 0.65 behind, 0.75 over, 1.3 under, a post 0.4 wide in front | boxes round a pane a quarter thick; one picture for the whole side (`side`, `opening`, `frame`, `eye`) |
+| Roof | flat, and it runs on into the snout's top a tenth lower. A ridge 0.4 higher over each eye, from 1 out to the edge, falls to the snout's height over its last third. The back wall stops a step under the roof | a flat roof box, a ridge box and a falling prism a side |
+| Neck (between eye and snout) | 0.7 long, 1.2 to 1.1 half across: a bar over, a bar under, a window 0.75 square between, its green sunk 0.3 to 0.5 | three meshes, the green one inset half a unit |
+| Snout | a box with level, PARALLEL sides: 2 across (0.42 of the skull's back, 0.61 of the braincase's front), 2.4 tall (0.61 of the skull), 2.75 long; its foot a unit above the braincase's; its top steps 0.4 down over its last quarter. A nostril slot 0.6 by 0.3, 0.65 to 0.87 of the way along. Nothing stands on it. Its underside is green | `snout` and `nose` meshes |
+| Braincase from above | narrows from 2.35 half across at the back to 1.65 at its front, then steps in to the neck | a box: a head is inside it |
+| Lower jaw | a tray a unit deep with a thin floor, filled with green; 1.3 half across at the hinge narrowing evenly to 0.8 at the chin (1.1 of the snout's width where the snout starts, 0.8 at its tip); 5.7 long, stopping a quarter short of the snout's tip. Behind, blocks rise 0.9 to the braincase | `tube` (one bent bar hinge to hinge) and a floor mesh |
+
+What the body forced, and what was done:
+
+- **The braincase cannot narrow** (the head is a 10-unit cube in it). So the snout's width is 0.61 of the braincase's
+  FRONT (7.5 of 13.5 units), the ratio the view from the front shows. At 0.42 of the back it was sent back as
+  "too thin".
+- **The snout's foot is higher on the skull than the boss's** (0.4 of the way up, the boss 0.26), so the face shows
+  under it. The head sits in the lower half of the braincase; the skull is a hood 2.2 studs tall and 3.4 long.
+- **The jaw runs under the braincase's side round the head**, bent at the cheek, and only then closes in to the
+  boss's outline under the snout.
+
+### The kit, past boxes
+
+`make_rex.py` adds to `make_equipment.py`'s boxes:
+
+- **A mesh is a chain of stretches** (`mesh`): rings of four corners, each stretch from one ring to the next, the
+  rings between two stretches shared. A taper, a point, a slant and a bend are each ONE mesh (the user's rule from
+  the Boombox and the Hand Crossbow: never steps of boxes, never two boxes crossed). Builders: `fang`, `fin`, `gem`
+  (a cut stone), `prism` (a slanted slab: a four-cornered profile carried sideways), `tube` (a bar bent along a
+  path, mitred at each bend), `toe_claw`. Every face is wound to look out whatever order its rings run in
+  (`stretch_faces`), so a mirrored mesh needs no care.
+- **Every mesh face has its own picture, laid at the face's own shape** (`Laid`): a pixel a unit, the face's four
+  corners where they fall in it, every pixel of the picture painted (`filled`), so no pixel is stretched and a
+  sample on a slanted edge reads the face's own colour. A face a hair over a whole number of pixels takes that
+  number, and corners are held inside the picture: at 3.0001 pixels tall the export's edge check found a second
+  colour beside six claws.
+- **A painter can read where in the piece a pixel is** (`Laid.place`): the braincase's side is ONE picture
+  (`frame(z, y)`, `eye(z, y)`) that its boxes (`sampled`, `framed`) and its slanted meshes (`of_side`, `of_pane`) all
+  read, so a window that crosses five pieces lines up. A mesh moved onto the body remembers how far (`moved`), or
+  `RexOnBody` paints by its place on the body and differs from the piece's own file (it did: no nostril, a darker eye).
+- **`check_seated`**: every corner of a crystal's or strut's foot must be inside another piece of its own group. A
+  spike set ON a face and tipped lifts an edge of its foot off it (section 32, the Boombox's antenna). `sunk_ring`
+  carries the foot's corners on into the seat along the spike's own edges, so the shape above the seat is as drawn.
+  The first run of the check named 12 feet; all 50 pass.
+- `check_outside` and the flicker check take meshes (each stretch a convex shape).
+
+### What the user sent back (their words)
+
+| Round | Sent back | What it was |
+| --- | --- | --- |
+| 1 | "the crests / fins / barbs / claws / spur are not connecting with the model bones, this happened in the boombox too" | spikes set on a face and tipped; now sunk, with `check_seated` |
+| 1 | "make the eye, mouth and teeth more like the real trex ... it seems like it's from a different boss ... study the model of the trex throughly so you can make it's mini version" | needle spikes, a painted square gem for an eye, a flat wide snout, thin jaw bars: my shapes in its colours |
+| 2 | "the nasal / snout doesn't match the jaw like in the original trex" (with the view from above) | a narrow snout box over a wide V of a jaw; the jaw must lie under the skull's own outline |
+| 2 | "the eye doesn't have a separation between the green of the 'bridge_glow'" | two windows with bone between them on the boss had none: a post of bone in front of the eye |
+| 3 | "It's not too thin? Look at the trex from the front" | the snout at 0.42 of the braincase; the front view compares it with the braincase's front (0.61) |
+| 3 | "the actual trex doesn't have a block on the top of the snout / funnel ... it's the actual snout that goes a little bit down ... study the model completely, so it is exactly like it" | a nasal plate and a sloped roof I had made up; the roof is flat and runs into the snout |
+| 4 | "Good" | |
+
+Rules that came out of it:
+
+- **Boss equipment is a miniature of the boss, compared feature by feature against its model.** The right palette on
+  other shapes reads as another creature. Nothing the boss does not have (a crest on the skull, a plate on the
+  snout): the nape's two fins and the knee spurs are mine and were let stand, but ask first next time.
+- **Measure, as numbers, before drawing; compare from five sides before showing.** Each round that was sent back
+  matched the boss from the side I had looked from and not from the next one.
+- **A window the boss has sunk is sunk** (a pane behind a frame of real pieces), and then its outer face needs no
+  drawn outline: a dark painted rim round a real recess read as a second border.
+- **Look at what separates each feature from the next** (a post, a bar, a step), not only at the features.
+- **Two small green or dark marks side by side read as eyes** (Textures.md section 4's nail heads): a nostril and a
+  window of the same size on one face, two pits either side of a ridge, a seam either side of the back.
+- **The user reviews in Blockbench by piece name** (`bridge_glow`, `nasal`): name pieces for what they are, and keep
+  the names from round to round.
+- A fin on a standing body is swept DOWN the back (toward the tail), as the boss's are swept along its spine.
+- The bone's field is the boss's own colour (232, 212, 172, the ramp's third tone at `bone(1)`); a tone darker read
+  tan beside the boss.
+
+### In numbers, and what is left
+
+RexSkull 23 boxes and 31 meshes (726 triangles), 1.88 x 2.24 x 3.43 studs; FossilPlate 58 and 13 (778), 4.50 x 3.07 x
+2.02; RexLegs 57 and 18 (892), 2.73 x 2.18 x 3.99. Checked: the three build checks, the export (0 sides with another
+colour beside them) and the FBX with back faces culled (no holes), all offline; the user's own review in Blockbench.
+Not on a real avatar, not in Studio.
+
+### Into the game (2026-12-03, on the user's word)
+
+Section 22's order, the export byte for byte the round approved in Blockbench, plus **a glow**: `export_obj.py`
+writes `<Model>_emissive.png` for a model in its `GLOWS` (white where the laid-out texture is one of `make_rex.CRYSTAL`'s
+seven colours, gutters included), `upload.py` sends it as a third Decal, and `build_models.luau` puts it on each
+handle's SurfaceAppearance (`EmissiveStrength` 0.6 at rest, tint (150, 255, 175)); `EquipmentTricksController` raises
+and flares it while a trick is up or goes off. Three Models, six Decals; `equipment_models.rbxm` rebuilt (Rojo shown
+an empty file first), `fetch_meshes.py` run. The data: `Data/Equipment/RexSkull`, `FossilPlate`, `RexLegs` (the Tyrant
+set, `EquipmentCore.SETS`), their tricks in `TricksCore`.
+
+| Model | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- |
+| RexSkull | 118244688939611 | 97748481250620 | 87242034266371 |
+| FossilPlate | 81318038558555 | 120190598770493 | 110150510876516 |
+| RexLegs | 102567544252029 | 89530685981631 | 125335090961467 |
+
+Not yet checked in Studio: the Game place's Studio had no Rojo sync that day, so the blank-MeshPart count and the
+avatar wearing them are owed. The tail is welded to the waist and pokes through a cape.
+
+### Moving parts: the tail's bones and the jaw on joints (2026-12-04, uploaded the same day on the user's word)
+
+The user asked for the set to move ("the tail going left to right slowly or other things"). A mesh moves in the game
+only if it is its own: so `make_rex.py` cuts the groups, the pieces themselves unchanged (every face of the approved
+round is still there, compared face by face):
+
+- **RexLegs**: `Hips` (sacrum, buckle, pelvis: still on the waist) and `Tail 1` to `Tail 5`, each bone with its wings,
+  fin, barbs and the cord it starts at, the tip the fifth. Each turns at the middle of its cord (`tail_pivots`), where
+  the bone before it ends a gap short, so a bone turned 10 degrees still clears the one before it.
+- **RexSkull**: `Rex Skull` and `Jaw`, the lower jaw's U under the snout with its floor and teeth, hinged across the
+  two cheek bends (`JAW_PIVOT`). Behind the bends the bar runs beside the head over the shoulders and cannot drop: it
+  stays on the skull as two side bars (`jaw_side_right`, `jaw_side_left`), each closed at the bend. The U carries on
+  0.75 into each (a plug shrunk to 0.6, hidden in the bar), so the bend shows no hollow as it opens. Its first try (a
+  plug 1.25 long, 0.8 of the bar) rose 0.3 into the cheek and the eye's jamb as the jaw opened: `check_joints` named
+  them.
+- `attach.json` carries each moving group's `pivot` (units, in the piece), `export_obj.py` writes it as
+  `pivot_from_middle`, `build_models.luau` puts an Attachment named `Pivot` in the handle, and `equipmentPieces` reads
+  it (`TPiece.Pivot`; the worn attachment is the handle's other one). The game moves them (Animations.md 29).
+- **`check_joints`** (in `build`): every moving group at the ends of its motion (`JOINT_LIMITS`: the jaw 30 degrees
+  open, every tail bone 10 either way, 10 up, 8 down, together and curled every way) against the body and every piece
+  it does not join. It prints `joints: 7 poses at their limits, nothing moved into the body or another piece`.
+
+| Model | What changed on the upload | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- | --- |
+| RexLegs | the model only (eight meshes where there were three: LeftLeg, RightLeg, Hips, Tail1 to Tail5); its texture and glow came out byte for byte as before, so their ids stayed | 109260042444770 | 89530685981631 | 125335090961467 |
+| RexSkull | the model (RexSkull, Jaw), its texture and its glow (the two caps and plugs are new faces in the atlas) | 91414566102994 | 79279852363599 | 105629370384299 |
+
+The ids they replace are in `asset_ids_old.json` under "2026-12-04 before the tail and jaw split". The order: `export_obj.py`
+the two models, `to_fbx.py` with `EQUIPMENT_CULL=1` first (no holes), the old ids moved out of `asset_ids.json` and the
+export folders' `upload.rbxm` / `upload_stripped.rbxm` deleted (upload.py fetches only a missing one, and build.sh would
+build the old meshes from a stale one), `upload.py RexSkull RexLegs`, `build.sh`, `fetch_meshes.py`. A leg's mesh came
+back under its old id: Roblox gives the same mesh the same asset.
+
+`Assets/effects/tyrant/obj_mesh.py` writes the next round's `.obj` files as Roblox mesh files (version 2.00) so the
+offline renderers draw a round before it is uploaded (`make_worn.luau <out> <meshes folder>`); checked against an
+uploaded mesh drawn beside it. **ror draws a MeshPart's mesh at `Size / InitialSize`** of its bounds: a stand-in built
+in lune without `InitialSize` drew every piece its own size squared (the skull 12 studs long), the Tyrant tricks' first
+film included. Set both.
+
+## 37. A second set from a boss's body, with a round body part and things held (the Brood set, 2026-12-04)
+
+The Spider Queen's drops (PlanEquipment.md section 5): **Queen's Fangs** (Head), **Spider Legs** (Torso: torso, both
+arms and six legs of hers, each leg a mesh of its own on the waist) and **Silk Boots** (Legs). Built by
+`Assets/models/Equipment/blocky/make_brood.py` on section 36's kit. Approved in Blockbench after five rounds; **not
+uploaded, no data files, no trick built**. Section 36's order (measure the boss as numbers first) held and saved its
+three rounds; these five were about other things. **Start from "What would have saved four rounds".**
+
+```sh
+cd Assets/models/Equipment
+blender -b ../Bosses/Spider/Spider.blend --python blocky/study/spider_dump.py   # study/spider_mesh.json, spider_bones.json
+python3 blocky/study/spider_parts.py [bone ...]   # each bone's piece of each material as a box (and its connected pieces)
+python3 blocky/study/spider_detail.py eyes|fang|spikes|leg 2|blade 2|knee 2      # one part, corner by corner
+python3 blocky/study/spider_sections.py           # the abdomen and thorax in sections: bone, red and dark apart
+python3 blocky/study/spider_views.py              # big flat-colour renders of her parts
+python3 blocky/make_brood.py preview              # QueensFangs / SpiderLegs / SilkBoots .bbmodel, BroodOnBody.bbmodel,
+                                                  # attach.json, preview/brood/*.png; fails on any check below
+bash -c 'python3 check_faces.py blocky/QueensFangs.bbmodel blocky/SpiderLegs.bbmodel blocky/SilkBoots.bbmodel blocky/BroodOnBody.bbmodel'
+python3 export_obj.py --to next blocky/QueensFangs.bbmodel blocky/SpiderLegs.bbmodel blocky/SilkBoots.bbmodel
+EQUIPMENT_CULL=1 blender -b --factory-startup --python to_fbx.py -- blocky/next/SpiderLegs    # holes = a face wound wrong
+```
+
+- **Never run `python3 blocky/make_rex.py` to get at its kit**: its build rewrites the Rex `.bbmodel` files. Import it
+  (`import make_rex as rex`), as `make_brood.py` does.
+- The shell here is zsh: `for m in $M` does not split a string of names. Wrap such a loop in `bash -c '...'`.
+- **`Assets/` is its own disk and is not in the repo's git.** Nothing there can be got back: copy a generator to the
+  scratchpad before a big rewrite, and look at a file's time before deleting it.
+
+### What would have saved four rounds
+
+1. **Two versions or more of anything worn on the face, as models side by side, before polishing one.** Her whole
+   face as a mask over the mouth was sent back ("like a gas mask"), then her head as a hood, then the eyes version lost
+   to the plainest one: her jaw and fangs. A boss's whole head on the wearer's face is not the default.
+2. **The creature's signature body part goes on, where it is on the creature relative to the wearer's body.** A
+   spider is its round abdomen as much as its legs: it goes out behind the waist as the Rex's tail does, not flat down
+   the back. Ask "what would a child draw for this creature" and check each of those is on the set.
+3. **Measure a round part's SILHOUETTE, material by material.** Her red core climbs to the tail; the bone round it
+   hangs to a level underside, stays wide and ends in a blunt dome (`spider_sections.py`). The first abdomen put bone
+   bands a fixed distance off the red, so it came to a point and climbed: "pointing too up, it's not really like the
+   one of the spider queen".
+4. **No hero feature twice.** The four blades on the back are the set's; a fifth and sixth on the boots were sent
+   back. The boots kept her knee and its tower.
+5. **A piece that grows from or holds another is cut from the other's own numbers, so their corners meet.** Burying
+   one piece in another passes `check_seated` and still reads as "a cube on top of it". See "Joins" below: three
+   rounds were joins.
+6. **The chest's centre is sculpted.** A small clasp on crossed straps was "underwhelming"; one of her eggs in relief,
+   cracked, with the red in the crack, was accepted.
+7. **It must be richer than the last boss's set.** Count its distinct features against the Tyrant set's before
+   showing it.
+
+### What the Spider Queen is, measured
+
+Her units; the set is at 1.8 units a unit of hers for the legs, 1.6 for the abdomen, about 3 for the fangs, 1.75 for
+the egg. Colours: bone (233, 213, 170), red neon (255, 58, 42), steel (229, 232, 237), dark core (33, 33, 38).
+
+| Part | Measured | In the set |
+| --- | --- | --- |
+| Face | an arrowhead: a stem, cheeks that flare, two upright planes swept back 50 degrees from a nose edge, a slit of red sunk 0.18 in each that falls toward the nose, a wedge of brow over them. Its lower edge is two bars from the cheeks down to the nose's point | only that lower edge: `jaw_bar`, a jawbone from a hinge on each side of the head, round the face's corner, to a point over the chin |
+| Chelicera, fang | a block 0.92 x 0.82 x 0.86 tucked under the cheek's lower edge; a steel fang 1.6 long, 0.68 x 0.57 where it leaves, tapering evenly, bowed out then hooked in | `chelicera_cubes`: a knuckle grown out of the jaw's underside, the fang (`tusk`, shape `FANG`) out of its end |
+| Leg | coxa 3.4, hip block 1.94 x 1.47, femur 6.4 (1.04 x 0.78 thickening to 1.39 x 0.9 at the knee), knee 1.56 x 1.69, tibia 3.1, a band 1.12 x 0.95, metatarsus 4.1, cuff 1.5 square, steel blade 5.9. Bars are wider ACROSS the leg's own plane than in it | `leg_cubes`: bars from a lump's middle to the next lump's middle |
+| Knee tower | 3.2 tall, 1.3 x 1.5 at its foot, its inner corner straight, its outer sides stepped in three times | `tower` |
+| Blade | as thick as wide, as fat half way as at its foot, 0.87 at two thirds, then a quick taper; its middle line bows out and comes back | `tusk` (a curve's three handles, shape `TUSK`) |
+| Thorax | a dark tube 1.25 half across, 2.5 tall, three ribs of bone round it; it runs straight into the abdomen's front, low, a rib on the join | rings on a dark core down the back; `thorax_stem` and `abdomen_rib` out of its foot |
+| Abdomen, red | an egg 9.6 long: 1.2 half across and 3.6 tall where it starts, 2.4 and 4.3 a third down; its underside rises 19.5 degrees | `abdomen_core` (fattened under the hoops, so red shows between them) |
+| Abdomen, bone | three hoops and a tail cap that hang to ONE level underside (5.0 to 5.5), 3.1 to 3.2 half across from a third to four fifths, the top climbing from 7.9 to 11.9 by half way; a blunt dome, still 2.2 half across a unit from its end. Over the front, eight spine plates each 2.7 tall step up, the red's flank bare under them | two `plate`s, three `hoop`s, `abdomen_tail`; hung 8 degrees (hers is level) |
+| Spine spike | red, blunt: foot 0.96 x 0.7, top half as wide and 0.4 as long, its steep edge toward the head, 1.4 tall, smaller toward the tail | `spine`, one on each plate and hoop, two on the dome |
+| Egg (`Bosses/Spider/anim/build_egg.py`) | 5.2 tall, 1.95 in radius, fattest under its middle; shell plates that meet on a zigzag crack, a cap over a second seam, the yolk's red in both; it stands in a ring of bone bricks | half of it in relief on the chest: `egg_cubes` |
+
+What the body forced: the legs' joints are bent to go over the shoulders and round the arms (lengths and thicknesses
+are hers); the abdomen has two plates for her eight; her eyes and brow are not on the set at all.
+
+### Joins: what "connected" means to the user
+
+Each of these was named in a review, by piece name:
+
+- **A holder is cut to what it holds.** The egg's nest is the shell's own lower rings a little bigger (`shell_at(y,
+  grow)`), its collar a band between two of the shell's rings, its steel teeth strips of one shell face a hair into it
+  (`tooth`, `on_shell`). Bricks under it and cubes on it were sent back twice.
+- **What grows out of a bar starts on the bar's own edges** (`chelicera_cubes`: its second ring is the bar's bottom
+  face, 3 long). For that the bar's faces must be flat: `rex.tube` keeps every ring level, which TWISTS a sloped arm
+  between two different mitres, so `jaw_bar` gives each corner of an arm's rings the height the arm has there.
+- **Two strips that meet are one width and one thickness and end on each other's corners.** A tipped box under the
+  shoulder strap stopped short of it: the chest strap is one bent mesh from the shoulder strap's front corners
+  (`chest_strap`). The back belt was half as thick as the straps that end on it. A forearm bar stood beside the wrist
+  ring, touching its edge: it stands on the ring's top, as wide as the ring is thick.
+- **A piece that joins two others reaches both, and is no bigger than the join** (the hinge on the side of the head:
+  first too far forward, then as tall as the eyes: "too big vertically which looks really bad").
+- **A face is left out only where something covers all of it.** A shoulder block overhung the arm it sat on and had
+  no underside. `check_hidden` now tries points all over every left-out face; its first run found six more.
+- **Legs clear the arms.** `check_clear`: no leg piece within a unit of an arm piece, or 0.3 of the abdomen.
+
+### The kit, past section 36's
+
+In `make_rex.py` (two small changes, the Rex files byte for byte the same):
+
+- A mesh takes `hide`: names of faces (`"0s3"`: stretch 0, the face from corner 3 to corner 0) that are not drawn.
+- **A ring may have more than four corners**: a round thing is a square with its corners cut (`octagon`, eight; the
+  egg's half rings, six). Its two ends are never drawn: bury them, or close one with a ring too small to see (`dot`).
+
+In `make_brood.py`: `tusk`, `tower`, `spine`, `hoop` (a band all round: four rings, inner and outer, start and end),
+`plate`, `jaw_bar`, `tooth`, `chest_strap`; `check_clear`, `check_hidden`, and a leg's socket half inside the back.
+`brood_preview.py` writes `preview/brood/`: the set worn, the head on the body and alone, each join close up with the
+legs and abdomen left off (`Brood_joins.png`), the back and a leg beside hers.
+
+### What the user sent back (their words)
+
+| Round | Sent back | What it was |
+| --- | --- | --- |
+| 1 | "Remove the blades from the feets, he already have the blades and legs coming out from it's back" | a blade on each boot |
+| 1 | "The center of the player torso seems underwhelming" | a small clasp where the straps crossed |
+| 1 | "I don't think it's good to have the entire head used like a gas mask, I would like to see different versions" | her whole face over the mouth |
+| 1 | "In general seems worse than the trex equipment when it should be better ... What about adding the characteristic part of a spider other than the legs? The rounded back" | no abdomen |
+| 2 | "The back rounded part should go out, like the tail of the trex ... lower the whole legs ... add another pair of legs" | the abdomen flat down the back |
+| 2 | "The legs are touching the shoulders and overlapping" | no clearance check |
+| 2 | "the connection of the fangs with the little block on the middle looks cheap, it looks like a cat" / "This thing on the eyes is not connected to them" / of the hood: "don't fix c, I don't like it" | the three heads |
+| 2 | "The things on the torso front of the player are not grabbing the egg correctly ... it's like disconnected" | straps that ended beside the shell |
+| 3 | "they are litteraly an cube on top of the egg ... connect the vertices between the two things" / "the 'cheliceras' don't connect with the jaw" | boxes buried in a round thing |
+| 3 | "The actual jaw and fangs are a little far from the face" / "The 'temples' ... are a little forward ... too big vertically" | a V jaw three units ahead of the face |
+| 3 | "The abdomen at the back I think it's pointing too up, it's not really like the one of the spider queen and is not connected correctly to the thorax" | bone that followed the red core |
+| 4 | "Good", "Go with version A", and four joins by piece name (a strap, a missing face, the belt, the forearm bar) | "Joins" above |
+| 5 | "Good" | |
+
+### In numbers, and what is left
+
+QueensFangs 6 boxes and 5 meshes (244 triangles), 1.65 x 1.10 x 1.75 studs; SpiderLegs 54 and 94 (2,822) in nine
+meshes, 5.67 x 5.59 x 4.45; SilkBoots 34 and 2 (504), 2.31 x 1.98 x 1.52. Checked offline: the build's checks, 0 pairs
+of faces in one plane, the export (0 sides with another colour beside them), the FBX with back faces culled (no
+holes). Not on a real avatar, not in Studio. **Left**: the upload and data files (on the user's word), the red as a
+glow mask (section 36, "Into the game"), the tricks (the Spider Legs' text in PlanEquipment.md says four legs; the
+model has six), and whether the rear blades, which stop an eighth of a stud over the ground and are welded to the
+torso, want to move. The eyes version of the head is unbuilt; its shapes (`visor_cubes`, `fangs_and_eyes_cubes`) are
+still in `make_brood.py`.
+
+The Blockbench MCP's tools came and went all day (a call a minute after a working one answered "no such tool", then
+the server refused connections): load the files while it answers (`loadModelFile`, closing only tabs whose `saved`
+is true) and judge the look on `bbrender` sheets, which never needed it.

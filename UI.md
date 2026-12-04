@@ -493,8 +493,12 @@ line before showing it.
   card before the panel is in. Only what is in view as the screen opens deals; the rest are in already.
 - **A screen opens where it lands**: a scroll's `CanvasPosition` is set on the frame as it is built, never deferred,
   or the top draws for a frame first.
-- **Never the engine's scrollbar** (`ScrollBarThickness = 0`): `GlobalClient.UI.Scrollbar` beside the window, in its
-  margin, with room made for it (narrower content, never a thinner bar). Size the canvas in offset.
+- **Never the engine's scrollbar** (`ScrollBarThickness = 0` and `ScrollBarImageTransparency = 1`: at thickness 0 the
+  engine still drew its thumb as a 1 px line down the window's edge): `GlobalClient.UI.Scrollbar` beside the window, in
+  its margin, with room made for it (narrower content, never a thinner bar) **only while the list overflows**: content
+  laid out with `Scrollbar.Spread` / `Widen` from the bar's `Room` takes the room back while it fits, glides in to make
+  way before the bar unrolls out of its middle (its thumb riding it, swollen and lit), and closes up after it rolls up.
+  Size the canvas in offset.
 - **Buttons side by side answer the hand alike**, and a picture on a button rides the button's growth with only a
   little of its own: a gift box swelling 15% inside a slab that barely moved read as "only the icon grows".
 - **Something sold is shown big enough to want** (the reference shop's cards fill half a row or a whole one), with a
@@ -741,6 +745,17 @@ Rendered by `tools/uimatt/DailyRewards.story.luau`; previews in `Assets/ui/daily
   tomorrow's card winks once a claim has settled; a week's last day claimed turns the screen to the next week so the
   streak reads as going on, and a finished week opens on the next one; day 7 thumps harder; the screen opens by itself
   once a lobby visit when a reward waits and nothing else covers the lobby.
+- **The Gems climb in pictures** (2026-12-03, after Survive a Million Monkeys' cards): days 1 to 6 draw the gem, the
+  trio, the pouch, the pile, the heap and the chest by their place in the week (`Cards`' PICTURES, each sized to fit
+  76 px of height between the plate and the value), and a day 7 of Gems the vault. Behind each, a still sunburst and a
+  soft light in the card's colour (the Showcase atlas's Rays and Glow cells), dimmed once claimed: still, so a waiting
+  screen redraws nothing for it.
+- **A day 7 that names no gun pays Gems** (`IsGemsPrize`), as one whose gun is owned already does: before, only the
+  owned gun counted, and a day 7 of Gems drew no picture.
+- **A gun only the daily rewards give** (`TGun.IsDailyPrize`) wears DAY n in pink with the gift box on its weapons card
+  where the price would be; its details panel's cost block (`DetailParts.Cost`'s `Gift`) reads DAILY REWARD over FREE
+  ON DAY n in pink with the gift box, and its slab says DAY n instead of BUY. Previews: `week1-rocket-launcher.png`,
+  `week2-gem-vault.png` and `weapons-daily-prize.png` (before: `before-gem-ladder.png`).
 
 ### The art behind a thing on show: Showcase (2026-11-23)
 

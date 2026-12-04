@@ -90,4 +90,10 @@ return table.freeze({
 	SkullDemon = "SkullDemon",
 	SkullBurning = "SkullBurning",
 	PaperPlane = "PaperPlane",
+	Hanger = "Hanger",
+	Grid = "Grid",
+	OpenHelmet = "OpenHelmet",
+	Chestplate = "Chestplate",
+	Greaves = "Greaves",
+	Amulet = "Amulet",
 })

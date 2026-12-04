@@ -7,7 +7,7 @@ run did not move. On 2026-12-02 the tools learned crits, the overkill pierce and
 the ladder and four guns were set again for them (section 9, "Crits and jackpots"). Read it before adding a gun or
 changing one's numbers in `src/Global/Data/Guns`. Section 7 is what abilities cost in a run, section 8 how hard a boss
 hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each gun
-step is bought, how tough a body is.
+step is bought, how tough a body is. Section 10 is what the daily rewards pay.
 
 ## 1. The ladder a run climbs
 
@@ -29,14 +29,17 @@ special weapons (PlanWeapons.md).
 
 | Tier | Starter (free) | Paid guns (Uncommon) | Gems |
 | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Mythic Spatula, 2,000) | 700-900 |
-| 2 | Double Barrel | SMG, Pump Shotgun (and the Rare Auto Shotgun, 3,400) | 1,800-2,600 |
+| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Epic Fireball, 1,500; the Legendary Hand Crossbow, 1,750; the Mythic Spatula, 2,000) | 700-900 |
+| 2 | Double Barrel | SMG, Pump Shotgun (and the Rare Auto Shotgun, 3,400; the Epic Whip, 3,800; the Legendary Boombox, 4,200; the Mythic Dice Cup, 4,500) | 1,800-2,600 |
 | 3 | Assault Rifle | AK-47, SCAR, Sniper | 6,000-7,000 |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun | 12,000-13,000 (a Legendary or Mythic to come: 25,000-28,000) |
 
 - A starter is `Price = 0` and `Rarity = "Common"`, and only a starter is either. One per tier: `LoadoutCore`
   takes the gun of price 0 as the tier's starter.
 - A new gun's price sits inside its tier's band, and its rarity says how special it is in that tier.
+- **A gun only the daily rewards give** (`TGun.IsDailyPrize`: the Rocket Launcher, week 1's day 7, since 2026-12-03)
+  keeps its price as its worth (its place in the tier, its upgrades' cost), but no Gems buy it, no shop features it
+  and no bundle holds it (section 10).
 - **The rarity is also a folder.** `GunsCore.GetModel` loads the model from `Assets/models/Guns/<rarity>/`,
   so changing a gun's rarity means moving its model file to the matching folder.
 
@@ -62,10 +65,10 @@ The scores on 2026-12-02, the spacing to keep, with each gun's damage a second i
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Spatula 1.43 (74) |
-| 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145) |
-| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), SCAR 3.96 (266), Sniper 4.29 (224), Grenade Launcher 4.52 (236) |
-| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Eye Book 6.60 (933) |
+| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
+| 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136) |
+| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), SCAR 3.96 (266), Sniper 4.29 (224), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304) |
+| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Laser Cannon 6.48 (594), Eye Book 6.60 (933) |
 
 Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
 2026-11-29 ones (0.31, 1.59, 2.82, 4.70), and every boss column is about 10% over what it was, as every boss's health
@@ -139,6 +142,133 @@ a 7 stud burst). What it measured:
   45 bodies, the Double Barrel's 1.56). A bowled body that lives is shoved 4 studs along the flight.
 - The boss column is every blow landing (the flip's too) on a boss stood at: a melee's range is not the guns' 20 and
   45 studs.
+
+**A fireball (the Fireball, 2026-12-03)** is a shot that flies, dealt in the tools as a rocket is (`crowd.luau`), leaving
+the palm `FireballCore` RELEASE (0.1 s) after the cast: it stops in the first body on its line, and when it gets there
+that body takes Damage, the rest within SplashRadius SPLASH_SHARE of it, the survivors shoved out. Its worth is the
+burst's width, and it jumps where the crowd's spacing is passed: at 36 every 0.75 s a 5 stud burst scored 0.91 and a 6
+stud one 1.27. At 34 every 0.8 s within 6 studs (a shove of 2.5) it scores 1.15 (x1.15 over the Multi Pistol, x1.24
+under the Spatula, room for the tier's Legendary between) at 47 a second into a boss, over the Pistol's 33; 34 still
+takes a wave 1 Basic (33) in one ball. 50 every 0.6 s within 8 studs, the first guess, scored 2.45.
+
+**A bolt that sticks (the Hand Crossbow, 2026-12-03)** is a shot that flies, dealt in the tools as `WeaponService`
+deals it (`crowd.luau`): it stops in the first body on its line and hurts it for Damage when it gets there, then joins
+that body's stack, which blows `Stick.Fuse` after its first bolt for `Stick.Damage` a bolt, the body the whole of it and
+the rest within the stack's radius the splash's share, where the body stands or fell. Aimed at the nearest body, the
+bolts pile into it until the blow. Its worth is the blow's radius, not its damage. The first round (9 and 24 a bolt
+every 0.5 s, a 1 s fuse, 3.25 studs and 1 a bolt) scored 1.34 at 73 into a boss, and the user found it underwhelming
+next to the Fireball: a 1 s fuse holds two or three bolts, so its blow reached 5 studs at best, under the Fireball's 6
+on every shot. Each other tier's Legendary has a moment of 10 studs (the Boombox's ring, the Lightning Staff's strike)
+and sits x1.01-1.02 under its Mythic. So the fuse outlasts four shots (1.55 s; at 1.5 the fourth bolt races the blow)
+and four bolts blow 8 studs wide: 3.5 studs and 1.5 a bolt, 12 a bolt's hit and 15 a bolt in its blow, a shove of 4,
+scores 1.40 (x1.22 over the Fireball, x1.02 under the Spatula) at 59 a second into a boss. A wider blow did not fit the
+tier: 3 studs and 2 a bolt (7 at three bolts, every 0.4 s on a 1 s fuse) scored 1.67, 5 studs and 2.5 a bolt 2.13. **A bigger
+bolt hit scores less** (16 and 12: 1.23): the bolts kill the body before its stack grows. Firing every 0.4 s with a
+1.25 s fuse, 7 and 12, 3.25 studs and 1.5 a bolt, also scored 1.40, at 7 a hit and 52 into a boss. A bolt and its
+blow (27) no longer take a wave 1 Basic alone; two do, and a full stack's splash (45) takes every Basic within 8 studs.
+
+**A thrown flask (the Poison Flask, 2026-12-02)** is dealt in the tools as `WeaponService/Spells/Flask` deals it
+(`crowd.luau`): thrown at the nearest body, it breaks where that body stood after its release and its lob, everything
+within its splash takes Damage, and its puddle lies there; every body standing in any puddle takes one puddle's tick
+each FlaskCore TICK (0.25 s), so piled puddles do not stack. Its worth is the puddle's radius and how long it lies:
+a 7 stud puddle for 4 s scored 3.87 at 90 and 14 a tick, and no damage placed it (130 and 14: 3.96); 9 studs for 5 s
+scored 4.77 at 110 and 20. At 110 every 0.75 s, a 9 stud splash and a 9 stud puddle for 4 s at 18 a tick it scores
+4.60 (x1.02 over the Grenade Launcher, under the Lightning Staff's 4.67) at 233 a second into a boss: its break and a
+puddle under the boss all the while (72 a second). Its weakest crowd is the small one (1.58 into 6 bodies).
+
+**A bolt that jumps (the Lightning Staff, 2026-12-02)** is dealt in the tools as `WeaponService` deals it
+(`crowd.luau`): a plain shot, and from the body it stops in the bodies `GunsCore.ChainOrder` picks as it is fired (the
+nearest not yet struck within the radius of the last), each struck 0.05 s after the one before for its share of the
+shot, if still standing; every 6th shot also a thunder strike (`TGun.Strike`) on the body it stopped in, 0.3 s later,
+on everything within its radius, shoving the survivors out. The chain alone, four jumps at 80% within 13 studs, scored
+4.67 at 120 every 0.5 s (264 into a boss). With the strike (the user asked for it, 2026-12-02) the bolt and its jumps
+came down to keep that place: at 95 damage, four jumps at 60% and a strike every 6th cast at 250% within 10 studs it
+scores 4.65 (x1.01 over the Poison Flask, x1.02 under the Minigun) at 296 a second into a boss, the strike landing on a
+boss with the shot (under the Minigun's 308). A strike every 6th at 200% within 10 studs and the bolt's 120 scored
+5.26 at 352: past the next tier's starter. Its best crowd is the thick one (7.2 kills a second into 45 bodies, the
+Sniper's 5.5).
+
+**A beat (the Boombox, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Beat` deals it (`crowd.luau`): the
+player beats once a body is in the ring's reach (as a swing waits), the ring runs out from the feet at BoomboxCore's
+RING_SPEED, each body it reaches takes the blow and walks slowed, every 4th beat is the drop (2.5 times the blow, 1.6
+times the reach, the survivors shoved out). **A ring round the feet hits every body queued there**, so past about 20 a
+beat its score hardly moves (3.2 at 20, 3.2 to 3.5 at 40 to 50, any radius 5 to 8) and a small blow places it: 14
+every 0.5 s within 10 studs scores 2.75 (x1.04 over the Auto Shotgun, x0.96 under the Assault Rifle), 10 scored 2.31
+and 12 within 12 studs 2.78. Its slow costs it score here (the bodies arrive later) and buys the player room the tool
+does not count. A blow that small deals a boss 42 a second, under the Double Barrel's 127, so a boss takes BOSS_SCALE
+(3.2) of each beat: 136. Its worth is the thick crowd (5.0 kills a second into 45 bodies, the Auto Shotgun's 3.1); into
+6 bodies it is the tier's weakest (0.79).
+
+**The beat's grace (2026-12-03)**: the blow's front runs `BoomboxCore.Tune.GRACE` (1.5 studs) ahead of the drawn ring
+and reaches 1.5 past its edge, so a body the player sees the ring touch is always hit. The tools deal on it
+(`BoomboxCore.HitFront`): 14 a beat then scored 2.90, over the Dice Cup and the Assault Rifle, so the beat went to 13
+(2.77) and BOSS_SCALE to 3.45 to keep a boss's 136.
+
+**A strum (the Electric Guitar, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Strum` deals it
+(`crowd.luau`): the player strums at the nearest body once one is in the cone's reach (as a swing waits), the wave runs
+out from the feet at GuitarCore's WAVE_SPEED in a cone down the aim (40 degrees either way, 4 more dealt), each body
+its front reaches takes the strum and is shoved back (Knockback, 40% of it at the reach), and every 8th strum's pyro
+rolls an arc of fire over the same cone behind it (FIRE_SPEED), each body it reaches burnt once for FIRE_SCALE (5) of
+the strum and thrown FIRE_SHOVE back. **A cone is weak on a few bodies and strong on a crowd, and its size places it,
+not its blow**: the bodies are only struck once they walk into it, and a big enough cone kills them about as fast as
+they come. Round 1 (24 studs, 30 degrees, six jets down the aim line): 50 every 0.35 s scored 4.69. Round 2 (the user
+asked for a wider, longer wave and a stronger pyro): at 32 studs and 40 degrees, 50 every 0.35 s scored 5.76 and 30 every
+0.35 s still 5.14, so the reach came back to 28; 34 every 0.44 s scores 4.71 (x1.01 over the Lightning Staff, x0.99
+under the Minigun), 1.34 kills a second into 6 bodies (the staff's 1.79) and 8.4 into 45 (its 6.9). 34 keeps a round 1
+Basic (33) to one strum: 30 every 0.38 s scored 4.69 too, but took two. A boss takes BOSS_SCALE (2.2) of each strum and
+the fire once: 304 a second, under the Minigun's 308.
+
+**A crack (the Whip, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Crack` deals it (`crowd.luau`): the
+player cracks at the nearest body once one is in the lash's reach, the lash reaches that body's distance
+(`WhipCore.Reach`, 5 to 24.7 studs; the blow `WhipCore.Strike` of it), and CRACK_AFTER later the bodies at its sweet spot take the crack's Power there and
+are shoved on along it, those its lash crossed LINE_SHARE of it. **A lash of fixed length scored 1.22**: the crowd
+walks in under it and only the lash's body touched what came close, so the cracker lands where the aim is and its
+distance is worth more damage instead (the design's "rewards keeping your distance"). That penalty is what the tool
+punishes most, since its crowd queues at the feet: at NEAR_POWER 0.5 it scored 1.39, 0.75 about 2.4, 1 (none) 2.81.
+At 0.85, a sweet spot 4 studs round the lash's last 7, half to what the lash crosses, 61 every 0.45 s scores 2.74
+(x1.04 over the Auto Shotgun, x0.99 under the Boombox) at 149 a second into a boss kept at the lash's length; 60
+scored 2.66 and 62 2.77. A player who backs off to keep the crowd at the lash's length gets more than the tool
+counts. Its weakest crowd is the small one (1.10 into 6 bodies); 61 still takes a wave 1 Basic (33) in one crack at any
+reach. With the crack 0.28 s after the press (CRACK_AFTER, from 0.17: the wind-up was a snap, 2026-12-03) it scores 2.73
+(149), the same within the tool's noise.
+
+**A throw of dice (the Dice Cup, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Dice` deals it
+(`crowd.luau`): thrown at the nearest body's feet on a flat floor (`Crowd.FlatCast`), `DiceCore.Throw` works out the
+two dice on the shot's seed, each body a die rolls through takes ROLL_SHARE once, each die blows where it stops by its
+face (shares 0.55 a 1 to 1.55 a 6, an average of 1), the survivors shoved out by the share's root, and doubles (one in
+six) are one giant crush at 1.5 times both blows, 5 studs wider. Its worth is the blows' width: at 46 every 0.8 s with
+blows 5 to 11 studs wide it scored 3.60, past the next tier's starter. **The score and the boss pull apart**: with
+blows 4.5 to 10.5 studs, 28 fit the band (2.84) and dealt a boss 107, under the Double Barrel's 127. Narrowed to 3.5 to
+9.5 studs, 34 scores 2.81 (x1.02 over the Boombox, x1.01 under the Assault Rifle) at 129 a second into a boss (both
+dice rolling into it and blowing on it, a double's crush at its share); 33 scored 2.77 at 126 and 36 2.87. The band
+between the tier's Legendary and the next starter is that thin: section 2's open question. Its best crowd is the thick
+one (5.2 kills a second into 45 bodies, the Auto Shotgun's 3.1); into 6 bodies it is near the bottom of its tier (0.82).
+
+**Its lucky throw (2026-12-03)**: every sixth throw (`DiceCore` LUCKY_EVERY, on the server's count) rolls each die
+three times and keeps the best (LUCKY_ROLLS): each die a 5 or 6 seven times in ten (a plain one's one in three) and
+doubles 30% of the time (one in six). Its blows are worth 3.02 shares of Damage on that throw against a plain throw's
+2.17 (a double's crush counted), and the tools roll it too (`guns.luau`'s bossDps
+weighs every pair of faces at its odds, plain and lucky). At 34 with blows 3.5 to 9.5 it scored 3.01 and 136 on a boss,
+past the Assault Rifle. Less damage hit the boss floor first (32: 2.91 and 128, the Double Barrel's 127 under it), so
+the luck was paid for in width: blows 3 to 8.5 studs (`FACE_RADIUS` 3, 4, 5, 6, 7, 8.5) at 34 score **2.81** again, at
+136 a second into a boss. Width moves the score in steps the tool's runs do not hold to a hundredth (33 with 3 to 8.5
+scored 2.74, 32 2.79): read three runs before trusting one.
+
+**Square blows (2026-12-03).** The blow is drawn and dealt as a square square to the die's way (`DiceCore.InBlow`),
+and dealt `GRACE` (0.75 studs) past its drawn sides, as every player blow is. At the round blows' 3 to 8.5 that scored
+3.18 (a square holds 4/pi of the circle's ground, more with the pad). The reaches (the middle to a side) came in:
+2, 2.75, 3.5, 4.5, 5.5, 6.75 scored 2.75; 2.25, 3, 3.75, 4.75, 5.75, 7 scored 2.92; **2.25, 3, 3.75, 4.5, 5.5, 6.75**
+scores **2.79** (the Boombox 2.77, the Assault Rifle 2.85) at 136 a second into a boss, Damage 34 unchanged.
+
+**The mega throw and the jackpot (2026-12-03).** Every 36th throw (`DiceCore` MEGA_EVERY) throws three dice, each the
+best of nine rolls (MEGA_ROLLS: triple a lucky die's luck); fused dice are now a group (`DiceCore.Fused`: three of a kind
+all three, TRIPLE_REACH 2 wider; else the first pair, the third blowing alone), and fused sixes are the jackpot
+(JACKPOT_REACH 3 wider, JACKPOT_SHARE 1.5 harder). `DiceCore.Worth(faces)` is a throw's value on one body; the tools roll
+it (`guns.luau`'s bossDps weighs every throw of faces at its odds: 30 plain, 5 lucky and 1 mega in 36). At Damage 34
+that scored 3.09 at 149 on a boss. Damage alone barely moved it (31: 3.01; 30: 2.99): crowd kills are capped by width,
+not by blow. The giant's extra reach came in (GIANT_REACH 5 to 2.5, the jackpot's kept) and Damage to **31**: **2.83**
+(the Boombox 2.77, the Assault Rifle 2.85) at **136** a second into a boss. The lune harness's `Random` is not Roblox's,
+so a seed's faces in the tools differ from the game's; their odds are the same.
 
 **A score written down is the last run's.** Change the tool (a rule in `crowd.luau`, how it aims) and run `guns.luau`
 again before recording any number: the Eye Book's 6.72 stayed in this table after the aim it was measured with was
@@ -485,3 +615,17 @@ free gun deals 45, 100, 186 and 605 a second; a health level costs 10 more each 
 - **A boss fight itself.** The 70% of it the gun is on the boss is an estimate, the same for every boss.
 - **Gold spent on anything but guns** (health levels, abilities, redeals), paid guns, equipment and potions.
 - **Skipped waves.** Each wave is fought alone, to its last body, with 5 s of countdown and 4 s of cards between.
+
+## 10. The daily rewards
+
+`DailyRewardsCore.REWARDS`, set on 2026-12-03 after Survive a Million Monkeys' (it pays 500, 1,000, 2,500, 5,000,
+10,000 and 15,000 Gems on days 1 to 6, a PERMANENT RPG found nowhere else on day 7 of week 1, and a 50,000 Gem chest on
+day 7 of week 2):
+
+- **Every week climbs the same**: 50 / 100 / 250 / 500 / 1,000 / 1,500 Gems on days 1 to 6, its climb at our prices,
+  about a tenth of its (its Laser Cannon 250,000, ours 21,000). Six days pay 3,400, about twelve solo runs to wave 30
+  (`RoundCore`: 6 Gems a wave, 60 a boss wave, 288 by wave 30).
+- **Day 7**: the Rocket Launcher in week 1 (`TGun.IsDailyPrize`, section 2; 5,000 Gems once owned, as the 28 days
+  start again), then 5,000, 7,500 and 10,000 Gems.
+- Before, the days paid 50 to 500 (825 in week 1) and every week ended on a gun also sold for Gems (AK-47, SCAR, Heavy
+  Sniper, Machine Gun).

@@ -1,11 +1,14 @@
 -- The settings screen's saved values (TProfile.Settings, SettingsCore), in both places. The client applies a change
--- at once and sends it here to be saved; a setting is stored only while it is not its default.
+-- at once and sends it here to be saved; a setting is stored only while it is not its default. Key bindings are kept by
+-- list and action name (TProfile.Settings.Keybinds) by KeybindsCore's rules, the client's own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -15,6 +18,12 @@ local ClientNetworkSettings = NetworkMeta.Client.Settings
 
 local VOLUMES = SettingsCore.Volumes
 local TOGGLES = SettingsCore.Toggles
+-- Each list's key in the profile: its EKeybindsPlatform name, so a save never depends on the wire's numbers.
+local LIST_NAMES: { [number]: string } = {}
+for name, platform in EKeybindsPlatform do
+	LIST_NAMES[platform] = name
+end
+local NO_BINDINGS: { [string]: TProfile.TKeybind } = table.freeze({})
 
 local SettingsService = {}
 
@@ -33,6 +42,12 @@ local function send(player: Player, profile: TProfile.TProfile)
 			then TOGGLES[ESettings.ShouldShowDamageNumbers].Default
 			else saved.ShouldShowDamageNumbers,
 		saved.ShouldShowDebugInfo or false
+	)
+	local keybinds = saved.Keybinds or {}
+	ServerNetworkSettings.SyncKeybinds.Fire(
+		player,
+		keybinds[LIST_NAMES[EKeybindsPlatform.PC]] or NO_BINDINGS,
+		keybinds[LIST_NAMES[EKeybindsPlatform.Gamepad]] or NO_BINDINGS
 	)
 end
 
@@ -64,10 +79,38 @@ ClientNetworkSettings.SetToggle.On(function(player: Player, id: number, isOn: bo
 	save(player, setting.Key, if isOn == setting.Default then nil else isOn)
 end)
 
-ClientNetworkSettings.ResetAll.On(function(player: Player)
+ClientNetworkSettings.SetKeybind.On(
+	function(player: Player, platform: number, action: string, slot: number, value: number)
+		local listName = LIST_NAMES[platform]
+		if not listName or not KeybindsCore.IsAction(action) or not KeybindsCore.IsValue(value) then return end
+		if slot ~= KeybindsCore.SLOT_PRIMARY and slot ~= KeybindsCore.SLOT_ALT then return end
+		DatabaseService.Update(player, function(profile)
+			local keybinds = profile.Settings.Keybinds or {}
+			local list = keybinds[listName] or {}
+			local current = list[action] or KeybindsCore.GetDefault(platform, action)
+			local binding = KeybindsCore.Apply(current, slot, value)
+			if binding.Primary == current.Primary and binding.Alt == current.Alt then return false end
+			local stored = KeybindsCore.Stored(platform, action, binding)
+			list[action] = if stored then { Primary = stored.Primary, Alt = stored.Alt } else nil
+			keybinds[listName] = if next(list) then list else nil
+			profile.Settings.Keybinds = if next(keybinds) then keybinds else nil
+			return true
+		end)
+	end
+)
+
+-- `platform` is the list of bindings the screen shows: the other list was not in front of the player.
+ClientNetworkSettings.ResetAll.On(function(player: Player, platform: number)
 	DatabaseService.Update(player, function(profile)
 		local saved = profile.Settings :: { [string]: any }
 		local hasChanged = false
+		local listName = LIST_NAMES[platform]
+		local keybinds = saved.Keybinds
+		if listName and keybinds and keybinds[listName] then
+			hasChanged = true
+			keybinds[listName] = nil
+			if not next(keybinds) then saved.Keybinds = nil end
+		end
 		for _, setting in VOLUMES do
 			hasChanged = hasChanged or saved[setting.Key] ~= nil
 			saved[setting.Key] = nil

@@ -14,8 +14,11 @@ local Workspace = game:GetService("Workspace")
 local kitLayers = require(script.Parent.kitLayers)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
+local heldRide = require(script.Parent.heldRide)
 local launches = require(script.Parent.launches)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local spatulaFx = {}
 
@@ -96,19 +99,20 @@ local Tune = table.freeze({
 	GHOST_GROW = 0.12,
 })
 
--- A holder's ribbon: two attachments moved onto the blade's root and tip each frame, the Trail between them.
-type TSlash = { Root: Attachment, Tip: Attachment, Trail: Trail, IsOn: boolean }
+-- A holder's ribbon: two attachments moved onto the blade's root and tip each frame on a carrier riding the Handle,
+-- the Trail between them.
+type TSlash = { Carrier: Weld, Root: Attachment, Tip: Attachment, Trail: Trail, IsOn: boolean }
 
 -- A holder's sparks: an unseen box riding the blade, its spark's emitter in it (born in its volume, locked to it, so
 -- a spark goes with the spatula rather than being left behind as a trail), and the emitter's size as authored.
-type TSparks = { Box: BasePart, Emitter: ParticleEmitter, Size: NumberSequence, IsClose: boolean }
+type TSparks = { Box: BasePart, Weld: Weld, Emitter: ParticleEmitter, Size: NumberSequence, IsClose: boolean }
 
 -- A batted body followed while it flies: its flight, the body (its `center` is where it is), its next spark, and
 -- whether a flip's has come down.
 type TFlyer = { Launch: launches.TLaunch, Body: any, NextSparkAt: number, HasLanded: boolean }
 
 -- A giant ghost swung with a flip: a copy of the spatula's mesh, grown about its grip, following the blade.
-type TGhost = { Part: BasePart, Grip: CFrame, HeldSize: Vector3, BornAt: number, StruckAt: number }
+type TGhost = { Part: BasePart, Weld: Weld, Grip: CFrame, HeldSize: Vector3, BornAt: number, StruckAt: number }
 
 -- One swing's air: four Beams (the crescent and the floor's arc, each a left and a right half, each half a Bezier
 -- from the front out to its side's edge) on eight attachments, sweeping out from the holder's `Feet` along `Way` to
@@ -214,9 +218,9 @@ local function blow(feet: Vector3, way: Vector3, reach: number, halfDeg: number,
 end
 
 -- The blade has crossed the front: a flash and a square ring at `at` (the blade), the ring facing along the swing's
--- flat `way`; the air and the streaks out from the holder's `feet` across the swing's sector, to its reach.
--- `isClose`: the holder's own first person.
-function spatulaFx.Smack(at: Vector3, feet: Vector3, way: Vector3, isFlip: boolean, isClose: boolean)
+-- flat `way`; the air and the streaks out from the holder's `feet` across the swing's sector, to its reach (`gun`'s, as
+-- its holder has it). `isClose`: the holder's own first person.
+function spatulaFx.Smack(at: Vector3, feet: Vector3, way: Vector3, isFlip: boolean, isClose: boolean, gun: TData.TGun?)
 	local size = if isClose then Tune.CLOSE_SCALE else 1
 	if isFlip then
 		burst("Flip", Tune.FLIP, at, Vector3.yAxis, size)
@@ -224,38 +228,42 @@ function spatulaFx.Smack(at: Vector3, feet: Vector3, way: Vector3, isFlip: boole
 		burst("Smack", Tune.SMACK, at, way, size)
 	end
 
-	local reach = if isFlip then SpatulaTune.FLIP_REACH else SpatulaTune.REACH
+	local reach = (if isFlip then SpatulaTune.FLIP_REACH else SpatulaTune.REACH) * PassivesCore.Area(gun)
 	blow(feet, way, reach, if isFlip then SpatulaTune.FLIP_HALF_ANGLE_DEG else SpatulaTune.HALF_ANGLE_DEG, isClose)
 	local from = feet + Vector3.yAxis * Tune.WAVE_HEIGHT + way * Tune.WAVE_AHEAD
 	burst("Wave", Tune.WAVE, from, way, reach / SpatulaTune.REACH * (if isClose then Tune.WAVE_CLOSE else 1))
 end
 
 -- The ribbon behind the blade of the spatula held by `key` (a character): `root` and `tip` where the blade is drawn
--- this frame; lit only while `isCutting` (spatulaMotion.IsCutting), as a sword's trail marks the cut: lit by speed,
--- walking and turning in first person lit it too and the spatula trailed.
-function spatulaFx.Blade(key: any, root: Vector3, tip: Vector3, isCutting: boolean)
+-- this frame on `host` (the Handle it is drawn with, where it stands as they are read); lit only while `isCutting`
+-- (spatulaMotion.IsCutting), as a sword's trail marks the cut: lit by speed, walking and turning in first person lit it
+-- too and the spatula trailed.
+function spatulaFx.Blade(key: any, host: BasePart, root: Vector3, tip: Vector3, isCutting: boolean)
 	local folder = templates()
 	local template = if folder then folder:FindFirstChild("Slash") else nil
 	if not template or not template:IsA("Trail") then return end
 	local slash = slashes[key]
 	if not slash then
+		local carrier, carried = heldRide.Carrier("SpatulaSlash")
 		local rootAttachment = Instance.new("Attachment")
 		rootAttachment.Name = "SpatulaSlashRoot"
-		rootAttachment.Parent = Workspace.Terrain
+		rootAttachment.Parent = carrier
 		local tipAttachment = Instance.new("Attachment")
 		tipAttachment.Name = "SpatulaSlashTip"
-		tipAttachment.Parent = Workspace.Terrain
+		tipAttachment.Parent = carrier
 		local trail = template:Clone()
 		trail.Attachment0 = rootAttachment
 		trail.Attachment1 = tipAttachment
 		trail.Enabled = false
 		trail.Parent = Workspace.Terrain
-		slash = { Root = rootAttachment, Tip = tipAttachment, Trail = trail, IsOn = false }
+		slash = { Carrier = carried, Root = rootAttachment, Tip = tipAttachment, Trail = trail, IsOn = false }
 		slashes[key] = slash
 	end
 
-	slash.Root.WorldPosition = root
-	slash.Tip.WorldPosition = tip
+	heldRide.Carry(slash.Carrier, host)
+	local unhost = host.CFrame:Inverse()
+	slash.Root.CFrame = CFrame.new(unhost * root)
+	slash.Tip.CFrame = CFrame.new(unhost * tip)
 	if isCutting ~= slash.IsOn then
 		slash.IsOn = isCutting
 		slash.Trail.Enabled = isCutting
@@ -273,8 +281,8 @@ function spatulaFx.Drop(key: any)
 	if slash then
 		slashes[key] = nil
 		slash.Trail:Destroy()
-		slash.Root:Destroy()
-		slash.Tip:Destroy()
+		local carrier = slash.Carrier.Part1
+		if carrier then carrier:Destroy() end
 	end
 	local ghost = ghosts[key]
 	if ghost then
@@ -303,21 +311,22 @@ local function sparksOf(key: any): TSparks?
 	box.CanQuery = false
 	box.CanTouch = false
 	box.CastShadow = false
-	box.Parent = Workspace
 	local emitter = source:Clone()
 	emitter.Parent = box
-	found = { Box = box, Emitter = emitter, Size = emitter.Size, IsClose = false }
+	found = { Box = box, Weld = heldRide.Weld(box), Emitter = emitter, Size = emitter.Size, IsClose = false }
 	sparks[key] = found
 	return found
 end
 
--- `key`'s spark box put on `frame` (the blade's middle, -Z toward its tip), `size` big: where its sparks are born and
--- what they ride. `isClose`: the holder's own first person, where they are drawn smaller.
-function spatulaFx.Polish(key: any, frame: CFrame, size: Vector3, isClose: boolean)
+-- `key`'s spark box put on `frame` (the blade's middle, -Z toward its tip) riding `host` (the Handle it is drawn with,
+-- where it stands as `frame` is read), `size` big: where its sparks are born and what they ride. `isClose`: the
+-- holder's own first person, where they are drawn smaller.
+function spatulaFx.Polish(key: any, host: BasePart, frame: CFrame, size: Vector3, isClose: boolean)
 	local found = sparksOf(key)
 	if not found then return end
 	local box = found.Box
-	box.CFrame = frame
+	heldRide.Place(found.Weld, host, host.CFrame:Inverse(), frame)
+	if not box.Parent then box.Parent = Workspace end
 	if box.Size ~= size then box.Size = size end
 	if isClose == found.IsClose then return end
 	found.IsClose = isClose
@@ -345,9 +354,9 @@ end
 -- ================================================================ The flip's ghost
 
 -- The giant ghost of `held` (the spatula's own mesh) swung by `key`, its grip on `grip` (the handle's frame where it is
--- drawn), `scale` of its full size (first person draws it smaller: it is in the face), for the flip struck at
+-- drawn, riding `host`, the Handle drawn there), `scale` of its full size (first person draws it smaller: it is in the face), for the flip struck at
 -- `struckAt` (os.clock; math.huge before the strike). Called each frame of the flip until GHOST_SECONDS after it.
-function spatulaFx.Ghost(key: any, held: BasePart?, grip: CFrame, struckAt: number, scale: number)
+function spatulaFx.Ghost(key: any, held: BasePart?, host: BasePart, grip: CFrame, struckAt: number, scale: number)
 	local ghost = ghosts[key]
 	if not ghost then
 		if not held then return end
@@ -355,17 +364,16 @@ function spatulaFx.Ghost(key: any, held: BasePart?, grip: CFrame, struckAt: numb
 		for _, child in part:GetChildren() do
 			if not child:IsA("SurfaceAppearance") then child:Destroy() end
 		end
-		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
 		part.CanTouch = false
 		part.CastShadow = false
 		part.Transparency = 1
-		part.Parent = Workspace.Terrain
 		local surface = part:FindFirstChildOfClass("SurfaceAppearance")
 		if surface then surface.EmissiveStrength = Tune.GHOST_GLOW end
 		ghost = {
 			Part = part,
+			Weld = heldRide.Weld(part),
 			Grip = grip:ToObjectSpace(held.CFrame),
 			HeldSize = held.Size,
 			BornAt = os.clock(),
@@ -378,7 +386,8 @@ function spatulaFx.Ghost(key: any, held: BasePart?, grip: CFrame, struckAt: numb
 	local grow = 1 + (Tune.GHOST_SCALE * scale - 1) * math.clamp((os.clock() - ghost.BornAt) / Tune.GHOST_GROW, 0, 1)
 	local offset = ghost.Grip
 	ghost.Part.Size = ghost.HeldSize * grow
-	ghost.Part.CFrame = grip * CFrame.new(offset.Position * grow) * offset.Rotation
+	heldRide.Place(ghost.Weld, host, host.CFrame:Inverse(), grip * CFrame.new(offset.Position * grow) * offset.Rotation)
+	if not ghost.Part.Parent then ghost.Part.Parent = Workspace.Terrain end
 end
 
 -- ================================================================ Bodies batted
@@ -415,8 +424,8 @@ local function stepFlyers(now: number)
 		if launch.IsFlip and not flyer.HasLanded and t >= flight.Seconds then
 			flyer.HasLanded = true
 			local at = SpatulaCore.At(flight, flight.Seconds) - Vector3.yAxis * SpatulaTune.BAT_HEIGHT
-			burst("Land", Tune.LAND, at, Vector3.yAxis, SpatulaTune.LAND_RADIUS / Tune.LAND_DRAWN)
-			launches.Landed(at)
+			burst("Land", Tune.LAND, at, Vector3.yAxis, SpatulaCore.LandRadius(launch.Swing) / Tune.LAND_DRAWN)
+			launches.Landed(at, launch.Swing)
 			local onLanded = spatulaFx.OnLanded
 			if onLanded then onLanded(at) end
 		end

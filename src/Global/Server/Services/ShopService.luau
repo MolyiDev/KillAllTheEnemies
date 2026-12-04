@@ -15,6 +15,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local PurchasesService = require(script.Parent.PurchasesService)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
@@ -80,6 +81,11 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, now: nu
 		elseif content.Kind == "Class" then
 			local classId = content.ClassId :: number
 			if not table.find(profile.OwnedClasses, classId) then table.insert(profile.OwnedClasses, classId) end
+		elseif content.Kind == "Equipment" then
+			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.
+			local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
+			save.Owned[content.Name :: string] = true
+			profile.Equipment = save
 		else
 			local name = if content.Kind == "FeaturedGun" then ShopCore.FeaturedGun(now) else content.Name :: string
 			local gun = LoadoutCore.ByName[name]

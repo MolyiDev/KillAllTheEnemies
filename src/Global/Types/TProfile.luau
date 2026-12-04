@@ -68,6 +68,9 @@ export type TQuestBoard = {
 
 -- The daily spins (SpinsCore): the UTC day the free ones were last used on and how many of them, and the extra spins
 -- bought and not used yet.
+-- One action's two key slots (KeybindsCore.TBinding).
+export type TKeybind = { Primary: number, Alt: number }
+
 export type TSpins = {
 	Day: number,
 	Used: number,
@@ -75,15 +78,17 @@ export type TSpins = {
 }
 
 -- The equipment (EquipmentCore), by data Name. Owned: each piece got, true (an EarlyUnlock piece is everybody's and
--- never in it). Equipped: slot ("Head", "Torso", "Legs") -> Name, or "" for a slot emptied by hand; a slot never
--- picked holds its EarlyUnlock piece. Hidden: the pieces drawn off the avatar, true (worn, they still count).
--- Skins: piece Name -> the Name of the skin it is worn in (TData.TEquipmentSkin; none for the piece's own look).
--- SkinsOwned: piece Name -> skin Name -> true. Both nil until the first skin, so adding them needed no store wipe.
+-- never in it). Equipped: slot ("Head", "Torso", "Legs") -> Name, or "" for a slot emptied by hand; a slot never picked
+-- holds its EarlyUnlock piece. Hidden: the slots drawn bare on the avatar, slot -> true (their pieces still count).
+-- Cosmetics: slot -> the look drawn there over what it holds, a piece's Name or "<piece Name>/<skin Name>"
+-- (EquipmentCore.CosmeticKey); a slot without one draws the piece it holds. SkinsOwned: piece Name -> skin Name ->
+-- true. The optional ones are nil until first written, so adding them needed no store wipe; a save from before slots
+-- were hidden holds piece Names in Hidden, which name no slot.
 export type TEquipmentSave = {
 	Owned: { [string]: boolean },
 	Equipped: { [string]: string },
 	Hidden: { [string]: boolean },
-	Skins: { [string]: string }?,
+	Cosmetics: { [string]: string }?,
 	SkinsOwned: { [string]: { [string]: boolean } }?,
 }
 
@@ -183,6 +188,9 @@ export type TProfile = {
 	-- How many times this player was in the run as a boss fell, by map Name: what opens the map after it (MapsCore).
 	-- Nil until the first, so adding it needed no store wipe.
 	BossKills: { [string]: number }?,
+	-- How many times this player was in the match as each boss fell, by the boss's data Name: its equipment's first
+	-- sure piece and the promise of its Mythics (EquipmentDropsService). Nil until the first, so no store wipe.
+	BossFights: { [string]: number }?,
 	-- The best wave cleared per map and difficulty ("Baseplate:Hard", MapsCore.DifficultyKey): what opens the next
 	-- difficulty on that map. Nil until the first, so adding it needed no store wipe.
 	DifficultyBest: { [string]: number }?,
@@ -212,6 +220,9 @@ export type TProfile = {
 		IsDragFireToAim: boolean?,
 		ShouldShowDamageNumbers: boolean?,
 		ShouldShowDebugInfo: boolean?,
+		-- The player's key bindings (KeybindsCore), by list ("PC", "Gamepad") then EKeybinds name: only the actions
+		-- that differ from the defaults (0 is a slot left empty). Nil until the first, so adding it needed no store wipe.
+		Keybinds: { [string]: { [string]: TKeybind } }?,
 	},
 }
 

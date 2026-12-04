@@ -20,7 +20,9 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
+local Specials = require(script.Parent.Specials)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
@@ -34,6 +36,8 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
 local GUNS = DataCore.Guns.ById
+-- What each gun that does more than shoot does, by gun Id: the ? is only on these.
+local SPECIALS = Specials.ByGunId
 local STARS = LevelStars.Count(LoadoutCore.MAX_LEVEL)
 -- The next level in the upgrade's header, as rich text.
 local NEXT_LEVEL = Palette.Green:ToHex()
@@ -42,8 +46,8 @@ local NEXT_LEVEL = Palette.Green:ToHex()
 local Layout = table.freeze({
 	PANEL_RIGHT = 40,
 	PANEL_Y = 190,
-	-- 40 px wider than his 440: three stats a row whose number and next level's bonus read on a phone side by side.
-	SIZE = Vector2.new(480, 850),
+	-- 80 px wider than his 440, as every side panel (the list across holds three cards a row).
+	SIZE = Vector2.new(520, 850),
 	MARGIN = 48,
 	TAG = Vector2.new(24, 24),
 	TAG_HEIGHT = 31,
@@ -51,7 +55,13 @@ local Layout = table.freeze({
 	TAG_GAP = 17,
 	TAG_TEXT = 21,
 	NAME = Vector2.new(24, 66),
-	NAME_SIZE = Vector2.new(432, 56),
+	NAME_SIZE = Vector2.new(472, 56),
+	-- The ? at the name row's right end (its top here), on a gun that does more than shoot, the name HELP_GAP clear of
+	-- it; what it opens hangs from EXPLAIN_Y, just under the name, over the stars and stats.
+	HELP_Y = 74,
+	HELP_SIZE = DetailParts.Look.HELP_SIZE,
+	HELP_GAP = 16,
+	EXPLAIN_Y = 130,
 	STAR_X = 35,
 	STAR_STEP = 32,
 	STAR_Y = 144,
@@ -60,21 +70,21 @@ local Layout = table.freeze({
 	STAT_X = 24,
 	STAT_Y = 170,
 	STAT_STEP = 62,
-	STAT_WIDTH = 432,
+	STAT_WIDTH = 472,
 	-- The upgrade's header (Heading's panel title): its row's left and middle, the level's right, the rule.
 	HEADER_ROW = Vector2.new(24, 383),
-	HEADER_RIGHT = 456,
+	HEADER_RIGHT = 496,
 	HEADER_RULE = Vector2.new(24, 408),
-	RULE_WIDTH = 432,
+	RULE_WIDTH = 472,
 	-- The cost block (every details panel's: DetailParts.Cost), its width.
 	COST = Vector2.new(24, 426),
-	COST_WIDTH = 432,
+	COST_WIDTH = 472,
 	ACTION = Vector2.new(23, 543),
-	SLAB_SIZE = Vector2.new(434, 78),
+	SLAB_SIZE = Vector2.new(474, 78),
 	TRY = Vector2.new(24, 666),
-	-- 3 px narrower each than his, 22 apart (his 16): under a press one's brackets reach 14 px out, and his crossed.
-	SHOW = Vector2.new(251, 666),
-	SMALL_SIZE = Vector2.new(205, 64),
+	-- 22 apart (his 16): under a press one's brackets reach 14 px out, and his crossed.
+	SHOW = Vector2.new(271, 666),
+	SMALL_SIZE = Vector2.new(225, 64),
 	EQUIP = Vector2.new(23, 749),
 	-- The trait tags: their side padding (narrower than the rarity's, so three fit a row) and gap, both ways.
 	TRAIT_PAD = 14,
@@ -104,8 +114,13 @@ local Timing = table.freeze({
 	JOLT = 7,
 	JOLT_SECONDS = 0.16,
 	REFUSED = 0.5,
+	-- An EQUIP refused: the LOCKED slab shakes (the equipment page's slab, in px and seconds).
+	LOCKED_JOLT = 8,
+	LOCKED_JOLT_SECONDS = 0.3,
 	-- The equip slab turning green: its tick grows in.
 	TICK_POP = 0.5,
+	-- The ? opening or shutting (the equipment page's).
+	HELP = 0.14,
 })
 
 -- His colours that are not in the Palette: an unlit star. TRY's edge is every small button's (DetailParts).
@@ -137,8 +152,17 @@ local TRAITS = table.freeze({
 		Word = function(gun: TData.TGun): string
 			return `PIERCES {gun.Pierce}`
 		end,
+		-- A beam's pierce is the whole line: it says so in its own words.
 		Has = function(gun: TData.TGun): boolean
-			return (gun.Pierce or 0) > 0
+			return (gun.Pierce or 0) > 0 and not gun.IsBeam
+		end,
+	},
+	{
+		Word = function(): string
+			return "HITS ALL IN LINE"
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return gun.IsBeam == true
 		end,
 	},
 	{
@@ -155,6 +179,16 @@ local TRAITS = table.freeze({
 		end,
 		Has = function(gun: TData.TGun): boolean
 			return (gun.SplashRadius or 0) > 0
+		end,
+	},
+	{
+		-- Asked of every gun, whatever its Has says: the word is built before the trait is picked.
+		Word = function(gun: TData.TGun): string
+			local chain = gun.Chain
+			return if chain then `CHAINS {chain.Jumps}` else "CHAINS"
+		end,
+		Has = function(gun: TData.TGun): boolean
+			return gun.Chain ~= nil
 		end,
 	},
 })
@@ -342,8 +376,15 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		if not current then return gun().Price end
 		return LoadoutCore.UpgradeCost(gun(), current)
 	end)
+	-- A daily reward's prize not owned yet (TGun.IsDailyPrize): no Gems buy it, so it says the day that gives it.
+	local giftDay = derive(function(): number?
+		local current = gun()
+		if not current.IsDailyPrize or level() then return nil end
+		return DailyRewardsCore.DayOf(current.Name)
+	end)
 	-- A purchase waits for every answer (its Sync is held while its Gems fly); a level only for a purchase's.
 	local canPay = derive(function(): boolean
+		if giftDay() then return false end
 		local price = cost()
 		if not price or state.Gems() - owed() < price then return false end
 		-- BoughtAt is where a purchase's Gems land, in the future while they fly.
@@ -473,6 +514,8 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	local actionHand = Hand.React("Operate", canPay)
 	local actionLook = derive(function()
 		local current = level()
+		local day = giftDay()
+		if day then return { Kind = "Off", Picture = EIcons.GiftBox, Word = `DAY {day}` } end
 		if not current then return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Gem, Word = "BUY" } end
 		-- In the batch that makes a gun owned, `asked` can still be nil from before it was: this reruns as it updates.
 		if (asked() or current) >= LoadoutCore.MAX_LEVEL then return { Kind = "Off", Word = "MAXED" } end
@@ -485,6 +528,11 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		if not level() or not ownsLook() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
 		if isEquipped() then return { Kind = "Go", Picture = EIcons.Check, Word = "EQUIPPED" } end
 		return { Kind = "Violet", Word = "EQUIP" }
+	end)
+	-- In whole px, so it is written only while it shakes.
+	local lockedJolt = derive(function(): number
+		local at = state.LockedAt()
+		return math.round(Timing.LOCKED_JOLT * Motion.Shake(Progress(state.Now(), at, Timing.LOCKED_JOLT_SECONDS), at))
 	end)
 	local tickPop, strikeTick = Hand.Kick(0.26, 0.58)
 	vide.effect(function()
@@ -561,6 +609,22 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 			end,
 		})
 	end
+
+	local hasSpecial = derive(function(): boolean
+		return SPECIALS[gun().Id] ~= nil
+	end)
+	-- What each gun does in the player's hands, by what they wear: worked out again as the screen opens, since nothing
+	-- worn changes while it is up (one screen at a time).
+	local wornSpecials = derive(function(): { [number]: string }
+		state.IsOpen()
+		return Specials.Worn()
+	end)
+	-- 0 to 1 as what the gun does opens over the stars and stats.
+	local helpOpened = Hand.Spring(function()
+		return if state.IsHelpOpen() then 1 else 0
+	end, Timing.HELP)
+	-- The ? arrives with the name, and again with it on a pick.
+	local helpArrived = rowMotion(Timing.ROWS.NAME, true)
 
 	local accent = function(): Color3
 		return rarity().Accent
@@ -663,7 +727,12 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						Label({
 							Name = "Name",
 							Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
-							Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
+							Size = function()
+								local width = if hasSpecial()
+									then Layout.NAME_SIZE.X - Layout.HELP_SIZE - Layout.HELP_GAP
+									else Layout.NAME_SIZE.X
+								return UDim2.fromOffset(width, Layout.NAME_SIZE.Y)
+							end,
 							TextScaled = true,
 							TextYAlignment = Enum.TextYAlignment.Center,
 							Text = function()
@@ -749,6 +818,10 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						Maxed = function(): string
 							return `LEVEL {LoadoutCore.MAX_LEVEL} OF {LoadoutCore.MAX_LEVEL}`
 						end,
+						Gift = function(): string?
+							local day = giftDay()
+							return if day then `FREE ON DAY {day}` else nil
+						end,
 						Refused = refused,
 					}, {
 						Position = function()
@@ -790,15 +863,39 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						end
 					end,
 				}),
+				-- The ? and what it opens ride up with the name, as the button under the cost does.
+				DetailParts.Help(actions.ToggleHelp, helpArrived, {
+					Position = function()
+						return UDim2.fromOffset(
+							Layout.NAME.X + Layout.NAME_SIZE.X - Layout.HELP_SIZE / 2,
+							Layout.HELP_Y + Layout.HELP_SIZE / 2 - lift()
+						)
+					end,
+					Visible = hasSpecial,
+				}),
+				DetailParts.Explain({
+					Width = Layout.NAME_SIZE.X,
+					Texts = wornSpecials,
+					Key = function()
+						return gun().Id
+					end,
+					Opened = helpOpened,
+				}, {
+					Position = function()
+						return UDim2.fromOffset(Layout.NAME.X + Layout.NAME_SIZE.X / 2, Layout.EXPLAIN_Y - lift())
+					end,
+				}),
 				small("TRY", Layout.TRY, grown(Timing.ROWS.SMALL, 1), actions.Try),
 				showButton(Layout.SHOW, grown(Timing.ROWS.SMALL, 2)),
 				slab(equipLook, equipHand, tickPop, {
 					Name = "Equip",
 					grown(Timing.ROWS.EQUIP),
-					Position = UDim2.fromOffset(
-						Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2,
-						Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
-					),
+					Position = function()
+						return UDim2.fromOffset(
+							Layout.EQUIP.X + Layout.SLAB_SIZE.X / 2 + lockedJolt(),
+							Layout.EQUIP.Y + Layout.SLAB_SIZE.Y / 2
+						)
+					end,
 					Activated = function()
 						equipHand.Commit()
 						actions.Equip()

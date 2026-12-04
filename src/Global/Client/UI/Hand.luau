@@ -56,6 +56,9 @@ local Tune = table.freeze({
 	-- hover. A slide's last 0.2% is under a pixel; a kick rings, and its third swing is 0.44% of the strike.
 	SPRING_SETTLE = 0.002,
 	KICK_SETTLE = 0.005,
+	-- Two presses on one button this close together (real seconds) are a double press: a mouse's double click, a
+	-- finger's double tap.
+	DOUBLE_SECONDS = 0.4,
 })
 
 export type TKind = "Take" | "Operate"
@@ -148,6 +151,23 @@ function Hand.Kick(period: number, damping: number): (() -> number, (number) -> 
 	end
 
 	return kick, strike
+end
+
+-- A button's double press, asked from its Activated on every press: true on the second within DOUBLE_SECONDS of the
+-- first, and that pair is spent, so a third press starts a new one. Real time (os.clock), as input repeat is.
+function Hand.Doubled(): () -> boolean
+	local firstAt = -math.huge
+
+	return function(): boolean
+		local now = os.clock()
+		if now - firstAt <= Tune.DOUBLE_SECONDS then
+			firstAt = -math.huge
+			return true
+		end
+		firstAt = now
+
+		return false
+	end
 end
 
 -- Whether the pointer can reach `instance`: nothing on its way up to its LayerCollector is Interactable = false.

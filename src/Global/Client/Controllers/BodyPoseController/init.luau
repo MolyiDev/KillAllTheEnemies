@@ -14,6 +14,8 @@ local Motion = require(script.Motion)
 local Tune = require(script.Tune)
 local Types = require(script.Types)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
+local roarPose = require(script.Parent.Parent.Utils.roarPose)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -47,6 +49,15 @@ function BodyPoseController.Kick(model: Model?, scale: number)
 	local rig = if model then rigs[model] else nil
 	if not rig then return end
 	rig.KickVelocity += Tune.KICK_ANGLE * Tune.KICK_SPEED * math.exp(1) * scale
+end
+
+-- `model` roars (the Rex Skull's trick): its chest thrown back and its head rearing and shaking for a breath of
+-- `seconds` (roarPose).
+function BodyPoseController.Roar(model: Model, seconds: number)
+	local rig = rigs[model]
+	if not rig then return end
+	rig.RoarAt = os.clock()
+	rig.RoarSeconds = seconds
 end
 
 -- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
@@ -137,6 +148,12 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		WasAirborne = false,
 		FallSpeed = 0,
 		LegYaw = 0,
+		RoarAt = -math.huge,
+		RoarSeconds = 0,
+		RoarChest = 0,
+		RoarRear = 0,
+		RoarYaw = 0,
+		RoarRoll = 0,
 		IsBackpedalling = false,
 	}
 end
@@ -180,14 +197,18 @@ local function render(dt: number)
 	local localCharacter = LocalPlayer.Character
 	local target = BodyPoseController.Target
 	local look = Workspace.CurrentCamera.CFrame.LookVector
+	local now = os.clock()
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 then continue end
 		rig.Handle = findHandle(model)
 		equip(rig, rig.Handle)
+		local tool = rig.Tool
+		if tool then gunSpin.Hold(tool) end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
+		rig.RoarChest, rig.RoarRear, rig.RoarYaw, rig.RoarRoll = roarPose.Body(now - rig.RoarAt, rig.RoarSeconds)
 		Motion.Pose(rig)
 	end
 

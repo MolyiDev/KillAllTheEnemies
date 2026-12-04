@@ -7,11 +7,16 @@
 -- the classes page), Pick (the shoulders picked 0.2 s in), Equip (the shoulders put on 0.2 s in), Locked (the hip pack
 -- picked and its slab pressed 0.2 s in: refused, where it comes from opened), Filter (TORSO picked 0.2 s in), Close
 -- (the screen shutting 0.2 s in), Set (the Berserk Armor picked with the whole Berserk set worn), Part (the Mage Hat
--- picked, the only piece of its set worn), Skin (the Mage Hat on show in a look not owned, worn in its first skin),
--- for `rur-native sequence`. Owned is what the player has got. The avatar is the
--- classes story's blocky stand-in, with an R6 body's attachments for the pieces. rur reads the project file as plain
--- JSON, so strip its comments into a copy first. The group-owned images 403 offline, so they are swapped for the local
--- PNGs they were made from.
+-- picked, the only piece of its set worn), Skin (the Mage Hat on show in a look not owned, its first skin the head's
+-- cosmetic), Cosmetic (the helmet and the Berserk Armor worn, the head drawn as the Mage Hat, the torso bare), UseLook
+-- (the Mage Hat put on the head as a cosmetic 0.2 s in), Ghost (the Berserk Helmet put in the head slot 0.2 s in, under
+-- the Mage Hat's look: its ghost lands and melts), HideSlot (the head drawn bare 0.2 s in), Tyrant (the Rex Legs picked
+-- with the whole Tyrant set worn: the longest trick sentence and the set's text row), Skull (the Rex Skull alone), Plate
+-- (the Fossil Plate with the skull, two of its set), for
+-- `rur-native sequence`.
+-- Owned is what the player has got. The avatar is the classes story's blocky stand-in, with an R6 body's attachments
+-- for the pieces. rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned
+-- images 403 offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -190,7 +195,25 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Tab", "Pick", "Equip", "Locked", "Filter", "Close", "Set", "Part", "Skin" },
+		Moment = {
+			"Rest",
+			"Tab",
+			"Pick",
+			"Equip",
+			"Locked",
+			"Filter",
+			"Close",
+			"Set",
+			"Part",
+			"Skin",
+			"Cosmetic",
+			"UseLook",
+			"Ghost",
+			"HideSlot",
+			"Tyrant",
+			"Skull",
+			"Plate",
+		},
 		-- What the player has got besides the helmet everybody has.
 		Owned = { "Shoulders", "None", "All" },
 		-- The art behind the avatar (Showcase.LOOKS); Game is the look the game draws.
@@ -206,7 +229,15 @@ return {
 			EEquipmentIds.KnightHelmet, EEquipmentIds.KnightShoulders, EEquipmentIds.HipPack
 		local berserk = { EEquipmentIds.BerserkHelmet, EEquipmentIds.BerserkArmor, EEquipmentIds.BerserkLeggings }
 		local mageHat = EEquipmentIds.MageHat
-		local isSets = moment == "Set" or moment == "Part" or moment == "Skin"
+		local tyrant = { EEquipmentIds.RexSkull, EEquipmentIds.FossilPlate, EEquipmentIds.RexLegs }
+		local isLooks = moment == "Cosmetic" or moment == "UseLook" or moment == "Ghost"
+		local isSets = moment == "Set"
+			or moment == "Part"
+			or moment == "Skin"
+			or moment == "Tyrant"
+			or moment == "Skull"
+			or moment == "Plate"
+			or isLooks
 		local owned = { [helmet] = true }
 		if ownedPick ~= "None" then owned[shoulders] = true end
 		if ownedPick == "All" or isSets then
@@ -221,11 +252,19 @@ return {
 			then shoulders
 			elseif moment == "Locked" then hipPack
 			elseif moment == "Set" then berserk[2]
-			elseif moment == "Part" or moment == "Skin" then mageHat
+			elseif moment == "Part" or moment == "Skin" or moment == "Cosmetic" or moment == "UseLook" then mageHat
+			elseif moment == "Ghost" then berserk[1]
+			elseif moment == "Tyrant" then tyrant[3]
+			elseif moment == "Skull" then tyrant[1]
+			elseif moment == "Plate" then tyrant[2]
 			else helmet
 		local equipped: { [string]: number } = if moment == "Set"
 			then { Head = berserk[1], Torso = berserk[2], Legs = berserk[3] }
 			elseif moment == "Part" or moment == "Skin" then { Head = mageHat }
+			elseif moment == "Cosmetic" then { Head = helmet, Torso = berserk[2] }
+			elseif moment == "Tyrant" then { Head = tyrant[1], Torso = tyrant[2], Legs = tyrant[3] }
+			elseif moment == "Skull" then { Head = tyrant[1] }
+			elseif moment == "Plate" then { Head = tyrant[1], Torso = tyrant[2] }
 			else { Head = helmet }
 		local lobby = {
 			Scale = source(1),
@@ -258,18 +297,25 @@ return {
 			SelectedAt = source(
 				if moment == "Pick" or moment == "Locked" or moment == "Filter" then at else -math.huge
 			),
-			-- Skin: the hat is worn in its first skin, which is the only one owned, with its third on show.
+			-- Skin: the hat's first skin, the only one owned, is the head's cosmetic, with its third on show.
 			Look = source(if moment == "Skin" then 3 else 0),
 			LookAt = source(-math.huge),
 			Owned = source(owned),
 			Equipped = source(equipped),
-			Hidden = source({}),
-			Looks = source(if moment == "Skin" then { [mageHat] = 1 } else {}),
+			Hidden = source(if moment == "Cosmetic" then { Torso = true } else {}),
+			Cosmetics = source(
+				if moment == "Skin"
+					then { Head = { Item = mageHat, Look = 1 } }
+					elseif moment == "Cosmetic" or moment == "Ghost" then { Head = { Item = mageHat, Look = 0 } }
+					else {}
+			),
 			OwnedLooks = source(if moment == "Skin" then { [mageHat] = 1 } else {}),
 			Pending = source(nil),
 			ChangedItem = source(0),
+			ChangedSlot = source(""),
 			Change = source("Equip"),
 			ChangedAt = source(-math.huge),
+			IsCosmeticFilled = source(false),
 			RefusedAt = source(if moment == "Locked" then at else -math.huge),
 			IsHelpOpen = source(false),
 			HelpAt = source(-math.huge),
@@ -280,7 +326,9 @@ return {
 			Select = noop,
 			PickLook = noop,
 			Press = noop,
-			ToggleShown = noop,
+			ToggleCosmetic = noop,
+			UnequipSlot = noop,
+			ToggleSlot = noop,
 			ToggleHelp = noop,
 			Stir = noop,
 		}
@@ -295,8 +343,29 @@ return {
 			if moment == "Equip" then
 				vide.batch(function()
 					state.Equipped({ Head = helmet, Torso = shoulders })
+					state.Cosmetics({ Torso = { Item = shoulders, Look = 0 } })
 					state.ChangedItem(shoulders)
+					state.ChangedSlot("Torso")
 					state.Change("Equip")
+					state.IsCosmeticFilled(true)
+					state.ChangedAt(now)
+				end)
+			elseif moment == "UseLook" or moment == "Ghost" or moment == "HideSlot" then
+				vide.batch(function()
+					if moment == "UseLook" then
+						state.Cosmetics({ Head = { Item = mageHat, Look = 0 } })
+					elseif moment == "Ghost" then
+						state.Equipped({ Head = berserk[1] })
+					else
+						state.Hidden({ Head = true })
+					end
+					state.ChangedItem(
+						if moment == "UseLook" then mageHat elseif moment == "Ghost" then berserk[1] else 0
+					)
+					state.ChangedSlot("Head")
+					state.Change(
+						if moment == "UseLook" then "Cosmetic" elseif moment == "Ghost" then "Equip" else "Hide"
+					)
 					state.ChangedAt(now)
 				end)
 			elseif moment == "Locked" then

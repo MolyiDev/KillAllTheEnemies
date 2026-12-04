@@ -5,7 +5,9 @@
 -- while its holder holds the aim (`Drive`: the local player's from the button, everybody else's from
 -- Weapons.Focused). A picture and its sounds only, written on this client for every gun it sees fire or aimed: the
 -- barrels' start, loop and stop (TGun.SpinSound), riding the gun's Handle. The first-person copy reads the same
--- state (`Get`).
+-- state (`Get`). A `Crystal` piece (the Laser Cannon's gem, floating free of its head) is never still while the gun is
+-- in a hand (`Hold`, every frame): it drifts and tips, and with the head driven it turns the other way, a beat late,
+-- running on after the head stops; its gun glows a little at rest (`CrystalPose` for the copy).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -40,6 +42,28 @@ gunSpin.Tune = table.freeze({
 	-- The spin's start is baked to reach full speed in SPIN_UP_SECONDS and fades out under the loop, which comes in
 	-- then. A voice cut short (the start or loop let go, the stop driven again) fades out over this, never stops dead.
 	SOUND_CUT_SECONDS = 0.06,
+	-- The crystal (Models.md section 29: the generator's crystal_pose, in studs at the gun's Length): degrees a second
+	-- about the barrel at rest and added at full power, the seconds its power trails the head's (a lag, so it starts
+	-- late and runs on), how far it tips about its other two axes at rest and how far more under power, and how far it
+	-- drifts up and sideways at rest, is pushed forward and shivers under power.
+	CRYSTAL_IDLE_DEG = 60,
+	CRYSTAL_DRIVEN_DEG = 300,
+	CRYSTAL_LAG_SECONDS = 0.25,
+	CRYSTAL_TIP_DEG = Vector2.new(12, 9),
+	CRYSTAL_TIP_POWER_DEG = 6,
+	CRYSTAL_BOB = Vector2.new(0.025, 0.016),
+	CRYSTAL_PUSH = 0.06,
+	CRYSTAL_SHAKE = 0.012,
+	-- Its waves' periods (seconds) and the shiver's rate (Hz): none a whole multiple of another, so it never repeats.
+	CRYSTAL_WAVES = table.freeze({ 2.3, 3.7, 2.9, 4.1 }),
+	CRYSTAL_SHIVER_HZ = 23,
+	-- A held crystal gun's glow at rest, breathing this much either way over this period: the cannon is alive in the
+	-- hand before it fires.
+	CRYSTAL_REST_STRENGTH = 1.6,
+	CRYSTAL_REST_BREATH = 0.5,
+	CRYSTAL_BREATH_SECONDS = 1.7,
+	-- Not held for this long (put away, or nobody's frame reached it): it settles, and sleeps once still and cold.
+	HELD_SECONDS = 0.25,
 })
 
 local Tune = gunSpin.Tune
@@ -47,6 +71,18 @@ local TOP_SPEED = math.rad(Tune.TOP_SPEED_DEG)
 local SOUND_GROUP = "Guns"
 
 type TSpinSounds = { Start: Sound, Loop: Sound, Stop: Sound }
+
+-- The crystal's Weld, its C0 at rest, its Pivot (its middle, X along the barrel) in its body's space and back, how far
+-- it has turned, its lagged power and the pose last written (CrystalPose).
+type TCrystal = {
+	Weld: Weld,
+	Rest: CFrame,
+	Pivot: CFrame,
+	Unpivot: CFrame,
+	Angle: number,
+	Power: number,
+	Pose: CFrame,
+}
 
 type TSpin = {
 	Weld: Weld?,
@@ -72,6 +108,9 @@ type TSpin = {
 	StartVoice: Sound?,
 	LoopVoice: Sound?,
 	StopVoice: Sound?,
+	Crystal: TCrystal?,
+	-- os.clock of the last frame it was in a hand (Hold).
+	HeldAt: number,
 }
 
 -- false: a gun already looked at that has neither a spinning piece nor a surface to heat
@@ -106,7 +145,22 @@ local function find(tool: Tool): TSpin | false
 			end
 		end
 	end
-	if not weld and #surfaces == 0 then return false end
+	local crystalWeld = if handle then handle:FindFirstChild("Crystal") else nil
+	local crystal: TCrystal? = nil
+	if crystalWeld and crystalWeld:IsA("Weld") and crystalWeld.Part1 then
+		local pivot = crystalWeld.Part1:FindFirstChild("Pivot")
+		local pivotFrame = if pivot and pivot:IsA("Attachment") then pivot.CFrame else CFrame.identity
+		crystal = {
+			Weld = crystalWeld,
+			Rest = crystalWeld.C0,
+			Pivot = pivotFrame,
+			Unpivot = pivotFrame:Inverse(),
+			Angle = 0,
+			Power = 0,
+			Pose = CFrame.identity,
+		}
+	end
+	if not weld and not crystal and #surfaces == 0 then return false end
 
 	local gun = GunsCore.FromToolName(tool.Name)
 	local interval = if gun then gun.FireInterval else 0
@@ -128,6 +182,8 @@ local function find(tool: Tool): TSpin | false
 		Sounds = findSounds(gun),
 		IsSounding = false,
 		LoopAt = 0,
+		Crystal = crystal,
+		HeldAt = 0,
 	}
 end
 
@@ -136,6 +192,14 @@ function gunSpin.Get(tool: Tool): (number, number)
 	local spin = spins[tool]
 	if not spin then return 0, 0 end
 	return spin.Angle, spin.Strength
+end
+
+-- The crystal's pose now (in its Pivot's space, at the held tool's size), for a copy drawn elsewhere: identity for a
+-- gun with none.
+function gunSpin.CrystalPose(tool: Tool): CFrame
+	local spin = spins[tool]
+	local crystal = if spin then spin.Crystal else nil
+	return if crystal then crystal.Pose else CFrame.identity
 end
 
 -- `tool`'s spin and heat, looked for once.
@@ -181,6 +245,16 @@ function gunSpin.Drive(tool: Tool)
 	local now = os.clock()
 	wake(spin, now)
 	spin.DrivenAt = now
+end
+
+-- `tool` is in a hand this frame: a crystal gun's gem drifts and it glows at rest. Every other gun is left asleep.
+function gunSpin.Hold(tool: Tool)
+	local spin = spinOf(tool)
+	if not spin or not spin.Crystal then return end
+
+	local now = os.clock()
+	wake(spin, now)
+	spin.HeldAt = now
 end
 
 -- How far up to speed (0 to 1) reads as how fast: eased both ways, so it winds up and coasts out.
@@ -241,6 +315,36 @@ local function stepSounds(spin: TSpin, sounds: TSpinSounds, handle: BasePart, is
 	end
 end
 
+local CRYSTAL_IDLE = math.rad(Tune.CRYSTAL_IDLE_DEG)
+local CRYSTAL_DRIVEN = math.rad(Tune.CRYSTAL_DRIVEN_DEG)
+local CRYSTAL_TIP = Tune.CRYSTAL_TIP_DEG * math.rad(1)
+local CRYSTAL_TIP_POWER = math.rad(Tune.CRYSTAL_TIP_POWER_DEG)
+local TAU = 2 * math.pi
+
+-- The crystal a frame on: its power trails the head's speed, it turns against the head, and its tips, drift, push
+-- and shiver are waves of the clock (the same clock on every gun is fine: no two are side by side in step). It settles
+-- to rest when the gun is no longer held.
+local function stepCrystal(crystal: TCrystal, speed: number, isHeld: boolean, now: number, dt: number)
+	local follow = 1 - math.exp(-dt / Tune.CRYSTAL_LAG_SECONDS)
+	crystal.Power += (ease(speed) - crystal.Power) * follow
+	local power = crystal.Power
+	local waves = Tune.CRYSTAL_WAVES
+	-- The motion it has at rest, only while it is held.
+	local rest = if isHeld then 1 else 0
+	crystal.Angle = (crystal.Angle - (CRYSTAL_IDLE * rest + CRYSTAL_DRIVEN * power) * dt) % TAU
+
+	local tipY = (CRYSTAL_TIP.X * rest + CRYSTAL_TIP_POWER * power) * math.sin(TAU * now / waves[1])
+	local tipZ = CRYSTAL_TIP.Y * rest * math.sin(TAU * now / waves[2] + 1.3)
+	local shiver = Tune.CRYSTAL_SHAKE * power * math.sin(TAU * Tune.CRYSTAL_SHIVER_HZ * now)
+	local drift = Vector3.new(
+		-Tune.CRYSTAL_PUSH * power + shiver,
+		Tune.CRYSTAL_BOB.X * rest * math.sin(TAU * now / waves[3] + 0.6),
+		Tune.CRYSTAL_BOB.Y * rest * math.sin(TAU * now / waves[4] + 2.1) + shiver * 0.5
+	)
+	crystal.Pose = CFrame.new(drift) * CFrame.Angles(crystal.Angle, tipY, tipZ)
+	crystal.Weld.C0 = crystal.Rest * crystal.Pivot * crystal.Pose * crystal.Unpivot
+end
+
 function gunSpin.Step(now: number)
 	stepFades(now)
 	for index = #active, 1, -1 do
@@ -261,19 +365,28 @@ function gunSpin.Step(now: number)
 			if handle and sounds then stepSounds(spin, sounds, handle, isDriven, now) end
 		end
 
+		local crystal = spin.Crystal
+		local isHeld = crystal ~= nil and now - spin.HeldAt < Tune.HELD_SECONDS
+		if crystal then stepCrystal(crystal, spin.Speed, isHeld, now, dt) end
+
 		if now - spin.ShotAt > spin.CoolDelay then
 			spin.Heat *= 0.5 ^ (dt / Tune.COOL_HALF_LIFE)
 			if spin.Heat < 0.005 then spin.Heat = 0 end
 		end
 
 		local strength = Tune.MAX_STRENGTH * spin.Heat ^ Tune.STRENGTH_POWER
+		if isHeld then
+			local breath = Tune.CRYSTAL_REST_BREATH * math.sin(TAU * now / Tune.CRYSTAL_BREATH_SECONDS)
+			strength = math.max(strength, Tune.CRYSTAL_REST_STRENGTH + breath)
+		end
 		if math.abs(strength - spin.Strength) >= Tune.STRENGTH_STEP or (strength == 0 and spin.Strength ~= 0) then
 			spin.Strength = strength
 			for _, surface in spin.Surfaces do
 				surface.EmissiveStrength = strength
 			end
 		end
-		if spin.Speed > 0 or spin.Heat > 0 then continue end
+		if spin.Speed > 0 or spin.Heat > 0 or isHeld or (crystal and crystal.Power > 0.001) then continue end
+		if crystal then crystal.Weld.C0 = crystal.Rest end
 
 		spin.IsActive = false
 		active[index] = active[#active]

@@ -195,6 +195,49 @@ The coplanar check there only fails two faces looking the SAME way in one plane;
 (a stroke on the stone, two strokes side by side) are internal, and a face pushed a hair outward that lands inside
 another box is culled.
 
+### Bone and crystal on equipment made from a boss (the Tyrant set, 2026-12-03)
+
+Painted by `Assets/models/Equipment/blocky/make_rex.py` in the armour packs' way (Models.md sections 22 and 36), not
+this file's mottle. What its rounds taught about paint:
+
+- **The field is the boss's own colour.** The T-Rex's bone is (232, 212, 172): the plate's field, with one lit tone
+  over it and the shade under it. A field one tone down read tan beside the boss.
+- **A plate is quiet**: the bevel, at most one hairline from its top edge and a pit every 48 pixels, only on broad
+  faces. Blotchy cracks three pixels across read as dirt on the thigh's slab.
+- **A crystal is rows, not speckle**: lighter toward its point, darker where it is set in the bone, its left edge lit
+  and its right in shade, one white pixel at the point. The boss's green is Neon in the game; the paint is as bright
+  as paint gets and still does not glow (an emissive mask is the way, not a lighter green).
+- **A window that is really sunk needs no drawn outline.** With a pane set behind a frame of real pieces, a dark
+  painted rim round it is a second border. One darker row under the top and one column against the back post is
+  the whole shadow; the pane itself is flat, as the boss's is.
+- **One picture for a side that several pieces share**: the frame's lit and shaded edges are worked out from which
+  neighbouring pixel is open (`frame`), so a seam between two boxes in one plane draws no line.
+- **Two small marks side by side read as eyes** here too: a nostril and a window of one size on the snout's side,
+  a pit either side of the back's ridge. Make them differ in size, or drop one.
+
+### Neon, steel, dark and silk on equipment made from a boss (the Brood set, 2026-12-04)
+
+Painted by `Assets/models/Equipment/blocky/make_brood.py` (Models.md section 37) on the Tyrant set's bone. What its
+rounds taught about paint:
+
+- **A thing that glows is flat and bright from every side** (`neon`): one red, a tone lighter where it looks up, a
+  tone darker where it looks down. Shaded like a crystal (dark where it is set, light at its point), a red spike seen
+  end on read as a dark cup.
+- **Steel is one tone its whole length** (`steel`): the sides round a blade a tone apart by turns, lighter at its
+  point and where it looks up, darker only where it is set in its lump. Rows of tones along it read as stripes.
+- **Wound silk is level lines**, a thread's shadow every third row (`silk`). Slanted lines are dashes in steps at
+  this pixel and read as a wall of bricks; the slant is carried by a few turns modelled over it, each tipped.
+- **Silk is cooler than the bone** (`#f6f5f1` to `#8b8ea9`), or the boots read as more bone.
+- **A holder in the colour of what it holds vanishes into it.** Bone clasps on a bone egg read as lumps of the egg:
+  the teeth that hold it are her steel, its collar and nest a tone of bone off the shell's.
+- **Pits and cracks on a cup or a bowl read as holes.** The egg's nest is the plain bevel (`of(BONE, 0)`), no marks.
+- **A piece that faces down is two tones darker by the light rule**, so a cup under something starts a tone
+  lighter than its neighbours or it comes out brown.
+- **A painter that reads where a pixel is on the body takes `abs(x)`** when its piece is mirrored: the left eye was
+  painted for the right side only.
+- **A sunk red window is the flat red and a frame whose inner faces are in their own light** (the lid's face dark,
+  the sill's light): no drawn outline, as the Tyrant's eye.
+
 ## 5. Measuring a model (the scripts that produced this)
 
 The originals are meshes of triangulated boxes, so they have to be taken apart before they can be read:

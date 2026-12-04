@@ -19,6 +19,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local eyeBookFx = require(script.Parent.Parent.Utils.eyeBookFx)
 local eyeBookMotion = require(script.Parent.Parent.Utils.eyeBookMotion)
+local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -63,6 +64,8 @@ type TPiece = { Name: string, Weld: Weld?, Part: BasePart, Rest: CFrame }
 type TBook = {
 	Character: Model,
 	Tool: Tool,
+	-- The book as its holder has it (their passives on it): its hole's count and its reaches.
+	Gun: TData.TGun?,
 	State: eyeBookMotion.TState,
 	Pieces: { TPiece },
 	Leaves: { { In: TPiece, Out: TPiece } },
@@ -137,12 +140,13 @@ local function surfacesOf(root: Instance): { SurfaceAppearance }
 	return surfaces
 end
 
-local function newBook(character: Model, tool: Tool): TBook
+local function newBook(character: Model, tool: Tool, gun: TData.TGun?): TBook
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local pieces = piecesOf(tool)
 	return {
 		Character = character,
 		Tool = tool,
+		Gun = gun,
 		State = eyeBookMotion.New(),
 		Pieces = pieces,
 		Leaves = leavesOf(pieces),
@@ -280,8 +284,8 @@ local function poseHeld(book: TBook, torsoFrame: CFrame, cover: number, isOwnVie
 	placeEffects(book, torsoFrame, drawn)
 end
 
-local function share(count: number): number
-	local every = EyeBookCore.Tune.HOLE_EVERY
+local function share(count: number, gun: TData.TGun?): number
+	local every = EyeBookCore.HoleEvery(gun)
 	return (count % every) / (every - 1)
 end
 
@@ -331,7 +335,7 @@ end
 
 local function stepBook(book: TBook, dt: number)
 	local state = book.State
-	eyeBookMotion.Step(state, dt, true, share(book.Count))
+	eyeBookMotion.Step(state, dt, true, share(book.Count, book.Gun))
 	local cover = eyeBookMotion.Cover(state)
 	table.clear(leafTurns)
 	leafTurnsOf(book, leafTurns)
@@ -349,7 +353,7 @@ local function stepBook(book: TBook, dt: number)
 
 	-- The runes lift off the pages only while they are open to the cube.
 	local pages = if state.Open > 0.6 then book.Pages else nil
-	eyeBookFx.Fill(book.Tool, book.CubeAt, share(book.Count), pages, eyeBookMotion.CubeShown(state))
+	eyeBookFx.Fill(book.Tool, book.CubeAt, share(book.Count, book.Gun), pages, eyeBookMotion.CubeShown(state))
 end
 
 -- Every character holding a book gets one; a book whose tool is gone, or whose holder is down, is dropped.
@@ -367,7 +371,7 @@ local function track()
 			book = nil
 		end
 		if not book and tool and gun and gun.Hold == "Book" then
-			book = newBook(character, tool)
+			book = newBook(character, tool, wornEquipment.Shape(gun, player))
 			book.IsQuietWake = not wasSeen
 			books[character] = book
 		end
@@ -471,22 +475,23 @@ local function castPoolsOf(): { SoundsCore.TSoundPool }
 	return pools
 end
 
-local function cast(_: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean)
+local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean)
 	local book = books[shooter]
 	if not book then
 		local tool = shooter:FindFirstChildOfClass("Tool")
 		if not tool then return end
-		book = newBook(shooter, tool)
+		book = newBook(shooter, tool, gun)
 		book.IsQuietWake = seenCharacters[shooter] ~= true
 		books[shooter] = book
 	end
 
+	book.Gun = gun
 	book.Count = count
 	book.IsQuietClose = false
-	if EyeBookCore.IsHole(count) then
+	if EyeBookCore.IsHole(count, gun) then
 		eyeBookMotion.Throw(book.State)
 		eyeBookFx.Fill(book.Tool, book.CubeAt, 1, book.Pages)
-		eyeBookFx.Release(book.Tool, target)
+		eyeBookFx.Release(book.Tool, target, gun)
 		if book.Root then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Throw", book.Root) end
 		return
 	end
@@ -494,10 +499,12 @@ local function cast(_: TData.TGun, shooter: Model, target: Vector3, count: numbe
 	-- A shot that throws the shut book open leaves its page seal to the wake's.
 	local sealOn = if book.State.IsShut then nil else book.Tool
 	eyeBookMotion.Shot(book.State)
-	eyeBookFx.Shot(book.Above, target, sealOn, homing(target), isOwn)
+	eyeBookFx.Shot(book.Above, target, sealOn, homing(target), isOwn, gun)
 	SoundsCore.PlayPooledRandom(castPoolsOf(), book.Above)
 	-- This cast filled the big one: the next throws it.
-	if EyeBookCore.IsHole(count + 1) and book.Root then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Full", book.Root) end
+	if EyeBookCore.IsHole(count + 1, gun) and book.Root then
+		SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Full", book.Root)
+	end
 end
 
 EyeBookController.OnCharacterRemoving = function(character: Model)

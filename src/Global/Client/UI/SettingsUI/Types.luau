@@ -26,6 +26,19 @@ export type TToggleRow = {
 	ResetAt: Source<number>,
 }
 
+-- One action's keys (KeybindsCore), in the list on show: its two slots and their reset.
+export type TKeybindRow = {
+	Action: string,
+	Label: string,
+	Description: string?,
+	-- The binding in each slot (KeybindsCore: a KeyCode's Value, a wheel notch, or NONE), by slot (1, 2).
+	Keys: { Source<number> },
+	IsDefault: Source<boolean>,
+	-- The UiClock time a key last landed in each slot, by slot; and when its reset last sent it home.
+	LandedAt: { Source<number> },
+	ResetAt: Source<number>,
+}
+
 export type TSettingsState = {
 	Scale: Source<number>,
 	-- The panel's height in design px: as tall as the screen leaves it under the top of the screen (SettingsUI.HeightFor).
@@ -40,8 +53,19 @@ export type TSettingsState = {
 
 	Volumes: { TVolumeRow },
 	Toggles: { TToggleRow },
-	-- The row the pad's selection is on, by its place down the screen (the volumes, then the toggles); 0 for none.
+	-- Empty on a device with only a touch screen, which has no keys to bind.
+	Keybinds: { TKeybindRow },
+	-- Which list of bindings the rows show (EKeybindsPlatform): the pad's while the player is on one.
+	Platform: Source<number>,
+	-- The slot waiting for a key: its row's place in Keybinds and the slot (1, 2); 0 and 0 while none is. And the
+	-- UiClock time it began.
+	ListeningRow: Source<number>,
+	ListeningSlot: Source<number>,
+	ListeningAt: Source<number>,
+	-- The row the pad's selection is on, by its place down the screen (the volumes, the toggles, then the keybinds); 0
+	-- for none. On a keybind row, the slot its left and right have picked (1, 2).
 	PickedRow: Source<number>,
+	PickedSlot: Source<number>,
 	-- The UiClock time a change was last sent to be saved.
 	SavedAt: Source<number>,
 }
@@ -57,6 +81,10 @@ export type TActions = {
 	AskResetAll: () -> (),
 	CancelResetAll: () -> (),
 	ConfirmResetAll: () -> (),
+	-- A slot begins waiting for a key.
+	Listen: (row: TKeybindRow, slot: number) -> (),
+	ClearKey: (row: TKeybindRow, slot: number) -> (),
+	ResetKeybind: (row: TKeybindRow) -> (),
 }
 
 return nil

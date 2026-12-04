@@ -11,7 +11,6 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
-local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local CharacterService = require(script.Parent.CharacterService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -27,8 +26,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
-local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local passives = require(script.Parent.Parent.Utils.passives)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local Types = require(script.Types)
@@ -128,7 +126,7 @@ end
 -- The kills `player`'s ultimate needs, after their Overcharge.
 local function chargeKillsOf(player: Player, loadout: TLoadout): number
 	local kills = ultimateOf(loadout).ChargeKills or 0
-	return UpgradesCore.ChargeKills(kills, upgradeStats.Get(player, EUpgradesIds.Overcharge))
+	return UpgradesCore.ChargeKills(kills, passives.Get(player, "UltimateCharge"))
 end
 
 -- Fills `player`'s ultimate (the console's `ult`, and CHARGE NOW). A bought fill is told first, so the client shows it
@@ -171,9 +169,9 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 	if cooldown then
 		if now < (loadout.ReadyAt[slot] or 0) then return end
 		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
-		local cost = UpgradesCore.Cost(price, upgradeStats.Get(player, EUpgradesIds.Discount))
+		local cost = UpgradesCore.Cost(price, passives.Get(player, "Discount"))
 		if not EconomyService.TrySpendGold(player, cost) then return end
-		local haste = upgradeStats.Get(player, EUpgradesIds.Haste) + EquipmentService.StatOf(player, "Haste")
+		local haste = passives.Get(player, "Haste")
 		loadout.ReadyAt[slot] = now + UpgradesCore.Cooldown(cooldown, haste) * Tune.COOLDOWN_TOLERANCE
 		loadout.Casts[slot] += 1
 		sendState(player, loadout)

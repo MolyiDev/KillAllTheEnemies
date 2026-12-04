@@ -1,6 +1,7 @@
 -- The player's settings on this client, in both places: the values the settings screen shows (UI/SettingsUI), what
--- each one does here (the sound buses, the camera's shake, the damage numbers, the debug readout), and the screen's
--- opening and shutting.
+-- each one does here (the sound buses, the camera's shake, the damage numbers, the debug readout), the key bindings
+-- (KeybindsCore: the rows show the list of the device in hand, and a slot pressed waits for the key to put in it),
+-- and the screen's opening and shutting.
 -- A change is applied at once and sent to SettingsService to be saved; the saved values arrive once the profile loads.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
@@ -17,13 +18,17 @@ local CameraController = require(script.Parent.CameraController)
 local DamageNumbersController = require(script.Parent.DamageNumbersController)
 local DebugInfoController = require(script.Parent.DebugInfoController)
 local GamepadController = require(script.Parent.GamepadController)
+local KeybindsController = require(script.Parent.KeybindsController)
 local TouchFireController = require(script.Parent.TouchFireController)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local Types = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Types)
@@ -55,7 +60,38 @@ local Tune = table.freeze({
 	PAD_REPEAT_DELAY = 0.35,
 	PAD_REPEAT_EVERY = 0.06,
 	PAD_STICK = 0.5,
+	-- A slot pressed waits for a key: a press this soon after is the one that pressed it, and a slot that just took a
+	-- key does not wait again this soon (the pad's A both binds and presses the row).
+	LISTEN_GRACE = 0.08,
+	LISTEN_GUARD = 0.3,
+	-- A pad has no key that cannot be bound (B, the screen's way back, can be), so its wait ends by itself after this.
+	PAD_LISTEN_SECONDS = 6,
 })
+
+-- The CONTROLS section's rows, top to bottom: what each action is called on the screen, and what it does where that
+-- is not plain from its name.
+local KEYBIND_ROWS = table.freeze({
+	{ Action = EKeybinds.Fire, Label = "SHOOT" },
+	{ Action = EKeybinds.Aim, Label = "AIM", Description = "Hold to steady your aim" },
+	{ Action = EKeybinds.Jump, Label = "JUMP" },
+	{ Action = EKeybinds.AbilityOne, Label = "ABILITY 1", Description = "Your class's first ability" },
+	{ Action = EKeybinds.AbilityTwo, Label = "ABILITY 2", Description = "Your class's second ability" },
+	{ Action = EKeybinds.Ultimate, Label = "ULTIMATE", Description = "Your class's ultimate, once charged" },
+	{ Action = EKeybinds.UpgradeWeapon, Label = "UPGRADE WEAPON", Description = "Step up to your next gun" },
+	{ Action = EKeybinds.UpgradeHealth, Label = "UPGRADE HEALTH", Description = "Buy more max health" },
+	{ Action = EKeybinds.SkipWave, Label = "SKIP WAVE", Description = "Vote to start the next wave" },
+	{ Action = EKeybinds.AutoSkip, Label = "AUTO-SKIP", Description = "Turn auto-skip on or off" },
+	{ Action = EKeybinds.ShoulderLock, Label = "SHOULDER LOCK", Description = "Lock the camera over your shoulder" },
+	{ Action = EKeybinds.Zoom, Label = "ZOOM", Description = "Step the camera in and out" },
+	{ Action = EKeybinds.SkipScene, Label = "SKIP SCENE", Description = "Hold to skip a scene" },
+	{ Action = EKeybinds.PreviousGun, Label = "PREVIOUS GUN", Description = "Switch guns at the shooting range" },
+	{ Action = EKeybinds.NextGun, Label = "NEXT GUN", Description = "Switch guns at the shooting range" },
+	{ Action = EKeybinds.GunOne, Label = "GUN 1", Description = "Pick a gun at the shooting range" },
+	{ Action = EKeybinds.GunTwo, Label = "GUN 2", Description = "Pick a gun at the shooting range" },
+	{ Action = EKeybinds.GunThree, Label = "GUN 3", Description = "Pick a gun at the shooting range" },
+	{ Action = EKeybinds.GunFour, Label = "GUN 4", Description = "Pick a gun at the shooting range" },
+})
+local NONE = KeybindsCore.NONE
 
 -- The buses each slider turns, and the level each bus has in the place: a slider is a share of that.
 local BUSES: { [number]: { string } } = {
@@ -121,6 +157,41 @@ local function toggleRows(): { Types.TToggleRow }
 	return rows
 end
 
+-- The list of bindings for the device in hand: a pad's while the player is on one, the keyboard's otherwise.
+local function platformInHand(): number
+	return if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+		then EKeybindsPlatform.Gamepad
+		else EKeybindsPlatform.PC
+end
+
+local function keybindRow(entry: { Action: string, Label: string, Description: string? }): Types.TKeybindRow
+	local platform = platformInHand()
+	local binding = KeybindsCore.Get(platform, entry.Action)
+	return {
+		Action = entry.Action,
+		Label = entry.Label,
+		Description = entry.Description,
+		Keys = { source(binding.Primary), source(binding.Alt) },
+		IsDefault = source(KeybindsCore.IsDefault(platform, entry.Action)),
+		LandedAt = { source(-math.huge), source(-math.huge) },
+		ResetAt = source(-math.huge),
+	}
+end
+
+-- A device with only a touch screen has no keys to bind: its buttons are on the screen.
+local function keybindRows(): { Types.TKeybindRow }
+	local isTouchOnly = UserInputService.TouchEnabled
+		and not UserInputService.KeyboardEnabled
+		and not UserInputService.GamepadEnabled
+	if isTouchOnly then return {} end
+	local rows = table.create(#KEYBIND_ROWS)
+	for index, entry in KEYBIND_ROWS do
+		rows[index] = keybindRow(entry)
+	end
+
+	return rows
+end
+
 local state: Types.TSettingsState = {
 	Scale = source(1),
 	Height = source(SettingsUI.HeightFor(Theme.DESIGN_HEIGHT, 0)),
@@ -135,16 +206,32 @@ local state: Types.TSettingsState = {
 		volumeRow(ESettings.MenuSoundsVolume, "MENU SOUNDS"),
 	},
 	Toggles = toggleRows(),
+	Keybinds = keybindRows(),
+	Platform = source(platformInHand()),
+	ListeningRow = source(0),
+	ListeningSlot = source(0),
+	ListeningAt = source(-math.huge),
 	PickedRow = source(0),
+	PickedSlot = source(1),
 	SavedAt = source(-math.huge),
 }
 
+-- Each action's row, for the key changes KeybindsCore announces by action.
+local keybindRowOf: { [string]: Types.TKeybindRow } = {}
+for _, row in state.Keybinds do
+	keybindRowOf[row.Action] = row
+end
 -- The value each slider had when the hand took its knob.
 local draggedFrom: { [Types.TVolumeRow]: number } = {}
 -- The pad's left (-1) or right (1) held on a row, when it next steps, and the slider it holds.
 local nudgeDirection = 0
 local nudgeAt = 0
 local nudged: Types.TVolumeRow? = nil
+-- The slot waiting for a key: its row, the slot, the list it is for, and when it began (os.clock). Nil while none is.
+type TListen = { Row: Types.TKeybindRow, Slot: number, Platform: number, StartedAt: number }
+local listening: TListen? = nil
+-- When a slot last took a key (os.clock).
+local tookAt = -math.huge
 -- Screen px from the top that the panel stays under: Roblox's top bar, unless the place stands something lower in its
 -- strip (SetTopReach).
 local topReach = function(): number
@@ -173,6 +260,19 @@ local function setConfirmOpen(isOpen: boolean)
 	stamp(state.ConfirmToggledAt, UiClock.Now())
 end
 
+-- The slot waiting for a key stops waiting, its key unchanged.
+local function stopListening()
+	if not listening then return end
+	listening = nil
+	vide.batch(function()
+		state.ListeningRow(0)
+		state.ListeningSlot(0)
+	end)
+	KeybindsController.SetListening(false)
+	-- Off while a pad's slot waits, so its d-pad and A are keys to bind rather than the selection's moves.
+	GuiService.GuiNavigationEnabled = true
+end
+
 function SettingsController.Open()
 	if state.IsOpen() then return end
 	state.IsOpen(true)
@@ -182,6 +282,7 @@ end
 
 function SettingsController.Close()
 	if not state.IsOpen() then return end
+	stopListening()
 	setConfirmOpen(false)
 	state.IsOpen(false)
 	CameraController.SetMouseFreed("Settings", false)
@@ -222,6 +323,31 @@ local function setToggle(row: Types.TToggleRow, isOn: boolean)
 	row.IsOn(isOn)
 	applyToggle(row)
 	ClientNetworkSettings.SetToggle.Fire(row.Id, isOn)
+end
+
+-- A row's slots and whether it is at its default, read again from KeybindsCore for the list on show.
+local function refreshKeybind(row: Types.TKeybindRow)
+	local platform = state.Platform()
+	local binding = KeybindsCore.Get(platform, row.Action)
+	row.Keys[KeybindsCore.SLOT_PRIMARY](binding.Primary)
+	row.Keys[KeybindsCore.SLOT_ALT](binding.Alt)
+	row.IsDefault(KeybindsCore.IsDefault(platform, row.Action))
+end
+
+-- Puts `value` in one of the list on show's slots and sends it to be saved. The row follows through
+-- KeybindsCore.OnChanged (a key that was in the other slot moves out of it).
+local function setKey(row: Types.TKeybindRow, slot: number, value: number)
+	local platform = state.Platform()
+	KeybindsCore.Set(platform, row.Action, slot, value)
+	ClientNetworkSettings.SetKeybind.Fire(platform, row.Action, slot, value)
+end
+
+-- A key put in a slot, or the slot emptied, by hand: the slot pops and the hint flashes.
+local function landKey(row: Types.TKeybindRow, slot: number, value: number)
+	setKey(row, slot, value)
+	local now = UiClock.Now()
+	stamp(row.LandedAt[slot], now)
+	markSaved(now)
 end
 
 local actions: Types.TActions = {
@@ -269,6 +395,41 @@ local actions: Types.TActions = {
 	CancelResetAll = function()
 		setConfirmOpen(false)
 	end,
+	Listen = function(row: Types.TKeybindRow, slot: number)
+		if not state.IsOpen() or state.IsConfirmOpen() then return end
+		if os.clock() - tookAt < Tune.LISTEN_GUARD then return end
+		local index = table.find(state.Keybinds, row)
+		if not index then return end
+		stopListening()
+
+		local platform = state.Platform()
+		listening = { Row = row, Slot = slot, Platform = platform, StartedAt = os.clock() }
+		vide.batch(function()
+			state.ListeningRow(index)
+			state.ListeningSlot(slot)
+		end)
+		stamp(state.ListeningAt, UiClock.Now())
+		KeybindsController.SetListening(true)
+		if platform == EKeybindsPlatform.Gamepad then GuiService.GuiNavigationEnabled = false end
+	end,
+	ClearKey = function(row: Types.TKeybindRow, slot: number)
+		if row.Keys[slot]() == NONE then return end
+		stopListening()
+		landKey(row, slot, NONE)
+	end,
+	-- Each slot that differs from its default is sent back to it, the second after the first.
+	ResetKeybind = function(row: Types.TKeybindRow)
+		if row.IsDefault() then return end
+		stopListening()
+		local default = KeybindsCore.GetDefault(state.Platform(), row.Action)
+		for slot, value in { default.Primary, default.Alt } do
+			if row.Keys[slot]() ~= value then setKey(row, slot, value) end
+		end
+
+		local now = UiClock.Now()
+		stamp(row.ResetAt, now)
+		markSaved(now)
+	end,
 	-- Every changed row goes home, each a beat after the one above it. One event: the server clears them together.
 	ConfirmResetAll = function()
 		local now = UiClock.Now()
@@ -287,19 +448,34 @@ local actions: Types.TActions = {
 			stamp(row.ResetAt, at)
 			at += Tune.RESET_STAGGER
 		end
+		-- Only the list on show: the other device's keys were not in front of the player.
+		for _, row in state.Keybinds do
+			if row.IsDefault() then continue end
+			stamp(row.ResetAt, at)
+			at += Tune.RESET_STAGGER
+		end
+		stopListening()
+		KeybindsCore.Load(state.Platform(), {})
 
-		ClientNetworkSettings.ResetAll.Fire()
+		ClientNetworkSettings.ResetAll.Fire(state.Platform())
 		setConfirmOpen(false)
 		markSaved(now)
 	end,
 }
 
--- The row the pad's selection is on: a slider's or a switch's.
-local function pickedRow(): (Types.TVolumeRow?, Types.TToggleRow?)
+-- A slot is waiting for a key, or has just taken one: the press that bound a key (the pad's B, X or Y) is heard by the
+-- screen's own keys too, in either order, and is not also their press.
+local function isTakingKey(): boolean
+	return listening ~= nil or os.clock() - tookAt < Tune.LISTEN_GUARD
+end
+
+-- The row the pad's selection is on: a slider's, a switch's or a keybind's.
+local function pickedRow(): (Types.TVolumeRow?, Types.TToggleRow?, Types.TKeybindRow?)
 	local index = state.PickedRow()
-	local count = #state.Volumes
-	if index <= count then return state.Volumes[index], nil end
-	return nil, state.Toggles[index - count]
+	local volumes, toggles = #state.Volumes, #state.Toggles
+	if index <= volumes then return state.Volumes[index], nil, nil end
+	if index <= volumes + toggles then return nil, state.Toggles[index - volumes], nil end
+	return nil, nil, state.Keybinds[index - volumes - toggles]
 end
 
 -- Which way the pad is held: the d-pad's left or right, or the left stick tilted past PAD_STICK.
@@ -326,9 +502,17 @@ local function releaseNudge()
 	if row then actions.ReleaseVolume(row) end
 end
 
--- The pad's left and right on the picked row: a slider moves a step, a switch goes off to the left and on to the right.
+-- The pad's left and right on the picked row: a slider moves a step, a switch goes off to the left and on to the right,
+-- a keybind's row picks its first slot to the left and its second to the right.
 local function nudge(direction: number)
-	local volume, toggle = pickedRow()
+	local volume, toggle, keybind = pickedRow()
+	if keybind then
+		local slot = if direction > 0 then KeybindsCore.SLOT_ALT else KeybindsCore.SLOT_PRIMARY
+		if state.PickedSlot() == slot then return end
+		SoundsCore.PlayHover()
+		state.PickedSlot(slot)
+		return
+	end
 	if volume then
 		if nudged ~= volume then releaseNudge() end
 		nudged = volume
@@ -342,7 +526,7 @@ end
 
 -- Each frame while a pad is on a row: held, a direction steps once, then again after a beat and then steadily.
 local function stepNudge(now: number)
-	local isOnRow = state.IsOpen() and not state.IsConfirmOpen() and state.PickedRow() ~= 0
+	local isOnRow = state.IsOpen() and not state.IsConfirmOpen() and state.PickedRow() ~= 0 and not listening
 	local direction = if isOnRow and GamepadController.IsGamepad() then padDirection() else 0
 	if direction == 0 then
 		if nudgeDirection ~= 0 then releaseNudge() end
@@ -357,14 +541,51 @@ end
 
 -- The picked row sent home (the pad's Y, its reset button's work).
 local function resetPicked()
-	local volume, toggle = pickedRow()
-	if volume and volume.Value() ~= volume.Default then
+	if isTakingKey() then return end
+	local volume, toggle, keybind = pickedRow()
+	if keybind and not keybind.IsDefault() then
+		SoundsCore.PlayClick()
+		actions.ResetKeybind(keybind)
+	elseif volume and volume.Value() ~= volume.Default then
 		SoundsCore.PlayClick()
 		actions.ResetVolume(volume)
 	elseif toggle and toggle.IsOn() ~= toggle.Default then
 		SoundsCore.PlayClick()
 		actions.ResetToggle(toggle)
 	end
+end
+
+-- The picked keybind row's picked slot emptied (the pad's X, a right click's work).
+local function clearPicked()
+	if isTakingKey() then return end
+	local _, _, keybind = pickedRow()
+	if not keybind or keybind.Keys[state.PickedSlot()]() == NONE then return end
+	SoundsCore.PlayClick()
+	actions.ClearKey(keybind, state.PickedSlot())
+end
+
+-- A press while a slot waits: the key it puts there. Taken processed too, as the pad's buttons arrive while a menu
+-- holds the selection; only the waiting list's own keys are taken (a pad's buttons for the pad's), and Escape, which
+-- opens Roblox's menu, or the pad's Start or Select stop the wait instead.
+local function take(input: InputObject)
+	local wait = listening
+	if not wait or os.clock() - wait.StartedAt < Tune.LISTEN_GRACE then return end
+	local keyCode = input.KeyCode
+	local isStop = keyCode == Enum.KeyCode.Escape
+		or keyCode == Enum.KeyCode.ButtonStart
+		or keyCode == Enum.KeyCode.ButtonSelect
+	if isStop then
+		SoundsCore.PlayClick()
+		stopListening()
+		return
+	end
+	local value = KeybindsCore.InputValue(input)
+	if value == NONE or KeybindsCore.PlatformOf(value) ~= wait.Platform then return end
+
+	stopListening()
+	tookAt = os.clock()
+	landKey(wait.Row, wait.Slot, value)
+	SoundsCore.PlayClick()
 end
 
 local function updateScale()
@@ -415,28 +636,66 @@ SettingsController.OnStart = function()
 
 	-- The pad's held step repeats on real time.
 	RunService.PreRender:Connect(function()
-		stepNudge(os.clock())
+		local now = os.clock()
+		stepNudge(now)
+		local wait = listening
+		if not wait then return end
+		-- The waiting slot breathes until a key comes.
+		stir(UiClock.Now() + 0.1)
+		if wait.Platform == EKeybindsPlatform.Gamepad and now - wait.StartedAt > Tune.PAD_LISTEN_SECONDS then
+			stopListening()
+		end
 	end)
 
 	-- On a pad the selection comes onto the first row and walks whole rows, B shuts the screen (or the confirm over it
 	-- first), left and right move the row's control, A flips a switch and Y sends the row home.
 	GamepadController.Screen({
 		IsOpen = state.IsOpen,
-		Close = SettingsController.Close,
+		-- B while a slot waits is the key it takes (take), not the way out.
+		Close = function()
+			if not isTakingKey() then SettingsController.Close() end
+		end,
 		First = GamepadController.FirstIn("Settings", { "Row", "Exit" }),
 		Root = GamepadController.RootOf("Settings"),
 		Gui = "Settings",
 		Keys = {
 			{ Key = Enum.KeyCode.ButtonY, Press = resetPicked },
+			{ Key = Enum.KeyCode.ButtonX, Press = clearPicked },
 		},
 	})
-	-- A on a row is not a button's press (the row is a card): a switch's row flips it.
+	-- A on a row is not a button's press (the row is a card): a switch's row flips it, a keybind's row waits for a key
+	-- in its picked slot.
 	UserInputService.InputBegan:Connect(function(input: InputObject)
+		if listening then
+			take(input)
+			return
+		end
 		if input.KeyCode ~= Enum.KeyCode.ButtonA or not state.IsOpen() or state.IsConfirmOpen() then return end
-		local _, toggle = pickedRow()
+		local _, toggle, keybind = pickedRow()
+		if keybind then
+			SoundsCore.PlayClick()
+			actions.Listen(keybind, state.PickedSlot())
+			return
+		end
 		if not toggle then return end
 		SoundsCore.PlayClick()
 		actions.SetToggle(toggle, not toggle.IsOn())
+	end)
+	-- A wheel notch is a key too.
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if listening and input.UserInputType == Enum.UserInputType.MouseWheel then take(input) end
+	end)
+	-- The rows follow the device in hand; a slot waiting for the other device's key stops.
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		local platform = platformInHand()
+		if platform == state.Platform() then return end
+		stopListening()
+		state.Platform(platform)
+		vide.batch(function()
+			for _, row in state.Keybinds do
+				refreshKeybind(row)
+			end
+		end)
 	end)
 	GamepadController.Screen({
 		IsOpen = state.IsConfirmOpen,
@@ -454,6 +713,17 @@ SettingsController.OnStart = function()
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
 	updateScale()
 end
+
+KeybindsCore.OnChanged:Connect(function(action: string, platform: number)
+	local row = keybindRowOf[action]
+	if row and platform == state.Platform() then refreshKeybind(row) end
+end)
+
+-- The saved bindings, each list in place of what this client had.
+ServerNetworkSettings.SyncKeybinds.On(function(pc, gamepad)
+	KeybindsCore.Load(EKeybindsPlatform.PC, pc)
+	KeybindsCore.Load(EKeybindsPlatform.Gamepad, gamepad)
+end)
 
 -- The saved values. A slider under the hand keeps the hand's value: it is sent when it is let go.
 ServerNetworkSettings.Sync.On(

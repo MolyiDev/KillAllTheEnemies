@@ -7,7 +7,6 @@
 --
 -- It also asks for the HEALTH card's levels (Shared/Utils/healthUpgrades) and shows one bought: the cue and the
 -- camera for the buyer, the burst on the buyer's body for everyone (healthUpFx). The HUD reads the stamps.
-local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,6 +17,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local CrosshairController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CrosshairController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local healthUpFx = require(script.Parent.Parent.Utils.healthUpFx)
@@ -31,6 +31,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -65,8 +66,8 @@ local HIT_SHAKE_ROUGHNESS = 4 * Tune.HIT_SHAKE_SECONDS / Tune.HIT_SHAKE_SWINGS
 
 local HealthController = {}
 
-HealthController.UPGRADE_KEY = Enum.KeyCode.C
-HealthController.PAD_UPGRADE_KEY = Enum.KeyCode.DPadUp
+-- The health upgrade is bought by the player's keys for it (KeybindsCore).
+HealthController.UPGRADE_ACTION = EKeybinds.UpgradeHealth
 
 -- 0 / 0 until the server's first report for this character.
 HealthController.Health = 0
@@ -191,10 +192,9 @@ HealthController.OnSelfCharacterRemoving = function()
 end
 
 HealthController.OnStart = function()
-	ContextActionService:BindAction("UpgradeHealth", function(_, state)
-		if state == Enum.UserInputState.Begin then HealthController.Upgrade() end
-		return Enum.ContextActionResult.Sink
-	end, false, HealthController.UPGRADE_KEY, HealthController.PAD_UPGRADE_KEY)
+	KeybindsController.Bind(HealthController.UPGRADE_ACTION, function(isDown: boolean)
+		if isDown then HealthController.Upgrade() end
+	end)
 
 	RunService.PreRender:Connect(healthUpFx.Step)
 end

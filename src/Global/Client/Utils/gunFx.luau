@@ -635,6 +635,9 @@ type TFlight = {
 	Unit: Vector3,
 	Facing: CFrame,
 	Length: number,
+	-- The way it leaves the muzzle when that is not down its line (the shooter's gun still swinging onto the aim:
+	-- gunFx.Shot's `leave`), nil straight. It bends from there onto its line's end (pointAt).
+	Leave: Vector3?,
 	Speed: number,
 	Born: number,
 	-- What it lands on, read when it gets there (gunFx.Shot's `wall`).
@@ -1418,7 +1421,8 @@ end
 -- One bullet from `from` to `to`: its parts and streak, a ring at each of `passes` (where it goes on through a body,
 -- nearest first) as it gets there, and when it lands, an impact on `wall` (the ray's result on the arena; nil when it
 -- ends on a body or at the end of its range), a burst on a body (and a boss's own light for `bossHit`, and the shove
--- for `isShove`), or nothing. False when the kit's templates are not in the place. A hot path: no options table.
+-- for `isShove`), or nothing. `leave`, when given, is the way it leaves the muzzle, bending from there onto `to`.
+-- False when the kit's templates are not in the place. A hot path: no options table.
 function gunFx.Shot(
 	kitName: string,
 	from: Vector3,
@@ -1428,7 +1432,8 @@ function gunFx.Shot(
 	isClose: boolean,
 	bossHit: EnemyImpacts.TBossHit?,
 	passes: { Vector3 }?,
-	isShove: boolean?
+	isShove: boolean?,
+	leave: Vector3?
 ): boolean
 	local kit = kitOf(kitName)
 	if not kit then return false end
@@ -1471,6 +1476,7 @@ function gunFx.Shot(
 		Unit = unit,
 		Facing = CFrame.lookAt(Vector3.zero, unit),
 		Length = length,
+		Leave = leave,
 		Speed = random:NextNumber(kit.SpeedLeast, kit.SpeedMost),
 		Born = os.clock() - LEAD,
 		Wall = wall,
@@ -1541,6 +1547,7 @@ function gunFx.Lob(kitName: string, from: Vector3, path: GunsCore.TLobPath, isCl
 		Unit = Vector3.zero,
 		Facing = CFrame.identity,
 		Length = 0,
+		Leave = nil,
 		Speed = first.Velocity.Magnitude,
 		Born = os.clock() - LEAD - math.min(skip, path.Seconds),
 		Wall = nil,
@@ -1561,6 +1568,25 @@ function gunFx.Lob(kitName: string, from: Vector3, path: GunsCore.TLobPath, isCl
 	return true
 end
 
+-- Where a flight is `distance` studs down its line: on it, or, bent, on the curve the laser draws (a cubic leaving
+-- along Leave and coming in along the line), the distance taken as that share of the way.
+local function pointAt(flight: TFlight, distance: number): Vector3
+	local leave = flight.Leave
+	if not leave then return flight.From + flight.Unit * distance end
+	local length = flight.Length
+	local t = math.clamp(distance / length, 0, 1)
+	local u = 1 - t
+	return flight.From + leave * (length * t * u * u) + flight.Unit * (length * t * t * (2 * u + t))
+end
+
+-- The way a flight goes `distance` studs down its line (pointAt's tangent, a unit).
+local function wayAt(flight: TFlight, distance: number): Vector3
+	local leave = flight.Leave
+	if not leave then return flight.Unit end
+	local t = math.clamp(distance / flight.Length, 0, 1)
+	return (leave * ((1 - t) * (1 - 3 * t)) + flight.Unit * (t * (4 - 3 * t))).Unit
+end
+
 -- The trail's pixels the bullet has passed since last frame, each left where it dropped.
 local function dropTrail(flight: TFlight, shape: TBullet, head: number)
 	head -= shape.TrailBack
@@ -1573,11 +1599,11 @@ local function dropTrail(flight: TFlight, shape: TBullet, head: number)
 	-- A frame drops several pixels at once, all born the same age, so a trail that shrank only with age would taper
 	-- in steps. A pixel dropped further behind the head goes to an emitter that starts it as small and lives as
 	-- little as one dropped that much earlier would: the taper is by distance, like the Train's squares.
-	local from, unit, every = flight.From, flight.Unit, shape.TrailEvery
+	local every = shape.TrailEvery
 	local perStud = count / (flight.Speed * shape.TrailLife)
 	local smokes = shape.Smokes
 	while nextAt <= head do
-		local point = from + unit * nextAt
+		local point = pointAt(flight, nextAt)
 		at.Position = point
 		fxBudget.Emit(trails[math.min(math.floor((head - nextAt) * perStud) + 1, count)], 1, point)
 		for _, smoke in smokes do
@@ -1724,11 +1750,11 @@ local function stepFlights(now: number)
 		local tip = age * flight.Speed
 		local length = flight.Length
 		local shape = flight.Shape
-		local from, unit = flight.From, flight.Unit
+		local unit = flight.Unit
 		local head = math.min(tip, length)
 		dropTrail(flight, shape, head)
 		local voiceAt = flight.VoiceAt
-		if voiceAt then voiceAt.WorldPosition = from + unit * head end
+		if voiceAt then voiceAt.WorldPosition = pointAt(flight, head) end
 		local bossHit = flight.BossHit
 		if bossHit and tip >= flight.BossAlong then
 			flight.BossHit = nil
@@ -1738,7 +1764,7 @@ local function stepFlights(now: number)
 		if passes then
 			local nextPass = flight.NextPass
 			while passes[nextPass] and tip >= passes[nextPass] do
-				burstAlong(flight.Kit.Pass, flight.Kit, from + unit * passes[nextPass], unit)
+				burstAlong(flight.Kit.Pass, flight.Kit, pointAt(flight, passes[nextPass]), unit)
 				nextPass += 1
 			end
 			flight.NextPass = nextPass
@@ -1757,12 +1783,15 @@ local function stepFlights(now: number)
 			continue
 		end
 
+		local isBent = flight.Leave ~= nil
 		local movers = flight.Movers
 		if movers then
+			local headWay = if isBent then wayAt(flight, head) else unit
+			local facingHead = if isBent then CFrame.lookAt(Vector3.zero, headWay) else flight.Facing
 			local facingNow = if look.SpinSpeed ~= 0
-				then flight.Facing * CFrame.fromAxisAngle(look.SpinAxis, age * look.SpinSpeed)
-				else flight.Facing
-			local at = from + unit * head
+				then facingHead * CFrame.fromAxisAngle(look.SpinAxis, age * look.SpinSpeed)
+				else facingHead
+			local at = pointAt(flight, head)
 			local offsets, behind, isOrbit = shape.Offsets, shape.Behind, shape.IsOrbit
 			local orbit = if shape.OrbitSpeed ~= 0
 				then CFrame.fromAxisAngle(Vector3.zAxis, age * shape.OrbitSpeed)
@@ -1771,7 +1800,7 @@ local function stepFlights(now: number)
 				local offset = if isOrbit[i] then orbit * offsets[i] else offsets[i]
 				-- A part further back than the bullet has flown waits at the muzzle, not behind the gun.
 				local held = math.max(behind[i] - head, 0)
-				mover.Joint.Transform = facingNow * offset + (at + unit * held)
+				mover.Joint.Transform = facingNow * offset + (at + headWay * held)
 			end
 		end
 
@@ -1785,7 +1814,12 @@ local function stepFlights(now: number)
 				flight.Span = span
 				mesh.Scale = Vector3.new(flight.StreakWidth, flight.StreakWidth, span)
 			end
-			streak.Joint.Transform = flight.Facing + (from + unit * (back + span / 2))
+			-- Bent, it lies along the curve's chord between its ends.
+			local tailAt, headAt = pointAt(flight, back), pointAt(flight, back + span)
+			local facingStreak = if isBent and (headAt - tailAt).Magnitude > 1e-3
+				then CFrame.lookAt(Vector3.zero, headAt - tailAt)
+				else flight.Facing
+			streak.Joint.Transform = facingStreak + (tailAt + headAt) / 2
 		end
 	end
 end

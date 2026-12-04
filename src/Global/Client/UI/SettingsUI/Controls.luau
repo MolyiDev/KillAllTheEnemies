@@ -1,17 +1,21 @@
 --!nonstrict
 -- The settings rows' controls (UIMatt.md, Settings), drawn to his art's measured rects: the slider, the switch, the
--- name field and the reset button every row ends in. At rest each is his render; what moves is the hand's doing.
+-- name field, a keybind's key slots and the reset button every row ends in. At rest each is his render; what moves is the hand's doing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
+local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
 local Motion = require(script.Parent.Parent.Motion)
+local Pad = require(script.Parent.Parent.Pad)
 local Theme = require(script.Parent.Parent.Theme)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 
 local create = vide.create
 local source = vide.source
@@ -36,6 +40,20 @@ local Layout = table.freeze({
 	-- The knob's middle from the switch's left end, off and on.
 	SWITCH_OFF_X = 19.5,
 	SWITCH_ON_X = 54,
+	-- A keybind's slot: the key's picture, or its words where it has none (the wheel), on a dark plate.
+	KEY_SLOT = Vector2.new(132, 48),
+	-- A pad button's picture's height.
+	KEY_PICTURE = 40,
+	-- A key's cap: its height (and a letter's width), a word's width as its padding and a share a letter, a letter.
+	KEY_CAP = 36,
+	KEY_CAP_PAD = 20,
+	KEY_CAP_LETTER = 13,
+	KEY_CAP_TEXT = 22,
+	KEY_WORDS = 18,
+	-- The + of an empty slot.
+	KEY_EMPTY = 30,
+	-- PRESS A BUTTON across the slot.
+	KEY_ASK = 14,
 	RESET = 48,
 	RESET_GLYPH = 21,
 	-- On a pad, the reset's button on its corner while its row is picked and has something to reset.
@@ -68,6 +86,10 @@ local Timing = table.freeze({
 	SPIN = 0.55,
 	PRESS_PERIOD = 0.14,
 	HOVER_PERIOD = 0.18,
+	-- A slot waiting for a key breathes once in this long; a key landing in it pops it.
+	LISTEN_BREATH = 1.1,
+	KEY_POP = 0.3,
+	KEY_POP_SWELL = 0.08,
 })
 
 -- His colours, sampled off the art.
@@ -111,6 +133,10 @@ function Controls.Slider(
 	local glided = Controls.Spring(function()
 		return row.Value()
 	end, Timing.GLIDE_PERIOD)
+	-- Put at rest on the hand while it drags: left to follow, it trailed a fast drag and coasted on after the release.
+	vide.effect(function()
+		if row.IsDragging() then glided(row.Value()) end
+	end)
 	local percent = function(): number
 		local value = if row.IsDragging() then row.Value() else glided()
 		return math.clamp(value, 0, SettingsCore.MAX_VOLUME) * counted()
@@ -248,6 +274,165 @@ function Controls.Slider(
 			Text = function()
 				return tostring(shown())
 			end,
+		}),
+		props,
+	}) :: TextButton
+end
+
+-- One of a keybind row's two slots (`slot`, 1 or 2; the row is `index` down state.Keybinds): a dark plate with the key's
+-- picture (a pad's in its brand), the wheel's words, or a faint + while it is empty. Pressed, it waits for a key: its
+-- brackets close, it breathes pink and asks for one (SettingsController takes it: any key, a click, a wheel notch;
+-- Escape stops the wait). A right click empties it. `props` places its middle. On a pad its row is the stop, its left and right pick the slot
+-- (`isPicked` and state.PickedSlot), and A, X and Y are the row's (SettingsController).
+function Controls.KeySlot(
+	state: Types.TSettingsState,
+	row: Types.TKeybindRow,
+	index: number,
+	slot: number,
+	actions: Types.TActions,
+	props: { [any]: any },
+	isPicked: () -> boolean
+): TextButton
+	local events, isHovered, isPressed = Controls.Hand()
+	local isListening = vide.derive(function(): boolean
+		return state.ListeningRow() == index and state.ListeningSlot() == slot
+	end)
+	local isFocused = function(): boolean
+		return isHovered() or (isPicked() and state.PickedSlot() == slot)
+	end
+	local rise = Controls.Spring(function()
+		return if isListening() or isFocused() then 1 else 0
+	end, Timing.HOVER_PERIOD)
+	local scale = Controls.Spring(function()
+		return if isPressed() then 0.95 elseif isFocused() then 1.04 else 1
+	end, Timing.PRESS_PERIOD, 0.85)
+	-- 0 to 1 and back while it waits for a key, held at 0 otherwise. Derived: at rest the clock redraws nothing.
+	local breath = vide.derive(function(): number
+		if not isListening() then return 0 end
+		local turns = (state.Now() - state.ListeningAt()) / Timing.LISTEN_BREATH
+		return (1 - math.cos(turns * 2 * math.pi)) / 2
+	end)
+	local pop = vide.derive(function(): number
+		return Motion.Bump(Motion.Progress(state.Now(), row.LandedAt[slot](), Timing.KEY_POP))
+	end)
+	local value = row.Keys[slot]
+	-- A pad's button as its picture. The keyboard's pictures are another owner's uploads, which this game may not load,
+	-- so a key or a mouse button is a keycap with its letter or word, as the HUD's badges are.
+	local picture = function(): string
+		if isListening() then return "" end
+		local keyCode = KeybindsCore.KeyCodeOf(value())
+		if not keyCode or KeybindsCore.PlatformOf(value()) ~= EKeybindsPlatform.Gamepad then return "" end
+		-- Looked up again when the pad turns out to be another brand.
+		Pad.Brand()
+		return KeyImages.GetForPad(keyCode)
+	end
+	local cap = vide.derive(function(): string
+		if isListening() or KeybindsCore.PlatformOf(value()) ~= EKeybindsPlatform.PC then return "" end
+		local keyCode = KeybindsCore.KeyCodeOf(value())
+		return KeybindsCore.WordsOf(value()) or if keyCode then Components.KeyLabel(keyCode) else ""
+	end)
+	local words = function(): string
+		if isListening() then
+			return if state.Platform() == EKeybindsPlatform.Gamepad then "PRESS A BUTTON" else "PRESS A KEY"
+		end
+		return if value() == KeybindsCore.NONE then "+" else ""
+	end
+
+	return Components.Button({
+		Name = `KeySlot{slot}`,
+		Selectable = false,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(Layout.KEY_SLOT.X, Layout.KEY_SLOT.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Activated = function()
+			actions.Listen(row, slot)
+		end,
+		MouseButton2Click = function()
+			if value() ~= KeybindsCore.NONE then
+				SoundsCore.PlayClick()
+				actions.ClearKey(row, slot)
+			end
+		end,
+		events,
+		create("UIScale")({
+			Scale = function()
+				return scale() + Timing.KEY_POP_SWELL * pop()
+			end,
+		}),
+		Components.DarkPlate({
+			-- Only under the hand or while it waits: at rest two slots' brackets crowd the row's own.
+			Brackets = rise,
+			BracketTransparency = function()
+				return 1 - math.clamp(rise(), 0, 1)
+			end,
+			BracketsClosed = isListening,
+			Glow = Palette.Pink,
+			GlowTransparency = function()
+				return Lerp(0.85, 0.4, math.max(breath(), 0.5 * math.clamp(rise(), 0, 1), pop()))
+			end,
+		}, {
+			Name = "Face",
+			Size = UDim2.fromScale(1, 1),
+			create("ImageLabel")({
+				Name = "Key",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, -16, 0, Layout.KEY_PICTURE),
+				BackgroundTransparency = 1,
+				ScaleType = Enum.ScaleType.Fit,
+				Image = picture,
+				ZIndex = 3,
+			}),
+			Components.Plaque({
+				Name = "Cap",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				-- A letter's cap is square; a word's runs as wide as it needs, inside the slot.
+				Size = function()
+					local length = utf8.len(cap()) or 1
+					local width = if length <= 1
+						then Layout.KEY_CAP
+						else math.min(Layout.KEY_CAP_PAD + length * Layout.KEY_CAP_LETTER, Layout.KEY_SLOT.X - 16)
+					return UDim2.fromOffset(width, Layout.KEY_CAP)
+				end,
+				Visible = function()
+					return cap() ~= ""
+				end,
+				ZIndex = 3,
+				create("TextLabel")({
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					FontFace = Font.Display,
+					TextSize = function()
+						return if (utf8.len(cap()) or 1) <= 1 then Layout.KEY_CAP_TEXT else Layout.KEY_WORDS
+					end,
+					TextColor3 = Palette.White,
+					Text = cap,
+					ZIndex = 2,
+				}),
+			}),
+			create("TextLabel")({
+				Name = "Words",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, -12, 0, Layout.KEY_EMPTY),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = function()
+					if isListening() then return Layout.KEY_ASK end
+					return if value() == KeybindsCore.NONE then Layout.KEY_EMPTY else Layout.KEY_WORDS
+				end,
+				TextColor3 = function()
+					if isListening() then return Palette.White:Lerp(Palette.Pink, breath()) end
+					return if value() == KeybindsCore.NONE then Palette.Lavender else Palette.White
+				end,
+				TextTransparency = function()
+					return if value() == KeybindsCore.NONE and not isListening() then 0.5 else 0
+				end,
+				Text = words,
+				ZIndex = 3,
+			}),
 		}),
 		props,
 	}) :: TextButton

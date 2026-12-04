@@ -8,7 +8,6 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
-local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AOIService = require(script.Parent.AOIService)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -22,10 +21,9 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local IdGenerator = require(ReplicatedStorage.GlobalShared.Utils.IdGenerator)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
-local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
+local passives = require(script.Parent.Parent.Utils.passives)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
 local EGenerator = require(ReplicatedStorage.Types.Enums.EGenerator)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -66,7 +64,11 @@ local reusableKilledEntities: { jecs.Entity<any> } = {}
 local reusableKilledIds: { number } = {}
 local reusableDamagedIds: { number } = {}
 local reusableToRemove: { jecs.Entity<any> } = {}
-local reusableBrittle: { jecs.Entity<any> } = {}
+-- The bodies a volley left out of its first figure, by what their blow is multiplied by (scaleOf), one table of lists
+-- a call deep: a kill's listeners may deal a volley of their own before the first is done.
+local scaledByDepth: { { [number]: { jecs.Entity<any> } } } = {}
+local scaledDepth = 0
+local scaledListPool: { { jecs.Entity<any> } } = {}
 local reusablePlayers: { Player } = {}
 local reusablePerPlayer: { [Player]: { number } } = {}
 
@@ -82,7 +84,8 @@ EnemiesService.OVERKILL_DAMAGE_RATIO = OVERKILL_DAMAGE_RATIO
 EnemiesService.OnEnemyKilled = Signal.new()
 -- (position, enemyData, killerPlayer?), once per BODY a player put down: the Gold and loot hook. Not on a removal.
 EnemiesService.OnEnemyDied = Signal.new()
--- (enemyEntity), just before a body's row goes, for whoever keeps per-body state (EnemyAttacksService).
+-- (enemyEntity, isKilled), just before a body's row goes, for whoever keeps per-body state (EnemyAttacksService):
+-- isKilled when a blow put it down, not a removal.
 EnemiesService.OnEnemyRemoving = Signal.new()
 
 -- A hit the body survives drops the swing it was winding up and holds the next one off for HitStunTime, carried
@@ -126,19 +129,28 @@ local function getKillerPlayer(inflictorEntity: jecs.Entity<any>?): Player?
 	return getPlayerFromCharacterEntity(inflictorEntity)
 end
 
--- The Damage card, and the Damage a whole set of equipment adds, are on every blow their player deals, whatever
--- deals it (a gun, an ability, a turret in its owner's name), so they are laid on here, where they all land, and on
--- nothing else.
-local function withDamageCard(inflictorEntity: jecs.Entity<any>?, damage: number): number
+-- What every blow of `inflictorEntity` is multiplied by, and what one on a boss is on top: its player's Damage and
+-- BossDamage passives (the cards, potions and equipment). They are on every blow the player deals, whatever deals it (a
+-- gun, an ability, a turret in its owner's name), so they are laid on here, where they all land, and on nothing else.
+local function scalesOf(inflictorEntity: jecs.Entity<any>?): (number, number)
 	local player = getKillerPlayer(inflictorEntity)
-	if not player then return damage end
-	return damage * (1 + upgradeStats.Get(player, EUpgradesIds.Damage) + EquipmentService.StatOf(player, "Damage"))
+	if not player then return 1, 1 end
+	return 1 + passives.Get(player, "Damage"), 1 + passives.Get(player, "BossDamage")
+end
+
+-- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), and on a boss
+-- `bossScale`.
+local function scaleOf(enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy, bossScale: number): number
+	local brittle, vulnerable = EnemyWorld:get(enemyEntity, Components.Brittle, Components.Vulnerable)
+	local scale = (brittle or 1) * (vulnerable or 1)
+	return if enemyData.IsBoss then scale * bossScale else scale
 end
 
 -- What a blow of `damage` from `inflictorEntity` lands as, Damage card and equipment included: WeaponService asks it
 -- to know whether a bullet will pulverize a body before dealing it (an overkill gives the bullet its pierce back).
 function EnemiesService.LandedDamage(inflictorEntity: jecs.Entity<any>?, damage: number): number
-	return withDamageCard(inflictorEntity, damage)
+	local damageScale = scalesOf(inflictorEntity)
+	return damage * damageScale
 end
 
 -- `landed` is what the blow took off, never past what the boss had left, so the parts add up to its bar.
@@ -254,7 +266,7 @@ function EnemiesService.Remove(enemyEntity: jecs.Entity<any>, signal: boolean): 
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
 	if not instanceId then return nil end
 
-	EnemiesService.OnEnemyRemoving:Fire(enemyEntity)
+	EnemiesService.OnEnemyRemoving:Fire(enemyEntity, not signal)
 	if EnemyWorld:has(enemyEntity, Tags.Boss) then isBossBarDirty = true end
 	enemyCount -= 1
 	EnemiesSpatialHash:Remove(enemyEntity)
@@ -432,7 +444,8 @@ function EnemiesService.Damage(
 	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 	if not currentHealth or not enemyData then return nil end
 
-	damage = withDamageCard(inflictorEntity, damage) * (EnemyWorld:get(enemyEntity, Components.Brittle) or 1)
+	local damageScale, bossScale = scalesOf(inflictorEntity)
+	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale)
 	if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
 	currentHealth -= damage
 	if currentHealth <= 0 then
@@ -452,19 +465,20 @@ function EnemiesService.Damage(
 	return damage
 end
 
--- One figure on many bodies: one event for the survivors and one for the dead per player. Brittle bodies are left
--- out and kept in reusableBrittle unless `isBrittleBatch` (DamageMultiple gives them their own figure). Returns how
--- many it killed and the largest Brittle multiplier it left out.
+-- One figure on many bodies: one event for the survivors and one for the dead per player. A body whose blow is
+-- multiplied (scaleOf) is left out into `scaled`, by its multiplier, unless `scaled` is nil (DamageMultiple gives each
+-- multiplier its own figure). Returns how many it killed. `isTick`: a blow that staggers nothing.
 local function damageBatch(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
 	damage: number,
-	isBrittleBatch: boolean,
-	isCrit: boolean
-): (number, number)
+	scaled: { [number]: { jecs.Entity<any> } }?,
+	bossScale: number,
+	isCrit: boolean,
+	isTick: boolean
+): number
 	table.clear(reusableKilledEntities)
 	table.clear(reusableDamagedIds)
-	local brittleScale = 1
 
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) then continue end
@@ -476,10 +490,14 @@ local function damageBatch(
 		local currentHealth = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not currentHealth or not enemyData then continue end
-		local brittle = if isBrittleBatch then nil else EnemyWorld:get(enemyEntity, Components.Brittle)
-		if brittle then
-			reusableBrittle[#reusableBrittle + 1] = enemyEntity
-			brittleScale = math.max(brittleScale, brittle)
+		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale) else 1
+		if scale ~= 1 and scaled then
+			local list = scaled[scale]
+			if not list then
+				list = table.remove(scaledListPool) or {}
+				scaled[scale] = list
+			end
+			list[#list + 1] = enemyEntity
 			continue
 		end
 		if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
@@ -490,7 +508,7 @@ local function damageBatch(
 			continue
 		end
 		EnemyWorld:set(enemyEntity, Components.CurrentHealth, currentHealth)
-		stagger(enemyEntity, enemyData)
+		if not isTick then stagger(enemyEntity, enemyData) end
 		reusableDamagedIds[#reusableDamagedIds + 1] = EnemyWorld:get(enemyEntity, Components.InstanceId) :: number
 	end
 
@@ -506,27 +524,40 @@ local function damageBatch(
 		AOIService.ReleasePerPlayerLists(reusablePerPlayer)
 	end
 
-	return killCount, brittleScale
+	return killCount
 end
 
 -- One blow on many bodies (a cleave, a blast, a turret's volley). One event for the survivors and one for the
--- dead per player, however many it caught; the brittle ones among them (Components.Brittle) take the blow times
--- their multiplier as a volley of their own, since a volley carries one figure. Returns how many it killed. `isCrit`:
--- a gun's crit (WeaponService), already in `damage`, which the clients draw harder.
+-- dead per player, however many it caught; those whose blow is multiplied (scaleOf: in foam, a debuff, a boss) take
+-- it times their multiplier as a volley of their own, one a multiplier, since a volley carries one figure. Returns how many it killed. `isCrit`:
+-- a gun's crit (WeaponService), already in `damage`, which the clients draw harder. `isTick`: damage over time (a
+-- poison puddle's), which staggers nothing: a body standing in it a while would never land a blow.
 function EnemiesService.DamageMultiple(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
 	damage: number,
-	isCrit: boolean?
+	isCrit: boolean?,
+	isTick: boolean?
 ): number
-	damage = withDamageCard(inflictorEntity, damage)
+	local damageScale, bossScale = scalesOf(inflictorEntity)
+	damage *= damageScale
 	local crit = isCrit == true
-	table.clear(reusableBrittle)
-	local killCount, brittleScale = damageBatch(inflictorEntity, enemyEntities, damage, false, crit)
-	if #reusableBrittle > 0 then
-		killCount += damageBatch(inflictorEntity, reusableBrittle, damage * brittleScale, true, crit)
-		table.clear(reusableBrittle)
+	local tick = isTick == true
+	scaledDepth += 1
+	local scaled = scaledByDepth[scaledDepth]
+	if not scaled then
+		scaled = {}
+		scaledByDepth[scaledDepth] = scaled
 	end
+
+	local killCount = damageBatch(inflictorEntity, enemyEntities, damage, scaled, bossScale, crit, tick)
+	for scale, list in scaled do
+		killCount += damageBatch(inflictorEntity, list, damage * scale, nil, bossScale, crit, tick)
+		table.clear(list)
+		table.insert(scaledListPool, list)
+	end
+	table.clear(scaled)
+	scaledDepth -= 1
 
 	return killCount
 end

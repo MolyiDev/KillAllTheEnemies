@@ -1,9 +1,11 @@
 -- The equipment's rules, the same on both sides: one piece a slot, the EarlyUnlock pieces owned by everybody and worn
--- until a slot is emptied by hand, what the worn pieces and a whole set add, the looks a piece can be worn in, and
--- how each piece's numbers and origin are written. The profile keeps pieces and skins by Name (TProfile.Equipment);
--- the wire carries piece Ids and look numbers.
+-- until a slot is emptied by hand, what the worn pieces and a whole set add, and how each piece's numbers and origin
+-- are written. What a slot is drawn as is its own choice: the piece it holds, a cosmetic (any owned piece of that slot,
+-- in any owned look of it) or nothing; only the piece it holds counts. The profile keeps pieces and skins by Name
+-- (TProfile.Equipment); the wire carries piece Ids and look numbers.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(script.Parent.DataCore)
+local PassivesCore = require(script.Parent.PassivesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -11,39 +13,28 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 type TEquipment = TData.TEquipment
 type TSave = TProfile.TEquipmentSave
 
--- How each stat is written on a stat row: the number (a share as a percentage) and its words.
-local STAT_TEXT = table.freeze({
-	MaxHealth = function(value: number): (string, string)
-		return `+{math.round(value)}`, "MAX HP"
-	end,
-	Armor = function(value: number): (string, string)
-		return `-{math.round(value * 100)}%`, "DAMAGE TAKEN"
-	end,
-	KillGold = function(value: number): (string, string)
-		return `+{math.round(value * 100)}%`, "GOLD FROM KILLS"
-	end,
-	Damage = function(value: number): (string, string)
-		return `+{math.round(value * 100)}%`, "DAMAGE"
-	end,
-	Haste = function(value: number): (string, string)
-		return `+{math.round(value * 100)}%`, "FASTER ABILITIES"
-	end,
-})
-
 local EquipmentCore = {}
 
 -- Seconds a dropped piece's card is up on its winner's screen (EquipmentDropController): the upgrade hands a boss held
 -- back wait for it (UpgradesService).
 EquipmentCore.DROP_SHOW_SECONDS = 4.6
-EquipmentCore.SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
+EquipmentCore.SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory" } :: { TData.TEquipmentSlot })
+-- The slots a set fills: a set is whole with one of its pieces in each, whatever the accessory.
+EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
 -- The sets, by the key a piece names (TEquipment.Set): what one of its pieces in every slot adds on top of theirs.
--- One stat each, a stat no single piece gives: the equipment screen writes it on one row.
+-- One stat each, a stat no single piece gives, or none and a Text saying how the set ties its pieces' tricks together
+-- (TricksCore.SETS): the equipment screen writes either on one row.
 EquipmentCore.SETS = table.freeze({
 	Berserk = table.freeze({
 		Name = "Berserk",
 		Stats = table.freeze({ table.freeze({ Stat = "Damage", Value = 0.15 }) }),
 	}),
 	Mage = table.freeze({ Name = "Mage", Stats = table.freeze({ table.freeze({ Stat = "Haste", Value = 0.25 }) }) }),
+	Tyrant = table.freeze({
+		Name = "Tyrant",
+		Stats = table.freeze({}),
+		Text = "STOMPS REGROW SHIELD, 2X ROARS",
+	}),
 }) :: { [string]: TData.TEquipmentSet }
 -- A save with nothing in it: what a profile holds before its first change.
 EquipmentCore.EMPTY = table.freeze({
@@ -114,6 +105,10 @@ for _, list in dropsByEnemy do
 end
 local NO_DROPS: { TEquipment } = table.freeze({})
 local NO_BONUSES: { TData.TEquipmentBonus } = table.freeze({})
+local IS_SET_SLOT: { [string]: true } = {}
+for _, slot in EquipmentCore.SET_SLOTS do
+	IS_SET_SLOT[slot] = true
+end
 
 table.freeze(EquipmentCore.All)
 table.freeze(EquipmentCore.ByName)
@@ -161,13 +156,14 @@ function EquipmentCore.IsEquipped(save: TSave, item: TEquipment): boolean
 	return EquipmentCore.EquippedOf(save, item.Slot) == item
 end
 
-function EquipmentCore.IsShown(save: TSave, item: TEquipment): boolean
-	return save.Hidden[item.Name] ~= true
+-- Whether the save draws slot `slot` bare (what it holds still counts).
+function EquipmentCore.IsSlotHidden(save: TSave, slot: string): boolean
+	return save.Hidden[slot] == true
 end
 
 -- `item` in its look number `look`: 0 is the piece itself, 1 on are its Skins in order (the wire and the equipment
--- screen name a look by this number, a profile by the skin's Name: LookOf). The record differs only in what is drawn:
--- its Id, Name and every number are the piece's, so never compare one with a piece.
+-- screen name a look by this number, a profile by the skin's Name: CosmeticKey). The record differs only in what is
+-- drawn: its Id, Name and every number are the piece's, so never compare one with a piece.
 function EquipmentCore.Look(item: TEquipment, look: number): TEquipment
 	local skin = if item.Skins then item.Skins[look] else nil
 	return (if skin then skinned[item][skin.Name] else nil) or item
@@ -181,26 +177,54 @@ function EquipmentCore.OwnsLook(save: TSave, item: TEquipment, look: number): bo
 	return skin ~= nil and owned ~= nil and owned[skin.Name] == true
 end
 
--- The look `item` is worn in: the number of the skin the save names for it, 0 for its own. A skin no longer owned, or
--- no longer in the data, is not worn.
-function EquipmentCore.LookOf(save: TSave, item: TEquipment): number
-	local name = if save.Skins then save.Skins[item.Name] else nil
-	if not name then return 0 end
-	for look, skin in item.Skins or {} do
-		if skin.Name == name then return if EquipmentCore.OwnsLook(save, item, look) then look else 0 end
-	end
-
-	return 0
+-- How a save names `item` in its look number `look` as a slot's cosmetic: its Name, then its skin's after a slash.
+function EquipmentCore.CosmeticKey(item: TEquipment, look: number): string
+	local skin = if item.Skins then item.Skins[look] else nil
+	return if skin then `{item.Name}/{skin.Name}` else item.Name
 end
 
--- The set `pieces` (the worn ones, at most one a slot) make whole: one of its pieces in every slot. Nil otherwise.
-function EquipmentCore.WholeSet(pieces: { TEquipment }): TData.TEquipmentSet?
-	if #pieces < #EquipmentCore.SLOTS then return nil end
-	local name = pieces[1].Set
-	if not name then return nil end
-	for _, item in pieces do
-		if item.Set ~= name then return nil end
+-- The cosmetic slot `slot` is drawn as, and its look number; nil when it has none, or names a piece or a skin the save
+-- no longer owns or the data no longer has (then the slot draws what it holds). A slot holding nothing has none: a
+-- cosmetic only dresses a piece worn.
+function EquipmentCore.CosmeticOf(save: TSave, slot: string): (TEquipment?, number)
+	local key = if save.Cosmetics then save.Cosmetics[slot] else nil
+	if not key or not EquipmentCore.EquippedOf(save, slot) then return nil, 0 end
+	local name, skinName = string.match(key, "^(.-)/(.+)$")
+	local item = EquipmentCore.ByName[name or key]
+	if not item or item.Slot ~= slot or not EquipmentCore.IsOwned(save, item) then return nil, 0 end
+	if not skinName then return item, 0 end
+	for look, skin in item.Skins or {} do
+		if skin.Name == skinName then
+			if not EquipmentCore.OwnsLook(save, item, look) then break end
+			return item, look
+		end
 	end
+
+	return nil, 0
+end
+
+-- What slot `slot` is drawn as on the avatar, and in which look: nothing when it is hidden, its cosmetic, else the
+-- piece it holds in its own look (nil for none).
+function EquipmentCore.DrawnOf(save: TSave, slot: string): (TEquipment?, number)
+	if EquipmentCore.IsSlotHidden(save, slot) then return nil, 0 end
+	local cosmetic, look = EquipmentCore.CosmeticOf(save, slot)
+	if cosmetic then return cosmetic, look end
+
+	return EquipmentCore.EquippedOf(save, slot), 0
+end
+
+-- The set `pieces` (the worn ones, at most one a slot) make whole: one of its pieces in every one of SET_SLOTS. Nil
+-- otherwise.
+function EquipmentCore.WholeSet(pieces: { TEquipment }): TData.TEquipmentSet?
+	local name: string? = nil
+	local count = 0
+	for _, item in pieces do
+		if not IS_SET_SLOT[item.Slot] then continue end
+		if not item.Set or (name and item.Set ~= name) then return nil end
+		name = item.Set
+		count += 1
+	end
+	if not name or count < #EquipmentCore.SET_SLOTS then return nil end
 
 	return EquipmentCore.SETS[name]
 end
@@ -226,20 +250,38 @@ function EquipmentCore.StatOfPieces(pieces: { TEquipment }, stat: TData.TEquipme
 	return total
 end
 
--- What the save's worn pieces add to `stat` together; 0 with none.
-function EquipmentCore.StatOf(save: TSave, stat: TData.TEquipmentStat): number
+-- The debuffs `pieces` lay on their wearer's hits, by kind of weapon (PassivesCore.Shape); nil for none.
+function EquipmentCore.MarksOfPieces(pieces: { TEquipment }): { TData.TEquipmentMark }?
+	local marks: { TData.TEquipmentMark }? = nil
+	for _, item in pieces do
+		for _, mark in item.Marks or {} do
+			marks = marks or {}
+			table.insert(marks :: { TData.TEquipmentMark }, mark)
+		end
+	end
+
+	return marks
+end
+
+-- The pieces the save wears, one a slot that holds one, shown or not.
+function EquipmentCore.WornOf(save: TSave): { TEquipment }
 	local pieces = table.create(#EquipmentCore.SLOTS)
 	for _, slot in EquipmentCore.SLOTS do
 		local item = EquipmentCore.EquippedOf(save, slot)
 		if item then table.insert(pieces, item) end
 	end
 
-	return EquipmentCore.StatOfPieces(pieces, stat)
+	return pieces
+end
+
+-- What the save's worn pieces add to `stat` together; 0 with none.
+function EquipmentCore.StatOf(save: TSave, stat: TData.TEquipmentStat): number
+	return EquipmentCore.StatOfPieces(EquipmentCore.WornOf(save), stat)
 end
 
 -- A bonus as a stat row writes it: the number, then its words.
 function EquipmentCore.StatText(bonus: TData.TEquipmentBonus): (string, string)
-	return STAT_TEXT[bonus.Stat](bonus.Value)
+	return PassivesCore.Text(bonus.Stat, bonus.Value)
 end
 
 -- The pieces the enemy of data Id `enemyId` drops, the rarest first; empty for one that drops none.

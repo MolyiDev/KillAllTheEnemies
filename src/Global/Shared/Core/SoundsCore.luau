@@ -227,10 +227,10 @@ function SoundsCore.CreateVariantPools(group: string, node: string, sizeEach: nu
 	return pools
 end
 
-local function playVoice(pool: TSoundPool, distSq: number, playbackSpeed: number?)
+local function playVoice(pool: TSoundPool, distSq: number, playbackSpeed: number?, volumeScale: number?)
 	pool.Index = pool.Index % pool.Size + 1
 	local sound = pool.Sounds[pool.Index]
-	sound.Volume = pool.BaseVolume * (1 - math.sqrt(distSq) / POOLED_MAX_DIST)
+	sound.Volume = pool.BaseVolume * (1 - math.sqrt(distSq) / POOLED_MAX_DIST) * (volumeScale or 1)
 	sound.PlaybackSpeed = pool.BaseSpeed * (playbackSpeed or 1)
 	sound:Play()
 end
@@ -243,13 +243,19 @@ function SoundsCore.PlayPooled(pool: TSoundPool, position: Vector3, playbackSpee
 	playVoice(pool, distSq, playbackSpeed)
 end
 
--- The pools of one bag merge as one cue: two takes on one frame are still one hit heard twice.
-function SoundsCore.PlayPooledRandom(pools: { TSoundPool }, position: Vector3, playbackSpeed: number?)
+-- The pools of one bag merge as one cue: two takes on one frame are still one hit heard twice. `volumeScale` scales
+-- the take's own Volume (a softer knock of the same thing).
+function SoundsCore.PlayPooledRandom(
+	pools: { TSoundPool },
+	position: Vector3,
+	playbackSpeed: number?,
+	volumeScale: number?
+)
 	if #pools == 0 then return end
 	local distSq = distSqFromCamera(position)
 	if distSq > POOLED_MAX_DIST_SQ or not claim(pools, distSq) then return end
 
-	playVoice(pools[rollIndex(pools)], distSq, playbackSpeed)
+	playVoice(pools[rollIndex(pools)], distSq, playbackSpeed, volumeScale)
 end
 
 -- ============================== One-shots ==============================

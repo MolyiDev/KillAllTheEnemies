@@ -41,7 +41,7 @@ Judge every gun against these, on the straight-ahead frame:
 | `Barrel` | share of the height, from the bottom, where the barrel's axis runs |
 | `LeftHandOn` | the moving piece the left hand holds and goes with (`"Pump"`, `"Break"`): Models.md section 20 |
 | `Skins` | its other looks, each a model with its own `Hands`, `Barrel` and `Fx` (Models.md section 20): check each as a gun of its own, by its Tool's name |
-| `IsFlipped` | the model's long axis points backwards (a model with a `Muzzle` attachment points at it and needs none) |
+| `IsFlipped` | the model's long axis points backwards. A model with a `Muzzle` attachment points at it and needs none, unless its `Muzzle` is behind the middle of its box: the front is the side of the box's middle the `Muzzle` is on (the Fireball, section 13) |
 | `PitchDeg` | roll about the barrel, for a model built on its side |
 
 Which grip each hand takes:
@@ -105,7 +105,9 @@ glow (`TMirror`). Its `Grip` is only where its palm rests (the point the rig tur
 sized at). It is drawn at full size 4 to 5 studs out (`Reach` 2.67), not shrunk near the eye like a gun: its effects
 start on its pages, and a near, shrunk copy hid them behind it. Its casting hand reaches 7.7 studs out, so its arms are
 `ArmLength` 6: at 3 the left arm's cut end was on screen in half of a casting run's frames, at 6 in none (measured over
-the run in lune from `eyeBookMotion`). `ViewmodelController.GetHandle()` is where the copy was drawn, for the effects.
+the run in lune from `eyeBookMotion`). `ViewmodelController.GetHandle()` is where the copy was drawn, for the effects,
+and `GetHandlePart()` the copy's Handle itself, for effects that ride it (`Client/Utils/heldRide`, VFX.md section 6):
+an effect placed from `GetHandle()` alone trails the view whenever the copy is placed after it in the frame.
 
 How to move things:
 
@@ -127,6 +129,12 @@ How to move things:
   the handle as well (`LeftSide` 0.3, `LeftDrop` 0.1) left it holding nothing (2026-11-29): the minigun's bar is
   0.1 studs wide on screen. On a top handle `LeftSide` and `LeftDrop` stay 0, and the arm comes over the gun.
 - A hold is shared: after moving one, render every gun that uses it (`grep -l 'Hold = "Heavy"' src/Global/Data/Guns`).
+- **A fat cannon on the shoulder has its own hold, "Cannon"** (the Laser Cannon, 2026-12-02): on the Launcher hold its
+  pack sat beside the eye and filled half the screen, and in third person half a stud inside the head. First person it
+  is drawn smaller (0.65), further out and lower (Grip (0.6, -0.78, -2.0)), the head under and right of the crosshair
+  and the pack in the bottom right corner; third person the barrel's line is further out and higher with more blade
+  (Models.md section 29). A gun whose back half is far wider than its barrel needs its back's place checked, not only
+  its muzzle's.
 
 ## 5. Mistakes already made
 
@@ -147,6 +155,18 @@ How to move things:
   eye: size it by the hand's depth.
 - 2026-11-30: an arm sized from the right hand's depth and used for both: the rifle's left hand sits twice as far out
   on the handguard, and its fixed-length arm ended in the middle of the screen. Each arm is sized at its own hand.
+- 2026-12-03: a posed tool's film drew first person's arm as a thin rod, and it hid that the real arm (a block as thick
+  as the cup at that depth) went through the Dice Cup. A preview's arm is the controller's own block (its thickness by
+  the hand's depth, its length, its end past the hand, its shift off the tool), or it proves nothing about clipping.
+- 2026-12-03: moving a liked grip to another side of the tool to clear a clip (the Dice Cup) put the arm over the mouth
+  all the time and was sent back. Nudge the hand point alone; if that cannot clear it, keep the liked hold.
+- 2026-12-03, the same again (the Whip): its film's arms were stand-ins (a 1-stud first-person arm from another
+  shoulder, a third-person arm stretched to the palm), so the handle through the first-person arm and the raised
+  third-person arm in the head showed first in the user's playtest. Both films now draw the game's arms
+  (`preview_whip.luau`). Every preview of a held thing draws the controller's own arms before anything is shown.
+- 2026-12-03 (the Whip): a held thing's rest pose is how a person holds it. A whip pointed ahead and then held level
+  were sent back: its handle stands up out of the fist with the lash over the top, the butt down along the arm.
+  Look up how the real thing is held before posing it.
 
 ## 6. Known rough spots
 
@@ -432,3 +452,180 @@ The second hold whose tool is posed by its own code, after the Eye Book's "Book"
   its blade up and its swings crossing the lower screen. Effects off it in first person leave from the tip, the
   furthest point from the eye.
 
+
+## 12. A staff held upright (the Lightning Staff's "Staff", 2026-12-02)
+
+The third hold whose tool poses itself and the first that fires shots as a gun does: `StaffController` answers
+`Posers.Staff` and plays each shot's motion from `WeaponController.ShotKicks.Staff` (the gun, the holder, the shot's
+count), while `WeaponController` draws the shot as any gun's, from the tool's `Tip` (`getMuzzle` and the copy's
+`GetMuzzle` take a `Tip` where there is no `Muzzle`). A `Tip`, not a `Muzzle`, so BodyPoseController's gun holds leave
+it alone. Its `HOLDS` entry is the palm at rest in first person and the shoulders, as the Spatula's; it is drawn at full
+size with `Reach` 1.3. The left hand hangs out of the view. Animations.md 23 has the motion.
+
+## 13. A ball over the open palm (the Fireball's "Cast", 2026-12-03)
+
+The fifth hold whose tool poses itself, after the flask's "Throw" it copies: `FireballController` answers
+`Posers.Cast` from `fireballMotion` (VFX.md 56 has the cast), the copy following the held tool's transparency, glow and
+its flames' `Spin` Weld, which the controller turns every frame (gunSpin turns it too while the aim is held; its step
+runs first, so the controller's write is the one drawn). Its tip is a `Tip` (`buildGunTool`), so no gun hold takes it.
+
+- **A posed copy is drawn at full size** (its parts ride the held tool's own Welds; a `Scale` under 1 would split them),
+  so a big held thing is kept small on screen by distance: the `Cast` hold's Grip is the palm at rest 6 studs out, low on
+  the right (`Reach` 3.1), where the ball and its flames stand about a fifth of the screen. At the flask's 3.7 studs they
+  stood half the screen tall over the crosshair.
+- **Third person: a rigid R6 arm has no wrist**, so the palm is not the arm's hand end: with the palm up it sits on the
+  forearm's top near the fist, pushed out it is the fist's end (`fireballMotion.PalmOnArm`, from the arm's own line).
+  A ball over the hand end with the hand below the shoulder was drawn inside the arm.
+- **Upside down, for want of `IsFlipped`** (2026-12-03): its `Muzzle` is the ball's middle, under the middle of its
+  box, so `FindAxes` took the ball's bottom for the front and the palm sat at the main flame's tip (Models.md 30). A
+  self-posed tool's films are read for the tool's own way up (flame on top, the skull upright) before its effects.
+- **A new ball grows, it never pops in**: the copy here follows the held tool's transparency, so while the held ball is
+  hidden `fireballFx.Form` draws a growing copy of its parts at `ViewmodelController.GetHandle()` (VFX.md 56).
+
+## 14. A box on the shoulder, checked before it has a carry (the Boombox, 2026-12-03)
+
+The Boombox is a model only (Models.md section 32): it has no data, no hold and no controller. Its plan is a carry of
+its own posed in code (PlanWeapons.md section 4). What `Assets/models/GunSources/Boombox/hold/check.sh` found by
+putting a stand-in of it on the body with the Cannon hold (section 10's method, with the boombox's own line in a copy
+of `Tune.HOLDS.Cannon`), for whoever builds that carry:
+
+- **A tall box is carried by its TOP, not its middle.** `Barrel` is the line a hold runs along the view. With it at
+  the case's middle, the deck stood 0.6 studs over the line in first person: the handle beside the crosshair and the
+  antenna filling the right edge. With it at the deck's top (`CARRY_Y`, Barrel 0.603) first person looks DOWN
+  on the deck, the handle under and right of the crosshair, the rear end below the screen. Third person's `Grip.Y` is
+  then that much higher (2.9 for a case whose foot rests on the shoulder).
+- **First person never sees the face that looks away from the head.** Along the shoulder with its woofers out to the
+  right, the eye sees the deck and the face toward the head. So what must read in first person goes on the deck (the
+  boombox's level meter, on the half beside the handle), and the pumping cones are third person's. Drawing first
+  person's copy turned end for end would show them: a Poser hands back any frame (section 4). Not tried.
+- **Two hands under a box 1.15 studs deep need the torso turned 75 degrees.** The left arm is the limit: at the
+  Cannon's 60 the hold pulled the case 0.05 to 0.2 studs into the head however far out its line was put (`slides`
+  0.50 on the left). Nothing was inside the head or the torso with the line 1.9 studs out, the torso at 75 and the
+  hands 5 units (1 stud) apart under the base (`off` 0.31 each, `slides` 0.50 right and 0.29 left). That much turn is
+  a reason for the planned one-hand carry: the right hand under it, the left free.
+- **The stand-in's colours say which way a face looks**: the woofers' boxes pink, the end radiators' yellow. One
+  picture then answers "is the right face outward" (it was: with the front toward -x a holder's right is -z).
+- `hold/clear.py` prints how far each part is inside the head and the torso, as the Laser Cannon's does. Arms through
+  the model are not measured: look at `preview/hold_third.png`.
+
+## 15. A box carried on the shoulder (the Boombox's "Shoulder", 2026-12-03)
+
+The sixth hold whose tool poses itself (`BoomboxController` answers `Posers.Shoulder` from `boomboxMotion`), with a
+`Tip` (`buildGunTool`), so no gun hold takes it. Section 14's stand-in found a two-handed carry on the Cannon hold
+needed the torso turned 75 degrees; posed in code it is carried in one hand: the right forearm held out level under the
+base, the box on the shoulder and the forearm (Animations.md 24), the left arm free.
+
+- **First person sees the face that looks away from the head only if the box is turned.** The copy is drawn end for end
+  and toward the eye (`FIRST_PERSON_YAW` 205 degrees, its top tipped 12 toward the eye), so the woofers pump in view,
+  low on the right 5.6 studs out (the hold's Grip, `Reach` 2.9; a posed copy is drawn at full size, so kept small by
+  distance). At 4.6 studs it covered the right third of the screen and the crowd behind it.
+- **Its pieces are moved on their Welds** (Models.md 32), which the copy mirrors: ViewmodelController leaves a posed
+  tool's pieces other than Spin and Crystal on their mirror (the Dice Cup's change, which this needed too).
+- Seen in ror (`Assets/effects/boombox/preview.sh fp`, a stand-in arm at the hold's place), not from the real viewmodel.
+
+## 16. A cup shaken and slammed in one hand (the Dice Cup's "Cup", 2026-12-03)
+
+The seventh hold whose tool poses itself: `DiceController` answers `Posers.Cup` from `diceMotion` (Animations.md 25),
+with a `Tip` at the mouth (`buildGunTool`), so no gun hold takes it.
+
+- **A rigid R6 arm cannot reach every point, so the cup goes where the fist lands.** The motion says where the cup's
+  middle goes; the fist holds one spot on its wall, turning with the cup (`diceMotion.Fist`, `Tune.GRIP`: 0.62 studs off
+  the middle line, a stud-wide fist sunk into a cup 1.6 across, on the shoulder's side at rest; worked out each frame as
+  the point nearest the shoulder, it slid round the cup and snapped the arm, Animations.md 25 round 2). Third person reaches the arm for
+  that point, then places the cup by where the arm's hand end really is, the same offset off it, so the fist never
+  floats off the wall or goes through it however far the keys send the cup. The rest pose puts the fist 1.55 studs
+  from the shoulder joint, the arm's reach (1.58), so at rest the two agree.
+- **First person looks down into the mouth**: the cup low on the right 5.3 studs out (the hold's Grip, `Reach` 2.7; a
+  posed copy is drawn at full size), its dice in view; the slam turns its foot to the eye for a moment.
+- **First person's fist is third person's grip pushed out** (`diceMotion.FistFirstPerson`, 2026-12-03): the arm there
+  is a block as thick as the cup (0.3 a stud of the palm's 5.3 studs' depth), so with its end on the grip itself it
+  showed inside the rim once the cup tipped at the aim. A grip on the cup's side toward the view's bottom right was
+  tried and sent back ("now the hand is mostly always inside... I liked how it was held before"): the thick block then
+  crossed in front of the mouth all the time. The grip is the liked one, 0.3 further off the cup's line and 0.3 toward
+  its foot: the cup does not move. The film's arm is that block now, not a thin stand-in, which had hidden it.
+- **Its dice are pieces moved on their Welds** (`Die1`, `Die2`, Models.md 31): the rattle is written on the held tool's
+  Welds and the copy mirrors them (section 15: a posed tool's pieces other than Spin and Crystal stay on their mirror).
+  Their transparency (out of the cup while thrown) is mirrored the same way; the new dice dropping in are `diceFx`
+  copies drawn at `ViewmodelController.GetHandle()`, as the Fireball's new ball is (section 13).
+- Seen in ror (`Assets/effects/dice/preview.sh fp`, a stand-in arm at the hold's place), not from the real viewmodel.
+
+## 17. A guitar slung across the body (the Electric Guitar's "Guitar", 2026-12-03)
+
+The eighth hold whose tool poses itself and the first with BOTH hands on it: `GuitarController` answers `Posers.Guitar`
+from `guitarMotion` (Animations.md 26), with a `Tip` on the strings under the strumming hand (`buildGunTool`), so no gun
+hold takes it.
+
+- **Third person: two rigid R6 arms reach for two moving points**, the strumming hand (over the strings, swept across
+  them on each stroke) and the fretting hand (under the neck and behind it, moved down it chord by chord).
+  `guitarMotion.ArmFrame` lays each arm from its shoulder's line to its point, its hand end a little past the point, and
+  slides it along itself to reach (out of the shoulder at most 0.5, into it 0.15, BodyPoseController's limits). The
+  guitar is placed off the torso, not off the hand (slung, as a strap carries it), through the grip weld; the right arm
+  then only moves over it.
+- **First person: carried as third person carries it, faced ahead** (round 3, 2026-12-03). The neck rises across the
+  screen to the left and away, the strings' face ahead and tipped 15 degrees up, the strum point low on the right 3.6
+  studs out (the hold's Grip, `Reach` 1.9; a posed copy is drawn at full size). The eye sees the guitar's back with
+  its yellow edge, as a player sees their own guitar. Two carries were sent back first: the strings' face turned to
+  the eye (the guitar looking at the player) and then turned up (a guitar lying on its back, "looking upwards" next
+  to third person's, which looks ahead). Match first person's turn to third person's before anything else.
+  - **The neck's raise turns in the screen's plane** once the guitar faces ahead: the pyro's thrust at the jolt's share
+    put the headstock on the crosshair, so first person takes a quarter of the raise (`FIRST_PERSON_RAISE`).
+  - **The strumming hand is in front of the strings, its arm in front of the body** (round 4: "the right hand is going
+    through the guitar instead of being in front touching the strings"). A strummer's forearm lies along the body's
+    top front edge and swings from the elbow, the hand sweeping across the strings in front of the body. Here the fist
+    is a block 1.08 studs across (an arm's width at the hold's depth), so it stands `FIRST_PERSON_OUT` (0.57) further
+    out of the strings than third person's (`guitarMotion.StrumHandFirstPerson`). The right shoulder is far out to the
+    right at the strings' depth, a little over the strum point (5.5, -1.2, -3.9): the forearm comes in from the side
+    over the body's top edge, as a strummer's lies along the top front edge (round 5: a strumming hand comes at the
+    strings from above or from the side, almost never from below). From a shoulder behind the eye the arm ran back
+    through the body; from one low and beyond the guitar (4.6, -3.4, -5.4) it came up at the strings from under the
+    body. `fp_candidates.sh` with `VIEW=side` or `VIEW=top` looks across the carry, where what goes through what shows.
+    The arms are `ArmLength` 7 here, so the right one's cut end is off the screen's edge.
+  - **The left shoulder** is low and out on the left (-2.4, -4.6, -2.0): the fretting arm comes in diagonally under
+    the neck and the headstock stays clear (straight up from under the fretting hand, it stood over the headstock).
+  - **The pyro's charge shows on the body's back** (Models.md 33): seen from behind, the inlays are out of sight.
+  - `Assets/effects/guitar/hold/fp_candidates.sh '<candidates JSON>' <out>` draws carries side by side, one an eye 200
+    studs apart, with the arms as the controller draws them (`"NoArms":true` for the guitar alone, `"Lit":n` lights the
+    first n charge cells, `VIEW=side` looks across from the right).
+- Seen in ror (`Assets/effects/guitar/preview.sh fp`, stand-in arms at the hold's shoulders), not from the real
+  viewmodel.
+
+## 18. A whip carried coiled and cracked down the aim (the Whip's "Whip", 2026-12-03)
+
+The ninth hold whose tool poses itself: `WhipController` answers `Posers.Whip` from `whipMotion` (Animations.md 27),
+with a `Tip` at the knot (`buildGunTool`), so no gun hold takes it.
+
+- **A posed copy follows the held tool's bones too.** The lash is a skinned mesh bent by its Bones (Models.md 34), so
+  ViewmodelController pairs the copy's Bones with the held tool's when it builds a posed copy (`pairBones`, beside
+  `pairParts`) and copies each `Transform` every frame. WhipController writes the bones once, for the frame the whip is
+  drawn in: first person's copy's Handle for your own whip, the held tool's for everyone else's.
+- **The lash is aimed from the space the hand is drawn in**: in first person the crack's target is taken into view space
+  and back through `whipMotion.FromFirstPerson`, so the handle (and the lash's plane) points at the target from where
+  first person draws the hand, and the cracker breaks on the same point the server deals on.
+- **Its `HOLDS` entry is the palm at rest in first person** (`whipMotion.FirstPerson` of `REST_HAND` plus
+  `FIRST_PERSON_CALM`: (1.15, -1.1, -2.37)), the shoulders as the Spatula's, `Reach` 1.3. The lash crosses the view
+  from there to the crosshair as it cracks.
+- **At rest first person has a pose of its own** (2026-12-03: at the throw's mapping alone the palm was at
+  `y / depth` -1.27, under the screen, and the whip was not seen at all): `whipMotion.HeldFirstPerson` lifts it
+  1.25 studs into the bottom right and stands the handle up out of the fist (tipped up 70 degrees, turned 20 in, rolled
+  10 to the left), the coil on top and the butt down inside the arm's block, as a whip is held (pointed ahead or held
+  level it read wrong; turned 40 in across the view it pointed left). Off rest the handle is tipped 12 degrees in its
+  own plane (`FIRST_PERSON_TUCK`: the lash is aimed off the drawn handle, so it still lands on the target), which keeps
+  its butt in the arm through the throw. The whip is drawn 0.15 studs back along its handle from the palm
+  (`FIRST_PERSON_SINK`), so the hand closes up to the collar instead of holding it on the arm's end. A crack takes the lift off over the first half of its wind-up and it comes back 0.35 s after the hand is home,
+  so the throw is drawn as before. The plane the lash is aimed in is read off the drawn handle, so it stays true.
+- **A tool that bends by where it is drawn gets a Bender** (`ViewmodelController.Benders[hold]`, 2026-12-03): called
+  with the held tool and the copy's Handle frame after the copy is placed and before it takes the bones. The Whip's
+  lash lies on the floor, which depends on the frame it is drawn in, and first person's rig (sway, bob, aim) is only
+  known inside this step: bent in the frame drawn a frame before, its end went studs under the floor through the throw.
+- **In first person the lash's ribbon lights late** (`CLOSE_RIBBON_FROM`, 0.6 of the way to the crack): through the
+  wind-up the lash's end passes by the eye, and its ribbon filled the view.
+- Seen in ror (`Assets/effects/whip/preview.sh fp`, `fpidle`, `fpretract`), its arm the controller's own block, not
+  from the real viewmodel.
+
+## 19. A crossbow whose pieces are posed together (the Hand Crossbow, 2026-12-03)
+
+A gun-hold gun (Hold "Pistol", both hands on the grip), so first person is the copy gunAction's pieces ride, but its
+seven pieces are not on a travel each (Animations.md 28): the copy takes each one's place off the held tool's
+(`crossbowAction.Shift`, in the Handle's space at the held size, its move scaled by the hold's `Scale`), and hides the
+bolt on the rail while the held one is hidden (`IsCrossbow` pieces). `tools/ree/guns.sh "Hand Crossbow"`: the bolt's
+line ends under and right of the crosshair, the limbs spread across the bottom of the view.

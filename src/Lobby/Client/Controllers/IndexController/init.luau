@@ -368,7 +368,7 @@ IndexController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = IndexController.IsOpen,
 		Close = IndexController.Close,
-		First = GamepadController.FirstIn("Index", { "*Page>", "Exit" }),
+		First = GamepadController.FirstIn("Index", { "*Window>", "Exit" }),
 		Prev = function()
 			IndexController.TurnTab(-1)
 		end,

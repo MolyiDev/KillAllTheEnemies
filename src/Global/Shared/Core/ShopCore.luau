@@ -8,9 +8,10 @@ local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- One thing an offer gives. "FeaturedGun" is the gun on show when it is paid for (ShopCore.FeaturedGun).
+-- One thing an offer gives. "FeaturedGun" is the gun on show when it is paid for (ShopCore.FeaturedGun); "Equipment" a
+-- piece by its Name.
 export type TContent = {
-	Kind: "Gems" | "Gun" | "Class" | "FeaturedGun",
+	Kind: "Gems" | "Gun" | "Class" | "FeaturedGun" | "Equipment",
 	Amount: number?,
 	Name: string?,
 	ClassId: number?,
@@ -60,6 +61,7 @@ end
 
 local function gun(name: string): TContent
 	assert(LoadoutCore.ByName[name], `ShopCore: no gun named {name}`)
+	assert(not LoadoutCore.ByName[name].IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
 	return { Kind = "Gun", Name = name }
 end
 
@@ -205,6 +207,16 @@ table.freeze(ShopCore.ByName)
 table.freeze(ShopCore.ByProduct)
 table.freeze(ShopCore.ByPass)
 
+-- A gun kept for a bundle (TGun.Bundle) or the daily rewards (TGun.IsDailyPrize) is never the featured one.
+for _, name in ShopCore.FEATURED_GUNS do
+	local featured = LoadoutCore.ByName[name]
+	if featured and featured.Bundle then
+		warn(`[ShopCore] featured gun {name} is kept for the {featured.Bundle} bundle`)
+	elseif featured and featured.IsDailyPrize then
+		warn(`[ShopCore] featured gun {name} is kept for the daily rewards`)
+	end
+end
+
 -- Gems a Robux buys in the smallest pack: what a bundle's saving and a pack's bonus are measured against.
 local BASE_GEMS_PER_ROBUX = (ShopCore.ByName.GemsSmall.Contents[1].Amount :: number) / ShopCore.ByName.GemsSmall.Robux
 
@@ -240,7 +252,7 @@ function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer, now: number
 	return false
 end
 
--- Everything an offer gives, counted in Gems (a gun at its price). A class has no price yet.
+-- Everything an offer gives, counted in Gems (a gun at its price). A class and a piece of equipment have no price.
 function ShopCore.GemsWorth(offer: TOffer, now: number): number
 	local worth = 0
 	for _, content in offer.Contents do

@@ -89,6 +89,9 @@ Tune.HOLDS = table.freeze({
 	Pistol = { Grip = Vector3.new(0.7, 0.75, -1.5), Blade = math.rad(25), Drop = Vector2.new(0.15, 0.35) },
 	Heavy = { Grip = Vector3.new(0.8, -0.7, -1.0), Blade = math.rad(55), Drop = Vector2.new(-0.3, -0.45) },
 	Launcher = { Grip = Vector3.new(1.0, 1.35, -1.0), Blade = math.rad(40), Drop = Vector2.new(0.25, 0.25) },
+	-- Measured on the cannon's own boxes (GunSources/LaserCannon/hold/check.sh): the Launcher's line put its pack half a
+	-- stud inside the head.
+	Cannon = { Grip = Vector3.new(1.6, 1.55, -1.0), Blade = math.rad(60), Drop = Vector2.new(0.25, 0.25) },
 }) :: { [TData.TGunHold]: Types.THold }
 
 -- The pivots as offsets, built once.

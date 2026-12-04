@@ -24,8 +24,8 @@ local Tune = table.freeze({
 	-- Rewards for a cleared round.
 	ROUND_GOLD = 25,
 	ROUND_GOLD_PER_ROUND = 5,
-	ROUND_GEMS = 2,
-	BOSS_ROUND_GEMS = 20,
+	ROUND_GEMS = 6,
+	BOSS_ROUND_GEMS = 60,
 	-- XP is a percentage of a level (GDD 5: percentage-based XP).
 	ROUND_XP_PERCENT = 4,
 	-- Kill Gold grows slowly with the round so late rounds keep paying for late prices.

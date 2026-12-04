@@ -17,6 +17,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local Hit = require(script.Parent.Parent.Hit)
 local Types = require(script.Parent.Parent.Types)
 
 local SpatulaTune = SpatulaCore.Tune
@@ -38,11 +39,13 @@ local Tune = table.freeze({
 	FEET_UNDER_EYE = 3 + GunsTune.EYE_HEIGHT,
 })
 
--- A body in flight (SpatulaCore.TFlight) on the game clock: who batted it, its swing's damage figure, which
--- generation of the chain it is (1 batted by the swing), and the bodies it has bowled over.
+-- A body in flight (SpatulaCore.TFlight) on the game clock: who batted it, its swing's damage figure and gun (whose
+-- reaches and shoves the whole chain keeps), which generation of the chain it is (1 batted by the swing), and the
+-- bodies it has bowled over.
 type TFlying = {
 	Caster: jecs.Entity<any>,
 	Damage: number,
+	Swing: TData.TGun,
 	Flight: SpatulaCore.TFlight,
 	LeftAt: number,
 	-- Seconds into the flight it was swept to.
@@ -54,11 +57,12 @@ type TFlying = {
 
 -- One blow as deal hands it out, a scratch record each caller fills (no table and no closure a blow: a sweep deals
 -- every frame of a flight): who strikes, the damage it lands and the swing's figure (what a batted body's own bowling
--- is a share of), whether it is a crit, how far a survivor is shoved, which way the struck go (Kind: AWAY from From,
--- along Way when on top of it, or DEFLECTed off Way by a body flying at From), the chain's generation of what it
--- bats, and whether it is a flip's.
+-- is a share of) and gun (Swing: what its batted bodies' reaches follow), whether it is a crit, how far a survivor is
+-- shoved, which way the struck go (Kind: AWAY from From, along Way when on top of it, or DEFLECTed off Way by a body
+-- flying at From), the chain's generation of what it bats, and whether it is a flip's.
 type TBlow = {
 	Caster: jecs.Entity<any>,
+	Swing: TData.TGun,
 	Damage: number,
 	Figure: number,
 	IsCrit: boolean,
@@ -84,6 +88,7 @@ local one: { jecs.Entity<any> } = table.create(1)
 local distanceOf: { [jecs.Entity<any>]: number } = {}
 local blow: TBlow = {
 	Caster = nil :: any,
+	Swing = nil :: any,
 	Damage = 0,
 	Figure = 0,
 	IsCrit = false,
@@ -118,6 +123,7 @@ local function bat(feet: Vector3, way: Vector3)
 	flying[#flying + 1] = {
 		Caster = blow.Caster,
 		Damage = blow.Figure,
+		Swing = blow.Swing,
 		Flight = SpatulaCore.Bat(feet, way, blow.IsFlip),
 		LeftAt = TimeCore.GameClock,
 		SweptTo = 0,
@@ -131,7 +137,12 @@ end
 -- shoved, the way the blow's Kind gives it.
 local function deal()
 	if #struck == 0 then return end
-	EnemiesService.DamageMultiple(blow.Caster, struck, blow.Damage, blow.IsCrit)
+	-- The swing's own blow lays its gun's marks; what a batted body deals after it lays none.
+	if blow.Generation == 1 then
+		Hit.Multiple(blow.Caster, blow.Swing, struck, blow.Damage, blow.IsCrit)
+	else
+		EnemiesService.DamageMultiple(blow.Caster, struck, blow.Damage, blow.IsCrit)
+	end
 	local from, way = blow.From, blow.Way
 	local isAway = blow.Kind == AWAY
 	for _, enemyEntity in struck do
@@ -153,11 +164,13 @@ end
 -- `blow` filled for what a flying body `spell` deals (a bowl or a landing): `share` of its swing's figure, shoved
 -- along the chain, `kind` of way from `from`.
 local function setChainBlow(spell: TFlying, share: number, kind: number, from: Vector3)
+	local _, shove = SpatulaCore.Bowl(spell.Swing)
 	blow.Caster = spell.Caster
+	blow.Swing = spell.Swing
 	blow.Damage = spell.Damage * share
 	blow.Figure = spell.Damage
 	blow.IsCrit = false
-	blow.Shove = SpatulaTune.BOWL_SHOVE
+	blow.Shove = shove
 	blow.Kind = kind
 	blow.From = from
 	blow.Way = spell.Flight.Way
@@ -171,11 +184,11 @@ function Smack.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vec
 	local fallback = if root then root.CFrame.LookVector else Vector3.new(0, 0, -1)
 	local holder = origin - Vector3.yAxis * Tune.FEET_UNDER_EYE
 	local way = SpatulaCore.Away(origin, aimPoint, fallback)
-	local isFlip = SpatulaCore.IsFlip(count)
-	local reach, cosHalf, most = SpatulaCore.Sector(count)
-	local isCrit = critRandom:NextNumber() < GunsTune.CRIT_CHANCE
+	local isFlip = SpatulaCore.IsFlip(count, gun)
+	local reach, cosHalf, most = SpatulaCore.Sector(count, gun)
+	local isCrit = critRandom:NextNumber() < GunsCore.CritChance(gun)
 	local figure = gun.Damage * (if isFlip then SpatulaTune.FLIP_SCALE else 1)
-	local damage = figure * (if isCrit then GunsTune.CRIT_MULTIPLIER else 1)
+	local damage = figure * (if isCrit then GunsCore.CritMultiplier(gun) else 1)
 
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(origin.X, origin.Z, reach + Tune.MAX_BODY_RADIUS, collect)
@@ -210,10 +223,11 @@ function Smack.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vec
 	table.clear(distanceOf)
 
 	blow.Caster = casterEntity
+	blow.Swing = gun
 	blow.Damage = damage
 	blow.Figure = figure
 	blow.IsCrit = isCrit
-	blow.Shove = if isFlip then SpatulaTune.FLIP_SHOVE else gun.Knockback or 0
+	blow.Shove = if isFlip then SpatulaCore.FlipShove(gun) else gun.Knockback or 0
 	blow.Kind = AWAY
 	blow.From = holder
 	blow.Way = way
@@ -222,13 +236,13 @@ function Smack.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vec
 	deal()
 end
 
--- A flip's body coming down: everything within LAND_RADIUS of where it lands takes its share, and what dies is batted
--- away from it.
+-- A flip's body coming down: everything within its LAND_RADIUS of where it lands takes its share, and what dies is
+-- batted away from it.
 local function landBurst(spell: TFlying)
 	local flight = spell.Flight
 	local at = SpatulaCore.At(flight, flight.Seconds)
 	table.clear(candidates)
-	EnemiesSpatialHash:QueryRadiusAsPoints(at.X, at.Z, SpatulaTune.LAND_RADIUS, collect)
+	EnemiesSpatialHash:QueryRadiusAsPoints(at.X, at.Z, SpatulaCore.LandRadius(spell.Swing), collect)
 	for _, enemyEntity in candidates do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position or math.abs(position.y - (at.Y - SpatulaTune.BAT_HEIGHT)) > Tune.BOWL_RISE then continue end
@@ -248,12 +262,13 @@ local function sweep(spell: TFlying, t: number)
 	local from = spell.SweptTo
 	local steps = math.max(1, math.ceil((t - from) * flight.Speed / Tune.SWEEP_STEP))
 	local floorY = flight.From.Y - SpatulaTune.BAT_HEIGHT
+	local bowlRadius = SpatulaCore.Bowl(spell.Swing)
 	for index = 1, steps do
 		local at = from + (t - from) * index / steps
 		if SpatulaCore.Height(flight, at) > SpatulaTune.BOWL_HEIGHT then continue end
 		local point = SpatulaCore.At(flight, at)
 		table.clear(candidates)
-		EnemiesSpatialHash:QueryRadiusAsPoints(point.X, point.Z, SpatulaTune.BOWL_RADIUS, collect)
+		EnemiesSpatialHash:QueryRadiusAsPoints(point.X, point.Z, bowlRadius, collect)
 		for _, enemyEntity in candidates do
 			if spell.Struck[enemyEntity] then continue end
 			local position = EnemyWorld:get(enemyEntity, Components.Position)

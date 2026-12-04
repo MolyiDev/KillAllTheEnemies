@@ -108,3 +108,21 @@ event TypesForMatch {
 	call: SingleAsync,
 	data: (DataId.Type[])
 }
+
+-- To a body's subscribers: a debuff laid on these bodies, or kept up, for this many more seconds (DebuffsService), for
+-- its tint. (enemies, the debuff's number in DebuffsCore.IDS, seconds)
+event Debuffed {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type[], u8, f32)
+}
+
+-- To a body's subscribers: a full shock struck from the first body to the others, or a chilled body shattered into
+-- them (DebuffsService). (the debuff's number in DebuffsCore.IDS, the body it went from, the bodies it hit)
+event DebuffBurst {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type, EnemyInstanceId.Type[])
+}

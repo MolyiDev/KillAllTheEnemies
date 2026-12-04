@@ -111,7 +111,12 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   silently draw nothing. Group-owned images 403: swap ids for local PNG paths, or set
   `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY` cookie or `ROR_STUDIO_COOKIE=1`. Workflow: VFX.md
   section 25. ror does not draw `ResampleMode = Pixelated` (pixel art guns come out blurred or untextured): judge
-  those in Blender and in Studio.
+  those in Blender and in Studio. ror draws a MeshPart's mesh at `Size / InitialSize` of its bounds: a MeshPart built
+  in lune sets both, or every piece comes out its own size squared. A round not yet uploaded is drawn from its `.obj`
+  files written as Roblox meshes (`Assets/effects/tyrant/obj_mesh.py`). A kit's burst templates are `Enabled = false`:
+  a copy run on its `Rate` sets it. **Whatever a reach is drawn as (a ring, a shock), film it from straight above with
+  the dealt reach drawn on and count the lit pixels along the axes** (VFX.md 62): a template's own numbers were off by a
+  third, and a square ring round a round reach puts its corners on the reach.
 - **Blockbench models offline:** `Assets/models/GunSources/StarterMinigun/bbrender.py` draws any `.bbmodel` or Java
   item `.json` with no Blockbench; `Assets/models/GunSources/study/` measures a pack (boxes, sizes, a face as pixel
   values, contact sheets). The Blockbench MCP edits the user's open tab (`blockbench_load.js` beside the minigun
@@ -123,7 +128,13 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   pack's style is few plain boxes** (8 to 22 a model), round things painted round and a taper or a point a
   Blockbench mesh, never steps of boxes; a model of the thing in `~/Downloads/models` is studied first; and a held
   model's grips are placed by running the game's hold code on a stand-in of plain parts before it is shown
-  (`GunSources/RocketLauncher/hold/check.sh`): Models.md section 23, Viewmodel.md section 10.
+  (`GunSources/RocketLauncher/hold/check.sh`): Models.md section 23, Viewmodel.md section 10. A wide round thing
+  is square with its corners cut, a mesh face's corners never leave its own picture in the texture (a hair past
+  it is a dark crack along that edge), bands of paint run on round a cut corner in one tone, and every join is
+  looked at up close before it is shown: Models.md section 31 (the Dice Cup). **A Blockbench mesh's faces are wound
+  by its generator** (each away from the middle of a convex piece it bounds) and `BlockyPack/check_winding.py`
+  passes before an upload (it names a gun that needs `keep_winding`): Roblox draws one side of a face, Blockbench and
+  Blender's previews both, so a face wound inside out is missing only in the game (Models.md section 21).
 - **Equipment models** (`Assets/models/Equipment/`): `packs/fit_fine.py` fits a bought Minecraft armour pack
   (Berserk, Mage) onto R6 at 0.125 studs a pixel (what the game wears since 2026-12-01; `packs/fit_r6.py` is the first,
   quarter-stud fit, kept), `blocky/make_equipment.py` builds our own pieces in that style at the same pixel,
@@ -137,6 +148,27 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   for each of those: read them before showing anything. **Never write a property into a model
   file by hand** (`ResampleMode` in the `.rbxm` left every MeshPart Rojo synced a blank box): after any change to a
   model file, count blank MeshParts in a playtest. Models.md section 22 is the method and the rounds it took.
+  **Equipment made from a boss's body** (`blocky/make_rex.py`, the T-Rex's Tyrant set) is a miniature of the boss,
+  compared with its model feature by feature: its right colours on shapes of our own were sent back three times.
+  Before drawing, take the boss's mesh out of Blender as data and read its parts and its surface as numbers
+  (`blocky/study/`, levelled by its rest pose); add nothing the boss does not have; what tapers, slants or bends
+  is one mesh; every crystal stands IN its bone (`check_seated` fails the build); and the piece is rendered beside
+  the boss at one size from the side, the front, above and behind before it is shown. Models.md section 36.
+  **A piece that moves** (a tail, a jaw) is its own group in the generator with a `pivot` in `attach.json`, which
+  becomes a `Pivot` attachment in its handle that `EquipmentWearController/Joints` turns. `check_joints` poses every
+  moving group at its limits against the body and the set (a hood tight on the head cannot turn on it at all: move
+  the head instead, BodyPoseController), and an upload of a split piece deletes the export's stale `upload.rbxm`
+  first (Models.md 36, "Moving parts"). Anything worn round a body (a shield bubble) is sized from the body posed every
+  way the game poses it (`blocky/study/shield_fit.py`).
+  The second set (`blocky/make_brood.py`, the Spider Queen's Brood set) added: the creature's signature body part
+  goes on, where it is on the creature (a spider's abdomen out behind the waist), its silhouette measured in
+  sections material by material; anything on the face is shown as two or more versions first, never the boss's
+  whole head as a mask; no hero feature twice (blades on the back, none on the boots); **a piece that grows from
+  or holds another is cut from the other's own numbers so their corners meet** (a block set on a round thing is "a
+  cube on top of it" however deep it is buried), two strips that meet share width, thickness and corners, and a
+  face is left out only where something covers all of it (`check_hidden` fails the build). Import `make_rex.py`,
+  never run it for its kit: its build rewrites the Rex files. `Assets/` is its own disk, outside the repo's git.
+  Models.md section 37.
 - **Hand-painted guns, built in Blender** (the pack in `models/fbx`): a gun is one short file of pieces on
   `Assets/models/GunSources/painted/gunkit.py` (unwrap with shared texels, bake, `paint.py` for the colour map and
   the emissive mask, the upload files), run inside the user's open Blender; `painted/study/` measures a pack and a
@@ -301,12 +333,16 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   `CasingPort` say where its flash sits and its casing leaves. **A gun's effects are worked out from its data**
   (`gunFx.KitFor`, VFX.md 46): its colour is how it fires, its size its bullet's damage; never pick a look for one. Every gun's shot is
   its `TGun.Sound` bag under `Sounds.Guns`; a spell plays none of it: its own controller plays its sounds
-  (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). A spell's aim passes over a body an eye already up
+  (`EyeBookController` and `eyeBookFx`, `Sounds.Guns.EyeBook`). A player's area blow is dealt a little past and ahead
+  of what is drawn, never short of it (the Boombox's `BoomboxCore.Tune.GRACE`, VFX.md 30). A spell's aim passes over a body an eye already up
   will burst on (`WeaponController`'s `spellPoint`; the balance tool aims the same, Balance.md section 3), and a
   tool that poses itself (the book, the Spatula) is drawn in first person by `ViewmodelController` through its hold's
   Poser (`Posers`), never a view of its own (Viewmodel.md sections 4 and 11).
   A gun whose shot flies (`TGun.ProjectileSpeed`, the Rocket Launcher) is dealt where it stops when it gets there,
   on the beat its clients' `gunFx` lands it; a kit with a `Blast` throws what it kills out of it (`Client/Utils/blasts`).
+  A bolt that sticks (`TGun.Stick`, the Hand Crossbow) is a shot that flies and joins its shooter's stack in the body
+  it stops in; the stack blows a fuse after its first bolt (`CrossbowCore`), every client counting the same bolts
+  (`Client/Utils/boltFx`); its seven pieces are posed together by `Client/Utils/crossbowAction` (Animations.md 28).
   A lobbed one (`TGun.Lob`, the Grenade Launcher) comes down on the aim on an arc `GunsCore.Lob` traces on every side
   with that side's own cast: a body stops it, the arena bounces it once, then it blows (VFX.md 48).
   Its sounds are data too: `TGun.FlightSound` rides the shot until it lands and `BlastSound` plays where it lands
@@ -340,7 +376,9 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   in `TProfile.Equipment.SkinsOwned` and `Skins`, on the equipment screen's swatches), as a gun's is. Every client
   draws everybody's shown pieces in their looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
   Folder a piece and look, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
-  can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). Lobby screen: the classes screen's
+  can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). A mesh with a `Pivot` moves on the
+  body (`EquipmentWearController/Joints`: the Rex Legs' tail bones and the Rex Skull's jaw, springs the body's motion
+  and the tricks drive; Animations.md 29). Lobby screen: the classes screen's
   EQUIPMENT tab (`EquipmentController`). Console: `gear give <piece|all>` / `gear clear` / `gear skin <piece> [look]`.
 
 ### Enemies and navigation
@@ -414,6 +452,11 @@ place cannot hold 45 fps over its first 20 s) and a `Scale` (0.4 at level 1 to 1
 is the device's (PC / phone) and the slider moves it. New distances and counts a client spends on (bodies drawn or
 animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a settings row for them.
 
+- **An effect that follows a held tool rides its Handle** (`Client/Utils/heldRide`: a part on a Weld, attachments on
+  a welded carrier; the host `ViewmodelController.GetHandlePart()` in first person), never placed in the world from a
+  Handle read at PreRender: the body's lean, the aim's turn and first person's copy move it later in the frame, and
+  RunService connections fire last-connected-first, so connecting later never meant running later. Never on the tool
+  itself (first person's copy is its clone). VFX.md section 6.
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), and spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5 has the numbers.
@@ -436,6 +479,11 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
 on, or put there by PLAY) is its host and picks size, map and access in the party menu; the rest join until it is
 full, when the countdown drops to `PadsCore.FULL_COUNTDOWN_SECONDS`. A player on a pad is anchored there until EXIT.
 The pads' rim and glow are built on each client (`LobbyController/PadArt`).
+
+The lobby has no `Workspace.Arena`, and `sightCast` with no params casts at the arena, so in the lobby it finds
+nothing: a client that needs the lobby's floor or walls (an effect landing, a lash lying on the floor, a wall a crack
+stops at) casts with params including `Workspace.Lobby`, as `stepFx` and `WhipController` do (the range's own code,
+both sides, uses `RangeCore.SightParams`).
 
 The lobby's screens (classes, weapons, index, quests, daily, settings, codes, shop) are one up at a time: opening one
 from over another goes through `LobbyController`'s `swapTo` (the screen up leaves, then the new one comes in), and a
@@ -552,7 +600,8 @@ Gun`), or a real name only when players already know it (`AK-47`, `SCAR`, `UZI`,
 what the bullets do instead (UI.md, "the weapons screen's trait tags"). The `Name` is also the save key
 (`TProfile.Loadout`) and what `ShopCore`, `DailyRewardsCore`, `backGunFits` and `gun <name>` look a gun up by: a
 rename changes them all, and a migration once the game is live. The EGunsIds keys, file names and `ModelName` keep
-the pack's names.
+the pack's names. A gun only the daily rewards give says `IsDailyPrize` (the Rocket Launcher, week 1's day 7), one only
+a bundle gives says `Bundle`: neither is sold for Gems or featured (Balance.md sections 2 and 10).
 
 ## Performance Rules
 
@@ -802,7 +851,17 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   was running when the user was watching.** A probe needing `Network` requires it by the `StarterPlayer` path the game
   uses, and a controller by the `PlayerScripts` path, or it gets a second copy. A probe requiring a client module
   waits for `PlayerScripts:WaitForChild("GlobalClient")` first: a module loaded early can fail to find
-  `GlobalClient`, the failed load is cached, and the controllers requiring it fail too.
+  `GlobalClient`, the failed load is cached, and the controllers requiring it fail too. Code run through the MCP's
+  `execute_luau` gets its own copy of every module it requires, whatever the path: the game's own step never reaches
+  it (lightningFx's strands drew and never aged, 2026-12-03), so such a probe drives that copy itself. Its `_G` is not
+  the game's either. A server probe that must read or wrap the game's own modules (a profile, a service's function) is
+  a `Script` parented into `ServerScriptService` of the running playtest with its `Source` set (it requires the same
+  copies), triggered from `execute_luau` through a BindableEvent in `ServerStorage`, printing tagged lines; it lives
+  only in the playtest. Instance reads and network fires work from `execute_luau` as they are.
+- **Test a trick or a move through the path a player takes, not the console's shortcut**: `trick stomp`
+  (`EquipmentTricksService.Force`) skips the landing's guards, and a probe on it passed while every real jump-stomp
+  was thrown away (2026-12-04). In the lobby the tricks play only inside the range (`RangeCore.IsInside`), the
+  console's too: stand the body at a booth first; the range's lane dummies all stand 27 studs or more from a booth.
 - Another Claude session may be using the same Studio (2026-11-27: a balance session's probe had stubbed
   `CharacterService.Kill` in the playtest this one was reading, and two runs did nothing with no error). A playtest
   that behaves as the code cannot: `ListAgents`, ask, and start a fresh one. Say so to the others before stubbing a
@@ -844,7 +903,15 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   what the input does: `RangeController.Try(gunId, look)` takes a gun at the range,
   `WeaponController.IsTouchTriggerDown = true` holds the trigger, `GuiService.SelectedObject = <a card>` picks a
   card as the pad's selection does, and a button's request is sent through the network module required by its
-  `StarterPlayer` path. Say that the press itself was not made.
+  `StarterPlayer` path. Say that the press itself was not made. From `execute_luau` the controllers are a copy, so the
+  request is what works: `Network.Client.Range.Try.Fire(gunId, 0)` (the `StarterPlayer` path) stood the body at a
+  booth with that gun (2026-12-03). A `keyDown` with no `keyUp` in the same call holds a key across later calls (the
+  trigger held while a probe reads).
+- **A probe reads the world mid-frame**: a body's parts are moved in the simulation step (an arm posed at
+  PreSimulation), bones and effects in PreRender, and a probe's `task.wait` resumes after both, so it pairs this
+  frame's parts with last frame's bones, a pair never drawn (2026-12-03: it put a whip's lash 4.8 studs under a floor
+  it never went through). Read what is drawn: a part's CFrame recorded at PreRender, composed with the bones'
+  `CFrame * Transform` read at Heartbeat (Animations.md 27).
 - **A probe that keeps a maximum counts what came before it.** One that tracked the hottest glow across a gun swap
   read 18 where the heat rule gave 12 (2026-11-29): count the cause too (shots, off `WeaponController.FiredAt`)
   and read the value at named moments, before trusting or doubting the game.
@@ -860,7 +927,8 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   call made in the first seconds of a playtest can quietly do nothing (a boss that would not arrive): read its result
   and retry. `execute_luau` runs on Studio's main thread and freezes it until it yields: keep waits short and yield
   (`task.wait()`) in long work. `studio-shot` needs the Studio window on a visible desktop; when it is not, render the
-  clip and the camera offline and say it was not seen.
+  clip and the camera offline and say it was not seen. The MCP's `screen_capture` of a running playtest has drawn the
+  UI over a black world (2026-12-03): judge the look offline then.
 - **Other sessions use the same Studio.** Before a playtest or a live probe, `get_studio_state`: a playtest already
   running is somebody else's run, so wait for it. A `_G` value gone or a small `time()` between two calls means the
   server was restarted under you: stop, do not install the probe again over their run. Tell the busy sessions on this

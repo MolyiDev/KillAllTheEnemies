@@ -304,6 +304,14 @@ local function cellAt(index: number, top: number): Vector2
 	)
 end
 
+-- The first and last columns' middles, which Scrollbar.Spread moves the cards between, and how far the last column
+-- moves out with no bar: its right edge to the end of the rules over it.
+local FIRST_MIDDLE = cellAt(1, 0).X
+local LAST_MIDDLE = cellAt(Layout.COLUMNS, 0).X
+local BAR_REACH = Layout.RULE.X
+	+ Layout.RULE_WIDTH
+	- (Layout.LIST.X + Layout.WINDOW_PAD + Layout.COLUMNS * Layout.CARD.X + (Layout.COLUMNS - 1) * Layout.CARD_GAP)
+
 -- The row and column (1 the first) of the card at `index` in a grid whose first row is `row` of the open's wave.
 local function waveAt(index: number, row: number): Vector2
 	return Vector2.new(row + (index - 1) // Layout.COLUMNS, (index - 1) % Layout.COLUMNS + 1)
@@ -921,7 +929,7 @@ local function note(
 	text: () -> string,
 	sub: () -> string,
 	left: number,
-	width: number,
+	width: () -> number,
 	middle: () -> number,
 	isShown: () -> boolean
 ): Frame
@@ -930,7 +938,9 @@ local function note(
 		Position = function()
 			return UDim2.fromOffset(left, math.round(middle()) - Layout.NOTE_HEIGHT / 2)
 		end,
-		Size = UDim2.fromOffset(width, Layout.NOTE_HEIGHT),
+		Size = function()
+			return UDim2.fromOffset(width(), Layout.NOTE_HEIGHT)
+		end,
 		BackgroundTransparency = 1,
 		Visible = isShown,
 		ZIndex = 4,
@@ -974,6 +984,16 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 	end)
 	local margin = Layout.MARGIN
 	local list = Layout.LIST_SIZE
+	-- The scroll's room for its bar (Scrollbar.Build): the cards spread into it while everybody fits.
+	local room = source(1)
+	local function spreadAt(at: Vector2): Vector2
+		return Vector2.new(Scrollbar.Spread(at.X, FIRST_MIDDLE, LAST_MIDDLE, room(), BAR_REACH), at.Y)
+	end
+	local function noteWidth(width: number): () -> number
+		return function(): number
+			return width + Scrollbar.Widen(room(), BAR_REACH)
+		end
+	end
 
 	local friends = derive(function(): { Types.TOnlineFriend }
 		return state.OnlineFriends() or NO_FRIENDS
@@ -1058,7 +1078,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 			end,
 			Cell = index,
 			At = function()
-				return cellAt(index(), HERE_TOP)
+				return spreadAt(cellAt(index(), HERE_TOP))
 			end,
 			Wave = waveAt(vide.untrack(index), 1),
 		}, elapsed, fly, isMounted)
@@ -1081,7 +1101,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 			end,
 			Cell = index,
 			At = function()
-				return cellAt(index(), friendsCards())
+				return spreadAt(cellAt(index(), friendsCards()))
 			end,
 			Wave = waveAt(vide.untrack(index), vide.untrack(hereRows) + 1),
 		}, elapsed, fly, isMounted)
@@ -1101,7 +1121,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 			return friendCount() + 1
 		end,
 		At = function()
-			return cellAt(friendCount() + 1, friendsCards())
+			return spreadAt(cellAt(friendCount() + 1, friendsCards()))
 		end,
 		Wave = waveAt(vide.untrack(friendCount) + 1, vide.untrack(hereRows) + 1),
 	}, elapsed, fly, isMounted)
@@ -1134,7 +1154,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 				return ""
 			end,
 			cardsLeft,
-			list.X - 2 * Layout.WINDOW_PAD,
+			noteWidth(list.X - 2 * Layout.WINDOW_PAD),
 			function()
 				return HERE_TOP + Layout.NOTE_HEIGHT / 2
 			end,
@@ -1157,7 +1177,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 				return if state.OnlineFriends() then "Invite any friend from your Roblox list." else ""
 			end,
 			cardsLeft + Layout.CARD.X + Layout.CARD_GAP,
-			3 * Layout.CARD.X + 2 * Layout.CARD_GAP,
+			noteWidth(3 * Layout.CARD.X + 2 * Layout.CARD_GAP),
 			function()
 				return friendsCards() + Layout.CARD.Y / 2
 			end,
@@ -1187,7 +1207,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 				Components.Sheen(landed, 3, Layout.SIZE.X / Layout.SIZE.Y),
 				header(state, elapsed, titlePunch),
 				scroll,
-				Scrollbar.Build(scroll, { Length = list.Y - 2 * Layout.WINDOW_PAD }, {
+				Scrollbar.Build(scroll, { Length = list.Y - 2 * Layout.WINDOW_PAD, Shown = shown, Room = room }, {
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = UDim2.fromOffset(Layout.SCROLLBAR_X, Layout.LIST.Y + Layout.WINDOW_PAD),
 					ZIndex = 4,

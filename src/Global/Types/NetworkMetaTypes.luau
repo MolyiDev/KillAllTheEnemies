@@ -150,6 +150,8 @@ local Queue: any = {
 
 export type Server_Profile_Player_Type = Player
 export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } }
+export type Server_Settings_Keybind = { Primary: number, Alt: number }
+export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number }
 export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, Kills: number, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }

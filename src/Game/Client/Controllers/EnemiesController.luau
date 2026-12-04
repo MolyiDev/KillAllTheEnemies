@@ -24,9 +24,11 @@ local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
+local flaskFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flaskFx)
 local Ragdoll = require(script.Parent.Parent.Utils.ragdoll)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -121,6 +123,13 @@ local Tune = table.freeze({
 	CORPSE_ASH_COLOR = Color3.fromRGB(38, 36, 42),
 	CORPSE_ASH_TRANSPARENCY = 0.35,
 	CORPSE_ASH_SECONDS = 0.3,
+	-- A body the Poison Flask killed melts: the ash that comes over it is the poison's green, and lit.
+	MELT_COLOR = Color3.fromRGB(120, 214, 40),
+	-- A puddle's tick (TGun.Puddle) flashes a body this faintly: it is a sting, not a blow.
+	POISON_FLASH_TRANSPARENCY = 0.55,
+	-- The flask's own bag for a body stirring its smog and one it melts (FlaskController plays the rest of its sounds).
+	POISON_SOUND_GROUP = "Guns.PoisonFlask",
+	FIREBALL_SOUND_GROUP = "Guns.Fireball",
 	-- A hit's jolt: a lean away from the shooter, pivoted on the feet, peaking at 15 deg and 0.5 studs of push 0.05 s
 	-- in and spent at 2*pi / FLINCH_SPEED (0.26 s), with a sideways shake decaying over FLINCH_SHAKE_TIME (3 swings).
 	-- A hit within FLINCH_RETRIGGER of the last does not restart it, or a fast gun would pin the body at the start.
@@ -255,6 +264,8 @@ local stiffYaws: { [number]: number } = {}
 local walkPaces: { [number]: number } = {}
 -- Bodies lit in their own glow between hits (TEnemy.Glow).
 local glowing: { [number]: boolean } = {}
+-- A debuffed body's tint (SetTint): the colour its Highlight rests in, and the fill it rests at.
+local tints: { [number]: { Color: Color3, Transparency: number } } = {}
 -- Bodies drawn where their driver says (Drive): a function of the enemy clock giving the ground CFrame, nil once it
 -- lets go.
 local drivers: { [number]: (enemyClock: number) -> CFrame? } = {}
@@ -344,6 +355,8 @@ type TCorpse = {
 	ashShare: number,
 	-- A body the Spatula batted falls under the flight's own gravity (SpatulaCore), the one the server bowls along.
 	gravity: number?,
+	-- What comes over it in place of the ash (Tune.MELT_COLOR for a body the poison killed).
+	ashColor: Color3?,
 }
 local CORPSE_STUB: TCorpse = {
 	model = nil :: any,
@@ -378,6 +391,7 @@ type TClipCorpse = {
 	highlight: Highlight?,
 	flashRemaining: number,
 	ashShare: number,
+	ashColor: Color3?,
 }
 local clipCorpses: { TClipCorpse } = {}
 
@@ -413,9 +427,13 @@ function EnemiesController.SetStiff(instanceId: number, color: Color3?)
 
 	local highlight = flashHighlights[instanceId]
 	if highlight then
-		highlight.FillColor = color or Tune.FLASH_COLOR
+		local tint = tints[instanceId]
+		highlight.FillColor = color or (if tint then tint.Color else Tune.FLASH_COLOR)
 		if not flashTarget[instanceId] then
-			highlight.FillTransparency = if isStiff then Tune.STIFF_TRANSPARENCY else 1
+			highlight.FillTransparency = if isStiff
+				then Tune.STIFF_TRANSPARENCY
+				elseif tint then tint.Transparency
+				else 1
 		end
 	end
 
@@ -425,6 +443,18 @@ function EnemiesController.SetStiff(instanceId: number, color: Color3?)
 	for _, track in tracks do
 		if playingTracks[track] then track:AdjustSpeed(scale * (trackSpeeds[track] or 1)) end
 	end
+end
+
+-- Tints a body's own Highlight `color`, resting at fill `transparency` (a debuff on it: DebuffsController), or takes
+-- the tint off with nil. Foam's colour stays over it while the body is set (SetStiff); a boss is never tinted, its
+-- glow is its own. Nothing here may add a Highlight (EnemiesCore.MAX_ALIVE).
+function EnemiesController.SetTint(instanceId: number, color: Color3?, transparency: number?)
+	if EnemiesController.Bosses[instanceId] then return end
+	tints[instanceId] = if color then { Color = color, Transparency = transparency or 1 } else nil
+	local highlight = flashHighlights[instanceId]
+	if not highlight or stiffYaws[instanceId] then return end
+	highlight.FillColor = color or Tune.FLASH_COLOR
+	if not flashTarget[instanceId] then highlight.FillTransparency = if color then transparency or 1 else 1 end
 end
 
 -- Takes a body's Highlight off while it is out of sight under the floor (a boss's dive), or puts it back: the last
@@ -958,6 +988,7 @@ local function forgetId(instanceId: number)
 	stiffYaws[instanceId] = nil
 	walkPaces[instanceId] = nil
 	glowing[instanceId] = nil
+	tints[instanceId] = nil
 	drivers[instanceId] = nil
 	hushed[instanceId] = nil
 	legRigs[instanceId] = nil
@@ -988,6 +1019,16 @@ local function characterPosition(characterId: number): Vector3?
 	local character = if entity then World:get(entity, Components.Model) :: Model? else nil
 	local root = if character then character.PrimaryPart else nil
 	return if root then root.Position else nil
+end
+
+-- The spell `attackerId`'s blows are (TGun.Spell: "Flask" the Poison Flask's, "Fireball" the Fireball's), or nil:
+-- every blow of one holding it is.
+local function spellOf(attackerId: number): string?
+	local entity = WorldRef:Search(attackerId)
+	local character = if entity then World:get(entity, Components.Model) :: Model? else nil
+	local tool = if character then character:FindFirstChildOfClass("Tool") else nil
+	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	return if gun then gun.Spell else nil
 end
 
 -- Away from the attacker, or backwards off the body's own facing when it is unknown or on top of the body.
@@ -1034,7 +1075,7 @@ local function startRagdoll(
 	torso.Transform = CFrame.identity
 
 	local center = torsoFrame * rig.shape.TorsoCenter
-	local blastAt, closeness = blasts.Near(center)
+	local blastAt, closeness, burn = blasts.Near(center)
 	local direction = knockDirection(blastAt or killerPosition, center, cframe)
 	local speed = Tune.KNOCK_SPEED * rig.scale * (0.85 + random() * 0.3)
 	local velocity, topVelocity = direction * (speed * Tune.KNOCK_BASE_SHARE), direction * speed
@@ -1058,13 +1099,18 @@ local function startRagdoll(
 		Ragdoll.Start(rig.shape, torsoFrame, limbFrames, velocity, topVelocity, probeFloor(center, cframe.Position.Y))
 	corpse.probedAt = center
 	if launch then corpse.gravity = launch.Flight.Gravity end
+	-- A blast of fire (a fireball's) throws it burning, and it chars to embers instead of ash.
+	if burn and not launch then
+		corpse.ashColor = burn.AshColor
+		burn.OnThrown(corpse.body)
+	end
 	return corpse
 end
 
 -- Turns a killed body into one falling as its Death clip has it, in the ground frame it died in. Everything else it
 -- was playing stops, so the fall is the clip's alone.
 -- What both kinds of corpse carry for their Highlight.
-type TCorpseFlash = { highlight: Highlight?, flashRemaining: number, ashShare: number }
+type TCorpseFlash = { highlight: Highlight?, flashRemaining: number, ashShare: number, ashColor: Color3? }
 
 -- A corpse's Highlight: the killing blow's white flash, then the ash coming over it. Over budget it is what gives way,
 -- never a living body's.
@@ -1085,7 +1131,7 @@ local function stepCorpseHighlight(corpse: TCorpseFlash, dt: number)
 		return
 	end
 	if corpse.ashShare >= 1 then return end
-	if corpse.ashShare < 0 then highlight.FillColor = Tune.CORPSE_ASH_COLOR end
+	if corpse.ashShare < 0 then highlight.FillColor = corpse.ashColor or Tune.CORPSE_ASH_COLOR end
 	local share = math.min(-remaining / Tune.CORPSE_ASH_SECONDS, 1)
 	corpse.ashShare = share
 	highlight.FillTransparency = 1 - (1 - Tune.CORPSE_ASH_TRANSPARENCY) * share
@@ -1117,11 +1163,13 @@ end
 -- anything else is destroyed on the spot. `killerId` is nil when it was removed rather than killed, and 0 when nobody
 -- killed it: that is an exploder's own blast, and a body that blew itself up has nothing left to fall. An overkill
 -- leaves nothing to fall either: the body comes apart. `killerPosition` is where the killer stands, to fall away from.
+-- `isMelt`: the Poison Flask killed it, and it melts whole, however hard the blow.
 local function removeEnemy(
 	instanceId: number,
 	killerId: number?,
 	isOverkill: boolean?,
-	killerPosition: Vector3?
+	killerPosition: Vector3?,
+	isMelt: boolean?
 ): Vector3?
 	local entity = EnemyWorldRef:Search(instanceId)
 	if not entity then
@@ -1136,6 +1184,10 @@ local function removeEnemy(
 	local at = if isOnScreen then (cframe :: CFrame).Position else positions[instanceId]
 	-- A body set stiff has nothing loose to fall with: it breaks apart.
 	if stiffYaws[instanceId] and killerId then isOverkill = true end
+	if isMelt and not stiffYaws[instanceId] then isOverkill = false end
+	-- A killing blow flashes white, whatever the body was tinted (SetTint).
+	local tinted = if tints[instanceId] then flashHighlights[instanceId] else nil
+	if tinted then tinted.FillColor = Tune.FLASH_COLOR end
 
 	if model and enemyData then
 		-- Killed mid-arrival: the corpse falls solid.
@@ -1183,6 +1235,7 @@ local function removeEnemy(
 			highlight.FillTransparency = 0
 			corpse.highlight = highlight
 			corpse.flashRemaining = Tune.FLASH_TIME
+			if isMelt then corpse.ashColor = Tune.MELT_COLOR end
 			corpses[#corpses + 1] = corpse
 		elseif not clipCorpse then
 			highlightCount -= 1
@@ -1199,6 +1252,7 @@ local function removeEnemy(
 			else
 				EnemyImpacts.EmitKill(enemyData, chest, aim, killerPosition)
 				if not corpse and not clipCorpse then EnemyImpacts.EmitVanish(enemyData, chest, aim) end
+				if isMelt then flaskFx.Melt(at :: Vector3) end
 			end
 		end
 	end
@@ -1303,13 +1357,23 @@ local function onDamaged(
 	attackerPosition: Vector3?,
 	instanceId: number,
 	damage: number,
-	isCrit: boolean
+	isCrit: boolean,
+	isPoison: boolean
 ): Vector3?
 	local isBoss = EnemiesController.Bosses[instanceId] ~= nil
-	flash(instanceId, if isBoss then Tune.BOSS_FLASH_TRANSPARENCY else 0)
+	flash(
+		instanceId,
+		if isBoss then Tune.BOSS_FLASH_TRANSPARENCY elseif isPoison then Tune.POISON_FLASH_TRANSPARENCY else 0
+	)
 	local at, aim, cframe, enemyData = hitPosition(instanceId)
 	if not at then return nil end
 	EnemiesController.OnEnemyDamaged:Fire(instanceId, attackerId, damage, at, if aim then aim.z else nil, isCrit)
+
+	-- The poison eats at it where it stands: it sizzles, and is not knocked about.
+	if isPoison then
+		if cframe then flaskFx.Sizzle(cframe.Position) end
+		return at
+	end
 
 	-- A boss's blow is drawn where its bullet lands (EnemyImpacts.EmitBossHit), and it stands its ground.
 	if not aim or not cframe or not enemyData or isBoss then return at end
@@ -1368,12 +1432,13 @@ local function onKilled(
 	instanceId: number,
 	damage: number,
 	isOverkill: boolean,
-	isCrit: boolean
+	isCrit: boolean,
+	isMelt: boolean
 ): (Vector3?, TData.TEnemy?)
 	-- Read before the row goes.
 	local enemyData = enemyDataOf(instanceId)
 	local chest, aim = hitPosition(instanceId)
-	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition)
+	local at = removeEnemy(instanceId, killerId, isOverkill, killerPosition, isMelt)
 	if at then
 		EnemiesController.OnEnemyKilled:Fire(
 			instanceId,
@@ -1464,9 +1529,11 @@ local function update(dt: number)
 	local now = os.clock()
 	for instanceId, highlight in flashTarget do
 		local remaining = flashEndsAt[instanceId] - now
+		local tint = tints[instanceId]
 		local rest = if stiffYaws[instanceId]
 			then Tune.STIFF_TRANSPARENCY
 			elseif glowing[instanceId] then BossesCore.GLOW_TRANSPARENCY
+			elseif tint then tint.Transparency
 			else 1
 		if remaining <= 0 or not highlight.Parent then
 			highlight.FillTransparency = rest
@@ -1748,7 +1815,7 @@ ServerNetworkEnemies.Removed.On(function(instanceId: number)
 end)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
-	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false)
+	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false, false)
 	if at then playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill) end
 end)
 
@@ -1758,11 +1825,13 @@ ServerNetworkEnemies.KilledMultiple.On(
 	function(killerId: number, instanceIds: { number }, damage: number, isOverkill: boolean, isCrit: boolean)
 		beginVolley()
 		local killerPosition = characterPosition(killerId)
+		local spell = spellOf(killerId)
+		local isMelt = spell == "Flask"
 		local nearestAt: Vector3? = nil
 		local nearestData: TData.TEnemy? = nil
 
 		for _, instanceId in instanceIds do
-			local at, enemyData = onKilled(killerId, killerPosition, instanceId, damage, isOverkill, isCrit)
+			local at, enemyData = onKilled(killerId, killerPosition, instanceId, damage, isOverkill, isCrit, isMelt)
 			if at and isNearestInVolley(at) then
 				nearestAt = at
 				nearestData = enemyData
@@ -1772,12 +1841,16 @@ ServerNetworkEnemies.KilledMultiple.On(
 		if not nearestAt then return end
 		local from = heardFrom(killerId, nearestAt)
 		playKillSounds(nearestData, nearestAt, from, #instanceIds, isOverkill)
+		-- A melt is heard over the kill, once a volley, where the body goes down.
+		if isMelt then SoundsCore.PlayWorldNamed(Tune.POISON_SOUND_GROUP, "Melt", nearestAt) end
+		-- A Fireball's kills are thrown out of its burst burning: heard over the kill, once a volley.
+		if spell == "Fireball" then SoundsCore.PlayWorldNamed(Tune.FIREBALL_SOUND_GROUP, "Thrown", nearestAt) end
 		if isCrit then EnemyImpacts.PlayCrit(from) end
 	end
 )
 
 ServerNetworkEnemies.Damaged.On(function(attackerId: number, instanceId: number, damage: number)
-	local at = onDamaged(attackerId, characterPosition(attackerId), instanceId, damage, false)
+	local at = onDamaged(attackerId, characterPosition(attackerId), instanceId, damage, false, false)
 	if at then playHitSound(instanceId, at, heardFrom(attackerId, at)) end
 end)
 
@@ -1785,11 +1858,12 @@ ServerNetworkEnemies.DamagedMultiple.On(
 	function(attackerId: number, instanceIds: { number }, damage: number, isCrit: boolean)
 		beginVolley()
 		local attackerPosition = characterPosition(attackerId)
+		local isPoison = spellOf(attackerId) == "Flask"
 		local nearestId = 0
 		local nearestAt: Vector3? = nil
 
 		for _, instanceId in instanceIds do
-			local at = onDamaged(attackerId, attackerPosition, instanceId, damage, isCrit)
+			local at = onDamaged(attackerId, attackerPosition, instanceId, damage, isCrit, isPoison)
 			-- A boss is heard as its bullets land (playHitSound), so the volley's one sound goes to the nearest other body.
 			if at and not EnemiesController.Bosses[instanceId] and isNearestInVolley(at) then
 				nearestId = instanceId
@@ -1798,6 +1872,11 @@ ServerNetworkEnemies.DamagedMultiple.On(
 		end
 
 		if not nearestAt then return end
+		-- The poison is never a hit: a tick stirs the smog round the nearest body, once a volley.
+		if isPoison then
+			SoundsCore.PlayWorldNamed(Tune.POISON_SOUND_GROUP, "Stir", nearestAt)
+			return
+		end
 		local from = heardFrom(attackerId, nearestAt)
 		playHitSound(nearestId, nearestAt, from)
 		if isCrit then EnemyImpacts.PlayCrit(from) end

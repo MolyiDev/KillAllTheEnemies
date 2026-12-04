@@ -13,11 +13,11 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
-local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local NavService = require(script.Parent.NavService)
+local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -553,8 +553,9 @@ end
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy, killer: Player?)
 	-- Not only while Fighting: a skipped wave keeps pouring in through the next countdown, and its kills pay too.
 	if not killer or RoundService.State == ERoundState.Idle then return end
-	local greed = 1 + upgradeStats.Get(killer, EUpgradesIds.Greed) + EquipmentService.StatOf(killer, "KillGold")
-	local isJackpot = not enemyData.IsBoss and random:NextNumber() < RoundCore.JACKPOT_CHANCE
+	local greed = 1 + passives.Get(killer, "KillGold")
+	local jackpotChance = RoundCore.JACKPOT_CHANCE * (1 + passives.Get(killer, "JackpotChance"))
+	local isJackpot = not enemyData.IsBoss and random:NextNumber() < jackpotChance
 	local jackpot = if isJackpot then RoundCore.JACKPOT_GOLD else 1
 	local amount = math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed * jackpot + 0.5)
 	EconomyService.AddGold(killer, amount)

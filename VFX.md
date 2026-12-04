@@ -348,6 +348,31 @@ Enemy counts reach the hundreds, so an enemy's effect is costed at a full wave o
   attachments on it, the aura's slab welded to it), so the engine draws them where it draws the part. Copies on a host
   are its own, never pooled: a body can be destroyed with all it carries. Let go, they stay in the world until their
   particles have lived out (`dropHosted`). A Motor6D's `Transform` written in PreRender still draws that frame.
+- **Every held weapon's effects ride its Handle, through `Client/Utils/heldRide`** (2026-12-03: the Dice Cup's green
+  luck "lags a little when I walk, they don't follow the cup smoothly"). The same trail showed on every tool that
+  placed its effects in the world from the Handle read in its controller's PreRender: the body's lean (BodyPoseController),
+  the aim's turn (WeaponController) and first person's copy (ViewmodelController) all move the Handle at PreRender
+  afterwards. Connecting later does not run later: **RunService connections fire last-connected-first** (measured: two
+  PreRender connections in one script fired B, A), so a controller that starts after the ones it requires runs before
+  them, and the "after WeaponController's PreRender" comments on the self-posed tools describe an order nobody
+  guarantees. A part rides on a Weld (`heldRide.Weld` once, then `heldRide.Place(weld, host, host.CFrame:Inverse(),
+  worldFrame)` each frame: the world frame worked out from the same read is turned into the host's space, so the
+  engine draws it wherever the Handle ends up); an Attachment (emitters, a light, a trail's two ends) hangs on an
+  invisible carrier welded over the Handle (`Carrier`, `Carry`, then `attachment.CFrame` in the host's space), let go
+  where it is on a drop (`Leave`) so the particles already out live on. **Never hang an effect on the tool itself**:
+  first person's copy is the tool's clone, so it would be copied into the view. The host is
+  `ViewmodelController.GetHandlePart()` in first person (the copy's anchored parts move by `BulkMoveTo`, which carries
+  welded parts in the same frame: measured), else the held tool's Handle. Parent a rider only after its first `Place`
+  and keep placing it while it is parented, seen or not, or it falls out of the place. The Dice Cup (luck, glints,
+  refill), Fireball (fire box, seed, forming ball), Flask, Spatula (slash, sparks, flip ghost), Whip, Guitar and Boombox
+  ride; the Staff's effects hang on the tool's own `Tip` and the Eye Book has its own `host`.
+- **`kitLayers.Aimed(at, up)` picks its own turn round `up` and swaps it when `up` passes about 18 degrees off
+  vertical** (its side axis goes from world up to world X): a 1.5 degree tilt across that line turns the frame 90 to
+  180 degrees. Fine for a burst; never for something drawn round a moving holder over many frames. The Dice Cup rests
+  13 degrees off upright and its throw tips it to 29, so every throw crossed the line twice and the whole luck ring
+  jumped up to 104 degrees in a frame (179 in first person) "every time I attack". A ring round a held thing takes
+  its frame from the thing (`CFrame.fromMatrix(mouth, handle.RightVector, handle.LookVector)`: at most 4.2 degrees a
+  frame after, its own spin).
 - **Roblox sorts see-through things by emitter, not by particle** (a staff reply, 2026): a moving emitter whose order
   flips against another see-through object flickers. Additive layers (`LightEmission` 1) blend the same in any order,
   so the flip shows only against alpha-blended ones.
@@ -725,8 +750,9 @@ shapers on the weapon.
   only in colour, on every kind of thing it goes in. **Lightning is drawn into the picture, never built from Beams
   joined in code**: five tries at that (straight pieces, fat pieces, thin forked pieces, a hundred small bends with a
   fade) all read as sticks or squares to the user, while every reference they sent was a drawn bolt swapped picture
-  to picture. Tesla on a weapon is Strands (picked): `make_lightning.py`'s jagged strands on Beams up the blade,
-  swapped many times a second, with its crackle flipbook on particles between them. **Size anything on a held weapon
+  to picture (drawn whole and stretched over a strand, never tiled along it: section 54, round 2). Tesla on a weapon
+  is Strands (picked): `make_lightning.py`'s jagged strands on Beams up the blade, swapped many times a second, with
+  its crackle flipbook on particles between them. **Size anything on a held weapon
   for first person**: strands 0.65 studs wide bowing 0.35 looked right from outside and stood well beside the blade a
   hand from the eye; and **fade both ends of a drawn strip** in the picture and on the Beam, or its start and stop
   show. Its floor impact is
@@ -2025,6 +2051,15 @@ that chase the player come toward the camera.
   `performance/optimization-2026-11-26/ror-mesh-axes.png` has the comparison.
 - **A `ror render` still runs the scene live; `ror video` plays its recording back.** Judge motion and placement on the
   video: a still once looked right while the video did not.
+- **A still of a script draws no particles at its default `--time 0`** (2026-12-03, the guitar's fire mock-ups: 0
+  particles and no error), and a kit's templates are authored `Enabled = false` (they are thrown): an emitter copied to
+  run on its Rate needs `Enabled = true`, and the still `--time 1`, where ror draws an enabled emitter's steady state.
+- **A number out of a ror film** (2026-12-03, the Whip's arm against the body): ror keeps no `print`, only script
+  errors, in the log's `"script": {"errors": [...]}`. A probe gathers its readings into one string and raises it on a
+  thread of its own once (`task.spawn(error, "MEASURE ...")`), so the scene runs on, then
+  `grep -o 'MEASURE[^"]*' <out>.log`. Raise it before the film ends (`--start` and `--speed` move the scene's clock):
+  one set to report at 2.4 s in a film that stopped at 2.15 said nothing. `preview_whip.luau`'s `Context.Measure`
+  (how deep the arm is in the head and the torso, how fast it spins about its own length) is the example.
 - **An enemy rig in ror**: its model id is in `Assets/models/Enemies/fbx/asset_ids.json`, its mesh id is its
   MeshPart's `MeshContent`, its clips are `Assets/animations/MonsterR6/` plus the ZombieR6 Idle; fetch with Tripwire's
   `download_asset`, strip the Tags (`../Ballarc/tools/vfx/striptags.luau`), point the mesh and texture at local files
@@ -2449,6 +2484,36 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
 - **A soft glow stretched along a Trail or a Beam draws blobs, not a streak**: the sprite is round, so a short ribbon
   of it is one glowing oval ("particles circles"). A streak is a solid ribbon (no texture) fading along its life; a
   row of light is the pixel sprite repeated along it (`TextureMode` Wrap).
+- **A row of dots needs a reason in the weapon.** The Spatula's dotted arc is its blade's holes; copied onto the
+  Boombox's ring it was sent back ("there is not really a why they are separated"). A line with no reason to break is
+  one unbroken stroke: points round it joined by solid Beams that share their Attachments (section 57).
+- **A player's area blow is dealt past its picture, never short of it**: a body is drawn where the server had it a
+  moment ago and a line has width, so the server's reach is padded beyond the drawn edge ("always give the player a
+  little more than they see": `BoomboxCore.Tune.GRACE`, section 57). An enemy's warning is the other way: it is the
+  hitbox (section 33).
+- **A blow's mark on the floor takes the shape of what made it**: under square dice a round line read as another
+  weapon's, so the Dice Cup's is a square square to its die, its corners cut as the die's are rounded, and its hitbox
+  the same square (section 58). **And it is soft, one colour**: a white core in a solid line in a faint glow is three
+  hard steps of brightness ("so sharp... it's the colors and how much they change"); wide faint layers of one hue under
+  narrow brighter ones, all light, faint enough that stacked they stay that hue under bloom, eased in, not popped on.
+- **Readable numbers are paint with a dark outline, never Neon on a plate** (the Dice Cup's, section 58): a glowing
+  digit blooms past reading and a dark plate looks cheap. A world number that must read in sun and shade is a
+  BillboardGui of frames with LightInfluence 0 (parts' shaded sides went olive), a font wide enough that the outline
+  does not close its holes, each pixel overlapping the next a hair (abutting frames leave seams).
+- **Luck is green, gold is the object's**: a build-up meant to read as luck is drawn in deep greens (pale ones bloom
+  cyan), while the weapon's own colour stays on what it is made of (section 58).
+- **A blast has a body, a ramp that ends dark, and something left after.** The Hand Crossbow's blow, all small pixels
+  in light golds (pale, gold, brass), read as a white flash and a few washed-out squares beside the Fireball's (section
+  61). What a blast needs: a ball of big slow pixels at its heart (the Fireball's `Fireball`, the crossbow's `Molten`,
+  1.2 to 2.7 studs at a 4 stud blast), a colour ramp going on to a dark tone (red, bronze) so the ball keeps its shape
+  as it cools, dark soot, and something that stays a few seconds (cinders on the scorch, a burning floor).
+- **A delayed blow draws its breath**: the last half second before it goes, light is pulled into it (an inward
+  sphere: the emitters in a Part template, born on its skin with `ShapeInOut` Inward and a life of its radius over
+  their speed; the Eye Book's `Suck`, the crossbow's `Gather`). A stack of things that blow together pops each one
+  where it sits first, so the count reads (the crossbow's `Pop`).
+- **A shot faster than about 100 studs a second needs a solid line behind it**: shed pixels at 170 studs a second
+  were two studs apart. A `Trail` across the shot, facing the camera, no texture (the crossbow's `Streak`); on a pooled
+  part, `:Clear()` it before turning it on, or it draws a line from where the part was parked.
 
 ### Working it out with the user (what would have saved the rounds)
 
@@ -2461,6 +2526,10 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
   in the bench's file) and leave them standing until the user says to drop them.
 - **Say how an ambiguous ask was read**, in one line, and build it: "the studs coming out of the gun" was read as
   every stud particle, and said so.
+- **"Underwhelming" about a weapon means its effects** (the Hand Crossbow, 2026-12-03): read as its numbers, it was
+  rebalanced first and the user said the effects were what they meant. Film it beside the weapon it is compared to
+  (the cheaper one of its tier the user named) from the same cameras before changing anything; if the user names
+  numbers, then the numbers.
 - **Glowy, juicy, punchy, playful** meant: additive light and a lit wall; a long tail after a hard first frame; a
   big white first frame; simple shapes and floaty pieces. Not more detail. An explosion is the exception: there
   "more little details" meant section 51's layers of light (streaks, rays, pops, glints), never more pieces.
@@ -2472,6 +2541,11 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
 - **ror draws a pooled part in the sky for one frame when it is taken again**: its video blends from the parked spot
   to the new one. ree shows the joint never between the two (a probe printing every mover's Transform a frame), so
   it is the renderer, not the game.
+- **ror draws a `Trail` in a video** (it records the attachment's path frame by frame), never in a still.
+- **A preview script falls behind the module it drives.** On 2026-12-03 `preview_fireball.luau` called
+  `fireballFx.Held` and `Form` without the `host` argument added since, threw every frame and drew no flight or burst
+  (the log's `script error` lines). For a comparison film, patch a scratch copy (point its `K` and the generator's
+  pistol path at the repo) and say so; fix the real one with the module's owner.
 - Mount the kit's file as `ReplicatedStorage/Effects` and the module's folder beside it; gunFx needs
   `ReplicatedStorage/Shared/Utils` too (sightCast). `--context '{"Storm":true}'` prints the cost at 60 shots a
   second, `'{"Bench":true}'` stands every look.
@@ -3882,6 +3956,22 @@ taught:
 - **Tool paths in the script**: the scratchpad is cleared mid-session; `gng/preview.sh` defaults `ROR_REE`,
   `ROR_ROBLOX_CONTENT` and `ROR_RUR` to this machine's places when the environment names none.
 
+### The Fireball's (2026-12-03: two filmed, the tail taken)
+
+- **Where it is**: the flight and the burst are prefabs (`GameObject/fireball.prefab`, `FireballExplosion.prefab`); the
+  cast is not. `TriggerFireballFx` switches on an object in `Scenes/MainScene.unity` (an arms rig with its
+  `GrenadeModel` off), so the ball is never in the hand: an arm throw, the ball spawned at release. A scene object is
+  read by cutting its subtree out of the scene (the GameObject, its components, its Transform's children, down) into a
+  file `psdump.py` reads; the scene is 8 million lines, so cut it by the `--- !u!` document headers, never parse it whole.
+- **Taken, the tail**: `FireTrail` lays a flame every third of a unit by distance (rate over distance, life 0.25,
+  yellow to orange to red) and `SmokeTrail` soot every 0.43 (life 0.6 to 0.7). A Roblox emitter has no rate over
+  distance; ours is emitted from a box's volume stretched over the way the ball came each frame (section 56).
+- **Not wanted, the flicks**: `Flicks` throws 30 to 35 burning chunks every way, life 1.2 to 3 s, its size held to 0.76
+  of it, and **collision on (bounce 0.5)**: they land and lie burning round the blast. The first film threw ten
+  particles that fell through the floor among the burst's own pixels, and the user could not see a difference; refilmed
+  as cubes stepped in code with a floor bounce, it showed, and was not wanted. **Read every module a reference effect
+  has on (collision, sub-emitters, inheritance) before filming it**: the one left out was the idea.
+
 ## 51. Kill All The Monsters: an explosion's glow (built 2026-12-01 on the rocket, liked, then on five more; seen in ror, unplayed)
 
 The user: "The explosion of the grenade launcher looks ~better (has more little details) than the explosion of the
@@ -3998,3 +4088,723 @@ colour is the blade's own polished gold (section 46: a special keeps its own col
   liked as they were; the ribbon trailed as they walked and read as round blobs, and was rebuilt (the rules in
   section 30). Since then: the sparks locked to the blade and the cut's solid ribbon, seen in ror only, and the
   templates must be pasted again (`spatula_effects.luau`, both places). Silent until its sound round.
+
+## 53. Kill All The Monsters: the Poison Flask, a throw, a break and a puddle that melts (built 2026-12-02, seen in ror, played by probe only)
+
+The tier 3 Epic (PlanWeapons.md, Models.md section 27), asked for as "the most satisfying and juicier it can be". Kit
+`FlaskFx` (`Assets/effects/flask`, its README), drawn by `src/Global/Client/Utils/flaskFx.luau` from `FlaskController`;
+the throw is `flaskMotion` (pure: the game and the preview pose the same numbers). Its colour is its element's, the
+poison green of the model's own ramp (section 46), its palest made mint: the ramp's lemon burnt to yellow under bloom.
+
+**The throw is traced, as the grenade's.** The flask leaves the hand `FlaskCore.Tune.RELEASE` (0.15 s) after the
+press, on the lob `GunsCore.Lob` traces from the head onto the aim (a `Lob` with `Bounce` 0 stops on the first surface
+it meets); the server (`WeaponService/Spells/Flask`, `RangeService`) breaks it when it gets there, every client draws
+the same arc from the same aim (`WeaponController.TraceLob`), its first leg drawn from the hand. Where it breaks,
+`FlaskCore.Floor` finds the floor its puddle lies on (under a body or off a wall), on both sides.
+
+| Moment | What it draws |
+|---|---|
+| In the hand | the poison breathing light (the mask, `flaskMotion.Glow`); `Held`: fumes curling off the stopper and pixel bubbles out of the wax, in a box riding the stopper and locked to it (section 52's rule) |
+| The throw | the arm draws the flask back by the shoulder and over (`flaskMotion`'s keys and spring); at the release the held flask is hidden and a copy of its own mesh flies, tumbling end over end, shedding `Drips` (a dotted line of poison); `Release`: a puff and a ring at the hand; the hand follows through low and the next flask comes up from the hip, flaring (first person: under the screen) |
+| The break | `Shatter`, +Y off what it hit: a white-green heart and ring, pale glass shards flying apart and falling, a crown of poison thrown up and a spray out that fall back, streaks, a green mist, the explosion's glow (section 51) at a splash's size: afterglow, pops, glints; the cork (a pink wax part) pops up spinning and lands on its side in the puddle |
+| The puddle | smog, picked 2026-12-03 from four variants filmed against the old one (`variants/`, its README): `FogRoll` thrown 10 ways along the floor, puffs rolling out to the reach and slowing there; `FogBank` on for its life in a flat box over it, the smog churning low with glowing spores rising out of it (few big puffs: 6 and 7 a second); `FogCurl` at random spots on the edge, 6 a second, curls rolling back in, so where the damage stops reads; the bank's Rate and the curls are times the graphics Scale, read as each puddle is laid (a Rate and a one-particle burst are what fxBudget never thins: one player throwing nonstop into a crowd kept 412 particles alive at Scale 1, 187 at the lowest setting); `FogStain` a dark soft stain under it (one flat particle given its lifetime), the reach read from above; a green PointLight breathing. Its last 0.9 s the bank stops and its Acceleration goes up, so every puff still in it lifts off (still in sight about a second after the damage, rising) |
+| A body in it | each tick a faint flash (`EnemiesController`'s `POISON_FLASH_TRANSPARENCY`), no flinch, no hit sound, `FogStir` (a puff and spores stirred up round its feet); the server's tick staggers nothing (`DamageMultiple`'s `isTick`), or a body standing in it would never land a blow |
+| A body it kills | melts: never an overkill burst, its corpse's ash the poison's green (`MELT_COLOR`), `Melt` (a gush of bubbles, a column of fumes, drops, glints) |
+| The view | a shake on any break near it (`FlaskController`'s `BREAK_SHAKE`, fading to nothing 45 studs off) |
+
+What the renders sent back (`Assets/effects/flask/preview.sh`):
+
+- **The glowing middle at a light green Neon was a yellow slab** under the place's bloom: a deep green at 40% see-through.
+- **The puddle as parts, pixel rows of a dark rim and a Neon middle, was sent back by the user** (2026-12-02: "too
+  pixelated and doesn't really go with the style that we have"), and the square ring at its reach with it. The floor
+  effect the game has kept is the web patch, a smooth picture lying flat: the puddle is that now. The picture's
+  first blob (metaballs, r squared over d squared) melted its lobes into one round disc and then a polygon; a smooth
+  union of the circles' distances keeps them. A light tint over a grey fill read pale lime under bloom: the goo is a
+  saturated green with little light of its own, its glow underneath faint.
+- **The splat picture lying flat was sent back too** (the user, 2026-12-03: "I don't like the potion flask effect that
+  leaves on the floor"). Four variants that differ in what they draw were filmed beside it (a see-through pool of
+  goo, jelly domes as parts, smog, acid eating the floor: `variants/preview/solo_grid.mp4`, `play_grid.mp4`); the
+  pick was the smog. The others stay on the bench.
+- **The held flask's grey box** (the user, 2026-12-02): showing the flask again after a throw wrote Transparency 0 on
+  every part of the tool, the unseen `Frame` (the box `buildGunTool` finds the gun's axes by) too. Only the parts that
+  are drawn are hidden and shown now.
+- **First person's wind-up and the way back from the hip came within 1.5 studs of the eye** and filled the right of the
+  screen: first person's flask is kept 3 studs out (`flaskMotion.Tune.FIRST_PERSON_NEAREST`) and the grab is forward.
+- **A wind-up of 0.05 s read as a push**: 0.08 to the draw back, the release at 0.15.
+- **A MeshPart's MeshId cannot be set by a script and ror's `--set` only reaches parts there at load**, so a flying
+  copy of the gun drew nothing: the preview puts the mesh on a SpecialMesh (scriptable), which a copy keeps.
+
+**Not seen in game yet**: `flask_effects.luau` (the smog in it, no picture of its own) needs pasting into both places
+and saving; the smog on a real map's slopes and decks; a melt under the real corpse Highlight. Silent until its sound
+round (the throw, the flight, the shatter, the smog, a body in it and melting).
+
+## 54. Kill All The Monsters: the Lightning Staff, the reference pack's lightning, a chain and a thunder strike (built 2026-12-02, redrawn whole 2026-12-03, seen in ror, run in a probe)
+
+Kit `LightningStaffFx` (`Assets/effects/lightning`, its README), drawn by `src/Global/Client/Utils/lightningFx.luau`
+from `WeaponController` and `StaffController`. The mechanics (Models.md 28, Balance.md section 3): the bolt is a plain
+shot that jumps on from the body it stops in to the nearest body not yet struck within 13 studs, four times, 0.05 s
+apart (`TGun.Chain`: the server picks the order with `GunsCore.ChainOrder` and tells every client, `Weapons.Chained`);
+every 6th cast calls a thunder strike down on the floor where the shot stopped, 0.3 s later, on everything within 10
+studs (`TGun.Strike`: every side knows which cast from its count, `GunsCore.IsStrike`).
+
+**The look is the reference pack's**, asked for by the user after the first round ("look at the effects and animations
+of Awakened Mage (SamusDev)"): its `thunder_strike` and `thunder_teleport` pictures read pixel by pixel. Its lightning
+is violet and lilac with a white flash, and each bolt plays a beat: white flash, dark violet, lilac again, broken into
+runs, a dust of pixels. Its staff skill calls a strike from above on the 4th hit of a combo (three bolts a tick apart,
+a crack in the floor, rubble, smoke, the 7 nearest within 5 blocks hit). Both are reproduced: the colour overrides the
+crystals' teal of the first round (a special keeps its own colour, but the user pointed at the reference: the rule in
+`held-weapon-effects`).
+
+| What | Template | How |
+| --- | --- | --- |
+| Every line of lightning | `BoltCore`, `BoltGlow`, `BoltShade`, `BoltHalo` (Beams), the `<Shape>Core*` / `Glow*` / `Edge` frame folders | a strand: four Beams on one pair of attachments, ONE whole drawn bolt stretched over it (`make_lightning_sprites.py`: three shapes by length over width, short 3, mid 7, long 15, the nearest picked; four frames each in three stages: whole, broken, dust), bowed by the Beams' curve (each end leaning 0.12 to 0.32 to one side: a bow or an S); pooled per host (72) |
+| A bolt's beats | | white flash (14% of its life), the dark violet beat (`BoltShade` alone, to 26%), lilac (to 50%), the broken frames (to 72%), the dust fading; each of the three beats another bolt (the pack's strike: a new shape a flash), held through it; a dark violet outline (`BoltHalo`, the `edge` picture as paint) round its whole frames. A crackle (forks, arcs) has no dark beat and swaps its picture 30 times a second |
+| The cast | `Cast` (riding the staff), forks | a white-hot pixel in a small pool, pixels and sparks off the crystal's tip, two or three forks off it (none in first person), a blink of light |
+| The bolt | a strand and a braid | 3 studs wide over 0.36 s, a thinner braid over 0.24 s; in first person it leaves the crystal 0.1 wide |
+| Where a line lands | `Strike`, forks | a white-hot pixel, a 2.2 stud square ring, a pool, pixels and sparks flung out and stopping dead, forks, a light |
+| Each jump | an arc | body to body, 2.4 wide, its ends following the bodies; a strike where it lands |
+| A struck body | `Buzz`, small arcs | crackles 0.45 s, an arc across its chest every 0.06 s |
+| The strike called | `Mark`, `Gather`, arcs | on the floor at once: a square ring as wide as its reach closing in, a violet pool, pixels rising; at the staff's head pixels and five arcs drawn in |
+| The strike landing | three sky strands, `Thunder`, `Debris` | 0.3 s later three bolts from 55 studs up, 0, 0.05 and 0.1 s apart, 7, 4.5 and 4 wide; a white flash, a flat ring out to the reach (the ring is the hitbox), a pool, the explosion's glow (section 51) in violet, pixels and dust up, forks along the floor, the floor's stud bricks thrown up, a big light, the view's shake by nearness (`OnStrike`, as a blast's) |
+| The charge | the model's `Charge1..5` (`StaffController`) | five nested violet cubes among the crystals, one more lit a cast: the cube grows to the strike, pulses while it is due, flares and goes out as it is spent (first person's copy mirrors their Transparency) |
+| The staff at rest | `Crackle`, arcs | an arc among the crystals every 0.15 to 0.4 s, quicker with the charge, every 0.04 to 0.09 s once due and just after a cast; two or three pixels drifting off with each |
+
+What the renders sent back, each a round of ror (`preview.sh`):
+
+- **A Beam lays its picture's HEIGHT along its length.** ror samples a Beam's picture with its axes swapped
+  (`beam.wgsl`'s `uv.yx`), calibrated against Studio with an arrow picture. A bolt drawn lying down came out smeared
+  across the beam; the frames are saved standing up.
+- **A Beam's Transparency is worked out at each segment's ends.** At `Segments` 1 the fade-in at one end and the
+  fade-out at the other were blended across the whole bolt, and it was nearly clear. 24 segments.
+- **ror draws nothing of a Beam whose Transparency starts at 1.** The fade starts at 0.95.
+- **A strand faded by its Brightness must be additive light.** A core laid on as paint (LightEmission 0.35) went black
+  as its Brightness fell. The paint layers (the dark beat, the edge) are switched on and off, never faded.
+- **A white bolt over a pale sky is not there**: the thunder strike's flash vanished seen from behind the player. The
+  pack's bolts are bright cores edged in a darker violet; `BoltHalo` is that edge.
+- **A glow's faint tail raised (a square root) stood as a pane of glass** the width of the ribbon. The tail is cut off.
+- **Lightning is a jagged walk, not a smooth curve.** Midpoint displacement read as a wavy wire; short straight runs at
+  sharp angles (up to 70 degrees off the way) read as lightning. Its pixels were drawn half as long as tall along a
+  tiled strand (`TILE_RATIO` 2.5), three thick; round 2 (below) draws whole bolts instead, the core one to three
+  pixels in a body up to five.
+- **The cast is small and has no rings**: the bolt leaving the crystal is the flash.
+- **First person**: forks off the crystal and the gather's arcs at third person's size ran up out of the head to the top
+  of the screen; there are no forks, and the gather is a third.
+- **A strand is never moved to another host.** Strands were pooled across the world and the staff (its crackle rides
+  it); a bolt whose attachments had ridden the staff was not drawn at all in ror once reused for the sky. Pools are per
+  host now.
+- **ror keeps what it read of a path**: a picture drawn again under the same name drew as the old one. The `--local`
+  build names copies by their contents, and `preview.sh` renders `--no-service`.
+- Seen from almost down a bolt's length (a camera beside the staff) ror picks a coarse level of its picture and the
+  glow shows as a pale panel; not judged in Studio.
+
+### Round 2: the user's recording of the range (2026-12-03)
+
+The user recorded the staff at the lobby's range (`~/Videos/lightning.mp4`) and asked for better lightning. Read frame
+by frame at 60 fps (`ffmpeg ... tile`), every shot was **a straight band with a sawtooth repeating in it**: a 26 pixel
+strip tiled along the Beam every 7.5 studs, so a 40 stud bolt was five copies of one zigzag inside a ribbon its width,
+holding one shape for many frames; its first beat a white plank 3 studs wide. Seen at the range's distances (30 to 60
+studs, a high camera) none of that showed in round 1's renders, whose crowd stood 16 to 34 studs off.
+
+The pack's own pictures (`samus2002_AWAKENED_MAGE/.../thunder_strike/thunder_strike_1..8.png`, a sheet at 6x) said
+what was missing: **a bolt is drawn whole, end to end**, pointed at both ends and fat in its middle, its zigs crossing
+its whole width at 40 to 60 degrees, branches that hook back, a white core in a lilac body in a hard dark outline.
+
+- **Never tile a drawn bolt along a Beam.** A tile repeats as a sawtooth, and its zigs can only wander inside the
+  strip, which reads as a band however jagged the tile. Stretch one whole bolt over each strand (TextureMode
+  Stretch) and draw it in a few shapes by length over width, the strand taking the nearest: three (3, 7, 15) keep a
+  pixel within about 1.5 times its drawn length. Its ends are then the picture's own points.
+- **Bow every strand with the Beam's curve**: both attachments' X axes lean off the line toward one side
+  (`CurveSize` a third of its length each), so a long bolt is never straight. A Beam leaves Attachment0 along its X
+  axis and comes in to Attachment1 along its X axis. Checked on the engine (every strand curved), and in ror.
+- **Two scales of jag**: legs of 6 to 16 pixels with a long one of 18 to 36 now and then, swinging across the strip,
+  their middle drifting slowly off the strip's (legs of one length zigzagged in an even rhythm; legs 20 to 55 apart
+  were a worm's gentle waves), and kinks of 2 to 5 pixels inside each leg.
+- **One light Beam draws a white core in a lilac body**: the core opaque, the body at 0.3, tinted lilac at
+  Brightness 2, so light past 1 saturates white in the middle only. The glow round it is never on the body: added
+  there, the whole body went white and close up the bolt was a slab.
+- **A bolt holds its shape through a beat and is another at the next.** Round 1 swapped tiles 30 times a second, which
+  read as one frozen shape; whole bolts swapped that fast would jitter. Crackles still swap fast.
+- **Measure at the distances the player sees.** `preview.sh high` is the range's camera with the crowd as far off as
+  its targets (`Depth`) on its tan floor (`Floor`); `preview/round2_vs_recording.mp4` is the recording beside it.
+- **The recording was cyan, the kit violet**: the Lobby's Studio held the violet kit, unsaved, so the client recorded
+  played an older saved copy (round 1's teal, its wide glow a pane of glass). A recording that does not match the
+  place's templates is another copy of the kit: say so before changing anything for its colour.
+- **An Image id read off a Decal too soon can come back a digit short** (`long4_edge`: `7173459668679` for
+  `71734596686795`, which draws nothing). `upload_sprites.py` now takes an id only once two reads agree; after an
+  upload, check every id against its Decal.
+- **A probe through the Studio MCP requires its own copy of a module**: `lightningFx` required in `execute_luau`
+  drew strands nothing stepped (WeaponController steps the game's copy). The probe steps its copy itself.
+
+**Not seen in game yet**: round 2's 84 pictures are uploaded (2026-12-03, `images.json`) and its templates
+(`lightning_effects.luau`) are in the Lobby's Studio, unsaved; the Game place's still to paste. Run in a Lobby playtest
+through a probe (a bolt, a jump, a strike: drawn, bowed, beats and stages in turn, no errors), never seen there: the
+viewport took no pictures. Still to judge: the bolt and the strike under the place's bloom; the arcs on real rigs at a
+real crowd's spacing. Silent until its sound round (the cast, the crack, each jump's zap, the strike's call and its
+thunder, the crackle at rest).
+
+## 55. Kill All The Monsters: the Laser Cannon, a beam held on (built 2026-12-02, seen in ror, unplayed)
+
+The tier 4 Legendary (PlanWeapons.md, Models.md section 29), asked for as "the most satisfying and juicier it can
+be". `src/Global/Client/Utils/laserFx.luau` on `Effects.LaserCannonFx` (`Assets/effects/laser`, its README), on the
+five house sprites only: nothing new uploaded.
+
+**The beam is a stream of ticks** (`TGun.IsBeam`): 54 damage every 0.1 s down the whole line (`Pierce` 99), each
+body behind the first taking 40% of the one before (`TGun.PierceKeep`, in WeaponService, RangeService and
+crowd.luau: Balance.md section 3). No new network event: each tick is a plain `Weapons.Fire` / `Weapons.Shot`, and
+every client joins a shooter's ticks into one beam that lives while they keep coming (0.16 s for the shooter's own,
+0.3 s for anybody else's). The shooter's own beam follows the aim every frame (`laserFx.Aim` from WeaponController's
+step); anybody else's eases to each tick's target. Its line is the server's (from the eye, `sightCast` to the arena
+or the range), drawn from the crystal.
+
+| Moment | What it draws |
+|---|---|
+| It lights | the beam shoots out of the crystal over 0.07 s at 1.9 times its width, settling over 0.16 s; a white flash and two fat rings puffed down the shot; the view narrows 3 degrees and (third person) shakes once (`BEAM_FOV_PUNCH`, `BEAM_LIGHT_SHAKE`) |
+| On | three ribbons: a white-hot core in a solid red body in a faint band of red light, throbbing at 13 and 29 Hz with a jitter, widening and brightening over 1.4 s of steady fire; two rows of glowing pixels racing down it (`block` wrapped, 95 and 140 studs a second); square rings flying down it that die where it stops; pixels shed off its side; at the crystal a flickering glare, a white heart and pixels spat off the claws, a red light |
+| Where it burns | a pool of light on the surface, a white heart, molten pixels sprayed that fall, hot sparks, a column of orange pixels rising, embers, dark smoke, a square ring pulsed out every 0.16 s, the surface's own stud bricks torn out in its colour (9 a second), a red light |
+| Its first touch on a surface (at most every 0.35 s) | a small blast: a fat square shock, a big heart, pixels thrown out and the explosion glow (VFX.md 51) at about 0.6 |
+| What a sweep writes | a **scorch** every 0.9 studs its end moves (laid along the way it moved, up to 6 a frame, so a fast sweep leaves no gaps), 3 studs, paint as the Orbital Cannon's ember, cooling white to orange to red to black in 1.1 to 1.35 s under a white-hot melt that fades in a third of a second; while it cools (0.9 s) the line gives off embers, licks of flame and wisps of smoke (`stepTrail`). Short on purpose: at 4 s players could write with it (the user's call) |
+| In the air | at its range a soft fading glow, nothing thrown |
+| Each body a tick goes through | a white pixel, a ring round the beam no wider than a body, pixels out of the far side, a puff of smoke |
+| Let go | the ribbons collapse over 0.16 s, the outer light first and the core a hairline to the end; the crystal puffs; where it was burning goes out (a ring, a heart, embers, smoke); the cannon's back vents steam and red pixels (not in first person, where it is behind the eye) |
+| The cannon | its head spins with the beam, its crystal counter-turns a beam late and runs on (Models.md 29), its reds glow hotter the longer it fires |
+
+What the renders sent back (`Assets/effects/laser/preview.sh`, five films in `preview/`):
+
+- **Red added as light over grass is orange, over a bright sky white.** The first beam was four additive ribbons and
+  read as a white rod with a pink haze; rendered side by side, the additive body was salmon. The body is red PAINT
+  (LightEmission 0) and only the core and the pixel rows are light.
+- **A wide ribbon of haze is a hard-edged sheet close up**, brown as paint over grass: the outer haze went, and the
+  glow is a narrow band.
+- **Two ribbons on the same ends draw in no reliable order**: looking along the beam, ror drew the paint body over the
+  core whatever their ZOffsets. The core has its own ends lifted 0.25 studs toward the camera each frame
+  (`CORE_LIFT`); 0.08 was not enough. Over the shoulder, from the side and in first person it shows; a camera a few
+  studs beside the crystal still loses it in some frames in ror. Check it in the engine first.
+- **Fat rings off the muzzle are panes of glass from beside the cannon**: 2.0 and 1.3 studs, under a gun's.
+- **A big soft glare at the crystal blew the over-the-shoulder view white**: 2.0 studs, mostly see-through, cooling to
+  red.
+
+Round 2 (2026-12-02, "more juice, take inspiration from the Orbital Cannon's trail; in first person the laser is too
+tiny"): the ribbons half as wide again (core 0.55, body 1.5, glow 2.6); in first person they leave the crystal at 0.55
+of that and end 1.7 times as wide (`CLOSE_START`, `CLOSE_FAR`), the crystal's layers at 0.45; the trail, the bricks,
+the pulse, the landing and the going out above.
+
+- **ror turns every flat particle an emitter has thrown when the emitter turns**: the scorch line on the floor went
+  edge-on and vanished the frame its copy was turned onto a wall. Not checked in the engine; the scorch's copies are
+  kept by the surface's rounded normal and never turned (`markCopy`), which is right either way.
+- **The scorch at full light and 1.9 studs did not show**: it had to be the Orbital Cannon's ember, paint at
+  `LightEmission` 0.25, big enough to overlap into a line, with the white-hot moment a separate square of light.
+- The rising pixels cooled through pale pink over the sky and read as confetti: orange to red, held lower.
+- **In the lobby it burned nothing** (sent back the same day): `sightCast` with no params casts at
+  `Workspace.Arena`, which the lobby has none of, so the beam found no surface and went through the range's walls.
+  The range hands its hall to `laserFx.SightParams` as it does to WeaponController and gunFx (RangeController); a
+  new effect that casts must take it too.
+- `preview.sh` mounts the T-Rex kit's stub SoundsCore: `thrownPieces` waits for the place's Sounds folder otherwise
+  and the script draws nothing ("yielded").
+
+Seeing it: `Assets/effects/laser/preview.sh [play|side|burn|cannon|fp]` from the repo root, on a stand-in of the
+cannon's boxes (ror draws no Pixelated texture). In Studio the Lobby place has round 2's templates (pasted
+2026-12-02 by script, **unsaved**); the Game place needs `laser_effects.luau` pasted and saved. Round 1's templates
+draw nothing under round 2's code (no `Mark`, `Trail`, `Land`, `Quench`). Silent until its sound round.
+
+**Not seen in game yet**: the beam under the places' own bloom and lighting (ror's additive blend is close, not the
+engine's), first person from the real viewmodel (the film's is a stand-in at the hold's place), the ribbons' sorting in
+the engine (the core's lift is for any renderer), a squad of four beams against fxBudget, and the firing path through
+WeaponController (the Lobby playtest that day never loaded a profile, so no gun could fire).
+
+## 56. Kill All The Monsters: the Fireball, a push, a straight flight and a burst that throws what it kills burning (built 2026-12-03, seen in ror, unplayed)
+
+The tier 1 Epic (PlanWeapons.md, Models.md section 30), asked for as "the most satisfying and juicier it can be". Kit
+`FireballFx` (`Assets/effects/fireball`, its README), drawn by `src/Global/Client/Utils/fireballFx.luau` from
+`FireballController`; the cast is `fireballMotion` (pure: the game and the preview pose the same numbers). Its colour is
+its element's, the model's own fire ramp (`make_fireball.py`'s `F`, white-hot to ember: section 46).
+
+**The cast is traced, as the flask's.** The ball leaves the palm `FireballCore.Tune.RELEASE` (0.1 s) after the press
+and flies straight from the head along the aim at `ProjectileSpeed` (120); the server (`WeaponService/Spells/Fireball`,
+`RangeService`) bursts it in the first body or surface on its line when it gets there; every client traces the same
+line from the same aim (`WeaponController.TraceLine`, padded as the server pads bodies) and draws the flight from the
+palm to that stop in the same time.
+
+| Moment | What it draws |
+| --- | --- |
+| Over the palm | the model's two pieces: the ball still, its flames (`Spin`) twirling round it, whipped up by each push; the mask flickering as fire does (`fireballMotion.Glow`: two waves and a shiver), stoked through the draw back; `Held` (a box on the ball's upper half, locked to it): tongues of fire licking up off its top and cooling, embers, a hot glow; a flickering orange light on the hand |
+| The push | a short draw back by the shoulder (0.05 s) and a push straight out at shoulder height (the release at 0.1 s), the open hand held out a moment; `Release` at the palm: a flash, a fat ring thrown ahead, fire sprayed forward, a puff of soot |
+| The flight | a copy of the held ball's two meshes turning over 0.07 s so its flames stream back, spinning about its way; `Trail` (riding it, on once it is 1.5 studs out, 7 in first person): fire pixels shed behind it cooling yellow to deep red, embers, wisps of soot, a hot glow; `Tail` (from the same moment, in a box `fireballFx` stretches over the way it came each frame, born anywhere in its volume, their Rate the ball's speed over a spacing, times the graphics Scale): fire a third of a stud apart and soot a stud apart, one unbroken tail; a flickering light that lights what it passes |
+| The new ball | from 0.22 to 0.5 s after the cast a seed of fire (a Neon cube) swells in the palm turning, `Kindle` sparks spitting off it, its light coming up with it; the ball forms round it (`fireballFx.Form`: a copy of the held ball's own parts, grown about its middle, the ball from a tenth of the way, its flames from two fifths, each 7% past its size at three fifths of its grow on a back-out ease and settling to it), the seed fading into it; whole, the held ball shows where the copy was, with a flare of the mask and `Ignite` (a flash and a whoosh of fire up off it) |
+| The burst | `Burst`, upright (off a wall by 0.8): a white-hot heart, a bloom, the explosion's glow (section 51) at a 6 stud blast's size, a ball of big fire pixels cooling through orange, sparks thrown up that fall, embers, a short column of soot; a light fading over 0.55 s |
+| On the floor under it | `Ground`: a fat square ring out to the reach (the ring is the hitbox), its echo, a pool of light, a scorch that stays 3-4 s, cinders glowing on it, soot thrown out; `Burning` for 1.1 s in a flat box over it (its Rate times the graphics Scale): flames licking up off the floor, embers, a little smoke |
+| What it kills | thrown out of it as a rocket's are (`Utils/blasts`, now carrying a `TBurn` for a blast of fire): `Burn` (flames and soot) off its middle every 0.035 s for 1 s as it flies, and its corpse chars to a deep ember red in place of the ash (`fireballFx`'s `CHAR_COLOR`, through `EnemiesController.startRagdoll`) |
+| The view | a shake on any burst near it (`FireballController`'s `BURST_SHAKE`, fading to nothing 50 studs off, half in first person) |
+
+What the renders sent back (`Assets/effects/fireball/preview.sh`):
+
+- **A rigid R6 arm has no wrist.** A ball over the palm with the hand below the shoulder was drawn inside the arm: the
+  palm sits on the forearm's top near the fist when the palm is up, on the fist's end when it pushes along the arm
+  (`fireballMotion.PalmOnArm`), and the rest pose holds the forearm nearly level.
+- **First person cannot shrink a posed copy** (its parts ride the held tool's own Welds at full size: a `Scale` under 1
+  would split them), so it is kept small by distance: 3.7 studs out the ball and its flames stood half the screen tall
+  over the crosshair; 6 studs out, low on the right, a fifth (`FIRST_PERSON_SHIFT`, the `Cast` hold's Grip and Reach).
+- **The fire born at the ball's middle was inside it**: the held box sits on its upper half.
+- **A flat ring round the new ball read as a glass plate**: the ignite is a flash and a whoosh up.
+- **A ball of fire pixels lingering pale over a bright sky was one washed-out yellow blob**: the ramp leaves white and
+  yellow by a fifth of a pixel's life and its pixels live long enough to show their orange and red.
+
+What the user sent back (2026-12-03), and what it took:
+
+- **"Upside down in the hand"**: every film had shown it (the main flame hanging, the skull upside down) and none was
+  read for it; the effects were. The cause was the model's front (Models.md 30, Viewmodel.md 13), not the motion. **Read
+  the held thing's own orientation in every film**, not only what flies off it.
+- **"Just snaps into existence"**: the held parts went from Transparency 1 to 0 in one frame once the ball was whole,
+  the seed and the flash hiding it only in part. A thing that comes back grows from its own parts: a copy, scaled about
+  its middle (`Size`, its offsets off the middle, and a FileMesh's `Scale`, which its part's Size does not move), ending
+  exactly at size on the frame the real one shows, so there is no swap to see. In first person the copy follows the
+  held tool's transparency, so `Form` draws at `ViewmodelController.GetHandle()`, as every held effect does.
+- **The tail, from Guns N Goblins** (section 50, "The Fireball's"): picked from a before / after film
+  (`preview/idea_tail.mp4`). In first person it hardly shows: the ball is out of sight in a third of a second.
+
+**Its preview is stale** (2026-12-03): `preview_fireball.luau` calls `fireballFx.Held(player, ball, ...)` and
+`Form(player, look, drawn, ...)`, and both now take the host part after the key: fix it before rendering (section 30,
+"In ror and ree").
+
+**Not seen in game yet**: `fireball_effects.luau` needs pasting into both places and saving; the burst under the places'
+bloom; first person from the real viewmodel (the film's arm is a stand-in at the hold's place); the burning corpses on
+real ragdolls. Silent until its sound round (the push, the flight, the burst, the new ball).
+
+## 57. Kill All The Monsters: the Boombox, a beat, its ring and the bass drop (built 2026-12-03, seen in ror, run in a probe)
+
+The tier 2 Legendary (PlanWeapons.md, Models.md section 32), asked for as "the most satisfying and juicier it can be".
+Kit `BoomboxFx` (`Assets/effects/boombox`, its README), drawn by `src/Global/Client/Utils/boomboxFx.luau` from
+`BoomboxController`; the carry and the beat are `boomboxMotion` (pure: the game and the preview pose the same numbers,
+Animations.md 24). Sound has no element's colour (section 46), so its mark is the party's lights on the model: each
+beat takes the next lamp round the speakers (once round the colour wheel) and every hued layer is tinted to it; the drop
+is every lamp at once.
+
+**The ring is the hitbox, run out as the server's front is.** Every shot is a beat (`BoomboxCore`): its front leaves the
+holder's feet RELEASE (0.06 s) after it and runs out at 60 studs a second to the gun's SplashRadius (10; the drop's 16),
+each body it reaches on the holder's floor taking the blow as it passes; the server (`WeaponService/Spells/Beat`,
+`RangeService`) and every client run the same front from the same feet on the place's clock.
+
+| Moment | What it draws |
+| --- | --- |
+| At rest | the lamps breathing (the mask); a note of every lamp's colour drifting off the deck now and then (`Idle`); the box's own light (a PointLight in the last beat's lamp colour, its strength the lights') |
+| The beat | the box pumps up as the speakers punch (the woofers' cones and the end radiators out of their rings, the antenna whipping), the lamps flash, the head nods; `Thump` under the feet (a pool of the lamp's light, a flat square ring, pixels kicked up); `Speaker` out of each woofer (two square rings puffed out as waves, pixels, a note rising) and `Bass` out of each end radiator; the ring (round 2, below): one unbroken line of light on the floor, a sound wave settling into the circle at its reach, with an equaliser's spectrum standing on it, lingering 0.18 s at its reach as the spectrum drops |
+| The build | the drop's charge full (the display's bars and the deck's meter cells, a row a beat, blinking): the box hoisted and trembling, the cones buzzing, the lamps strobing, notes thrown faster |
+| The drop | the box slammed onto the shoulder; three rings out, each 0.06 s behind the last in another lamp; `Drop` (a white-hot heart, the explosion's glow at a quarter of the rocket's size: afterglow, rays, hot streaks, glints, section 51) in every lamp's colour, `Disco` pixels whose colour runs round every lamp as they fly and fall, a fountain of notes; `DropFloor`: a wide pool of light, a fat flat ring, dust; each woofer's burst in a lamp of its own |
+| What it hits | each body the front reaches flashes and reels away from the holder as a hit does (EnemiesController's flinch): the bodies "bob to the beat" on the ring's own timing; walking slowed after; and each throws a note in the beat's lamp (`Struck`, two and more pixels on a kill, at most 8 a frame), off `targetHits`, so the range's dummies do too |
+| The view | a thump each own beat and a shake on the drop (half in first person), and anybody's drop within 40 studs shaking it by how near |
+
+What the renders sent back (`Assets/effects/boombox/preview.sh`: `play`, `top`, `side`, `front`, `close`, `idle`,
+`fp`):
+
+- **Rings out of a speaker are a speaker's size.** At 2.8 studs a woofer's rings swallowed the box: 1.7 and 1.2 studs
+  sit round the woofer (1.25 across). The notes went 1.1 to 0.75, the drop's heart 7 to 3.2 studs and its glow to 0.4
+  of the rocket's: bigger, the drop was a white-out with the player inside it.
+- **Lamps on the floor are half light.** At LightEmission 1 the floor's row and the bars burnt to white over the grass
+  and every beat's colour was lost.
+- **A tinted emitter recolours every particle it has out**, so the hued templates are copied once a lamp
+  (`placeHued`), never retinted in place: a beat's notes keep their colour while the next beat's are thrown.
+- **First person turns the box end for end** (`boomboxMotion.FIRST_PERSON_YAW`): carried as on the body, the eye sees
+  only the face toward the head; turned, the woofers pump in view, the deck and its meter on top, low on the right 5.6
+  studs out (a fifth of the screen). Its speaker bursts are drawn at half size there.
+- **The box's light tints everything round it**: at a brightness of 3 the crowd near it went orange; it is held to 1.5.
+
+**Round 2, the ring (2026-12-03).** Sent back: "you took out the ones of the spatula but those were separated to
+reflect the spatula's holes; in this one there is no why they are separated", "make the actual range bigger than the
+visible ring, always give the player a little more than they see", and "make the effects feel more musical".
+
+- **A line with no reason to break is unbroken.** A sprite repeated along a Beam draws a row of dots; the Spatula's
+  dots were its holes, the Boombox's were nothing. The ring is now 32 points round the circle joined by straight
+  Beams, solid ribbons as the laser's beam is (section 55): `RingGlow` (a faint band of the lamp's light), `RingLine`
+  (the lamp), `RingCore` (white-hot toward it). At 24 points the drop's 16-stud ring drew its corners.
+- **What reads as music** (looked up: rhythm games keep the effect's motion, the hit and the sound on one beat, and
+  music visualisers draw a circular spectrum mirrored so the ring has no seam, bars that jump and fall back as a
+  meter's do): the line leaves as a sound wave (5 crests, 0.45 studs, running round) and settles into the true circle
+  at its reach, where a hit is judged by eye; on it stands the spectrum (`RingBand` under a hot `RingCap`, its
+  widths boomboxFx's), every point jumping to its own peak on the beat, the bass side tallest, mirrored round, each
+  bouncing at its own pace and dropping through the linger (2.3 studs at the tallest, the drop 1.5 times and all
+  bass, half in first person, where the drop's stood across the screen's bottom). The drop's two later rings are
+  echoes: line only. Every body hit throws a note.
+- **The band stands half under the floor** so its hot edge can share its points (`Wall` attachments at the
+  spectrum's top, the band twice as wide): the floor hides that half; under a deck it shows from below.
+- **The blow is dealt past what is drawn**: `BoomboxCore.Tune.GRACE`, 1.5 studs, the server's front that far ahead
+  of the drawn one and that far past its reach (`HitFront`: `Spells/Beat`, `RangeService`, the tools). A body is
+  drawn where the server had it a moment ago and the line has a width; a body the player sees the ring touch is
+  always hit. Balance.md section 3 has what it cost.
+- **Two woofers in one lamp drew one burst in game** (an emitter moved and fired twice in a frame, section 6; ror
+  draws both): the hued copies are now handed out per frame as kitLayers' are.
+
+Cost: a ring is 64 Attachments and 160 Beams, pooled; a frame of one writes 64 CFrames and 64 widths (the echoes 32
+CFrames), and through its linger every layer's see-through. A probe at the range (2026-12-03) fired it: every layer
+up through a drop, no error; no dummy stood in reach, so the notes off struck bodies were seen in ror only.
+
+**Not seen in game yet**: the templates are in the Lobby's Studio unsaved, and `boombox_effects.luau` waits to be
+pasted into the Game place; the lamps' glow (the films draw the colour map only: the group's images are private); the
+ring and the bars under the places' bloom; first person from the real viewmodel. A probe played it at the range
+(Models.md 32). Silent until its sound round (the beat, the drop, the build, the idle music).
+
+## 58. Kill All The Monsters: the Dice Cup, a shake, a slam, two dice that tumble and blow by their faces, and doubles' giant die (built 2026-12-03, seen in ror, unplayed)
+
+The tier 2 Mythic (PlanWeapons.md, Models.md section 31), asked for as "the most satisfying and juicier it can be". Kit
+`DiceFx` (`Assets/effects/dice`, its README), drawn by `src/Global/Client/Utils/diceFx.luau` from `DiceController`; the
+cup's motion is `diceMotion` (pure: the game and the preview pose the same numbers). Its colours are what it is made of
+(section 46): the cup's gold, the dice's ivory and ink, the one's red.
+
+**The throw is traced from a seed, as the flask's lob is from its aim.** `DiceCore.Throw` works out everything a throw
+does from the head, the aim and the throw's seed (`DiceCore.Seed`: the shot's count and the thrower's character id,
+which every side knows): the two faces (the seed's first two draws), where each die lands and the floor it rolls over
+a stud at a time (a step up, a drop, stopping at a wall), and its moments (landing, stopping, blowing; doubles' crush).
+The server (`WeaponService/Spells/Dice`, `RangeService`) deals it, every client traces the same throw with its own cast
+and draws it on the same beats, and no network event was added: the faces cannot be chosen by firing, as each shot
+moves the count on.
+
+| Moment | What it draws |
+| --- | --- |
+| In the hand | the cup mouth up before the chest, its dice showing in the mouth; now and then (2.6 s, give or take 1.1) the dice clatter in it on their own Welds; the gold breathes (the mask's EmissiveStrength, `diceMotion.Glow`), brighter with each throw's luck; `Glints`: a gold glint on the rim now and then; the luck (round 2): a gold pip orbiting the mouth for each throw since the lucky one, popping in with a `Pip`, five closing the circle |
+| The shake | three hard jerks side to side in 0.17 s (14 a second), the mouth swinging with them, the dice rattling in it (`diceMotion.Rattle`: each on its own beat, knocked and turned), cocked up and back |
+| The slam | thrust forward and down, the mouth at the aim, the dice leaving at `DiceCore` RELEASE (0.22 s); `Spill` at the mouth: a flash, a gold ring thrown ahead, gold pixels and a puff after the dice; the gold flares |
+| The toss | each die a copy of the held one's mesh, growing from its size in the cup to 1.8 studs over its first 3 studs out (9 in first person), spinning about a slant axis, on an arc of 1 to 3.2 studs, its spin ending exactly on the turn it lands in; `Trail` from 2 studs out (6 in first person): small ivory pixels and gold glints, over a gold ribbon (a Trail, round 2); a gold light on it |
+| The tumble | landing in a `Clack` (dust, ivory chips, a thin square ring); then over its edges along the floor, a quarter turn a die's width, its middle rising and falling as a cube pivoting on its edge does (`half * (sqrt2 * sin(45 + turn) - 1)`), each face slapping down in a smaller `Clack`, slowing to a stop on the face it rolled (the landing's turn is worked back from the face: the rolled face up, square to its way); its number over it from the landing, ticking through the faces that come up (round 2) |
+| The stop | rocked back on its edge and settling; its number locks over the crowd's heads (6.2 studs over the floor): a punch past its size and a rock, a white shine across it, `Lock` (stars and pixels round it); `Reveal` at the die by its face (a sad grey puff for a 1, stars, a heart and rays up for a 6); `Charge`: gold rising off it, a glow; it swells 18% and trembles, its light coming up |
+| The blow | 0.2 s after the stop (`DiceCore` SETTLE), by its face: `Blow` upright (a white heart, a bloom, the explosion's glow of section 51, little dice faces and gold stars thrown out, ivory chips, gold sparks, dust) and `Floor` (gold glitter left lying, dust thrown out), both grown to the face's reach (2.25 studs a 1 to 6.75 a 6, the middle to a side of its square) and throwing fewer for a low face (55% at a 1); the reach drawn as a soft square gold line square to the die, its corners cut (round 2, Beams); a light; the number rises and shrinks away; what it kills thrown out of it (`Utils/blasts`); the view shaken by the face, a 6 nearly three times a 1 (`DiceController`) |
+| Doubles | no blows: once both have stopped (their numbers up) they rise spinning to 7 studs over the spot between them, their numbers shrinking into them, and fuse in `Fuse` (a white flash, a gold ring, gold pixels); the giant gold die (4.6 studs, gold foil, its pips ink and the one's red, the doubled face on top and its number over it) grows in as it drops, its shadow growing under it from the fuse; it lands in `Crush` and `Quake` (the blow's layers bigger, gold chunks, a column of dust, a wave of dust rolling out) at the giant's radius, the view shaken hardest, hops, sits half a second and breaks up in `Shatter` (shrinking away, gold chunks and pixels flung out) |
+
+What the renders sent back (`Assets/effects/dice/preview.sh`):
+
+- **Glints laid along a fast thing's way hang where they were born.** The dice's trail glints, bright and a third of a
+  stud, bloomed into white blobs beside the cup after the dice had gone: the trail starts 2 studs out (6 in first
+  person) and its glints are small and dim.
+- **A thing that grows as it leaves the hand grows by distance, not time.** Grown in 0.16 s, the dice filled the first
+  person view leaving the cup.
+- **The dice stop in the crowd, so their numbers go over its heads**: drawn just over a die, the bodies hid them.
+- **Gold plastic reads beige under the sky**: the giant die is gold foil in a deeper gold.
+- The first renders, at 46 damage, showed blows 5 to 11 studs wide; Balance.md section 3 narrowed them (3.5 to 9.5).
+
+**Round 2 (2026-12-03).** Sent back: "the dices feel underwhelming compared to something like the boombox that have
+prettier vfx, go on more with the luck path of the dices, having a throw with more luck every 6 throws", "it snaps the
+player arm instead of going smoothly", "the numbers with a black background look cheap, also the numbers glow too much
+to be actually readable", "look in the web how to make luck and dices into vfx".
+
+- **What was looked up**: crit and lucky-roll effects (a distinct settle effect for a crit, waiting until the dice have
+  settled to play it), a slot machine's anticipation (reels slowing before they stop, the pause before the burst, the
+  burst on the frame the result shows), Balatro's layered feedback on each scoring event (shake, particles, the number's
+  animation, sound) and its multiplier catching fire as luck builds, and floating damage numbers (a dark stroke round a
+  bold number reads on any background; glow does not).
+- **The luck is shown building, then paid out.** Every sixth throw is lucky (`DiceCore.IsLucky`, the server's count,
+  so every client agrees): a gold pip a throw orbits the mouth (`diceFx.Held`), the cup's gold lights brighter with each
+  (`DiceController`), and at five the pips spin fast and pulse and gold stars and clovers rise off the cup (`Luck`); the
+  sixth pulls them into the mouth and throws gold dice (dice of parts, as the giant is) on wide white-gold ribbons out
+  of a burst of rays, stars and clovers (`LuckySpill`, `LuckyTrail`); their numbers are gold and shine again and again,
+  and each blow adds `LuckyBlow` (rays, a shower of stars and clovers, gold coins) and a harder shake.
+- **A number is a reel, then a lock.** From the landing it shows the face that is up (worked out from the die's turn),
+  ticking as each comes up; at the stop it locks (a punch past its size, a rock, a white shine sweeping across), the
+  face revealed under it. A 1 gets a sad grey puff, a 6 rays (a 1 must still feel fine: the puff makes it a joke, not a
+  miss).
+- **A number is paint in pixels, never Neon or a plate**: each pixel its face's colour, a darker shade of it below and
+  right, an ink outline round both. Drawn as parts, the pixels' shaded sides went olive and grey under the sky: it is a
+  BillboardGui of frames now, unlit (LightInfluence 0), so its colours are exact in sun and shade and a frame of it is
+  one write. **Three pixels across, an outline closes a digit's hole** (the 6 read as a block): the font is four
+  across. **Abutting frames leave hairline seams** as each edge rounds to a screen pixel alone: each pixel overlaps the
+  next by 0.06.
+- **Luck has its own pictures** (`make_dice_sprites.py`): `luck`, a four-pointed star, a small one, a twinkle and a
+  four-leaf clover (white, each layer tints it gold), and `faces`, little dice faces (a 6, a 5, a 3 and a red 1) a blow
+  throws out. **White-hot stars and Neon pips bloom into white blobs**, their shapes gone (the cup film): every star is
+  gold from birth, the pips a deep gold. **Stars dragged to a stop at the mouth bunch into a cloud**: the lucky spill's
+  fly.
+- **The reach is a square, as a die is** ("circle effects on the floor are not really the go for this because the
+  dices are square"): an unbroken gold line, square to the way the die rolled (its sides are, `DiceCore.Throw`'s
+  landing turn), its corners cut a fifth of the way in as a die's are rounded, each side a Beam on its own two
+  Attachments run on past its corners by tan 22.5 degrees of its width so the cut corners' joins close. **Soft, one
+  gold** ("I don't like how the square effect looks so sharp... it's the colors and how much they change"): drawn as
+  a white core in a solid gold line in a faint glow, with a flat gold pool inside, popped on whole, it was three hard
+  steps of brightness. It is four layers of one warm gold now, wide and faint under narrow and brighter (2.2 to 0.24
+  studs, 93% to 60% see-through), all light, faint enough that together they stay gold (brighter, they added up to
+  white under the bloom), no pool; eased out from 60% of its reach over 0.2 s while it fades in over 0.07, then faded
+  on a smooth curve by 0.6 s (`diceFx` RING_*, RING_LAYERS). The giant's crush and its shadow are square too, and it
+  lands square to the throw. **The hitbox is the same square** (`DiceCore.InBlow`), dealt GRACE (0.75 studs) past
+  its drawn sides: a body seen inside it is always hit. A square reaches further than a circle of the same reach, so
+  the reaches came in (2.25 to 6.75 studs, Balance.md section 3).
+- **The arm** (Animations.md 25): the fist is fixed to the cup and the keys keep their speed through each other.
+
+Films: `luck` (six throws from a fresh cup, the sixth lucky), `lucky`, `luckyclose`, `numbers`, `cup` (the cup ready,
+its luck orbiting), and the earlier ones redrawn.
+
+**Round 3 (2026-12-03).** Sent back: "each number going up should make the dice bigger and stronger, getting a double
+6 should be insane", "each 36 throws the player throws 3 dices instead of 2 with triple the luck", "instead of having
+red / yellowish squares as the build up they should be green, representing luck".
+
+- **A higher face is a bigger, angrier die.** While it rolls it grows 6% a face over a 1 with the face that is up (the
+  reel and the die move together); at its stop it pops by its face (30% for a 6, none for a 1) and swells 5% (a 1) to
+  60% (a 6) as it trembles harder and its light comes up harder; its number is drawn bigger by its face (0.31 studs a
+  pixel for a 1 to 0.59 for a 6), and a low face's blow throws less (40% at a 1).
+- **Fused sixes are the jackpot** (and three of a kind): the giant half as big again (three of a kind a quarter more),
+  `Jackpot` on its crush (a pillar of gold light, a crown of rays, a fountain of gold coins, green clovers, stars and
+  little dice faces), two more squares echoing out past the crush (visual only), a light, and the screen washed gold
+  for half a second for anyone within 90 studs (a ColorCorrection in the camera, each client's own); the view's shake is
+  the hardest of all (DiceController JACKPOT_SHAKE). The jackpot is dealt bigger too (`DiceCore` JACKPOT_REACH,
+  JACKPOT_SHARE).
+- **Every 36th throw is the mega throw**: three gold dice (a third down the middle, the three spread wider; its number
+  stands over the other two's, which hid it), each with triple a lucky die's luck; `MegaSpill` out of the mouth (green
+  clovers and gold stars) and a harder kick. Three of a kind fuse all three; a pair fuses and the third blows alone.
+- **Luck is green**: the pips (a throw toward the lucky one) are deep green squares, a second ring of green gems counts
+  the lucky throws toward the mega one, both pulse brighter once ready, and every clover and the cup's rising stars are
+  green; gold stays the cup's and the dice's. Deep greens, not pale ones: Neon blooms, and a pale green bloomed cyan.
+
+Films: `mega`, `jackpot`, `megajackpot`, `megacup`, `fpclose` (the hand, Viewmodel.md 16).
+
+**Round 4: the luck in the hand (2026-12-03, played by probe).** Sent back: the green luck "lag a little when I walk",
+"I see them snapping in and out every time I throw the dices, they should disappear and appear smoothly... they should
+not really disappear when I throw the dices if they will be still there after", and "when a little green cube is
+added, all the little green cubes snap into a position".
+
+- **The luck rides the cup** (section 6, `heldRide`): pips, gems, the glints' box and the new dice dropping in.
+- **The luck stays out through a throw.** It was hidden while the dice were out of the cup (`IsHolding`), so every
+  throw snapped it out and the refill back, and the lucky throw's pull into the mouth (PIP_ZIP) was never seen. Now
+  what the throw changes pops in or is pulled in, and the stars keep rising until the throw they were ready for is out.
+  A ring being pulled in keeps its ready look (colour, pulse, spin) to the mouth: dropped at the payout, its pulse
+  jumped up to 30% in a frame. Measured in both views, the trigger held: one more charge a throw, none hidden, the
+  payout in 0.18 s.
+- **The ring turns with the cup**, never on a `kitLayers.Aimed` frame (section 6): 104 degrees a frame before, 4.2
+  after.
+
+**Not seen in game yet**: `dice_effects.luau` needs pasting into both places and saving (until then the dice still fly on
+their ribbons, tumble, show their numbers, the squares and the luck pips draw and the giant still drops; only the
+templates' particles are missing; `luck` and `faces` are uploaded and in the kit, 2026-12-03); the blows under the
+places' bloom; first person from the real viewmodel (the film's arm is a stand-in at the hold's place); the throws on a
+real map's stairs and decks (the films have a flat floor, a step and a wall). Silent until its sound round (the shake,
+the slam, each clack, the numbers, each face's blow, the fuse, the giant's drop and crush).
+
+## 59. Kill All The Monsters: the Electric Guitar, a strum, a wave down the aim and the pyro (built 2026-12-03, seen in ror, unplayed)
+
+The tier 3 Mythic (PlanWeapons.md, Models.md section 33), asked for as "the most satisfying and juicier it can be". Kit
+`GuitarFx` (`Assets/effects/guitar`, its README), drawn by `src/Global/Client/Utils/guitarFx.luau` from
+`GuitarController`; the carry and the strum are `guitarMotion` (pure: the game and the preview pose the same numbers,
+Animations.md 26). Its colour is the guitar's own (section 46: a special with no element keeps a colour of its own):
+the volt yellow of its bevels and the white of its strings, so a strum reads as the lit outline thrown down the aim;
+the pyro is fire (the Fireball's ramp).
+
+**The wave is the hitbox, run out as the server's front is.** Every shot is a strum (`GuitarCore`): its front leaves the
+holder's feet STRUM_RELEASE (0.07 s) after it and runs out at 90 studs a second to the cone's 28 studs, 40 degrees
+either way of the aim, each body it reaches on the holder's floor and in sight of the head taking the strum as it
+passes and shoved back; the blow is dealt GRACE (1.5 studs, 4 degrees) past what is drawn (section 57's rule). Every
+8th strum's pyro is an arc of fire rolling out over the same cone behind the wave (0.1 s after the strum, 40 studs a
+second): each body it reaches takes 5 times the strum and is thrown 9 studs back, and its jets burst up as it passes,
+in rows across the cone (`GuitarCore.Jets`: a row every 4.6 studs from 4.5 out, about 5 studs apart along it, every
+other row half a gap over and each jittered by a fixed hash, the floor under each, none past a wall; about thirty in
+all). The jets are its picture: the arc deals. The server (`WeaponService/Spells/Strum`, `RangeService`), every client
+and the balance tools run the same wave and arc from the same feet and way on the place's clock.
+
+| Moment | What it draws |
+| --- | --- |
+| At rest | the outline breathing (the mask), a note off the guitar now and then (`Idle`), its light |
+| The strum | the pick crossing: the strings flash white, sparks fan off them across the stroke, a thin ring puffs off the face, a note (`Strum`); the outline flashes, the strings shiver, the guitar jolts, the head bangs |
+| The wave | one unbroken line of light on the floor across the cone's arc (a band of the yellow's light, the line, a white-hot core), a sound wave whose crests run across it and settle into the true arc at its reach; standing on it a curtain of light under a hot top edge that crackles (a new jag every 0.04 s), tallest down the aim, to nothing at the cone's sides, falling as it runs out; sparks popping off its front as it runs (`Crackle`); an echo of the line 0.05 s behind; lingering 0.16 s at its reach |
+| What it hits | each body the front reaches flashes and reels back as a hit does (EnemiesController's flinch) and throws a note and a zap (`Struck`, more on a kill, at most 8 a frame), off `targetHits`, so the range's dummies do too |
+| The charge | an inlay lit a strum, and a slot of the meter panel on the body's back (first person sees that side: four yellow, two amber, a red, the unlit ones painted dark); the guitar catches fire a part a strum, from the tail round the star to the headstock (`Ablaze`), each part burning harder every strum after it caught, and each strum stokes it (a flare of flames and embers off every burning part) |
+| The pyro due | every inlay and slot lit and blinking, the strings sizzling (`Sizzle`), the outline strobing, the neck raised and trembling, the whole guitar ablaze and roaring (soot and the heat's glow in third person), its light gone to the fire's orange and flickering |
+| The pyro | a windmill strum: `Pyro` off the strings (a white-hot flash, an afterglow, fire and sparks thrown off them, a handful of notes), the wave's curtain half again as tall; then the arc of fire rolling out behind it, the wave's line and curtain in the fire's colours (`FireGlow`, `FireLine`, `FireCore` on the floor, `FireBand` red-orange at half light and `FireCap` amber standing on it), taller (3.4 studs), fuller to the sides, its top licking (a new jag every 0.06 s), flames thrown up off its foot as it runs (`Flicker`), lingering 0.3 s at the reach; row by row as it passes, `Jet` (a stage flame projector: a small hot base, a column of fire shot a dozen studs up cooling to red as it climbs, a hot heart up its middle, a tongue at its foot, sparks up that fall, embers, now and then soot; each its own size, 0.85 to 1.2) on `JetFloor` (a pool of light, a scorch wide enough to run into its neighbours' with cinders on it), and a light on each row's middle jet; what the fire kills is thrown out of it burning and chars (`Utils/blasts` with `guitarFx.Burn`, `Burn` off it as it flies) |
+| The view | a thump each own strum, a shake on the pyro and on each row of its jets (half in first person), and anybody's row within 45 studs shaking it by how near |
+
+What the renders sent back (`Assets/effects/guitar/preview.sh`: `play`, `top`, `front`, `side`, `close`, `idle`,
+`wall`, `fp`):
+
+- **The curtain stood in front of the player** from 1.5 studs out: it is drawn from 3 (4.5 in first person).
+- **A jet's lights turned the crowd orange** at a brightness of 3: held to 1.5, fading over 0.45 s.
+- **A jet's column read as a stack of pale yellow squares** at the Fireball's pace of cooling and 2.6 studs a pixel at
+  the top: it cools past yellow by a quarter of its climb and narrows as it goes.
+- **The pyro's rays (the explosion's) stood across the whole player** in third person: the pyro has none, and its
+  sparks are shorter.
+- **First person: the headstock sat on the crosshair** with the neck along the view: the neck now runs off to the
+  lower left (Viewmodel.md 17).
+
+Round 2 (2026-12-03, "make the strong attack stronger, the wave wider and longer, the fire an arc, not a line; first
+person is bad, the guitar looks at the player"):
+
+- **The pyro was six jets on one line**: it is an arc of fire over the whole cone, about thirty jets in rows. Thirty of
+  one jet's white-hot base and 6-stud bloom read as a row of white balls: each jet's base and bloom are half the size
+  and orange, and it throws a third of its particles (about 35 a jet, a pyro about 1,000 at its height, spent through
+  `fxBudget`). The fire's curtain at the sound's light washed out to the same yellow: half light, red-orange.
+- **A scorch a jet made a grid of dark dots** over the cone (seen from above): each is wider than the gap between jets,
+  so they run into one burnt fan.
+- **The fire's light is one a row**, on its middle jet (brightness 1.8, 22 studs), not one a jet.
+- **In first person the nearest rows buried the view** for half a second (they burst under the eye): your own jets
+  within 10 studs of your feet are drawn at half size (`GuitarController`'s CLOSE_JET).
+- The wave is 28 studs and 40 degrees (it was 24 and 30); the balance this costs is Balance.md section 3.
+
+Round 5 (2026-12-03, from five mock-ups, `preview/back_idea1.png` to `5`: the user picked the meter panel and the fire,
+"in all the guitar, just start being on fire little by little", not round the star's outline):
+
+- **The fire is born in boxes laid over the guitar's parts** (`guitarFx`'s `Tune.BLAZE`, in the generator's units off
+  the model box's middle, the `Frame`: the Handle is at the hands, and boxes laid out from it sat beside the guitar).
+  Seven: the tail, the wing, the body's middle, the short horn, the long horn, the neck, the headstock, catching on
+  strums 1 to 7 in that order, each at 45% of its rate the strum it catches and full three strums later, the whole
+  guitar 35% harder with the pyro due. Rates are per square stud of box, times the graphics Scale; sizes grow 0.9 to
+  1.5 as it heats, half in first person, where its layers are locked to the copy (left in the world they smeared across
+  the view as it turned) and soot and the glow are off. `preview.sh blaze` and `fpblaze` strum every 0.8 s to the pyro.
+- **The pyro throws it all off**: tongues, flames and embers out of every part at once, and the charge, so the fire,
+  is spent.
+- **Small flames from a white-hot start through the Fireball's ramp read as sparkles**, and a hundred overlapping at
+  half light as a yellow haze: the guitar's fire starts yellow, is orange by a third of its life, and gives a fifth of
+  its light.
+
+Cost: a wave is 42 Attachments and 100 Beams, pooled (two a strum, the echo line only); a frame of one writes 42 CFrames
+and 20 widths, and two Crackle bursts. A strum every 0.44 s keeps two or three out at once; the pyro adds one fire wave
+(the same, its own pool) with four Flicker bursts a frame for 0.8 s, and its jets.
+
+**Not seen in game yet**: `guitar_effects.luau` needs pasting into both places and saving (until then the wave, the
+pose, the strings, the inlays and the lights still play; only the templates' particles and the wave's Beams are
+missing); the wave and the arc under the places' bloom; first person from the real viewmodel; the jets on a real
+map's stairs and decks (the films have a flat floor and a wall); the arc's line and curtain are drawn through a wall
+as the wave's are (only the jets and the blow stop at it). Silent until its sound round (each strum, down and up,
+the wave, the pyro's windmill, each jet, the idle and the sizzle).
+
+## 60. Kill All The Monsters: the Whip, a crack down the aim (built 2026-12-03, seen in ror, played by probe only)
+
+The tier 2 Epic (PlanWeapons.md, Models.md section 34), asked for as "the most satisfying and juicier it can be". Kit
+`WhipFx` (`Assets/effects/whip`, its README), drawn by `src/Global/Client/Utils/whipFx.luau` from `WhipController`; the
+throw and the lash are `whipMotion` and `whipLash` (Animations.md 27), so the game and the preview pose the same
+numbers. Its colour is the cracker's white-hot yellow (section 46: a special with no element keeps a colour of its
+own): the only thing on the whip that glows, and the sweet spot.
+
+**The cracker breaks where the blow lands.** Every shot is a crack (`WhipCore`): the lash reaches to where the aim is
+(5 to 24.7 studs, short of a wall, at the aim's height: `WhipCore.Tip`), and WhipCore CRACK_AFTER (0.28 s) later the bodies within 4 studs of the blow's last 7 take (the blow reaching `STRIKE`, 1.4 / 1.3, times as far as the lash: 26.6 studs at full reach)
+its Power (85% of Damage at 5 studs to all of it at 19: it rewards distance) and are shoved on along it, and those the
+lash crossed on its way take half. The server (`WeaponService/Spells/Crack`, `RangeService`), every client and the
+balance tools work out the same feet, way and reach; the drawn lash is stretched to that reach and breaks on that beat.
+
+| Moment | What it draws |
+| --- | --- |
+| At rest | a spark off the cracker now and then (`Glint`, every 0.35 to 0.8 s), the cracker's mask breathing |
+| The throw | `Ribbon` (a Trail between the cracker and a joint three back) lit from the wind-up's top to just past the crack: the lash's end sweeping a band of light up over the shoulder and out down the line; the cracker lit |
+| The crack | `Crack` at the cracker, +Y down the line, a small blast in section 51's glow with no ring: a bloom, a white-hot heart and an afterglow, stretched bars of light shot every way that open and die 2 to 4 studs out (`Rays`, the rocket's at a crack's size), hot streaks flung on down the line on arcs, little pops round its edge a moment later, pixels, glints left flickering; `Flash` (a Beam) along the lash's last third, fat at the cracker, fading in 0.12 s; the cracker's mask flaring; `Mark` on the floor under it when it breaks within 4 studs of it, grown to the sweet spot's width: a pool of light, dust puffs and grit |
+| Caught | each body drawn at the sweet spot `Snap` (a flash, a few bars of light thrown on down the line, pixels), each the lash crossed `Welt` (a small flash, a few pixels); the view jolts (0.35, 0.8 when the sweet spot caught one) |
+
+What the films sent back before anyone saw them (`preview.sh slow`, `close`, `hand`, `fp`):
+
+- **The `Wake` ring at 9.5 studs lingering 0.3 s stood as a big glassy slab** over the crowd. Made 6 studs, gone in
+  0.19 s; then the user's playtest (2026-12-03) found the two square rings overkill and asked for the Rocket
+  Launcher's stretched bars of light rather than its big blast. Every ring is gone (the crack's two, the floor's, the
+  snap's): the crack is the rocket's afterglow, rays, streaks, pops and glints at about a third of its size.
+- **In first person the ribbon was a white wedge across the view** through the wind-up (the lash's end passes by the
+  eye): it lights only from 0.6 of the way to the crack there (Viewmodel.md 18).
+- The bodies the crack shows caught are the client's guess from what it draws (`showCaught`); what is hit is the
+  server's.
+- **A mark under a crack in the air is a mark under nothing**: with the crack at the aim's height, the floor's
+  footprint is drawn only when the cracker breaks within `MARK_HEIGHT` (4 studs) of the floor.
+- The first round's films are in `Assets/effects/whip/preview/round1`, beside this round's.
+
+Played in a lobby playtest by probe (2026-12-03: the Whip taken at a booth through `Range.Try`, the trigger held):
+the lash never under the floor over 1,199 frames, no errors. Not seen there: the effects on screen (the MCP's capture
+drew the UI over a black world), the mask's glow (ror cannot load the group's images), first person from the real
+viewmodel. The templates (`whip_effects.luau`) are pasted into the Lobby place, unsaved, and wait to be pasted into
+the Game place. Silent until its sound round: WhipController plays `Throw`, `Crack` and `Snap` from
+`Sounds.Guns.Whip`, which does not exist yet.
+
+## 61. Kill All The Monsters: the Hand Crossbow, a bolt that sticks and blows a moment later (built 2026-12-03, seen in ror, played in a lobby playtest)
+
+`Client/Utils/boltFx` on the kit `HandCrossbowFx` (`Assets/effects/crossbow`, its README), gold: a single aimed shot
+(section 46) and the bolt's own accent. What it draws:
+
+- **The snap**: a small gold flash, a thin ring of air thrown ahead, gold pixels in a narrow cone, a pale puff. A
+  string, not powder: no casing, no smoke (WeaponController's `muzzleFlash` hands a `Stick` gun to `boltFx.Release`).
+- **The flight**: a copy of the bolt on the rail (its own mesh and paint, `crossbowAction.Quarrel`), a third bigger
+  (`BOLT_SCALE`: at the gun's size it was a sliver in a body ten studs off), spinning about its line, shedding gold pixels
+  that cool and fall, and a gold `Trail` across it facing the camera (`STREAK_LIFE` 0.06 s, about ten studs): at 170
+  studs a second the shed pixels alone were two studs apart, a dotted line. In first person it starts 2.5 studs out of the muzzle, one frame of its flight.
+- **The thunk**: it stops dead with its point sunk 0.45 studs in, a white-gold flash, a square frame, gold pixels and
+  dark splinters knocked back, and its tail shivers about its point for a moment. It rides the body's ground frame
+  (`Components.CFrame`, every place's EnemyWorld rows, the range's dummies included); a body gone or down drops it,
+  tumbling, to the floor, where it still blows.
+- **The fuse**: each shooter's bolts in one body are a stack whose fuse runs from its first bolt (the server's,
+  WeaponService's stuck bolts, on the same shots, so the blow lands on the beat it is dealt). The bolts' gold glows
+  hotter, their tails spit sparks faster, a light on them beats faster (0.3 s apart to 0.055), and each beat throws a
+  thin gold ring on the floor at the blow's reach, wider for each bolt: the hitbox, read before it goes. The stack's
+  light was first 3 bright and 7 studs wide and dyed the bodies round it orange: 1.1 and 4.5. Over the fuse's last
+  0.45 s it draws its breath (`Gather`, a Part template moved onto the stack: gold motes and thin streaks born on a
+  sphere 4.5 studs round it flying into it, the Eye Book's inward emitter).
+- **The blow**: every bolt pops where it sits first (`Pop`: a flash, a thin frame, sparks and gold shards along it), so
+  the count reads; then sized to the stack's radius (`Blow`, `Ground` and `Mark` are drawn for 4 studs and grown), more
+  of its many layers for each bolt: the explosion's glow (section 51), a ball of big gold pixels cooling through amber
+  to bronze (`Molten`, the Fireball's ball in gold), smaller pixels on the same ramp, a fountain of gold streaks shot
+  up, gold flakes thrown up that tumble and flicker down, the bolts' shards, a column of dark soot, a fat ring and its
+  echo, a scorch that stays 3 s with gold glints and molten cinders glowing on it. Its heart was 2.8 with a bloom of 8 and washed the
+  frame white at ten studs: 2 and 6. The bodies it kills are thrown out of it (`blasts`) charring brown-gold and
+  trailing gold glitter. `boltFx.OnBlow` shakes the view as a rocket's blast does.
+
+**What the user sent back (2026-12-03): "underwhelming" next to the Fireball, an Epic.** Filmed beside it from the same
+cameras (`preview/side_before_after.mp4`, `play_before_after.mp4`), the blow was a pale white-yellow flash and a few
+small washed-out squares: every gold in it was a light one (pale, gold, brass), it had no body, nothing stayed, and the
+fuse never built. The Fireball's burst is a dense ball of big pixels going yellow to red under soot, and its floor
+burns after. What it took: the ball (`Molten`, 1.2 to 2.7 studs at the drawn radius) on a ramp that goes dark
+(`MOLTEN`: to bronze and a dark bronze), dark soot, cinders, the fountain and flakes, the pops, the gather and the
+streak. Rendered close, the heart at 2.4 with a bloom of 7 washed the frame white again: back to 2 and 6, the pops' to
+1.1; flakes thrown at 20 to 34 studs a second hung over the crowd as white specks: 14 to 24, brightness 1.3. The
+numbers changed the same day (Balance.md section 3): four bolts blow 8 studs wide.
+
+Seen in ror (`Assets/effects/crossbow/preview.sh`: `close`, `side`, `play`; `fp` is a stand-in eye, not the
+game's viewmodel) on the game's own model and colour map; in a lobby playtest the bolts drew, stuck and lit, and the
+server's hits and blow came through (the capture draws the world black, so the look there is unjudged). The templates
+are in both places' Studios, unsaved: put there through Studio's MCP server (`tools/studio_mcp.py`, running
+`crossbow_effects.luau` in Edit), so nothing is pasted by hand; saving each place keeps them. Silent until its sound round.
+
+## 62. Kill All The Monsters: a boss's effects worn by a player (the Tyrant set's tricks, built 2026-12-03, seen in ror, unplayed)
+
+The Rex Skull's roar, the Fossil Plate's bone shield and the Rex Legs' stomp throw the T-Rex's own templates at a
+player's size (`EquipmentTricksController`, `trexFx.WornStomp` and the `size` its roar, shield, rattle and launch now
+take). `Assets/effects/tyrant/README.md` has the table and the film; what it taught:
+
+- **Sizing a boss template down does not size its rings**: `kitLayers` grows only `FLOOR_SIZED` layers by the size, the
+  rest by its square root, so a shield ring stayed 20 to 40 studs round a player. A ring round a body or thrown ahead
+  is sized whole (`Ring`, `Wave` joined `FLOOR_SIZED`); it keeps its speed, so a small roar still carries its reach.
+- **Count a sized burst by the square root of its size**: its pieces are already smaller and slower; counted by the
+  size they were a handful of pixels.
+- **What the boss does once a fight, a player does every few seconds on their own floor**: no pool of light under the
+  stomp (it coloured the whole view from behind the player), a crater half the boss's, no screen blink.
+- **Film it from the wearer's own camera, the squad's and close on the pieces** (`preview.sh`'s three views of one
+  recording): the glow on the crystal shows only close; the floor rings only from behind.
+- **A kit stepped by a fallback must never count its own step as somebody else's** (2026-12-04: the shield's burst
+  played in slow motion in the lobby). `trexFx.IsDriven` read the time of the last `Update`, which the tricks'
+  own step had just written, so the fallback stepped the kit once every `DRIVEN_SECONDS` and every piece it throws
+  crawled. The fallback now steps through `StepUnlessDriven`, which never stamps; only `Update` (BossController)
+  does. ror missed it because the preview called `Update` itself every frame: a fallback path is played in the place
+  it falls back in, and the probe measures pieces per frame (they ride joints under hidden bases in
+  `Workspace.TRexPieces`, so read the moving parts, not the bases).
+- **A worn effect round a body is measured round the posed body, never sized by eye** (2026-12-04, the user: "the
+  shield is a little bit too up and when it's breathing the feet are not being protected ... measure where to place it
+  and which size to have to make it all around the body even when it's breathing"). The bubble was 7 across, 0.3 over
+  the Torso's middle: at the bottom of its breath 0.9% of the posed body was outside it, the toe claws by 0.39.
+  `Assets/models/Equipment/blocky/study/shield_fit.py` poses the body with the whole set every way the game does
+  (the head and skull turned and pitched to the aim's limits with the jaw open, arms anywhere, legs swung 60 degrees,
+  the chest's kick, the tail curled to its limits) and finds the smallest ball holding it at the bottom of its breath
+  0.3 off: 8.05 across, 0.1 up the Torso (along it, so a lean takes it along). Its foot is under the floor, so the
+  feet are inside. Head pitched up and legs swung are what size it, both at 3.58 from its middle; an upright
+  ellipsoid would be 0.84 of its volume, not worth a mesh. Seen side by side with the old one in
+  `Assets/effects/tyrant/preview/shield_fit.png` (glass for ForceField, which ror draws faintly).
+- **A worn trick's rings end where it deals, measured from above, never worked out from the template** (2026-12-04,
+  the user: "I see a lot of range on the shockwave but it seems I only damage on the little radius of the crater ...
+  at least in the lobby"). Two faults. A real jump-stomp dealt nothing: the client's `Tricks.Landed` reached the
+  server about 0.18 s before the server's own floor ray saw the body land, and the handler dropped it (found by
+  another session in the user's playtest; the server now takes the client's word as the moment, checking only that it
+  saw the body leave the floor long enough ago and that the stomp has recharged, then strikes the floor under the
+  root). My probe had missed it: it set the stomp off with `EquipmentTricksService.Force`
+  (the console's `trick stomp`), which skips the landing's guards. **Test a trick through the path a player sets it
+  off by, not the console's shortcut.** Forced, the stomp dealt its whole 15.5 (both biters 13.7 off booth 1 went
+  down); every lane dummy stands 27 studs or more from a booth, so in the range nothing else is ever in reach. And the
+  picture was wrong. Filmed from straight above with the
+  reach drawn on (`Assets/effects/tyrant/preview/stomp_reach.png`, a frame's lit green pixels along each axis), a
+  template's square ring stands 18 studs out per unit of size where its numbers said 13.75, and its Echo ends 1.69 times
+  the Shock where `late_ring` says 1.4: at 0.85 the stomp's shock stood 15.3 out (corners 22) and its echo 23. Now
+  the stomp is 0.61 (sides 11, corners on the reach) and a worn stomp's or roar's Echo is placed at its size over 1.69,
+  so it ends where its Shock stands (`trexFx.WornStomp`, `trexFx.Roar`'s `floorSize`, 0.31 for the roar's floor: its
+  corners about 17 of a 21.5 shove; the bone shield's break 0.25 -> 0.16, its ring 13 -> 8.3 of 11.5). A square ring
+  round a round reach puts its corners at the reach. The flash of light reads farther than any ring (17 on the roar):
+  light, not a ring.
+- **What leaves a moving head is placed in the head's own frame** (2026-12-04, the user's picture of the roar's breath
+  "coming from below" once the roar reared the head and threw the chest back): taken off the head's middle along a
+  level look, it stayed where the jaws had been. `head.CFrame * offset` and the head's look, every frame (`ride`).
+- **A trick that comes back says so on the piece, all the time** (the same day: "the legs need some type of thing to
+  give the player a way to know that he can do the stomp"). The Rex Legs' crystal drops to 0.12 as it stomps and
+  fills to its rest (0.6) over the recharge; back, the claws glint (the boss's stare glint at 0.035) and it is held at
+  1.5, breathing, with the kit's green motes rising off the claws and knee spurs (4 a second each); ready in the air it
+  burns at 3.4 and the motes stream (20), so the landing reads as charged. Every wearer shows it (another player's
+  recharge is counted from their last stomp). A kit template copied to run on its `Rate` needs `Enabled` set: the
+  kit's are bursts, kept off, and drew nothing. The top of a jump is slow for a moment: "in the air" holds 0.25 s past
+  the last fast frame, or the charge dropped at every apex.

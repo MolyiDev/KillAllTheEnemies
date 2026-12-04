@@ -1,7 +1,6 @@
 --!nonstrict
 -- The middle of the screen: his stage (the art behind the gun, Showcase, and a floor) with the picked gun's own model
--- turning gently on it, the skin plate and a swatch for each of its looks (its own and its skins: the one on show
--- ringed, the one held ticked, one not owned locked but still shown and tried), and EXIT. The gun turns in as it or
+-- turning gently on it, its skins under it (skinStrip, every screen's), and EXIT. The gun turns in as it or
 -- another look of it is picked, and turns once more round as it is bought, raised or put on the back, the
 -- stage throwing one ring out of its middle. The hand can take it and turn it (Turntable).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +16,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
 local Turntable = require(script.Parent.Turntable)
+local skinStrip = require(script.Parent.Parent.Parent.Utils.skinStrip)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local Types = require(script.Parent.Types)
 
@@ -25,7 +25,6 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 local GUNS = DataCore.Guns.ById
 
 -- His drawn rects in px at 1080, from the screen's top left.
@@ -42,22 +41,6 @@ local Layout = table.freeze({
 	GUN = Vector2.new(960, 530),
 	GUN_BOX = 470,
 	GRAB = Vector2.new(440, 300),
-	PLATE = Vector2.new(740, 800),
-	PLATE_SIZE = Vector2.new(440, 64),
-	SKIN_WORD = Vector2.new(24, 24),
-	SKIN_WORD_TEXT = 21,
-	SKIN_NAME = Vector2.new(80, 17),
-	SKIN_NAME_TEXT = 29,
-	SKIN_COUNT_RIGHT = 419,
-	SKIN_COUNT_Y = 21,
-	SKIN_COUNT_TEXT = 22,
-	-- The swatch of a gun with one look; several stand in a row centred on its place, this far apart.
-	SWATCH = Vector2.new(926, 880),
-	SWATCH_GAP = 16,
-	SWATCH_SIZE = 69,
-	SWATCH_GUN = 58,
-	SWATCH_BADGE = Vector2.new(41, 9),
-	SWATCH_BADGE_SIZE = 19,
 })
 
 -- His stage's colours, sampled off the art.
@@ -88,8 +71,6 @@ local Timing = table.freeze({
 	BURST = 0.6,
 	BURST_REACH = 90,
 	GLOW = 0.6,
-	-- The plate and the swatches drop in under the gun, the stage's bottom.
-	BOTTOM_DELAYS = { 0.2, 0.24 },
 })
 
 local Stage = {}
@@ -131,10 +112,6 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 	-- The moment the gun on the stage last came on: the open, the pick of another, or of another look of it.
 	local cameAt = derive(function(): number
 		return math.max(state.ToggledAt() + Timing.GUN_DELAY, state.SelectedAt(), state.LookAt())
-	end)
-	local looks = derive(function(): number
-		local selected = GUNS[state.Selected()]
-		return 1 + #(if selected then selected.Skins or {} else {})
 	end)
 	local turnedIn = derive(function(): number
 		if not state.IsOpen() then return 1 end
@@ -226,12 +203,6 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		ZIndex = 3,
 	})
 
-	local plateDrop = Parts.Drop(state, elapsed, Timing.BOTTOM_DELAYS[1], ScreenMotion.Timing.PIECE_DROP)
-	local plateFade = Parts.Faded(state, elapsed, Timing.BOTTOM_DELAYS[1])
-	local plateLanded = Parts.Landed(state, elapsed, Timing.BOTTOM_DELAYS[1])
-	-- The swatch grows in rather than fading under a group: it holds a gun's picture, and a group redraws its whole
-	-- canvas for every frame of that. It goes through one only while the screen shuts (swatchesGroup).
-	local swatchAway = Parts.Away(state, elapsed, Timing.BOTTOM_DELAYS[2])
 	local exitGone = derive(function(): number
 		return ScreenMotion.Gone(state.IsOpen(), elapsed())
 	end)
@@ -342,148 +313,39 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		}),
 	}, state.Look)
 
-	-- A Panel is many layers, so the plate fades as one picture under a group with room for its shadow.
-	local plateGroup = create("CanvasGroup")({
-		Name = "Skin",
-		Position = function()
-			return UDim2.fromOffset(Layout.PLATE.X - 48, Layout.PLATE.Y - 48 + math.round(plateDrop()))
+	-- The gun's skins under it: every screen's strip (skinStrip).
+	local strip = skinStrip.Build({
+		MaxLooks = Parts.MAX_LOOKS,
+		Skins = function()
+			local selected = GUNS[state.Selected()]
+			return if selected then selected.Skins else nil
 		end,
-		Size = UDim2.fromOffset(Layout.PLATE_SIZE.X + 96, Layout.PLATE_SIZE.Y + 96),
-		BackgroundTransparency = 1,
-		GroupTransparency = plateFade,
-		ZIndex = 3,
-		Components.Panel({ Brackets = true }, {
-			Name = "Plate",
-			Position = UDim2.fromOffset(48, 48),
-			Size = UDim2.fromOffset(Layout.PLATE_SIZE.X, Layout.PLATE_SIZE.Y),
-			Components.Sheen(plateLanded, 3, Layout.PLATE_SIZE.X / Layout.PLATE_SIZE.Y),
-			Label({
-				Position = UDim2.fromOffset(Layout.SKIN_WORD.X, Layout.SKIN_WORD.Y),
-				Size = UDim2.fromOffset(60, Layout.SKIN_WORD_TEXT),
-				TextSize = Layout.SKIN_WORD_TEXT,
-				TextColor3 = Palette.Lavender,
-				Text = "SKIN",
-			}),
-			Label({
-				Position = UDim2.fromOffset(Layout.SKIN_NAME.X, Layout.SKIN_NAME.Y),
-				Size = UDim2.fromOffset(240, Layout.SKIN_NAME_TEXT),
-				TextSize = Layout.SKIN_NAME_TEXT,
-				Text = function(): string
-					local selected = GUNS[state.Selected()]
-					local skin = if selected and selected.Skins then selected.Skins[state.Look()] else nil
-					return if skin then string.upper(skin.Name) else "DEFAULT"
-				end,
-			}),
-			Label({
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.fromOffset(Layout.SKIN_COUNT_RIGHT, Layout.SKIN_COUNT_Y),
-				Size = UDim2.fromOffset(100, Layout.SKIN_COUNT_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextSize = Layout.SKIN_COUNT_TEXT,
-				Text = function(): string
-					return `{state.Look() + 1} / {looks()}`
-				end,
-			}),
-		}),
-	})
-
-	-- One swatch a look, as many as the gun with the most has; a gun with fewer shows only its own.
-	local swatchAccent = Palette.Pink
-	local step = Layout.SWATCH_SIZE + Layout.SWATCH_GAP
-	local swatches = table.create(Parts.MAX_LOOKS)
-	for index = 1, Parts.MAX_LOOKS do
-		local shownLook = index - 1
-		local hand = Hand.React("Take")
-		local isOwned = derive(function(): boolean
+		Look = state.Look,
+		IsOwned = function(shownLook: number): boolean
 			return Parts.OwnsLook(state, state.Selected(), shownLook)
-		end)
-		swatches[index] = Components.Button({
-			Name = `Look{index}`,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				local across = (shownLook - (looks() - 1) / 2) * step
-				return UDim2.fromOffset(
-					Layout.SWATCH.X + Layout.SWATCH_SIZE / 2 + math.round(across),
-					Layout.SWATCH.Y + Layout.SWATCH_SIZE / 2 - math.round(ScreenMotion.Timing.PIECE_DROP * swatchAway())
-				)
-			end,
-			Size = UDim2.fromOffset(Layout.SWATCH_SIZE, Layout.SWATCH_SIZE),
-			BackgroundTransparency = 1,
-			ZIndex = 3,
-			Visible = function()
-				return index <= looks()
-			end,
-			Activated = function()
-				hand.Commit()
-				actions.PickLook(shownLook)
-			end,
-			hand.Events,
-			create("UIScale")({
-				Scale = function()
-					return (1 - swatchAway()) * hand.Scale()
-				end,
-			}),
-			Parts.Ring(5, {
-				Size = UDim2.fromScale(1, 1),
-				Visible = function()
-					return state.Look() == shownLook
-				end,
-			}),
-			Components.Card({ Accent = Parts.EdgeOf(swatchAccent), Glow = swatchAccent, Tint = 0.4, Edge = 3 }, {
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 2,
-				Hand.WashLayer(hand, 3, 2),
-				-- A swatch the gun on show has no look for draws no gun (gun 0): hidden, it would still copy a model
-				-- into its picture each time another gun is picked.
-				Parts.Gun(function(): number
-					return if index <= looks() then state.Selected() else 0
-				end, {
-					Tint = function(): Color3
-						return if isOwned() then Palette.White else Parts.LOCKED_TINT
-					end,
-					Transparency = function(): number
-						return if isOwned() then 0 else Parts.LOCKED_TRANSPARENCY
-					end,
-				}, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.55),
-					Size = UDim2.fromOffset(Layout.SWATCH_GUN, Layout.SWATCH_GUN),
-					ZIndex = 4,
-				}, function(): number
-					return shownLook
-				end),
-				-- The tick is on the look the gun is held in; a look not owned wears his lock in its place.
-				Parts.Badge("Check", Layout.SWATCH_BADGE_SIZE, {
-					Name = "Held",
-					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
-					ZIndex = 5,
-					Visible = function()
-						return Parts.HeldLook(state, state.Selected()) == shownLook
-					end,
-				}),
-				Parts.Badge("Lock", Layout.SWATCH_BADGE_SIZE, {
-					Name = "Locked",
-					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
-					ZIndex = 5,
-					Visible = function()
-						return not isOwned()
-					end,
-				}),
-			}),
-		})
-	end
-
-	local lift = Parts.Lift(state, elapsed)
-	local swatchesGroup = Components.FadeGroup("Swatches", Parts.Leaving(state, elapsed), {
-		Position = function()
-			return UDim2.fromOffset(0, math.round(lift()))
 		end,
-		Size = UDim2.fromScale(1, 1),
-		ZIndex = 3,
-	}, swatches)
+		IsWorn = function(shownLook: number): boolean
+			return Parts.HeldLook(state, state.Selected()) == shownLook
+		end,
+		-- A swatch the gun on show has no look for draws no gun (gun 0): hidden, it would still copy a model into its
+		-- picture each time another gun is picked.
+		Picture = function(isShown, spec, props, shownLook)
+			return Parts.Gun(function(): number
+				return if isShown() then state.Selected() else 0
+			end, spec, props, shownLook)
+		end,
+		Pick = actions.PickLook,
+		Wear = actions.Equip,
+		PlateDrop = Parts.Drop(state, elapsed, skinStrip.DELAYS.PLATE, ScreenMotion.Timing.PIECE_DROP),
+		PlateFade = Parts.Faded(state, elapsed, skinStrip.DELAYS.PLATE),
+		PlateLanded = Parts.Landed(state, elapsed, skinStrip.DELAYS.PLATE),
+		SwatchAway = Parts.Away(state, elapsed, skinStrip.DELAYS.SWATCHES),
+		Leaving = Parts.Leaving(state, elapsed),
+		Lift = Parts.Lift(state, elapsed),
+	})
 	local exit = Components.Exit(exitGone, actions.Close)
 
-	return { stage, floor, gun, turntable.Grab, plateGroup, swatchesGroup, exit, showcase, showcaseFront }
+	return { stage, floor, gun, turntable.Grab, strip, exit, showcase, showcaseFront }
 end
 
 return Stage

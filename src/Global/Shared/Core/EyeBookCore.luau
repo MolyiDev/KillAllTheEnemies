@@ -3,7 +3,13 @@
 -- an arc to the floor under the aim, where it opens, drags the crowd in and bursts. The server deals the gather, the
 -- pull and the damage on these beats (WeaponService) and the client draws them on the same ones (eyeBookFx), so a
 -- change here moves both. Damage figures are the gun's (TGun.Damage, TGun.HoleDamage). No engine object at load: the
--- headless tools read it (tools/lune/crowd.luau).
+-- headless tools read it (tools/lune/crowd.luau). The gather, pull and burst radii and the hole's count follow the
+-- holder's passives (PassivesCore: Area, Charge), so each function taking `gun` takes the record as the holder has it
+-- shaped.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local TData = require(ReplicatedStorage.Types.TData)
+
 local EyeBookCore = {}
 
 EyeBookCore.Tune = table.freeze({
@@ -41,9 +47,27 @@ EyeBookCore.Tune = table.freeze({
 })
 local Tune = EyeBookCore.Tune
 
--- Whether shot number `count` (1 the first since the gun was handed over, as WeaponService counts) is the hole.
-function EyeBookCore.IsHole(count: number): boolean
-	return count % Tune.HOLE_EVERY == 0
+-- Every how many shots of `gun` the hole comes (HOLE_EVERY, sooner by its holder's Charge).
+function EyeBookCore.HoleEvery(gun: TData.TGun?): number
+	return PassivesCore.Every(Tune.HOLE_EVERY, gun)
+end
+
+-- Whether shot number `count` (1 the first since the gun was handed over, as WeaponService counts) of `gun` is the
+-- hole.
+function EyeBookCore.IsHole(count: number, gun: TData.TGun?): boolean
+	return count % EyeBookCore.HoleEvery(gun) == 0
+end
+
+-- A small eye of `gun`'s reaches: how far round it gathers (GATHER_RADIUS) and bursts (BURST_RADIUS).
+function EyeBookCore.EyeRadii(gun: TData.TGun?): (number, number)
+	local area = PassivesCore.Area(gun)
+	return Tune.GATHER_RADIUS * area, Tune.BURST_RADIUS * area
+end
+
+-- The hole of `gun`'s reaches: how far round it pulls (PULL_RADIUS) and bursts (HOLE_BURST_RADIUS).
+function EyeBookCore.HoleRadii(gun: TData.TGun?): (number, number)
+	local area = PassivesCore.Area(gun)
+	return Tune.PULL_RADIUS * area, Tune.HOLE_BURST_RADIUS * area
 end
 
 -- Seconds a small eye flies from `from` to `to`.

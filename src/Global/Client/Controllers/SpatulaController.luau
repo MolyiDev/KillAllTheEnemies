@@ -22,6 +22,7 @@ local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local launches = require(script.Parent.Parent.Utils.launches)
 local spatulaFx = require(script.Parent.Parent.Utils.spatulaFx)
 local spatulaMotion = require(script.Parent.Parent.Utils.spatulaMotion)
+local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
@@ -100,11 +101,14 @@ local FEET_UNDER_ROOT = 3
 local CELL_ROWS = 3
 
 -- A swing to draw when its blade crosses the front: when, whether it is the flip, and its flat way.
-type TImpact = { At: number, IsFlip: boolean, Way: Vector3 }
+-- `HasBody`: a body stood in its sector at the press, so the blade smacks one as it crosses.
+type TImpact = { At: number, IsFlip: boolean, Way: Vector3, HasBody: boolean }
 
 type THeld = {
 	Character: Model,
 	Tool: Tool,
+	-- The spatula as its holder has it (their passives on it): its reaches and its flip's count.
+	Gun: TData.TGun,
 	State: spatulaMotion.TState,
 	Torso: BasePart?,
 	Root: BasePart?,
@@ -179,6 +183,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	return {
 		Character = character,
 		Tool = tool,
+		Gun = gun,
 		State = spatulaMotion.New(),
 		Torso = torso,
 		Root = character:FindFirstChild("HumanoidRootPart") :: BasePart?,
@@ -223,11 +228,12 @@ local function isOwnView(held: THeld): boolean
 	return held.Character == LocalPlayer.Character and ViewmodelController.IsActive
 end
 
--- The Handle's frame where the spatula is drawn this frame: first person's copy, else the held tool's own.
-local function drawnHandle(held: THeld): CFrame?
-	if isOwnView(held) then return ViewmodelController.GetHandle() end
+-- The Handle's frame where the spatula is drawn this frame and its part: first person's copy, else the held tool's own.
+local function drawnHandle(held: THeld): (CFrame?, BasePart?)
+	if isOwnView(held) then return ViewmodelController.GetHandle(), ViewmodelController.GetHandlePart() end
 	local handle = held.Tool:FindFirstChild("Handle")
-	return if handle and handle:IsA("BasePart") then handle.CFrame else nil
+	if not handle or not handle:IsA("BasePart") then return nil, nil end
+	return handle.CFrame, handle
 end
 
 -- A point of the drawn spatula's middle line, `along` studs from the palm toward the tip.
@@ -261,8 +267,8 @@ end
 
 -- The flip's charge off the last swing's count: the share of the way to it, and whether the next swing is it.
 local function charge(held: THeld): (number, boolean)
-	local every = SpatulaTune.FLIP_EVERY
-	return (held.Count % every) / (every - 1), SpatulaCore.IsFlip(held.Count + 1)
+	local every = SpatulaCore.FlipEvery(held.Gun)
+	return (held.Count % every) / (every - 1), SpatulaCore.IsFlip(held.Count + 1, held.Gun)
 end
 
 -- ================================================================ Sounds
@@ -278,11 +284,11 @@ local function playPooled(node: string, at: Vector3, isOwn: boolean)
 	SoundsCore.PlayPooledRandom(pools, at)
 end
 
--- Whether a drawn body stands in swing `count`'s sector from the holder's `feet` along `way`: the smack is heard as the
--- blade meets one. What it hits is still the server's; this only puts the sound on the blade instead of a round trip
--- after it.
-local function hasBodyInSector(feet: Vector3, way: Vector3, count: number): boolean
-	local reach, cosHalf = SpatulaCore.Sector(count)
+-- Whether a drawn body stands in swing `count`'s sector of `gun` from the holder's `feet` along `way`: the smack is
+-- heard as the blade meets one. What it hits is still the server's; this only puts the sound on the blade instead of a
+-- round trip after it.
+local function hasBodyInSector(feet: Vector3, way: Vector3, count: number, gun: TData.TGun): boolean
+	local reach, cosHalf = SpatulaCore.Sector(count, gun)
 	for _, cframe in DrawnBodiesQuery do
 		local position = (cframe :: CFrame).Position
 		local dx, dz = position.X - feet.X, position.Z - feet.Z
@@ -291,9 +297,10 @@ local function hasBodyInSector(feet: Vector3, way: Vector3, count: number): bool
 	return false
 end
 
--- A standing body a batted one at `at` (its middle) knocks into: where it stands, or nil.
-local function knockedAt(at: Vector3): Vector3?
-	local reachSq = SpatulaTune.BOWL_RADIUS * SpatulaTune.BOWL_RADIUS
+-- A standing body a batted one of a swing of `swing` at `at` (its middle) knocks into: where it stands, or nil.
+local function knockedAt(at: Vector3, swing: TData.TGun?): Vector3?
+	local bowlRadius = SpatulaCore.Bowl(swing)
+	local reachSq = bowlRadius * bowlRadius
 	for _, cframe in DrawnBodiesQuery do
 		local position = (cframe :: CFrame).Position
 		local dx, dz = position.X - at.X, position.Z - at.Z
@@ -311,7 +318,7 @@ local function stepKnockers(now: number)
 		local flight = knocker.Launch.Flight
 		local t = now - knocker.Launch.LeftAt
 		local isFlying = t < flight.Seconds and SpatulaCore.Height(flight, t) <= SpatulaTune.BOWL_HEIGHT
-		local knocked = if isFlying then knockedAt(knocker.Body.center) else nil
+		local knocked = if isFlying then knockedAt(knocker.Body.center, knocker.Launch.Swing) else nil
 		if knocked or t >= flight.Seconds then
 			knockers[index] = knockers[#knockers]
 			knockers[#knockers] = nil
@@ -336,7 +343,7 @@ local function strike(held: THeld, impact: TImpact, handle: CFrame)
 	local isClose = isOwnView(held)
 	local at = bladePoint(held, handle, if isClose then MotionTune.TIP else MotionTune.BLADE_MIDDLE)
 	local feet = root.Position - Vector3.yAxis * FEET_UNDER_ROOT
-	spatulaFx.Smack(at, feet, impact.Way, impact.IsFlip, isClose)
+	spatulaFx.Smack(at, feet, impact.Way, impact.IsFlip, isClose, held.Gun)
 	spatulaMotion.Struck(held.State)
 	shakeOwn(held, if impact.IsFlip then Tune.FLIP_SHAKE else Tune.SMACK_SHAKE)
 	if impact.IsFlip then
@@ -345,16 +352,15 @@ local function strike(held: THeld, impact: TImpact, handle: CFrame)
 	end
 
 	-- The flip's own take carries its strike; a plain swing smacks only what it meets.
-	if hasBodyInSector(feet, impact.Way, held.Count) then
-		playPooled("Smack", at, held.Character == LocalPlayer.Character)
-	end
-	if SpatulaCore.IsFlip(held.Count + 1) then held.ReadyAt = os.clock() + Tune.READY_AFTER end
+	if impact.HasBody then playPooled("Smack", at, held.Character == LocalPlayer.Character) end
+	if SpatulaCore.IsFlip(held.Count + 1, held.Gun) then held.ReadyAt = os.clock() + Tune.READY_AFTER end
 end
 
 -- The spark box on the blade, and a spark off it now and then, more as the flip charges.
-local function spark(held: THeld, handle: CFrame, now: number)
+local function spark(held: THeld, handle: CFrame, host: BasePart, now: number)
 	local key = held.Character
-	spatulaFx.Polish(key, handle * CFrame.new(held.Palm - Vector3.zAxis * SPARK_ALONG), SPARK_BOX, isOwnView(held))
+	local frame = handle * CFrame.new(held.Palm - Vector3.zAxis * SPARK_ALONG)
+	spatulaFx.Polish(key, host, frame, SPARK_BOX, isOwnView(held))
 	if now < held.NextSparkAt then return end
 	held.NextSparkAt = now + spatulaFx.SparkGap(held.State.Charge)
 	spatulaFx.Spark(key)
@@ -376,16 +382,17 @@ local function stepHeld(held: THeld, dt: number, now: number)
 
 	local torsoFrame = torsoFrameOf(held)
 	torsoFrames[held.Character] = if torsoFrame and not isOwnView(held) then torsoFrame else nil
-	local handle = drawnHandle(held)
-	if not handle then return end
+	local handle, host = drawnHandle(held)
+	if not handle or not host then return end
 
 	spatulaFx.Blade(
 		held.Character,
+		host,
 		bladePoint(held, handle, Tune.BLADE_ROOT),
 		bladePoint(held, handle, MotionTune.TIP),
 		spatulaMotion.IsCutting(state)
 	)
-	spark(held, handle, now)
+	spark(held, handle, host, now)
 	local impact = held.Impact
 	if impact and now >= impact.At then
 		held.Impact = nil
@@ -394,7 +401,7 @@ local function stepHeld(held: THeld, dt: number, now: number)
 	-- The flip swings its giant ghost from the draw until its fade is done.
 	if held.IsFlipping then
 		local scale = if isOwnView(held) then Tune.CLOSE_GHOST else 1
-		spatulaFx.Ghost(held.Character, held.Body, handle, held.FlipStruckAt, scale)
+		spatulaFx.Ghost(held.Character, held.Body, host, handle, held.FlipStruckAt, scale)
 		if now - held.FlipStruckAt > spatulaFx.GHOST_SECONDS then held.IsFlipping = false end
 	end
 end
@@ -412,7 +419,7 @@ local function track()
 			held = nil
 		end
 		if not held and tool and gun and gun.Hold == "Melee" then
-			local made = newHeld(character, tool, gun)
+			local made = newHeld(character, tool, wornEquipment.Shape(gun, player))
 			if made then helds[character] = made end
 		end
 	end
@@ -496,14 +503,23 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	local root = held.Root
 	if not root then return end
 
+	held.Gun = gun
 	held.Count = count
-	local isFlip = SpatulaCore.IsFlip(count)
+	local isFlip = SpatulaCore.IsFlip(count, gun)
 	local rate = if isOwn then 1 + WeaponController.GetFireRateBonus() else 1
 	local kind = spatulaMotion.Swing(held.State, isFlip, gun.FireInterval / rate)
 	local head = root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
 	local way = SpatulaCore.Away(head, target, root.CFrame.LookVector)
-	launches.Swing(head - Vector3.yAxis * FEET_UNDER_EYE, way, count)
-	held.Impact = { At = os.clock() + spatulaMotion.ImpactAfter(held.State, kind), IsFlip = isFlip, Way = way }
+	local feet = head - Vector3.yAxis * FEET_UNDER_EYE
+	launches.Swing(feet, way, count, gun)
+	-- Asked at the press: by the time the blade crosses, the server's kill may have taken the body it meets (with no
+	-- latency it arrives first, and a knocked-down range dummy stays out of the query while it lies there).
+	held.Impact = {
+		At = os.clock() + spatulaMotion.ImpactAfter(held.State, kind),
+		IsFlip = isFlip,
+		Way = way,
+		HasBody = not isFlip and hasBodyInSector(feet, way, count, gun),
+	}
 	if isFlip then
 		held.IsFlipping = true
 		held.FlipStruckAt = math.huge

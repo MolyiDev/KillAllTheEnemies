@@ -1,10 +1,10 @@
 --!nonstrict
--- A party's invite, as the player it was sent to sees it, on the left of the lobby over whatever is up (the HUD's rail
--- has the right, and its sibling the surprise gift's toast stands on the left too): a pink card
--- under PARTY INVITE, the inviter's head and name, the party's map, difficulty and room, the time left draining under
--- them, and DECLINE | JOIN. It slides in from the left edge with one flash and one ring, its pieces dealt onto it, and
--- calls in light on JOIN while it waits. JOIN sends it off with a flash, swelling as it fades (the server then puts the
--- player on the pad); DECLINE and running out slide it back out. Nothing is decided here: JOIN asks the server.
+-- A party's invite, as the player it was sent to sees it, on the right of the lobby over whatever is up (the HUD's rail
+-- has the left, and its sibling the surprise gift's toast stands on the right too): a pink card under PARTY INVITE, the
+-- inviter's head and name, the party's map, difficulty and room, the time left draining under them, and DECLINE | JOIN.
+-- It slides in from the right edge with one flash and one ring, its pieces dealt onto it, and calls in light on JOIN
+-- while it waits. JOIN sends it off with a flash, swelling as it fades (the server then puts the player on the pad);
+-- DECLINE and running out slide it back out. Nothing is decided here: JOIN asks the server.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -532,14 +532,11 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 			create("UIScale")({ Scale = state.PageScale }),
 			create("Frame")({
 				Name = "Holder",
+				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(
-						1920
-							- (state.RightMargin() or Layout.CARD.X)
-							- size.X
-							- margin
-							+ math.round(Gesture.TRAVEL * away()),
-						Layout.CARD.Y - margin
+						1920 - (state.RightMargin() or Layout.CARD.X) - size.X / 2 + math.round(Gesture.TRAVEL * away()),
+						Layout.CARD.Y + size.Y / 2
 					)
 				end,
 				Size = UDim2.fromOffset(size.X + 2 * margin, size.Y + 2 * margin),

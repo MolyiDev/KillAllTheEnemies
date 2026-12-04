@@ -12,6 +12,10 @@ type Source<T> = vide.Source<T>
 -- start until the next countdown, through any extraction), or "Ended".
 export type TPhase = "Waiting" | "Preparing" | "Fighting" | "Resting" | "Ended"
 
+-- A key the HUD draws a sticker for: the player's key for an action in one list (KeybindsController.Key), nil while the
+-- action has none there.
+export type TKey = () -> Enum.KeyCode?
+
 export type TDefenseCard = {
 	-- nil past DefensePlacementController.KEYS: placed from its card only.
 	Key: Enum.KeyCode?,
@@ -73,9 +77,9 @@ export type TAbilitySlot = {
 	Name: string,
 	-- Its picture (the model of its kind).
 	Kind: string,
-	Key: Enum.KeyCode,
+	Key: TKey,
 	-- The same on a pad.
-	PadKey: Enum.KeyCode,
+	PadKey: TKey,
 	Accent: Color3,
 	-- Gold a use costs, after Discount.
 	Cost: Source<number>,
@@ -94,8 +98,8 @@ export type TUltimate = {
 	Name: string,
 	-- Its picture (the model of its kind).
 	Kind: string,
-	Key: Enum.KeyCode,
-	PadKey: Enum.KeyCode,
+	Key: TKey,
+	PadKey: TKey,
 	-- The meter, 0 to 1 in the bar's own pixels, and whether it is full.
 	Charge: Source<number>,
 	IsReady: Source<boolean>,
@@ -428,16 +432,17 @@ export type THudState = {
 	Down: TDown,
 	-- The squadmates down, for a player standing to buy their revive (the chips by the boss strip).
 	Downed: Source<{ Player }>,
-	-- The fixed bindings the HUD draws caps for (the defenses' keys live on their own entries).
-	Keys: { Skip: Enum.KeyCode, Turn: Enum.KeyCode, Upgrade: Enum.KeyCode, Health: Enum.KeyCode },
-	-- The same on a pad, and the two shoulders that turn the hotbar.
+	-- The bindings the HUD draws caps for, the player's own (the defenses' keys live on their own entries, and their
+	-- turn is fixed).
+	Keys: { Skip: TKey, Turn: Enum.KeyCode, Upgrade: TKey, Health: TKey, Gun: TKey },
+	-- The same on a pad, and the two that turn the hotbar.
 	PadKeys: {
-		Skip: Enum.KeyCode,
-		AutoSkip: Enum.KeyCode,
-		Upgrade: Enum.KeyCode,
-		Health: Enum.KeyCode,
-		Previous: Enum.KeyCode,
-		Next: Enum.KeyCode,
+		Skip: TKey,
+		AutoSkip: TKey,
+		Upgrade: TKey,
+		Health: TKey,
+		Previous: TKey,
+		Next: TKey,
 	},
 
 	Results: TResults,

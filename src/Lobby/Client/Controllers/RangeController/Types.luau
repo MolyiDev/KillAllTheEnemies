@@ -23,6 +23,8 @@ export type TRangeState = {
 	-- The screen covering the trip TRY takes to the range: when it started closing over, and when it opened again.
 	CoverAt: Source<number>,
 	UncoverAt: Source<number>,
+	-- The keyboard's key that picks each slot, left to right (GUN 1 to GUN 4, the player's: KeybindsController.Key).
+	SlotKeys: { () -> Enum.KeyCode? },
 }
 
 export type TRangeActions = {

@@ -9,14 +9,13 @@
 -- with everything else, one lift and one fade (ScreenMotion).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
-local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WeaponsParts = require(script.Parent.Parent.WeaponsController.Parts)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Types = require(script.Parent.Types)
 
@@ -25,6 +24,7 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
+local PIECES = DataCore.Equipment.ById
 
 local Parts = {}
 
@@ -46,7 +46,7 @@ Parts.Timing = table.freeze({
 -- A rarity's colour, word and whether its tag is lettered in ink: the classes'.
 Parts.RARITIES = Theme.Rarities
 -- The slot tabs, in the order they stand.
-Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs" } :: { Types.TFilter })
+Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs", "Accessory" } :: { Types.TFilter })
 -- A piece not owned yet, drawn dim as a gun not owned is.
 Parts.LOCKED_TINT = WeaponsParts.LOCKED_TINT
 Parts.LOCKED_TRANSPARENCY = WeaponsParts.LOCKED_TRANSPARENCY
@@ -66,27 +66,6 @@ function Parts.Label(props: { [any]: any }): TextLabel
 		ZIndex = 4,
 		props,
 	})
-end
-
--- Each text measured once at `size` px in `font`, wrapped to `width` if given: its size in whole px, by the key it
--- came under, empty until measured. Not a label's TextBounds: that comes back under the screen's UIScale.
-function Parts.TextBounds<K>(texts: { [K]: string }, font: Font, size: number, width: number?): () -> { [K]: Vector2 }
-	local measured = vide.source({})
-	task.spawn(function()
-		local params = Instance.new("GetTextBoundsParams")
-		params.Font = font
-		params.Size = math.max(1, size - TextSizeBoost())
-		if width then params.Width = width end
-		local result = {}
-		for key, text in texts do
-			params.Text = text
-			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-			if isMeasured then result[key] = Vector2.new(math.ceil(bounds.X), math.ceil(bounds.Y)) end
-		end
-		params:Destroy()
-		measured(result)
-	end)
-	return measured
 end
 
 -- Whether the page is drawn at all: on show, or still leaving.
@@ -148,9 +127,45 @@ function Parts.OwnsLook(state: Types.TEquipmentState, itemId: number, look: numb
 	return bit32.btest(state.OwnedLooks()[itemId] or 0, bit32.lshift(1, look - 1))
 end
 
--- The look piece `itemId` is worn in. Reads a vide source.
-function Parts.HeldLook(state: Types.TEquipmentState, itemId: number): number
-	return state.Looks()[itemId] or 0
+-- Whether piece `itemId` in look `look` can go on its slot as a cosmetic: both owned, and a piece in the slot (a
+-- cosmetic only dresses a piece worn). Reads vide sources.
+function Parts.CanUseAsCosmetic(state: Types.TEquipmentState, itemId: number, look: number): boolean
+	local item = PIECES[itemId]
+	if not item or state.Equipped()[item.Slot] == nil then return false end
+	return state.Owned()[itemId] == true and Parts.OwnsLook(state, itemId, look)
+end
+
+-- Slot `slot`'s cosmetic as a piece Id and its look, (0, 0) for none. Reads a vide source.
+function Parts.CosmeticOf(state: Types.TEquipmentState, slot: string): (number, number)
+	local cosmetic = state.Cosmetics()[slot]
+	if not cosmetic then return 0, 0 end
+	return cosmetic.Item, cosmetic.Look
+end
+
+-- What slot `slot` is drawn as on the avatar, a piece Id and its look: (0, 0) bare, its cosmetic, else the piece it
+-- holds in its own look (EquipmentCore.DrawnOf). Reads vide sources.
+function Parts.DrawnOf(state: Types.TEquipmentState, slot: string): (number, number)
+	if state.Hidden()[slot] then return 0, 0 end
+	local itemId, look = Parts.CosmeticOf(state, slot)
+	if itemId ~= 0 then return itemId, look end
+	return state.Equipped()[slot] or 0, 0
+end
+
+-- The look piece `itemId` is shown in where it stands alone (its card, the info panel as it is picked): the look its
+-- slot wears it in as a cosmetic, else its own. Reads a vide source.
+function Parts.CosmeticLookOf(state: Types.TEquipmentState, itemId: number): number
+	local item = PIECES[itemId]
+	if not item then return 0 end
+	local cosmetic, look = Parts.CosmeticOf(state, item.Slot)
+	return if cosmetic == itemId then look else 0
+end
+
+-- Whether piece `itemId` in look `look` is its slot's cosmetic. Reads a vide source.
+function Parts.IsCosmetic(state: Types.TEquipmentState, itemId: number, look: number): boolean
+	local item = PIECES[itemId]
+	if not item then return false end
+	local cosmetic, cosmeticLook = Parts.CosmeticOf(state, item.Slot)
+	return cosmetic == itemId and cosmeticLook == look
 end
 
 -- A colour toward black: `share` of it kept.

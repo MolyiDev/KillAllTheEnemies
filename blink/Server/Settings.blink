@@ -7,3 +7,19 @@ event Sync {
 	call: SingleAsync,
 	data: (u8, u8, u8, boolean, boolean, boolean, boolean)
 }
+
+-- An action's keys as saved: only those that differ from KeybindsCore's defaults.
+struct Keybind {
+	Primary: u16,
+	Alt: u16,
+}
+
+map Keybinds = {[string(..32)]: Keybind}
+
+-- To one player: their saved bindings, once their profile loads. (the keyboard's, the pad's)
+event SyncKeybinds {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Keybinds, Keybinds)
+}

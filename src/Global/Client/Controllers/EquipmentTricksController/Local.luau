@@ -1,0 +1,150 @@
+-- What the tricks share, a leaf so they never require EquipmentTricksController: their sounds, the camera's shake, the
+-- floor, and the glow of the pieces' crystal (their SurfaceAppearances' emissive mask: equipment_models.rbxm writes it
+-- at a rest strength, and each trick raises it while it is up and flares it as it goes off).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+local BodyPoseController = require(script.Parent.Parent.BodyPoseController)
+local CameraController = require(script.Parent.Parent.CameraController)
+local EquipmentWearController = require(script.Parent.Parent.EquipmentWearController)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local Local = {}
+
+-- The local player's root while their body stands, written by EquipmentTricksController.
+Local.SelfRoot = nil :: BasePart?
+
+local Tune = table.freeze({
+	-- Where the tricks' sounds live (Sounds.Equipment.Tyrant).
+	SOUNDS = "Equipment.Tyrant",
+	-- A shake is felt whole this near the local body, nothing this far.
+	NEAR = 14,
+	FAR = 90,
+	-- Swings a shake makes over its seconds (BossController's).
+	SWINGS = 3,
+	-- A glow settles back toward its level this fast (a share a second), and pulses this many times a second while
+	-- held.
+	SETTLE = 6,
+	PULSE_HZ = 1.6,
+})
+
+-- One SurfaceAppearance's glow: its strength at rest (as the model file has it), a level it is held at (nil: rest), how
+-- much that level pulses, and a flare on top easing out.
+type TGlow = {
+	Rest: number,
+	Hold: number?,
+	Pulse: number,
+	Level: number,
+	FlarePeak: number,
+	FlareAt: number,
+	FlareSeconds: number,
+}
+
+local glows: { [SurfaceAppearance]: TGlow } = {}
+
+-- The moving parts of what `character` wears jolted as a trick goes off (EquipmentWearController's Joints: a stomp
+-- slams the tail and snaps the jaw, a roar opens the jaw for `seconds` and lashes the tail).
+function Local.Jolt(character: Model, jolt: "Stomp" | "Roar" | "ShieldBurst" | "ShieldGrown", seconds: number?)
+	EquipmentWearController.Jolt(character, jolt, seconds)
+end
+
+-- `character`'s body roars for a breath of `seconds`: the chest thrown back, the head rearing and shaking (roarPose).
+function Local.Roar(character: Model, seconds: number)
+	BodyPoseController.Roar(character, seconds)
+end
+
+-- The characters drawn wearing the piece that does `trick`, into `into`.
+function Local.Wearing(trick: TData.TEquipmentTrick, into: { Model }): { Model }
+	return EquipmentWearController.Wearing(trick, into)
+end
+
+-- The handles of `character`'s piece doing `trick`, by the accessory each is (a leg's "Left Leg").
+function Local.HandlesOf(character: Model, trick: TData.TEquipmentTrick): { [string]: BasePart }
+	local found = {}
+	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
+		local handle = surface.Parent
+		local accessory = if handle then handle.Parent else nil
+		if handle and accessory and handle:IsA("BasePart") then found[accessory.Name] = handle end
+	end
+
+	return found
+end
+
+-- Plays the trick's cue `name` at `at`: for what happens at a place and rings no longer than a body could move off it.
+function Local.Play(name: string, at: Vector3)
+	SoundsCore.PlayWorldNamed(Tune.SOUNDS, name, at)
+end
+
+-- Plays the trick's cue `name` riding `part`: a cue copied to a point stays there while its wearer runs on and slides
+-- into one ear (Sounds.md, "Where a one-shot is heard from").
+function Local.PlayOn(name: string, part: BasePart)
+	SoundsCore.PlayNamedOnPart(Tune.SOUNDS, name, part)
+end
+
+-- How strongly a blow at `at` is felt by the local body: 1 near, 0 far.
+local function felt(at: Vector3): number
+	local root = Local.SelfRoot
+	local from = if root then root.Position else Workspace.CurrentCamera.CFrame.Position
+	local distance = (from - at).Magnitude
+	if distance <= Tune.NEAR then return 1 end
+	local left = 1 - (distance - Tune.NEAR) / (Tune.FAR - Tune.NEAR)
+	return if left > 0 then left * left else 0
+end
+
+-- The view shaken by `at` as `preset` says ({ magnitude, seconds }), as hard as it is felt there, `scale` times that.
+function Local.Shake(at: Vector3, preset: { number }, scale: number?)
+	local share = felt(at) * (scale or 1)
+	if share <= 0 then return end
+	local seconds = preset[2]
+	CameraController.Shake(preset[1] * share, 4 * seconds / Tune.SWINGS, seconds)
+end
+
+local function glowOf(surface: SurfaceAppearance): TGlow
+	local glow = glows[surface]
+	if glow then return glow end
+	local rest = surface.EmissiveStrength
+	glow = { Rest = rest, Hold = nil, Pulse = 0, Level = rest, FlarePeak = 0, FlareAt = 0, FlareSeconds = 1 }
+	glows[surface] = glow
+	return glow
+end
+
+-- The crystal of `character`'s piece doing `trick` flares to `peak` over its level and eases back over `seconds`.
+function Local.Flare(character: Model, trick: TData.TEquipmentTrick, peak: number, seconds: number, now: number)
+	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
+		local glow = glowOf(surface)
+		glow.FlarePeak, glow.FlareAt, glow.FlareSeconds = peak, now, seconds
+	end
+end
+
+-- The crystal of `character`'s piece doing `trick` held at `level`, pulsing `pulse` either side; nil lets it settle to
+-- rest.
+function Local.Hold(character: Model, trick: TData.TEquipmentTrick, level: number?, pulse: number?)
+	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
+		local glow = glowOf(surface)
+		glow.Hold, glow.Pulse = level, pulse or 0
+	end
+end
+
+-- Once a frame: every glow moved toward its level, and the settled ones let go.
+function Local.StepGlows(dt: number, now: number)
+	local ease = 1 - math.exp(-Tune.SETTLE * dt)
+	for surface, glow in glows do
+		if not surface.Parent then
+			glows[surface] = nil
+			continue
+		end
+		local target = glow.Hold or glow.Rest
+		glow.Level += (target - glow.Level) * ease
+		local flare = 0
+		local u = (now - glow.FlareAt) / glow.FlareSeconds
+		if u < 1 then flare = glow.FlarePeak * (1 - u) * (1 - u) end
+		local pulse = if glow.Hold then glow.Pulse * math.sin(now * Tune.PULSE_HZ * math.pi * 2) else 0
+		surface.EmissiveStrength = math.max(glow.Level + pulse + flare, 0)
+		if not glow.Hold and u >= 1 and math.abs(glow.Level - glow.Rest) < 0.01 then
+			surface.EmissiveStrength = glow.Rest
+			glows[surface] = nil
+		end
+	end
+end
+
+return Local

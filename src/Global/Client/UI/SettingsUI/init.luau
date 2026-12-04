@@ -1,6 +1,6 @@
 --!nonstrict
 -- The settings screen (UIMatt.md, Settings), in both places: the audio sliders, the camera and interface
--- switches, each row ending in its own reset, and RESET ALL behind a confirm (Confirm.luau). The world dims, the panel
+-- switches, the controls' key slots (two an action, for the device in hand), each row ending in its own reset, and RESET ALL behind a confirm (Confirm.luau). The world dims, the panel
 -- drops into place, the rules draw themselves out and the rows are dealt in from the top one after another, each slider
 -- running up to its value as it lands, and EXIT drops in under the panel. The rows scroll between the header and the footer, which
 -- stay put; the panel keeps clear of the top of the screen. Closed by EXIT or by a click on the dim.
@@ -65,6 +65,8 @@ local Layout = table.freeze({
 	DESCRIPTION_SIZE = 20,
 	SLIDER_X = 654,
 	SWITCH_X = 823,
+	-- A keybind row's two slots' middles, side by side before its reset.
+	KEY_SLOT_X = table.freeze({ 658, 804 }),
 	RESET_X = 912,
 	-- The footer, up from the panel's bottom: the rule, the hint's top, RESET ALL's middle.
 	FOOTER_RULE_UP = 115,
@@ -93,13 +95,16 @@ local Layout = table.freeze({
 	ROW_MARGIN = 28,
 })
 
--- The sections, top to bottom: the first holds the volumes, each other the toggles naming it (TToggleRow.Section). A
--- section with no rows (a place or a device that has none of its toggles) is left out.
+-- The sections, top to bottom: the first holds the volumes, the last the keybinds, each other the toggles naming it
+-- (TToggleRow.Section). A section with no rows (a place or a device that has none of its toggles, a touch screen's
+-- keybinds) is left out.
 local SECTIONS = table.freeze({
 	table.freeze({ Text = "AUDIO", Icon = EIcons.Music }),
 	table.freeze({ Text = "CAMERA", Icon = EIcons.Camera }),
 	table.freeze({ Text = "INTERFACE", Icon = EIcons.HudScreen }),
+	table.freeze({ Text = "CONTROLS", Icon = EIcons.Gear }),
 })
+local KEYBINDS_SECTION = #SECTIONS
 
 -- The screen's open and shut is every screen's (ScreenMotion).
 local Shared = ScreenMotion.Timing
@@ -163,20 +168,24 @@ local function rule(position: UDim2, width: number, drawn: () -> number): Frame
 	return Heading.Rule({ Width = width, Drawn = drawn }, { Position = position, ZIndex = 2 })
 end
 
--- Where each section's header and each row stands down the panel, from the rows there are (by section, by volume and
--- by toggle), and the height of the scroll's canvas under them.
-local function placeRows(state: Types.TSettingsState): ({ [number]: number }, { number }, { number }, number)
+-- Where each section's header and each row stands down the panel, from the rows there are (by section, by volume, by
+-- toggle and by keybind), and the height of the scroll's canvas under them.
+local function placeRows(
+	state: Types.TSettingsState
+): ({ [number]: number }, { number }, { number }, { number }, number)
 	local sectionYs: { [number]: number } = {}
 	local volumeYs = table.create(#state.Volumes)
 	local toggleYs = table.create(#state.Toggles)
+	local keybindYs = table.create(#state.Keybinds)
 	-- The row above the first header, as if there were one.
 	local lastY = Layout.FIRST_SECTION_Y - Layout.SECTION_GAP
 	for index in SECTIONS do
 		local isVolumes = index == 1
-		local members: { any } = if isVolumes then state.Volumes else state.Toggles
-		local rowYs = if isVolumes then volumeYs else toggleYs
+		local isKeybinds = index == KEYBINDS_SECTION
+		local members: { any } = if isVolumes then state.Volumes elseif isKeybinds then state.Keybinds else state.Toggles
+		local rowYs = if isVolumes then volumeYs elseif isKeybinds then keybindYs else toggleYs
 		for rowIndex, member in members do
-			if not isVolumes and member.Section ~= index then continue end
+			if not isVolumes and not isKeybinds and member.Section ~= index then continue end
 			if sectionYs[index] then
 				lastY += Layout.ROW_PITCH
 			else
@@ -187,7 +196,7 @@ local function placeRows(state: Types.TSettingsState): ({ [number]: number }, { 
 		end
 	end
 
-	return sectionYs, volumeYs, toggleYs, lastY + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
+	return sectionYs, volumeYs, toggleYs, keybindYs, lastY + Layout.ROW_SIZE.Y + Layout.LIST_END - Layout.LIST_TOP
 end
 
 function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions): Frame
@@ -221,11 +230,14 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		for _, row in state.Toggles do
 			if row.IsOn() ~= row.Default then return true end
 		end
+		for _, row in state.Keybinds do
+			if not row.IsDefault() then return true end
+		end
 
 		return false
 	end)
 
-	local sectionYs, volumeYs, toggleYs, canvasHeight = placeRows(state)
+	local sectionYs, volumeYs, toggleYs, keybindYs, canvasHeight = placeRows(state)
 
 	-- Where the wave down the list reaches a piece standing at `y`.
 	local function waveAt(y: number): number
@@ -264,7 +276,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	-- Each row's card, by its order: the pad's stops, walked top to bottom (wired once the screen is built).
-	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles)
+	local cards: { GuiObject } = table.create(#state.Volumes + #state.Toggles + #state.Keybinds)
 
 	-- One row: his violet card with its words on the left and its controls on the right. `spec` is Order (its place in
 	-- the deal), Y, Text, Description (nil for none), ResetAt (the UiClock time its reset last sent it home) and Build,
@@ -390,7 +402,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end
 
 	local volumeCount, toggleCount = #state.Volumes, #state.Toggles
-	local rows = table.create(volumeCount + toggleCount)
+	local rows = table.create(volumeCount + toggleCount + #state.Keybinds)
 	for index, volume in state.Volumes do
 		rows[index] = row({
 			Order = index,
@@ -440,6 +452,39 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 						isPicked
 					),
 				}
+			end,
+		})
+	end
+
+	for index, keybind in state.Keybinds do
+		rows[volumeCount + toggleCount + index] = row({
+			Order = volumeCount + toggleCount + index,
+			Y = keybindYs[index],
+			Text = keybind.Label,
+			Description = keybind.Description,
+			ResetAt = keybind.ResetAt,
+			Build = function(_, isPicked: () -> boolean)
+				local pieces = {}
+				for slot, x in Layout.KEY_SLOT_X do
+					pieces[slot] =
+						Controls.KeySlot(state, keybind, index, slot, actions, { Position = middle(x) }, isPicked)
+				end
+				table.insert(
+					pieces,
+					Controls.Reset(
+						state,
+						function()
+							return not keybind.IsDefault()
+						end,
+						keybind.ResetAt,
+						function()
+							actions.ResetKeybind(keybind)
+						end,
+						{ Position = middle(Layout.RESET_X) },
+						isPicked
+					)
+				)
+				return pieces
 			end,
 		})
 	end
@@ -514,8 +559,9 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ScrollBarThickness = 0,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
+		-- Nor while a slot waits for a key: a wheel notch is a key it can take.
 		ScrollingEnabled = function()
-			return not isSliding()
+			return not isSliding() and state.ListeningRow() == 0
 		end,
 		vide.changed("CanvasPosition", function(position: Vector2)
 			-- Also heard once as the list is made, before it is `list`: at 0 then, in any units.
@@ -697,6 +743,20 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			}),
 		}),
 		Confirm.Build(state, actions),
+		-- While a slot waits for a key, a click anywhere is a mouse button for it (SettingsController takes it), not a
+		-- press of whatever is under it.
+		create("TextButton")({
+			Name = "ListenShield",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			AutoButtonColor = false,
+			Selectable = false,
+			Text = "",
+			ZIndex = 20,
+			Visible = function()
+				return state.ListeningRow() ~= 0
+			end,
+		}),
 	})
 
 	-- The pad walks down the rows, then RESET ALL while there is anything to reset, then EXIT, and round to the first

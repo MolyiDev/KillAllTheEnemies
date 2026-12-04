@@ -2,7 +2,8 @@
 -- The weapon list (his left panel): the tier on show, its guns owned and not, each as his card with the gun's own model
 -- on it. A tier's cards are dealt in when the screen opens and when the tier is picked, and swept away as another is.
 -- Within a tier the cards glide to their places, so a gun bought crosses from NOT OWNED into OWNED; the picked card's
--- brackets close round it and the green tick glides to the card its tier holds.
+-- brackets close round it and the green tick glides to the card its tier holds. A tier longer than the panel scrolls
+-- (Scrollbar.Window), and the window follows a gun bought into OWNED.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -13,10 +14,12 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
@@ -25,42 +28,53 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local GUNS = DataCore.Guns.ById
 
--- His drawn rects in px at 1080, from the panel's top left; 40 px wider than his 440, as the info panel across.
+-- His drawn rects in px at 1080, from the panel's top left; 80 px wider than his 440, as every side panel, for three
+-- cards a row.
 local Layout = table.freeze({
 	PANEL = Vector2.new(40, 190),
-	SIZE = Vector2.new(480, 850),
+	SIZE = Vector2.new(520, 850),
 	-- The room round the panel inside the group that fades it, for its shadow and brackets.
 	MARGIN = 48,
 	-- The header (Heading's panel title): its row's left and middle, the count's right edge, the rule.
 	TITLE = Vector2.new(24, 39),
-	COUNT_RIGHT = 456,
+	COUNT_RIGHT = 496,
 	RULE = Vector2.new(24, 64),
-	RULE_WIDTH = 432,
-	-- A section (Heading's section title): its row's left, its top, and its rule under it as wide as the header's.
+	RULE_WIDTH = 472,
+	-- The guns scroll in a window under the rule (Scrollbar.Window); everything below is in its canvas's y.
+	WINDOW_Y = 70,
+	-- A section (Heading's section title): its row's left, its top (84 in the panel) and its rule under it, as wide as
+	-- the cards' span.
 	SECTION_X = 24,
-	OWNED_Y = 84,
+	OWNED_Y = 14,
+	SECTION_RULE_WIDTH = 454,
 	-- From a section's title to its first row, and from a section's last row to the next title: the title's rule
 	-- (SECTION_RULE_GAP under its top) and 19 px under it, as a card's brackets under the hand reach 17 px up.
 	ROWS_DROP = Heading.Look.SECTION_RULE_GAP + 19,
 	SECTION_GAP = 30,
-	-- Two cards a row, 203 x 190, not his three of 120 x 150: on a phone his cards' names and prices drew 5 pt. A tier
-	-- holds at most four guns, so the panel still never scrolls. 26 apart across and 25 down: a card grows its brackets
-	-- 18 px out across and 17 down under a press.
-	CARD_XS = { 24, 253 },
-	CARD = Vector2.new(203, 190),
-	ROW_STEP = 215,
+	-- Three cards a row, 134 x 176 (his 120 x 150 drew names and prices at 5 pt on a phone; the card's words are 21
+	-- now). 26 apart across and 25 down: a card grows its brackets 18 px out across and 17 down under a press. They end
+	-- Scrollbar.Room.CONTENT_FROM_RIGHT in from the panel's right, room for the bar.
+	CARD_XS = { 24, 184, 344 },
+	CARD = Vector2.new(134, 176),
+	ROW_STEP = 201,
 	-- The gun's box inside a card.
-	GUN_BOX = 136,
+	GUN_BOX = 116,
 })
 -- The corner badges' middles on a card: the upgrade Notice top left; the lock and the equipped tick (which glides
 -- between cards) top right.
 local NOTICE = ItemCard.TopLeft()
+-- The first and last columns' middles, which Scrollbar.Spread moves the cards between, and a section's rule at its
+-- widest, with no bar.
+local FIRST_MIDDLE = Layout.CARD_XS[1] + Layout.CARD.X / 2
+local LAST_MIDDLE = Layout.CARD_XS[#Layout.CARD_XS] + Layout.CARD.X / 2
+local WIDE_RULE = Layout.SECTION_RULE_WIDTH + Scrollbar.Widen(0)
 local TICK = ItemCard.TopRight(Layout.CARD.X)
 
 local Timing = table.freeze({
@@ -91,13 +105,16 @@ local Timing = table.freeze({
 	POP_PERIOD = 0.26,
 	POP_DAMPING = 0.58,
 	POP = 0.16,
+	-- An EQUIP refused on the picked gun not owned: its lock shakes this many px for this long (the equipment page's).
+	SHAKE = 6,
+	SHAKE_SECONDS = 0.3,
 })
 
 local List = {}
 
--- Where each of a tier's guns stands in the panel, its centre, owned first and then the rest, each in its tier's order;
--- and where each section's word starts. `held` (a gun Id, 0 for none) is kept where it was: a gun just bought unlocks
--- in its place before it moves.
+-- Where each of a tier's guns stands in the window's canvas, its centre, owned first and then the rest, each in its
+-- tier's order; where each section's word starts, and the last row's bottom. `held` (a gun Id, 0 for none) is kept
+-- where it was: a gun just bought unlocks in its place before it moves.
 local function arrange(guns, levels: { [number]: number }, held: number)
 	local owned, locked = {}, {}
 	for _, gun in guns do
@@ -118,9 +135,9 @@ local function arrange(guns, levels: { [number]: number }, held: number)
 
 	local ownedBottom = place(owned, Layout.OWNED_Y + Layout.ROWS_DROP)
 	local lockedY = ownedBottom + Layout.SECTION_GAP
-	place(locked, lockedY + Layout.ROWS_DROP)
+	local bottom = if #locked > 0 then place(locked, lockedY + Layout.ROWS_DROP) else ownedBottom
 
-	return { Places = places, Locked = #locked, LockedY = lockedY }
+	return { Places = places, Locked = #locked, LockedY = lockedY, Bottom = bottom }
 end
 
 -- One gun's card, and how much the hand and the purchase's pop grow it, which the tick on it takes too.
@@ -134,6 +151,8 @@ local function card(
 	local rarity = Parts.RARITIES[gun.Rarity]
 	local accent = rarity.Accent
 	local hand = Hand.React("Take")
+	-- A double press equips the gun, as the EQUIP slab does.
+	local isDoubled = Hand.Doubled()
 	local level = derive(function(): number?
 		return state.Levels()[gun.Id]
 	end)
@@ -148,7 +167,7 @@ local function card(
 		end
 		return if level() then 1 else 0
 	end)
-	local isLockShown = derive(function(): boolean
+	local isBadgeShown = derive(function(): boolean
 		if state.BoughtGun() == gun.Id and state.Now() < state.BoughtAt() + Timing.LOCK_THROW then return true end
 		return level() == nil
 	end)
@@ -156,6 +175,18 @@ local function card(
 		if state.BoughtGun() ~= gun.Id then return 0 end
 		return Progress(state.Now(), state.BoughtAt(), Timing.LOCK_THROW)
 	end)
+	local shake = derive(function(): number
+		if not isSelected() or level() then return 0 end
+		local at = state.LockedAt()
+		return math.round(Timing.SHAKE * Motion.Shake(Progress(state.Now(), at, Timing.SHAKE_SECONDS), at))
+	end)
+	-- A gun not owned wears its price, or the lock if it has none: three cards a row leave no room for both. The price
+	-- is pinned by its left middle in the top left corner, the lock by its middle in the top right. A daily reward's
+	-- prize wears the day that gives it where the price would be.
+	local giftDay = if gun.IsDailyPrize then DailyRewardsCore.DayOf(gun.Name) else nil
+	local isPriced = gun.Price > 0
+	local badgeAnchor = if isPriced then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5)
+	local badgeX = if isPriced then NOTICE.X - ItemCard.BADGE / 2 else TICK.X
 	local flash = derive(function(): number
 		if state.BoughtGun() ~= gun.Id then return 0 end
 		return Motion.Fade(state.Now(), state.BoughtAt(), Timing.FLASH)
@@ -231,38 +262,49 @@ local function card(
 				Position = UDim2.fromOffset(NOTICE.X, NOTICE.Y),
 				ZIndex = 5,
 			}),
-			-- Gone the frame the purchase lands, under the card's flash.
-			ItemCard.Chip(Components.Commas(gun.Price), Palette.Gold, false, EIcons.Gem, {
-				Name = "Price",
-				Visible = function()
-					return level() == nil
-				end,
-			}),
 			-- Thrown off as the purchase lands: up, turning, growing and fading as one picture.
 			create("CanvasGroup")({
-				Name = "Lock",
-				AnchorPoint = Vector2.new(0.5, 0.5),
+				Name = if isPriced then "Price" else "Lock",
+				AnchorPoint = badgeAnchor,
+				AutomaticSize = if isPriced then Enum.AutomaticSize.X else Enum.AutomaticSize.None,
 				Position = function()
-					return UDim2.fromOffset(TICK.X, TICK.Y - math.round(Timing.LOCK_RISE * Motion.Out(thrown())))
+					return UDim2.fromOffset(
+						badgeX + shake(),
+						TICK.Y - math.round(Timing.LOCK_RISE * Motion.Out(thrown()))
+					)
 				end,
-				Size = UDim2.fromOffset(ItemCard.BADGE, ItemCard.BADGE),
+				Size = UDim2.fromOffset(if isPriced then 0 else ItemCard.BADGE, ItemCard.BADGE),
 				Rotation = function()
 					return 25 * Motion.Out(thrown())
 				end,
 				BackgroundTransparency = 1,
 				GroupTransparency = thrown,
-				Visible = isLockShown,
+				Visible = isBadgeShown,
 				ZIndex = 6,
 				create("UIScale")({
 					Scale = function()
 						return 1 + 0.5 * Motion.Out(thrown())
 					end,
 				}),
-				Parts.Badge("Lock", ItemCard.BADGE, {}),
+				if giftDay
+					then ItemCard.Chip(`DAY {giftDay}`, Palette.Pink, false, EIcons.GiftBox, {
+						Position = UDim2.fromOffset(0, 0),
+					})
+					elseif isPriced then ItemCard.Chip(
+						Components.Commas(gun.Price),
+						Palette.Gold,
+						false,
+						EIcons.Gem,
+						{
+							Position = UDim2.fromOffset(0, 0),
+						}
+					)
+					else Parts.Badge("Lock", ItemCard.BADGE, {}),
 			}),
 		},
 		Activated = function()
 			actions.Select(gun.Id)
+			if isDoubled() then actions.Equip() end
 		end,
 		OnSelected = function()
 			actions.Select(gun.Id)
@@ -271,13 +313,16 @@ local function card(
 		grown
 end
 
--- One tier's cards, its two sections' words and counts, the ring and the tick, for vide.switch: grown in when the tier
--- comes up and shrunk away when another does.
+-- One tier's cards, its two sections' words and counts, the ring and the tick in their window, for vide.switch: grown
+-- in when the tier comes up and shrunk away when another does. `shown` is the panel's fade, which the scrollbar
+-- follows, and `windowHeight` the window's.
 local function tierPage(
 	state: Types.TWeaponsState,
 	actions: Types.TWeaponsActions,
 	tier: number,
-	present: () -> boolean
+	present: () -> boolean,
+	shown: () -> number,
+	windowHeight: () -> number
 )
 	local guns = LoadoutCore.ByTier[tier]
 	-- Only a page whose tier has the purchase reads the clock for it.
@@ -314,6 +359,15 @@ local function tierPage(
 	end
 	table.sort(tops)
 
+	-- The bar's room (Scrollbar.Window): the columns spread into it while the tier fits the window.
+	local room = source(1)
+	local function spread(glide: () -> Vector2): () -> Vector2
+		return function(): Vector2
+			local at = glide()
+			return Vector2.new(Scrollbar.Spread(at.X, FIRST_MIDDLE, LAST_MIDDLE, room()), at.Y)
+		end
+	end
+
 	local children = {}
 	local scales = {}
 	for order, gun in guns do
@@ -324,7 +378,7 @@ local function tierPage(
 		local at = firstPlaces[gun.Id]
 		local column = if at.X > Layout.CARD_XS[2] then 2 else 1
 		children[order], scales[gun.Id] =
-			card(state, actions, gun, glide, dealt(table.find(tops, at.Y) :: number, column))
+			card(state, actions, gun, spread(glide), dealt(table.find(tops, at.Y) :: number, column))
 	end
 
 	local whole = dealt(1, 1)
@@ -363,12 +417,18 @@ local function tierPage(
 		end
 	end
 	local function section(name: string, text: string, at: () -> number, top: () -> number, isShown: () -> boolean)
+		local ruled = sectionRuled(at)
 		return create("Frame")({
 			Name = name,
 			Position = function()
 				return UDim2.fromOffset(Layout.SECTION_X, top())
 			end,
-			Size = UDim2.fromOffset(Layout.RULE_WIDTH, Heading.Look.SECTION_RULE_GAP + 1),
+			Size = function()
+				return UDim2.fromOffset(
+					Layout.SECTION_RULE_WIDTH + Scrollbar.Widen(room()),
+					Heading.Look.SECTION_RULE_GAP + 1
+				)
+			end,
 			BackgroundTransparency = 1,
 			Visible = isShown,
 			ZIndex = 4,
@@ -379,7 +439,12 @@ local function tierPage(
 			}, {
 				Position = UDim2.fromOffset(0, Heading.Look.SECTION_TITLE / 2),
 			}),
-			Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = sectionRuled(at) }, {
+			Heading.Rule({
+				Width = WIDE_RULE,
+				Drawn = function(): number
+					return ruled() * (Layout.SECTION_RULE_WIDTH + Scrollbar.Widen(room())) / WIDE_RULE
+				end,
+			}, {
 				Position = UDim2.fromOffset(0, Heading.Look.SECTION_RULE_GAP),
 				ZIndex = 4,
 			}),
@@ -395,7 +460,7 @@ local function tierPage(
 	local tickTarget = derive(function(): Vector2
 		return arranged().Places[equippedGun()] or Vector2.zero
 	end)
-	local tick = spring(tickTarget, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING)
+	local tick = spread(spring(tickTarget, Timing.GLIDE_PERIOD, Timing.GLIDE_DAMPING))
 	local equippedScale = function(): number
 		local grown = scales[equippedGun()]
 		return if grown then grown() else 1
@@ -408,11 +473,20 @@ local function tierPage(
 		end)
 	end)
 
-	local page = create("Frame")({
-		Name = `Tier{tier}`,
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
+	local page, window = Scrollbar.Window({
+		Name = `Tier{tier}Guns`,
+		Width = Layout.SIZE.X,
+		Top = Layout.WINDOW_Y,
+		Height = windowHeight,
+		Canvas = function(): number
+			return arranged().Bottom + Scrollbar.Room.UNDER
+		end,
+		-- Drawn out once the page's first card has landed, and gone with the cards as another page is picked.
+		Shown = function(): number
+			return shown() * whole()
+		end,
+		Room = room,
+	}, {
 		section("Owned", "OWNED", ownedAt, function(): number
 			return Layout.OWNED_Y
 		end, function(): boolean
@@ -447,6 +521,22 @@ local function tierPage(
 			}),
 		}),
 	})
+	-- A gun bought leaves its place for OWNED once it is held no longer: the window glides along to where it lands,
+	-- with the section's word over it, and its margin, when it is the first row.
+	local wasHeld = vide.untrack(held)
+	vide.effect(function()
+		local gunId = held()
+		local bought = wasHeld
+		wasHeld = gunId
+		if gunId ~= 0 or bought == 0 then return end
+		vide.untrack(function()
+			-- Worked out here: this effect can run before `arranged` has taken the change in.
+			local at = arrange(guns, state.Levels(), 0).Places[bought]
+			if not at then return end
+			local top = at.Y - Layout.CARD.Y / 2 - Layout.ROWS_DROP - Layout.OWNED_Y
+			Scrollbar.Follow(window, top, at.Y + Layout.CARD.Y / 2 + Scrollbar.Room.UNDER)
+		end)
+	end)
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()
@@ -499,18 +589,25 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		return count
 	end)
 
-	local pages = {}
-	for tier = 1, LoadoutCore.TIERS do
-		pages[tier] = function(present)
-			return tierPage(state, actions, tier, present)
-		end
-	end
-	local margin = Layout.MARGIN
-	-- Raised to just under the top bar, its bottom staying put: the cards ride up with the top.
+	-- Raised to just under the top bar, its bottom staying put: the window of guns grows with it.
 	local lift = panelTop.Lift(Layout.PANEL.Y)
 	local size = function(): UDim2
 		return UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y + lift())
 	end
+	local windowHeight = function(): number
+		return Layout.SIZE.Y + lift() - Layout.WINDOW_Y - Scrollbar.Room.BOTTOM
+	end
+	local shown = function(): number
+		return 1 - faded()
+	end
+
+	local pages = {}
+	for tier = 1, LoadoutCore.TIERS do
+		pages[tier] = function(present)
+			return tierPage(state, actions, tier, present, shown, windowHeight)
+		end
+	end
+	local margin = Layout.MARGIN
 
 	-- The panel and its header fade as one picture in a group with room for its shadow. The cards are not in it:
 	-- they carry the guns' own pictures and move under the hand, and a group redraws its whole canvas whenever

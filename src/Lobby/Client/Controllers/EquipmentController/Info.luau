@@ -1,10 +1,10 @@
 --!nonstrict
 -- The equipment page's info panel (his right panel, Item Info Container): the picked piece's slot, its own model on his
--- preview card with its rarity tag and a swatch for each of its looks, its name and ?, what it adds counting up on his
--- stat rows, what its set adds once a piece of it is in every slot, its words, SHOW ON CHARACTER (Settings' switch),
--- and his slab: EQUIP, EQUIPPED (UNEQUIP? under the hand), LOCKED for a look not owned or, for a piece not got yet,
--- who drops it. The ? opens where the piece comes from over the rows; pressing the slab of a piece not got opens it too.
--- A pick deals the details in again.
+-- preview card with its rarity tag, its name and ?, what it adds counting up on his stat rows, what its set adds once a
+-- piece of it is in every slot, its words, USE AS COSMETIC (the look on show drawn on its slot, whatever piece the
+-- slot holds; never while it holds none), and his slab: EQUIP, EQUIPPED (UNEQUIP? under the hand) or, for a piece not got yet, who drops it. The ?
+-- opens where the piece comes from over the rows; pressing the slab of a piece not got opens it too. A pick deals the
+-- details in again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -18,6 +18,7 @@ local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sta
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
@@ -38,37 +39,29 @@ local ENEMIES = DataCore.Enemies.ById
 local Layout = table.freeze({
 	RIGHT = 40,
 	TOP = 190,
-	SIZE = Vector2.new(440, 850),
+	SIZE = Vector2.new(520, 850),
 	BRACKET_LENGTH = 24,
 	-- The header (Heading's panel title): the title row's left and middle, the rule.
 	HEADER = Vector2.new(24, 39),
 	RULE = Vector2.new(24, 64),
-	RULE_WIDTH = 392,
+	RULE_WIDTH = 472,
 	-- His preview card, its picture's box and the rarity tag in its corner.
 	PREVIEW = Vector2.new(24, 88),
-	PREVIEW_SIZE = Vector2.new(392, 240),
+	PREVIEW_SIZE = Vector2.new(472, 240),
 	PREVIEW_PICTURE = 210,
 	TAG = Vector2.new(12, 199),
 	TAG_SIZE = Vector2.new(104, 28),
 	TAG_TEXT = 20,
-	-- The looks' swatches, down the preview card's right edge from its top, one a look: the first's corner, their
-	-- size and the gap between two, the piece's picture in one, and the badge in its corner.
-	SWATCH = Vector2.new(332, 12),
-	SWATCH_SIZE = 48,
-	SWATCH_GAP = 8,
-	SWATCH_PICTURE = 40,
-	SWATCH_BADGE = Vector2.new(29, 3),
-	SWATCH_BADGE_SIZE = 16,
 	-- The name (every details panel's: 56, shrinking to fit) and the ?.
 	NAME = Vector2.new(24, 344),
 	NAME_TEXT = 56,
-	HELP = Vector2.new(376, 352),
+	HELP = Vector2.new(456, 352),
 	HELP_SIZE = DetailParts.Look.HELP_SIZE,
 	-- The bonus rows (StatParts.Bonus): the first's top, the step to the next, the size.
 	STAT_X = 24,
 	STAT_TOP = 414,
 	STAT_STEP = 54,
-	STAT_SIZE = Vector2.new(392, StatParts.Look.BONUS_HEIGHT),
+	STAT_SIZE = Vector2.new(472, StatParts.Look.BONUS_HEIGHT),
 	STAT_LABEL_TEXT = 20,
 	-- The set's row under the piece's own: the set's name and how many of it are worn on its first line (the count
 	-- against its right end), what the whole set adds as a bonus row under it.
@@ -77,24 +70,25 @@ local Layout = table.freeze({
 	SET_BONUS_Y = 30,
 	-- The words under the rows: 20 below the last.
 	DESCRIPTION_GAP = 20,
-	DESCRIPTION_WIDTH = 392,
+	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
+	-- Five lines of it: a trick's sentence (TricksCore.Text) is the longest.
+	DESCRIPTION_HEIGHT = 130,
 	-- Where the piece comes from, opened by the ?, over the rows.
 	WHERE = Vector2.new(24, 404),
-	WHERE_TEXT = 26,
-	WHERE_PAD = 22,
-	-- SHOW / HIDE (every details panel's, DetailParts.Show) across the panel over the slab.
+	-- USE AS COSMETIC (every details panel's switch, DetailParts.Show) across the panel over the slab.
 	TOGGLE = Vector2.new(24, 660),
-	TOGGLE_SIZE = Vector2.new(392, DetailParts.Look.SMALL_HEIGHT),
+	TOGGLE_SIZE = Vector2.new(472, DetailParts.Look.SMALL_HEIGHT),
 	-- His slab.
 	SLAB = Vector2.new(22, 749),
-	SLAB_SIZE = Vector2.new(394, 78),
+	SLAB_SIZE = Vector2.new(474, 78),
 	SOURCE_GLYPH = 34,
 	SOURCE_TEXT = 30,
 	SOURCE_GAP = 12,
 })
 
--- SHOW's dim while its piece is not got, and how far a set's bonus is faded while the set is not whole.
+-- USE AS COSMETIC's dim while its piece or the look on show is not got or its slot holds nothing, and how far a set's bonus is faded while the
+-- set is not whole.
 local Colors = table.freeze({
 	OFF_TRANSPARENCY = 0.55,
 	SET_OFF_TRANSPARENCY = 0.5,
@@ -102,9 +96,10 @@ local Colors = table.freeze({
 
 -- The header's glyph for each slot.
 local SLOT_GLYPHS = table.freeze({
-	Head = EIcons.Helmet,
-	Torso = EIcons.SurvivorVest,
-	Legs = EIcons.UpgradeSpeed,
+	Head = EIcons.OpenHelmet,
+	Torso = EIcons.Chestplate,
+	Legs = EIcons.Greaves,
+	Accessory = EIcons.Amulet,
 })
 
 -- The most stats a piece has: the description stands under that many rows' moments, so the rows under it keep one
@@ -188,7 +183,7 @@ local function header(state: Types.TEquipmentState, item: () -> any): { Instance
 			end,
 			Glyph = function()
 				local current = item()
-				return SLOT_GLYPHS[if current then current.Slot else "Head"] or EIcons.Helmet
+				return SLOT_GLYPHS[if current then current.Slot else "Head"]
 			end,
 			Slide = slide,
 			Shown = function()
@@ -210,124 +205,9 @@ local function header(state: Types.TEquipmentState, item: () -> any): { Instance
 	}
 end
 
--- The looks of the piece on show, a swatch each down the preview card's right edge: the piece in that look, ringed
--- while it is the one on show, ticked on the one the piece is worn in, locked on one not owned. A piece with only
--- its own look shows none.
-local function swatches(
-	state: Types.TEquipmentState,
-	actions: Types.TEquipmentActions,
-	item: () -> any,
-	rarity: () -> any,
-	dealt: () -> number
-): { Instance }
-	local looks = derive(function(): number
-		local current = item()
-		return 1 + #(if current then current.Skins or {} else {})
-	end)
-	local size = Layout.SWATCH_SIZE
-	local buttons = table.create(Parts.MAX_LOOKS)
-	for index = 1, Parts.MAX_LOOKS do
-		local shownLook = index - 1
-		local hand = Hand.React("Take")
-		local isShown = derive(function(): boolean
-			return looks() > 1 and index <= looks()
-		end)
-		local isOwned = derive(function(): boolean
-			local current = item()
-			return current ~= nil and state.Owned()[current.Id] == true and Parts.OwnsLook(state, current.Id, shownLook)
-		end)
-		buttons[index] = Components.Button({
-			Name = `Look{index}`,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(
-				Layout.SWATCH.X + size / 2,
-				Layout.SWATCH.Y + (index - 1) * (size + Layout.SWATCH_GAP) + size / 2
-			),
-			Size = UDim2.fromOffset(size, size),
-			BackgroundTransparency = 1,
-			ZIndex = 5,
-			Visible = isShown,
-			Activated = function()
-				hand.Commit()
-				actions.PickLook(shownLook)
-			end,
-			hand.Events,
-			create("UIScale")({
-				Scale = function()
-					return Motion.Decelerate(dealt()) * hand.Scale()
-				end,
-			}),
-			Parts.Ring(4, {
-				Size = UDim2.fromScale(1, 1),
-				Visible = function()
-					return state.Look() == shownLook
-				end,
-			}),
-			Components.Card({
-				Accent = function()
-					return Parts.EdgeOf(rarity().Accent)
-				end,
-				Glow = function()
-					return rarity().Accent
-				end,
-				Tint = 0.4,
-				Edge = 3,
-			}, {
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 2,
-				Hand.WashLayer(hand, 3, 2),
-				-- A swatch the piece on show has no look for draws no piece (0): hidden, it would still copy a model
-				-- into its picture each time another piece is picked.
-				Parts.Picture(function(): number
-					local current = item()
-					return if current and isShown() then current.Id else 0
-				end, {
-					Tint = function(): Color3
-						return if isOwned() then Palette.White else Parts.LOCKED_TINT
-					end,
-					Transparency = function(): number
-						return if isOwned() then 0 else Parts.LOCKED_TRANSPARENCY
-					end,
-				}, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.52),
-					Size = UDim2.fromOffset(Layout.SWATCH_PICTURE, Layout.SWATCH_PICTURE),
-					ZIndex = 4,
-				}, function(): number
-					return shownLook
-				end),
-				Parts.Badge("Check", Layout.SWATCH_BADGE_SIZE, {
-					Name = "Worn",
-					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
-					ZIndex = 5,
-					Visible = function()
-						local current = item()
-						return isOwned() and current ~= nil and Parts.HeldLook(state, current.Id) == shownLook
-					end,
-				}),
-				Parts.Badge("Lock", Layout.SWATCH_BADGE_SIZE, {
-					Name = "Locked",
-					Position = UDim2.fromOffset(Layout.SWATCH_BADGE.X, Layout.SWATCH_BADGE.Y),
-					ZIndex = 5,
-					Visible = function()
-						return not isOwned()
-					end,
-				}),
-			}),
-		})
-	end
-
-	return buttons
-end
-
--- His preview card: the piece's model swaying on it in the look on show, swung in on each pick, its rarity's tag
--- stamped down and its looks' swatches down its right edge.
-local function preview(
-	state: Types.TEquipmentState,
-	actions: Types.TEquipmentActions,
-	item: () -> any,
-	sway: () -> number
-): Frame
+-- His preview card: the piece's model swaying on it in the look on show, swung in on each pick, and its rarity's tag
+-- stamped down. Its looks are the stage's (skinStrip).
+local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -> number): Frame
 	local dealt = Parts.Dealt(state, rowAt(Rows.PREVIEW), Timing.DEAL)
 	-- The model swings in on a pick of a piece, and of another look of it.
 	local picked = Parts.Dealt(state, rowAt(Rows.PREVIEW), Timing.PICK, function(): number
@@ -393,7 +273,6 @@ local function preview(
 				end,
 			}),
 		}, state.Look),
-		swatches(state, actions, item, rarity, dealt),
 		Components.Tag({
 			Accent = function()
 				return rarity().Accent
@@ -518,7 +397,7 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 		return count
 	end)
 	local isWhole = derive(function(): boolean
-		return worn() >= #EquipmentCore.SLOTS
+		return worn() >= #EquipmentCore.SET_SLOTS
 	end)
 	local bonus = derive(function()
 		local current = set()
@@ -528,9 +407,13 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 		local current = bonus()
 		return if current then (bonusWords(current, Motion.Out(counted()))) else ""
 	end)
+	-- A set that adds no stat says how it ties its pieces' tricks together instead.
 	local words = derive(function(): string
 		local current = bonus()
-		if not current then return "" end
+		if not current then
+			local whole = set()
+			return if whole then whole.Text or "" else ""
+		end
 		local _, text = EquipmentCore.StatText(current)
 		return text
 	end)
@@ -584,7 +467,7 @@ local function setRow(state: Types.TEquipmentState, item: () -> any): { Instance
 				TextSize = Layout.STAT_LABEL_TEXT,
 				TextColor3 = nameColor,
 				Text = function()
-					return `{worn()} / {#EquipmentCore.SLOTS}`
+					return `{worn()} / {#EquipmentCore.SET_SLOTS}`
 				end,
 				ZIndex = 5,
 			}),
@@ -619,15 +502,10 @@ local function help(
 	opened: () -> number
 ): { Instance }
 	local dealt = Parts.Dealt(state, rowAt(Rows.NAME), Timing.DEAL)
-	local isOpenShown = derive(function(): boolean
-		return opened() > 0.01
-	end)
 	local texts = {}
 	for _, piece in EquipmentCore.All do
 		texts[piece.Id] = EquipmentCore.WhereFrom(piece)
 	end
-	local textBounds =
-		Parts.TextBounds(texts, Font.DisplayBold, Layout.WHERE_TEXT, Layout.DESCRIPTION_WIDTH - 2 * Layout.WHERE_PAD)
 
 	return {
 		DetailParts.Help(actions.ToggleHelp, function(): number
@@ -635,69 +513,54 @@ local function help(
 		end, {
 			Position = UDim2.fromOffset(Layout.HELP.X + Layout.HELP_SIZE / 2, Layout.HELP.Y + Layout.HELP_SIZE / 2),
 		}),
-		Components.Panel(
-			{ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green, HasInsetLine = false },
-			{
-				Name = "Where",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(Layout.WHERE.X + Layout.DESCRIPTION_WIDTH / 2, Layout.WHERE.Y),
-				Size = function()
-					local current = item()
-					local bounds = if current then textBounds()[current.Id] else nil
-					local textHeight = if bounds then bounds.Y else Layout.WHERE_TEXT
-					return UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, textHeight + 2 * Layout.WHERE_PAD)
-				end,
-				Visible = isOpenShown,
-				ZIndex = 6,
-				create("UIScale")({ Scale = opened }),
-				Label({
-					Position = UDim2.fromOffset(Layout.WHERE_PAD, Layout.WHERE_PAD),
-					Size = UDim2.new(1, -2 * Layout.WHERE_PAD, 1, -2 * Layout.WHERE_PAD),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.WHERE_TEXT,
-					TextWrapped = true,
-					TextTransparency = function()
-						return 1 - opened()
-					end,
-					Text = function()
-						local current = item()
-						return if current then EquipmentCore.WhereFrom(current) else ""
-					end,
-					ZIndex = 2,
-				}),
-			}
-		),
+		DetailParts.Explain({
+			Width = Layout.DESCRIPTION_WIDTH,
+			Texts = texts,
+			Key = function()
+				local current = item()
+				return if current then current.Id else nil
+			end,
+			Opened = opened,
+		}, {
+			Position = UDim2.fromOffset(Layout.WHERE.X + Layout.DESCRIPTION_WIDTH / 2, Layout.WHERE.Y),
+		}),
 	}
 end
 
--- SHOW, or HIDE on a piece shown on the avatar: every details panel's (DetailParts.Show), across the panel, dim for a
--- piece not got. It grows onto its place on its row.
+-- USE AS COSMETIC, or REMOVE COSMETIC on the look its slot is drawn as: every details panel's switch
+-- (DetailParts.Show), across the panel, flashing in the cosmetics' violet as a look goes on, dim for a piece or a look
+-- not got, or a slot holding nothing (a cosmetic only dresses a piece worn). It grows onto its place on its row.
 local function toggle(state: Types.TEquipmentState, actions: Types.TEquipmentActions, item: () -> any): TextButton
 	local dealt = Parts.Dealt(state, rowAt(Rows.TOGGLE), Timing.DEAL)
-	local isOwned = derive(function(): boolean
+	local isLive = derive(function(): boolean
 		local current = item()
-		return current ~= nil and state.Owned()[current.Id] == true
+		return current ~= nil and Parts.CanUseAsCosmetic(state, current.Id, state.Look())
 	end)
 
 	return DetailParts.Show({
 		Size = Layout.TOGGLE_SIZE,
+		Name = "Cosmetic",
+		Words = { Off = "USE AS COSMETIC", On = "REMOVE COSMETIC" },
+		OnColor = Palette.Violet,
 		IsWorn = function(): boolean
 			local current = item()
-			return current ~= nil and not state.Hidden()[current.Id]
+			return current ~= nil and Parts.IsCosmetic(state, current.Id, state.Look())
 		end,
 		IsAnswered = function(): boolean
 			local current = item()
-			return state.Change() == "Show" and current ~= nil and state.ChangedItem() == current.Id
+			local change = state.Change()
+			return (change == "Cosmetic" or change == "Uncosmetic")
+				and current ~= nil
+				and state.ChangedItem() == current.Id
 		end,
 		AnsweredAt = state.ChangedAt,
 		Now = state.Now,
-		IsLive = isOwned,
+		IsLive = isLive,
 		Dim = function(): number
-			return if isOwned() then 0 else Colors.OFF_TRANSPARENCY
+			return if isLive() then 0 else Colors.OFF_TRANSPARENCY
 		end,
 		OnPress = function()
-			actions.ToggleShown()
+			actions.ToggleCosmetic()
 		end,
 	}, {
 		Position = UDim2.fromOffset(
@@ -712,22 +575,16 @@ local function toggle(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	})
 end
 
--- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), LOCKED for a look not owned, or who
--- drops a piece not got. EQUIPPED is the piece worn in the look on show: worn in another, the slab says EQUIP.
+-- His slab's words for each state: EQUIP, EQUIPPED (UNEQUIP? under the hand), or who drops a piece not got. The slab
+-- is the piece's stats, whatever look is on show: a look is worn by USE AS COSMETIC.
 local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Hand.TReaction): { Instance }
 	local isOwned = derive(function(): boolean
 		local current = item()
 		return current ~= nil and state.Owned()[current.Id] == true
 	end)
-	local isLookOwned = derive(function(): boolean
-		local current = item()
-		return current ~= nil and Parts.OwnsLook(state, current.Id, state.Look())
-	end)
 	local isWorn = derive(function(): boolean
 		local current = item()
-		return current ~= nil
-			and state.Equipped()[current.Slot] == current.Id
-			and Parts.HeldLook(state, current.Id) == state.Look()
+		return current ~= nil and state.Equipped()[current.Slot] == current.Id
 	end)
 	-- 1 while the hand is on an EQUIPPED slab: its words become UNEQUIP?.
 	local asking = Hand.Spring(function(): number
@@ -765,13 +622,7 @@ local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Ha
 		DetailParts.SlabWords(nil, "EQUIP", {
 			Name = "Equip",
 			Visible = function()
-				return isOwned() and isLookOwned() and not isWorn()
-			end,
-		}),
-		DetailParts.SlabWords(EIcons.Lock, "LOCKED", {
-			Name = "Locked",
-			Visible = function()
-				return isOwned() and not isLookOwned()
+				return isOwned() and not isWorn()
 			end,
 		}),
 		-- Who drops a piece not got: the boss's face and name, or LOCKED for one nothing drops yet.
@@ -827,11 +678,6 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		local current = item()
 		return current ~= nil and state.Owned()[current.Id] == true
 	end)
-	-- A look not owned dims the slab as a piece not got does.
-	local isLive = derive(function(): boolean
-		local current = item()
-		return isOwned() and current ~= nil and Parts.OwnsLook(state, current.Id, state.Look())
-	end)
 	local hand = Hand.React("Operate", isOwned)
 	local flash = derive(function(): number
 		local current = item()
@@ -866,7 +712,7 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		}),
 		Components.Slab({
 			Kind = function()
-				return if isLive() then "Go" else "Off"
+				return if isOwned() then "Go" else "Off"
 			end,
 			Marks = true,
 			Brackets = true,
@@ -894,6 +740,18 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	}) :: TextButton
 end
 
+-- What the description says of `piece`: what its trick does, its name and numbers lit gold (rich text), or its own
+-- words for a piece with none.
+local function describe(piece: any): string
+	local trick = piece.Trick
+	if not trick then return piece.Description end
+	local gold = Palette.Gold:ToHex()
+	local name, sentence = TricksCore.Text(trick, function(words: string): string
+		return `<font color="#{gold}">{words}</font>`
+	end)
+	return `<font color="#{gold}">{string.upper(name)}.</font> {sentence}`
+end
+
 -- `sway` is seconds the page has been up, read by the preview's model only.
 function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions, sway: () -> number): Frame
 	local landed = Parts.Landing(state, rowAt(Rows.HEADER))
@@ -904,7 +762,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	local descriptions = {}
 	for _, piece in EquipmentCore.All do
 		maxStats = math.max(maxStats, #piece.Stats)
-		descriptions[piece.Id] = piece.Description
+		descriptions[piece.Id] = describe(piece)
 	end
 	local nameSlide, nameFaded = titleOf(state, Rows.NAME)
 	local described = Parts.Dealt(state, rowAt(Rows.DESCRIPTION), Timing.DEAL, state.SelectedAt)
@@ -949,7 +807,7 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			}),
 			Components.Sheen(landed, 3),
 			header(state, item),
-			preview(state, actions, item, sway),
+			preview(state, item, sway),
 			Label({
 				Name = "ItemName",
 				Position = function()
@@ -986,11 +844,12 @@ function Info.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 							- math.round(Timing.DROP * (1 - Motion.Decelerate(described())))
 					)
 				end,
-				Size = UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, 120),
+				Size = UDim2.fromOffset(Layout.DESCRIPTION_WIDTH, Layout.DESCRIPTION_HEIGHT),
 				FontFace = Font.DisplayBold,
 				TextSize = Layout.DESCRIPTION_TEXT,
 				TextColor3 = Palette.Lavender,
 				TextWrapped = true,
+				RichText = true,
 				TextTransparency = function()
 					return 1 - Motion.Out(described())
 				end,

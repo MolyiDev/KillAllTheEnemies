@@ -1,8 +1,7 @@
 -- The gun's part of the run, which the lobby's range has none of: buying the next step of the player's ladder (V) and
 -- the step landing in the hands, and the run's rules on the trigger (WeaponController.CanFire / GetFireRateBonus):
 -- no shot while picking an upgrade or paused, and the Fire Rate upgrade. WeaponService holds the same rules. The Eye
--- Book and the Spatula run on the match's clock (their controllers' GetDeltaTime).
-local ContextActionService = game:GetService("ContextActionService")
+-- Book, the Spatula and the Poison Flask run on the match's clock (their controllers' GetDeltaTime).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,19 +9,29 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local DiceController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DiceController)
 local EyeBookController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EyeBookController)
+local FireballController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FireballController)
+local FlaskController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FlaskController)
+local GuitarController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GuitarController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local SpatulaController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpatulaController)
+local StaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.StaffController)
 local ViewmodelController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ViewmodelController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local WhipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WhipController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -51,8 +60,8 @@ local UPGRADE_KICK_IMPULSE = Tune.UPGRADE_KICK_PEAK
 
 local WeaponRunController = {}
 
-WeaponRunController.UPGRADE_KEY = Enum.KeyCode.V
-WeaponRunController.PAD_UPGRADE_KEY = Enum.KeyCode.DPadDown
+-- The step up the ladder is bought by the player's keys for it (KeybindsCore).
+WeaponRunController.UPGRADE_ACTION = EKeybinds.UpgradeWeapon
 
 -- This player's run ladder, from their lobby loadout (Weapons.Ladder); the starters' until the server sends it.
 WeaponRunController.Ladder = GunsCore.STARTER_LADDER :: { GunsCore.TLadderStep }
@@ -109,16 +118,22 @@ WeaponRunController.OnStart = function()
 		return not UpgradePickController.IsPicking and not TimeCore.IsPaused
 	end
 	WeaponController.GetFireRateBonus = function(): number
-		return UpgradePickController.GetStat(EUpgradesIds.FireRate)
+		return UpgradePickController.GetStat(EUpgradesIds.FireRate) + wornEquipment.StatOf("FireRate")
 	end
 	-- The book's motion and shots hold with the match.
 	EyeBookController.GetDeltaTime = TimeCore.GetDeltaTime
 	SpatulaController.GetDeltaTime = TimeCore.GetDeltaTime
+	StaffController.GetDeltaTime = TimeCore.GetDeltaTime
+	FlaskController.GetDeltaTime = TimeCore.GetDeltaTime
+	FireballController.GetDeltaTime = TimeCore.GetDeltaTime
+	BoomboxController.GetDeltaTime = TimeCore.GetDeltaTime
+	GuitarController.GetDeltaTime = TimeCore.GetDeltaTime
+	DiceController.GetDeltaTime = TimeCore.GetDeltaTime
+	WhipController.GetDeltaTime = TimeCore.GetDeltaTime
 
-	ContextActionService:BindAction("UpgradeWeapon", function(_, state)
-		if state == Enum.UserInputState.Begin then WeaponRunController.Upgrade() end
-		return Enum.ContextActionResult.Sink
-	end, false, WeaponRunController.UPGRADE_KEY, WeaponRunController.PAD_UPGRADE_KEY)
+	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)
+		if isDown then WeaponRunController.Upgrade() end
+	end)
 
 	-- The step lands on Weapons.Equipped, which WeaponController hears; it is celebrated on the next frame.
 	celebratedAt = WeaponController.UpgradedAt

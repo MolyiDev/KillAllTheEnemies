@@ -23,6 +23,7 @@ local loadCharacter = require(ServerScriptService.GlobalServer.Utils.loadCharact
 local EconomyService = require(script.Parent.EconomyService)
 local NavService = require(script.Parent.NavService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
+local passives = require(ServerScriptService.Server.Utils.passives)
 local upgradeStats = require(ServerScriptService.Server.Utils.upgradeStats)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
@@ -75,6 +76,8 @@ CharacterService.OnCharacterDied = Signal.new()
 CharacterService.OnUnclaimed = Signal.new()
 -- (player) A revived body let go: in the fight again.
 CharacterService.OnStood = Signal.new()
+-- (characterEntity, player, current, max, source) A blow landed and the body is still standing: its health after it.
+CharacterService.OnHurt = Signal.new()
 
 local RegenQuery = World
 	:query(Components.CurrentHealth, Components.MaxHealth, Components.LastHurtAt, Components.Humanoid)
@@ -86,6 +89,8 @@ local regenerated: { jecs.Entity<any> } = {}
 local healthLevels: { [Player]: number } = {}
 -- The players the `god` command made unhurtable, kept across deaths and runs until it is toggled off.
 local godPlayers: { [Player]: true } = {}
+-- What may soften a blow that lands on a player before their armour (a piece's trick: AddGuard), in the order added.
+local guards: { (characterEntity: jecs.Entity<any>, player: Player, amount: number, source: any) -> number } = {}
 -- Where each downed player's body fell (its root), for the revive to stand them there.
 local fellAt: { [Player]: CFrame } = {}
 -- The os.clock until which a revived player's new body is held still and unhurt; math.huge while it loads. Real
@@ -97,7 +102,7 @@ local claims: { [Player]: () -> () } = {}
 
 -- A character's max health with no HEALTH level bought: the base and what the equipment it wears adds.
 local function baseMaxHealth(player: Player?): number
-	return Tune.MAX_HEALTH + (if player then EquipmentService.StatOf(player, "MaxHealth") else 0)
+	return Tune.MAX_HEALTH + (if player then passives.Get(player, "MaxHealth") else 0)
 end
 
 local function sendHealth(characterEntity: jecs.Entity<any>)
@@ -335,6 +340,10 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	local current = World:get(characterEntity, Components.CurrentHealth)
 	if not current then return end
 	if player then
+		for _, guard in guards do
+			amount = guard(characterEntity, player, amount, source)
+			if amount <= 0 then return end
+		end
 		amount *= 1 - math.min(upgradeStats.Get(player, EUpgradesIds.Armor), UpgradesCore.MAX_ARMOR)
 		amount *= 1 - EquipmentService.StatOf(player, "Armor")
 	end
@@ -346,6 +355,26 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	-- The fall first: what its listeners send (OnCharacterDied) reaches the clients ahead of the health that downs it.
 	if current <= 0 then fall(characterEntity, player, source) end
 	sendHealth(characterEntity)
+	if current > 0 and player then
+		CharacterService.OnHurt:Fire(
+			characterEntity,
+			player,
+			current,
+			World:get(characterEntity, Components.MaxHealth) or current,
+			source
+		)
+	end
+end
+
+-- `guard` hears every blow that lands on a player, past the hurt window and before their armour, and answers what is
+-- left of it (0: taken whole). A blow it takes whole still opens the window, so the crowd behind it waits.
+function CharacterService.AddGuard(guard: (
+	characterEntity: jecs.Entity<any>,
+	player: Player,
+	amount: number,
+	source: any
+) -> number)
+	table.insert(guards, guard)
 end
 
 -- The `kill` command: down at once, whatever the hurt window, the god command or a hold. `source` as Damage's.
@@ -494,7 +523,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	for characterEntity, current, max, lastHurtAt, humanoid in RegenQuery do
 		if current <= 0 or current >= max or now - lastHurtAt < Tune.REGEN_DELAY_SECONDS then continue end
 		local player = getPlayerFromCharacterEntity(characterEntity)
-		local bonus = if player then upgradeStats.Get(player, EUpgradesIds.Regeneration) else 0
+		local bonus = if player then passives.Get(player, "Regeneration") else 0
 		current = math.min(current + (Tune.REGEN_PER_SECOND + bonus) * scaledDt, max)
 		World:set(characterEntity, Components.CurrentHealth, current)
 		humanoid.Health = current

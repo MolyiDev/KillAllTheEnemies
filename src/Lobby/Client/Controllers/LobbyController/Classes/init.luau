@@ -25,6 +25,7 @@ local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Item
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -42,6 +43,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
@@ -56,17 +58,21 @@ local Layout = table.freeze({
 	-- The two side panels; the info panel's right edge is INFO_RIGHT from the screen's.
 	LIST = Vector2.new(40, 190),
 	INFO_RIGHT = 40,
-	PANEL_SIZE = Vector2.new(440, 850),
+	PANEL_SIZE = Vector2.new(520, 850),
 	PANEL_BRACKET_LENGTH = 24,
 	-- A panel's header (Heading's panel title), from its corner: the title row's left and middle, the count's right and
 	-- middle, the rule.
 	HEADER = Vector2.new(24, 39),
-	HEADER_INFO = Vector2.new(418, 40),
+	HEADER_INFO = Vector2.new(498, 40),
 	RULE = Vector2.new(24, 64),
-	RULE_WIDTH = 392,
-	-- A class card in the list, and inside it the glyph's box, the rarity, the name and the EQUIPPED tag.
-	CLASS_CARD = Vector2.new(24, 84),
-	CLASS_CARD_SIZE = Vector2.new(392, 88),
+	RULE_WIDTH = 472,
+	-- The classes scroll in a window under the rule (Scrollbar.Window).
+	LIST_WINDOW_Y = 70,
+	-- A class card in the list (its top in the window's canvas, 84 in the panel), and inside it the glyph's box, the
+	-- rarity, the name and the EQUIPPED tag. Scrollbar.Room.CONTENT_FROM_RIGHT in from the panel's right, room for the
+	-- bar, which it takes back while the list fits (Scrollbar.Widen).
+	CLASS_CARD = Vector2.new(24, 14),
+	CLASS_CARD_SIZE = Vector2.new(455, 88),
 	CLASS_CARD_STEP = 98,
 	GLYPH_BOX = Vector2.new(12, 12),
 	GLYPH_BOX_SIZE = Vector2.new(63, 64),
@@ -75,20 +81,20 @@ local Layout = table.freeze({
 	RARITY_TEXT = 20,
 	CLASS_NAME = Vector2.new(92, 45),
 	CLASS_NAME_TEXT = 26,
-	TAG = Vector2.new(254, 8),
+	TAG = Vector2.new(317, 8),
 	TAG_SIZE = Vector2.new(126, 28),
 	TAG_TEXT = 20,
 	-- The ability cards, from the info panel's corner, and inside one its picture's box.
-	-- 116 wide and 22 apart rather than his 123 and 12, over the same span: two cards' brackets crossed at his.
-	ABILITY_LEFTS = { 23, 161, 299 },
+	-- 22 apart rather than his 12, over the panel's span: two cards' brackets crossed at his.
+	ABILITY_LEFTS = { 23, 188, 353 },
 	ABILITY_TOP = 88,
-	ABILITY_SIZE = Vector2.new(116, 128),
+	ABILITY_SIZE = Vector2.new(143, 128),
 	PICTURE_SIZE = 92,
 	-- The picked ability's name, ?, stars, stat rows and the two slabs, from the info panel's corner.
 	ABILITY_NAME = Vector2.new(24, 240),
 	-- Every details panel's name: 56, shrinking to fit its width.
 	ABILITY_NAME_TEXT = 56,
-	HELP = Vector2.new(376, 244),
+	HELP = Vector2.new(456, 244),
 	HELP_SIZE = DetailParts.Look.HELP_SIZE,
 	STARS = Vector2.new(35, 310),
 	-- Every details panel's stars (the weapons screen's).
@@ -97,17 +103,17 @@ local Layout = table.freeze({
 	-- The stat rows (StatParts.Meter), their width and tops.
 	STAT_X = 24,
 	STAT_TOPS = { 350, 422 },
-	STAT_WIDTH = 392,
+	STAT_WIDTH = 472,
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
 	COST = Vector2.new(24, 542),
 	DESCRIPTION = Vector2.new(24, 296),
-	DESCRIPTION_WIDTH = 392,
+	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
 	DESCRIPTION_PAD = 16,
 	UPGRADE = Vector2.new(22, 652),
 	EQUIP = Vector2.new(22, 749),
-	SLAB_SIZE = Vector2.new(394, 78),
+	SLAB_SIZE = Vector2.new(474, 78),
 	-- Room round the page in a fade group for the panels' glow and brackets.
 	GROUP_MARGIN = 48,
 })
@@ -486,7 +492,14 @@ end
 
 -- A class's card in the list: his tinted card in the rarity's colour, the class's glyph in its box, the rarity, the
 -- name, and EQUIPPED on the one worn.
-local function classCard(state: Types.TLobbyState, index: number, class: TData.TClass, celebrate: () -> ()): TextButton
+-- `room` is the list's room for its bar (Scrollbar.Window): the card reaches into it while the list fits.
+local function classCard(
+	state: Types.TLobbyState,
+	index: number,
+	class: TData.TClass,
+	celebrate: () -> (),
+	room: () -> number
+): TextButton
 	-- The list deals from its top down (ScreenMotion.Deal).
 	local delay = ScreenMotion.Deal(Timing.LIST, index)
 	-- Operate: a Take card this wide grew 12 px a side under the hand and its ring reached the panel's edge.
@@ -498,15 +511,22 @@ local function classCard(state: Types.TLobbyState, index: number, class: TData.T
 	local rarityLook = Stage.RARITIES[class.Rarity]
 	local rarity = rarityLook.Accent
 	local size = Layout.CLASS_CARD_SIZE
+	local wider = function(): number
+		return Scrollbar.Widen(room())
+	end
 
 	return Components.Button({
 		Name = class.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(
-			Layout.CLASS_CARD.X + size.X / 2,
-			Layout.CLASS_CARD.Y + Layout.CLASS_CARD_STEP * (index - 1) + size.Y / 2
-		),
-		Size = UDim2.fromOffset(size.X, size.Y),
+		Position = function()
+			return UDim2.fromOffset(
+				Layout.CLASS_CARD.X + (size.X + wider()) / 2,
+				Layout.CLASS_CARD.Y + Layout.CLASS_CARD_STEP * (index - 1) + size.Y / 2
+			)
+		end,
+		Size = function()
+			return UDim2.fromOffset(size.X + wider(), size.Y)
+		end,
 		BackgroundTransparency = 1,
 		ZIndex = 2,
 		Activated = function()
@@ -596,10 +616,13 @@ local function classCard(state: Types.TLobbyState, index: number, class: TData.T
 				}, {
 					Name = "Equipped",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(
-						Layout.TAG.X + Layout.TAG_SIZE.X / 2,
-						Layout.TAG.Y + Layout.TAG_SIZE.Y / 2
-					),
+					-- On the card's right, which reaches into the bar's room.
+					Position = function()
+						return UDim2.fromOffset(
+							Layout.TAG.X + Layout.TAG_SIZE.X / 2 + wider(),
+							Layout.TAG.Y + Layout.TAG_SIZE.Y / 2
+						)
+					end,
 					ZIndex = 5,
 					-- Stamped on once the card has landed: it comes down from a little bigger.
 					create("UIScale")({
@@ -619,10 +642,15 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Insta
 	local drop = panelDrop(state, Timing.LIST)
 	local landed = landing(state, Timing.LIST)
 	local all = DataCore.Classes.All
+	local room = source(1)
 	local cards = table.create(#all)
 	for index, class in all do
-		cards[index] = classCard(state, index, class, celebrate)
+		cards[index] = classCard(state, index, class, celebrate, room)
 	end
+	local canvas = Layout.CLASS_CARD.Y
+		+ Layout.CLASS_CARD_STEP * (math.max(#all, 1) - 1)
+		+ Layout.CLASS_CARD_SIZE.Y
+		+ Scrollbar.Room.UNDER
 
 	return pageGroup("ClassListGroup", shown, {
 		panel(
@@ -641,7 +669,17 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Insta
 					)
 				end,
 				Components.Sheen(landed, 3),
-				cards,
+				(Scrollbar.Window({
+					Name = "Classes",
+					Width = Layout.PANEL_SIZE.X,
+					Top = Layout.LIST_WINDOW_Y,
+					Height = function(): number
+						return Layout.PANEL_SIZE.Y + lift() - Layout.LIST_WINDOW_Y - Scrollbar.Room.BOTTOM
+					end,
+					Canvas = canvas,
+					Shown = shown,
+					Room = room,
+				}, cards)),
 			}
 		),
 	})

@@ -64,6 +64,14 @@ export type TRig = {
 	-- The hips' turn off the facing (+ toward the right), and whether the walk is a backpedal.
 	LegYaw: number,
 	IsBackpedalling: boolean,
+	-- A roar the body plays (roarPose): os.clock it began and its breath's seconds; this frame's chest and head
+	-- (radians: chest back, head up, head turn, head roll), 0 when none.
+	RoarAt: number,
+	RoarSeconds: number,
+	RoarChest: number,
+	RoarRear: number,
+	RoarYaw: number,
+	RoarRoll: number,
 }
 
 return nil

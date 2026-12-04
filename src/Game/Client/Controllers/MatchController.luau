@@ -1,7 +1,6 @@
 -- The client's view of the run and its rounds: tells the server it has loaded, and mirrors every beat as state and
 -- signals for the HUD to hang off. Draws nothing itself (HudController does).
 local AdService = game:GetService("AdService")
-local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -12,11 +11,13 @@ local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.L
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local NetworkTypes = require(ReplicatedStorage.Types.NetworkTypes)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -60,8 +61,7 @@ export type TScore = { ClassId: number, Kills: number, Deaths: number, Gold: num
 local MatchController = {}
 
 -- Votes to skip the rest of the preparation, or the wave once it has run RoundCore.GetSkipAfterSeconds.
-MatchController.SKIP_KEY = Enum.KeyCode.N
-MatchController.PAD_SKIP_KEY = Enum.KeyCode.DPadRight
+MatchController.SKIP_ACTION = EKeybinds.SkipWave
 
 -- The fight's track: silent while a wave is prepared, in with the first fight and at its peak by the first boss.
 local TENSION_FIRST = 0.15
@@ -374,10 +374,9 @@ end :: TPlayerEvents.OnPlayerDisconnected
 MatchController.OnStart = function()
 	-- The run starts once the whole squad is in (MatchService), which is what the loading screen waits on.
 	LoadingGate.SetWaiting("WAITING FOR THE SQUAD")
-	ContextActionService:BindAction("VoteStart", function(_, state)
-		if state == Enum.UserInputState.Begin then MatchController.VoteStart() end
-		return Enum.ContextActionResult.Sink
-	end, false, MatchController.SKIP_KEY, MatchController.PAD_SKIP_KEY)
+	KeybindsController.Bind(MatchController.SKIP_ACTION, function(isDown: boolean)
+		if isDown then MatchController.VoteStart() end
+	end)
 	-- Last thing on start, as every module's network listeners were connected when it loaded, and only once the
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()

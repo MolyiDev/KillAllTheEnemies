@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local crossbowAction = require(script.Parent.Parent.Utils.crossbowAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -16,7 +17,17 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Holds whose tool poses itself (Posers).
-local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({ Book = true, Melee = true })
+local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
+	Book = true,
+	Melee = true,
+	Throw = true,
+	Cast = true,
+	Staff = true,
+	Cup = true,
+	Shoulder = true,
+	Guitar = true,
+	Whip = true,
+})
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
 local ARM_PARTS = table.freeze({ "Right Arm", "Left Arm" })
@@ -113,6 +124,22 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Back = 0.17,
 		Climb = 0.07,
 	},
+	-- A fat cannon on the shoulder (the Laser Cannon): further out and lower on the right than a launcher, so the pack
+	-- behind the right hand sits in the bottom right corner instead of beside the eye.
+	Cannon = {
+		Scale = 0.65,
+		Grip = Vector3.new(0.6, -0.78, -2.0),
+		Right = Vector3.new(0.95, -1.4, 0.4),
+		Left = Vector3.new(0.1, -1.3, 0.4),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.new(0.05, 0.03, 0.0),
+		FocusGrip = Vector3.new(0.42, -0.74, -1.9),
+		FocusCant = Vector3.new(0.02, 0.015, 0.0),
+		Back = 0.04,
+		Climb = 0.01,
+	},
 	-- The Eye Book poses itself (ViewmodelController.Posers): Grip is only where its palm rests, the point the rig turns
 	-- about and the depth its arms are sized for. Drawn at its own size where its effects are (Reach: the palm is that
 	-- many times as far off as a pistol's grip), its shoulders the Pistol hold's right and the Rifle's left, as far out
@@ -147,6 +174,142 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		LeftRoll = 0,
 		Cant = Vector3.zero,
 		FocusGrip = Vector3.new(1.56, -2.4, -2.52),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 1.3,
+		ArmLength = 5,
+	},
+	-- The Lightning Staff poses itself (staffMotion): Grip is its palm at rest in first person, low on the right with the
+	-- staff standing up out of it, the right shoulder behind it under the view, the left one low and out of the view.
+	Staff = {
+		Scale = 1,
+		Grip = Vector3.new(1.45, -2.1, -2.6),
+		Right = Vector3.new(1.7, -2.4, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.45, -2.1, -2.6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 1.3,
+		ArmLength = 5,
+	},
+	-- The Poison Flask poses itself (flaskMotion): Grip is its palm at rest in first person, low on the right and
+	-- further out than a gun's (Reach), the right shoulder behind it under the view, the left one low and out of the
+	-- view (its hand hangs out of sight).
+	Throw = {
+		Scale = 1,
+		Grip = Vector3.new(1.67, -1.72, -3.6),
+		Right = Vector3.new(1.9, -2.6, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.67, -1.72, -3.6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 1.85,
+		ArmLength = 5,
+	},
+	-- The Dice Cup poses itself (diceMotion): Grip is the cup's middle at rest in first person, low on the right and
+	-- looked down into, 5.3 studs out (Reach: its copy is drawn at full size, so kept small by distance), the shoulders
+	-- as the flask's.
+	Cup = {
+		Scale = 1,
+		Grip = Vector3.new(2.03, -2.73, -5.28),
+		Right = Vector3.new(1.9, -2.6, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(2.03, -2.73, -5.28),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 2.7,
+		ArmLength = 5,
+	},
+	-- The Fireball poses itself (fireballMotion): Grip is its palm at rest in first person, low on the right with the
+	-- ball floating over it, 6 studs out (Reach: its copy is drawn at full size, so kept small by distance), the
+	-- shoulders as the flask's.
+	Cast = {
+		Scale = 1,
+		Grip = Vector3.new(2.665, -2.2, -6),
+		Right = Vector3.new(1.9, -2.6, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(2.665, -2.2, -6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 3.1,
+		ArmLength = 5,
+	},
+	-- The Boombox poses itself (boomboxMotion): Grip is the palm under its base at rest in first person, low on the
+	-- right 5.6 studs out (Reach: its copy is drawn at full size, so kept small by distance), the box turned to show its
+	-- woofers; the shoulders as the flask's.
+	Shoulder = {
+		Scale = 1,
+		Grip = Vector3.new(2.2, -3.0, -5.6),
+		Right = Vector3.new(1.9, -2.6, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(2.2, -3.0, -5.6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 2.9,
+		ArmLength = 5,
+	},
+	-- The Electric Guitar poses itself (guitarMotion): Grip is the strum point at rest in first person, low on the right
+	-- 3.6 studs out, the neck rising off to the left and away with the strings' face ahead, as third person carries it
+	-- (Reach: its copy is drawn at full size, so kept small by distance). Both hands are on it: the right shoulder far
+	-- out to the right at the strings' depth, a little over the strum point, so the strumming forearm comes in from the
+	-- side over the body's top edge to the strings, as a strummer's lies along the body's top front edge; from behind the
+	-- eye it ran through the body, and from low beyond it the hand came up at the strings from below (both sent back).
+	-- The left low and out on the left, so the fretting arm comes in diagonally under the neck and the headstock stays
+	-- clear. The arms are long so their cut ends stay out of the view.
+	Guitar = {
+		Scale = 1,
+		Grip = Vector3.new(1.5, -1.55, -3.6),
+		Right = Vector3.new(5.5, -1.2, -3.9),
+		Left = Vector3.new(-2.4, -4.6, -2.0),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.5, -1.55, -3.6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 1.9,
+		ArmLength = 7,
+	},
+	-- The Whip poses itself (whipMotion): Grip is its palm at rest in first person, low on the right, the handle turned
+	-- in so its coil hangs beside the arm; the shoulders as the Spatula's (its left hand hangs out of the view).
+	Whip = {
+		Scale = 1,
+		Grip = Vector3.new(1.15, -1.1, -2.37),
+		Right = Vector3.new(1.7, -2.4, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.15, -1.1, -2.37),
 		FocusCant = Vector3.zero,
 		Back = 0,
 		Climb = 0,
@@ -253,8 +416,16 @@ local Tune = table.freeze({
 type TViewPiece = {
 	Name: string,
 	IsSpin: boolean,
+	IsCrystal: boolean,
+	-- One of the Hand Crossbow's, posed by crossbowAction off the held tool's own (Shift), its place scaled to the copy.
+	IsCrossbow: boolean,
+	-- A self-posing tool's piece its own controller moves on its Weld (the Dice Cup's dice, the Boombox's cones): its
+	-- parts stay where their mirrors put them, never on the gun's travel.
+	IsWelded: boolean,
 	-- Hidden, as last written: a launcher's rocket that has flown (gunAction.IsGone).
 	IsGone: boolean,
+	-- Its Transparency, as last written: the crossbow's bolt flown, then fading in (crossbowAction.Shift).
+	Fade: number,
 	Last: number,
 	Frame: CFrame,
 	Unframe: CFrame,
@@ -282,6 +453,9 @@ type TView = {
 	Offsets: { CFrame },
 	-- A tool that poses itself (ViewmodelController.Posers): one per part, nil for a gun.
 	Mirrors: { TMirror }?,
+	-- A tool that poses itself and bends (the Whip's lash): each of the copy's Bones beside the held tool's, whose
+	-- Transform it takes each frame.
+	Bones: { { Source: Bone, Copy: Bone } },
 	-- The hold whose Poser draws it.
 	PoseHold: TData.TGunHold,
 	Reach: number,
@@ -336,6 +510,10 @@ ViewmodelController.Focus = 0
 -- each hand's point this frame, in the view's space (+X right, +Y up, -Z ahead of the eye), or nil before it has a
 -- pose. The copy then follows the held tool's own Welds, fades and glow instead of the hold's grips.
 ViewmodelController.Posers = {} :: { [TData.TGunHold]: (tool: Tool) -> (CFrame?, Vector3?, Vector3?) }
+-- Each self-posed hold whose tool bends on its Bones (WhipController's "Whip"): called with the held tool and the
+-- copy's Handle frame (world) this frame, just before the copy takes the held tool's bones, so a bend that depends
+-- on where the tool is drawn (the lash on the floor) is worked out for exactly this frame.
+ViewmodelController.Benders = {} :: { [TData.TGunHold]: (tool: Tool, handle: CFrame) -> () }
 
 local SWAY_STIFFNESS = Tune.SWAY_FREQUENCY * Tune.SWAY_FREQUENCY
 local SWAY_DRAG = 2 * Tune.SWAY_DAMPING * Tune.SWAY_FREQUENCY
@@ -398,6 +576,12 @@ function ViewmodelController.GetHandle(): CFrame?
 	return if ViewmodelController.IsActive and current then current.HandleFrame else nil
 end
 
+-- The copy's Handle part while it is drawn, for effects that ride the tool the player sees.
+function ViewmodelController.GetHandlePart(): BasePart?
+	local current = view
+	return if ViewmodelController.IsActive and current then current.Model.PrimaryPart else nil
+end
+
 local function quiet(part: BasePart)
 	part.Anchored = true
 	part.CanCollide = false
@@ -427,6 +611,17 @@ local function buildArm(character: Model, name: string, size: Vector3, parent: M
 	arm.LocalTransparencyModifier = 0
 	arm.Parent = parent
 	return arm
+end
+
+-- Each Bone of `source` against its twin in `copy`, a clone of it (a clone keeps its children's order), into `into`.
+local function pairBones(source: Instance, copy: Instance, into: { { Source: Bone, Copy: Bone } })
+	local copyChildren = copy:GetChildren()
+	for index, child in source:GetChildren() do
+		local twin = copyChildren[index]
+		if not twin or twin.Name ~= child.Name then continue end
+		if child:IsA("Bone") and twin:IsA("Bone") then into[#into + 1] = { Source = child, Copy = twin } end
+		pairBones(child, twin, into)
+	end
 end
 
 -- Each part of `source` against its twin in `copy`, a clone of it (a clone keeps its children's order), into
@@ -478,7 +673,11 @@ local function build(character: Model, tool: Tool): TView?
 	model.Name = "Viewmodel"
 	local copy = tool:Clone()
 	local sourceOf: { [BasePart]: BasePart }? = if POSED_HOLDS[gun.Hold] then {} else nil
-	if sourceOf then pairParts(tool, copy, sourceOf) end
+	local bones = {}
+	if sourceOf then
+		pairParts(tool, copy, sourceOf)
+		pairBones(tool, copy, bones)
+	end
 	strip(copy)
 	for _, child in copy:GetChildren() do
 		child.Parent = model
@@ -527,7 +726,11 @@ local function build(character: Model, tool: Tool): TView?
 		pieces[index] = {
 			Name = piece.Name,
 			IsSpin = piece.Name == "Spin",
+			IsCrystal = piece.Name == "Crystal",
+			IsCrossbow = crossbowAction.IsPiece(piece.Name),
+			IsWelded = sourceOf ~= nil and piece.Name ~= "Spin" and piece.Name ~= "Crystal",
 			IsGone = false,
+			Fade = 0,
 			Last = #parts,
 			Frame = frame,
 			Unframe = frame:Inverse(),
@@ -556,7 +759,7 @@ local function build(character: Model, tool: Tool): TView?
 		if found then found:Clone().Parent = model end
 	end
 
-	local muzzle = copyHandle:FindFirstChild("Muzzle") :: Attachment?
+	local muzzle = (copyHandle:FindFirstChild("Muzzle") or copyHandle:FindFirstChild("Tip")) :: Attachment?
 	local rightHand = grips.Right
 	local leftHand = grips.Left - Vector3.new(hold.LeftSide, hold.LeftDrop, 0)
 	local cant = CFrame.Angles(hold.Cant.X, hold.Cant.Y, hold.Cant.Z)
@@ -603,6 +806,7 @@ local function build(character: Model, tool: Tool): TView?
 		Parts = parts,
 		Offsets = offsets,
 		Mirrors = if sourceOf then mirrorsOf(tool, parts, sourceOf) else nil,
+		Bones = bones,
 		PoseHold = gun.Hold,
 		Reach = hold.Reach or 1,
 		HandleFrame = CFrame.identity,
@@ -863,6 +1067,11 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local placed = current.Fixed
 	if mirrors then
 		placeMirrors(mirrors, current.Parts, offsets, handle)
+		local bend = ViewmodelController.Benders[current.PoseHold]
+		if bend then bend(tool, handle) end
+		for _, pair in current.Bones do
+			pair.Copy.Transform = pair.Source.Transform
+		end
 	else
 		for index = 1, placed do
 			movedFrames[index] = handle * offsets[index]
@@ -874,8 +1083,27 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local leftHandle = handle
 	for pieceIndex, piece in current.Pieces do
 		local pieceHandle = handle
+		if piece.IsWelded then
+			placed = piece.Last
+			continue
+		end
 		if piece.IsSpin then
 			pieceHandle = handle * piece.Frame * CFrame.Angles(angle, 0, 0) * piece.Unframe
+		elseif piece.IsCrystal then
+			-- Its pose is at the held tool's size: the copy is scaled.
+			local crystalPose = gunSpin.CrystalPose(tool)
+			local scaled = CFrame.new(crystalPose.Position * current.Hold.Scale) * crystalPose.Rotation
+			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
+		elseif piece.IsCrossbow then
+			-- Its place is at the held tool's size: the copy is scaled.
+			local shift, fade = crossbowAction.Shift(tool, piece.Name)
+			pieceHandle = handle * (CFrame.new(shift.Position * current.Hold.Scale) * shift.Rotation)
+			if fade ~= piece.Fade then
+				piece.Fade = fade
+				for index = placed + 1, piece.Last do
+					current.Parts[index].Transparency = fade
+				end
+			end
 		else
 			local amount = gunAction.Amount(tool, piece.Name)
 			if amount ~= 0 then

@@ -31,6 +31,9 @@ local GuiService = game:GetService("GuiService")
 local Workspace = game:GetService("Workspace")
 local UserGameSettings = UserSettings():GetService("UserGameSettings")
 local VRService = game:GetService("VRService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local KeybindsCore = require(ReplicatedStorage:WaitForChild("GlobalShared"):WaitForChild("Core"):WaitForChild("KeybindsCore"))
+local EKeybinds = require(ReplicatedStorage:WaitForChild("Types"):WaitForChild("Enums"):WaitForChild("EKeybinds"))
 
 -- Roblox User Input Control Modules - each returns a new() constructor function used to create controllers as needed
 local CommonUtils = script.Parent:WaitForChild("CommonUtils")
@@ -481,9 +484,11 @@ function ControlModule:OnRenderStepped(dt)
 		self.moveFunction(Players.LocalPlayer, moveVector, false)
 		--end
 
-		-- And make them jump if needed
+		-- And make them jump if needed. The keyboard's and the pad's jump is the player's Jump keys (KeybindsCore),
+		-- held as KeybindsController hears them.
 		self.humanoid.Jump = self.activeController:GetIsJumping()
 			or (self.touchJumpController and self.touchJumpController:GetIsJumping())
+			or KeybindsCore.IsHeld(EKeybinds.Jump)
 	end
 end
 

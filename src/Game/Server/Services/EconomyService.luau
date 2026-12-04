@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local passives = require(script.Parent.Parent.Utils.passives)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -39,13 +40,14 @@ function EconomyService.TrySpendGold(player: Player, amount: number): boolean
 	return true
 end
 
--- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes scale these
--- and only these: packs and bundles grant their advertised amount (GDD 19).
+-- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes and the Gems
+-- passive scale these and only these: packs and bundles grant their advertised amount (GDD 19).
 function EconomyService.AddGameplayGems(player: Player, amount: number): number
 	if amount <= 0 then return 0 end
+	local worn = 1 + passives.Get(player, "Gems")
 	local granted = 0
 	local isGranted = DatabaseService.Update(player, function(profile)
-		granted = math.floor(amount * ShopCore.RunGemsScale(profile))
+		granted = math.floor(amount * ShopCore.RunGemsScale(profile) * worn)
 		profile.Gems += granted
 		return true
 	end)

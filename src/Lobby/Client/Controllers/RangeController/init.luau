@@ -1,7 +1,8 @@
 -- The lobby's shooting range on this client (RangeCore). The shooting is the match's own (WeaponController and the
 -- rest of GlobalClient: the first person, the recoil and shake, the body's jolt, the crosshair and its markers, the
 -- damage numbers); this adds what only the range has:
---   - its dummies drawn where the server has them (some swaying side to side), each an EnemyWorld row the guns aim at,
+--   - its dummies drawn where the server has them (some swaying side to side, its biters striking at whoever comes up
+--     to them: Biters), each an EnemyWorld row the guns aim at,
 --     answering every blow (RangeService's Range.Hit) as an enemy does: the white flash, the jolt away from the
 --     shooter, the stand-in monster's bursts and sounds, and a killed one knocked flat and back up (one the Spatula
 --     killed batted off its stand on the server's flight, launches, and hopped back onto it to get up);
@@ -9,21 +10,24 @@
 --     (Strip): their loadout, or only the gun TRY brought;
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
 --
--- The engine draws at most 255 Highlights; the lobby has no enemies, so the dummies' twelve flashes are its only ones.
+-- The engine draws at most 255 Highlights; the lobby has no enemies, so the dummies' flashes (36: the twelve in lanes,
+-- the three hordes at the back, tools/lobby/range_hordes.py, and the three biters, range_biters.py) are its only ones.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
+local boltFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boltFx)
+local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -33,11 +37,15 @@ local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local Biters = require(script.Biters)
 local Strip = require(script.Strip)
 local Types = require(script.Types)
 
@@ -126,9 +134,18 @@ type TBody = {
 	Corpse: { center: Vector3 },
 	LandMiddle: Vector3,
 	LandAt: number,
+	-- One of RangeCore.BITERS: what it is doing.
+	Biter: Biters.TBiter?,
 }
 
 local RangeController = {}
+
+-- What picks each slot of the strip, left to right; the strip holds at most one gun a tier.
+local SLOT_ACTIONS = table.freeze({ EKeybinds.GunOne, EKeybinds.GunTwo, EKeybinds.GunThree, EKeybinds.GunFour })
+local slotKeys = table.create(#SLOT_ACTIONS)
+for index, action in SLOT_ACTIONS do
+	slotKeys[index] = KeybindsController.Key(action, EKeybindsPlatform.PC)
+end
 
 local state: Types.TRangeState = {
 	Scale = source(1),
@@ -141,10 +158,11 @@ local state: Types.TRangeState = {
 	HeldAt = source(-math.huge),
 	CoverAt = source(-math.huge),
 	UncoverAt = source(-math.huge),
+	SlotKeys = slotKeys,
 }
 local stir = UiClock.Motion(state.Now)
 
-local bodies: { TBody } = {}
+local bodies: { [number]: TBody } = {}
 local nextGatherAt = 0
 -- The last FieldOfView written (frame).
 local fovWritten = BASE_FOV
@@ -248,7 +266,7 @@ local actions: Types.TRangeActions = {
 
 local function gather()
 	local dummies = RangeCore.GatherDummies()
-	if #dummies == 0 then return end
+	if not next(dummies) then return end
 
 	for _, dummy in dummies do
 		local highlight = Instance.new("Highlight")
@@ -264,6 +282,8 @@ local function gather()
 		EnemyWorld:set(entity, Components.CFrame, dummy.Home)
 		EnemyWorld:set(entity, Components.AimShape, dummy.Aim)
 		EnemyWorld:add(entity, Tags.Enemy)
+		-- By its index, the id the range's server names it by (Weapons.Chained's arcs find it so).
+		EnemyWorldRef:List(dummy.Index, entity)
 
 		bodies[dummy.Index] = {
 			Dummy = dummy,
@@ -283,6 +303,7 @@ local function gather()
 			Corpse = { center = Vector3.zero },
 			LandMiddle = Vector3.zero,
 			LandAt = 0,
+			Biter = if dummy.IsBiter then Biters.New(dummy) else nil,
 		}
 	end
 
@@ -290,6 +311,8 @@ local function gather()
 	local params = RangeCore.SightParams()
 	WeaponController.SightParams = params
 	gunFx.FloorParams = params
+	boltFx.FloorParams = params
+	laserFx.SightParams = params
 	EnemyImpacts.SetFloorParams(params)
 end
 
@@ -391,18 +414,31 @@ local function drawBodies(now: number)
 		setAiming(body, over == nil)
 		local feet = feetOf(dummy, serverTime)
 		local pose = flinched(body, feet, now - body.FlinchAt)
-		local isAtRest = dummy.SwayStuds == 0 and over == nil and pose == nil
+		local upright = pose or feet
+		local biter = body.Biter
+		local arms = if biter then biter.Arms else nil
+		local armsTurn, isBiting = CFrame.identity, false
+		if biter then
+			local biterPose
+			biterPose, armsTurn, isBiting =
+				Biters.Step(biter, feet, now, over == nil, body.DownAt, body.Flash, body.IsFlashing)
+			upright *= biterPose
+		end
+		local isAtRest = dummy.SwayStuds == 0 and over == nil and pose == nil and not isBiting
 		if isAtRest and body.IsAtRest then continue end
 		body.IsAtRest = isAtRest
 
 		EnemyWorld:set(body.Entity, Components.CFrame, feet)
-		local upright = pose or feet
 		local frame = flown(body, feet, now)
 			or if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
 		for index, part in dummy.Parts do
 			count += 1
 			moveParts[count] = part
-			moveFrames[count] = (if dummy.IsBody[index] then frame else feet) * dummy.Offsets[index]
+			-- A biter's arms turn at its shoulders (Biters.New); every other part keeps its rest offset.
+			local arm = if arms then arms[index] else nil
+			moveFrames[count] = if arm
+				then frame * arm.Pivot * armsTurn * arm.Rest
+				else (if dummy.IsBody[index] then frame else feet) * dummy.Offsets[index]
 		end
 	end
 
@@ -503,12 +539,14 @@ local function frame()
 	updateTrip(uiNow, now)
 	updateInside(uiNow, now)
 
-	if #bodies == 0 and now >= nextGatherAt then
+	local anyBody = next(bodies)
+	if not anyBody and now >= nextGatherAt then
 		nextGatherAt = now + Tune.GATHER_RETRY_SECONDS
 		gather()
+		anyBody = next(bodies)
 	end
 	local camera = Workspace.CurrentCamera
-	if #bodies > 0 and (camera.CFrame.Position - bodies[1].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE then
+	if anyBody and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE then
 		drawBodies(now)
 	end
 
@@ -560,6 +598,16 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		body.FlinchAt = now
 	end
 
+	if outcome == 3 then
+		-- Knocked flat by a trick's shove: it goes over away from them and gets up whole.
+		EnemyImpacts.EmitHit(body.Look, chest, aim, from)
+		EnemyImpacts.PlayHit(body.Look, chest, heard)
+		body.HitSoundAt = now
+		body.DownAt = now
+		body.IsOverkill = false
+		setAiming(body, false)
+		return
+	end
 	if outcome == 0 then
 		if isCrit then
 			EnemyImpacts.EmitCrit(body.Look, chest, aim, from)
@@ -591,6 +639,19 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	setAiming(body, false)
 	targetHits.Killed:Fire(index, attackerId, damage, isOverkill, chest, nil, isCrit)
 end)
+
+-- A biter winds up at a character: it snarls and rears back (Biters), its arms coming down as the server lands it.
+ServerNetworkRange.Swing.On(function(index: number, targetId: number)
+	local body = bodies[index]
+	local biter = if body then body.Biter else nil
+	if not body or not biter then return end
+	local dummy = body.Dummy
+	Biters.Swing(biter, targetId, dummy.Home.Position + V3_YAXIS * dummy.Aim.x, body.Look)
+	body.IsAtRest = false
+end)
+
+-- A biter's blow on the local player.
+ServerNetworkRange.Struck.On(Biters.Struck)
 
 -- What the strip holds. A withdrawn offer (the player walked out) is let go only once the strip has dropped away, so
 -- its slots leave rather than vanish.
@@ -654,17 +715,16 @@ RangeController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
-		if isProcessed or not state.IsUp() then return end
-		local keyCode = input.KeyCode
-		local index = table.find(Strip.SLOT_KEYS, keyCode)
-		if index then
-			pickSlot(index)
-		elseif keyCode == Strip.PREVIOUS_KEY then
-			step(-1)
-		elseif keyCode == Strip.NEXT_KEY then
-			step(1)
-		end
+	for index, action in SLOT_ACTIONS do
+		KeybindsController.Bind(action, function(isDown: boolean)
+			if isDown and state.IsUp() then pickSlot(index) end
+		end)
+	end
+	KeybindsController.Bind(EKeybinds.PreviousGun, function(isDown: boolean)
+		if isDown and state.IsUp() then step(-1) end
+	end)
+	KeybindsController.Bind(EKeybinds.NextGun, function(isDown: boolean)
+		if isDown and state.IsUp() then step(1) end
 	end)
 
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

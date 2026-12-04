@@ -1,16 +1,15 @@
--- The equipment screen's requests (EquipmentService), each only the piece's Id: whether it is owned and the slot it
--- goes in are the server's.
+-- The equipment screen's requests (EquipmentService): whether a piece or a look is owned and the slot a piece goes in
+-- are the server's.
 
--- Put an owned piece in its slot, taking out whatever was there, worn in one of its looks owned (0 its own, or the
--- number of one of its skins); for a piece already in its slot, change the look. (piece Id, look)
+-- Put an owned piece in its slot, taking out whatever was there. (piece Id)
 event Equip {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u8)
+	data: u8
 }
 
--- Take a piece out of its slot, leaving the slot empty.
+-- Take a piece out of its slot, leaving the slot empty and without a cosmetic.
 event Unequip {
 	from: Client,
 	type: Reliable,
@@ -18,10 +17,21 @@ event Unequip {
 	data: u8
 }
 
--- Draw an owned piece on the avatar or take it off it; worn either way, it still counts. (piece Id, shown)
+-- Draw a slot bare on the avatar or draw it again; what it holds still counts. (slot's number in EquipmentCore.SLOTS,
+-- shown)
 event Show {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, boolean)
+}
+
+-- Draw a slot as an owned piece of that slot in one of its owned looks, whatever piece it holds (never while it holds
+-- none), or as what it holds again. (slot's number in EquipmentCore.SLOTS, piece Id or 0 for what it holds, look: 0 the piece's own or the number of
+-- one of its skins)
+event Cosmetic {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u8)
 }

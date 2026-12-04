@@ -27,6 +27,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
+local Specials = require(script.Specials)
 local Types = require(script.Types)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
@@ -94,6 +95,8 @@ local state: Types.TWeaponsState = {
 	GemsFrom = source(Tune.GEMS_FROM),
 	EquippedAt = source(-math.huge),
 	RefusedAt = source(-math.huge),
+	LockedAt = source(-math.huge),
+	IsHelpOpen = source(false),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -199,8 +202,9 @@ function WeaponsController.Close()
 	BlurController.SetBlurred("Weapons", false)
 end
 
-local function refuse()
-	stamp(state.RefusedAt, UiClock.Now())
+-- `at` is what shakes: the cost block (RefusedAt) unless given another, LockedAt for an EQUIP.
+local function refuse(at: Types.Source<number>?)
+	stamp(at or state.RefusedAt, UiClock.Now())
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
@@ -227,6 +231,8 @@ local actions: Types.TWeaponsActions = {
 		-- Not under levels still asked (the purchase's Sync is held while its Gems fly, and theirs is not), nor while a
 		-- purchase's Gems fly: the gun is not owned on the screen yet, and a second ask's answer would throw them again.
 		if state.Pending() or heldSync or #state.UpgradeAsks() > 0 or not gun or state.Levels()[gun.Id] then return end
+		-- A daily reward's prize is never sold: its slab says the day that gives it.
+		if gun.IsDailyPrize then return end
 		if state.Gems() < gun.Price then
 			refuse()
 			return
@@ -264,9 +270,9 @@ local actions: Types.TWeaponsActions = {
 	Equip = function()
 		local gun = selectedGun()
 		local look = state.Look()
-		if state.Pending() or not gun or not state.Levels()[gun.Id] then return end
-		if not Parts.OwnsLook(state, gun.Id, look) then
-			refuse()
+		if state.Pending() or not gun then return end
+		if not state.Levels()[gun.Id] or not Parts.OwnsLook(state, gun.Id, look) then
+			refuse(state.LockedAt)
 			return
 		end
 		if state.Equipped()[gun.Tier] == gun.Id and Parts.HeldLook(state, gun.Id) == look then return end
@@ -286,6 +292,9 @@ local actions: Types.TWeaponsActions = {
 		pendingGun = gun.Id
 		table.insert(asked, "Show")
 		ClientNetworkLoadout.Show.Fire(if state.Shown() == gun.Id then 0 else gun.Id)
+	end,
+	ToggleHelp = function()
+		state.IsHelpOpen(not state.IsHelpOpen())
 	end,
 	Try = function()
 		local gun = selectedGun()
@@ -391,7 +400,7 @@ local function answer(loadout: TLoadout)
 		SoundsCore.PlayClick()
 	else
 		apply(loadout)
-		refuse()
+		refuse(if pending == "Equip" then state.LockedAt else nil)
 	end
 end
 
@@ -403,8 +412,9 @@ end
 WeaponsController.OnStart = function()
 	-- On a pad: the selection on the picked gun's card as it opens, B shuts it, LB / RB turn its tiers. The pad walks
 	-- the gun cards alone (walking onto one picks it); the info panel's buttons are keys, from anywhere on the page: A
-	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not. L2 / R2 step
-	-- through its looks (while it has more than one); the right stick turns the gun (Turntable).
+	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not, L3 opens its ?
+	-- (on a gun that has one: Y is TRY's here). L2 / R2 step through its looks (while it has more than one); the right
+	-- stick turns the gun (Turntable).
 	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
 	GamepadController.Screen({
 		IsOpen = WeaponsController.IsOpen,
@@ -441,8 +451,20 @@ WeaponsController.OnStart = function()
 			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, Press = actions.Try },
 			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, Press = actions.Show },
 			{
+				Key = Enum.KeyCode.ButtonL3,
+				Button = { "Help" },
+				When = function(): boolean
+					return Specials.ByGunId[state.Selected()] ~= nil
+				end,
+				Press = function()
+					SoundsCore.PlayClick()
+					actions.ToggleHelp()
+				end,
+			},
+			{
 				Key = Enum.KeyCode.ButtonL2,
-				Button = { "Look1" },
+				Button = { "PadSlotLookPrev" },
+				Place = "Slot",
 				When = hasLooks,
 				Press = function()
 					stepLook(-1)
@@ -450,7 +472,8 @@ WeaponsController.OnStart = function()
 			},
 			{
 				Key = Enum.KeyCode.ButtonR2,
-				Button = { `Look{Parts.MAX_LOOKS}` },
+				Button = { "PadSlotLookNext" },
+				Place = "Slot",
 				When = hasLooks,
 				Press = function()
 					stepLook(1)

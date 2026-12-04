@@ -1,0 +1,530 @@
+# Equipment, and where everything comes from (plan)
+
+What equipment does past a plain stat, the damage kinds, passives and debuffs that let a piece favour a weapon, which
+piece each boss and each shop bundle gives, where every weapon and class comes from so a player who never pays still
+has a full ladder, and what the Gems a run pays have to become. Planned on 2026-12-03 from the user's brief, Survive a
+Million Monkeys' equipment, bundles and weapon prices (the user's screenshots), Ballarc's passives, augments and
+debuffs (`../Ballarc/src/Global/Data`) and BeACastleLord's debuffs and runes (`../BeACastleLord/PlanRunes.md`,
+`src/Global/Data/Runes`). Section 11 says what is built. Balance.md is the method for the numbers, PlanWeapons.md the weapons,
+PlanAbilities.md the classes.
+
+## 1. The user's rules
+
+- **Equipment comes from a boss or from a shop bundle**, nothing else (the Knight Helmet, everybody's first piece,
+  aside). It is never bought with Gems.
+- **Weapons and classes come from one of three places**: bought with Gems, dropped by a boss, or in a shop bundle.
+- **A bundle is a theme, and holds a class** as Survive a Million Monkeys' do (section 6). **Its equipment is one
+  accessory, never a set** (2026-12-04): every set is earned in play, and the accessory goes on over any of them.
+- **Four slots: head, torso, legs and an accessory** (2026-12-04). The accessory is worn on the neck, the back or the
+  waist, never the head (it goes with every helmet), and counts for no set (section 4.1).
+- **A boss drops its own body**: the T-Rex its leg armour (it has strong legs), the Spider Queen her fangs and her
+  legs, the legs strapped onto the player's back.
+- **Equipment favours weapons**: damage kinds (fire, lightning, blast...), their area and the like, as Survive a Million
+  Monkeys' Missile Launcher gives +8% explosion radius and +10% explosion damage. They are **passives**, and reading
+  them is a change to every weapon (section 2).
+- **Greater rarities do crazier things**: a trick on screen, not "+x of a stat".
+- **The first time a player beats each boss, it drops one of its pieces for sure**, picked at random. Only the first.
+- **A player who never pays still has a ladder**: every weapon a bundle keeps for itself leaves a hole at its tier and
+  rarity, and that hole gets a weapon a free player can get (section 7).
+- **Gems stay scarce, so the player grinds**, and a level road pays more on the way (section 9).
+
+Survive a Million Monkeys has three slots (head, torso, legs), the three ours had before the accessory, and its boss
+drops are shown chances, not promises (its Cove Bling is the Prototype's at 5%, its Tiki Skirt the Cove King's at 15%).
+
+## 2. Damage kinds, passives and debuffs
+
+The best of the two: **Ballarc's passives** (one registry of stats every source adds into, each with how it stacks)
+and **BeACastleLord's way of making them do something** (a debuff's damage is a share of the blow that set it, a hit a
+piece makes is a share of what woke it, and every way of hitting is one of three kinds: a stat, a mark, a striker).
+
+### 2.1 Every weapon has a kind
+
+A kind is what a weapon's damage is, so a piece can name it. Most weapons are one kind; a few are two, each part of
+them its own.
+
+| Kind | Weapons |
+| --- | --- |
+| **Bullet** | Pistol, UZI, Revolver, Multi Pistol, SMG, Double Barrel, Pump Shotgun, Auto Shotgun, Assault Rifle, AK-47, SCAR, Sniper, Minigun, Heavy Sniper, Machine Gun; the Hand Crossbow's bolt |
+| **Blast** | Rocket Launcher, Grenade Launcher, Dice Cup, the Hand Crossbow's stack blowing, the Fireball's burst |
+| **Fire** | Fireball, the Electric Guitar's pyro |
+| **Poison** | Poison Flask |
+| **Lightning** | Lightning Staff (its bolt, jumps and thunder strike) |
+| **Sound** | Boombox, the Electric Guitar's strum |
+| **Melee** | Spatula, Whip, Ice Hammer, the free twins Moon Dagger and Ghost Katana, the Berserk Axe |
+| **Beam** | Laser Cannon, the free twin Prism Gun |
+| **Arcane** | Eye Book |
+| **Ice** | Ice Hammer's frost |
+
+### 2.2 Passives
+
+One list of stats (`Data/Passives`, Ballarc's shape: each says how it stacks, added, multiplied or flat), and one
+sum per player in a match that equipment, sets, cards, potions and classes all add into. `TEquipmentStat` becomes a
+passive's name, and the cards and potions move onto the same list, so "+10% damage" means one thing everywhere.
+
+| Group | Passives |
+| --- | --- |
+| Body | Max Health, Armor, Regeneration, Lifesteal, Walk Speed |
+| Shooting | Damage, Fire Rate, Crit Chance, Crit Damage, Boss Damage |
+| Kinds | one damage passive a kind: Bullet, Blast, Fire, Poison, Lightning, Sound, Melee, Beam, Arcane, Ice Damage |
+| Shape | **Area** (every radius, reach and cone a weapon deals in), **Pierce** (a bullet goes through one more, a chain jumps once more, a beam keeps more past each body), **Pellets** (one more pellet or ball), **Shove**, **Shot Speed** (what flies), **Duration** (debuffs, puddles, slows), **Charge** (a weapon's big move comes a shot sooner) |
+| Abilities | Haste, Ultimate Charge, Discount |
+| Rewards | Kill Gold, Gems, Jackpot Chance, Boss Drop Luck |
+
+**A shape passive does what its weapon does, or nothing**, and the equipment screen says which (section 2.6). Each
+weapon reads these:
+
+| Weapon | Area | Pierce | Pellets | Shove | Shot Speed | Duration | Charge |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Plain bullet guns | | yes | | | | | |
+| Shotguns, Multi Pistol | | yes | yes | yes | | | |
+| Snipers | the shot's width (`HitRadius`) | yes | | | | | |
+| Fireball | the burst | | | yes | yes | | |
+| Hand Crossbow | the blow | | | | yes | | |
+| Spatula | the sector, the flip | | | the bat | | | the flip |
+| Whip | the sweet spot | | | yes | | | |
+| Boombox | the ring | | | the drop | | the slow | the drop |
+| Dice Cup | every blow | | | yes | | | the lucky throw |
+| Grenade, Rocket Launcher | the blast | | | yes | yes | | |
+| Poison Flask | the splash, the puddle | | | | | the puddle | |
+| Lightning Staff | the jumps, the strike | one more jump | | the strike | | | the strike |
+| Electric Guitar | the cone | | | yes | | | the pyro |
+| Laser Cannon | | more kept past each body | | | | | |
+| Eye Book | the gather, the burst | | | | | | the hole |
+
+Crit passives do nothing for the Eye Book, whose bursts are never crits (Balance.md section 3). **Pierce is the
+strongest shape passive** (a point of it is nearly a body a shot, Balance.md section 4): +1 at most, and only on a
+Legendary or Mythic piece.
+
+### 2.3 Debuffs
+
+What a hit can leave on a body. Ballarc and BeACastleLord hold the same ten (Bloodmark, Burn, Charm, Curse, Freeze,
+Magnetized, Poison, Repulsed, Slow, Stun). Taken here:
+
+| Debuff | What it does | Grows with the run because | Set by itself |
+| --- | --- | --- | --- |
+| **Burn** | a share of the blow that lit it every second, for 3 s; a new hit keeps the hotter fire and the longer time | it is a share of the blow, BeACastleLord's way (Ballarc's flat 2 a second is nothing at wave 30) | the Fireball, the pyro |
+| **Poison** | a stack a hit up to a cap, each stack a share of the body's health a second (a boss takes a tenth) | it is a share of health | the Poison Flask's puddle |
+| **Slow** | walks slower for a moment; never a boss | | the Boombox (`EnemyMovementService.Slow`) |
+| **Chill** | each hit chills a little, slower each time; chilled through, the body is **Brittle** for a moment (takes more from every blow, shatters if it dies so) and thaws, and cannot be chilled again for 2 s | Brittle is a share | the Ice Hammer (foam's `Components.Brittle`) |
+| **Shock** | each hit builds it; full, a strike branches from the body to the ones round it and the build empties | the strike is a share of the hits that built it | the Lightning Staff |
+| **Curse** | takes 5% more from everybody a stack, up to 50% | a share | none: a party piece's |
+| **Execute** | a body under a share of its health dies at once (never a boss) | a share | none |
+
+**Left out**: Freeze and Stun stop a body (no weapon or piece holds a body still, PlanWeapons.md section 2; BeACastleLord
+dropped its Freeze to a chill for the same reason). Charm is the Zombie's Outbreak (PlanAbilities.md). Magnetized and
+Repulsed are the pull and the shove weapons already make.
+
+BeACastleLord's lesson on which debuff suits which weapon: **Burn counts a hit's size, Poison counts hits**, so Burn is
+for the slow heavy guns and Poison for the fast ones. Every debuff is a tint on the body's own Highlight (no new one) and
+its ticks are one `DamageMultiple` a beat (`isTick`, as the flask's puddle ticks).
+
+### 2.4 How a piece uses them
+
+A piece's lines are BeACastleLord's three kinds of rune, made for equipment:
+
+- **A passive**: a number added to the sum (+10% blast damage, +8% area).
+- **A mark**: a debuff its wearer's hits of one kind now leave ("your bullets poison", "your blasts curse").
+- **A striker**: a new hit when something happens (a body killed bursts, a crit arcs, a blow taken throws shards).
+
+**The one rule for strikers**: a striker's hit is a share of the hit that woke it, it carries its piece's marks, and it
+never wakes another striker. So two pieces never loop, and stacking strikers widens a hit over more bodies instead of
+multiplying it on one.
+
+**Later, for a Mythic set**: kinds answering each other (No Rest for the Wicked, through BeACastleLord): a shock on a
+burning body blows up, fire on a poisoned one burns harder.
+
+### 2.5 What changes for each weapon
+
+- `TGun.Kinds` (one or two kinds a weapon, each part of a two-kind weapon naming its own).
+- Every number a passive changes is read through it as it is dealt, on the server and in the range: `GunsCore` for
+  bullets, each spell's Core for its own (`BoomboxCore`'s ring, `DiceCore`'s blows, `FlaskCore`'s puddle...). Every
+  client draws a weapon's area and reach from the same sum, so what is drawn is what hits (a player's blow is dealt a
+  little past what is drawn: `BoomboxCore.Tune.GRACE`).
+- `tools/lune/guns.luau` takes passives in its overrides file, so a weapon can be scored with a piece on.
+
+### 2.6 The equipment screen
+
+A piece's passives are stat rows, its tricks and marks a sentence with the numbers in the accent (Survive a Million
+Monkeys' way), and **a row lights up when it helps a weapon in the player's loadout** ("+8% BLAST AREA: Rocket
+Launcher"), and says so when it helps none of them.
+
+## 3. What each rarity gives
+
+Equipment has no tiers, so its rarity is among every piece (a gun's is inside its tier).
+
+| Rarity | What it gives | From Survive a Million Monkeys |
+| --- | --- | --- |
+| Common | one body passive | Standard Issue: +10 max HP |
+| Uncommon | one passive, more of it | |
+| Rare | a kind's damage and one of its shape passives, or a reward passive no card gives | Hothead (fire damage), Tiki Skirt (walk speed), Harvest Basket (Gems), Lucky Straw Hat (boss drops) |
+| Epic | a **trick** (a striker or a mark, with what sets it off and its recharge), and a passive | Mutagen Tank, Grave Wraps, Ghillie Legs, Baron's Cape, Frankenhead, Epaulettes, Missile Launcher |
+| Legendary | a trick with a big show, and passives | Good Old Days (Red Eye) |
+| Mythic | a trick that changes how its wearer plays, and the piece that closes its set | |
+
+### The rules for a trick
+
+- **Something happens on screen every time it goes off**, with its own sound round (a piece stays silent until then).
+- **What sets it off varies in a fight or is the player's to choose**: kills, kills in a burst, a crit, a blow taken,
+  low health, an ability cast, a landing, walking backwards, standing still, teammates near. Never "when you shoot": a
+  player always shoots, so that is a flat bonus with a picture on it.
+- **No two pieces do the same thing, and none copies a weapon, an ability or a class move.**
+- **It never holds a body still**: it may shove, throw, slow for a moment or hurt.
+- **Its damage grows with the run**: a share of the held gun's shot or of the hit that woke it, never a flat 400
+  (Good Old Days' is a lot at wave 5 and nothing at wave 40, since the bodies grow 15% a wave).
+- **It acts on its own, never on the player's aim**: the player's shots are never steered.
+- **One `DamageMultiple` a pulse**, bodies from the spatial hash, and no new Highlight.
+
+## 4. Sets
+
+A set is three pieces of one name, one a slot (`EquipmentCore.SETS`). Today its bonus is one stat. Here **each set's
+bonus ties its pieces' tricks together** (the Tyrant's stomp grows its shield back), and each set leans to kinds of
+weapon, so a set is a build. Every set is a boss's drop; no bundle holds one.
+
+### 4.1 The accessory
+
+A fourth slot outside every set (the user's, 2026-12-04). A set fills head, torso and legs, so before it a bundle's
+piece could only replace a boss's set, never add to it; the accessory goes on over whatever set is worn.
+
+- **Worn on the neck, the back or the waist, never the head**, so it goes with every helmet (the Headphones hang round
+  the neck). R6's torso carries the attachments for it (`NeckAttachment`, `BodyBackAttachment`, `WaistCenterAttachment`).
+- **Free pieces fill it too**, so Robux never buys a slot play cannot fill: the Hip Pack moves here from the legs, and
+  a boss's other accessories come with it. A bundle's accessory sits in the same band as a boss's: a trick for
+  flavour, never bigger numbers.
+- **It counts for no set**: a set is whole with its three pieces in the head, torso and legs, whatever the accessory.
+
+## 5. The roster
+
+Chances are each player's own roll as the boss dies, as `EquipmentDropsService` rolls today. Numbers are first
+guesses, to measure (section 10).
+
+### Everybody's
+
+| Slot | Rarity | Piece | What it does |
+| --- | --- | --- | --- |
+| Head | Common | **Knight Helmet** | +20 max HP (in, as it is) |
+
+### Every boss: the kind pieces
+
+Every boss drops each at 3%, so any run can roll a piece for the weapon its player likes. One a kind, Survive a Million
+Monkeys' Missile Launcher stats on each (without its trick):
+
+| Slot | Piece | Passives |
+| --- | --- | --- |
+| Torso | **Bandolier** | +8% bullet damage, +5% crit chance |
+| Head | **Blast Goggles** | +10% blast damage, +8% area |
+| Head | **Fire Helmet** | +12% fire damage, burns last 1 s longer |
+| Head | **Gas Mask** | +12% poison damage, puddles last 1 s longer |
+| Legs | **Rubber Boots** | +12% lightning damage, shock builds 20% faster |
+| Legs | **Bass Belt** | +12% sound damage, +8% area |
+| Legs | **Knee Pads** | +12% melee damage, +10% shove |
+| Head | **Laser Visor** | +12% beam damage, +10% kept past each body |
+| Torso | **Rune Scarf** | +12% arcane damage, big moves a shot sooner |
+| Legs | **Snow Boots** | +12% ice damage, chill builds 20% faster (with the Ice Hammer) |
+| Head | **Lucky Clover** | +10% boss drop luck |
+
+### The T-Rex (waves 15 and 45): the Tyrant set, melee and shove
+
+| Slot | Rarity | Chance | Piece | What it does |
+| --- | --- | --- | --- | --- |
+| Torso | Uncommon | 15% | **Knight Shoulders** | 10% less damage taken (in; Rare -> Uncommon, a plain stat the Armor card gives) |
+| Accessory | Rare | 10% | **Hip Pack** | kills pay a jackpot twice as often, 4% instead of 2% (in as a Legs piece, +20% kill Gold at Epic, the Greed card's stat; moves to the accessory, 2026-12-04) |
+| Head | Epic | 5% | **Rex Skull** (set) | **Roar**: dropping under 30% health, a roar shoves every body within 20 studs 12 studs back, and for 3 s every blow takes half. Recharges after 60 s. +15% shove |
+| Torso | Legendary | 3% | **Fossil Plate** (set) | **Bone Shield**: every 20 s a plate of bone grows on the back and takes the next blow whole, then bursts into shards that hit every body within 10 studs. +25 max HP |
+| Legs | Mythic | 1% | **Rex Legs** (set, the user's) | **Stomp**: landing from a jump shakes the ground: bodies within 14 studs take 4 times the held gun's shot and are thrown up and back. Every 5 s. +10% walk speed, +15% melee damage |
+
+**The Tyrant set**: every stomp grows the Fossil Plate back if it is gone, and Roar recharges twice as fast.
+
+**The first T-Rex a player beats drops one of its own pieces they do not have for sure** (as every boss's first fall
+does), picked by the pieces' chances (so most often the Knight Shoulders or the Hip Pack). Never a kind piece: the
+guarantee is the boss's own body.
+
+### The Spider Queen (wave 30): the Brood set, poison and slows
+
+She also drops the Mage set, as she does today (below).
+
+| Slot | Rarity | Chance | Piece | What it does |
+| --- | --- | --- | --- | --- |
+| Legs | Rare | 10% | **Silk Pouch** | +15% Gems a run pays |
+| Legs | Epic | 5% | **Silk Boots** (set) | **Silk Trail**: running lays a line of silk behind for 4 s; a body crossing it is slowed 40% for 1.5 s. +20% duration |
+| Head | Legendary | 3% | **Queen's Fangs** (set, the user's: a mask of her mandibles over the mouth) | **Bite**: a body killed within 10 studs is bitten: 3 health back and +3% damage for 5 s, up to +30%. Mark: every hit poisons. +15% poison damage |
+| Torso | Mythic | 1% | **Spider Legs** (set, the user's: her legs strapped on the back) | four legs over the shoulders **stab the nearest bodies within 12 studs on their own**, a stab every 0.4 s for half the held gun's shot; every 20 kills they rear up and **impale** every body within 12 studs at once (her Impale, the player's way) |
+
+**The Brood set**: the legs impale every 12 kills, their stabs carry the Fangs' poison, and silk is laid under every body
+they impale.
+
+### The armour packs' sets: boss drops
+
+The Berserk and Mage sets (the bought Minecraft packs) stay boss drops, as they are in the data today: Berserk from
+the T-Rex, Mage from the Spider Queen, 2% a piece. They can move to bosses still to come, so each boss keeps one set.
+
+**The Berserk set** (Mythic, three skins kept), melee and crits:
+
+| Slot | Piece | What it does |
+| --- | --- | --- |
+| Head | **Berserk Helmet** | **Rage**: every blow taken gives +5% damage for 6 s, up to +40%. +10% crit damage |
+| Torso | **Berserk Armor** | **Spikes**: a body whose blow lands is thrown back and takes 3 times the blow. +15% armor |
+| Legs | **Berserk Leggings** | **Unstoppable**: bodies walked into are shoved aside, so a crowd never pins its wearer. +15% melee damage |
+| Set | | under 30% health, +50% fire rate and 2 health a kill |
+
+**The Mage set** (Mythic, three skins kept), arcane and abilities:
+
+| Slot | Piece | What it does |
+| --- | --- | --- |
+| Head | **Mage Hat** | **Spellbound**: every ability cast also looses 5 arcane bolts at the nearest bodies within 30 studs. +15% arcane damage |
+| Torso | **Mage Robe** | **Rune Circle**: standing still for a second draws a circle of runes 8 studs round the feet; inside it the abilities recharge twice as fast, and a body stepping in is thrown out |
+| Legs | **Mage Boots** | **Mana Surge**: each ability cast gives +30% fire rate and walk speed for 4 s. Big moves a shot sooner |
+| Set | | 25% faster abilities (as today), and Spellbound's bolts double |
+
+### The bundles' accessories
+
+One a bundle, each leaning to its bundle's weapon, so a bundle reads as a weapon and the piece that makes it sing.
+Mythic, every one new (models, tricks, sound rounds); numbers are first guesses.
+
+| Bundle | Piece | Worn | What it does |
+| --- | --- | --- | --- |
+| Musician | **Headphones** | round the neck | **Hype**: kills under 1.5 s apart build hype, +2% damage each up to +30%; it drains when the kills stop. At full hype each kill throws a note at the nearest body for half the kill shot. **Encore**: the Boombox and the Electric Guitar deal 20% more, and full hype charges their big move (the drop, the pyro) at once. +10% sound damage |
+| Berserker | **War Horn** | on the hip | **Call to Arms**: every 25 melee kills the horn blows: for 6 s melee swings reach 30% wider and shove twice as far (no heal: the Berserk Axe's kills heal already). +10% melee damage |
+| Mage | **Crystal Orb** | floating over the shoulder | **Gather**: a body an arcane burst kills leaves a wisp the orb draws in; at 10 wisps the orb lets out a ring of light that shoves every body within 10 studs and deals them half the held gun's shot. +10% arcane damage |
+
+The Musician set it came from is dropped: the Rocker Jacket's Stage Dive and the Platform Boots' Moonwalk wait for a
+boss of their own.
+
+## 6. Bundles
+
+### What Survive a Million Monkeys sells (the user's screenshots)
+
+| Bundle | Robux | Holds |
+| --- | --- | --- |
+| Commander | 599 | Commander (Legendary class), Epaulettes (torso gear, exclusive), Field Marshal (title, exclusive), 2,000 medals |
+| Gunslinger | 899 | Outlaw class, Dead Man's Hand (Legendary revolver), 50,000 Gems |
+| Pyromaniac | 949 ("save 55%") | Phoenix (Legendary pistol, exclusive), Hothead (head gear, exclusive), Flame Emperor (title, exclusive), Pyromaniac class (Epic), Flamethrower (tier 4 Rare weapon) |
+
+So a bundle there is **a class, one or two weapons, one piece of gear, a title and some currency, for 599 to 949**, its
+exclusive things tagged as such. 50,000 Gems there is about two and a half runs to wave 30.
+
+### Ours
+
+| Bundle | Robux | Class | Weapons | Equipment | Also |
+| --- | --- | --- | --- | --- | --- |
+| **Berserker** | 849 | Werewolf (recommended: PlanAbilities.md's pure brawler) | **Berserk Axe** (new, below) | War Horn | BERSERKER title, Gems |
+| **Mage** | 899 | Ghost (recommended: Witching Hour is the nearest to a spell) | Eye Book (tier 4 Mythic) | Crystal Orb | ARCHMAGE title, Gems |
+| **Musician** | 949 | Vampire (recommended: the goth rock star; Blood Rain under a red sky is a concert) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | Headphones | ROCKSTAR title, Gems |
+
+- **Priced inside Survive a Million Monkeys' band** (599 to 949), now each holds one piece as theirs do: the
+  Musician, with two weapons, at the Pyromaniac's 949; one weapon less, 50 less.
+- **Gems in each: about 2,000**, two and a half runs to wave 30 at section 9's rate, the share theirs gives.
+- **The class.** The four planned classes are monsters (PlanAbilities.md: unlocking one reads as being bitten or turned),
+  and each bundle takes the nearest. The other way: a class of the bundle's own theme (a Berserker, a Mage, a Rockstar),
+  outside the monster fantasy. The user's call.
+- **Titles** are new: a word under the name on the head tag (`HeadTagService` draws level and class today).
+- **A bundle holds an accessory, never a set** (section 4.1): its accessory is no stronger than a boss's, and its
+  weapons have free twins (section 7), so Robux buys a theme and a look, never more than play can get.
+- The Survivor bundle (Human, which everybody has) is to be sorted out later.
+
+**The Berserk Axe** (bundle only, tier 3 Legendary beside the Lightning Staff, so no hole and no twin): a two-handed axe
+that chops a wide arc in front, every body in it, **harder the lower its wearer's health** (up to twice at a fifth of
+it: Ballarc's Berserker augment as a weapon), each kill healing a little. A melee that pays for standing close and
+hurt; no other weapon reads its holder's health. Built on the melee swing (`SpatulaCore`'s sector, its own hold).
+
+## 7. Weapons: where each comes from, and the ladder
+
+**The rule**: every tier keeps a weapon at every rarity a free player can get. A weapon a bundle keeps has a **free
+twin** of its tier and rarity, scored in the same band (Balance.md section 3), never under it. A bundle weapon that is
+an extra at a rarity that already has a free one (the Berserk Axe) needs none.
+
+| Tier | Common (free) | Uncommon (Gems) | Rare | Epic | Legendary | Mythic |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball | Hand Crossbow | Spatula |
+| 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Musician)** / free twin | Dice Cup |
+| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Poison Flask | Lightning Staff, **Berserk Axe (Berserker)** | **Electric Guitar (Musician)** / free twin |
+| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | **Ice Hammer (planned)** | Laser Cannon | **Eye Book (Mage)** / free twin |
+
+The rest stay on Gems, some also in a bundle or a day's reward as a shortcut (the Revolver in the Starter Pack, four
+in the Arsenal Bundle, the Heavy Sniper in the Survivor Bundle).
+
+**The free twins** (the user picks them later; recommended from PlanWeapons.md section 5):
+
+| Hole | Taken by | Recommended | Other picks |
+| --- | --- | --- | --- |
+| Tier 2 Legendary | Boombox | **Moon Dagger**: thrown like a boomerang, cuts the line out and again on the way back (`lunar_crescent_dagger`) | Saw Launcher |
+| Tier 3 Mythic | Electric Guitar | **Prism Gun**: a beam that splits into a rainbow fan at the first body it hits | Shrink Ray |
+| Tier 4 Mythic | Eye Book | **Ghost Katana**: each swing throws a wide slash of petals through a line (`sakura_ghostkatana`) | Shrink Ray |
+| Tier 4 Epic | empty today | **Ice Hammer**, as planned | |
+
+**In the code**: a gun gets `Bundle: string?` (later `Drop`). A bundle's gun keeps its `Price` as its worth (the tier's
+order, the bundle's saving), the weapons screen shows the bundle in its place (Survive a Million Monkeys draws such a
+gun locked, with its bundle's mark), `LoadoutService` refuses to sell it, and the daily rewards and the featured offer
+leave it out.
+
+## 8. Classes: where each comes from
+
+| Class | From |
+| --- | --- |
+| Human | everybody's |
+| Zombie | Gems: the zombies are the waves every player fights, the first class to work toward |
+| Werewolf | the Berserker bundle |
+| Ghost | the Mage bundle |
+| Vampire | the Musician bundle |
+| later classes | Gems, or a boss's drop (bitten), with the promise below |
+
+A class has no Gems price yet (`ShopCore.GemsWorth` says so). A bundle's class is a side step, never stronger than a
+Gems one, as its weapons are.
+
+## 9. Gems
+
+### Where they stand
+
+A run to wave 30, extracted, pays 134 Gems (2 a wave, 20 a boss, +20% a boss for extracting) in about 29 minutes
+(Balance.md section 9's waves and bosses, with 9 s of countdown and cards between waves): **282 Gems an hour**.
+
+| | Survive a Million Monkeys (the user's numbers) | Here today |
+| --- | --- | --- |
+| A run to wave 30 | about 20,000 Gems | 134 |
+| Tier 1 specials | 2,500 to 45,000: under 1 to 2 runs | 1,200 to 2,000: 9 to 15 runs |
+| Tier 2 | 20,000 to 50,000: 1 to 2.5 runs | 3,400 to 4,500: 25 to 34 runs |
+| Tier 3 | 45,000 to 90,000: 2 to 4.5 runs | 8,000 to 14,000: 60 to 104 runs |
+| Tier 4 | 250,000 to 450,000: 12.5 to 22.5 runs | 16,000 to 26,000: 119 to 194 runs (57 to 92 hours) |
+
+Ours takes about ten to twenty-five times as many runs as theirs, before Gems spent on anything else (gun and ability levels, the
+Mutation Lab).
+
+### The recommendation
+
+- **Gems stay small numbers; the run pays three times what it does** (`RoundCore` `ROUND_GEMS` 2 -> 6,
+  `BOSS_ROUND_GEMS` 20 -> 60): 403 a run to wave 30, extracted.
+- **A level road pays about as much again**: every level a prize (Gems, an equipment roll, a gun at the milestones,
+  a skin), like a battlepass's free track; a paid track of fixed prizes can come later (never random prizes for Robux).
+  XP is 4% of a level a wave, so a level is about a run to wave 25.
+- Together, about 800 Gems a run, and the ladder in runs to wave 30:
+
+  | | Runs | Hours |
+  | --- | --- | --- |
+  | Tier 1 Mythic (2,000) | 2.5 | 1.2 |
+  | Tier 2 Mythic (4,500) | 5.6 | 2.7 |
+  | Tier 3 Mythic (14,000) | 17 | 8 |
+  | Tier 4 Mythic (26,000) | 32 | 15 |
+
+  One and a half to four times Survive a Million Monkeys' runs (tier 3 the steepest), the top a few weeks of play, and the first specials in the
+  first session.
+- **What else is priced in Gems moves with it**: the gun and ability levels (`LoadoutCore.LevelCost`), the Gem packs
+  (2,500 for 99 R$ is about three runs then), the daily rewards and quests. A lune tool (`tools/lune/gems.luau`) that
+  adds up a week of play (runs, quests, daily rewards, the road) and prints when each step of the ladder is reached
+  would say it before any number moves.
+
+## 10. Balance
+
+- **Equipment is not in the tools.** `guns.luau` and `run.luau` count no piece (Balance.md section 6). Before the
+  numbers above go in, `run.luau` takes a worn outfit as it takes a hand of cards, and each boss fight is timed with a
+  whole Mythic set on: it must not drop to about a minute (Balance.md section 9, step 4).
+- **The kind and shape passives move each weapon's score**: run `guns.luau` with each set's passives on, so no set
+  lifts a weapon past its tier's next starter by more than the whole set's share (+30% at most).
+- **A bundle weapon and its twin** are placed in their tier's band with `guns.luau` like every special.
+
+## 11. What is built, and what is left
+
+**Built on 2026-12-03** (the ground; no new piece, bundle or weapon yet):
+
+- **Gems x3**: `RoundCore` `ROUND_GEMS` 2 -> 6, `BOSS_ROUND_GEMS` 20 -> 60.
+- **Passives**: `PassivesCore` (every passive, how a row writes it, the kinds' damage passives, the cards' passives);
+  the server's `Game/Server/Utils/passives` sums cards, potions, equipment and the console's into one number a passive,
+  and every service reads it there: Damage (EnemiesService), Max Health and Regeneration (CharacterService), Lifesteal
+  (UpgradesService), Fire Rate (WeaponService), Haste, Discount and Ultimate Charge (AbilityService), Kill Gold and
+  Jackpot Chance (RoundService), Gems (EconomyService), Boss Damage (EnemiesService, on each boss's own figure), Drop
+  Luck (EquipmentDropsService). The client adds what it wears to its own fire rate, walk speed, ability prices,
+  cooldowns and ultimate (Walk Speed is the client's alone, as the Speed card is). `TEquipmentStat` is a passive's
+  name; equipment rows are written by `PassivesCore.Text`. Armor is left as it was (the card and the equipment
+  multiply, each capped as before).
+- **Damage kinds**: `TGun.Kinds` on every gun (section 2.1's table).
+- **A weapon as its holder holds it**: `PassivesCore.Shape` lays the holder's kind damage, area, pierce, pellets,
+  shove, shot speed, durations, big-move charge, crits and marks on the gun's record. The server shapes every shot
+  (WeaponService, and the lobby's range) by what the shooter wears (`EquipmentService.WornOf`), every client shapes it
+  the same way from what each player wears (`Utils/wornEquipment`, fed by `Equipment.Worn`, which now also carries
+  the pieces worn and not shown). Crits read `GunsCore.CritChance` / `CritMultiplier`. A part of a second kind (the
+  Fireball's splash, the Electric Guitar's pyro, the Hand Crossbow's blow) takes its own kind's damage.
+  The spells' own numbers follow it too, on the server, the range and every client: each Core function that reads a
+  reach, a big move's count, a shove or a slow takes the shaped gun (Area: the Spatula's sector, flip, bowl and
+  landing, the Whip's sweet spot, the dice's blows, the Electric Guitar's cone, the Eye Book's eye and hole; Charge:
+  the flip, the drop, the lucky throw, the pyro, the hole, the thunder strike; Shove; Duration: the Boombox's slow).
+  Each model's charge meter counts to the shaped count on its own cells. The Dice Cup's mega throw stays every sixth
+  lucky one (`DiceCore.MegaEvery`), so Charge brings it six times as many throws sooner as the lucky throw.
+  The weapons screen's ? says each special's big move and durations as the player's worn pieces make them
+  (`WeaponsController/Specials.Worn`, worked out as the screen opens; `DetailParts.Explain` measures words that change).
+- **Debuffs**: `DebuffsService` and `DebuffsCore` (Burn, Poison, Chill to Brittle and its shatter, Shock and its
+  strike, Curse, Execute; Slow was in), laid by a weapon's marks (`TGun.Marks`, a piece's `TEquipment.Marks` by kind)
+  through `WeaponService/Hit` after the blow, ticks batched by caster and figure, extra damage taken through
+  `Components.Vulnerable` (EnemiesService gives every multiplied body its own figure: foam, debuffs, bosses).
+  `DebuffsController` tints each body's own Highlight (`EnemiesController.SetTint`) and draws a shock's arcs. No weapon
+  sets a debuff by itself yet: that is content, with a balance round each.
+- **Drops**: each player's fights counted by boss (`TProfile.BossFights`); each boss's first fall drops one of its own
+  pieces for sure (by their chances); a boss's Mythics drop for sure by the 60th fight; Drop Luck multiplies every
+  chance.
+- **Shop**: a bundle can hold equipment (`TContent` kind `Equipment`, granted in `ShopService`; `EquipmentService` sends
+  the new piece whenever a profile change gives one). `TGun.Bundle`: never sold for Gems (`LoadoutService`), warned if
+  named as a day's prize or a featured gun.
+- **Console**: `passive <name> <value> [who]` adds to a passive in a match (it shapes the weapons on the server only:
+  other clients draw what is worn), `debuff <name> [strength] [radius]` lays one on the bodies round you.
+
+**Modelled on 2026-12-03** (source files and previews only: not uploaded, no data files): the T-Rex's three set
+pieces, Rex Skull, Fossil Plate and Rex Legs (`Assets/models/Equipment/blocky/make_rex.py`, Models.md section 36). The
+Rex Legs carry a pelvis and a short tail on the waist; the Rex Skull is a hood of the boss's whole skull, the face
+between its jaws.
+
+**Modelled on 2026-12-04** (source files and previews only: not uploaded, no data files, no tricks): the Spider
+Queen's three set pieces (`Assets/models/Equipment/blocky/make_brood.py`, Models.md section 37). What the models
+are, where they differ from section 5's first words:
+
+- **Queen's Fangs**: not a mask. Her jawbone under the wearer's mouth, hinged on the sides of the head, a chelicera
+  and a steel fang under each arm (the user's pick of two; the one with her eyes too was dropped, and her whole face
+  as a mask and her head as a hood were sent back before it).
+- **Spider Legs**: her thorax down the small of the back, her abdomen out behind the waist as the Rex's tail goes
+  out, **six** legs (a pair over the shoulders, a pair behind the arms, a pair down to the ground), and one of her
+  eggs held on the chest. The trick's text in section 5 still says four legs.
+- **Silk Boots**: silk wound round the foot and shin, her knee and its tower on the wearer's. No blade: the blades
+  are the back's.
+- The Silk Pouch has no model yet.
+
+**Left:**
+
+1. **Tricks**: the Tyrant set's three are built (2026-12-03): `TEquipment.Trick`, numbers and words in `TricksCore`,
+   one kind module a trick on each side (`EquipmentTricksService/Tricks`, `EquipmentTricksController/Tricks`), blows
+   softened through `CharacterService.AddGuard`, the set's tie (stomps regrow the shield, the roar recharges in half
+   the time) in the service's init, effects `Assets/effects/tyrant`. They play in a match and in the lobby's shooting range
+   (each place hands the service its field: `Game/Server/Utils/tricksArena`, `RangeTricksService`, whose three biters,
+   dummies past the counter, strike at whoever comes up to them so the shield and the roar can be tried). Not balanced (`guns.luau`, `run.luau` count no
+   trick), silent until a sound round. Every other piece's trick is still to build.
+   2026-12-04: the Bone Shield's bubble measured round the posed body (8.05 across, VFX.md 62); the stomp's readiness
+   shown on the legs (dark and filling, then a glint, a bright breathing crystal and motes; charged in the air); and
+   the set moves (`EquipmentWearController/Joints`, Animations.md 29: the tail sways, lags turns, is slammed by
+   landings and lashed by the roar, the jaw drops for the roar). The tail's bones and the jaw are meshes of their own
+   on joints (Models.md 36, "Moving parts"), uploaded 2026-12-04. The roar plays on the body too (`roarPose`: the chest
+   back, the head rearing and shaking, the jaw easing open, the breath out of the jaws), and every trick's rings end
+   at what it deals (VFX.md 62). The `StompReady` cue joins the listening round's list.
+2. **Content**: the pieces of section 5, the kind pieces on every boss (a `Drop` for any boss), the bundles, titles,
+   the Berserk Axe and the free twins, their models (Models.md section 22, the gun kit) and sound rounds.
+3. **The weapons screen** shows a bundle gun's bundle in place of a price, locked; **the equipment screen** lights a
+   row that helps a gun in the loadout and writes a piece's marks and trick.
+4. **Gems**: `tools/lune/gems.luau` and the level road (section 9).
+5. **The tools**: `guns.luau` with passives in its overrides file, `run.luau` with a worn outfit (section 10).
+6. ~~**The accessory slot**~~: built 2026-12-04. `"Accessory"` in `TEquipmentSlot` and the last of
+   `EquipmentCore.SLOTS` (the wire's slot numbers and bits run on it as they were); `EquipmentCore.SET_SLOTS` (head,
+   torso, legs) is what `WholeSet` and the info panel's set count read, so an accessory never breaks a set; the Hip
+   Pack is an Accessory. The equipment page: a fourth slot in WEARING and COSMETICS (WEARING over the grid's
+   ITEMS row, four 140 x 114 slots 22 apart down to the skin row, `Stage.luau`), the info panel's slot glyphs the
+   same marks (`Info.luau`), and the grid's five filter tabs as marks
+   (`Grid`, `OpenHelmet`, `Chestplate`, `Greaves`, `Amulet`, tinted as the words were). Rendered in rur and swept;
+   played in Studio by the user.
+
+## 12. The user's calls still open
+
+1. The bundles' classes: the nearest monster class (Werewolf, Ghost, Vampire) or a class of the bundle's own theme.
+2. The free twins (later).
+3. The Survivor bundle (later).
+4. Titles: in, as Survive a Million Monkeys has them, or not.
+5. Which free pieces join the Hip Pack in the accessory (the Lucky Clover, the Silk Pouch, the kind pieces), and the
+   bundles' War Horn and Crystal Orb (first proposals).
+
+Found in a lobby playtest on 2026-12-04, not changed: the Hip Pack, now in the Accessory slot, is worn with the Rex
+Legs, and both hang off `WaistCenterAttachment` (the pack's belt and the Rex pelvis in one place): not looked at.
+
+Found while reading, not changed: the Survivor and Arsenal bundles' descriptions still name the old guns (M107,
+SPAS-12, Dragunov, M249 SAW) where they give the Heavy Sniper, Pump Shotgun, Sniper and Machine Gun.

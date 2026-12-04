@@ -3,7 +3,6 @@
 -- pull are shoves (EnemyMovementService.Push), the bursts DamageMultiple.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)
-local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementService)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -13,6 +12,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local Hit = require(script.Parent.Parent.Hit)
 local Types = require(script.Parent.Parent.Types)
 
 local EyeTune = EyeBookCore.Tune
@@ -66,7 +66,7 @@ function Eye.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vecto
 	local point = origin + direction * math.min(reach, wallDistance)
 	local now = TimeCore.GameClock
 
-	if EyeBookCore.IsHole(count) then
+	if EyeBookCore.IsHole(count, gun) then
 		local look = Vector3.yAxis * Tune.FLOOR_LOOK_UP
 		local floor = sightCast(point + look, -Vector3.yAxis * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH))
 		local at = if floor then floor.Position else point
@@ -143,7 +143,7 @@ local function burst(spell: TCast, radius: number, damage: number)
 	for _, enemyEntity in candidates do
 		burstList[#burstList + 1] = enemyEntity
 	end
-	if #burstList > 0 then EnemiesService.DamageMultiple(spell.Caster, burstList, damage) end
+	if #burstList > 0 then Hit.Multiple(spell.Caster, spell.Gun, burstList, damage) end
 end
 
 -- One spell's frame; false once it is spent.
@@ -159,19 +159,24 @@ local function stepCast(spell: TCast, now: number, dt: number): boolean
 		if position then spell.At = Vector3.new(position.x, spell.At.Y, position.z) end
 	end
 
+	local gun = spell.Gun
 	if now < spell.EndAt then
 		if not spell.IsHole then
-			drag(spell, EyeTune.GATHER_RADIUS, gatherSpeed, EyeTune.GATHER_STOP, dt, now)
+			local gather = EyeBookCore.EyeRadii(gun)
+			drag(spell, gather, gatherSpeed, EyeTune.GATHER_STOP, dt, now)
 		elseif now >= spell.LandAt + PULL_AT and now < spell.LandAt + COLLAPSE_AT then
-			drag(spell, EyeTune.PULL_RADIUS, EyeBookCore.PullSpeed, EyeTune.PULL_STOP, dt, now)
+			local pull = EyeBookCore.HoleRadii(gun)
+			drag(spell, pull, EyeBookCore.PullSpeed, EyeTune.PULL_STOP, dt, now)
 		end
 		return true
 	end
 
 	if spell.IsHole then
-		burst(spell, EyeTune.HOLE_BURST_RADIUS, spell.Gun.HoleDamage or spell.Gun.Damage)
+		local _, holeBurst = EyeBookCore.HoleRadii(gun)
+		burst(spell, holeBurst, gun.HoleDamage or gun.Damage)
 	else
-		burst(spell, EyeTune.BURST_RADIUS, spell.Gun.Damage)
+		local _, eyeBurst = EyeBookCore.EyeRadii(gun)
+		burst(spell, eyeBurst, gun.Damage)
 	end
 	return false
 end

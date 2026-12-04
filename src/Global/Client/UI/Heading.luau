@@ -135,7 +135,8 @@ end
 -- A title's row: its glyph (nil for none) and words, laid left to right from the frame's left, on its middle line.
 -- `kind` is "Window", "Panel" or "Section". `spec.Color` tints the words (white by default); `spec.Slide` (px added to
 -- X, ScreenMotion.Title) and `spec.Shown` (0 to 1, ScreenMotion.Shown) are its motion, nil for still. Returns the row,
--- placed by `props` (its AnchorPoint is (0, 0.5): Position is the row's left and middle).
+-- placed by `props` (its AnchorPoint is (0, 0.5): Position is the row's left and middle; with `spec.Align` "Right" it
+-- is the row's right end, for a title that mirrors one across the screen).
 function Heading.Title(
 	kind: string,
 	spec: {
@@ -144,10 +145,12 @@ function Heading.Title(
 		Color: any?,
 		Slide: (() -> number)?,
 		Shown: (() -> number)?,
+		Align: ("Left" | "Right")?,
 	},
 	props: { [any]: any }
 ): Frame
 	local size, glyphSize = table.unpack(TITLE_SIZES[kind])
+	local isRight = spec.Align == "Right"
 	local faded = function(): number
 		return if spec.Shown then 1 - spec.Shown() else 0
 	end
@@ -167,6 +170,7 @@ function Heading.Title(
 		props,
 		create("Frame")({
 			Name = "Row",
+			AnchorPoint = Vector2.new(if isRight then 1 else 0, 0),
 			Position = function()
 				return UDim2.fromOffset(if spec.Slide then math.round(spec.Slide()) else 0, 0)
 			end,

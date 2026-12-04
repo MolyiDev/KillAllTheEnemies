@@ -546,7 +546,15 @@ local function state(phase: string, moment: string)
 			LandedAt = source(-math.huge),
 		},
 		Avatar = source(avatar()),
-		Keys = { Skip = Enum.KeyCode.N, Turn = Enum.KeyCode.T, Upgrade = Enum.KeyCode.V, Health = Enum.KeyCode.C },
+		Keys = {
+			Skip = Enum.KeyCode.N,
+			Turn = Enum.KeyCode.T,
+			Upgrade = Enum.KeyCode.V,
+			Health = Enum.KeyCode.C,
+			Gun = function()
+				return Enum.KeyCode.One
+			end,
+		},
 		PadKeys = {
 			Skip = Enum.KeyCode.DPadRight,
 			AutoSkip = Enum.KeyCode.DPadLeft,

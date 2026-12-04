@@ -26,6 +26,7 @@ local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local NavService = require(script.Parent.NavService)
 local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
+local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
@@ -34,7 +35,6 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -283,7 +283,7 @@ end)
 -- Lifesteal: a kill of his own heals the killer.
 EnemiesService.OnEnemyDied:Connect(function(_, _, killer: Player?)
 	if not killer then return end
-	local heal = upgradeStats.Get(killer, EUpgradesIds.Lifesteal)
+	local heal = passives.Get(killer, "Lifesteal")
 	if heal <= 0 then return end
 	local characterEntity = getCharacterEntityFromPlayer(killer)
 	if characterEntity then CharacterService.Heal(characterEntity, heal) end
@@ -328,6 +328,7 @@ end :: TPlayerEvents.OnPlayerConnected
 UpgradesService.OnPlayerDisconnected = function(player: Player)
 	runs[player] = nil
 	upgradeStats.Clear(player)
+	passives.Clear(player)
 	-- The leaver may have been the last one picking.
 	releaseRoundIfDone()
 end :: TPlayerEvents.OnPlayerDisconnected

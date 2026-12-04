@@ -75,6 +75,20 @@ return {
 			HeldAt = source(-math.huge),
 			CoverAt = source(if moment == "Try" then at else -math.huge),
 			UncoverAt = source(if moment == "Try" then at + 0.3 else -math.huge),
+			SlotKeys = {
+				function()
+					return Enum.KeyCode.One
+				end,
+				function()
+					return Enum.KeyCode.Two
+				end,
+				function()
+					return Enum.KeyCode.Three
+				end,
+				function()
+					return Enum.KeyCode.Four
+				end,
+			},
 		}
 		local hasPicked = false
 

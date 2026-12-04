@@ -51,6 +51,8 @@ local Fall = table.freeze({
 
 -- The name of the weld Attach puts on a piece's handle, by which a copy of a body tells its pieces from its own hats.
 local WELD_NAME = "EquipmentWeld"
+-- The handle's attachment that says where a moving piece turns (build_models.luau), never the one it is worn by.
+local PIVOT_NAME = "Pivot"
 
 export type TPiece = {
 	Accessory: Accessory,
@@ -59,6 +61,8 @@ export type TPiece = {
 	-- The attachment in the handle it is worn by, and the one on the body it is welded to (nil when the body has none).
 	Attachment: Attachment,
 	BodyAttachment: Attachment?,
+	-- Where a piece that turns on a joint turns (a tail bone, a jaw: EquipmentWearController's Joints), in the handle.
+	Pivot: Attachment?,
 	Weld: Weld?,
 	-- The mesh's own scale, as it rests, and the handle's size (what a handle with no SpecialMesh is scaled by).
 	BaseScale: Vector3,
@@ -116,7 +120,15 @@ end
 local function pieceOf(accessory: Accessory): TPiece?
 	local handle = accessory:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then return nil end
-	local attachment = handle:FindFirstChildOfClass("Attachment")
+	local attachment, pivot = nil, nil
+	for _, child in handle:GetChildren() do
+		if not child:IsA("Attachment") then continue end
+		if child.Name == PIVOT_NAME then
+			pivot = child
+		else
+			attachment = child
+		end
+	end
 	if not attachment then return nil end
 	local mesh = handle:FindFirstChildOfClass("SpecialMesh")
 
@@ -126,6 +138,7 @@ local function pieceOf(accessory: Accessory): TPiece?
 		Mesh = mesh,
 		Attachment = attachment,
 		BodyAttachment = nil,
+		Pivot = pivot,
 		Weld = nil,
 		BaseScale = if mesh then mesh.Scale else Vector3.one,
 		BaseSize = handle.Size,
@@ -174,6 +187,14 @@ local function pose(piece: TPiece, offset: Vector3, spinDeg: number, scale: Vect
 	local own = piece.Attachment.CFrame
 	local moved = CFrame.new(offset) * CFrame.Angles(0, math.rad(spinDeg), 0)
 	weld.C1 = CFrame.new(own.Position * scale) * own.Rotation * moved:Inverse()
+end
+
+-- Holds `piece` moved by `moved` (in its spot's space: the body attachment's), as a joint turns it; identity is its
+-- rest. Writes its weld only.
+function equipmentPieces.Move(piece: TPiece, moved: CFrame)
+	local weld = piece.Weld
+	if not weld then return end
+	weld.C1 = piece.Attachment.CFrame * moved:Inverse()
 end
 
 -- `elapsed` seconds into `piece`'s way on (or off, `isLeaving`), posed there. True once that way is over: on, the piece

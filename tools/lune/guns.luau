@@ -26,6 +26,11 @@ local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
 local SpatulaCore = H.require("ReplicatedStorage/GlobalShared/Core/SpatulaCore")
+local FlaskCore = H.require("ReplicatedStorage/GlobalShared/Core/FlaskCore")
+local BoomboxCore = H.require("ReplicatedStorage/GlobalShared/Core/BoomboxCore")
+local GuitarCore = H.require("ReplicatedStorage/GlobalShared/Core/GuitarCore")
+local DiceCore = H.require("ReplicatedStorage/GlobalShared/Core/DiceCore")
+local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 local Crowd = require("./crowd")(H)
 
 local SEEDS = 4
@@ -60,7 +65,42 @@ local function timeToKill(gun, round, distance)
 				body.hp -= gun.Damage * scale * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
 				continue
 			end
-			if gun.Spell then
+			if gun.Spell == "Beat" then
+				-- Beaten once it is in the ring's reach: the walk up is not counted.
+				local _, damage = BoomboxCore.Ring(shots, gun.SplashRadius, gun.Damage)
+				local isCrit = Crowd.RollCrit(critRandom)
+				body.hp -= damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Strum" then
+				-- Strummed once it is in the cone's reach (the walk up is not counted); the pyro's fire burns it too.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local scale = if GuitarCore.IsPyro(shots) then 1 + GuitarCore.Tune.FIRE_SCALE else 1
+				body.hp -= gun.Damage * scale * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Crack" then
+				-- Cracked with the body at the sweet spot, as far off as it stands (the lash's reach).
+				local isCrit = Crowd.RollCrit(critRandom)
+				local power = WhipCore.Power(distance)
+				body.hp -= gun.Damage * power * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Dice" then
+				-- Both dice roll into the body it is aimed at and blow on it by their faces (a double's giant crush).
+				local isCrit = Crowd.RollCrit(critRandom)
+				local share = DiceCore.Worth(DiceCore.Faces(DiceCore.Seed(shots, trial), shots))
+				body.hp -= gun.Damage * share * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Flask" then
+				-- Its break lands on the body it is aimed at, then the body stands in its puddle until the next.
+				local isCrit = Crowd.RollCrit(critRandom)
+				body.hp -= gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				body.hp -= gun.Puddle.Damage * math.floor(gun.FireInterval / FlaskCore.Tune.TICK)
+				continue
+			end
+			if gun.Spell and gun.Spell ~= "Fireball" then
 				-- Its burst lands on the body it is aimed at; the flight's wait is not counted.
 				local isHole = EyeBookCore.IsHole(shots)
 				body.hp -= if isHole then gun.HoleDamage or gun.Damage else gun.Damage
@@ -154,8 +194,61 @@ local function bossDps(gun): number
 		local blows = (every - 1 + SpatulaCore.Tune.FLIP_SCALE) / every
 		return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun)
 	end
-	-- A spell's every burst lands on the boss it is aimed at.
-	if gun.Spell then
+	-- A beat on a boss stood in its ring: every beat lands, the drop's too.
+	if gun.Spell == "Beat" then
+		local every = BoomboxCore.Tune.DROP_EVERY
+		local blows = (every - 1 + BoomboxCore.Tune.DROP_DAMAGE) / every
+		return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun) * BoomboxCore.Tune.BOSS_SCALE
+	end
+	-- A strum on a boss in its cone: every wave lands, and the pyro's fire burns it once.
+	if gun.Spell == "Strum" then
+		local every = GuitarCore.Tune.PYRO_EVERY
+		local blows = (every + GuitarCore.Tune.FIRE_SCALE) / every
+		return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun) * GuitarCore.Tune.BOSS_SCALE
+	end
+	-- A crack on a boss kept at the lash's length: every cracker lands on it at its full Power.
+	if gun.Spell == "Crack" then return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) end
+	-- Every die rolls into the boss and blows on it: every throw of faces at its odds (a lucky throw's each the best of
+	-- LUCKY_ROLLS, a mega throw's three the best of MEGA_ROLLS), fused dice the giant's crush (DiceCore.Worth); one
+	-- throw in LUCKY_EVERY lucky, one in MEGA_EVERY the mega (one of those lucky ones).
+	if gun.Spell == "Dice" then
+		local tune = DiceCore.Tune
+		local function chance(face: number, rolls: number): number
+			return (face ^ rolls - (face - 1) ^ rolls) / 6 ^ rolls
+		end
+		local function expected(dice: number, rolls: number): number
+			local total = 0
+			local faces = table.create(dice, 1)
+			for _ = 1, 6 ^ dice do
+				local odds = 1
+				for _, face in faces do
+					odds *= chance(face, rolls)
+				end
+				total += odds * DiceCore.Worth(faces)
+				for index = 1, dice do
+					faces[index] += 1
+					if faces[index] <= 6 then break end
+					faces[index] = 1
+				end
+			end
+			return total
+		end
+		local every, mega = tune.LUCKY_EVERY, tune.MEGA_EVERY
+		local lucky = mega // every - 1
+		local plain = mega - lucky - 1
+		local throw = (
+			plain * expected(2, 1)
+			+ lucky * expected(2, tune.LUCKY_ROLLS)
+			+ expected(tune.MEGA_DICE, tune.MEGA_ROLLS)
+		) / mega
+		return gun.Damage * throw / gun.FireInterval * Crowd.CritFactor(gun)
+	end
+	-- A flask breaks on the boss it is aimed at, and the boss stands in a puddle the whole time (one at a time).
+	if gun.Spell == "Flask" then
+		return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) + gun.Puddle.Damage / FlaskCore.Tune.TICK
+	end
+	-- A spell's every burst lands on the boss it is aimed at. A fireball is a shot that flies, scored as one.
+	if gun.Spell and gun.Spell ~= "Fireball" then
 		local every = EyeBookCore.Tune.HOLE_EVERY
 		return (gun.Damage * (every - 1) + (gun.HoleDamage or gun.Damage)) / every / gun.FireInterval
 	end
@@ -173,7 +266,13 @@ local function bossDps(gun): number
 		end
 	end
 
-	return total / count * Crowd.CritFactor(gun)
+	-- A thunder strike comes down on the boss the shot stopped in, every Every-th shot.
+	local strike = gun.Strike
+	local strikes = if strike then 1 + strike.Share / strike.Every else 1
+	-- Every bolt that goes into the boss blows in it a moment later (TGun.Stick).
+	local stick = gun.Stick
+	local blows = if stick then 1 + stick.Damage / gun.Damage else 1
+	return total / count * Crowd.CritFactor(gun) * strikes * blows
 end
 
 print(

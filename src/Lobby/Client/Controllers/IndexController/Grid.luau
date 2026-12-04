@@ -29,6 +29,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
@@ -44,26 +45,13 @@ local Layout = table.freeze({
 	COUNT_RIGHT = 888,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 864,
-	-- The cards scroll in a window under the rule once a page has more than three rows; the first row's top in it, the
-	-- steps between cards and their size.
+	-- The cards scroll in a window under the rule once a page has more than three rows (Scrollbar.Window); the first
+	-- row's top in it, the steps between cards and their size.
 	WINDOW_Y = 70,
-	-- The window stops this far over the panel's bottom, so scrolled cards are cut off above its inset line (the 3 px
-	-- edge, 7 in, 1 thick, and a px clear), never across it.
-	WINDOW_BOTTOM = 12,
-	-- The canvas's room under the last row: a press's brackets (17 out) are not cut off, and three rows still fit a
-	-- panel no top bar lifts.
-	LAST_Y = 17,
-	-- The scrollbar in the margin right of the cards, clear of their brackets at a press (888) and, under the hand
-	-- (12 wide), of the panel's inset line (901).
-	SCROLLBAR_X = 894,
-	SCROLLBAR_MARGIN = 12,
 	COLUMNS = 4,
 	-- Every grid's margin and gap (24 from the panel's edge, 25 apart across and down), 11 px narrower than his: a card
 	-- grows its brackets 17 px out under a press, and they must stay clear of the next card's and of the scrollbar.
 	FIRST = Vector2.new(24, 19),
-	-- The scroll's clip reaches this far past the panel's sides, so the cards' glow (about 30 px) is not cut off flat
-	-- along them; the cards stand as far in from its edge.
-	GLOW_ROOM = 16,
 	STEP = Vector2.new(218, 219),
 	CARD = Vector2.new(193, 194),
 	-- Inside a card: the picture's box, the padlock's longer side over a silhouette and the NEW ribbon (its middle line
@@ -84,6 +72,9 @@ local Layout = table.freeze({
 
 -- The grid is what the screen is for: its panel drops in first (ScreenMotion).
 local PANEL_ORDER = 1
+-- The first and last columns' middles, which Scrollbar.Spread moves the cards between.
+local FIRST_MIDDLE = Layout.FIRST.X + Layout.CARD.X / 2
+local LAST_MIDDLE = Layout.FIRST.X + Layout.STEP.X * (Layout.COLUMNS - 1) + Layout.CARD.X / 2
 
 local Timing = table.freeze({
 	-- Its cards grow onto their places in a diagonal wave as it settles, and as a page is picked.
@@ -117,7 +108,7 @@ local function panelSize(): UDim2
 end
 
 local function windowHeight(): number
-	return Layout.SIZE.Y + panelLift() - Layout.WINDOW_Y - Layout.WINDOW_BOTTOM
+	return Layout.SIZE.Y + panelLift() - Layout.WINDOW_Y - Scrollbar.Room.BOTTOM
 end
 
 local Grid = {}
@@ -127,7 +118,7 @@ local function placeOf(order: number): Vector2
 	local column = (order - 1) % Layout.COLUMNS
 	local row = (order - 1) // Layout.COLUMNS
 	return Vector2.new(
-		Layout.GLOW_ROOM + Layout.FIRST.X + Layout.STEP.X * column + Layout.CARD.X / 2,
+		Layout.FIRST.X + Layout.STEP.X * column + Layout.CARD.X / 2,
 		Layout.FIRST.Y + Layout.STEP.Y * row + Layout.CARD.Y / 2
 	)
 end
@@ -156,7 +147,8 @@ end
 -- One card, an enemy's or a recipe's. `spec`: Name, Accent, Known (Parts.Known's 0 to 1), SinceLit (Parts.SinceLit),
 -- IsSelected, IsNew (whether it wears NEW once known), Select (the press) and Picture (burned, lit, hand) -> the
 -- thing drawn over its silhouette.
-local function card(state: Types.TIndexState, spec, order: number, dealt: () -> number): TextButton
+-- `room` is the page's room for its bar (Scrollbar.Window): the columns spread into it while the page fits.
+local function card(state: Types.TIndexState, spec, order: number, dealt: () -> number, room: () -> number): TextButton
 	local accent = spec.Accent
 	local hand = Hand.React("Take")
 	local known = spec.Known
@@ -194,7 +186,9 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 	return ItemCard.Build({
 		Name = spec.Name,
 		Size = Layout.CARD,
-		Position = UDim2.fromOffset(at.X, at.Y),
+		Position = function()
+			return UDim2.fromOffset(Scrollbar.Spread(at.X, FIRST_MIDDLE, LAST_MIDDLE, room()), at.Y)
+		end,
 		Hand = hand,
 		Accent = accentNow,
 		Glow = glow,
@@ -241,7 +235,8 @@ local function enemyCard(
 	actions: Types.TIndexActions,
 	enemy,
 	order: number,
-	dealt: () -> number
+	dealt: () -> number,
+	room: () -> number
 ): TextButton
 	local id = enemy.Id
 	local function idOf(): number
@@ -278,7 +273,7 @@ local function enemyCard(
 				Size = UDim2.fromOffset(Layout.PICTURE_BOX, Layout.PICTURE_BOX),
 			})
 		end,
-	}, order, dealt)
+	}, order, dealt, room)
 end
 
 -- A recipe's card: its bottle in its colour once brewed, a dark bottle under the padlock before. A recipe new from the
@@ -288,7 +283,8 @@ local function potionCard(
 	actions: Types.TIndexActions,
 	recipe,
 	order: number,
-	dealt: () -> number
+	dealt: () -> number,
+	room: () -> number
 ): TextButton
 	local id = recipe.Id
 	local color = Parts.PotionColor(recipe)
@@ -321,7 +317,7 @@ local function potionCard(
 				end,
 			})
 		end,
-	}, order, dealt)
+	}, order, dealt, room)
 end
 
 -- One page's cards, for vide.switch: grown in when the page comes up and shrunk away when another does. They leave the
@@ -349,44 +345,29 @@ local function page(
 		end)
 	end
 
+	local room = source(1)
 	local children = table.create(size)
 	for order, enemy in category.Enemies do
-		children[order] = enemyCard(state, actions, enemy, order, dealt(order))
+		children[order] = enemyCard(state, actions, enemy, order, dealt(order), room)
 	end
 	for order, recipe in category.Potions or {} do
-		children[order] = potionCard(state, actions, recipe, order, dealt(order))
+		children[order] = potionCard(state, actions, recipe, order, dealt(order), room)
 	end
 
 	local rows = math.max(1, math.ceil(size / Layout.COLUMNS))
-	local window = create("ScrollingFrame")({
+	local firstDealt = dealt(1)
+	local holder = Scrollbar.Window({
 		Name = category.Word,
-		Position = UDim2.fromOffset(-Layout.GLOW_ROOM, Layout.WINDOW_Y),
-		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, -Layout.WINDOW_Y - Layout.WINDOW_BOTTOM),
-		BackgroundTransparency = 1,
-		BorderSizePixel = 0,
-		CanvasSize = UDim2.fromOffset(0, Layout.FIRST.Y + (rows - 1) * Layout.STEP.Y + Layout.CARD.Y + Layout.LAST_Y),
-		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 0,
-		ZIndex = 2,
-		children,
-	}) :: ScrollingFrame
-	local holder = create("Frame")({
-		Name = `{category.Word}Page`,
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		window,
-		Scrollbar.Build(window, {
-			Length = function(): number
-				return windowHeight() - 2 * Layout.SCROLLBAR_MARGIN
-			end,
-			Shown = shown,
-		}, {
-			AnchorPoint = Vector2.new(0.5, 0),
-			Position = UDim2.fromOffset(Layout.SCROLLBAR_X, Layout.WINDOW_Y + Layout.SCROLLBAR_MARGIN),
-			ZIndex = 3,
-		}),
-	})
+		Width = Layout.SIZE.X,
+		Top = Layout.WINDOW_Y,
+		Height = windowHeight,
+		Canvas = Layout.FIRST.Y + (rows - 1) * Layout.STEP.Y + Layout.CARD.Y + Scrollbar.Room.UNDER,
+		-- Drawn out once the page's first card has landed, and gone with the cards as another page is picked.
+		Shown = function(): number
+			return shown() * firstDealt()
+		end,
+		Room = room,
+	}, children)
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()

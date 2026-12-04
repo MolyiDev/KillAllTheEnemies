@@ -1,0 +1,21 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- The Tyrant set (EquipmentCore.SETS), the T-Rex's own body made small (Models.md section 36): its skull, worn as a
+-- hood with the face between its jaws.
+local data: TData.TEquipment = {
+	Id = EEquipmentIds.RexSkull,
+	Name = "Rex Skull",
+	Slot = "Head",
+	Rarity = "Epic",
+	Description = "The king's own skull. It still remembers how to roar.",
+	Stats = { { Stat = "Shove", Value = 0.15 } },
+	Trick = "Roar",
+	ModelName = "RexSkull",
+	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
+	Set = "Tyrant",
+}
+
+return table.freeze(data)

@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -51,9 +52,14 @@ local Layout = table.freeze({
 	BRACKET_LENGTH = 20,
 	DAY_TEXT = 24,
 	PRIZE_DAY_TEXT = 31,
+	-- The day's picture's middle, and each picture's longer side by its place in the week (PICTURES): the climb in
+	-- Gems is a climb in size, each kept inside 76 px of height between the plate and the value.
 	GEM = Vector2.new(124.5, 90),
-	GEM_GLYPH = 64,
-	VALUE_TOP = 124,
+	GEM_GLYPHS = { 72, 92, 76, 100, 108, 78 },
+	-- The still sunburst and the soft light behind it, centred on the picture, inside the face under the plate.
+	RAYS = 300,
+	RAYS_GLOW = 150,
+	VALUE_TOP = 128,
 	VALUE_TEXT = 39,
 	-- Both tags are centred on this line, 16 px over the card's foot as his were.
 	TAG_MIDDLE = 182,
@@ -74,7 +80,7 @@ local Layout = table.freeze({
 	PRIZE_EDGE = 3,
 	GUN_BOX = 280,
 	GUN_LEAN = 38,
-	PRIZE_GEM_GLYPH = 150,
+	PRIZE_GEM_GLYPH = 210,
 	-- The ribbon's word fits its short side (Ribbon.MinAlong) and clears DAY 7 on the plate.
 	PERMANENT_ALONG = 150,
 	PERMANENT_THICKNESS = 32,
@@ -102,6 +108,20 @@ local ACCENTS = table.freeze({
 	Palette.Pink,
 	Palette.Violet,
 })
+-- What a day pays, drawn: one gem on day 1 to a chest on day 6, and the vault on a day 7 of Gems. Every week climbs the
+-- same (DailyRewardsCore), so the picture goes by the day's place in the week.
+local PICTURES = table.freeze({
+	EIcons.Gem,
+	EIcons.GemTrio,
+	EIcons.GemPouch,
+	EIcons.GemPile,
+	EIcons.GemHeap,
+	EIcons.GemChest,
+	EIcons.GemVault,
+})
+-- The sunburst's and its light's strength, in the card's colour; a claimed day keeps CLAIMED_ART's share less.
+local RAYS_ALPHA = 0.3
+local RAYS_GLOW_ALPHA = 0.45
 -- His claimed gem: the glyph, dimmed into the face.
 local CLAIMED_GEM = 0.72
 local CLAIMED_VALUE = 0.7
@@ -428,6 +448,7 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 
 	local isGemsPrize = derive(function(): boolean
 		if not isPrize then return false end
+		if not DailyRewardsCore.REWARDS[day()].Gun then return true end
 		if isOwnClaim() then return state.ClaimedGun() == 0 end
 		return status() ~= "Claimed" and state.OwnedPrizes()[day()] == true
 	end)
@@ -483,7 +504,7 @@ local function gem(state: Types.TDailyState, card: TCard): ImageLabel
 	local at = if card.IsPrize then Layout.DISC else Layout.GEM
 	local claimShare = card.ClaimShare
 
-	return Components.Picture(EIcons.Gem, {
+	return Components.Picture(PICTURES[card.Slot], {
 		Name = "Gem",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
@@ -495,7 +516,7 @@ local function gem(state: Types.TDailyState, card: TCard): ImageLabel
 				at.Y + Timing.RATTLE * wound * math.cos(now * 97)
 			)
 		end,
-		Size = Components.PictureBox(if card.IsPrize then Layout.PRIZE_GEM_GLYPH else Layout.GEM_GLYPH),
+		Size = Components.PictureBox(if card.IsPrize then Layout.PRIZE_GEM_GLYPH else Layout.GEM_GLYPHS[card.Slot]),
 		Visible = function()
 			return not card.IsPrize or card.IsGemsPrize()
 		end,
@@ -660,9 +681,49 @@ local function claimedStamp(card: TCard): Instance
 	})
 end
 
+-- The still sunburst behind a Gems day's picture, in the card's colour (green while it is today's), with a soft light
+-- under the picture; dimmed once the day is claimed. Still, so a waiting screen redraws nothing for it. Clipped to the
+-- face under the plate.
+local function rays(card: TCard): Frame
+	local inset = Vector2.new(Layout.CARD_EDGE, Layout.BAND + Layout.CARD_EDGE)
+	local middle = UDim2.fromOffset(Layout.GEM.X - inset.X, Layout.GEM.Y - inset.Y)
+	local shown = derive(function(): number
+		return if card.Status() == "Claimed" then 1 - CLAIMED_ART * card.Settled() else 1
+	end)
+	local function cell(name: string, size: number, alpha: number): ImageLabel
+		local at = Icons.ShowcaseCells[name]
+		return create("ImageLabel")({
+			Name = name,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = middle,
+			Size = UDim2.fromOffset(size, size),
+			BackgroundTransparency = 1,
+			Image = Icons.SHOWCASE,
+			ImageRectOffset = at.Offset,
+			ImageRectSize = at.Size,
+			ImageColor3 = card.Accent,
+			ImageTransparency = function()
+				return 1 - alpha * shown()
+			end,
+		})
+	end
+
+	return create("Frame")({
+		Name = "Rays",
+		Position = UDim2.fromOffset(inset.X, inset.Y),
+		Size = UDim2.fromOffset(Layout.CARD.X - 2 * inset.X, Layout.CARD.Y - inset.Y - Layout.CARD_EDGE),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		ZIndex = 1,
+		cell("Rays", Layout.RAYS, RAYS_ALPHA),
+		cell("Glow", Layout.RAYS_GLOW, RAYS_GLOW_ALPHA),
+	})
+end
+
 -- A Gems day's number (run up as the card is dealt in, dimmed once claimed), its tag and its stamp.
 local function gemsPieces(card: TCard): { Instance }
 	return {
+		rays(card),
 		Label({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0.5, 0),

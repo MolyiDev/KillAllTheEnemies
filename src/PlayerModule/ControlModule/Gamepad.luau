@@ -106,11 +106,6 @@ function Gamepad:BindContextActions()
 		return Enum.ContextActionResult.Sink
 	end
 
-	local handleJumpAction = function(actionName, inputState, inputObject)
-		self.isJumping = (inputState == Enum.UserInputState.Begin)
-		return Enum.ContextActionResult.Sink
-	end
-
 	-- Default Roblox PlayerModule binds ButtonR2 to tool activation here, which
 	-- marks every R2 press as gameProcessedEvent. This game has no Tools and
 	-- binds R2 to AbilityTwo, so the bind is removed.
@@ -121,20 +116,13 @@ function Gamepad:BindContextActions()
 		self.CONTROL_ACTION_PRIORITY,
 		Enum.KeyCode.Thumbstick1
 	)
-	ContextActionService:BindActionAtPriority(
-		"jumpAction",
-		handleJumpAction,
-		false,
-		self.CONTROL_ACTION_PRIORITY,
-		Enum.KeyCode.ButtonA
-	)
+	-- No jumpAction: A is only the default of the player's Jump keys, which ControlModule reads (KeybindsCore).
 
 	return true
 end
 
 function Gamepad:UnbindContextActions()
 	ContextActionService:UnbindAction("moveThumbstick")
-	ContextActionService:UnbindAction("jumpAction")
 end
 
 function Gamepad:OnNewGamepadConnected()

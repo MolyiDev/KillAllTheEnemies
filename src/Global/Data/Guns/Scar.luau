@@ -9,6 +9,7 @@ local data: TData.TGun = {
 	Rarity = "Uncommon",
 	Tier = 3,
 	Price = 6500,
+	Kinds = { "Bullet" },
 	Damage = 29,
 	FireInterval = 0.12,
 	Pellets = 1,

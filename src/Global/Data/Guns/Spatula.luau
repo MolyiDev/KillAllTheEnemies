@@ -9,6 +9,7 @@ local data: TData.TGun = {
 	Rarity = "Mythic",
 	Tier = 1,
 	Price = 2000,
+	Kinds = { "Melee" },
 	-- Balance.md section 3 (2026-12-02): 1.43, between the Multi Pistol's 1.00 and the Double Barrel's 1.59, 74 a second
 	-- into a boss. What a smack does to the body it meets; the bowling, the flip and the landing are shares of it
 	-- (SpatulaCore). 34 still puts a wave 1 Basic (33) down in one.
@@ -26,6 +27,8 @@ local data: TData.TGun = {
 	Length = 3.8,
 	IsPixelArt = true,
 	Hold = "Melee",
+	-- Diagonal in its pictures, not lying flat.
+	PictureTiltDeg = 25,
 	-- Both on the handle's middle (BlockyPack/bake.py): held in one hand, posed by spatulaMotion.
 	Hands = { Right = Vector2.new(0.25, 0.5), Left = Vector2.new(0.25, 0.5) },
 	Barrel = 0.5,

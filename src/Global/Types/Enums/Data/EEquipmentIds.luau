@@ -9,4 +9,7 @@ return table.freeze({
 	MageHat = 7,
 	MageRobe = 8,
 	MageBoots = 9,
+	RexSkull = 10,
+	FossilPlate = 11,
+	RexLegs = 12,
 })

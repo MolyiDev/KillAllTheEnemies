@@ -3,7 +3,8 @@
 -- knock and rocks still; taken off, it lifts away rolling and shrinks to nothing. A worn gun held in hand (the range)
 -- leaves the back for as long as it is held. The copy is a child of the character, so first person hides it with the
 -- body. A book on the back rests as it does shut in hand: its eye cover lit and breathing, shedding light
--- (eyeBookFx.Idle). Lobby only: a match shows no back gun.
+-- (eyeBookFx.Idle). A boombox on the back plays on as it does at rest in hand: its notes drift off it, its light in
+-- its first lamp, and its idle music (boomboxFx.Held, boomboxSounds.Idle). Lobby only: a match shows no back gun.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,7 +13,10 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local boomboxFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxFx)
+local boomboxSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boomboxSounds)
 local eyeBookFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.eyeBookFx)
+local boomboxMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.boomboxMotion)
 local eyeBookMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.eyeBookMotion)
 local backGunModel = require(script.Parent.Parent.Utils.backGunModel)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -74,12 +78,14 @@ type TBack = {
 	LeaveSeconds: number,
 	HasKnocked: boolean,
 	-- A book's: its hinge (the Handle, the book's own space), its covers' and spine's surfaces (the leaves lie hidden
-	-- inside it), the strength they were last given, and whether it rests on the back (lit) rather than flying on or
-	-- off.
+	-- inside it) and the strength they were last given. Every gun's: whether it rests on the back (lit) rather than
+	-- flying on or off.
 	Handle: BasePart,
 	Surfaces: { SurfaceAppearance },
 	Glow: number,
 	IsLit: boolean,
+	-- A boombox's body, whose top (its deck) its notes drift off.
+	Body: BasePart?,
 }
 
 type TWearer = {
@@ -102,6 +108,9 @@ local moving: { TBack } = {}
 local templates: { [TData.TGun]: { Model: Model, Fit: backGunModel.TFit } | false } = {}
 -- Every book on a back, lit or not.
 local books: { TBack } = {}
+-- Every boombox on a back, in motion or not, and the lamp its light takes there (its first, as the box at rest in hand).
+local boxes: { TBack } = {}
+local BOX_LAMP = boomboxFx.Lamp(1)
 
 local function getTemplate(gun: TData.TGun): { Model: Model, Fit: backGunModel.TFit }?
 	local cached = templates[gun]
@@ -133,12 +142,12 @@ local function bookSurfacesOf(model: Model): { SurfaceAppearance }
 	return surfaces
 end
 
--- A book resting on the back starts or stops shedding light. Its eye keeps its last glow: stopped, it is on its way
--- off the back or destroyed.
+-- A gun comes to rest on the back or leaves it: a book starts or stops shedding light (its eye keeps its last glow:
+-- stopped, it is on its way off the back or destroyed), a boombox its notes and idle music (playBoxes).
 local function setLit(back: TBack, isLit: boolean)
-	if back.Gun.Hold ~= "Book" or back.IsLit == isLit then return end
+	if back.IsLit == isLit then return end
 	back.IsLit = isLit
-	if not isLit then eyeBookFx.Empty(back) end
+	if not isLit and back.Gun.Hold == "Book" then eyeBookFx.Empty(back) end
 end
 
 -- Moved by hand: in motion every part is anchored and unwelded, since scaling or moving a copy welded into a body
@@ -184,6 +193,13 @@ local function remove(back: TBack)
 		books[index] = books[#books]
 		books[#books] = nil
 	end
+	local boxIndex = table.find(boxes, back)
+	if boxIndex then
+		boxes[boxIndex] = boxes[#boxes]
+		boxes[#boxes] = nil
+		boomboxFx.Drop(back)
+		boomboxSounds.Stop(back)
+	end
 	back.Model:Destroy()
 	back.Weld:Destroy()
 end
@@ -227,8 +243,14 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 		Surfaces = if gun.Hold == "Book" then bookSurfacesOf(model) else {},
 		Glow = 0,
 		IsLit = false,
+		Body = nil,
 	}
 	if gun.Hold == "Book" then table.insert(books, back) end
+	if gun.Hold == "Shoulder" then
+		local body = model:FindFirstChild("Body", true)
+		back.Body = if body and body:IsA("BasePart") then body else nil
+		table.insert(boxes, back)
+	end
 	-- Straight on: the clone is already whole and unanchored, so only the torso's weld is wanted.
 	if not isMoved or not isNearCamera(torso) then
 		weld.C0 = back.Slot
@@ -333,6 +355,17 @@ local function lightBooks()
 	end
 end
 
+-- Every boombox on a back: resting there, its notes drift off its deck in its first lamp's light and its idle music
+-- plays; on its way on or off, both stop.
+local function playBoxes(dt: number)
+	for _, back in boxes do
+		local body = back.Body
+		local deck = if body then body.CFrame * Vector3.new(0, body.Size.Y / 2, 0) else back.Handle.Position
+		boomboxFx.Held(back, back.Handle, deck, BOX_LAMP, boomboxMotion.Tune.GLOW, false, back.IsLit)
+		boomboxSounds.Idle(back, back.Handle, back.IsLit, dt)
+	end
+end
+
 local function isHolding(character: Model, gun: TData.TGun): boolean
 	local tool = character:FindFirstChild(GunsCore.ToolName(gun))
 	return tool ~= nil and tool:IsA("Tool")
@@ -361,6 +394,7 @@ end
 BackGunController.OnStart = function()
 	RunService.PreRender:Connect(frame)
 	RunService.PreRender:Connect(lightBooks)
+	RunService.PreRender:Connect(playBoxes)
 end
 
 BackGunController.OnCharacterAdded = function(character: TCharacter.TCharacter)

@@ -1,8 +1,9 @@
--- The equipment page (UIMatt.md, Equipment), the classes screen's EQUIPMENT tab: every piece in a grid filtered by slot,
--- the player's avatar on a stage wearing what they show, the three slots worn under it, and the picked piece's
--- picture, numbers and where it comes from beside them. Putting a piece on or off, and on or off the avatar, is
--- EquipmentService's to decide: this asks and shows. The classes screen (LobbyController) holds the page and says when
--- it is on show (SetShown); the page builds itself into that screen (BuildPage).
+-- The equipment page (UIMatt.md, Equipment), the classes screen's EQUIPMENT tab: every piece in a grid filtered by
+-- slot, the player's avatar on a stage drawn as each slot is, WEARING (what each slot holds, which counts) and
+-- COSMETICS (what each slot is drawn as) either side of it, and the picked piece's picture, numbers and where it comes
+-- from beside them. Putting a piece in or out, and what a slot is drawn as, is EquipmentService's to decide: this asks
+-- and shows. The classes screen (LobbyController) holds the page and says when it is on show (SetShown); the page
+-- builds itself into that screen (BuildPage).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -54,12 +55,14 @@ local state: Types.TEquipmentState = {
 	LookAt = source(-math.huge),
 	Owned = source({} :: { [number]: boolean }),
 	Equipped = source({} :: { [string]: number }),
-	Hidden = source({} :: { [number]: boolean }),
-	Looks = source({} :: { [number]: number }),
+	Hidden = source({} :: { [string]: boolean }),
+	Cosmetics = source({} :: { [string]: Types.TCosmetic }),
 	OwnedLooks = source({} :: { [number]: number }),
 	Pending = source(nil :: Types.TRequest?),
 	ChangedItem = source(0),
+	ChangedSlot = source(""),
 	Change = source("Equip" :: Types.TRequest),
+	IsCosmeticFilled = source(false),
 	ChangedAt = source(-math.huge),
 	RefusedAt = source(-math.huge),
 	IsHelpOpen = source(false),
@@ -68,8 +71,9 @@ local state: Types.TEquipmentState = {
 }
 
 local stir = UiClock.Motion(state.Now)
--- The piece the pending press was made on: the hand may pick another before the answer comes.
+-- The piece and the slot the pending press was made on: the hand may pick another before the answer comes.
 local pendingItem = 0
+local pendingSlot = ""
 
 -- Stamps a gesture's start and keeps Now ticking for it.
 local function stamp(at: Types.Source<number>)
@@ -98,7 +102,7 @@ function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 	if isShown then takeAvatar() end
 	vide.batch(function()
 		-- It comes up on the picked piece in the look it is worn in.
-		if isShown then state.Look(Parts.HeldLook(state, state.Selected())) end
+		if isShown then state.Look(Parts.CosmeticLookOf(state, state.Selected())) end
 		state.IsShown(isShown)
 		state.IsByScreen(isByScreen)
 		stamp(state.ShownAt)
@@ -114,19 +118,22 @@ local function selectItem(itemId: number)
 	if state.Selected() == itemId then return end
 	vide.batch(function()
 		state.Selected(itemId)
-		state.Look(Parts.HeldLook(state, itemId))
+		state.Look(Parts.CosmeticLookOf(state, itemId))
 		stamp(state.SelectedAt)
 	end)
 end
 
--- Puts look number `look` of the picked piece on show; it is worn by the slab.
-local function pickLook(look: number)
+-- Puts look number `look` of the picked piece on show; it is worn by the slab. False when it has no such look or it
+-- is the one on show.
+local function pickLook(look: number): boolean
 	local item = PIECES[state.Selected()]
-	if not item or state.Look() == look or look < 0 or look > #(item.Skins or {}) then return end
+	if not item or state.Look() == look or look < 0 or look > #(item.Skins or {}) then return false end
 	vide.batch(function()
 		state.Look(look)
 		stamp(state.LookAt)
 	end)
+
+	return true
 end
 
 local function refuse()
@@ -142,9 +149,15 @@ local function setHelpOpen(isOpen: boolean)
 	end)
 end
 
-local function ask(request: Types.TRequest, itemId: number)
+local function ask(request: Types.TRequest, itemId: number, slot: string)
 	state.Pending(request)
 	pendingItem = itemId
+	pendingSlot = slot
+end
+
+local function unequip(itemId: number, slot: string)
+	ask("Unequip", itemId, slot)
+	ClientNetworkEquipment.Unequip.Fire(itemId)
 end
 
 local actions: Types.TEquipmentActions = {
@@ -161,7 +174,9 @@ local actions: Types.TEquipmentActions = {
 		end)
 	end,
 	Select = selectItem,
-	PickLook = pickLook,
+	PickLook = function(look: number)
+		pickLook(look)
+	end,
 	-- Each press is checked here first only to answer at once: the server checks it again.
 	Press = function()
 		local item = PIECES[state.Selected()]
@@ -171,30 +186,44 @@ local actions: Types.TEquipmentActions = {
 			setHelpOpen(true)
 			return
 		end
+
+		if state.Equipped()[item.Slot] == item.Id then
+			unequip(item.Id, item.Slot)
+		else
+			ask("Equip", item.Id, item.Slot)
+			ClientNetworkEquipment.Equip.Fire(item.Id)
+		end
+	end,
+	ToggleCosmetic = function()
+		local item = PIECES[state.Selected()]
+		if state.Pending() or not item then return end
 		local look = state.Look()
-		if not Parts.OwnsLook(state, item.Id, look) then
+		local isCosmetic = Parts.IsCosmetic(state, item.Id, look)
+		if not isCosmetic and not Parts.CanUseAsCosmetic(state, item.Id, look) then
 			refuse()
 			return
 		end
 
-		local isWorn = state.Equipped()[item.Slot] == item.Id
-		if isWorn and Parts.HeldLook(state, item.Id) == look then
-			ask("Unequip", item.Id)
-			ClientNetworkEquipment.Unequip.Fire(item.Id)
+		local slotNumber = table.find(EquipmentCore.SLOTS, item.Slot) or 0
+		if isCosmetic then
+			ask("Uncosmetic", item.Id, item.Slot)
+			ClientNetworkEquipment.Cosmetic.Fire(slotNumber, 0, 0)
 		else
-			ask(if isWorn then "Look" else "Equip", item.Id)
-			ClientNetworkEquipment.Equip.Fire(item.Id, look)
+			ask("Cosmetic", item.Id, item.Slot)
+			ClientNetworkEquipment.Cosmetic.Fire(slotNumber, item.Id, look)
 		end
 	end,
-	ToggleShown = function()
-		local item = PIECES[state.Selected()]
-		if state.Pending() or not item then return end
-		if not state.Owned()[item.Id] then
-			refuse()
-			return
-		end
-		ask("Show", item.Id)
-		ClientNetworkEquipment.Show.Fire(item.Id, state.Hidden()[item.Id] == true)
+	UnequipSlot = function(slot: string)
+		local itemId = state.Equipped()[slot]
+		if state.Pending() or not itemId then return end
+		unequip(itemId, slot)
+	end,
+	ToggleSlot = function(slot: string)
+		local slotNumber = table.find(EquipmentCore.SLOTS, slot :: any)
+		if state.Pending() or not slotNumber then return end
+		local isHidden = state.Hidden()[slot] == true
+		ask(if isHidden then "Show" else "Hide", 0, slot)
+		ClientNetworkEquipment.Show.Fire(slotNumber, isHidden)
 	end,
 	ToggleHelp = function()
 		setHelpOpen(not state.IsHelpOpen())
@@ -204,42 +233,50 @@ local actions: Types.TEquipmentActions = {
 	end,
 }
 
--- The answer to whatever was pending, as a gesture on the piece it was about.
+-- The answer to whatever was pending, as a gesture on the piece and the slot it was about.
 local function answer(
 	owned: { [number]: boolean },
 	equipped: { [string]: number },
-	hidden: { [number]: boolean },
-	looks: { [number]: number },
+	hidden: { [string]: boolean },
+	cosmetics: { [string]: Types.TCosmetic },
 	ownedLooks: { [number]: number }
 )
 	local pending = state.Pending()
 	state.Pending(nil)
-	local item = PIECES[pendingItem]
-	local wasEquipped = item ~= nil and state.Equipped()[item.Slot] == item.Id
-	local wasHidden = item ~= nil and state.Hidden()[item.Id] == true
-	local wasLook = if item then Parts.HeldLook(state, item.Id) else 0
+	local slot = pendingSlot
+	local wasEquipped = state.Equipped()[slot]
+	local wasHidden = state.Hidden()[slot] == true
+	local wasCosmetic = state.Cosmetics()[slot]
 	state.Owned(owned)
 	state.Equipped(equipped)
 	state.Hidden(hidden)
-	state.Looks(looks)
+	state.Cosmetics(cosmetics)
 	state.OwnedLooks(ownedLooks)
-	if not pending or not item then return end
+	if not pending then return end
 
-	local isEquipped = equipped[item.Slot] == item.Id
-	local isHidden = hidden[item.Id] == true
-	local isDone = (pending == "Equip" and isEquipped and not wasEquipped)
-		or (pending == "Look" and isEquipped and (looks[item.Id] or 0) ~= wasLook)
-		or (pending == "Unequip" and wasEquipped and not isEquipped)
-		or (pending == "Show" and isHidden ~= wasHidden)
+	local cosmetic = cosmetics[slot]
+	-- The piece is the slot's cosmetic now, and the slot looks different for it: a new look, or drawn again.
+	local isLookPut = cosmetic ~= nil
+		and cosmetic.Item == pendingItem
+		and (wasHidden or not wasCosmetic or wasCosmetic.Item ~= cosmetic.Item or wasCosmetic.Look ~= cosmetic.Look)
+	local isDone = (pending == "Equip" and equipped[slot] == pendingItem and wasEquipped ~= pendingItem)
+		or (pending == "Unequip" and wasEquipped == pendingItem and equipped[slot] ~= pendingItem)
+		or (pending == "Show" and wasHidden and not hidden[slot])
+		or (pending == "Hide" and not wasHidden and hidden[slot] == true)
+		or (pending == "Cosmetic" and isLookPut)
+		or (pending == "Uncosmetic" and wasCosmetic ~= nil and cosmetic == nil)
 	if not isDone then
 		refuse()
 		return
 	end
 
-	state.ChangedItem(item.Id)
+	state.ChangedItem(pendingItem)
+	state.ChangedSlot(slot)
 	state.Change(pending)
+	state.IsCosmeticFilled(pending == "Equip" and wasCosmetic == nil and cosmetic ~= nil)
 	stamp(state.ChangedAt)
-	if pending == "Equip" or pending == "Look" then
+	local item = PIECES[pendingItem]
+	if (pending == "Equip" or pending == "Cosmetic") and item then
 		SoundsCore.PlayUINamed("UI.UpgradePick", PICK_SOUNDS[item.Rarity])
 	else
 		SoundsCore.PlayClick()
@@ -258,25 +295,24 @@ function EquipmentController.Press()
 	actions.Press()
 end
 
--- SHOW ON CHARACTER for the picked piece, flipped from anywhere on the page (the pad's X).
-function EquipmentController.ToggleShown()
+-- USE AS COSMETIC for the picked piece in the look on show, pressed from anywhere on the page (the pad's X).
+function EquipmentController.ToggleCosmetic()
 	if not state.IsShown() then return end
 	SoundsCore.PlayClick()
-	actions.ToggleShown()
+	actions.ToggleCosmetic()
 end
 
--- The slot tab picked. Reads a vide source, so a view or an effect that calls it follows it.
-function EquipmentController.Filter(): Types.TFilter
-	return state.Filter()
+-- Whether the picked piece has a look besides its own.
+function EquipmentController.HasLooks(): boolean
+	local item = PIECES[state.Selected()]
+	return item ~= nil and item.Skins ~= nil and #item.Skins > 0
 end
 
--- The slot tab `step` on from the one picked, round past the ends (the pad's L2 / R2).
-function EquipmentController.StepFilter(step: number)
+-- The picked piece's look `by` on from the one on show, with a swatch's own click (the pad's L2 / R2, as on the
+-- weapons screen).
+function EquipmentController.StepLook(by: number)
 	if not state.IsShown() then return end
-	local filters = Parts.FILTERS
-	local at = table.find(filters, state.Filter()) or 1
-	SoundsCore.PlayHover()
-	actions.Filter(filters[(at - 1 + step) % #filters + 1])
+	if pickLook(state.Look() + by) then SoundsCore.PlayClick() end
 end
 
 -- The picked piece's ? (where it comes from), from anywhere on the page (the pad's Y).
@@ -295,29 +331,30 @@ end
 ServerNetworkEquipment.Sync.On(
 	function(
 		ownedIds: { number },
+		ownedLookBits: { number },
 		equippedIds: { number },
-		hiddenIds: { number },
-		lookNumbers: { number },
-		ownedLookBits: { number }
+		cosmeticIds: { number },
+		cosmeticLooks: { number },
+		hiddenBits: number
 	)
-		local owned, hidden, looks, ownedLooks = {}, {}, {}, {}
+		local owned, ownedLooks = {}, {}
 		for index, itemId in ownedIds do
 			owned[itemId] = true
-			local look = lookNumbers[index] or 0
-			if look ~= 0 then looks[itemId] = look end
 			ownedLooks[itemId] = ownedLookBits[index] or 0
 		end
-		for _, itemId in hiddenIds do
-			hidden[itemId] = true
-		end
-		local equipped = {}
+		local equipped, cosmetics, hidden = {}, {}, {}
 		for index, slot in EquipmentCore.SLOTS do
 			local itemId = equippedIds[index]
 			if itemId and itemId ~= 0 then equipped[slot] = itemId end
+			local cosmetic = cosmeticIds[index]
+			if cosmetic and cosmetic ~= 0 then
+				cosmetics[slot] = { Item = cosmetic, Look = cosmeticLooks[index] or 0 }
+			end
+			if bit32.btest(hiddenBits, bit32.lshift(1, index - 1)) then hidden[slot] = true end
 		end
 
 		vide.batch(function()
-			answer(owned, equipped, hidden, looks, ownedLooks)
+			answer(owned, equipped, hidden, cosmetics, ownedLooks)
 		end)
 	end
 )

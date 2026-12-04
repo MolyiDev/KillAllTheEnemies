@@ -127,6 +127,8 @@ function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boole
 		local level = levels[gun.Id]
 		-- A starter is always owned; before the first Sync it is only not listed yet.
 		if not level and gun.Price == 0 then continue end
+		-- A daily reward's prize is never sold.
+		if not level and gun.IsDailyPrize then continue end
 		local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
 		if cost and cost <= gems then return true end
 	end
@@ -134,7 +136,8 @@ function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boole
 	return false
 end
 
--- His badges, `size` px square: Check (his green tick square), Lock (his grey-edged ink square with a lock).
+-- His badges, `size` px square: Check (his green tick square), Lock (his grey-edged ink square with a lock), Cosmetic
+-- (the tick square in the cosmetics' violet with a hanger: a piece worn as a look).
 function Parts.Badge(kind: string, size: number, props: { [any]: any }): Frame
 	if kind == "Lock" then
 		return Components.Plaque({
@@ -149,15 +152,16 @@ function Parts.Badge(kind: string, size: number, props: { [any]: any }): Frame
 		})
 	end
 
+	local isCosmetic = kind == "Cosmetic"
 	return create("Frame")({
 		Size = UDim2.fromOffset(size, size),
-		BackgroundColor3 = Palette.Green,
+		BackgroundColor3 = if isCosmetic then Palette.Violet else Palette.Green,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Picture(EIcons.Check, {
+		Components.Picture(if isCosmetic then EIcons.Hanger else EIcons.Check, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = Components.PictureBox(math.round(size * 0.62)),
+			Size = Components.PictureBox(math.round(size * if isCosmetic then 0.74 else 0.62)),
 			ZIndex = 2,
 		}),
 		props,

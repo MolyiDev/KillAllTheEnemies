@@ -1,8 +1,9 @@
--- The equipment each player wears and shows (Equipment.Worn, EquipmentService), drawn on every character by every
--- client in both places: each piece's accessories welded to the body by their attachments (equipmentPieces), in a
--- folder of their own. Put on, a piece falls onto its spot and knocks; taken off, it is flicked away. The avatar's own
--- accessories a shown piece covers (a helm over the hats and hair) are hidden while it is on. The pieces are children
--- of the character, so first person hides them with the body.
+-- What each player shows of their equipment (Equipment.Worn, EquipmentService: each slot's cosmetic, else the piece it
+-- holds, unless it is drawn bare), drawn on every character by every client in both places: each piece's accessories
+-- welded to the body by their attachments (equipmentPieces), in a folder of their own. Put on, a piece falls onto its
+-- spot and knocks; taken off, it is flicked away. The avatar's own accessories a shown piece covers (a helm over the
+-- hats and hair) are hidden while it is on. The pieces are children of the character, so first person hides them with
+-- the body. A piece with moving parts (a tail, a jaw: Joints) moves them on every body near the camera.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,6 +12,8 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
+local Joints = require(script.Joints)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -28,6 +31,9 @@ local Tune = table.freeze({
 	MOTION_RANGE = 120,
 	-- The folder each character's pieces are kept in.
 	FOLDER = "Equipment",
+	-- Moving parts move on a body this near the camera, and not on the camera's own body in first person (hidden).
+	JOINTS_RANGE = 150,
+	FIRST_PERSON = 1.5,
 })
 
 -- One piece of equipment on a body: its accessories, and its motion while it has one.
@@ -39,11 +45,16 @@ type TWorn = {
 	At: number,
 	IsLeaving: boolean,
 	HasKnocked: boolean,
+	-- Its moving parts, nil for none; still while it falls on.
+	Rig: Joints.TRig?,
+	IsArriving: boolean,
 }
 
 type TWearer = {
 	Player: Player,
 	Character: Model,
+	Root: BasePart,
+	Head: BasePart,
 	Folder: Folder,
 	-- By piece Id.
 	Worn: { [number]: TWorn },
@@ -54,12 +65,55 @@ type TWearer = {
 
 local EquipmentWearController = {}
 
--- Each player's worn and shown piece Ids as the server last sent them, and the look each is worn in.
-local wornIds: { [Player]: { number } } = {}
-local wornLooks: { [Player]: { number } } = {}
+-- The piece Ids drawn on each player as the server last sent them, and the look each is drawn in.
+local drawnIds: { [Player]: { number } } = {}
+local drawnLooks: { [Player]: { number } } = {}
 local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
+
+-- The SurfaceAppearances of the pieces drawn on `character` whose trick is `trick` (TEquipment.Trick), for their glow
+-- (EquipmentTricksController); empty when none is drawn (a slot drawn bare, or as a cosmetic of another piece).
+function EquipmentWearController.SurfacesOf(character: Model, trick: TData.TEquipmentTrick): { SurfaceAppearance }
+	local found = {}
+	local wearer = wearers[character]
+	if not wearer then return found end
+	for _, worn in wearer.Worn do
+		if worn.Item.Trick ~= trick then continue end
+		for _, part in worn.Parts do
+			local surface = part.Handle:FindFirstChildOfClass("SurfaceAppearance")
+			if surface then table.insert(found, surface) end
+		end
+	end
+
+	return found
+end
+
+-- The characters drawn wearing a piece whose trick is `trick` (into `into`, emptied first).
+function EquipmentWearController.Wearing(trick: TData.TEquipmentTrick, into: { Model }): { Model }
+	table.clear(into)
+	for character, wearer in wearers do
+		for _, worn in wearer.Worn do
+			if worn.Item.Trick ~= trick then continue end
+			table.insert(into, character)
+			break
+		end
+	end
+
+	return into
+end
+
+-- A trick's jolt (Joints) to the moving parts of whatever `character` wears: a stomp's slam, a roar's open jaw for
+-- `seconds`, the shield bursting or growing.
+function EquipmentWearController.Jolt(character: Model, jolt: Joints.TJolt, seconds: number?)
+	local wearer = wearers[character]
+	if not wearer then return end
+	local now = os.clock()
+	for _, worn in wearer.Worn do
+		local rig = worn.Rig
+		if rig then Joints.Jolt(rig, jolt, now, seconds) end
+	end
+end
 
 local function isNearCamera(part: BasePart): boolean
 	local offset = part.Position - Workspace.CurrentCamera.CFrame.Position
@@ -116,12 +170,15 @@ local function putOn(wearer: TWearer, item: TData.TEquipment, isMoved: boolean):
 		At = os.clock(),
 		IsLeaving = false,
 		HasKnocked = false,
+		Rig = Joints.Rig(parts),
+		IsArriving = false,
 	}
 	local first = parts[1]
 	if isMoved and first and isNearCamera(first.Handle) then
 		for _, part in parts do
 			equipmentPieces.Step(part, 0, false)
 		end
+		worn.IsArriving = true
 		table.insert(moving, worn)
 	end
 
@@ -144,8 +201,8 @@ end
 -- character just in), true plays their motion. A piece worn in another look is taken off and put on again.
 local function refresh(wearer: TWearer, isMoved: boolean)
 	local wanted = {}
-	local looks = wornLooks[wearer.Player] or {}
-	for index, itemId in wornIds[wearer.Player] or {} do
+	local looks = drawnLooks[wearer.Player] or {}
+	for index, itemId in drawnIds[wearer.Player] or {} do
 		local item = PIECES[itemId]
 		if item then wanted[itemId] = EquipmentCore.Look(item, looks[index] or 0) end
 	end
@@ -180,19 +237,36 @@ local function step(worn: TWorn, now: number): boolean
 	return isDone
 end
 
-local function frame()
-	if #moving == 0 then return end
+-- Every moving part on the bodies near the camera, after the bodies have moved.
+local function stepJoints(dt: number, now: number)
+	local camera = Workspace.CurrentCamera.CFrame.Position
+	local range = Tune.JOINTS_RANGE * Tune.JOINTS_RANGE
+	for _, wearer in wearers do
+		local offset = wearer.Root.Position - camera
+		if offset:Dot(offset) > range then continue end
+		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
+		for _, worn in wearer.Worn do
+			local rig = worn.Rig
+			if rig and not worn.IsArriving then Joints.Step(rig, dt, now, wearer.Root) end
+		end
+	end
+end
+
+local function frame(dt: number)
 	local now = os.clock()
 	for index = #moving, 1, -1 do
 		local worn = moving[index]
 		if not step(worn, now) then continue end
 		moving[index] = moving[#moving]
 		moving[#moving] = nil
+		worn.IsArriving = false
 		if not worn.IsLeaving then continue end
 		destroy(worn)
 		local wearer = wearers[worn.Character]
 		if wearer then cover(wearer) end
 	end
+
+	stepJoints(dt, now)
 end
 
 EquipmentWearController.OnStart = function()
@@ -209,6 +283,8 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 	local wearer: TWearer = {
 		Player = player,
 		Character = character,
+		Root = character.HumanoidRootPart,
+		Head = character.Head,
 		Folder = folder,
 		Worn = {},
 		Kept = {},
@@ -244,20 +320,29 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 end :: TCharacterEvents.OnCharacterRemoving
 
 EquipmentWearController.OnPlayerDisconnected = function(player: Player)
-	wornIds[player] = nil
-	wornLooks[player] = nil
+	drawnIds[player] = nil
+	drawnLooks[player] = nil
+	wornEquipment.Forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The first word for a player is what they wore on joining, not a change: their character is often in before their
 -- profile loads, so it goes straight on, silently.
-ServerNetworkEquipment.Worn.On(function(player: Player, itemIds: { number }, looks: { number })
-	if not player or player.Parent ~= Players then return end
-	local isChange = wornIds[player] ~= nil
-	wornIds[player] = itemIds
-	wornLooks[player] = looks
-	for _, wearer in wearers do
-		if wearer.Player == player then refresh(wearer, isChange) end
+ServerNetworkEquipment.Worn.On(
+	function(player: Player, wornPieceIds: { number }, shownIds: { number }, looks: { number })
+		if not player or player.Parent ~= Players then return end
+		local pieces = {}
+		for _, itemId in wornPieceIds do
+			local item = PIECES[itemId]
+			if item then table.insert(pieces, item) end
+		end
+		wornEquipment.SetFor(player, pieces)
+		local isChange = drawnIds[player] ~= nil
+		drawnIds[player] = shownIds
+		drawnLooks[player] = looks
+		for _, wearer in wearers do
+			if wearer.Player == player then refresh(wearer, isChange) end
+		end
 	end
-end)
+)
 
 return Ignis.Register(EquipmentWearController)

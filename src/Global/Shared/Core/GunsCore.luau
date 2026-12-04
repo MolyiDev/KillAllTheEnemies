@@ -41,8 +41,37 @@ local lineIndices: { number } = {}
 local lineDistances: { number } = {}
 
 -- The child Models of a gun's model that move on their own Weld, named the same (buildGunTool): `Spin` turns while
--- the gun fires (Client/Utils/gunSpin), the others work on each shot (Client/Utils/gunAction).
-GunsCore.PIECES = table.freeze({ "Slide", "Bolt", "Barrel", "Hammer", "Cylinder", "Pump", "Break", "Spin", "Rocket" })
+-- the gun fires (Client/Utils/gunSpin) and `Crystal` floats on its own beside it (gunSpin), the Boombox's four pump to
+-- its beat (BoomboxController), the Dice Cup's two dice rattle in it and leave it (DiceController), the Whip's `Lash`
+-- (a skinned mesh) is bent by its bones (WhipController), the Hand Crossbow's seven are posed together from its own
+-- geometry on each shot (Client/Utils/crossbowAction), the others work on each shot (Client/Utils/gunAction).
+GunsCore.PIECES = table.freeze({
+	"Slide",
+	"Bolt",
+	"Barrel",
+	"Hammer",
+	"Cylinder",
+	"Pump",
+	"Break",
+	"Spin",
+	"Crystal",
+	"Rocket",
+	"Cones",
+	"BassFront",
+	"BassBack",
+	"Antenna",
+	"Die1",
+	"Die2",
+	"Strings",
+	"Lash",
+	"LimbLeft",
+	"LimbRight",
+	"StringLeft",
+	"StringRight",
+	"Nock",
+	"Quarrel",
+	"Lever",
+})
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
 -- buy moves one step on.
@@ -107,6 +136,9 @@ GunsCore.Tune = table.freeze({
 	LOB_STEP = 1 / 30,
 	LOB_OVERRUN = 1.5,
 	LOB_LIFT = 0.05,
+	-- A chain (TGun.Chain) strikes its next body this many seconds after the last: each body flashes as the arc
+	-- reaches it, and the whole chain of four jumps is under a quarter second.
+	CHAIN_HOP_SECONDS = 0.05,
 })
 
 -- One leg of a lobbed shot: from `From`, `Start` seconds after the shot, at `Velocity`, falling, for `Seconds`.
@@ -325,7 +357,7 @@ end
 -- The way `gun`'s lob (TGun.Lob) from `origin` goes, thrown to come down on `target` (held to the gun's Range): over
 -- the ground at its ProjectileSpeed after a Hang in the air, so a far shot arcs high and a near one still lifts. It
 -- blows in the first body `cast` meets; the first surface bounces it, the next it meets blows it, and so does the end
--- of its Fuse. Every side traces the same way from the same seed's target, so a blast lands where every client draws it.
+-- of its Fuse. One with no Bounce stops on the first surface. Every side traces the same way from the same seed's target, so a blast lands where every client draws it.
 function GunsCore.Lob(gun: TData.TGun, origin: Vector3, target: Vector3, cast: TLobCast): TLobPath
 	local lob = gun.Lob :: TData.TGunLob
 	local tune = GunsCore.Tune
@@ -365,7 +397,7 @@ function GunsCore.Lob(gun: TData.TGun, origin: Vector3, target: Vector3, cast: T
 			local hitTime = t + (stepEnd - t) * share
 			local at = from + step * share
 			leg.Seconds = hitTime
-			if body > 0 or path.BounceAt or not surface then
+			if body > 0 or path.BounceAt or not surface or lob.Bounce == 0 then
 				path.At, path.Body, path.Surface = at, body, surface
 				break
 			end
@@ -457,6 +489,65 @@ export type TBodies = {
 	Radius: { number },
 	Height: { number },
 }
+
+-- Whether shot number `count` (the server's count since the gun was handed over, every side's) of `gun` calls its
+-- thunder strike down (TGun.Strike).
+-- How often a trigger pull of `gun` is a crit, and what a crit multiplies its damage by: the Tune's, with what its
+-- holder's passives add (PassivesCore.Shape).
+function GunsCore.CritChance(gun: TData.TGun): number
+	return GunsCore.Tune.CRIT_CHANCE + (gun.MoreCritChance or 0)
+end
+
+function GunsCore.CritMultiplier(gun: TData.TGun): number
+	return GunsCore.Tune.CRIT_MULTIPLIER * (1 + (gun.MoreCritDamage or 0))
+end
+
+function GunsCore.IsStrike(gun: TData.TGun, count: number): boolean
+	local strike = gun.Strike
+	return strike ~= nil and count > 0 and count % strike.Every == 0
+end
+
+-- The strike's charge after shot `count`: the share of the way to it (0 to 1), and whether the next shot is it.
+function GunsCore.StrikeCharge(gun: TData.TGun, count: number): (number, boolean)
+	local strike = gun.Strike
+	if not strike then return 0, false end
+	local every = strike.Every
+	return (count % every) / (every - 1), (count + 1) % every == 0
+end
+
+-- A bolt's jumps (TGun.Chain) from the body it stopped in, standing at `start` (its feet): the bodies at `positions`
+-- (feet, by the caller's index) in the order it strikes them, each the nearest to the last body struck within
+-- `radius`, never one twice, `jumps` at most. Written into `out` (cleared); returns how many. `canJump(from, to)`, when
+-- given, may refuse a jump (a wall between): the server's. The match, the range and the balance tools all pick with it.
+function GunsCore.ChainOrder(
+	start: Vector3,
+	positions: { Vector3 },
+	jumps: number,
+	radius: number,
+	out: { number },
+	canJump: ((Vector3, Vector3) -> boolean)?
+): number
+	table.clear(out)
+	local count = 0
+	local from = start
+	local radiusSq = radius * radius
+	while count < jumps do
+		local best, bestSq = 0, radiusSq
+		for index, position in positions do
+			local offset = position - from
+			local distanceSq = offset:Dot(offset)
+			if distanceSq > bestSq or table.find(out, index) then continue end
+			if canJump and not canJump(from, position) then continue end
+			best, bestSq = index, distanceSq
+		end
+		if best == 0 then break end
+		count += 1
+		out[count] = best
+		from = positions[best]
+	end
+
+	return count
+end
 
 function GunsCore.NewBodies(): TBodies
 	return { Count = 0, X = {}, Z = {}, FloorY = {}, Radius = {}, Height = {} }

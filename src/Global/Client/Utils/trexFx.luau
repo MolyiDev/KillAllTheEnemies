@@ -8,13 +8,13 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
-local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
-local motorParts = require(script.Parent.Parent.Parent.GlobalClient.Utils.motorParts)
-local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
-local burstLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.burstLayers)
-local kitLayers = require(script.Parent.Parent.Parent.GlobalClient.Utils.kitLayers)
+local brokenFloor = require(script.Parent.brokenFloor)
+local motorParts = require(script.Parent.motorParts)
+local thrownPieces = require(script.Parent.thrownPieces)
+local burstLayers = require(script.Parent.burstLayers)
+local kitLayers = require(script.Parent.kitLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
-local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local fxBudget = require(script.Parent.fxBudget)
 
 local trexFx = {}
 
@@ -95,11 +95,15 @@ local FLOOR_LAYERS = {
 local OWN_PIXELS = { Stomp = true, Launch = true, Bite = true, Rise = true, Rattle = true, Fall = true, Snap = true }
 
 -- The layers lying on the floor (rings and light), grown by a copy's size itself; the rest are thrown that much faster.
-local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true }
+-- A ring round a body (Ring) or thrown ahead (the roar's Wave) is a ring too: sized whole, it keeps its speed, so a
+-- worn piece's roar still carries as far.
+local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true, Ring = true, Wave = true }
 
 local Tune = table.freeze({
 	-- Past this from the camera nothing is thrown; the body itself is still drawn.
 	RANGE = 300,
+	-- Stepped within this long, something else steps it (StepUnlessDriven).
+	DRIVEN_SECONDS = 0.5,
 	-- The floor under a point is looked for from this far over it to this far under.
 	FLOOR_LOOK_UP = 6,
 	FLOOR_SEARCH = 40,
@@ -121,6 +125,9 @@ local Tune = table.freeze({
 	STOMP_CRATER = 0.7,
 	STOMP_CRATER_HOLD = 2.2,
 	STOMP_BLINK = 1.3,
+	-- The Stomp's Echo ring ends this many times as far out as its Shock, measured from above in ror (the template's
+	-- late_ring says 1.4; drawn, it is 1.69).
+	ECHO_GROWTH = 1.69,
 	-- A wave rolling out: points a second on its front (a ray each, at most FRONT_RAYS a frame).
 	FRONT_RATE = 90,
 	FRONT_RAYS = 14,
@@ -469,6 +476,8 @@ type TRide = {
 	EndsAt: number,
 	FloorName: string?,
 	FloorRate: number,
+	-- The templates grown to this (kitLayers.PlaceSized), their rates with them: 1 the boss's own.
+	Size: number,
 }
 type TSpine = {
 	-- One mover a piece of the Spine template, in its order.
@@ -580,6 +589,12 @@ type TInhale = {
 }
 
 local random = Random.new()
+-- Where its effects land: the arena in a match (nil: sightCast's own), the lobby where there is none (its shooting
+-- range, where the Tyrant set's tricks play: EquipmentTricksController). Found with the templates (ready): the lobby
+-- streams in after the scripts start.
+local floorParams: RaycastParams? = nil
+-- os.clock of the last Update.
+local updatedAt = -math.huge
 local pieces = thrownPieces.NewPool("TRexPieces", Tune.PIECES)
 pieces.Landed = thrownPieces.BrickLanded
 -- A spine is five parts (the Spine template's pyramid of four and its root).
@@ -726,6 +741,14 @@ local function ready(): boolean
 	made.Enabled = false
 	made.Parent = holder
 	light = made
+	local lobby = Workspace:FindFirstChild("Lobby")
+	if lobby and not Workspace:FindFirstChild("Arena") then
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Include
+		params.FilterDescendantsInstances = { lobby }
+		floorParams = params
+		slabs.Params = params
+	end
 	templates = found
 	kit.Templates = found
 	return true
@@ -737,6 +760,12 @@ end
 
 local function placeSized(name: string, size: number, at: Vector3, up: Vector3?): TLayers
 	return kitLayers.PlaceSized(kit, name, size, at, up)
+end
+
+-- The size whose Echo ends where a Shock at `size` stands (ECHO_GROWTH), to the hundredth: every size is a copy of the
+-- template kept for good (kitLayers), so it is never an endless fraction.
+local function echoSize(size: number): number
+	return math.round(size / Tune.ECHO_GROWTH * 100) / 100
 end
 
 local function colorKey(color: Color3): number
@@ -854,7 +883,9 @@ end
 
 -- The floor under `at`: (where, its normal, its colour), or nil over nothing.
 function trexFx.FloorUnder(at: Vector3): (Vector3?, Vector3, Color3)
-	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH))
+	-- Finds the lobby's floor first, where there is no arena.
+	ready()
+	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
 	if not result then return nil, UP, Color3.new(0.6, 0.6, 0.6) end
 	local part = result.Instance
 	local color = if part:IsA("BasePart") and not part:IsA("Terrain") then part.Color else Color3.new(0.55, 0.5, 0.42)
@@ -904,6 +935,29 @@ function trexFx.Stomp(floor: Vector3, normal: Vector3, color: Color3, size: numb
 	crater(floor, color, Tune.STOMP_RADIUS * Tune.STOMP_CRATER * size, Tune.STOMP_CRATER_HOLD)
 	flashLight(floor, 6 * size, 40 * size, 0.3)
 	if size >= Tune.STOMP_BLINK then flashScreen(floor, 0.25, 0.3) end
+end
+
+-- The Rex Legs' stamp (the Tyrant set, EquipmentTricksController): the Stomp at `size` with no pool of light under it
+-- (on a player's own floor, every few seconds, the pool washed the view out) and a crater of `craterRadius` studs. Its
+-- Echo opens out to where the Shock stands, not past it: the boss's runs on 1.69 times as far, which on a player's
+-- stomp drew rings far past what it deals.
+function trexFx.WornStomp(floor: Vector3, normal: Vector3, color: Color3, size: number, craterRadius: number)
+	if not ready() or not near(floor, Tune.RANGE) then return end
+	local at = floor + normal * Tune.LIFT
+	local found = placeSized("Stomp", size, at, normal)
+	tint("Stomp", found, color)
+	emit(found, "Bloom", 1)
+	emit(found, "Core", 1)
+	emit(found, "Shock", 1)
+	emit(placeSized("Stomp", echoSize(size), at, normal), "Echo", 1)
+	emit(found, "Pillar", math.round(roll(Tune.STOMP_PILLAR) * size))
+	emit(found, "Pixels", math.round(roll(Tune.STOMP_PIXELS) * size))
+	emit(found, "Flecks", math.round(roll(Tune.STOMP_FLECKS) * size))
+	emit(found, "Dust", math.round(roll(Tune.STOMP_DUST) * size))
+	emit(found, "FloorPixels", math.round(roll(Tune.STOMP_FLOOR_PIXELS) * size))
+	throw(bricks, color, floor, floor.Y, math.round(roll(Tune.STOMP_BRICKS) * size), Tune.BRICK_OUT, Tune.BRICK_LIFT, 4)
+	crater(floor, color, craterRadius, Tune.STOMP_CRATER_HOLD)
+	flashLight(floor, 4 * size, 30 * size, 0.25)
 end
 
 -- A wave rolling out along the floor from `center` to `radius` at `speed`, tearing it up as it goes; `strength`
@@ -995,7 +1049,8 @@ local function ride(
 	seconds: number,
 	rates: { [string]: number },
 	floorName: string?,
-	floorRate: number?
+	floorRate: number?,
+	size: number?
 )
 	rides[#rides + 1] = {
 		Name = name,
@@ -1005,6 +1060,7 @@ local function ride(
 		EndsAt = clock + seconds,
 		FloorName = floorName,
 		FloorRate = floorRate or 0,
+		Size = size or 1,
 	}
 end
 
@@ -1024,16 +1080,19 @@ function trexFx.Snort(nose: Vector3, forward: Vector3)
 	emit(found, "Pixels", roll(Tune.SNORT_PIXELS))
 end
 
--- A volley shaken off its back at `back`.
-function trexFx.Launch(back: Vector3)
+-- A volley shaken off its back at `back`; `size` grows it (1, the boss's).
+function trexFx.Launch(back: Vector3, size: number?)
 	if not ready() or not near(back, Tune.RANGE) then return end
-	local found = place("Launch", back)
+	local more = size or 1
+	-- What is thrown is that much smaller and slower: counted by the square root, it still reads as a burst.
+	local many = math.sqrt(more)
+	local found = placeSized("Launch", more, back)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
-	emit(found, "Pixels", roll(Tune.LAUNCH_PIXELS))
-	emit(found, "Bone", roll(Tune.LAUNCH_BONE))
-	flashLight(back, 4, 30, 0.18)
+	emit(found, "Pixels", math.round(roll(Tune.LAUNCH_PIXELS) * many))
+	emit(found, "Bone", math.round(roll(Tune.LAUNCH_BONE) * many))
+	flashLight(back, 4 * more, 30 * more, 0.18)
 end
 
 -- A spine thrown from `from` now, landing on `to` `flight` seconds later.
@@ -1170,39 +1229,64 @@ function trexFx.Rise(floor: Vector3, normal: Vector3, color: Color3)
 	trexFx.Wave(floor, 26, 45, 0.8)
 end
 
--- Its bones knocking back together at `chest`.
-function trexFx.Rattle(chest: Vector3)
+-- Its bones knocking back together at `chest`; `size` grows it (1, the boss's: a worn piece's is smaller).
+function trexFx.Rattle(chest: Vector3, size: number?)
 	if not ready() or not near(chest, Tune.RANGE) then return end
-	local found = place("Rattle", chest)
+	local more = size or 1
+	-- What is thrown is that much smaller and slower: counted by the square root, it still reads as a burst.
+	local many = math.sqrt(more)
+	local found = placeSized("Rattle", more, chest)
 	emit(found, "Ring", 1)
-	emit(found, "Bone", roll(Tune.RATTLE_BONE))
-	emit(found, "Pixels", roll(Tune.RATTLE_PIXELS))
+	emit(found, "Bone", math.round(roll(Tune.RATTLE_BONE) * many))
+	emit(found, "Pixels", math.round(roll(Tune.RATTLE_PIXELS) * many))
 end
 
 -- The roar for `seconds`: rings of its sound and breath out of the jaws (`mouth` says where they are and which way
--- they face), the ground under it struck once at `floor` and a wave rolled out to `reach`.
-function trexFx.Roar(mouth: () -> (Vector3?, Vector3?), seconds: number, floor: Vector3?, color: Color3?, reach: number)
+-- they face), the ground under it struck once at `floor` and a wave rolled out to `reach`. `size` grows it (1, the
+-- boss's: a worn skull's is smaller, its floor ring still drawn out to `reach`), `floorSize` what it strikes on the
+-- floor (`size` without one).
+function trexFx.Roar(
+	mouth: () -> (Vector3?, Vector3?),
+	seconds: number,
+	floor: Vector3?,
+	color: Color3?,
+	reach: number,
+	size: number?,
+	floorSize: number?
+)
 	if not ready() then return end
+	local more = size or 1
 	local nextWave = 0
-	ride("Roar", function()
-		local at, forward = mouth()
-		if at and forward and clock >= nextWave then
-			nextWave = clock + Tune.ROAR_WAVE_SECONDS
-			emit(place("Roar", at, forward), "Wave", 1)
-		end
-		return at, forward
-	end, seconds, { Breath = Tune.ROAR_BREATH_RATE, Flecks = Tune.ROAR_FLECKS_RATE, Steam = Tune.ROAR_STEAM_RATE })
+	ride(
+		"Roar",
+		function()
+			local at, forward = mouth()
+			if at and forward and clock >= nextWave then
+				nextWave = clock + Tune.ROAR_WAVE_SECONDS
+				emit(placeSized("Roar", more, at, forward), "Wave", 1)
+			end
+			return at, forward
+		end,
+		seconds,
+		{ Breath = Tune.ROAR_BREATH_RATE, Flecks = Tune.ROAR_FLECKS_RATE, Steam = Tune.ROAR_STEAM_RATE },
+		nil,
+		nil,
+		more
+	)
 	if not floor then return end
 
-	local found = place("RoarFloor", floor + UP * Tune.LIFT)
+	local ground = floorSize or more
+	local found = placeSized("RoarFloor", ground, floor + UP * Tune.LIFT)
 	tint("RoarFloor", found, color or WHITE)
 	emit(found, "Wash", 1)
 	emit(found, "Shock", 1)
-	emit(found, "Echo", 1)
-	emit(found, "Dust", roll(Tune.ROAR_DUST))
-	flashLight(floor, 8, 60, 0.6)
-	flashScreen(floor, 0.2, 0.45)
-	trexFx.Wave(floor, reach, 55, 1)
+	-- Worn (a `size`), its echo ends where its shock stands, as the worn stomp's: the boss's runs on past its reach.
+	local echo = if size then placeSized("RoarFloor", echoSize(ground), floor + UP * Tune.LIFT) else found
+	emit(echo, "Echo", 1)
+	emit(found, "Dust", math.round(roll(Tune.ROAR_DUST) * more))
+	flashLight(floor, 8 * more, 60 * more, 0.6)
+	flashScreen(floor, 0.2 * more, 0.45)
+	trexFx.Wave(floor, reach, 55, more)
 end
 
 -- ============================== Its hunt ==============================
@@ -1230,6 +1314,30 @@ function trexFx.Glint(left: Vector3, right: Vector3)
 	flashLight((left + right) / 2 - UP * 3, 4, 14, 0.35)
 end
 
+-- The Rex Legs' stomp coming back (EquipmentTricksController): the stare's glint at each of `points` (the claws) at
+-- `size`, its pixels counted by the size's square root.
+function trexFx.WornGlint(points: { Vector3 }, size: number)
+	local first = points[1]
+	if not first or not ready() or not hasHunt.Glint or not near(first, Tune.RANGE) then return end
+	local count = math.max(math.round(roll(Tune.GLINT_PIXELS) * math.sqrt(size)), 1)
+	for _, at in points do
+		local found = placeSized("Glint", size, at)
+		emit(found, "Core", 1)
+		emit(found, "Bar", 1)
+		emit(found, "Pixels", count)
+	end
+end
+
+-- A fresh copy of the kit's `layer` emitter in `name` (unparented), for a piece of equipment to keep lit on itself; nil
+-- while the kit is not in the place.
+function trexFx.Emitter(name: string, layer: string): ParticleEmitter?
+	if not ready() then return nil end
+	local found = templates
+	local template = if found then found:FindFirstChild(name) else nil
+	local emitter = if template then template:FindFirstChild(layer) else nil
+	return if emitter and emitter:IsA("ParticleEmitter") then emitter:Clone() else nil
+end
+
 -- Its teeth shutting at `at`, `forward` out of the jaws.
 function trexFx.Click(at: Vector3, forward: Vector3)
 	if not ready() or not hasHunt.Click or not near(at, Tune.RANGE) then return end
@@ -1245,7 +1353,7 @@ function trexFx.Shake(points: { Vector3 }, along: Vector3, size: number)
 		return
 	end
 	local way = if along.Magnitude > 1e-3 then along.Unit else UP
-	local floorY = thrownPieces.FloorUnder(points[1])
+	local floorY = thrownPieces.FloorUnder(points[1], floorParams)
 	for _, bonePoint in points do
 		local at = bonePoint + (way + UP) * Tune.SHAKE_OUT_OF
 		local found = place("Shake", at, way + UP * 0.3)
@@ -1306,43 +1414,55 @@ local function tintShield(found: TLayers, color: Color3?)
 	end
 end
 
--- The shield's rise round `center`, in `color` (nil: the kit's green).
-function trexFx.ShieldUp(center: Vector3, color: Color3?)
+-- The shield's rise round `center`, in `color` (nil: the kit's green); `size` grows it (1, the boss's bubble).
+function trexFx.ShieldUp(center: Vector3, color: Color3?, size: number?)
 	if not ready() or not near(center, Tune.RANGE) then return end
-	local found = place("ShieldUp", center)
+	local more = size or 1
+	-- What is thrown is that much smaller and slower: counted by the square root, it still reads as a burst.
+	local many = math.sqrt(more)
+	local found = placeSized("ShieldUp", more, center)
 	tintShield(found, color)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
-	emit(found, "Pixels", roll(Tune.SHIELD_UP_PIXELS))
-	flashLight(center, 7, 50, 0.4, color)
+	emit(found, "Pixels", math.round(roll(Tune.SHIELD_UP_PIXELS) * many))
+	flashLight(center, 7 * more, 50 * more, 0.4, color)
 end
 
--- A blow on the bubble round `center` (`radius` across half), on the side facing `from`, in `color` (nil: green).
-function trexFx.ShieldHit(center: Vector3, radius: number, from: Vector3, color: Color3?)
+-- A blow on the bubble round `center` (`radius` across half), on the side facing `from`, in `color` (nil: green);
+-- `size` grows it (1, the boss's).
+function trexFx.ShieldHit(center: Vector3, radius: number, from: Vector3, color: Color3?, size: number?)
 	if not ready() or not near(center, Tune.RANGE) then return end
+	local more = size or 1
+	-- What is thrown is that much smaller and slower: counted by the square root, it still reads as a burst.
+	local many = math.sqrt(more)
 	local out = from - center
 	out = if out.Magnitude > 1e-3 then out.Unit else UP
 	out = (out + random:NextUnitVector() * 0.25).Unit
-	local found = place("ShieldHit", center + out * radius, out)
+	local found = placeSized("ShieldHit", more, center + out * radius, out)
 	tintShield(found, color)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
-	emit(found, "Pixels", roll(Tune.SHIELD_HIT_PIXELS))
+	emit(found, "Pixels", math.round(roll(Tune.SHIELD_HIT_PIXELS) * many))
 end
 
--- The bubble shattering round `center`, in `color` (nil: the kit's green).
-function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?)
+-- The bubble shattering round `center`, in `color` (nil: the kit's green); `size` grows it (1, the boss's bubble: a
+-- worn plate's is smaller, its shards thrown slower).
+function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?, size: number?)
 	if not ready() or not near(center, Tune.RANGE) then return end
-	local found = place("ShieldBreak", center)
+	local more = size or 1
+	-- What is thrown is that much smaller and slower: counted by the square root, it still reads as a burst.
+	local many = math.sqrt(more)
+	local found = placeSized("ShieldBreak", more, center)
 	tintShield(found, color)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
-	emit(found, "Pixels", roll(Tune.BREAK_PIXELS))
-	emit(found, "Flecks", roll(Tune.BREAK_FLECKS))
-	local floorY = thrownPieces.FloorUnder(center)
-	for _ = 1, thrownPieces.Allowed(pieces, roll(Tune.BREAK_SHARDS), (center - cameraPosition).Magnitude) do
+	emit(found, "Pixels", math.round(roll(Tune.BREAK_PIXELS) * many))
+	emit(found, "Flecks", math.round(roll(Tune.BREAK_FLECKS) * many))
+	local floorY = thrownPieces.FloorUnder(center, floorParams)
+	local shards = math.round(roll(Tune.BREAK_SHARDS) * many)
+	for _ = 1, thrownPieces.Allowed(pieces, shards, (center - cameraPosition).Magnitude) do
 		if #shardBricks == 0 then break end
 		local out = random:NextUnitVector()
 		local shard = shardBricks[random:NextInteger(1, #shardBricks)]
@@ -1352,12 +1472,12 @@ function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?)
 			shard,
 			color or shard.Color,
 			center + out * radius * 0.85,
-			out * random:NextNumber(14, 30) + UP * random:NextNumber(10, 26),
+			(out * random:NextNumber(14, 30) + UP * random:NextNumber(10, 26)) * many,
 			floorY
 		)
 	end
-	flashLight(center, 10, 60, 0.45, color)
-	flashScreen(center, 0.3, 0.35, if color then color:Lerp(WHITE, 0.85) else nil)
+	flashLight(center, 10 * more, 60 * more, 0.45, color)
+	flashScreen(center, 0.3 * more, 0.35, if color then color:Lerp(WHITE, 0.85) else nil)
 end
 
 -- One frame of the bubble standing round `center` on `floor`: motes welling up round its foot, a glint now and then.
@@ -1431,7 +1551,16 @@ function trexFx.Snap(at: Vector3)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", roll(Tune.SNAP_PIXELS))
 	emit(found, "Bone", roll(Tune.SNAP_BONE))
-	throw(boneBricks, nil, at, thrownPieces.FloorUnder(at), roll(Tune.SNAP_BONES), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1)
+	throw(
+		boneBricks,
+		nil,
+		at,
+		thrownPieces.FloorUnder(at, floorParams),
+		roll(Tune.SNAP_BONES),
+		Tune.BRICK_OUT,
+		Tune.BRICK_LIFT,
+		1
+	)
 end
 
 -- ============================== Its meal ==============================
@@ -1562,7 +1691,7 @@ function trexFx.Chomp(at: Vector3, forward: Vector3, body: Color3, size: number)
 		bricks,
 		body,
 		at,
-		thrownPieces.FloorUnder(at),
+		thrownPieces.FloorUnder(at, floorParams),
 		math.round(roll(Tune.CHOMP_BRICKS) * size),
 		Tune.CHOMP_OUT,
 		Tune.CHOMP_LIFT,
@@ -1725,7 +1854,7 @@ function trexFx.Shatter(chest: Vector3)
 		boneBricks,
 		nil,
 		chest,
-		thrownPieces.FloorUnder(chest),
+		thrownPieces.FloorUnder(chest, floorParams),
 		roll(Tune.RISE_BONES),
 		Tune.BONE_OUT,
 		Tune.BONE_LIFT,
@@ -1831,9 +1960,12 @@ local function stepRides(dt: number)
 		local entry = rides[i]
 		local at, forward = entry.Where()
 		if at and clock < entry.EndsAt then
-			local found = place(entry.Name, at, forward)
+			local size = entry.Size
+			local found = if size == 1
+				then place(entry.Name, at, forward)
+				else placeSized(entry.Name, size, at, forward)
 			for layer, rate in entry.Rates do
-				local total = (entry.Owed[layer] or 0) + rate * dt
+				local total = (entry.Owed[layer] or 0) + rate * size * dt
 				local count = math.floor(total)
 				entry.Owed[layer] = total - count
 				emit(found, layer, count)
@@ -2442,7 +2574,7 @@ local function stepTrails(dt: number)
 		end
 		if not entry.HasBricks or clock < entry.BrickAt or distance < Tune.WORRY_FAST * dt then continue end
 		entry.BrickAt = clock + Tune.WORRY_BRICK
-		throw(bricks, entry.Body, at, thrownPieces.FloorUnder(at), 1, Tune.CHOMP_OUT, Tune.CHOMP_LIFT, 0.5)
+		throw(bricks, entry.Body, at, thrownPieces.FloorUnder(at, floorParams), 1, Tune.CHOMP_OUT, Tune.CHOMP_LIFT, 0.5)
 	end
 end
 
@@ -2517,10 +2649,8 @@ local function stepFlashes()
 	effect.Enabled = strength > 0.005
 end
 
--- Once a frame, on the clock the caller keeps (the fight's, or real time through the intro): `dt` since the last,
--- `now`, and `scale` that clock's speed, which particles and pieces already in the air run at (0 holds them). `body`
--- is the local player's: answers where and how strong a wave rolling along the floor went under it this frame.
-function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): (Vector3?, number)
+-- One frame of every layer, on the clock the caller keeps.
+local function update(dt: number, now: number, scale: number, body: Vector3?): (Vector3?, number)
 	thrownPieces.Step(pieces, scale)
 	brokenFloor.Step(slabs, scale)
 	clock = now
@@ -2540,6 +2670,23 @@ function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): 
 	kitLayers.EndFrame(kit)
 
 	return passedAt, passedStrength
+end
+
+-- Once a frame, on the clock the caller keeps (the fight's, or real time through the intro): `dt` since the last,
+-- `now`, and `scale` that clock's speed, which particles and pieces already in the air run at (0 holds them). `body`
+-- is the local player's: answers where and how strong a wave rolling along the floor went under it this frame.
+function trexFx.Update(dt: number, now: number, scale: number, body: Vector3?): (Vector3?, number)
+	updatedAt = os.clock()
+	return update(dt, now, scale, body)
+end
+
+-- One frame in real time, unless something else steps the kit (Update: BossController in a match). The Tyrant set's
+-- tricks step it so in the lobby, where nothing else does. It never counts as stepping the kit itself: if it did, it
+-- would see its own last frame as somebody else's and step only every DRIVEN_SECONDS, which played every piece
+-- thrown (a shield's shards) in slow motion.
+function trexFx.StepUnlessDriven(dt: number, now: number, body: Vector3?)
+	if os.clock() - updatedAt < Tune.DRIVEN_SECONDS then return end
+	update(dt, now, 1, body)
 end
 
 return trexFx

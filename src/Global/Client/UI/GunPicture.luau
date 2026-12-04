@@ -77,10 +77,19 @@ function GunPicture.FromGun(gunId: number, look: number?): TPicture?
 	if gun and model then
 		local view = gun.PictureView
 		if view then
-			picture = GunPicture.FromModel(model, view.YawDeg, view.PitchDeg)
+			picture = GunPicture.FromModel(model, view.YawDeg, view.PitchDeg, view.RollDeg)
 		else
 			local axes = GunsCore.FindAxes(model, gun)
 			picture = { Model = model, Origin = axes.Position, Barrel = axes.XVector, Up = axes.YVector }
+		end
+
+		local tiltDeg = gun.PictureTiltDeg
+		if picture and tiltDeg then
+			-- The camera's right turned down from the barrel, so the barrel climbs on the screen.
+			local cos, sin = math.cos(math.rad(tiltDeg)), math.sin(math.rad(tiltDeg))
+			local barrel, up = picture.Barrel, picture.Up
+			picture.Barrel = barrel * cos - up * sin
+			picture.Up = up * cos + barrel * sin
 		end
 	end
 
@@ -89,10 +98,13 @@ function GunPicture.FromGun(gunId: number, look: number?): TPicture?
 end
 
 -- The picture of `model`, one built with its front to +Z, looked at from `yawDeg` round it from its front and
--- `pitchDeg` over it.
-function GunPicture.FromModel(model: Model, yawDeg: number, pitchDeg: number): TPicture
+-- `pitchDeg` over it. With `rollDeg`, its up is first turned that far about its +Z: a model built lying down along X
+-- stands on its +X end at 90, and the turn and the tilt then go round it standing.
+function GunPicture.FromModel(model: Model, yawDeg: number, pitchDeg: number, rollDeg: number?): TPicture
 	-- The camera stands off the picture's right crossed with its up.
-	local frame = CFrame.Angles(0, math.rad(yawDeg), 0) * CFrame.Angles(-math.rad(pitchDeg), 0, 0)
+	local frame = CFrame.Angles(0, 0, math.rad(rollDeg or 0))
+		* CFrame.Angles(0, math.rad(yawDeg), 0)
+		* CFrame.Angles(-math.rad(pitchDeg), 0, 0)
 	return { Model = model, Origin = model:GetBoundingBox().Position, Barrel = frame.XVector, Up = frame.YVector }
 end
 

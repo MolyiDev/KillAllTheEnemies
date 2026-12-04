@@ -89,7 +89,7 @@ function Motion.Pose(rig: Types.TRig)
 	rootJoint.C0 = lean
 		* Tune.HIP_CFRAME
 		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist)
-		* CFrame.fromAxisAngle(Vector3.xAxis, rig.Kick * Tune.KICK_CHEST)
+		* CFrame.fromAxisAngle(Vector3.xAxis, rig.Kick * Tune.KICK_CHEST + rig.RoarChest)
 		* Tune.UNHIP_CFRAME
 		* base
 
@@ -105,12 +105,12 @@ function Motion.Pose(rig: Types.TRig)
 	local blade = if rig.Hold then rig.Hold.Blade else 0
 	local turn = math.clamp(rig.Yaw - rig.Twist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD + blade)
 	rig.Neck.C0 = CFrame.new(neckBase.Position)
-		* CFrame.fromAxisAngle(Vector3.yAxis, turn)
+		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
-			rig.Pitch * Tune.HEAD_SHARE + rig.Kick * Tune.KICK_HEAD + rig.LeanPitch * Tune.HEAD_LEVEL
+			rig.Pitch * Tune.HEAD_SHARE + rig.Kick * Tune.KICK_HEAD + rig.LeanPitch * Tune.HEAD_LEVEL + rig.RoarRear
 		)
-		* CFrame.fromAxisAngle(Vector3.zAxis, rig.LeanRoll * Tune.HEAD_LEVEL)
+		* CFrame.fromAxisAngle(Vector3.zAxis, rig.LeanRoll * Tune.HEAD_LEVEL + rig.RoarRoll)
 		* neckBase.Rotation
 end
 

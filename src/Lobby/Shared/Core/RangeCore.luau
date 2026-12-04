@@ -10,6 +10,7 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 export type TDummy = {
+	-- The number in its name: what the server and every client name it by (GatherDummies).
 	Index: number,
 	Model: Model,
 	-- Every part, its rest offset from Home, and whether it is the body (which falls) or the stand (which only sways).
@@ -22,6 +23,8 @@ export type TDummy = {
 	SwayPeriod: number,
 	-- (chest height, height, half width) over the feet, as an enemy's (EnemiesCore.AimShape).
 	Aim: vector,
+	-- It strikes at whoever comes up to it (BITERS).
+	IsBiter: boolean,
 }
 
 local RangeCore = {}
@@ -71,6 +74,24 @@ local SWAYS: { [string]: { Studs: number, Period: number } } = table.freeze({
 	Target6 = { Studs = 5, Period = 4.4 },
 	Target9 = { Studs = 4.5, Period = 2.8 },
 	Target12 = { Studs = 5, Period = 5 },
+})
+
+-- The dummies that strike at whoever comes up to them, by Model name: copies of Target7 stood just past the counter
+-- between the booths' lanes (tools/lobby/range_biters.py), so a player tries their pieces' tricks by walking up to one.
+-- Only the tricks' range health takes their blows (RangeTricksService).
+local BITERS: { [string]: true } = table.freeze({ Target34 = true, Target35 = true, Target36 = true })
+
+-- A biter's blow, as both sides time it: it winds up once a body stands this close to its feet across the floor (a
+-- player leaning on the counter in front of it, never one at a booth), its arms come down WINDUP later on a body still
+-- within HIT_REACH, and it can go again COOLDOWN after that. A body this close (WATCH) it turns to and reaches for.
+RangeCore.BITE = table.freeze({
+	REACH = 6.5,
+	HIT_REACH = 7.5,
+	WINDUP = 0.55,
+	COOLDOWN = 1.1,
+	WATCH = 16,
+	-- Over or under its feet by more than this, a body is out of its reach.
+	HEIGHT = 6,
 })
 
 local sightParams = RaycastParams.new()
@@ -125,25 +146,20 @@ local function measureAim(parts: { BasePart }, isBody: { boolean }, home: CFrame
 	return vector.create(height * AIM_CHEST_FRACTION, height, math.max(high.X - low.X, high.Z - low.Z) * 0.5)
 end
 
--- The dummies, numbered, each at its rest pose: read before anything has moved them. Empty until the range is in the
--- place.
-function RangeCore.GatherDummies(): { TDummy }
+-- The dummies, each at its rest pose: read before anything has moved them. Empty until the range is in the place.
+-- Keyed by the number in each one's name (Target5 is 5), the id the server and every client name it by, never by a
+-- place in a list: the lobby streams, so a client may not hold every dummy the server does.
+function RangeCore.GatherDummies(): { [number]: TDummy }
 	local range = findRange()
 	local holder = if range then range:FindFirstChild("Targets") else nil
 	if not holder then return {} end
 
-	local models = {}
-	for _, child in holder:GetChildren() do
-		if child:IsA("Model") and child:FindFirstChild("Stand") and child:FindFirstChild("Torso") then
-			table.insert(models, child)
+	local dummies = {}
+	for _, model in holder:GetChildren() do
+		if not model:IsA("Model") or not model:FindFirstChild("Stand") or not model:FindFirstChild("Torso") then
+			continue
 		end
-	end
-	table.sort(models, function(a: Model, b: Model): boolean
-		return numberOf(a) < numberOf(b)
-	end)
-
-	local dummies = table.create(#models)
-	for index, model in models do
+		local index = numberOf(model)
 		local stand = model:FindFirstChild("Stand") :: BasePart
 		local torso = model:FindFirstChild("Torso") :: BasePart
 		local feet = stand.Position + Vector3.new(0, stand.Size.Y / 2, 0)
@@ -168,6 +184,7 @@ function RangeCore.GatherDummies(): { TDummy }
 			SwayStuds = if sway then sway.Studs else 0,
 			SwayPeriod = if sway then sway.Period else 1,
 			Aim = measureAim(parts, isBody, home),
+			IsBiter = BITERS[model.Name] == true,
 		}
 	end
 

@@ -6,10 +6,14 @@ local vide = require(ReplicatedStorage.Packages.vide)
 export type Source<T> = vide.Source<T>
 
 -- The grid's filter: every piece, or one slot's (EquipmentCore.SLOTS).
-export type TFilter = "All" | "Head" | "Torso" | "Legs"
+export type TFilter = "All" | "Head" | "Torso" | "Legs" | "Accessory"
 
--- What a press is waiting on the server for. "Look" is an Equip of a piece already worn, into another look.
-export type TRequest = "Equip" | "Unequip" | "Show" | "Look"
+-- What a press is waiting on the server for, and what its answer did: a piece put in its slot or taken out, a slot
+-- drawn again or drawn bare, a cosmetic put on a slot or taken off it.
+export type TRequest = "Equip" | "Unequip" | "Show" | "Hide" | "Cosmetic" | "Uncosmetic"
+
+-- A slot's cosmetic: the piece (an Id) and its look (EquipmentCore.Look).
+export type TCosmetic = { Item: number, Look: number }
 
 export type TEquipmentState = {
 	-- UiClock time, written only while a timed gesture runs.
@@ -26,23 +30,27 @@ export type TEquipmentState = {
 	Selected: Source<number>,
 	SelectedAt: Source<number>,
 	-- The look of it on show (EquipmentCore.Look: 0 its own, or the number of one of its skins), owned or not, and
-	-- when that look was picked.
+	-- when that look was picked: USE AS COSMETIC puts that look on its slot.
 	Look: Source<number>,
 	LookAt: Source<number>,
 	-- From Equipment.Sync: the pieces owned (Id -> true), the piece each slot holds (slot -> Id, absent for none),
-	-- the pieces drawn off the avatar (Id -> true), the look each owned piece is worn in (Id -> look, absent for its
-	-- own) and the looks owned of each (Id -> a bit a skin, the first skin's the lowest).
+	-- the slots drawn bare (slot -> true), each slot's cosmetic (absent for none: it draws what it holds) and the looks
+	-- owned of each piece (Id -> a bit a skin, the first skin's the lowest).
 	Owned: Source<{ [number]: boolean }>,
 	Equipped: Source<{ [string]: number }>,
-	Hidden: Source<{ [number]: boolean }>,
-	Looks: Source<{ [number]: number }>,
+	Hidden: Source<{ [string]: boolean }>,
+	Cosmetics: Source<{ [string]: TCosmetic }>,
 	OwnedLooks: Source<{ [number]: number }>,
 	-- The press waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
-	-- The last answer worth a gesture: the piece, what happened to it, and when.
+	-- The last answer worth a gesture: the piece and the slot (a slot hidden or shown names no piece: 0), what
+	-- happened, and when.
 	ChangedItem: Source<number>,
+	ChangedSlot: Source<string>,
 	Change: Source<TRequest>,
 	ChangedAt: Source<number>,
+	-- Whether that answer also made the piece its slot's cosmetic (an Equip into a slot with none).
+	IsCosmeticFilled: Source<boolean>,
 	-- A press the server turned down, or one the page knew it would (a piece not owned).
 	RefusedAt: Source<number>,
 	-- The ?'s word on where the piece comes from: open or not, and when that last changed.
@@ -58,10 +66,16 @@ export type TEquipmentActions = {
 	Select: (itemId: number) -> (),
 	-- Puts look number `look` of the selected piece on show (a swatch); wearing it is the slab's.
 	PickLook: (look: number) -> (),
-	-- The info panel's slab: puts the selected piece on in the look on show, changes a worn one's look to it, takes
-	-- it off, or for one not owned says where it comes from.
+	-- The info panel's slab: puts the selected piece in its slot, takes it out, or for one not owned says where it
+	-- comes from.
 	Press: () -> (),
-	ToggleShown: () -> (),
+	-- USE AS COSMETIC: puts the selected piece in the look on show on its slot as a cosmetic, or takes it off. Refused
+	-- while the slot holds nothing.
+	ToggleCosmetic: () -> (),
+	-- A WEARING slot pressed twice: takes out the piece it holds.
+	UnequipSlot: (slot: string) -> (),
+	-- A COSMETICS slot pressed: draws it bare on the avatar, or draws it again.
+	ToggleSlot: (slot: string) -> (),
 	ToggleHelp: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),

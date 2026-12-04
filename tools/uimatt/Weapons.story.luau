@@ -8,7 +8,8 @@
 -- OWNED), Upgrade (the Revolver raised to level 2), Spam (raised to 2, 3 and 4, pressed 0.15 s apart), Tier (tier 3 picked 0.2 s in), Refused (a purchase he cannot
 -- pay for), Show / Hide (the Revolver put on the back / taken off 0.2 s in), Close (the screen shut 1.7 s in, once
 -- everything has landed), Skin / SkinOwned (tier 4, the Minigun with its Stylized skin on show, not owned /
--- owned and not yet held), for `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
+-- owned and not yet held), Help (the ? open on the gun picked, the Lightning Staff by Default), for
+-- `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs
 -- they were made from. The guns' meshes are private and rur cannot be pointed at local copies of them, so the gun
 -- pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -74,17 +75,36 @@ return {
 			"Close",
 			"Skin",
 			"SkinOwned",
+			"Help",
 		},
 		-- The art behind the gun (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 		-- On Rest: the gun picked (EGunsIds's key), on its own tier; Moment's own gun when Default.
-		Gun = { "Default", "Glock19", "Uzi", "Ump45", "Spas12", "DoubleBarrel", "Ak47", "Dragunov", "M107", "M249" },
+		Gun = {
+			"Default",
+			"Glock19",
+			"Uzi",
+			"Ump45",
+			"Spas12",
+			"DoubleBarrel",
+			"Ak47",
+			"Dragunov",
+			"M107",
+			"M249",
+			"Spatula",
+			"EyeBook",
+			"PoisonFlask",
+			"LightningStaff",
+			"RocketLauncher",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local look = props.controls.Look()
-		local gunId = if moment == "Rest" and props.controls.Gun() ~= "Default"
+		local isHelp = moment == "Help"
+		local gunId = if (moment == "Rest" or isHelp) and props.controls.Gun() ~= "Default"
 			then EGunsIds[props.controls.Gun()]
+			elseif isHelp then EGunsIds.LightningStaff
 			else nil
 		Showcase.Looks.Weapons = if look == "Game" then Showcase.GAME_LOOKS.Weapons else look
 		local at = os.clock() + MOMENT_AT
@@ -149,6 +169,8 @@ return {
 			GemsFrom = source(Vector2.new(1627, 44)),
 			EquippedAt = source(if isBuy then at + FLIGHT else -math.huge),
 			RefusedAt = source(if moment == "Refused" then at else -math.huge),
+			LockedAt = source(-math.huge),
+			IsHelpOpen = source(isHelp),
 		}
 
 		-- What the controller does as the Gems land: the purchase or the level shows.
@@ -219,6 +241,7 @@ return {
 				Upgrade = noop,
 				Equip = noop,
 				Show = noop,
+				ToggleHelp = noop,
 				Try = noop,
 				Stir = noop,
 			}),

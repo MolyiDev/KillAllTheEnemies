@@ -8,6 +8,7 @@ local AbilityService = require(script.Parent.AbilityService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
+local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local MatchService = require(script.Parent.MatchService)
@@ -16,7 +17,10 @@ local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local WeaponService = require(script.Parent.WeaponService)
+local passives = require(script.Parent.Parent.Utils.passives)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
@@ -28,6 +32,7 @@ local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local args = Conch.args
 
@@ -518,7 +523,105 @@ local function registerStat()
 	})
 end
 
+-- A passive's sum set by hand (on top of the cards and the equipment), to try one with no piece that has it. It shapes
+-- the player's weapons on the server only: other clients draw what they wear (Utils/passives).
+local function registerPassive()
+	Conch.register("passive", {
+		permissions = { PERMISSION_DEV },
+		description = "Add to one of your passives (area, firedamage, pierce, ...) on top of cards and equipment.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Add to a passive",
+					arguments = {
+						CommandTypes.passiveName("name", "The passive."),
+						args.number(
+							"value",
+							"What it adds: 0.1 is +10%, or a count (pierce, pellets, charge). 0 clears it."
+						),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+			})
+		end,
+		callback = function(name: string, value: number, who: string?)
+			local passive = nil
+			for _, info in PassivesCore.PASSIVES do
+				if string.lower(info.Name) == name then passive = info.Name end
+			end
+			if not passive then
+				Conch.log("error", `Unknown passive: {name}`)
+				return
+			end
+
+			local targets = getTargets(who)
+			for _, player in targets do
+				passives.SetConsole(player, passive, value)
+			end
+			Conch.log("normal", `{passive} +{value} for {#targets} player(s).`)
+		end,
+	})
+end
+
+-- A debuff laid by hand on every body near you, as a hit of DEBUFF_BLOW would lay it.
+local DEBUFF_BLOW = 50
+local DEBUFF_STRENGTHS: { [TData.TDebuff]: number } = table.freeze({
+	Burn = 0.3,
+	Poison = 0.02,
+	Chill = 0.5,
+	Shock = 0.5,
+	Curse = 2,
+	Execute = 0.3,
+})
+
+local function registerDebuff()
+	Conch.register("debuff", {
+		permissions = { PERMISSION_DEV },
+		description = "Lay a debuff on every enemy near you, as one hit would.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Lay a debuff",
+					arguments = {
+						CommandTypes.debuffName("name", "The debuff."),
+						args.optional(
+							args.number("strength", "Its mark's Strength (TData.TDebuff). Default: a middling one.")
+						),
+						args.optional(args.number("radius", "Studs round you (default 40).")),
+					},
+				},
+			})
+		end,
+		callback = function(name: string, strength: number?, radius: number?)
+			local player = getContextPlayer()
+			local characterEntity = if player then getCharacterEntityFromPlayer(player) else nil
+			local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+			if not characterEntity or not root then return end
+			local debuff: TData.TDebuff? = nil
+			for known in DEBUFF_STRENGTHS do
+				if string.lower(known) == name then debuff = known end
+			end
+			if not debuff then return end
+
+			local near = {}
+			EnemiesCore.EnemiesSpatialHash:QueryRadiusAsPoints(
+				root.Position.X,
+				root.Position.Z,
+				radius or 40,
+				function(enemyEntity: any)
+					near[#near + 1] = enemyEntity
+				end
+			)
+			local mark = { Debuff = debuff, Strength = strength or DEBUFF_STRENGTHS[debuff] }
+			DebuffsService.Lay(characterEntity, mark, near, DEBUFF_BLOW)
+			Conch.log("normal", `{debuff} laid on {#near} bodies.`)
+		end,
+	})
+end
+
 CommandsService.OnStart = function()
+	registerPassive()
+	registerDebuff()
 	registerPause()
 	registerTimeScale()
 	registerEnemy()

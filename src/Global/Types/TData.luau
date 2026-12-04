@@ -481,7 +481,36 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- "Book": a grimoire, floating over the right palm, the left hand casting (Client/Utils/eyeBookMotion), never a gun's hold.
 -- "Melee": swung in the right hand, posed by its own code (Client/Utils/spatulaMotion); its Handle carries a `Tip`,
 -- never a Muzzle, so no gun hold takes it.
-export type TGunHold = "Rifle" | "Pistol" | "Heavy" | "Launcher" | "Book" | "Melee"
+-- "Throw": thrown from the right hand, posed by its own code (Client/Utils/flaskMotion); a `Tip` as "Melee".
+-- "Cast": a ball floating over the open right palm, pushed out of it, posed by its own code
+-- (Client/Utils/fireballMotion); a `Tip` as "Melee".
+-- "Cannon": a fat cannon on the right shoulder, its back beside the head (the Laser Cannon): the Launcher's carry with
+-- the barrel's line further out and higher, and the body turned further off the aim, so its pack clears the head.
+-- "Staff": held upright in the right hand, cast from its head, posed by its own code (Client/Utils/staffMotion); a
+-- `Tip` as "Melee", where its bolts leave.
+-- "Cup": a dice cup held mouth up in the right hand, shaken and slammed forward, posed by its own code
+-- (Client/Utils/diceMotion); a `Tip` as "Melee", at its mouth.
+-- "Shoulder": a box carried on the right shoulder in one hand under it, posed by its own code
+-- (Client/Utils/boomboxMotion); a `Tip` as "Melee".
+-- "Guitar": slung across the body, the left hand on the neck and the right strumming, posed by its own code
+-- (Client/Utils/guitarMotion); a `Tip` as "Melee", on the strings under the strumming hand.
+-- "Whip": a bullwhip carried coiled in the right hand and cracked down the aim, its lash's bones turned by its own code
+-- (Client/Utils/whipMotion); a `Tip` as "Melee", where the lash leaves the handle.
+export type TGunHold =
+	"Rifle"
+	| "Pistol"
+	| "Heavy"
+	| "Launcher"
+	| "Cannon"
+	| "Book"
+	| "Melee"
+	| "Throw"
+	| "Cast"
+	| "Staff"
+	| "Shoulder"
+	| "Cup"
+	| "Guitar"
+	| "Whip"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -501,7 +530,8 @@ export type TGunSkin = {
 
 -- How a lobbed shot (TGun.Lob) flies: studs/s² it falls, seconds it hangs in the air on top of its time over the
 -- ground (a short lob still arcs), the share of its speed into a surface it keeps off it on the bounce and the share
--- along it, and seconds from the bounce to the blast at most.
+-- along it, and seconds from the bounce to the blast at most. A Bounce of 0 never bounces: it stops on the first
+-- surface it meets (a flask breaking).
 export type TGunLob = {
 	Gravity: number,
 	Hang: number,
@@ -511,7 +541,125 @@ export type TGunLob = {
 }
 
 -- A gun that shoots no bullet: its shots are dealt by WeaponService/Spells/<name>.
-export type TGunSpell = "Eye" | "Smack"
+export type TGunSpell = "Eye" | "Smack" | "Flask" | "Fireball" | "Dice" | "Beat" | "Strum" | "Crack"
+
+-- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
+-- lay a debuff on that kind's hits (TEquipmentMark).
+export type TDamageKind =
+	"Bullet"
+	| "Blast"
+	| "Fire"
+	| "Poison"
+	| "Lightning"
+	| "Sound"
+	| "Melee"
+	| "Beam"
+	| "Arcane"
+	| "Ice"
+
+-- One stat a player's match reads, summed from every source (the run cards, potions, equipment and sets: PassivesCore,
+-- the server's Utils/passives). A share is a fraction (0.1 is +10%); MaxHealth and Regeneration are health points,
+-- Lifesteal health a kill, Pierce, Pellets and Charge whole counts.
+export type TPassive =
+	"MaxHealth"
+	| "Armor"
+	| "Regeneration"
+	| "Lifesteal"
+	| "WalkSpeed"
+	| "Damage"
+	| "FireRate"
+	| "CritChance"
+	| "CritDamage"
+	| "BossDamage"
+	| "BulletDamage"
+	| "BlastDamage"
+	| "FireDamage"
+	| "PoisonDamage"
+	| "LightningDamage"
+	| "SoundDamage"
+	| "MeleeDamage"
+	| "BeamDamage"
+	| "ArcaneDamage"
+	| "IceDamage"
+	| "Area"
+	| "Pierce"
+	| "Pellets"
+	| "Shove"
+	| "ShotSpeed"
+	| "Duration"
+	| "Charge"
+	| "Haste"
+	| "UltimateCharge"
+	| "Discount"
+	| "KillGold"
+	| "Gems"
+	| "JackpotChance"
+	| "DropLuck"
+
+-- What a hit can leave on a body (DebuffsCore, DebuffsService). No debuff holds a body still (PlanWeapons.md section 2).
+--   Burn     Strength of the blow that lit it, every second, for Seconds; a new hit keeps the hotter fire.
+--   Poison   a stack a hit up to DebuffsCore's cap, each Strength of the body's max health a second, for Seconds.
+--   Chill    each hit Strength of the way to chilled through, the body slower the more; through, it is Brittle.
+--   Shock    each hit Strength of the way to full; full, a strike branches from it to the bodies round it.
+--   Curse    Strength stacks a hit, each 5% more damage taken from everybody, for Seconds.
+--   Execute  a body left under Strength of its max health by a hit dies at once (never a boss).
+export type TDebuff = "Burn" | "Poison" | "Chill" | "Shock" | "Curse" | "Execute"
+
+export type TDebuffMark = {
+	Debuff: TDebuff,
+	Strength: number,
+	-- How long it lasts with no hit to keep it up: DebuffsCore's own when nil.
+	Seconds: number?,
+}
+
+-- A thunder strike called down from the sky (TGun.Strike) every `Every`-th shot, where the shot stops (on the floor
+-- under it): `Delay` seconds after the shot (the staff raised), everything within `Radius` studs of it across the floor
+-- takes `Share` of the shot's damage (a crit's included) and is shoved `Knockback` studs out of it. Its sounds are bags
+-- under Sounds.Guns: `Sound` where it lands, `CallSound` on the holder as the staff is raised (built to peak as it
+-- lands), `ReadySound` on the holder once the next shot is the strike.
+export type TGunStrike = {
+	Every: number,
+	Delay: number,
+	Radius: number,
+	Share: number,
+	Knockback: number,
+	Sound: string?,
+	CallSound: string?,
+	ReadySound: string?,
+}
+
+-- A bolt's jumps (TGun.Chain): how many bodies it goes on to after the one it stops in, how far (studs) each may be
+-- from the last, and the share of the shot's damage each takes (a crit's included). `Sound` (a bag under Sounds.Guns)
+-- plays on each jump.
+export type TGunChain = {
+	Jumps: number,
+	Radius: number,
+	Share: number,
+	Sound: string?,
+}
+
+-- A bolt that sticks where it stops and blows a moment later (TGun.Stick, the Hand Crossbow's, CrossbowCore): the
+-- body it goes into takes the shot's Damage at once, then `Fuse` seconds after the FIRST of a shooter's bolts went into
+-- that body every one of them in it blows as one: the body takes `Damage` a bolt, everything else within the blow's
+-- radius GunsCore's SPLASH_SHARE of it, and each survivor is shoved `Knockback` studs out of it. The radius is
+-- `Radius` for one bolt, `RadiusPerBolt` more for each after it, counted up to `MaxBolts`. A bolt in a wall or the
+-- floor blows alone where it is; a body killed meanwhile blows where it fell.
+export type TGunStick = {
+	Fuse: number,
+	Damage: number,
+	Radius: number,
+	RadiusPerBolt: number,
+	MaxBolts: number,
+	Knockback: number,
+}
+
+-- What a thrown flask leaves where it breaks (TGun.Spell "Flask", FlaskCore): a puddle Radius studs across the floor
+-- for Seconds, and each FlaskCore TICK every body standing in it takes Damage. A body in two puddles takes one.
+export type TGunPuddle = {
+	Radius: number,
+	Seconds: number,
+	Damage: number,
+}
 
 export type TGun = {
 	Id: number,
@@ -524,6 +672,14 @@ export type TGun = {
 	-- Its loadout slot, 1-4.
 	Tier: number,
 	Price: number,
+	-- What its damage is: the first kind the whole shot's, a second one the part PartScale says.
+	Kinds: { TDamageKind },
+	-- Debuffs its hits leave on what they hit (DebuffsService); a worn piece adds its own by kind (PassivesCore.Shape).
+	Marks: { TDebuffMark }?,
+	-- The shop bundle (ShopCore) that is the only way to get it: never sold for Gems, a day's prize or featured.
+	Bundle: string?,
+	-- A daily reward's prize (DailyRewardsCore) and the only way to get it: never sold for Gems, featured or in a bundle.
+	IsDailyPrize: boolean?,
 	-- A shot's damage, split between its pellets.
 	Damage: number,
 	FireInterval: number,
@@ -542,8 +698,11 @@ export type TGun = {
 	-- Roll about the barrel, for a model built on its side.
 	PitchDeg: number?,
 	-- Its picture on a card or the hotbar (GunPicture) seen from this far round its model's own +Z and this far over
-	-- it, in degrees (GunPicture.FromModel), instead of side on along its barrel: a book shows its cover.
-	PictureView: { YawDeg: number, PitchDeg: number }?,
+	-- it, in degrees (GunPicture.FromModel), instead of side on along its barrel: a book shows its cover. RollDeg
+	-- first turns the model's up this far about its +Z, for a model built lying down that is seen standing (the flask).
+	PictureView: { YawDeg: number, PitchDeg: number, RollDeg: number? }?,
+	-- Its pictures turned this many degrees more in their own plane, the barrel climbing: a long tool reads diagonal.
+	PictureTiltDeg: number?,
 	-- The model's texture is pixel art uploaded one pixel a texel: each texel is drawn as a crisp square
 	-- (GunsCore.GetModel). Without it a small texture is filtered into a blur.
 	IsPixelArt: boolean?,
@@ -558,8 +717,23 @@ export type TGun = {
 	-- speed over the ground. It blows where it meets a body; the arena bounces it once, and it blows where it next
 	-- meets anything or Fuse seconds after the bounce.
 	Lob: TGunLob?,
-	-- Bodies a bullet goes on through after the first it hits, each hurt in full.
+	-- Bodies a bullet goes on through after the first it hits, each hurt in full, unless PierceKeep says less.
 	Pierce: number?,
+	-- The share of its damage a shot keeps past each body it goes through (nil: all of it): a beam that burns every
+	-- body on its line, the nearest hardest.
+	PierceKeep: number?,
+	-- A bolt that jumps on from the body it stops in to the bodies near it (WeaponService's chains, the Lightning
+	-- Staff's): GunsCore.ChainOrder picks them, each struck GunsCore.Tune.CHAIN_HOP_SECONDS after the one before.
+	Chain: TGunChain?,
+	-- A thunder strike every few shots (TGunStrike): GunsCore.IsStrike says which.
+	Strike: TGunStrike?,
+	-- A shot that flies (ProjectileSpeed) and sticks where it stops, blowing a moment later with every other of the
+	-- shooter's bolts in the same body (TGunStick): dealt by WeaponService's stuck bolts, drawn by Client/Utils/boltFx.
+	Stick: TGunStick?,
+	-- A shot drawn as one beam held from the muzzle while its shots keep coming (Client/Utils/laserFx), never a
+	-- bullet a shot: a stream of short FireInterval ticks, each dealt as a plain shot down the whole line (Pierce),
+	-- that every client joins into one beam (the Laser Cannon's).
+	IsBeam: boolean?,
 	-- Studs a whole shot shoves a body of Mass 1 that survives it, along the shot (EnemyMovementService.Push); a body
 	-- hit by part of the shot is shoved by that part.
 	Knockback: number?,
@@ -613,12 +787,31 @@ export type TGun = {
 	-- bursting for HoleDamage. Dealt by its module in WeaponService/Spells on EyeBookCore's beats, drawn by
 	-- EyeBookController; no bullet, muzzle flash or tracer. "Smack" is the Spatula's swing (SpatulaCore): what is in
 	-- the sector in front takes Damage (a crit as a gun's), the dead are batted away to bowl over the crowd, and every
-	-- FLIP_EVERY-th swing is the flip; drawn by SpatulaController.
+	-- FLIP_EVERY-th swing is the flip; drawn by SpatulaController. "Flask" is the Poison Flask's (FlaskCore): thrown on
+	-- its Lob, it breaks on what it meets, everything within SplashRadius takes Damage (a crit as a gun's), and it
+	-- leaves its Puddle; drawn by FlaskController. "Fireball" is the Fireball's (FireballCore): pushed out of the palm, it
+	-- flies straight at ProjectileSpeed and bursts in the first body or surface on its line, the body taking Damage
+	-- and everything else within SplashRadius the splash's share, the survivors shoved out by Knockback; drawn by
+	-- FireballController. "Dice" is the Dice Cup's (DiceCore): two dice tossed out of the cup roll along the floor,
+	-- hitting what they roll through, and each blows where it stops by the face it shows; doubles fuse into one giant
+	-- die that drops on the spot; drawn by DiceController.
 	Spell: TGunSpell?,
+	Puddle: TGunPuddle?,
 	HoleDamage: number?,
 	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
 	Skins: { TGunSkin }?,
 	Skin: string?,
+	-- Only on a record PassivesCore.Shape hands out, its holder's passives laid on: what the spells' own numbers
+	-- (their Cores' reaches, shoves and slows) are multiplied by, the shots a big move comes sooner, the crit chance and
+	-- crit damage added to GunsCore's, and what a second kind's part (the Fireball's splash, the Electric Guitar's pyro)
+	-- is multiplied by past the whole shot's.
+	AreaScale: number?,
+	ShoveScale: number?,
+	DurationScale: number?,
+	ChargeShots: number?,
+	MoreCritChance: number?,
+	MoreCritDamage: number?,
+	PartScale: number?,
 }
 
 -- ============================== Classes ==============================
@@ -739,17 +932,22 @@ export type TPotion = {
 
 -- ============================== Equipment ==============================
 
--- Where a piece of equipment is worn: one of each at a time (EquipmentCore.SLOTS).
-export type TEquipmentSlot = "Head" | "Torso" | "Legs"
+-- Where a piece of equipment is worn: one of each at a time (EquipmentCore.SLOTS). The Accessory is worn on the neck,
+-- the back or the waist, never the head, and counts for no set (EquipmentCore.SET_SLOTS).
+export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 
--- What a piece adds in a match (EquipmentService.StatOf): MaxHealth in health points, Armor the share of every blow
--- taken off it, KillGold the share added to the Gold each kill pays, Damage the share added to every blow dealt,
--- Haste what is added to the abilities' Haste (UpgradesCore.Cooldown).
-export type TEquipmentStat = "MaxHealth" | "Armor" | "KillGold" | "Damage" | "Haste"
+-- What a piece adds in a match: a passive (PassivesCore.PASSIVES says what each is and how it is written).
+export type TEquipmentStat = TPassive
 
 export type TEquipmentBonus = {
 	Stat: TEquipmentStat,
 	Value: number,
+}
+
+-- A debuff a piece makes its wearer's hits of one kind leave (TGun.Marks on the weapons of that kind).
+export type TEquipmentMark = {
+	Kind: TDamageKind,
+	Debuff: TDebuffMark,
 }
 
 -- Where a piece comes from when it is not everybody's: a boss that drops it, and the chance each player in the squad
@@ -770,11 +968,16 @@ export type TEquipmentSkin = {
 }
 
 -- Pieces made to be worn together (EquipmentCore.SETS): with one of them in every slot, the set adds its own Stats
--- on top of the pieces'.
+-- on top of the pieces', or ties its pieces' tricks together (Text says how, on the set's row: TricksCore.SETS).
 export type TEquipmentSet = {
 	Name: string,
 	Stats: { TEquipmentBonus },
+	Text: string?,
 }
+
+-- What a piece does on its own in a match, past its stats (TricksCore.TRICKS has each one's numbers and words): the
+-- code behind each is a kind module on each side (EquipmentTricksService/Tricks, EquipmentTricksController/Tricks).
+export type TEquipmentTrick = "Roar" | "BoneShield" | "Stomp"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {
@@ -784,6 +987,8 @@ export type TEquipment = {
 	Rarity: TRarity,
 	Description: string,
 	Stats: { TEquipmentBonus },
+	Marks: { TEquipmentMark }?,
+	Trick: TEquipmentTrick?,
 	-- Its accessories under ReplicatedStorage.Models.Equipment (a Folder of Accessories, one per body attachment).
 	ModelName: string,
 	-- Everybody owns it from their first visit, so the profile never needs to hold it.

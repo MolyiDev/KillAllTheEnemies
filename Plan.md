@@ -20,6 +20,8 @@ here:
 | Classes in the lobby: Survivor, Medic, Engineer, Juggernaut, Bomber, Pyromaniac, Outlaw; upgrade per item | - | Classes and weapon shop from the old places |
 | Guide portrait with two lines at the bottom centre, one lit button, no menus before the fun | - | Tutorial (PlanTutorial principles) |
 | End screen: gems earned, back to LOBBY | MatchEnded -> lobby | Results screen (UIMatt.md) |
+| Daily rewards: Gems on days 1 to 6, a PERMANENT RPG found nowhere else on day 7 | `DailyRewardsCore`: its climb at our prices, the Rocket Launcher on week 1's day 7 (`TGun.IsDailyPrize`), Gems on weeks 2 to 4 (Balance.md section 10) | - |
+| A lobby gift: a free SMG and 1,000 Gems for liking the game, turning on its notifications and joining the group | - | **To add**: a free weapon and Gems for liking the game, turning notifications on, joining the group and favouriting it. Check which of those Roblox lets a game verify before promising a reward for it |
 
 ## Carried from the anime game, to replace
 

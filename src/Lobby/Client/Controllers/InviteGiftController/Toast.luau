@@ -1,10 +1,10 @@
 --!nonstrict
--- The surprise gift's toast on the left of the lobby (the HUD's rail has the right), a sibling of a party's invite
--- card: a green card under SURPRISE GIFT, the friend's head and name, INVITE and what their first join pays, and an X on
--- its corner. It slides in from the left edge with one flash and one ring, its pieces dealt onto it, the Gems stamping down last; while it waits
--- the light crosses INVITE and its time drains along its bottom. INVITE lifts it away with a flash, swelling as it
--- fades; the X, its time running out and standing aside slide it back out. Nothing is decided here: the controller
--- sends the invite.
+-- The surprise gift's toast on the right of the lobby (the HUD's rail has the left), a sibling of a party's invite
+-- card: a green card under SURPRISE GIFT, the friend's head and name, INVITE and what their first join pays, and an X
+-- on its corner. It slides in from the right edge with one flash and one ring, its pieces dealt onto it, the Gems
+-- stamping down last; while it waits the light crosses INVITE and its time drains along its bottom. INVITE lifts it
+-- away with a flash, swelling as it fades; the X, its time running out and standing aside slide it back out. Nothing is
+-- decided here: the controller sends the invite.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

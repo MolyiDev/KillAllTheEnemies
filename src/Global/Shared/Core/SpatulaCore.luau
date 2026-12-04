@@ -4,7 +4,12 @@
 -- longer scoop that throws its kills high, each landing in a burst. The server deals on these numbers
 -- (WeaponService/Spells/Smack), the clients draw them (spatulaFx, the corpses' flights) and the balance tools score
 -- them (tools/lune/crowd.luau), so a change here moves all three. Damage figures are shares of TGun.Damage. No engine
--- object at load: the headless tools read it.
+-- object at load: the headless tools read it. A swing's reaches, shoves and flip count follow its holder's passives
+-- (PassivesCore: Area, Shove, Charge), so each function taking `gun` takes the record as the holder has it shaped.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local TData = require(ReplicatedStorage.Types.TData)
+
 local SpatulaCore = {}
 
 SpatulaCore.Tune = table.freeze({
@@ -62,15 +67,37 @@ export type TFlight = {
 	Seconds: number,
 }
 
--- Whether swing number `count` (1 the first since the gun was handed over) is the flip.
-function SpatulaCore.IsFlip(count: number): boolean
-	return count % Tune.FLIP_EVERY == 0
+-- Every how many swings of `gun` the flip comes (FLIP_EVERY, sooner by its holder's Charge).
+function SpatulaCore.FlipEvery(gun: TData.TGun?): number
+	return PassivesCore.Every(Tune.FLIP_EVERY, gun)
 end
 
--- The flat reach, the cosine of the half angle and the most bodies met of swing `count`.
-function SpatulaCore.Sector(count: number): (number, number, number)
-	if SpatulaCore.IsFlip(count) then return Tune.FLIP_REACH, COS_FLIP_HALF, Tune.FLIP_STRUCK end
-	return Tune.REACH, COS_HALF, Tune.MAX_STRUCK
+-- Whether swing number `count` (1 the first since the gun was handed over) of `gun` is the flip.
+function SpatulaCore.IsFlip(count: number, gun: TData.TGun?): boolean
+	return count % SpatulaCore.FlipEvery(gun) == 0
+end
+
+-- The flat reach, the cosine of the half angle and the most bodies met of swing `count` of `gun`.
+function SpatulaCore.Sector(count: number, gun: TData.TGun?): (number, number, number)
+	local area = PassivesCore.Area(gun)
+	if SpatulaCore.IsFlip(count, gun) then return Tune.FLIP_REACH * area, COS_FLIP_HALF, Tune.FLIP_STRUCK end
+	return Tune.REACH * area, COS_HALF, Tune.MAX_STRUCK
+end
+
+-- How far the flip of `gun` shoves each survivor (FLIP_SHOVE).
+function SpatulaCore.FlipShove(gun: TData.TGun?): number
+	return Tune.FLIP_SHOVE * PassivesCore.Shove(gun)
+end
+
+-- How far across its line a body batted by a swing of `gun` bowls the standing over, and how far it shoves them
+-- (BOWL_RADIUS, BOWL_SHOVE).
+function SpatulaCore.Bowl(gun: TData.TGun?): (number, number)
+	return Tune.BOWL_RADIUS * PassivesCore.Area(gun), Tune.BOWL_SHOVE * PassivesCore.Shove(gun)
+end
+
+-- How far round where it comes down a flip's body of `gun` bursts (LAND_RADIUS).
+function SpatulaCore.LandRadius(gun: TData.TGun?): number
+	return Tune.LAND_RADIUS * PassivesCore.Area(gun)
 end
 
 -- Whether a body `bodyRadius` wide with its feet at (dx, dz) flat studs from the holder is in the sector of a swing

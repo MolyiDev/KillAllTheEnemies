@@ -1,5 +1,6 @@
 import "../Types/CharacterInstanceId.blink"
 import "../Types/DataId.blink"
+import "../Types/EnemyInstanceId.blink"
 import "../Types/Vec.blink"
 
 -- To the owner: the gun now in hand (its shot count starts again), and the step of their ladder they are on, which
@@ -27,6 +28,16 @@ event Shot {
 	type: Unreliable,
 	call: SingleAsync,
 	data: (CharacterInstanceId.Type, Vec.Type, u16, boolean)
+}
+
+-- To everybody: a bolt's jumps (TGun.Chain), for its arcs. (shooter, the body the bolt stopped in and then each body it
+-- jumps to, in order): each is struck GunsCore.Tune.CHAIN_HOP_SECONDS after the one before. In the lobby's range the
+-- ids are its dummies' indices (RangeCore.DUMMIES). A body a client does not hold ends the arcs drawn there.
+event Chained {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
 }
 
 -- To everybody else: a character's aim button held or let go (Weapons.Focus), so its minigun's barrels wind up before

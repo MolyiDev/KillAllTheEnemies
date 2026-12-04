@@ -4,10 +4,12 @@
 -- his cost block, SHOW / HIDE for what is worn on the avatar, and a slab's glyph and spaced-out word. The weapons
 -- screen's are the model; a panel places them and drives their entrance.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
+local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -25,6 +27,9 @@ local DetailParts = {}
 DetailParts.Look = table.freeze({
 	HELP_SIZE = 40,
 	HELP_TEXT = 26,
+	-- What the ? opens: its words and the room round them.
+	EXPLAIN_TEXT = 26,
+	EXPLAIN_PAD = 22,
 	COST_HEIGHT = 96,
 	COST_CORNER = 5,
 	-- The gem (the crown at the top level) standing in the floor's glow, by its middle.
@@ -122,17 +127,105 @@ function DetailParts.Help(onPress: () -> (), grown: () -> number, props: { [any]
 	}) :: TextButton
 end
 
+-- Each text measured at `size` px in `font`, wrapped to `width`: its size in whole px, by the key it came under,
+-- empty until measured, and measured again each time `texts` hands out another table (a measure still running for an
+-- older one is dropped). Not a label's TextBounds: that comes back under the screen's UIScale.
+local function measured<K>(texts: () -> { [K]: string }, font: Font, size: number, width: number): () -> { [K]: Vector2 }
+	local bounds = vide.source({})
+	local latest = nil
+	vide.effect(function()
+		local current = texts()
+		latest = current
+		task.spawn(function()
+			local params = Instance.new("GetTextBoundsParams")
+			params.Font = font
+			params.Size = math.max(1, size - TextSizeBoost())
+			params.Width = width
+			local result = {}
+			for key, text in current do
+				params.Text = text
+				local isMeasured, measure = pcall(TextService.GetTextBoundsAsync, TextService, params)
+				if isMeasured then result[key] = Vector2.new(math.ceil(measure.X), math.ceil(measure.Y)) end
+			end
+			params:Destroy()
+			if latest == current then bounds(result) end
+		end)
+	end)
+	return bounds
+end
+
+-- What the ? opens: a green panel `Width` wide, as tall as the words of the thing picked (`Texts` by `Key`; a source
+-- for words that change, measured again with them), grown on `Opened` (0 to 1) from the middle of its top edge.
+-- `props` places it (by that middle).
+function DetailParts.Explain(
+	spec: {
+		Width: number,
+		Texts: { [any]: string } | () -> { [any]: string },
+		Key: () -> any,
+		Opened: () -> number,
+	},
+	props: { [any]: any }
+): Frame
+	local opened = spec.Opened
+	local given = spec.Texts
+	local texts = if type(given) == "function"
+		then given
+		else function()
+			return given
+		end
+	local bounds = measured(texts, Font.DisplayBold, Look.EXPLAIN_TEXT, spec.Width - 2 * Look.EXPLAIN_PAD)
+	local text = derive(function(): string?
+		return texts()[spec.Key()]
+	end)
+
+	return Components.Panel(
+		{ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green, HasInsetLine = false },
+		{
+			Name = "Explain",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Size = function()
+				local size = bounds()[spec.Key()]
+				local textHeight = if size then size.Y else Look.EXPLAIN_TEXT
+				return UDim2.fromOffset(spec.Width, textHeight + 2 * Look.EXPLAIN_PAD)
+			end,
+			Visible = function()
+				return opened() > 0.01 and text() ~= nil
+			end,
+			ZIndex = 6,
+			create("UIScale")({ Scale = opened }),
+			label({
+				Position = UDim2.fromOffset(Look.EXPLAIN_PAD, Look.EXPLAIN_PAD),
+				Size = UDim2.new(1, -2 * Look.EXPLAIN_PAD, 1, -2 * Look.EXPLAIN_PAD),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				FontFace = Font.DisplayBold,
+				TextSize = Look.EXPLAIN_TEXT,
+				TextWrapped = true,
+				TextTransparency = function()
+					return 1 - opened()
+				end,
+				Text = function()
+					return text() or ""
+				end,
+				ZIndex = 2,
+			}),
+			props,
+		}
+	)
+end
+
 -- The cost block, `width` wide (the Plates look with the Wells' floor, picked 2026-12-01; the candidates in
 -- Assets/ui/stats/preview): a lit dark plate whose floor glows in the Gems' blue from its left, the gem standing in
 -- it, the price and GEMS, and YOU HAVE the Gems held under them. Once `cost` is nil it reads the top level: the floor
--- and the edge gold, a crown for the gem, MAX LEVEL over `maxed`'s words. `refused` (0 to 1) washes it pink and flashes
--- the price and the balance pink. `props` places it (by its top left).
+-- and the edge gold, a crown for the gem, MAX LEVEL over `maxed`'s words. While `gift` answers words, it is a thing no
+-- Gems buy: pink, the gift box for the gem, DAILY REWARD over those words. `refused` (0 to 1) washes it pink and
+-- flashes the price and the balance pink. `props` places it (by its top left).
 function DetailParts.Cost(
 	spec: {
 		Width: number,
 		Cost: () -> number?,
 		Gems: () -> number,
 		Maxed: () -> string,
+		Gift: (() -> string?)?,
 		Refused: (() -> number)?,
 	},
 	props: { [any]: any }
@@ -140,18 +233,29 @@ function DetailParts.Cost(
 	local refused = spec.Refused or function(): number
 		return 0
 	end
+	local function giftWords(): string?
+		return if spec.Gift then spec.Gift() else nil
+	end
 	-- Derived, so the floor, edge, glow and gem change as the top level is reached, not with each price.
+	local isGift = derive(function(): boolean
+		return giftWords() ~= nil
+	end)
 	local isMaxed = derive(function(): boolean
-		return spec.Cost() == nil
+		return not isGift() and spec.Cost() == nil
+	end)
+	-- Lit: the top level's gold or a gift's pink, edged and glowing.
+	local isLit = derive(function(): boolean
+		return isMaxed() or isGift()
 	end)
 	local accent = derive(function(): Color3
+		if isGift() then return Palette.Pink end
 		return if isMaxed() then Palette.Gold else Theme.Color.Gem
 	end)
 
 	return Components.DarkPlate({
-		Glow = Palette.Gold,
+		Glow = accent,
 		GlowTransparency = function(): number
-			return if isMaxed() then Look.MAX_GLOW else 1
+			return if isLit() then Look.MAX_GLOW else 1
 		end,
 	}, {
 		Name = "Cost",
@@ -167,7 +271,7 @@ function DetailParts.Cost(
 			create("UICorner")({ CornerRadius = UDim.new(0, Look.COST_CORNER) }),
 			create("UIGradient")({
 				Transparency = function()
-					local strength = if isMaxed() then Look.MAX_FLOOR else Look.FLOOR
+					local strength = if isLit() then Look.MAX_FLOOR else Look.FLOOR
 					return NumberSequence.new({
 						NumberSequenceKeypoint.new(0, 1 - strength),
 						NumberSequenceKeypoint.new(0.45, 1 - strength * 0.3),
@@ -192,14 +296,15 @@ function DetailParts.Cost(
 		}),
 		create("UIStroke")({
 			Name = "MaxEdge",
-			Color = Palette.Gold,
+			Color = accent,
 			Thickness = 2,
 			Transparency = function()
-				return if isMaxed() then Look.MAX_EDGE else 1
+				return if isLit() then Look.MAX_EDGE else 1
 			end,
 			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		}),
 		Components.Picture(function()
+			if isGift() then return EIcons.GiftBox end
 			return if isMaxed() then EIcons.Crown else EIcons.Gem
 		end, {
 			Name = "Gem",
@@ -219,6 +324,7 @@ function DetailParts.Cost(
 				return Palette.Gold:Lerp(Palette.Pink, refused())
 			end,
 			Text = function()
+				if isGift() then return "DAILY REWARD" end
 				local price = spec.Cost()
 				if not price then return "MAX LEVEL" end
 				return `{Components.Commas(price)} <font size="{Look.COST_CURRENCY_TEXT}">GEMS</font>`
@@ -236,6 +342,7 @@ function DetailParts.Cost(
 				return Palette.Lavender:Lerp(Palette.Pink, refused())
 			end,
 			Text = function()
+				if isGift() then return giftWords() or "" end
 				if isMaxed() then return spec.Maxed() end
 				return `YOU HAVE {Components.Commas(spec.Gems())}`
 			end,
@@ -328,7 +435,9 @@ end
 -- SHOW, or HIDE on what is worn, `size` big. Both words are on it, one in its window and the other parked above or
 -- below, so an answer rolls one out as the other comes in. `spec.AnsweredAt` stamps the answer this button is for (it
 -- rolls, kicks, flashes and rings then); `spec.IsLive` says a press can do anything; `spec.Dim` (0 to 1) dims its words
--- for a thing not got. `props` places it (by its middle).
+-- for a thing not got. Another switch of the same kind (USE AS COSMETIC) gives its own `spec.Words` (what a press does
+-- while off, and while on), `spec.OnColor` (what it flashes in as it goes on: green by default) and `spec.Name`.
+-- `props` places it (by its middle).
 function DetailParts.Show(
 	spec: {
 		Size: Vector2,
@@ -339,9 +448,14 @@ function DetailParts.Show(
 		IsLive: (() -> boolean)?,
 		Dim: (() -> number)?,
 		OnPress: () -> (),
+		Words: { Off: string, On: string }?,
+		OnColor: Color3?,
+		Name: string?,
 	},
 	props: { [any]: any }
 ): TextButton
+	local words = spec.Words or { Off = "SHOW", On = "HIDE" }
+	local onColor = spec.OnColor or Palette.Green
 	local hand = Hand.React("Operate", spec.IsLive)
 	local swapped = derive(function(): number
 		if not spec.IsAnswered() then return 1 end
@@ -369,7 +483,7 @@ function DetailParts.Show(
 	end)
 	-- What the edge and the ring flash in: green as a thing goes on, the words' lavender as it comes off.
 	local flashColor = function(): Color3
-		return if spec.IsWorn() then Palette.Green else Palette.Lavender
+		return if spec.IsWorn() then onColor else Palette.Lavender
 	end
 	local dim = spec.Dim or function(): number
 		return 0
@@ -405,7 +519,7 @@ function DetailParts.Show(
 	end
 
 	return Components.Button({
-		Name = "Show",
+		Name = spec.Name or "Show",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(spec.Size.X, spec.Size.Y),
 		BackgroundTransparency = 1,
@@ -455,8 +569,8 @@ function DetailParts.Show(
 				BackgroundTransparency = 1,
 				ClipsDescendants = true,
 				ZIndex = 4,
-				word("SHOW", false),
-				word("HIDE", true),
+				word(words.Off, false),
+				word(words.On, true),
 			}),
 		}),
 		props,

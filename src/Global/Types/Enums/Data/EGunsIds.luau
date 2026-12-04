@@ -21,4 +21,13 @@ return table.freeze({
 	GrenadeLauncher = 37,
 	AutoShotgun = 38,
 	Spatula = 39,
+	PoisonFlask = 40,
+	LightningStaff = 41,
+	LaserCannon = 42,
+	Fireball = 43,
+	DiceCup = 44,
+	Boombox = 45,
+	ElectricGuitar = 46,
+	Whip = 47,
+	HandCrossbow = 48,
 })

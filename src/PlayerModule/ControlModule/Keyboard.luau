@@ -105,12 +105,6 @@ function Keyboard:BindContextActions()
 		return Enum.ContextActionResult.Pass
 	end
 
-	local handleJumpAction = function(actionName, inputState, inputObject)
-		self.jumpRequested = self.jumpEnabled and (inputState == Enum.UserInputState.Begin)
-		self:UpdateJump()
-		return Enum.ContextActionResult.Pass
-	end
-
 	-- TODO: Revert to KeyCode bindings so that in the future the abstraction layer from actual keys to
 	-- movement direction is done in Lua
 	ContextActionService:BindActionAtPriority(
@@ -141,13 +135,7 @@ function Keyboard:BindContextActions()
 		self.CONTROL_ACTION_PRIORITY,
 		Enum.PlayerActions.CharacterRight
 	)
-	ContextActionService:BindActionAtPriority(
-		"jumpAction",
-		handleJumpAction,
-		false,
-		self.CONTROL_ACTION_PRIORITY,
-		Enum.PlayerActions.CharacterJump
-	)
+	-- No jumpAction: Space is only the default of the player's Jump keys, which ControlModule reads (KeybindsCore).
 
 	self._connectionUtil:trackBoundFunction("moveForwardAction", function()
 		ContextActionService:UnbindAction("moveForwardAction")
@@ -160,9 +148,6 @@ function Keyboard:BindContextActions()
 	end)
 	self._connectionUtil:trackBoundFunction("moveRightAction", function()
 		ContextActionService:UnbindAction("moveRightAction")
-	end)
-	self._connectionUtil:trackBoundFunction("jumpAction", function()
-		ContextActionService:UnbindAction("jumpAction")
 	end)
 end
 

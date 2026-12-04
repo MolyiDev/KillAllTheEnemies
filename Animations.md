@@ -2773,4 +2773,281 @@ person and the ror preview all pose from the same numbers (section 15's rule: ev
 - **The faster gun plays the same keys faster** (`Swing`'s interval, from the Fire Rate card), never other keys.
 - **What times off the swing is the motion's**: `ImpactAfter` (when the blade crosses the front: the smack's effects)
   and `IsCutting` (from the draw back's end through the follow-through: the only time its trail is lit, VFX.md 30).
+- **Keys pass through each other, never ease to a stop at each** (the Dice Cup, section 25): a smoothstep a segment
+  stops the motion dead on every key, so a slam stops on its release and sets off again, a jump a spring cannot hide.
+  A cubic through the keys (each key's speed the mean of its two sides', still at the start and at rest) keeps the
+  speed through them. **A hand fixed to the thing it holds** follows it; a hand worked out each frame (the wall's
+  point nearest the shoulder) slides round it when the thing turns, and the arm snaps after it. **Measure the arm's
+  turn a frame before tuning** (a lune run of the pure motion module at 60 frames a second): a smooth move rises and
+  falls a few degrees a frame; a snap is one frame of ten.
 
+
+## 23. A staff held upright, cast and raised in code (the Lightning Staff, 2026-12-02)
+
+`src/Global/Client/Utils/staffMotion.luau`, built as section 22's Spatula swing is (keys the hand is sent along, a
+stiff spring after them, pure so the body, the viewmodel and a preview pose the same numbers); `StaffController` writes
+it (the right arm reached at the palm after the Animator, the tool's grip weld, first person's Poser).
+
+- **Held as the reference pack holds it** (SamusDev's Awakened Mage: its hold transform has no turn, so the staff stands
+  in the hand head up): the palm at the right hip, the staff upright leaning a little ahead, swaying. The first round
+  was the Rifle hold, shouldered like a gun; the user: "Is strange how the player helds the staff, like a gun instead
+  of an actual staff". The pack has no player animations of its own: the motion is ours.
+- **A cast is a jab**: the head tipped at the target and the palm pushed forward in 0.04 s, held, home by 0.35 s (shares
+  of 0.5 s, played faster with a Fire Rate card).
+- **The thunder strike is a raise and a slam on its beat**: raised over the head by 0.12 s, held while the crystals
+  gather it, brought down at the target by 0.33 s, as the bolt from the sky lands at the data's 0.3 s. Its keys are its
+  own seconds, never sped up, so the slam stays on the strike.
+- First person draws the same frame off the eye pushed 2 studs further out than the Spatula's: nearer, the raise filled
+  the right third of the screen with the shaft.
+- Seen in ror only (`Assets/effects/lightning/preview.sh`: `play`, `staff`, `fp`), not on a real R6 body in a playtest.
+
+## 24. A box carried on the shoulder, its beat in code (the Boombox, 2026-12-03)
+
+`Client/Utils/boomboxMotion` (pure, sampled each frame), posed in both views by `BoomboxController` (third person after
+the Animator, first person through `Posers.Shoulder`, Viewmodel.md 15). Keys and springs, nothing snaps (sections 15
+and 22).
+
+- **The carry**: the box's base on the right shoulder and on the forearm held out level under it: the right arm turned
+  about its shoulder's line only (`ArmPitch`, `ArmFrame`), so its top face lies flat under the base, never rolled onto a
+  corner as a reach to a point turns it. The palm (the data's `Hands`) is a unit ahead of the case's middle, so the box
+  stands forward of the shoulder beside the head (0.3 studs off a 1.25 head).
+- **A beat**: keyed lift, pitch and roll on a fast spring (BOX_RATE 34), peaking at BoomboxCore RELEASE, when the
+  speakers punch and the ring leaves; the head nods on the same keys (the Neck's Transform after the Animator, put back
+  when the tool goes). Cones and radiators punch on an ease to RELEASE and back over 0.2 s, never behind their rest.
+- **The build and the drop**: a drop due (the charge at 3 of 4) and a beat within 1.4 s, the box eases up 0.32 studs
+  front up over 0.4 s, shivering at 9 Hz; the drop's keys slam it down from there on a spring 1.6 times as stiff, then
+  one bounce. The trigger let go, the build settles back.
+- **The antenna**: an underdamped spring kicked by each beat, held to the 9 degrees its sunk foot allows (Models.md 32).
+- Seen in ror only (`Assets/effects/boombox/preview.sh`: `side`, `front`, `close` at half speed, `idle`), on a stand-in
+  body of plain parts, not on a real R6 body.
+
+## 25. A cup shaken and slammed, its dice rattling, in code (the Dice Cup, 2026-12-03)
+
+`Client/Utils/diceMotion` (pure, sampled each frame), posed in both views by `DiceController` (third person after the
+Animator, first person through `Posers.Cup`, Viewmodel.md 16). Keys and a spring, nothing snaps (sections 15 and 22).
+
+- **The shake is added on top of the keys, not keyed**: jerks side to side at 10 a second over 0.17 s, each
+  swinging the mouth with it, under a sine's hump so it starts and ends at nothing; the keys meanwhile cock the cup up
+  and back, and the shake rides whatever they do (a shot asked mid-slam shakes from there).
+- **The slam** lands on `DiceCore` RELEASE (0.22 s): out and down, the mouth at the aim, a beat held, then back mouth up
+  by 0.7 s as the new dice drop in (0.4 to 0.6 s: falling, then a hop as they land). A shot asked before they are in
+  fills the cup at once.
+- **The dice rattle on their own Welds** (`diceMotion.Rattle`): knocked and turned on sines of their own beats, so the
+  two never move as one, at the shake's strength, and now and then at rest (2.6 s apart, give or take 1.1) a short
+  clatter dying over 0.28 s: the cup is never quite still.
+- **The gold breathes** (the mask's EmissiveStrength) and flares at the slam and as the new dice land; luck lights it
+  more a throw at a time, and once the lucky throw is ready it throbs (`DiceController`, VFX.md 58 round 2).
+- Seen in ror only (`Assets/effects/dice/preview.sh`: `hand` at a quarter speed, `idle`, `fp`, `cup`), on a stand-in
+  body of plain parts, not on a real R6 body.
+
+**Round 2: "it snaps the player arm instead of going smoothly" (2026-12-03).** Measured before tuning (a lune run of
+`diceMotion` through a shot at 60 frames a second, the arm's turn a frame from the R6 shoulder to the fist): 11.7
+degrees in one frame at the slam and 11.6 on the way back up, where nothing should be fast. Three causes, three fixes:
+
+- **The fist slid round the cup.** It was worked out each frame as the wall's point nearest the shoulder; as the mouth
+  swung through the arm's line that point ran round the cup and the arm whipped after it. A hand holds one spot: the
+  grip is fixed in the cup's frame (`diceMotion.Tune.GRIP`, where the old rule put it at rest). The way back up went to
+  under a degree a frame.
+- **Every key eased to a stop.** A smoothstep a segment made the slam stop dead on its release key and set off again
+  for the follow-through. The keys are a cubic through each other now (`hermite`, each key's speed the mean of its two
+  sides'), still at the start and at rest: a thrown arm keeps its speed through the moment the dice leave.
+- **The cup's tip drives the arm**, as the fist rides it: at TURN_RATE 30 the tip turned the cup 34 degrees in a frame.
+  At 12 (and the hand's spring 52 to 40, the shake 14 to 10 a second, the cock earlier and further out) the worst frame
+  is 4.2 degrees and the turn rises and falls over the slam (`1 2 2 2 3 2 4 4 1 3 4 4 3 2 1` a frame).
+- **The arm blends in when the cup comes out** (`DiceController` ARM_IN_SECONDS, 0.25 s from the Animator's pose):
+  written straight on, it jumped to the cup in a frame.
+
+Still a stand-in in the films: the real R6 arm and the blend in have not been played.
+
+First person's fist is Viewmodel.md 16's: the same grip pushed a little off the cup (its arm is a block as thick as the
+cup); a grip on another side of the cup was tried and sent back.
+
+## 26. A guitar strummed, in code (the Electric Guitar, 2026-12-03)
+
+`Client/Utils/guitarMotion` (pure, sampled each frame), posed in both views by `GuitarController` (third person after
+the Animator, both shoulders and the neck; first person through `Posers.Guitar`, Viewmodel.md 17). Keys and springs,
+nothing snaps (sections 15 and 22).
+
+- **The carry** (hold/pose.py's): slung across the front, the strum point at the right hip, the neck raised 25 degrees
+  to the left and swung 25 forward off the chest, the strings' face ahead and tipped a little up; a slow sway.
+- **A strum is a stroke of the pick**, down and up in turn (odd counts down): the hand cocked over the strings, through
+  them on `GuitarCore` STRUM_RELEASE (0.07 s, when the wave leaves), on past them, home by 0.3 s, on a stiff spring (rate
+  55, damping 0.7). The guitar jolts on its own looser spring (rate 30, 0.45: it rocks after), the head bangs, the
+  strings shiver (a decaying 27 Hz sine on their Weld) and the outline flashes as the pick crosses, not on the press.
+- **The fretting hand changes chord** every second strum (four places up the neck), as the pick crosses.
+- **The pyro due** (every inlay lit): the neck rises 0.12 radians and trembles at 11 Hz, the strings buzz, the outline
+  strobes, the full meter blinks. **The pyro** is a windmill: the hand thrown high over the strings and slammed through
+  them on the release, the neck thrust up half a radian and out as the arc of fire goes, the fretting hand sliding down
+  to the body, held to 0.5 s, home by 0.8, the head banging hardest.
+- **First person** (2026-12-03): faced ahead as third person carries it (Viewmodel.md 17), its jolt at 0.6 and its
+  neck's raise at a quarter: faced ahead the raise swings the neck up the screen, and the pyro's thrust put the
+  headstock on the crosshair. The fist stands further out of the strings (`StrumHandFirstPerson`), in front of them:
+  a strummer's forearm lies along the body's top front edge and the hand sweeps across the strings in front of the
+  body, swinging from the elbow (JustinGuitar's and Fender's strumming lessons, looked up 2026-12-03), and at third
+  person's distance the first-person fist, a block an arm's width across, sank through the body.
+- Seen in ror only (`Assets/effects/guitar/preview.sh`: `front`, `side`, `close` at half speed, `idle`, `fp`), on a
+  stand-in body of plain parts, not on a real R6 body.
+
+## 27. A whip cracked, in code, its lash on bones (the Whip, 2026-12-03)
+
+`Client/Utils/whipMotion` (pure, sampled each frame) for the hand and the lash's shape, `Client/Utils/whipLash` writing
+that shape on the lash's bones (Models.md 34), posed in both views by `WhipController` (third person after the Animator,
+the right arm reaching for the palm; first person through `Posers.Whip`, Viewmodel.md 18). Keys and springs, nothing
+snaps (sections 15 and 22).
+
+- **The hand**: carried in front of the hip on the right, the handle level and the coil hanging off its front. A crack
+  is an overhand throw in keys on a stiff spring (rate 46, damping 0.7), timed as shares of the crack's beat so a
+  faster gun keeps its shape: up over the shoulder for the wind-up (0.42 of the beat, eased in and out), held there a
+  little further back while the lash lays out behind (0.08), then out from the shoulder toward the target for the
+  throw, speeding up all the way (eased in), the wrist pulled back, down and dipped as the cracker breaks
+  (eased out), home 0.45 s after. The throw follows the target up or down. Each crack is thrown about the line from
+  the shoulder to the target, rolled off overhand (the wind-up and the lash's plane on that arc, so the target stays
+  in it). Third person 20 degrees to the right: the arm up and a little to the side, the lash laid out behind (0.4
+  radians past straight back, `OVER_LIFT`), its loop rolling out over the top of the line, then snapped down (the wrist
+  0.55 studs down, dipped 16 degrees). Rolled 65 the arm and the whip swung out to the right side (2026-12-03), and with
+  the loop curled under the line the lash laid out behind went by the back. First person 74 degrees to the left, its
+  loop curled under: there the wind-up is above the screen and the roll only turns the loop across the view instead of
+  edge on along it (rolled right, the handle's butt swung out of the arm). Cracks take turns 9 degrees either side, so
+  a stream does not repeat. The right arm reaches so a point 0.65 studs up its fist (`HAND_GRIP`) is on the palm, not
+  its end face: there the whip read as held at the fingertips.
+- **The arm raised over the head** (2026-12-03, "the arm going through the body"): an R6 arm hangs from its inner top
+  edge (section 20), and WhipController's least turn from hanging to overhead goes out by way of the side, so the raised
+  arm lay over the head (0.38 studs into it) wherever the hand was put. The arm is pitched first, about the torso's side
+  to side, then turned the least the rest of the way (`reachArm`; the pitch counted from -90 to 270 degrees, so it never
+  flips overhead): raised forward and up, it stays in its own column beside the head. In third person the hand's keys
+  are blended on an arc round the shoulder (`arcLerp`): in a straight line from the hip to overhead it passed a third of
+  a stud from the shoulder, where the arm flipped about its own length (2,400 degrees a second for a frame). The wind-up
+  hand is at (1.3, 1.5, 0.35), a little out of the arm's column with the throw's roll: at 1.8 the arm leaned out 35
+  degrees and twisted 800 to 2,400 degrees a second going up. Measured on the film's R6 body
+  (`Assets/effects/whip/preview.sh` with Context.Measure): nothing in the head, at most 0.15 into the torso through the
+  throw (0.2 to 0.28 at rest, the arm against the torso's corner), the arm's turn about its own length at most 231
+  degrees a second.
+- **The lash only bends in its own plane** (the handle's), so its shape is one heading for each of its 17 stretches,
+  kept unwrapped down the lash (the coil winds past a full turn twice), and a length for each. A bone turns by what its
+  stretch's heading moved past the one before's, and sits out along its rest offset by how much the stretch before it
+  is stretched. Blending two shapes is blending their headings: from the coil to a straight line rolls the lash out the
+  way it is wound, as a real one unrolls.
+- **The crack** (WhipCore CRACK_AFTER, 0.28 s, over the gun's pace): the coil unrolls up behind the shoulder through
+  the wind-up and its hold (the root first, its end trailing: STAGGER 0.6, 1.25 times its own length); then the throw:
+  straight from the knot to a loop (0.11 of the lash's length across at the start, 0.05 at the end: at 0.9 to 0.32
+  studs the throw read as straight) that curls under and runs out down the line, faster as it goes (p^1.4), the part
+  past it opening into a V (0.5 radians short of straight back), the rest
+  folded back under it, the lash stretching to the target's distance (most at its thin end: a stretch's share grows
+  from 0.3 at the knot to 1 at the cracker); over the last 0.14 the end curl opens and the cracker turns over, so the
+  lash is one straight line as it breaks (the frame an animator holds at the snap). Early in the throw the part behind
+  curls 0.6 radians past straight back: level, it ran through the holder's shoulder.
+- **After it, the follow-through**: a shiver runs back up the lash (0.5 radians at the cracker, fading over 0.1 s),
+  then it falls as a thing let go does (90 studs a second squared): the part off the hand takes the slack curve as far
+  as the line has dropped (out of the handle, bending down, one arc landing flat on the floor, never a corner), and the
+  rest tips over level onto the floor; then it is pulled back in along the floor over 1.05 s, at its own length by 0.7
+  of it and rolling up into the coil from its end from 0.42 of it, without a stop, and the coil tucks in with a small
+  wobble (2026-12-03: hung straight down then flat read as two right angles, and a hang with a 1.3 s wait before the
+  roll as stop-go). A crack thrown before that starts from wherever the lash is, so a held stream lashes from
+  slack to slack.
+- **No joint goes under the floor** (2026-12-03: after a crack the slack lash hung through it). WhipController casts
+  down from the knot each frame the lash moves (the arena, or the lobby's world in the lobby) and `whipLash.Plane`
+  turns the floor into how far along the plane's down it is (the world's down only partly lies in a tipped plane).
+  `whipMotion`'s `onFloor`, last in every frame, walks out from the knot and turns any stretch that would reach past it
+  just enough to touch it, and one already on it lies along it on the side it was heading (the hang leans forward so
+  that side never flips).
+- **The lash is bent in the frame it is drawn in that frame** (`whipMotion.StepHand`, then `StepLash`). Taken in last
+  frame's plane, the handle turning about 20 degrees a frame through the throw swung the far end of a 19-stud lash
+  under the floor by up to 4.8 studs for the 0.07 s round the crack (found by a playtest probe, reproduced in ree).
+  Third person draws the held Handle where it is at PreRender (the arm moves it after the render); first person's copy
+  is posed later in ViewmodelController's step, which calls `Benders.Whip` with its exact frame before taking the
+  bones (Viewmodel.md 18). Checked: lowest joint 0.11 studs over the floor in ree (a stream, first person, aimed at
+  the floor, aimed up) and 0.12 over 1,199 frames of held cracks in a lobby playtest, read as drawn (the part's frame
+  at PreRender, the bones' transforms composed by hand).
+- **What a whip costs at rest**: nothing of the lash. Once it is back in its coil (`whipMotion.IsCoiled`) and its bones
+  written at rest, `bendLash` returns at once (no floor cast, no lash step, no bone writes), and the cracker's point
+  (`whipLash.Points`, the ribbon's two attachments) is worked out only on a frame the ribbon is lit, the crack breaks
+  or a spark pops. A holder's tool is looked up by name only when it changes (`track`). Through a crack it is one
+  floor cast down from the knot a frame and the bones' writes.
+- **The target**: where the server deals (WhipCore.Reach from the same feet and way), at the height of the aim's line
+  from the head at that reach (`WhipCore.Tip`, 1.2 to 9 studs over the feet: always chest height read as unable to
+  aim up), taken into the lash's plane each frame from the knot as it is drawn. The blow is still dealt on the holder's
+  floor.
+- **What was sent back** (2026-12-03, the first playtest): the lash through the floor after a crack; a wind-up of 0.06
+  s read as a snap; nothing of the whip in first person at rest (its palm was under the screen) and the handle pointing
+  down at rest in third person; every crack at one height; the falling line looked wrong where it landed (it swung
+  down about the knot as a stiff rod). The web had little on animating one beyond the physics (a loop that speeds up
+  as it runs out, one straight frame at the snap, the lash following through onto the ground), which is what the
+  timing above keeps.
+- Seen in ror only (`Assets/effects/whip/preview.sh`: `side`, `slow` at a quarter speed, `close`, `hand`, `idle`,
+  `fpidle`, `play`, `fp`; the first round's films kept in `preview/round1`), on the game's own skinned model and a
+  stand-in body of plain parts. On a real R6 body only by probe, in a lobby playtest (the floor check above): its look
+  there is not seen.
+
+## 28. A crossbow's shot, in code, its string one length (the Hand Crossbow, 2026-12-03)
+
+`Client/Utils/crossbowAction`, called by gunAction's `Kick` and `Step` (so the held gun, everyone else's and the render
+harnesses all play it). The generator's `state_at` was a picture of the cycle for Blockbench; the game's is the same
+shape, quickened to finish inside the gun's half second (0.38 s):
+
+- **0 to 0.035 s** the limbs spring 25 degrees forward and the knot slams down the rail after them; to 0.16 s they
+  ring, 3.5 degrees past the brace, fading.
+- **0.13 s** the lever lifts 40 degrees; **0.16 to 0.29 s** the string comes back to the latch; **0.28 s** the lever
+  drops.
+- **0.3 to 0.38 s** the next bolt rises out of the magazine onto the rail, a little past its seat and back (a back-out
+  ease). It is hidden from the shot (it flew, `boltFx`) until then.
+
+Every pose comes from the limbs' swing alone: the string does not stretch, so where the tips are says where the knot
+is (`nockOf`) and how each half lies (`turnsOf`). A shot mid-cycle springs from where the limbs are. Checked frame by
+frame in ror from above and from the side (`Assets/effects/crossbow/preview/stills*`) and in a lobby playtest.
+
+## 29. Equipment that moves on the body: the Rex Legs' tail and the Rex Skull's jaw, in code (2026-12-04)
+
+`EquipmentWearController/Joints` (one rig a worn piece, stepped each frame on every body within 150 studs of the
+camera, not the camera's own body in first person) turns the meshes a piece exports with a `Pivot` (Models.md 36,
+"Moving parts"): the tail's five bones (`Tail1` to `Tail5`, each on the one before it) and the lower jaw (`Jaw`, on a
+hinge across the cheek bends). Nothing is a clip: every angle is a spring toward where the body's motion puts it, and a
+trick jolts the springs (`EquipmentWearController.Jolt`, from `EquipmentTricksController/Local.Jolt`).
+
+- **The tail**: standing it sways 2.6 degrees a bone either way (more toward the tip), one swing in 3.7 s, each bone a
+  little behind the one before so the sway runs down it as a wave, and breathes a degree up and down; walking it swings
+  with the gait (faster with speed, 4.2 a bone) and is held 4 up. A turn of the body is taken back off each bone (a
+  fifth at the root, under half at the tip), so it keeps its heading and wags after; going up drags it down, coming
+  down floats it up; a landing slams it down by the fall's speed. Springs: 12 rad/s at the root to 7 at the tip,
+  damping 0.5, so each move overshoots once. **What is shown eases into the limits** (`soft`: the limit times the
+  tanh of the angle over it) while the spring runs on up to 2.5 times past them: clamped, a bone hit its stop dead,
+  and a tail at its stops (the roar's lift, a landing) read as rough.
+- **The jaw follows curves, never a kick**: where it should be is the sum of a breath (1.2 degrees, once in 4.5 s), the
+  roar's curve and a chomp's, and it follows that on a stiff, nearly damped spring (32 rad/s, 0.8) that rounds the
+  corners; shutting, it stops on the upper teeth and a third of the speed bounces it (the clack). The first take drove
+  it with a spring of 22 rad/s straight to 26 degrees open: open in a tenth of a second, which the user called "a
+  snap ... not smooth at all". A chomp (stomp 10 degrees, shield bursting 7, growing 4) eases open over 0.08 s and
+  shuts over 0.14, faster into the teeth.
+- **The roar is one timeline for the body and the jaw** (`Client/Utils/roarPose`, read by BodyPoseController and the
+  jaw): a breath in (the head dips 3 degrees), the chest thrown back 7 and the head reared 5 as the jaw eases open to 26
+  over 0.34 s (a little past on the way), the head shaking side to side 7 degrees at 4.6 Hz through the breath with
+  the jaw trembling 1.6 at 13 Hz, the jaw shutting into the teeth over the breath's last 0.24 s, then the chest and
+  head easing back over 0.5 s with a small nod. Every beat starts before the last ends. The user asked for "a shake
+  or something" on it. **The shake is a turn of the head, not a roll and not the hood**: the hood fits the head too
+  closely to move on it, and its jaw's side bars sit 0.1 studs over the shoulders, so rolling or rearing the skull 3
+  degrees about the head put them 0.3 into the torso (`check_joints` on a trial `Skull` group); the head turned on its
+  own neck takes the hood along, and a turn lowers nothing onto the shoulders.
+- **Tricks on the tail**: a stomp slams it down on top of the landing; the roar raises it 5 a bone and lashes it 4 at
+  1.5 Hz, eased in and out over 0.35 s; the shield bursting flinches it up and aside (the side alternates); the shield
+  growing flicks it. A lash at 3.2, then 2.3 Hz sat near the bones' own (1.1 to 1.9 Hz) and the two beat into a jerky
+  lash (the logged yaw jumped -11, +11, +34 in tenths of a second): drive a spring well under its own frequency.
+- **Limits are the model's** (`make_rex.py` `JOINT_LIMITS`: 10 a bone either way, 10 up, 8 down; the jaw 30 open):
+  `check_joints` poses the set at every limit and fails the build if anything goes into the body or another piece, and
+  `blocky/study/shield_fit.py` counts the tail curled and the jaw open in the Bone Shield's size.
+- **Checked as numbers**: `preview_motion.luau` prints every tenth of a second the tail's summed yaw and pitch, its root
+  bone and the jaw (`preview/motion/motion.txt`). What it showed and what changed: a rig starting at rest swung ±20
+  degrees for a second while its springs found the sway (its first step now puts every bone on its sway); the body
+  going up at a jump's 40 studs a second drooped every bone to its stop for the whole climb (the air term 6 -> 3.5 a
+  bone); a stomp's chomp of 7 rad/s opened the jaw 5 degrees, unseen (10). No roar yet leaves the roar's clock at
+  minus infinity: `0 * sin(infinity)` is NaN and took the whole tail with it (the log printed `-nan`); a term of a
+  timeline that may not have begun is guarded, not multiplied by 0.
+- **What comes out of a moving head is placed in the head's own frame.** The roar's breath was placed off the head's
+  middle along its look flattened to level, 0.45 under it: with the chest back and the head reared, the jaws rose and
+  the breath stayed, so it came from under the jaw (the user's picture, 2026-12-04). Now it leaves between the teeth
+  two thirds along the snout, `head.CFrame * (0, -0.1, -1.5)`, along the head's look tipped 10 degrees down with the
+  jaw, and follows the shake (`preview/roar_profile.png`).
+- Seen in ror (`Assets/effects/tyrant/preview_motion.sh`: `side`, `front`, `self`, on a stand-in body whose walk,
+  turn and jumps the script plays); the split meshes uploaded on 2026-12-04 (Models.md 36). Read back in a lobby
+  playtest on a real avatar the same day (the welds' C1 and the Neck and RootJoint C0 every tenth of a second, from
+  the client): 65 MeshParts, none blank; the tail's tip swaying about 0.7 studs side to side over 2.4 s standing; a
+  roar (forced at a booth: tricks play only in the range) opening the jaw to 20 degrees over 0.25 s, the chest back 7,
+  the head shaking, all shut and settled 1.4 s later. Not watched by eye, no picture taken.

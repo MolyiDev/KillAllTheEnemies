@@ -73,7 +73,6 @@ local Knock = table.freeze({
 	ECHO_REACH = 22,
 	ECHO_TRANSPARENCY = 0.25,
 })
-local GUN_KEY = Enum.KeyCode.One
 -- A price leaving the Gold counter (Hotbar.Spend): its text and how far it rises.
 local SPEND_TEXT = 34
 local SPEND_RISE = 40
@@ -285,12 +284,12 @@ local function gunSlot(state: Types.THudState): Frame
 				end,
 			}),
 		}),
-		Components.KeyBadge(GUN_KEY, Layout.KEY_SIZE, {
+		Components.KeyBadge(state.Keys.Gun, Layout.KEY_SIZE, {
 			Position = UDim2.fromOffset(Layout.KEY, Layout.KEY),
 			ZIndex = 3,
 			-- A pad turns the slots with its shoulders, not a key per slot; a touch screen taps them.
 			Visible = function()
-				return not Pad.IsActive() and not Pad.IsTouch()
+				return not Pad.IsActive() and not Pad.IsTouch() and state.Keys.Gun() ~= nil
 			end,
 		}),
 		Components.Sheen(function()

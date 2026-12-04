@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -80,6 +81,12 @@ for name, rarity in ERarities :: { [string]: number } do
 	rarityTargets[rarity + 1] = string.lower(name)
 end
 
+-- Every passive (PassivesCore), lowercased, in its order.
+local passiveNames = {}
+for _, info in PassivesCore.PASSIVES do
+	passiveNames[#passiveNames + 1] = string.lower(info.Name)
+end
+
 -- Every quest board, "all" first.
 local questBoardTargets = { "all" }
 for _, kind in QuestsCore.BOARDS do
@@ -100,6 +107,11 @@ return {
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),
 	equipmentName = Conch.register_type("equipment_name", args.enum_new(equipmentNames, "equipment_name")),
 	equipmentOrAll = Conch.register_type("equipment_or_all", args.enum_new(equipmentTargets, "equipment_or_all")),
+	passiveName = Conch.register_type("passive_name", args.enum_new(passiveNames, "passive_name")),
+	debuffName = Conch.register_type(
+		"debuff_name",
+		args.enum_new({ "burn", "poison", "chill", "shock", "curse", "execute" }, "debuff_name")
+	),
 	questBoardOrAll = Conch.register_type("quest_board_or_all", args.enum_new(questBoardTargets, "quest_board_or_all")),
 	pauseTarget = Conch.register_type(
 		"pause_target",

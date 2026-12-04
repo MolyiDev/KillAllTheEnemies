@@ -1,8 +1,10 @@
 --!nonstrict
--- The equipment grid (his left panel, Item Grid Container): ALL | HEAD | TORSO | LEGS under his pink slab, ITEMS with
+-- The equipment grid (his left panel, Item Grid Container): a tab a filter (every piece, then each slot) under his pink
+-- slab, each a mark rather than a word (five words do not fit the row; the slots under WEARING keep theirs), ITEMS with
 -- how many of them are owned, and each piece as his card with its own model on it: dim with a lock until it is got,
 -- the green tick on the ones worn, closed brackets round the one picked. A filter's cards are dealt in when the page
--- comes up and when it is picked, and shrink away as another is.
+-- comes up and when it is picked, and shrink away as another is. A filter longer than the panel scrolls
+-- (Scrollbar.Window).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -12,6 +14,7 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -23,39 +26,47 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local Label = Parts.Label
 
 -- His drawn rects in px at 1080, from the panel's top left (his panel is the classes list's).
 local Layout = table.freeze({
 	PANEL = Vector2.new(40, 190),
-	SIZE = Vector2.new(440, 850),
+	SIZE = Vector2.new(520, 850),
 	BRACKET_LENGTH = 24,
-	-- The filter tabs: 83 wide and 21 apart over his span (his 92 and 8): a Take tab's brackets reach 12 px out under
-	-- a press. The slab under the picked one is a px bigger all round.
-	TAB_LEFTS = { 22, 126, 230, 334 },
+	-- The filter tabs: five 77 wide and 22 apart over the panel's span (his four 92 and 8): a Take tab's brackets reach
+	-- 12 px out under a press. The slab under the picked one is a px bigger all round. TAB_MARK is a mark's longest
+	-- side.
+	TAB_LEFTS = { 23, 122, 221, 320, 419 },
 	TAB_TOP = 24,
-	TAB_SIZE = Vector2.new(83, 47),
+	TAB_SIZE = Vector2.new(77, 47),
 	TAB_BRACKET_LENGTH = 12,
-	TAB_TEXT = 20,
+	TAB_MARK = 30,
 	-- ITEMS, a panel's title (Heading): the title row's left and middle, the count's right and middle, the rule.
 	HEADER = Vector2.new(24, 110),
-	COUNT = Vector2.new(418, 112),
+	COUNT = Vector2.new(498, 112),
 	RULE = Vector2.new(24, 136),
-	RULE_WIDTH = 392,
-	-- The cards: 24 apart across, 25 down and 25 in from the panel's sides, every grid's spacing (his 120 wide, 16
-	-- apart, made 114 for it). The first row stands 24 under the rule.
-	CARD_XS = { 25, 163, 301 },
-	CARD_TOP = 160,
-	CARD = Vector2.new(114, 176),
+	RULE_WIDTH = 472,
+	-- The cards scroll in a window under the rule (Scrollbar.Window); the cards' tops are in its canvas's y.
+	WINDOW_Y = 142,
+	-- The cards: 24 apart across and 25 down, every grid's spacing, 24 in from the panel's left and
+	-- Scrollbar.Room.CONTENT_FROM_RIGHT in from its right, room for the bar (his 120 wide, 16 apart, made 135 in the
+	-- wider panel). The first row stands 24 under the rule.
+	CARD_XS = { 24, 183, 342 },
+	CARD_TOP = 18,
+	CARD = Vector2.new(135, 176),
 	ROW_STEP = 201,
 	-- The picture's box inside a card.
-	PICTURE_BOX = 100,
+	PICTURE_BOX = 116,
 })
 -- The top right badge's middle on a card: the lock, or the tick on a piece worn.
 local CORNER = ItemCard.TopRight(Layout.CARD.X)
+local CORNER_LEFT = ItemCard.TopLeft()
+-- The first and last columns' middles, which Scrollbar.Spread moves the cards between.
+local FIRST_MIDDLE = Layout.CARD_XS[1] + Layout.CARD.X / 2
+local LAST_MIDDLE = Layout.CARD_XS[#Layout.CARD_XS] + Layout.CARD.X / 2
 -- Every piece's name at one size, the biggest that fits the longest (ItemCard.TitleFit): measured once, as the grid is
 -- first built.
 local titleMax: (() -> number)? = nil
@@ -98,10 +109,13 @@ local Timing = table.freeze({
 })
 
 local FILTERS = Parts.FILTERS
-local FILTER_WORDS = table.freeze({ All = "ALL", Head = "HEAD", Torso = "TORSO", Legs = "LEGS" })
--- The tab row, its middle and half its width, unsqueezed: on a pad it draws in for L2 / R2 beside it.
-local TAB_ROW_MIDDLE = (Layout.TAB_LEFTS[1] + Layout.TAB_LEFTS[#Layout.TAB_LEFTS] + Layout.TAB_SIZE.X) / 2
-local TAB_ROW_HALF = TAB_ROW_MIDDLE - Layout.TAB_LEFTS[1]
+local FILTER_MARKS = table.freeze({
+	All = EIcons.Grid,
+	Head = EIcons.OpenHelmet,
+	Torso = EIcons.Chestplate,
+	Legs = EIcons.Greaves,
+	Accessory = EIcons.Amulet,
+})
 
 local Grid = {}
 
@@ -109,13 +123,13 @@ local function itemsOf(filter: Types.TFilter)
 	return if filter == "All" then EquipmentCore.All else EquipmentCore.BySlot[filter]
 end
 
--- One filter tab: his dark plate, its brackets closed while it is picked, and its word over the slab. Returns its
--- pieces and its hand's scale, for the slab lying on it.
+-- One filter tab: his dark plate, its brackets closed while it is picked, and its mark over the slab, lavender and
+-- white while picked (the mark is white plastic, so ImageColor3 is its colour). The pad's selection walking onto it
+-- picks it, as it picks a piece. Returns its pieces and its hand's scale, for the slab lying on it.
 local function tab(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
-	index: number,
-	squeeze: () -> number
+	index: number
 ): ({ Instance }, () -> number)
 	local filter = FILTERS[index]
 	local isPicked = derive(function(): boolean
@@ -130,27 +144,20 @@ local function tab(
 	local landed = Parts.Landing(state, Timing.TAB_STAGGER * index)
 	-- Grown onto its place as the page comes up, one after another.
 	local dealt = Parts.Dealt(state, Timing.TAB_STAGGER * (index - 1), Timing.DEAL)
-	local middle = Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2
 	local grown = function(): number
-		local _, scale = Components.Squeezed(0, 0, squeeze())
-		return Motion.Decelerate(dealt()) * hand.Scale() * scale
+		return Motion.Decelerate(dealt()) * hand.Scale()
 	end
-	local position = function(): UDim2
-		local x = Components.Squeezed(middle, TAB_ROW_MIDDLE, squeeze())
-		return UDim2.fromOffset(math.round(x), Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
-	end
+	local position =
+		UDim2.fromOffset(Layout.TAB_LEFTS[index] + Layout.TAB_SIZE.X / 2, Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
 
-	local word = Label({
-		Name = `{filter}Word`,
+	local mark = Components.Picture(FILTER_MARKS[filter], {
+		Name = `{filter}Mark`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = position,
-		Size = UDim2.fromOffset(Layout.TAB_SIZE.X, Layout.TAB_TEXT),
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextSize = Layout.TAB_TEXT,
-		TextColor3 = function()
+		Size = Components.PictureBox(Layout.TAB_MARK),
+		ImageColor3 = function()
 			return Palette.Lavender:Lerp(Palette.White, math.clamp(picked(), 0, 1))
 		end,
-		Text = FILTER_WORDS[filter],
 		ZIndex = 6,
 		create("UIScale")({ Scale = grown }),
 	})
@@ -167,6 +174,13 @@ local function tab(
 			hand.Commit()
 			actions.Filter(filter)
 		end,
+		-- Beside the hand's own SelectionGained (its light), not over it.
+		vide.action(function(instance: Instance)
+			(instance :: GuiButton).SelectionGained:Connect(function()
+				if isPicked() then return end
+				actions.Filter(filter)
+			end)
+		end),
 		hand.Events,
 		create("UIScale")({ Scale = grown }),
 		Components.DarkPlate({
@@ -192,14 +206,14 @@ local function tab(
 		}),
 	}) :: TextButton
 
-	return { button, word }, hand.Scale
+	return { button, mark }, hand.Scale
 end
 
-local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActions): { Instance }
-	local squeeze = Components.PadSqueeze()
+-- The tab row, in a container of its own: the pad walks it with the cards (LobbyController's List).
+local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
 	local pieces, scales = {}, {}
 	for index in FILTERS do
-		local own, scale = tab(state, actions, index, squeeze)
+		local own, scale = tab(state, actions, index)
 		table.move(own, 1, #own, #pieces + 1, pieces)
 		scales[index] = scale
 	end
@@ -217,44 +231,25 @@ local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Name = "Glider",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				local middle = Components.Squeezed(x() + Layout.TAB_SIZE.X / 2, TAB_ROW_MIDDLE, squeeze())
-				return UDim2.fromOffset(math.round(middle), Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
+				return UDim2.fromOffset(math.round(x() + Layout.TAB_SIZE.X / 2), Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2)
 			end,
 			Size = UDim2.fromOffset(Layout.TAB_SIZE.X + 2, Layout.TAB_SIZE.Y + 2),
 			ZIndex = 5,
 			create("UIScale")({
 				Scale = function()
-					local _, scale = Components.Squeezed(0, 0, squeeze())
-					return scales[pickedIndex()]() * scale
+					return scales[pickedIndex()]()
 				end,
 			}),
 		})
 	)
-	local rowY = Layout.TAB_TOP + Layout.TAB_SIZE.Y / 2
-	table.insert(
-		pieces,
-		Components.PadSlot({
-			Name = "FilterPrev",
-			Middle = TAB_ROW_MIDDLE,
-			Half = TAB_ROW_HALF,
-			Y = rowY,
-			Side = -1,
-			Squeeze = squeeze,
-		})
-	)
-	table.insert(
-		pieces,
-		Components.PadSlot({
-			Name = "FilterNext",
-			Middle = TAB_ROW_MIDDLE,
-			Half = TAB_ROW_HALF,
-			Y = rowY,
-			Side = 1,
-			Squeeze = squeeze,
-		})
-	)
 
-	return pieces
+	return create("Frame")({
+		Name = "Filters",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		pieces,
+	})
 end
 
 -- One piece's card at grid place `order`, grown in by `dealt`.
@@ -263,11 +258,14 @@ local function card(
 	actions: Types.TEquipmentActions,
 	item,
 	order: number,
-	dealt: () -> number
+	dealt: () -> number,
+	room: () -> number
 ): TextButton
 	local rarity = Parts.RARITIES[item.Rarity]
 	local accent = rarity.Accent
 	local hand = Hand.React("Take")
+	-- A double press puts the piece on, or takes it off when it is worn, as the EQUIP slab does.
+	local isDoubled = Hand.Doubled()
 	local column = (order - 1) % Timing.COLUMNS + 1
 	local row = (order - 1) // Timing.COLUMNS
 	local isOwned = derive(function(): boolean
@@ -279,18 +277,31 @@ local function card(
 	local isSelected = derive(function(): boolean
 		return state.Selected() == item.Id
 	end)
-	-- 0 to 1 from the moment this piece is put on; 1 otherwise.
-	local putOn = derive(function(): number
-		if state.ChangedItem() ~= item.Id or state.Change() ~= "Equip" then return 1 end
-		return Progress(state.Now(), state.ChangedAt(), Timing.TICK)
+	-- Worn as its slot's look, in any of its looks.
+	local isCosmetic = derive(function(): boolean
+		return (Parts.CosmeticOf(state, item.Slot)) == item.Id
 	end)
+	-- This piece put in its slot ("Equip") or on it as a look ("Cosmetic") by the last answer; "" otherwise.
+	local putAs = derive(function(): string
+		if state.ChangedItem() ~= item.Id then return "" end
+		local change = state.Change()
+		return if change == "Equip" or change == "Cosmetic" then change else ""
+	end)
+	-- 0 to 1 from the moment this piece is put on, its badge struck in; 1 otherwise.
+	local function putOnAs(change: string): () -> number
+		return derive(function(): number
+			if putAs() ~= change then return 1 end
+			return Progress(state.Now(), state.ChangedAt(), Timing.TICK)
+		end)
+	end
+	local putOn, putOnLook = putOnAs("Equip"), putOnAs("Cosmetic")
 	local flash = derive(function(): number
-		if state.ChangedItem() ~= item.Id or state.Change() ~= "Equip" then return 0 end
+		if putAs() == "" then return 0 end
 		return Motion.Fade(state.Now(), state.ChangedAt(), Timing.FLASH)
 	end)
 	-- One ring off the card as it is put on.
 	local ring = derive(function(): number
-		if state.ChangedItem() ~= item.Id or state.Change() ~= "Equip" then return 1 end
+		if putAs() == "" then return 1 end
 		return Progress(state.Now(), state.ChangedAt(), Timing.RING)
 	end)
 	local pop, strikePop = Hand.Kick(Timing.POP_PERIOD, Timing.POP_DAMPING)
@@ -298,8 +309,7 @@ local function card(
 	vide.effect(function()
 		local at = state.ChangedAt()
 		vide.untrack(function()
-			local isPutOn = state.ChangedItem() == item.Id and state.Change() == "Equip"
-			if isPutOn and UiClock.Now() - at < Timing.TICK then strikePop(Timing.POP) end
+			if putAs() ~= "" and UiClock.Now() - at < Timing.TICK then strikePop(Timing.POP) end
 		end)
 	end)
 	-- The lock shakes its head when a press on this picked piece is refused.
@@ -315,10 +325,11 @@ local function card(
 	return ItemCard.Build({
 		Name = item.Name,
 		Size = Layout.CARD,
-		Position = UDim2.fromOffset(
-			Layout.CARD_XS[column] + Layout.CARD.X / 2,
-			Layout.CARD_TOP + row * Layout.ROW_STEP + Layout.CARD.Y / 2
-		),
+		-- Spread into the bar's room while the page fits its window (Scrollbar.Spread).
+		Position = function()
+			local x = Scrollbar.Spread(Layout.CARD_XS[column] + Layout.CARD.X / 2, FIRST_MIDDLE, LAST_MIDDLE, room())
+			return UDim2.fromOffset(x, Layout.CARD_TOP + row * Layout.ROW_STEP + Layout.CARD.Y / 2)
+		end,
 		Hand = hand,
 		Accent = accent,
 		Title = string.upper(item.Name),
@@ -349,8 +360,8 @@ local function card(
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromOffset(Layout.PICTURE_BOX, Layout.PICTURE_BOX),
 		}, function(): number
-			-- In the look it is worn in.
-			return Parts.HeldLook(state, item.Id)
+			-- In the look its slot wears it in, if it does.
+			return Parts.CosmeticLookOf(state, item.Id)
 		end),
 		Children = {
 			Parts.Badge("Lock", ItemCard.BADGE, {
@@ -363,6 +374,19 @@ local function card(
 					return not isOwned()
 				end,
 				ZIndex = 6,
+			}),
+			-- Struck in from big as the piece is put on as its slot's look, in the corner the lock and tick leave free.
+			Parts.Badge("Cosmetic", ItemCard.BADGE, {
+				Name = "Cosmetic",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(CORNER_LEFT.X, CORNER_LEFT.Y),
+				Visible = isCosmetic,
+				ZIndex = 6,
+				create("UIScale")({
+					Scale = function()
+						return 1 + (Timing.TICK_FROM - 1) * (1 - Motion.Decelerate(putOnLook()))
+					end,
+				}),
 			}),
 			-- Struck in from big as the piece is put on.
 			Parts.Badge("Check", ItemCard.BADGE, {
@@ -380,6 +404,7 @@ local function card(
 		},
 		Activated = function()
 			actions.Select(item.Id)
+			if isDoubled() then actions.Press() end
 		end,
 		OnSelected = function()
 			actions.Select(item.Id)
@@ -387,12 +412,15 @@ local function card(
 	})
 end
 
--- One filter's cards, for vide.switch: grown in when the filter comes up and shrunk away when another does.
+-- One filter's cards in their window, for vide.switch: grown in when the filter comes up and shrunk away when another
+-- does. `shown` is the page's fade, which the scrollbar follows, and `windowHeight` the window's.
 local function page(
 	state: Types.TEquipmentState,
 	actions: Types.TEquipmentActions,
 	filter: Types.TFilter,
-	present: () -> boolean
+	present: () -> boolean,
+	shown: () -> number,
+	windowHeight: () -> number
 )
 	local builtAt = UiClock.Now()
 	actions.Stir(ScreenMotion.Timing.DEAL_DELAY + Timing.DEAL * 3)
@@ -409,18 +437,27 @@ local function page(
 		end)
 	end
 
-	local cards = {}
-	for order, item in itemsOf(filter) do
-		cards[order] = card(state, actions, item, order, dealt(order))
+	local items = itemsOf(filter)
+	local room = source(1)
+	local cards = table.create(#items)
+	for order, item in items do
+		cards[order] = card(state, actions, item, order, dealt(order), room)
 	end
 
-	local frame = create("Frame")({
+	local rows = math.max(1, math.ceil(#items / Timing.COLUMNS))
+	local firstDealt = dealt(1)
+	local frame = Scrollbar.Window({
 		Name = filter,
-		Size = UDim2.fromScale(1, 1),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		cards,
-	})
+		Width = Layout.SIZE.X,
+		Top = Layout.WINDOW_Y,
+		Height = windowHeight,
+		Canvas = Layout.CARD_TOP + (rows - 1) * Layout.ROW_STEP + Layout.CARD.Y + Scrollbar.Room.UNDER,
+		-- Drawn out once the page's first card has landed, and gone with the cards as another page is picked.
+		Shown = function(): number
+			return shown() * firstDealt()
+		end,
+		Room = room,
+	}, cards)
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()
@@ -457,15 +494,20 @@ function Grid.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	end
 	local landed = Parts.Landing(state, 0)
 
+	-- Raised to just under the top bar, its bottom staying put: everything on it rides up with the top, and the window
+	-- of cards grows with it.
+	local lift = panelTop.Lift(Layout.PANEL.Y)
+	local windowHeight = function(): number
+		return Layout.SIZE.Y + lift() - Layout.WINDOW_Y - Scrollbar.Room.BOTTOM
+	end
+	local shown = Parts.Shown(state)
+
 	local pages = {}
 	for _, filter in FILTERS do
 		pages[filter] = function(present)
-			return page(state, actions, filter, present)
+			return page(state, actions, filter, present, shown, windowHeight)
 		end
 	end
-
-	-- Raised to just under the top bar, its bottom staying put: everything on it rides up with the top.
-	local lift = panelTop.Lift(Layout.PANEL.Y)
 
 	return create("Frame")({
 		Name = "Grid",

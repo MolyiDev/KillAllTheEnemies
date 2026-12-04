@@ -1,7 +1,8 @@
 -- The daily rewards' rules, the same on both sides (DailyRewardsService decides, DailyRewardsController shows): one
--- reward a UTC day, 28 of them in four weeks of seven, each week ending on a gun. Missing one day is forgiven; missing
--- two sends the streak back to day 1, and after day 28 it starts again. The profile keeps the last day claimed and
--- the UTC day it was claimed on (TProfile.Daily).
+-- reward a UTC day, 28 of them in four weeks of seven, the first week ending on a gun no other way gives
+-- (TGun.IsDailyPrize) and the others on a big pile of Gems. Missing one day is forgiven; missing two sends the streak
+-- back to day 1, and after day 28 it starts again. The profile keeps the last day claimed and the UTC day it was
+-- claimed on (TProfile.Daily).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -22,36 +23,23 @@ DailyRewardsCore.DAY_SECONDS = 86400
 -- Whole UTC days that may go by between two claims before the streak breaks: two days apart is one missed and kept.
 DailyRewardsCore.MAX_GAP = 2
 
-DailyRewardsCore.REWARDS = table.freeze({
-	{ Gems = 50 },
-	{ Gems = 75 },
-	{ Gems = 100 },
-	{ Gems = 150 },
-	{ Gems = 200 },
-	{ Gems = 250 },
-	{ Gun = "AK-47", Gems = 750 },
-	{ Gems = 75 },
-	{ Gems = 100 },
-	{ Gems = 150 },
-	{ Gems = 200 },
-	{ Gems = 250 },
-	{ Gems = 300 },
-	{ Gun = "SCAR", Gems = 750 },
-	{ Gems = 100 },
-	{ Gems = 150 },
-	{ Gems = 200 },
-	{ Gems = 250 },
-	{ Gems = 300 },
-	{ Gems = 400 },
-	{ Gun = "Heavy Sniper", Gems = 1500 },
-	{ Gems = 150 },
-	{ Gems = 200 },
-	{ Gems = 250 },
-	{ Gems = 300 },
-	{ Gems = 400 },
-	{ Gems = 500 },
-	{ Gun = "Machine Gun", Gems = 1500 },
-} :: { TReward })
+-- Every week the same climb, Survive a Million Monkeys' (500 to 15,000, then its prize) at our prices, about a tenth
+-- of its: a week's six days of Gems pay 3,400, about twelve runs to wave 30 (RoundCore's wave Gems).
+local WEEK_GEMS = { 50, 100, 250, 500, 1000, 1500 }
+local PRIZES: { TReward } = {
+	{ Gun = "Rocket Launcher", Gems = 5000 },
+	{ Gems = 5000 },
+	{ Gems = 7500 },
+	{ Gems = 10000 },
+}
+local rewards: { TReward } = table.create(DailyRewardsCore.DAYS)
+for week, prize in PRIZES do
+	for slot, gems in WEEK_GEMS do
+		rewards[(week - 1) * DailyRewardsCore.WEEK + slot] = { Gems = gems }
+	end
+	rewards[week * DailyRewardsCore.WEEK] = prize
+end
+DailyRewardsCore.REWARDS = table.freeze(rewards)
 
 -- The UTC day number of a moment (os.time()).
 function DailyRewardsCore.Today(time: number): number
@@ -79,15 +67,35 @@ function DailyRewardsCore.GunOf(day: number): TData.TGun?
 	return if name then LoadoutCore.ByName[name] else nil
 end
 
+-- The first day of the cycle that gives the gun named `name`, nil for none.
+function DailyRewardsCore.DayOf(name: string): number?
+	for day, reward in DailyRewardsCore.REWARDS do
+		if reward.Gun == name then return day end
+	end
+	return nil
+end
+
 -- The week a day of the cycle falls in, 1 to WEEKS.
 function DailyRewardsCore.WeekOf(day: number): number
 	return (day - 1) // DailyRewardsCore.WEEK + 1
 end
 
--- Every gun reward must name a gun, or its day would pay only the Gems and nobody would notice.
+-- Every gun reward must name a gun, or its day would pay only the Gems and nobody would notice; and every gun kept for
+-- the daily rewards must be one, or nobody could ever get it.
+local isGiven: { [string]: boolean } = {}
 for day, reward in DailyRewardsCore.REWARDS do
-	if reward.Gun and not LoadoutCore.ByName[reward.Gun] then
+	local gun = if reward.Gun then LoadoutCore.ByName[reward.Gun] else nil
+	if reward.Gun and not gun then
 		warn(`[DailyRewardsCore] day {day} names no gun: {reward.Gun}`)
+	elseif gun and gun.Bundle then
+		warn(`[DailyRewardsCore] day {day} gives {reward.Gun}, kept for the {gun.Bundle} bundle`)
+	elseif gun then
+		isGiven[gun.Name] = true
+	end
+end
+for name, gun in LoadoutCore.ByName do
+	if gun.IsDailyPrize and not isGiven[name] then
+		warn(`[DailyRewardsCore] {name} is kept for a day no reward gives`)
 	end
 end
 

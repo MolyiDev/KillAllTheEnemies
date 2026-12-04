@@ -6,7 +6,6 @@
 -- COSMETIC LAYERS ONLY TRANSLATE AND ROLL: the PlayerModule seeds each frame's aim from the camera's LookVector, so a
 -- pitch or yaw laid on here would come back as real aim and walk the view away. AimCFrame is the camera before them,
 -- for what must not shake.
-local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,6 +14,8 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GamepadController = require(script.Parent.GamepadController)
+local KeybindsController = require(script.Parent.KeybindsController)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local LocalPlayer = Players.LocalPlayer
@@ -28,10 +29,8 @@ local sin = math.sin
 local sqrt = math.sqrt
 local rad = math.rad
 
-local LOCK_KEY = Enum.KeyCode.LeftShift
-local PAD_ZOOM_KEY = Enum.KeyCode.ButtonR3
--- The distances R3 steps through, each press to the next one in: far, the usual (the PlayerModule's start), first
--- person, then out again.
+-- The distances ZOOM (R3 by default) steps through, each press to the next one in: far, the usual (the PlayerModule's
+-- start), first person, then out again.
 local PAD_ZOOMS = table.freeze({ 22, 12.5, 0.5 })
 -- What the place lets the wheel do, read before R3 pins it for a frame.
 local NATURAL_MIN_ZOOM = LocalPlayer.CameraMinZoomDistance
@@ -303,7 +302,6 @@ end
 function CameraController.UseRobloxMouse()
 	isRobloxMouse = true
 	CameraController.IsLocked = false
-	ContextActionService:UnbindAction("CameraLock")
 	CameraController.HideDot()
 end
 
@@ -892,20 +890,16 @@ CameraController.OnSelfCharacterRemoving = function()
 end :: TCharacterEvents.OnCharacterRemoving
 
 CameraController.OnStart = function()
-	if not isRobloxMouse then
-		ContextActionService:BindAction("CameraLock", function(_, state)
-			-- First person is always locked, so Shift there does nothing.
-			if state == Enum.UserInputState.Begin and not isFirstPersonZoom() then
-				CameraController.IsLocked = not CameraController.IsLocked
-			end
-			return Enum.ContextActionResult.Sink
-		end, false, LOCK_KEY)
-		createDot()
-	end
-	ContextActionService:BindAction("CameraZoom", function(_, state)
-		if state == Enum.UserInputState.Begin and not scripted and not held.IsActive then stepPadZoom() end
-		return Enum.ContextActionResult.Sink
-	end, false, PAD_ZOOM_KEY)
+	if not isRobloxMouse then createDot() end
+	KeybindsController.Bind(EKeybinds.ShoulderLock, function(isDown: boolean)
+		-- First person is always locked, so the lock key there does nothing; nor with Roblox's own pointer.
+		if isDown and not isRobloxMouse and not isFirstPersonZoom() then
+			CameraController.IsLocked = not CameraController.IsLocked
+		end
+	end)
+	KeybindsController.Bind(EKeybinds.Zoom, function(isDown: boolean)
+		if isDown and not scripted and not held.IsActive then stepPadZoom() end
+	end)
 
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(sizeDot)
 	-- Just after the PlayerModule's camera (bound at Camera), whose framing it lays its layers on, and before every

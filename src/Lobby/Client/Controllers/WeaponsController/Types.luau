@@ -62,6 +62,10 @@ export type TWeaponsState = {
 	EquippedAt: Source<number>,
 	-- A press the server turned down, or one the screen knew it would.
 	RefusedAt: Source<number>,
+	-- An EQUIP turned down for a gun or a look not owned: the LOCKED slab shakes, and the gun's lock with it.
+	LockedAt: Source<number>,
+	-- Whether the ? is open (what the gun does beyond shooting, for a gun that does more).
+	IsHelpOpen: Source<boolean>,
 }
 
 export type TWeaponsActions = {
@@ -76,6 +80,8 @@ export type TWeaponsActions = {
 	Equip: () -> (),
 	-- Wears the selected gun on the back, or takes it off when it is the one worn.
 	Show: () -> (),
+	-- Opens or shuts the ?.
+	ToggleHelp: () -> (),
 	-- Shuts the screen and takes the selected gun to the shooting range in the look on show, owned or not.
 	Try: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.

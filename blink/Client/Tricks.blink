@@ -1,0 +1,8 @@
+-- The wearer of a stomping piece landed after a jump (EquipmentTricksService). Only the claim: whether they wear it,
+-- stand, were off the floor long enough and it is ready are the server's.
+event Landed {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

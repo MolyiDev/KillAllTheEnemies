@@ -20,6 +20,7 @@ local kitLayers = require(script.Parent.kitLayers)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local eyeBookFx = {}
 
@@ -41,9 +42,7 @@ local Tune = table.freeze({
 	EYE_RISE = 2.4,
 	EYE_SWERVE = 2.2,
 	EYE_SIZE = 0.75,
-	GATHER_RADIUS = Core.GATHER_RADIUS,
 	GATHER_SECONDS = Core.GATHER_SECONDS,
-	EYE_BURST_RADIUS = Core.BURST_RADIUS,
 	EYES = 12,
 	-- The big one filling over the book: it grows from the first size to the second as it fills, turning faster,
 	-- rays drawn in from this far round it, one every this often (empty, then full).
@@ -693,9 +692,16 @@ end
 
 -- A small eye rising out of the pages at `from` (stamping its seal on book `book`'s pages, where Follow last put them;
 -- none when nil, a shut book thrown open by this shot, whose wake stamps its own) onto `to` (a body's chest or the
--- floor), homing on wherever `follow` says that body now is. Returns its record, whose beats are on Clock; nil when
--- the kit is not in the place or every eye is out.
-function eyeBookFx.Shot(from: Vector3, to: Vector3, book: any?, follow: (() -> Vector3?)?, isOwn: boolean?): TEye?
+-- floor), homing on wherever `follow` says that body now is, gathering and bursting as far as `gun` (as its holder has
+-- it) reaches. Returns its record, whose beats are on Clock; nil when the kit is not in the place or every eye is out.
+function eyeBookFx.Shot(
+	from: Vector3,
+	to: Vector3,
+	book: any?,
+	follow: (() -> Vector3?)?,
+	isOwn: boolean?,
+	gun: TData.TGun?
+): TEye?
 	if not eyeBookFx.Ready() or #eyes >= Tune.EYES then return nil end
 	local seconds = EyeBookCore.EyeFlight(from, to)
 	local across = (to - from):Cross(UP)
@@ -715,6 +721,7 @@ function eyeBookFx.Shot(from: Vector3, to: Vector3, book: any?, follow: (() -> V
 	emit(found, "Pixels", roll(NumberRange.new(4, 6)))
 	local trail = hold("EyeTrail")
 	if trail then trail.Attachment.CFrame = CFrame.new(from) end
+	local gather, eyeBurst = EyeBookCore.EyeRadii(gun)
 	local eye: TEye = {
 		Cube = newCube(movers),
 		Movers = movers,
@@ -727,8 +734,8 @@ function eyeBookFx.Shot(from: Vector3, to: Vector3, book: any?, follow: (() -> V
 		FiredAt = clock,
 		LandAt = clock + seconds,
 		BurstAt = clock + seconds + Tune.GATHER_SECONDS,
-		Radius = Tune.GATHER_RADIUS,
-		BurstRadius = Tune.EYE_BURST_RADIUS,
+		Radius = gather,
+		BurstRadius = eyeBurst,
 		Stage = 1,
 		IsOwn = isOwn == true,
 	}
@@ -746,8 +753,6 @@ local function eyeAt(eye: TEye, k: number): Vector3
 	local t = 1 - s
 	return a * (t * t * t) + b * (3 * t * t * s) + c * (3 * t * s * s) + d * (s * s * s)
 end
-
-local EYE_GROW = Tune.GATHER_RADIUS / Tune.PULL_RADIUS
 
 -- The eye's burst's pools, made once its bag is in the tree (an empty answer is asked again on the next burst).
 local function burstPoolsOf(): { SoundsCore.TSoundPool }
@@ -775,16 +780,17 @@ local function stepEye(eye: TEye, dt: number): boolean
 		eye.Follow = nil
 		if follow then eye.Floor = (floorUnder(eye.To)) end
 		letGo(eye.Trail)
-		local found = kitLayers.PlaceSized(kit, "Open", EYE_GROW, eye.To, UP)
+		local grow = eye.Radius / Tune.PULL_RADIUS
+		local found = kitLayers.PlaceSized(kit, "Open", grow, eye.To, UP)
 		emit(found, "Core", 1)
 		emit(found, "Ring", 1)
 		emit(found, "Pixels", roll(NumberRange.new(5, 7)))
 		if isNear(eye.Floor, Tune.RANGE) then
-			local floor = kitLayers.PlaceSized(kit, "Floor", EYE_GROW, eye.Floor + UP * 0.06, UP)
+			local floor = kitLayers.PlaceSized(kit, "Floor", grow, eye.Floor + UP * 0.06, UP)
 			emit(floor, "Close", 1)
 			emit(floor, "Pool", 1)
 		end
-		emit(kitLayers.PlaceSized(kit, "Rings", EYE_GROW, eye.To, UP), "Close", 1)
+		emit(kitLayers.PlaceSized(kit, "Rings", grow, eye.To, UP), "Close", 1)
 		cube.NextRay = clock
 	end
 	if eye.Stage == 2 then
@@ -801,7 +807,7 @@ local function stepEye(eye: TEye, dt: number): boolean
 		end
 		eye.Stage = 3
 		hideCube(cube)
-		local burstGrow = Tune.EYE_BURST_RADIUS / Tune.BURST_RADIUS
+		local burstGrow = eye.BurstRadius / Tune.BURST_RADIUS
 		local found = kitLayers.PlaceSized(kit, "Burst", burstGrow, eye.To, UP)
 		emit(found, "Bloom", 1)
 		emit(found, "Core", 1)
@@ -1384,8 +1390,9 @@ end
 
 -- Throws book `id`'s full big one to land over `to` (a point on the floor or a body). Returns the shot, whose beats
 -- (LandAt, PullAt, CollapseAt, BurstAt) are on Clock and whose Centre, PullRadius and BurstRadius the server's pull
--- keeps to. Nil when the kit is not in the place, the book has none or every slot is busy.
-function eyeBookFx.Release(id: any, to: Vector3): TShot?
+-- keeps to (`gun`'s, as its holder has it: the whole hole is drawn grown to them). Nil when the kit is not in the place,
+-- the book has none or every slot is busy.
+function eyeBookFx.Release(id: any, to: Vector3, gun: TData.TGun?): TShot?
 	local charge = charges[id]
 	if not charge or not eyeBookFx.Ready() then return nil end
 	if #shots >= Tune.SHOTS then
@@ -1401,6 +1408,7 @@ function eyeBookFx.Release(id: any, to: Vector3): TShot?
 	local centre = floor + UP * Tune.HOLE_HEIGHT
 	local from = charge.At
 	local flight = EyeBookCore.HoleFlight(from, centre)
+	local pullRadius, holeBurst = EyeBookCore.HoleRadii(gun)
 	local pull = Tune.PULL_SECONDS
 	local landAt = clock + flight
 	local light = newLight();
@@ -1410,10 +1418,10 @@ function eyeBookFx.Release(id: any, to: Vector3): TShot?
 		Centre = centre,
 		Floor = floor,
 		FloorColor = floorColor,
-		PullRadius = Tune.PULL_RADIUS,
-		BurstRadius = Tune.BURST_RADIUS,
+		PullRadius = pullRadius,
+		BurstRadius = holeBurst,
 		Size = Tune.CUBE_SIZE,
-		Grow = 1,
+		Grow = pullRadius / Tune.PULL_RADIUS,
 		FiredAt = clock,
 		LandAt = landAt,
 		PullAt = landAt + Tune.OPEN_SECONDS,

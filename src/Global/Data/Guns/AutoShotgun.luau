@@ -9,6 +9,7 @@ local data: TData.TGun = {
 	Rarity = "Rare",
 	Tier = 2,
 	Price = 3400,
+	Kinds = { "Bullet" },
 	-- Balance.md section 3 (2026-12-01): 2.70 between the Pump Shotgun's 2.44 and the Assault Rifle's 2.82, 132 a second
 	-- into a boss. A pump shotgun's pierce at more than twice its rate: 52 damage and pierce 1 scored 2.48 and dealt a
 	-- boss 171, over the next tier's free gun.

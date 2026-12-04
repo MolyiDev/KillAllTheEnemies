@@ -8,6 +8,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
+local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
@@ -76,7 +77,7 @@ local function getContextPlayer(): Player?
 end
 
 -- Owns the skin named `look`, whatever its case, of the piece named `target` (a lowercased EEquipmentIds key) and
--- wears the piece in it; for nil, wears it in its own look again.
+-- draws its slot as the piece in it; for nil, as the piece in its own look.
 local function skinPiece(player: Player, target: string, look: string?)
 	local item: TData.TEquipment? = nil
 	for name, itemId in EEquipmentIds :: { [string]: number } do
@@ -97,7 +98,7 @@ local function skinPiece(player: Player, target: string, look: string?)
 	Conch.log("normal", if hasChanged then `{item.Name}: {look or "its own look"}.` else "Nothing changed.")
 end
 
--- Owns every skin of every owned piece, each piece worn in the last one new to it; with `look`, only the skins of that
+-- Owns every skin of every owned piece, each slot drawn as the last one new to it; with `look`, only the skins of that
 -- name, whatever its case. A piece not owned is skipped (GiveLook refuses it), so `gear give all` comes first.
 local function skinAll(player: Player, look: string?)
 	local wanted = if look then string.lower(look) else nil
@@ -121,8 +122,8 @@ end
 
 -- `gear give <piece|all>` gives pieces as a boss drop would (in a match, its reveal plays); `gear clear` takes every
 -- piece and choice back to a new player's; `gear skin <piece> [look]` owns one of an owned piece's skins
--- (TData.TEquipmentSkin) and wears the piece in it, or wears it in its own look without one; `gear skin all [look]`
--- owns every owned piece's skins (or those named `look`).
+-- (TData.TEquipmentSkin) and draws its slot as the piece in it (a cosmetic), or in its own look without one; `gear skin
+-- all [look]` owns every owned piece's skins (or those named `look`).
 local function registerGear()
 	Conch.register("gear", {
 		permissions = { PERMISSION_DEV },
@@ -138,7 +139,7 @@ local function registerGear()
 					arguments = { args.literal("clear") },
 				},
 				{
-					description = "Own one of a piece's skins and wear it in it, or wear it in its own look; or every skin",
+					description = "Own one of a piece's skins and wear it as a cosmetic, or the piece's own look; or every skin",
 					arguments = {
 						args.literal("skin"),
 						CommandTypes.equipmentOrAll("piece", "The piece, or all."),
@@ -192,10 +193,42 @@ local function registerGear()
 	})
 end
 
+-- `trick <roar|shield|stomp>` sets one of your worn pieces' tricks off now, ready or not (`shield` grows the plate):
+-- in a match, or in the lobby's shooting range.
+local function registerTrick()
+	Conch.register("trick", {
+		permissions = { PERMISSION_DEV },
+		description = "Set off a worn piece's trick now: roar, shield (grows the plate) or stomp.",
+		arguments = function()
+			return args.string("trick", "roar, shield or stomp.")
+		end,
+		callback = function(name: string)
+			local player = getContextPlayer()
+			if not player then return end
+			local wanted = string.lower(name)
+			local trick: TData.TEquipmentTrick? = if wanted == "roar"
+				then "Roar"
+				elseif wanted == "shield" then "BoneShield"
+				elseif wanted == "stomp" then "Stomp"
+				else nil
+			if not trick then
+				Conch.log("error", "roar, shield or stomp.")
+				return
+			end
+			local isWorn = EquipmentTricksService.Force(player, trick)
+			Conch.log(
+				if isWorn then "normal" else "error",
+				if isWorn then `{trick}.` else `You wear nothing that does {trick}.`
+			)
+		end,
+	})
+end
+
 Conch.initiate_default_lifecycle()
 
 GlobalCommandsService.OnStart = function()
 	registerGear()
+	registerTrick()
 end
 
 GlobalCommandsService.OnPlayerConnected = function(player)

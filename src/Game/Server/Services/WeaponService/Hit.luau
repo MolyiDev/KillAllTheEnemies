@@ -1,0 +1,26 @@
+-- A weapon's blow on bodies: dealt as one figure (EnemiesService.DamageMultiple), then the marks of the weapon as its
+-- holder holds it (TGun.Marks after PassivesCore.Shape) laid on what it left standing (DebuffsService.Mark). Every
+-- shot and spell deals through here; what its blow sets off (a bowl, a strike, a puddle's tick) deals plain, so a
+-- debuff is never laid by a debuff.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local jecs = require(ReplicatedStorage.Packages.jecs)
+local DebuffsService = require(script.Parent.Parent.DebuffsService)
+local EnemiesService = require(script.Parent.Parent.EnemiesService)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local Hit = {}
+
+-- Returns how many it killed.
+function Hit.Multiple(
+	caster: jecs.Entity<any>,
+	gun: TData.TGun,
+	enemyEntities: { jecs.Entity<any> },
+	damage: number,
+	isCrit: boolean?
+): number
+	local killCount = EnemiesService.DamageMultiple(caster, enemyEntities, damage, isCrit)
+	if gun.Marks then DebuffsService.Mark(caster, gun, enemyEntities, damage) end
+	return killCount
+end
+
+return Hit

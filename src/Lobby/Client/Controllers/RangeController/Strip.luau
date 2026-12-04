@@ -81,11 +81,6 @@ local PITCH = Layout.SLOT + Layout.GAP
 
 local Strip = {}
 
--- The number that picks each slot, left to right; the strip holds at most one gun a tier.
-Strip.SLOT_KEYS = table.freeze({ Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four })
--- A pad's bumpers step through the slots.
-Strip.PREVIOUS_KEY = Enum.KeyCode.ButtonL1
-Strip.NEXT_KEY = Enum.KeyCode.ButtonR1
 Strip.COVER_IN = Timing.COVER_IN
 -- Every gesture is over this long after its stamp.
 Strip.SETTLED = Timing.ARRIVE + Timing.STAGGER * LoadoutCore.TIERS + Timing.COVER_OUT
@@ -227,7 +222,7 @@ local function slot(
 				}),
 			}),
 			-- Its number, when there is more than one to pick between.
-			Components.KeyBadge(Strip.SLOT_KEYS[index], Layout.KEY_SIZE, {
+			Components.KeyBadge(state.SlotKeys[index], Layout.KEY_SIZE, {
 				Position = UDim2.fromOffset(Layout.KEY, Layout.KEY),
 				Visible = function()
 					return count() > 1 and not Pad.IsTouch()

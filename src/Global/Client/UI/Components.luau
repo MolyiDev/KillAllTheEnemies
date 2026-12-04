@@ -1653,17 +1653,37 @@ function Components.TagPair(spec: TProps, props: TProps?): Frame
 	})
 end
 
--- The number row by its digit, whatever the board prints for it.
+-- The number row by its digit, whatever the board prints for it, and the keys whose names are too long for a cap by a
+-- short word (any key can be bound to an action, KeybindsCore).
 local DIGITS = table.freeze({
 	[Enum.KeyCode.One] = "1",
 	[Enum.KeyCode.Two] = "2",
 	[Enum.KeyCode.Three] = "3",
 	[Enum.KeyCode.Four] = "4",
 	[Enum.KeyCode.Five] = "5",
+	[Enum.KeyCode.Six] = "6",
+	[Enum.KeyCode.Seven] = "7",
+	[Enum.KeyCode.Eight] = "8",
+	[Enum.KeyCode.Nine] = "9",
+	[Enum.KeyCode.Zero] = "0",
+	[Enum.KeyCode.Space] = "SPACE",
+	[Enum.KeyCode.MouseLeftButton] = "LMB",
+	[Enum.KeyCode.MouseRightButton] = "RMB",
+	[Enum.KeyCode.MouseMiddleButton] = "MMB",
+	[Enum.KeyCode.LeftShift] = "SHIFT",
+	[Enum.KeyCode.RightShift] = "SHIFT",
+	[Enum.KeyCode.LeftControl] = "CTRL",
+	[Enum.KeyCode.RightControl] = "CTRL",
+	[Enum.KeyCode.LeftAlt] = "ALT",
+	[Enum.KeyCode.RightAlt] = "ALT",
+	[Enum.KeyCode.CapsLock] = "CAPS",
+	[Enum.KeyCode.Return] = "ENTER",
+	[Enum.KeyCode.Backspace] = "BACK",
+	[Enum.KeyCode.Escape] = "ESC",
 })
 
 -- The letter the player's board prints on the key (AZERTY's A for KeyCode.Q), or the key's name.
-local function keyLabel(keyCode: Enum.KeyCode): string
+function Components.KeyLabel(keyCode: Enum.KeyCode): string
 	local digit = DIGITS[keyCode]
 	if digit then return digit end
 	local printed = UserInputService:GetStringForKeyCode(keyCode)
@@ -1805,9 +1825,9 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 	local name = if type(key) == "function"
 		then function(): string
 			local current = key()
-			return if current then keyLabel(current) else ""
+			return if current then Components.KeyLabel(current) else ""
 		end
-		elseif key then keyLabel(key)
+		elseif key then Components.KeyLabel(key)
 		else ""
 	return Components.Plaque({
 		Size = UDim2.fromOffset(size, size),
@@ -1818,7 +1838,11 @@ function Components.KeyBadge(key: any, size: number, props: TProps?, padKey: any
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
-			TextSize = math.round(size * 0.63),
+			-- A letter fills the cap; a word (SPACE, LMB) is drawn down to fit across it.
+			TextSize = function()
+				local length = utf8.len(read(name)) or 1
+				return math.round(size * math.min(0.63, 1.5 / math.max(length, 1)))
+			end,
 			TextColor3 = Palette.White,
 			Text = name,
 			ZIndex = 2,

@@ -7,23 +7,32 @@
 -- its shots go to its caster in SpellCasters, which its controller sets (EyeBookController, SpatulaController).
 --
 -- What a gun can hit is every EnemyWorld row tagged Enemy with a CFrame (its feet) and an AimShape: the match's
--- enemies (EnemiesController) and the range's dummies (RangeController) alike.
+-- enemies (EnemiesController) and the range's dummies (RangeController) alike. A bolt that jumps (TGun.Chain) is
+-- drawn by lightningFx, its jumps from the server's word (Weapons.Chained), each body found by its id in EnemyWorldRef
+-- (the range lists its dummies there by their index). A beam (TGun.IsBeam) is drawn by laserFx, which joins each
+-- shooter's ticks into one live beam; the player's own follows the aim every frame.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterGui = game:GetService("StarterGui")
 local StarterPlayer = game:GetService("StarterPlayer")
-local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local BodyPoseController = require(script.Parent.BodyPoseController)
+local KeybindsController = require(script.Parent.KeybindsController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
+local boltFx = require(script.Parent.Parent.Utils.boltFx)
+local crossbowSounds = require(script.Parent.Parent.Utils.crossbowSounds)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
+local laserFx = require(script.Parent.Parent.Utils.laserFx)
+local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
+local shotBend = require(script.Parent.Parent.Utils.shotBend)
 local tracers = require(script.Parent.Parent.Utils.tracers)
+local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -34,7 +43,9 @@ local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -53,6 +64,10 @@ local PiecedQuery = EnemyWorld:query(Components.CFrame, Components.AimPieces):wi
 
 local Tune = table.freeze({
 	AIM_RANGE = 1000,
+	-- A thunder strike (TGun.Strike) lands on the floor under where its shot stopped, looked for from this far over it
+	-- to this far under: WeaponService's.
+	STRIKE_LOOK_UP = 6,
+	STRIKE_SEARCH = 40,
 	-- A body this far behind a shot's start (studs along it) is still gathered: it may straddle the muzzle.
 	BEHIND_MARGIN = 4,
 	MUZZLE_FLASH_TIME = 0.05,
@@ -94,6 +109,10 @@ local Tune = table.freeze({
 	SHOT_FOV_MAX = 4,
 	SHOT_FOV_FOCUS = 0.5,
 	SHOT_FOV_RETURN = 0.2,
+	-- A beam lighting (TGun.IsBeam): the view narrows this many degrees over SHOT_FOV_BASE and shakes this much once;
+	-- held on, it rumbles as any stream.
+	BEAM_FOV_PUNCH = 2.2,
+	BEAM_LIGHT_SHAKE = 1.1,
 	-- Holding a gun with the cursor free, the body turns to face the aim (the lock already faces it): this fast
 	-- (per second, exponential), never quicker than TURN_MAX_SPEED, and not for an aim this close to the feet, whose
 	-- direction swings wildly as the cursor crosses them.
@@ -119,6 +138,16 @@ local Tune = table.freeze({
 	-- over the one nearest the crosshair, and it holds its pick the same way.
 	AUTO_SCREEN = 0.25,
 	AUTO_DISTANCE = 0.75,
+	-- The aim assist's jumps (picking, dropping or swapping a body) are never taken in one frame (stepAim); the
+	-- crosshair's own, the player's swing, always are. Where shots go sweeps over to an assist's jump on a critically
+	-- damped spring at SWEEP_RATE (90% in 0.33 s; a reference game's 0.13 s was too fast), so the damage lands when the
+	-- sweep gets there; the gun, the arms and the body follow at POSE_RATE (90% in 0.56 s), behind it. Every shot drawn
+	-- meanwhile leaves the gun the way it points and bends onto where it goes (shotBend), at most MAX_BEND off its
+	-- straight line.
+	SWEEP_RATE = 12,
+	POSE_RATE = 7,
+	AIM_SETTLE = 1e-4,
+	MAX_BEND = math.rad(40),
 	-- A new gun handed over (not a step up the match's ladder, which WeaponRunController celebrates): the arms hoist
 	-- it with this many shots' jolt and the camera dips this many studs at its peak, on the upgrade's soft spring.
 	SWAP_POSE_KICK = 1.6,
@@ -210,6 +239,9 @@ WeaponController.SightParams = nil :: RaycastParams?
 -- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip).
 WeaponController.SpellCasters =
 	{} :: { [TData.TGunSpell]: (gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> () }
+-- Each shot of a gun whose hold poses itself and fires (Hold "Staff": StaffController), own or another's: the gun,
+-- its holder and the shot's count, for its motion.
+WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number) -> () }
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -227,9 +259,12 @@ local isFocusSent = false
 local focusedOthers: { [Model]: true } = {}
 local nextShotAt = 0
 local shotCount = 0
+-- The held staff's tool and its Tip, looked up once a tool: lightningFx.Hold is told every frame.
+local staffTool: Tool? = nil
+local staffTip: Attachment? = nil
 -- Every small eye up (TGun.Spell), own and others': where it was cast and the os.clock it bursts (EyeBookCore's beats).
 -- A spell's aim passes over the bodies one of them will already take (spellPoint).
-local eyesUp: { { At: Vector3, EndAt: number } } = {}
+local eyesUp: { { At: Vector3, EndAt: number, Radius: number } } = {}
 -- os.clock of the stream's last rumble (shoot).
 local streamShakeAt = -math.huge
 -- The last shot's narrowing (Tune.SHOT_FOV_*): its degrees and when it was fired.
@@ -237,6 +272,18 @@ local shotFov = 0
 local shotFovAt = -math.huge
 -- This controller has turned AutoRotate off to face the body to the aim.
 local isFacingAim = false
+-- The aim assist's jumps (stepAim): last frame's aim from the head (its way and the log of its distance) and the body
+-- the assist had it on; how far the sweep and the pose still lag it, with their speeds. This frame's swept aim and
+-- pose, nil unarmed.
+type TAimLag = { Way: Vector3, WayVelocity: Vector3, Log: number, LogVelocity: number }
+local hasLastAim = false
+local lastAimWay = Vector3.zero
+local lastAimLog = 0
+local lastAimSource: unknown = nil
+local sweepLag: TAimLag = { Way = Vector3.zero, WayVelocity = Vector3.zero, Log = 0, LogVelocity = 0 }
+local poseLag: TAimLag = { Way = Vector3.zero, WayVelocity = Vector3.zero, Log = 0, LogVelocity = 0 }
+local sweptPoint: Vector3? = nil
+local posePoint: Vector3? = nil
 -- By bag. The player's own gun has pools of its own: SoundsCore merges a cue's repeats, and an ally's shot must never
 -- swallow one of theirs.
 local soundPools: { [string]: { SoundsCore.TSoundPool } } = {}
@@ -261,6 +308,8 @@ local shovedBodies: { [unknown]: true } = {}
 local pelletDirections: { Vector3 } = {}
 -- The enemy the aim was on last frame, under the crosshair or assisted, and the assist's best few, best first.
 local heldEntity: unknown = nil
+-- The body the aim assist put the aim on this frame (nil: the aim is the crosshair's own), which stepAim sweeps.
+local assistedEntity: unknown = nil
 -- This frame's aimed body among the gathered ones (its index, 0 for none), which a shot is lined up on, and the shot
 -- GunsCore.LineUp lines up, filled for each one (lineUp).
 local aimBody = 0
@@ -416,6 +465,29 @@ local function lobCast(from: Vector3, offset: Vector3): (number?, RaycastResult?
 	return nil, nil, 0
 end
 
+-- `gun`'s lob (TGun.Lob) from the head at `eye` onto `target`, against the bodies drawn here and the arena, as the
+-- server traces it: for a spell thrown on a lob (FlaskController).
+function WeaponController.TraceLob(gun: TData.TGun, eye: Vector3, target: Vector3): GunsCore.TLobPath
+	local toTarget = target - eye
+	local distance = toTarget.Magnitude
+	gatherDrawnBodies(eye, if distance > 1e-3 then toTarget / distance else Vector3.zAxis, gun.Range)
+	return GunsCore.Lob(gun, eye, target, lobCast)
+end
+
+-- Where `gun`'s straight flight from the head at `eye` toward `target` stops, against the bodies drawn here (padded as
+-- the server pads them) and the arena, as the server traces it: for a spell that flies straight (FireballController).
+-- Returns the stop, how far it is from `eye`, and the surface it stopped on (nil in a body or at its range).
+function WeaponController.TraceLine(gun: TData.TGun, eye: Vector3, target: Vector3): (Vector3, number, RaycastResult?)
+	local toTarget = target - eye
+	local unit = if toTarget.Magnitude > 1e-3 then toTarget.Unit else Vector3.zAxis
+	gatherDrawnBodies(eye, unit, gun.Range)
+	local wall, length = sightCast(eye, unit * gun.Range, WeaponController.SightParams)
+	local pad = gun.HitRadius + GunsCore.Tune.LAG_PAD
+	local body, distance = GunsCore.CastBodies(bodies, eye, unit, length, pad, -1)
+	if body > 0 then return eye + unit * distance, distance, nil end
+	return eye + unit * length, length, wall
+end
+
 -- Keeps the assist's ASSIST_CHECKS lowest scores, best first.
 local function rankCandidate(entity: unknown, point: Vector3, score: number)
 	local at = assistCount + 1
@@ -519,11 +591,13 @@ local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: 
 	aimBody = body
 	if body > 0 then
 		heldEntity = bodyEntities[body]
+		assistedEntity = nil
 		return target
 	end
 
 	local point, entity = findSighted(head)
 	heldEntity = entity
+	assistedEntity = entity
 	if not point then return target end
 
 	-- Its AimShape, gathered ahead of its pieces.
@@ -551,24 +625,24 @@ local function lineUp(gun: TData.TGun, head: Vector3, aimPoint: Vector3): Vector
 end
 
 -- An eye cast by any character at `target` from `from`: up until it bursts. Spent ones are dropped here.
-local function noteEye(from: Vector3, target: Vector3, count: number, now: number)
-	if EyeBookCore.IsHole(count) then return end
+local function noteEye(from: Vector3, target: Vector3, count: number, now: number, gun: TData.TGun)
+	if EyeBookCore.IsHole(count, gun) then return end
 	for index = #eyesUp, 1, -1 do
 		if eyesUp[index].EndAt > now then continue end
 		eyesUp[index] = eyesUp[#eyesUp]
 		eyesUp[#eyesUp] = nil
 	end
 	local endAt = now + EyeBookCore.EyeFlight(from, target) + EyeBookCore.Tune.GATHER_SECONDS
-	eyesUp[#eyesUp + 1] = { At = target, EndAt = endAt }
+	local _, burst = EyeBookCore.EyeRadii(gun)
+	eyesUp[#eyesUp + 1] = { At = target, EndAt = endAt, Radius = burst }
 end
 
--- Whether an eye up will burst on `point` (flat, within its burst).
+-- Whether an eye up will burst on `point` (flat, within its burst, as its caster's passives make it).
 local function isTaken(point: Vector3, now: number): boolean
-	local reachSq = EyeBookCore.Tune.BURST_RADIUS * EyeBookCore.Tune.BURST_RADIUS
 	for _, eye in eyesUp do
 		if eye.EndAt <= now then continue end
 		local dx, dz = eye.At.X - point.X, eye.At.Z - point.Z
-		if dx * dx + dz * dz <= reachSq then return true end
+		if dx * dx + dz * dz <= eye.Radius * eye.Radius then return true end
 	end
 	return false
 end
@@ -576,8 +650,8 @@ end
 -- Where a spell's shot goes: the aim, unless an eye up will already burst there; then the aim assist's best body in
 -- sight of `head` that none will (Balance.md section 3: piled on one body, the eyes after the first were spent). The
 -- server marks the body under it, so both sides home on the same one.
-local function spellPoint(head: Vector3, aimPoint: Vector3, now: number): Vector3
-	if EyeBookCore.IsHole(shotCount + 1) or not isTaken(aimPoint, now) then return aimPoint end
+local function spellPoint(head: Vector3, aimPoint: Vector3, now: number, gun: TData.TGun): Vector3
+	if EyeBookCore.IsHole(shotCount + 1, gun) or not isTaken(aimPoint, now) then return aimPoint end
 	for index = 1, assistCount do
 		local point = assistPoints[index]
 		if isTaken(point, now) then continue end
@@ -588,9 +662,10 @@ local function spellPoint(head: Vector3, aimPoint: Vector3, now: number): Vector
 	return aimPoint
 end
 
+-- Where a shot leaves: the gun's `Muzzle`, or a staff's `Tip` (Hold "Staff", which poses itself).
 local function getMuzzle(tool: Tool): Attachment?
 	local handle = tool:FindFirstChild("Handle")
-	local muzzle = if handle then handle:FindFirstChild("Muzzle") else nil
+	local muzzle = if handle then handle:FindFirstChild("Muzzle") or handle:FindFirstChild("Tip") else nil
 	return if muzzle and muzzle:IsA("Attachment") then muzzle else nil
 end
 
@@ -628,6 +703,17 @@ end
 
 -- A gun with an effect kit draws its own muzzle; the rest, or one whose kit is not in the place, the plain flash.
 local function muzzleFlash(gun: TData.TGun, muzzle: Attachment, isClose: boolean)
+	-- A beam's crystal is laserFx's, lit with the beam.
+	if gun.IsBeam then return end
+	if gun.Chain then
+		lightningFx.Cast(muzzle, isClose)
+		return
+	end
+	-- A crossbow's string snaps: no powder, no casing (boltFx).
+	if gun.Stick then
+		boltFx.Release(muzzle, isClose)
+		return
+	end
 	if gunFx.Muzzle(gunFx.KitFor(gun), muzzle, isClose, gun.HasCasing) then return end
 	flash(muzzle, isClose)
 end
@@ -660,9 +746,21 @@ local function bossHitOn(entity: unknown, at: Vector3, damage: number, isOwn: bo
 	return { Data = enemyData, Damage = damage, IsOwn = isOwn, At = at }
 end
 
+-- Where body `entity` is now, its chest, for as long as it is drawn: a line of lightning's end follows it. A parked
+-- body (out of view) answers nil and the line keeps its last point.
+local function bodyPoint(entity: unknown): lightningFx.TPointOf
+	return function(): Vector3?
+		if not EnemyWorld:contains(entity :: any) then return nil end
+		local cframe = EnemyWorld:get(entity :: any, Components.CFrame)
+		local aim = EnemyWorld:get(entity :: any, Components.AimShape)
+		if not cframe or not aim then return nil end
+		return cframe.Position + Vector3.new(0, aim.x, 0)
+	end
+end
+
 -- The sound, the cycle after it, the shooter's release, and the pellets' tracers from the muzzle at `from`. The pellets
 -- are the server's: from the shooter's head (`eye`) toward `target` in the cone its focus leaves, each drawn from the
--- muzzle to where it stops.
+-- muzzle to where it stops. A beam's tick goes to laserFx from `muzzle`, with every body it goes through.
 local function drawShot(
 	gun: TData.TGun,
 	shooter: Model,
@@ -671,7 +769,8 @@ local function drawShot(
 	target: Vector3,
 	seed: number,
 	isClose: boolean,
-	isFocused: boolean
+	isFocused: boolean,
+	muzzle: Attachment?
 )
 	local isOwn = shooter == selfCharacter
 	playSound(gun.Sound, from, isOwn)
@@ -722,6 +821,8 @@ local function drawShot(
 	local pierce = gun.Pierce or 0
 	local pelletDamage = gun.Damage / gun.Pellets
 	local isShoving = (gun.Knockback or 0) > 0
+	-- Where the last bolt stopped: a thunder strike comes down on the floor under it (TGun.Strike), as the server's.
+	local strikeAt: Vector3? = nil
 	table.clear(shovedBodies)
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
@@ -738,11 +839,44 @@ local function drawShot(
 			passes = points
 		end
 		local entity = if body > 0 then bodyEntities[body] else nil
+		if gun.IsBeam then
+			if not muzzle then continue end
+			local burns = passes or {}
+			if body > 0 then burns[#burns + 1] = to end
+			laserFx.Tick(shooter, gun, muzzle, eye, target, burns, isClose, isOwn)
+			continue
+		end
+		-- The player's own shot leaves the gun the way it points while it swings onto the aim (stepAim).
+		local leave = if isOwn
+				and sweptPoint
+				and posePoint
+			then shotBend(from, sweptPoint, posePoint, to, Tune.MAX_BEND)
+			else nil
+		-- A bolt that sticks flies as itself and sticks where it stops (TGun.Stick, boltFx).
+		if gun.Stick then
+			local tool = shooter:FindFirstChildOfClass("Tool")
+			if tool and boltFx.Shot(shooter, gun, tool, from, to, wall, entity, isClose) then continue end
+		end
+		if gun.Chain then
+			lightningFx.Bolt(from, to, isClose, if entity then bodyPoint(entity) else nil, wall ~= nil, leave)
+			strikeAt = to
+			continue
+		end
 		local isShove = isShoving and entity ~= nil and not shovedBodies[entity]
 		if isShove then shovedBodies[entity] = true end
-		if gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit, passes, isShove) then continue end
+		if gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit, passes, isShove, leave) then continue end
 		tracers.Fire(from, to, isClose, bossHit)
 	end
+
+	local strike = gun.Strike
+	if not strike or not strikeAt or not GunsCore.IsStrike(gun, seed) then return end
+	local up = Vector3.yAxis * Tune.STRIKE_LOOK_UP
+	local floor = sightCast(
+		strikeAt + up,
+		-Vector3.yAxis * (Tune.STRIKE_LOOK_UP + Tune.STRIKE_SEARCH),
+		WeaponController.SightParams
+	)
+	lightningFx.Strike(if floor then floor.Position else strikeAt, strike.Delay, strike.Radius, strike.Sound)
 end
 
 local function kickOf(gun: TData.TGun): (number, number)
@@ -778,7 +912,21 @@ local function shakeView(gun: TData.TGun, kickDeg: number, isClose: boolean, isF
 end
 
 -- `target` is where this shot goes (lineUp).
-local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3)
+-- The view narrows for a blink by SHOT_FOV_BASE and `degrees` more (held to SHOT_FOV_MAX, less while focused): a bigger
+-- punch replaces what is left of the last, a smaller one waits it out.
+local function punchView(degrees: number, isFocused: boolean, now: number)
+	local punch = math.min(Tune.SHOT_FOV_BASE + degrees, Tune.SHOT_FOV_MAX)
+	if isFocused then
+		punch *= Tune.SHOT_FOV_FOCUS
+	end
+	if punch <= WeaponController.ShotFov() then return end
+	shotFov = punch
+	shotFovAt = now
+end
+
+local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3)
+	-- As the server deals it: the record with this player's worn pieces laid on (PassivesCore.Shape).
+	local gun = wornEquipment.Shape(held, LocalPlayer)
 	local now = os.clock()
 	local isFocused = WeaponController.Focus >= Tune.FOCUS_SHOT
 	ClientNetworkWeapons.Fire.Fire(target, isFocused)
@@ -786,7 +934,7 @@ local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector
 	WeaponController.FiredAt = now
 	local spell = gun.Spell
 	if spell then
-		if spell == "Eye" then noteEye(head, target, shotCount, now) end
+		if spell == "Eye" then noteEye(head, target, shotCount, now, gun) end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast then cast(gun, character, target, shotCount, true) end
 		local kickDeg = kickOf(gun)
@@ -799,29 +947,103 @@ local function shoot(gun: TData.TGun, character: Model, tool: Tool, head: Vector
 	local isClose = ViewmodelController.IsActive
 	local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
 	local from = if muzzle then muzzle.WorldPosition else head
-	drawShot(gun, character, from, head, target, shotCount, isClose, isFocused)
+	local wasBeaming = gun.IsBeam == true and laserFx.IsOn(character)
+	drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
 	if muzzle then muzzleFlash(gun, muzzle, isClose) end
+	-- A beam lighting punches the view as a heavy shot does; its ticks after are a stream's rumble.
+	if gun.IsBeam and not wasBeaming and laserFx.IsOn(character) then
+		punchView(Tune.BEAM_FOV_PUNCH, isFocused, now)
+		-- Never in first person, where the eye is the gun (shakeView).
+		if not isClose then CameraController.Shake(Tune.BEAM_LIGHT_SHAKE, SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS) end
+	end
 
 	local kickDeg, poseKick = kickOf(gun)
 	local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
 	CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
 	CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
 	shakeView(gun, kickDeg, isClose, isFocused, now)
-	if gun.FireInterval >= Tune.SHAKE_SECONDS then
-		local punch = math.min(Tune.SHOT_FOV_BASE + kickDeg, Tune.SHOT_FOV_MAX)
-		if isFocused then
-			punch *= Tune.SHOT_FOV_FOCUS
-		end
-		if punch > WeaponController.ShotFov() then
-			shotFov = punch
-			shotFovAt = now
-		end
-	end
+	if gun.FireInterval >= Tune.SHAKE_SECONDS then punchView(kickDeg, isFocused, now) end
 
 	BodyPoseController.Kick(selfCharacter, poseKick)
 	ViewmodelController.Kick(poseKick)
 	gunAction.Kick(tool)
 	gunSpin.Kick(tool)
+	local kick = WeaponController.ShotKicks[gun.Hold]
+	if kick then kick(gun, character, shotCount) end
+end
+
+-- One lag a frame toward nothing, on its critically damped spring at `rate` (stepFocus's exact step).
+local function settleLag(lag: TAimLag, rate: number, dt: number)
+	local decay = math.exp(-rate * dt)
+	local wayCarry = lag.WayVelocity + rate * lag.Way
+	lag.Way = (lag.Way + wayCarry * dt) * decay
+	lag.WayVelocity = (lag.WayVelocity - rate * wayCarry * dt) * decay
+	local logCarry = lag.LogVelocity + rate * lag.Log
+	lag.Log = (lag.Log + logCarry * dt) * decay
+	lag.LogVelocity = (lag.LogVelocity - rate * logCarry * dt) * decay
+	if lag.Way.Magnitude < Tune.AIM_SETTLE and lag.WayVelocity.Magnitude < Tune.AIM_SETTLE then
+		lag.Way, lag.WayVelocity = Vector3.zero, Vector3.zero
+	end
+	if math.abs(lag.Log) < Tune.AIM_SETTLE and math.abs(lag.LogVelocity) < Tune.AIM_SETTLE then
+		lag.Log, lag.LogVelocity = 0, 0
+	end
+end
+
+-- The aim `way` (a unit from `head`) at e^`logDistance`, `lag` behind.
+local function lagged(head: Vector3, way: Vector3, logDistance: number, lag: TAimLag): Vector3
+	local lagging = way + lag.Way
+	if lagging.Magnitude < 1e-3 then lagging = way end
+	return head + lagging.Unit * math.exp(logDistance + lag.Log)
+end
+
+local function clearLag(lag: TAimLag)
+	lag.Way, lag.WayVelocity = Vector3.zero, Vector3.zero
+	lag.Log, lag.LogVelocity = 0, 0
+end
+
+-- This frame's aim `aimPoint` as shots take it and as the gun follows it: a jump the aim assist makes (assistedEntity
+-- changing: a body picked, swapped or let go) is taken up as a lag that each closes on its own spring, so a body the
+-- assist picks is swept onto rather than snapped to. The crosshair's own motion, a swing across bodies included,
+-- passes straight through: the gun points where the player points. Returns where shots go, then the pose.
+local function stepAim(head: Vector3, aimPoint: Vector3, dt: number): (Vector3, Vector3)
+	local toAim = aimPoint - head
+	local distance = toAim.Magnitude
+	if distance < 1e-3 then return aimPoint, aimPoint end
+	local way = toAim / distance
+	local logDistance = math.log(distance)
+
+	-- The crosshair landing on a body is its own motion, even off an assist's pick: in a crowd it goes body, gap,
+	-- body every few frames, and each taken as a jump dragged the aim back onto the body behind all swing long (a
+	-- flick shot 28 degrees behind). On a body, shots go there now; the pose settles only what it already owed.
+	if WeaponController.IsOnEnemy then
+		clearLag(sweepLag)
+	elseif hasLastAim and assistedEntity ~= lastAimSource then
+		local jumpWay, jumpLog = lastAimWay - way, lastAimLog - logDistance
+		sweepLag.Way += jumpWay
+		sweepLag.Log += jumpLog
+		poseLag.Way += jumpWay
+		poseLag.Log += jumpLog
+	end
+	hasLastAim = true
+	lastAimWay, lastAimLog, lastAimSource = way, logDistance, assistedEntity
+
+	settleLag(sweepLag, Tune.SWEEP_RATE, dt)
+	settleLag(poseLag, Tune.POSE_RATE, dt)
+	return lagged(head, way, logDistance, sweepLag), lagged(head, way, logDistance, poseLag)
+end
+
+-- Whether shots are still sweeping onto a jump of the aim.
+local function isSweeping(): boolean
+	return sweepLag.Way ~= Vector3.zero or sweepLag.Log ~= 0
+end
+
+-- Gone unarmed or into a scene: the next aim starts where it is, with nothing to sweep from.
+local function clearAim()
+	hasLastAim = false
+	lastAimSource = nil
+	clearLag(sweepLag)
+	clearLag(poseLag)
+	sweptPoint, posePoint = nil, nil
 end
 
 -- Holding a gun, the body faces the aim, so walking any way is a strafe or a backpedal (BodyPoseController turns the
@@ -865,9 +1087,23 @@ local function shakeForBlast(at: Vector3, radius: number)
 	CameraController.Shake(shake, BLAST_SHAKE_ROUGHNESS, Tune.BLAST_SHAKE_SECONDS)
 end
 
+-- A thunder strike landing (lightningFx.OnStrike): the view shaken by how near it is, its sound where it lands.
+local function strikeLanded(at: Vector3, radius: number, sound: string?)
+	shakeForBlast(at, radius)
+	if sound then SoundsCore.PlayWorldNamed(SOUND_GROUP, sound, at) end
+end
+
+-- A chain's jump drawn (lightningFx.OnHop): pooled as a shot is, four in 0.2 s every cast.
+local function chainHopped(at: Vector3, sound: string?)
+	playSound(sound, at, false)
+end
+
 local function stepEffects(now: number)
 	tracers.Step()
 	gunFx.Step()
+	boltFx.Step()
+	lightningFx.Step()
+	laserFx.Step()
 	gunAction.Step(now)
 	for model in focusedOthers do
 		local tool = model:FindFirstChildOfClass("Tool")
@@ -947,13 +1183,21 @@ local function step(dt: number)
 	WeaponController.IsArmed = isArmed
 	CameraController.IsArmed = isArmed
 	stepFocus(isArmed, tool, dt)
+	local isStaff = isArmed and (gun :: TData.TGun).Hold == "Staff"
+	if isStaff and tool ~= staffTool then
+		staffTool = tool
+		staffTip = getMuzzle(tool :: Tool)
+	end
+	lightningFx.Hold(if isStaff then ViewmodelController.GetMuzzle() or staffTip else nil)
 	if not isArmed then
 		WeaponController.IsOnEnemy = false
 		WeaponController.AutoTarget = nil
 		BodyPoseController.Target = nil
 		ViewmodelController.Target = nil
 		heldEntity = nil
+		assistedEntity = nil
 		aimBody = 0
+		clearAim()
 		releaseFacing(humanoid)
 		return
 	end
@@ -965,38 +1209,40 @@ local function step(dt: number)
 		BodyPoseController.Target = ahead
 		ViewmodelController.Target = ahead
 		WeaponController.AutoTarget = nil
+		clearAim()
 		return
 	end
 
 	local isAuto = WeaponController.IsAutoFire
 	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
-	BodyPoseController.Target = aimPoint
-	ViewmodelController.Target = aimPoint
-	faceAim(root :: BasePart, humanoid :: Humanoid, aimPoint, dt)
+	local swept, pose = stepAim(head, aimPoint, dt)
+	sweptPoint, posePoint = swept, pose
+	BodyPoseController.Target = pose
+	ViewmodelController.Target = pose
+	faceAim(root :: BasePart, humanoid :: Humanoid, pose, dt)
+	if (gun :: TData.TGun).IsBeam then
+		local isClose = ViewmodelController.IsActive
+		local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool :: Tool)
+		laserFx.Aim(character :: Model, muzzle, head, swept, isClose, pose)
+	end
 	-- Auto-fire shoots only at a body: with none in sight it holds, rather than spending shots on the floor.
 	local hasAutoTarget = isAuto and aimBody > 0
-	WeaponController.AutoTarget = if hasAutoTarget then aimPoint else nil
+	WeaponController.AutoTarget = if hasAutoTarget then swept else nil
 
 	local isFiring = isTriggerDown or WeaponController.IsTouchTriggerDown or hasAutoTarget
 	if isFiring and now >= nextShotAt and WeaponController.CanFire() then
 		nextShotAt = now + (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
-		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at.
+		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at. Mid sweep a shot
+		-- goes where the sweep is: lined up, it would go into the body it is sweeping onto before it gets there.
 		local shotPoint = if (gun :: TData.TGun).Spell == "Eye"
-			then spellPoint(head, aimPoint, now)
-			elseif (gun :: TData.TGun).Spell then aimPoint
-			elseif (gun :: TData.TGun).Lob then aimPoint
+			then spellPoint(head, swept, now, wornEquipment.Shape(gun :: TData.TGun, LocalPlayer))
+			elseif (gun :: TData.TGun).Spell then swept
+			elseif (gun :: TData.TGun).Lob then swept
+			elseif isSweeping() then swept
 			else lineUp(gun :: TData.TGun, head, aimPoint)
 		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint)
 	end
-end
-
-local function isTrigger(input: InputObject): boolean
-	return input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2
-end
-
-local function isFocusKey(input: InputObject): boolean
-	return input.UserInputType == Enum.UserInputType.MouseButton2 or input.KeyCode == Enum.KeyCode.ButtonL2
 end
 
 -- A step up the ladder is stamped for WeaponRunController to celebrate. Any other change of gun is a swap, hoisted
@@ -1023,12 +1269,14 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
 	local model = if entity then World:get(entity, Components.Model) else nil
 	local tool = if model then model:FindFirstChildOfClass("Tool") else nil
-	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	local held = if tool then GunsCore.FromToolName(tool.Name) else nil
+	-- As its shooter holds it, their worn pieces laid on (PassivesCore.Shape), as the server dealt it.
+	local gun = if held and model then wornEquipment.Shape(held, Players:GetPlayerFromCharacter(model)) else held
 	local spell = if gun then gun.Spell else nil
 	if gun and spell then
 		local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
 		if root and spell == "Eye" then
-			noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock())
+			noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock(), gun)
 		end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false) end
@@ -1039,12 +1287,31 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 	if not gun or not muzzle or not root or model == LocalPlayer.Character then return end
 
 	local eye = root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	drawShot(gun, model :: Model, muzzle.WorldPosition, eye, target, seed, false, isFocused)
+	drawShot(gun, model :: Model, muzzle.WorldPosition, eye, target, seed, false, isFocused, muzzle)
 	muzzleFlash(gun, muzzle, false)
 	local _, poseKick = kickOf(gun)
 	BodyPoseController.Kick(model, poseKick)
 	gunAction.Kick(tool :: Tool)
 	gunSpin.Kick(tool :: Tool)
+	local kick = WeaponController.ShotKicks[gun.Hold]
+	if kick then kick(gun, model :: Model, seed) end
+end)
+
+-- A bolt's jumps: the body it stopped in, then each it jumps to (the server's order and beats). The arcs stop at the
+-- first body this client does not hold.
+ServerNetworkWeapons.Chained.On(function(characterId: number, ids: { number })
+	local characterEntity = CharacterCore.GetCharacterByInstanceId(characterId)
+	local model = if characterEntity then World:get(characterEntity, Components.Model) else nil
+	local tool = if model then model:FindFirstChildOfClass("Tool") else nil
+	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	local chain = if gun then gun.Chain else nil
+	local points = table.create(#ids)
+	for index, id in ids do
+		local entity = EnemyWorldRef:Search(id)
+		if not entity then break end
+		points[index] = bodyPoint(entity)
+	end
+	lightningFx.Chain(points, GunsCore.Tune.CHAIN_HOP_SECONDS, if chain then chain.Sound else nil)
 end)
 
 ServerNetworkWeapons.Focused.On(function(characterId: number, isFocused: boolean)
@@ -1081,22 +1348,20 @@ WeaponController.OnStart = function()
 	pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Backpack, false)
 	tracers.Init(Workspace:WaitForChild("Temporal"))
 	gunFx.OnBlast = shakeForBlast
+	boltFx.OnBlow = shakeForBlast
+	boltFx.OnStick = crossbowSounds.Stick
+	boltFx.OnTick = crossbowSounds.Tick
+	boltFx.OnGather = crossbowSounds.Gather
+	boltFx.OnBlowDue = crossbowSounds.Blow
+	boltFx.BlowLeads = crossbowSounds.Tune.BLOW_LEADS
+	lightningFx.OnStrike = strikeLanded
+	lightningFx.OnHop = chainHopped
 
-	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
-		if isProcessed then return end
-		if isTrigger(input) then
-			isTriggerDown = true
-		elseif isFocusKey(input) then
-			isFocusDown = true
-		end
+	KeybindsController.Bind(EKeybinds.Fire, function(isDown: boolean)
+		isTriggerDown = isDown
 	end)
-
-	UserInputService.InputEnded:Connect(function(input: InputObject)
-		if isTrigger(input) then
-			isTriggerDown = false
-		elseif isFocusKey(input) then
-			isFocusDown = false
-		end
+	KeybindsController.Bind(EKeybinds.Aim, function(isDown: boolean)
+		isFocusDown = isDown
 	end)
 
 	-- After CameraController's PreRender, so the aim is the view as shown.

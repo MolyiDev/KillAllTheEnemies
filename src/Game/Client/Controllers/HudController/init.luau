@@ -3,7 +3,6 @@
 -- pieces (Wave, Items, Upgrades, Shop, Hotbar, Overhead, Squad, Overlays) only read sources and call actions, which
 -- are requests to the controllers: the HUD decides nothing. Squad and Settings are icons on Roblox's top bar
 -- (TopbarPlus).
-local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -38,6 +37,7 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -80,6 +80,8 @@ local Wave = require(script.Wave)
 local WeaponUpgrade = require(script.WeaponUpgrade)
 local Types = require(script.Types)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -131,13 +133,9 @@ local Tune = table.freeze({
 	RETURN_BAR_STEPS = 193,
 	-- How long Now keeps ticking after anything starts a timed gesture: the longest one is shorter.
 	MOTION_SECONDS = 1.6,
-	-- The pad's shoulders turn the hotbar's slot in hand, one each way, with a tick in the hands.
-	HOTBAR_PREVIOUS_KEY = Enum.KeyCode.ButtonL1,
-	HOTBAR_NEXT_KEY = Enum.KeyCode.ButtonR1,
+	-- PREVIOUS GUN and NEXT GUN (the pad's shoulders) turn the hotbar's slot in hand, with a tick in the hands.
 	HOTBAR_RUMBLE = 0.15,
 	HOTBAR_RUMBLE_SECONDS = 0.04,
-	-- The pad's d-pad left turns AUTO-SKIP on and off (its right is SKIP WAVE, MatchController).
-	AUTO_SKIP_PAD_KEY = Enum.KeyCode.DPadLeft,
 	-- SKIP WAVE's cooldown fill moves in this many steps, about one a pixel across the button.
 	SKIP_FILL_STEPS = 300,
 	-- RETURN TO LOBBY: held this long it sends the player off, with a tick at each of LEAVE_TICKS steps on the way; let
@@ -192,8 +190,8 @@ for slot, ability in AbilityController.Class.Abilities do
 		Slot = slot,
 		Name = ability.Name,
 		Kind = ability.Kind,
-		Key = AbilityController.KEYS[slot],
-		PadKey = AbilityController.PAD_KEYS[slot],
+		Key = KeybindsController.Key(AbilityController.ACTIONS[slot], EKeybindsPlatform.PC),
+		PadKey = KeybindsController.Key(AbilityController.ACTIONS[slot], EKeybindsPlatform.Gamepad),
 		Accent = Tune.ABILITY_ACCENTS[ability.Kind] or Theme.Palette.Steel,
 		Cost = source(ability.Cost or 0),
 		Cooling = source(0),
@@ -360,8 +358,8 @@ local state: Types.THudState = {
 		Slot = #abilities + 1,
 		Name = AbilityController.Class.Ultimate.Name,
 		Kind = AbilityController.Class.Ultimate.Kind,
-		Key = AbilityController.ULTIMATE_KEY,
-		PadKey = AbilityController.PAD_ULTIMATE_KEY,
+		Key = KeybindsController.Key(AbilityController.ULTIMATE_ACTION, EKeybindsPlatform.PC),
+		PadKey = KeybindsController.Key(AbilityController.ULTIMATE_ACTION, EKeybindsPlatform.Gamepad),
 		Charge = source(0),
 		IsReady = source(false),
 		Burning = source(0),
@@ -375,18 +373,19 @@ local state: Types.THudState = {
 	CanRevive = EProducts.Revive ~= 0,
 	CanQuickRevive = EProducts.QuickRevive ~= 0,
 	Keys = table.freeze({
-		Skip = MatchController.SKIP_KEY,
+		Skip = KeybindsController.Key(MatchController.SKIP_ACTION, EKeybindsPlatform.PC),
 		Turn = DefensePlacementController.TURN_KEY,
-		Upgrade = WeaponRunController.UPGRADE_KEY,
-		Health = HealthController.UPGRADE_KEY,
+		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.PC),
+		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.PC),
+		Gun = KeybindsController.Key(EKeybinds.GunOne, EKeybindsPlatform.PC),
 	}),
 	PadKeys = table.freeze({
-		Skip = MatchController.PAD_SKIP_KEY,
-		AutoSkip = Tune.AUTO_SKIP_PAD_KEY,
-		Upgrade = WeaponRunController.PAD_UPGRADE_KEY,
-		Health = HealthController.PAD_UPGRADE_KEY,
-		Previous = Tune.HOTBAR_PREVIOUS_KEY,
-		Next = Tune.HOTBAR_NEXT_KEY,
+		Skip = KeybindsController.Key(MatchController.SKIP_ACTION, EKeybindsPlatform.Gamepad),
+		AutoSkip = KeybindsController.Key(EKeybinds.AutoSkip, EKeybindsPlatform.Gamepad),
+		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.Gamepad),
+		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.Gamepad),
+		Previous = KeybindsController.Key(EKeybinds.PreviousGun, EKeybindsPlatform.Gamepad),
+		Next = KeybindsController.Key(EKeybinds.NextGun, EKeybindsPlatform.Gamepad),
 	}),
 	Results = {
 		IsOpen = source(false),
@@ -1584,14 +1583,14 @@ HudController.OnStart = function()
 	end)
 
 	-- The pad (GamepadController): the hotbar's shoulders, Select's cursor, and the windows that take the selection.
-	ContextActionService:BindAction("HotbarTurn", function(_, inputState)
-		if inputState == Enum.UserInputState.Begin then turnHotbar() end
-		return Enum.ContextActionResult.Sink
-	end, false, Tune.HOTBAR_PREVIOUS_KEY, Tune.HOTBAR_NEXT_KEY)
-	ContextActionService:BindAction("AutoSkipToggle", function(_, inputState)
-		if inputState == Enum.UserInputState.Begin then actions.ToggleAutoSkip() end
-		return Enum.ContextActionResult.Sink
-	end, false, Tune.AUTO_SKIP_PAD_KEY)
+	for _, action in { EKeybinds.PreviousGun, EKeybinds.NextGun } do
+		KeybindsController.Bind(action, function(isDown: boolean)
+			if isDown then turnHotbar() end
+		end)
+	end
+	KeybindsController.Bind(EKeybinds.AutoSkip, function(isDown: boolean)
+		if isDown then actions.ToggleAutoSkip() end
+	end)
 	GamepadController.PushButton(Enum.KeyCode.ButtonSelect, onSelect)
 	GamepadController.Screen({
 		IsOpen = state.IsSquadOpen,

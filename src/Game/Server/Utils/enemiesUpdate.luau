@@ -102,6 +102,9 @@ export type TTick = {
 	-- Each walking boss's way this tick (the yaw it wants to face), for BossService to step round onto on its turn clips
 	-- when it is far off it. Optional: a harness's tick leaves it out.
 	Ways: { [any]: number }?,
+	-- Bodies walking slowed (EnemyMovementService.Slow): the share of their speed each walks at. Optional: a harness's
+	-- tick leaves it out.
+	Slows: { [any]: number }?,
 	-- Barricades, parallel arrays: id, centre (feet level), half-size (x, height, z).
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
@@ -403,6 +406,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local hasFocuses = next(focuses) ~= nil
 	local veers = tick.Veers
 	local ways = tick.Ways
+	local slows = tick.Slows
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
 	local dt = tick.Dt
@@ -557,6 +561,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- wall or shove moves it, and it keeps the facing it aimed with.
 		local isHeld = windingUp ~= nil and windingUp.Kind ~= "Melee"
 		local walkSpeed = if hasTargets and not isWindingUp then speed else 0
+		local slow = if slows then slows[entity] else nil
+		if slow then
+			walkSpeed *= slow
+		end
 
 		-- A boss turns at its TurnRate, slowing until it faces its way: a body this long cannot spin on the spot, so a
 		-- player can get round to its tail.

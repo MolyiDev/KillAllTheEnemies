@@ -6,7 +6,9 @@
 -- Moment: Rest (everything landed, his values), Confirm (his reset confirm over it), Defaults (nothing changed, so
 -- nothing to reset), Scrolled (the scroll at its end), Open (the screen going up, 0.2 s in), Ask (the confirm coming
 -- forward), ResetAll (the confirm accepted: every row going home), Toggle (a switch turned on), Scroll (the scroll
--- running from its top to its end from 0.2 s), for `rur-native sequence`. Reach: the px at the top kept free, the
+-- running from its top to its end from 0.2 s), Controls (scrolled to the key bindings, two changed from their default and
+-- one slot emptied), Listen (the same, a slot waiting for a key), Pad (the controller's list, scrolled further, ABILITY 2
+-- waiting for a button), for `rur-native sequence`. Reach: the px at the top kept free, the
 -- lobby's Gems row at 1080 (73) or a bare Roblox top bar (58).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
@@ -15,6 +17,8 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
+local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 
 local source = vide.source
@@ -31,6 +35,12 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+-- The pad's buttons' pictures, from the art they were uploaded from (a keyboard's key is drawn as a cap, no picture).
+local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
+for _, keyCode in Enum.KeyCode:GetEnumItems() do
+	local pad = KeyImages.GetForPad(keyCode)
+	if pad ~= "" and not SWAPS[pad] then SWAPS[pad] = PAD_ART .. keyCode.Name .. ".png" end
+end
 local MOMENT_AT = 0.2
 
 local function swapImages(root: Instance)
@@ -52,7 +62,20 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Confirm", "Defaults", "Scrolled", "Open", "Ask", "ResetAll", "Toggle", "Scroll" },
+		Moment = {
+			"Rest",
+			"Confirm",
+			"Defaults",
+			"Scrolled",
+			"Open",
+			"Ask",
+			"ResetAll",
+			"Toggle",
+			"Scroll",
+			"Controls",
+			"Listen",
+			"Pad",
+		},
 		Reach = 73,
 	},
 	story = function(props)
@@ -60,6 +83,8 @@ return {
 		local at = os.clock() + MOMENT_AT
 		local isDefault = moment == "Defaults"
 		local isMoving = moment == "Open"
+			or moment == "Listen"
+			or moment == "Pad"
 			or moment == "Ask"
 			or moment == "ResetAll"
 			or moment == "Toggle"
@@ -95,6 +120,30 @@ return {
 			}
 		end
 
+		-- The keyboard's defaults, but ABILITY 1 moved to F with R as its second key and the ultimate on the wheel.
+		local CHANGED = {
+			AbilityOne = { Enum.KeyCode.F.Value, Enum.KeyCode.R.Value },
+			Ultimate = { KeybindsCore.WHEEL_UP, KeybindsCore.NONE },
+		}
+		local platform = if moment == "Pad" then 1 else 0
+		local function keybind(action: string, text: string, description: string?)
+			local default = KeybindsCore.GetDefault(platform, action)
+			local changed = if isDefault or platform == 1 then nil else CHANGED[action]
+			return {
+				Action = action,
+				Label = text,
+				Description = description,
+				Keys = {
+					source(if changed then changed[1] else default.Primary),
+					source(if changed then changed[2] else default.Alt),
+				},
+				IsDefault = source(changed == nil),
+				LandedAt = { source(-math.huge), source(-math.huge) },
+				ResetAt = source(-math.huge),
+			}
+		end
+		local isListening = moment == "Listen" or moment == "Pad"
+
 		-- His values: music 100, sound effects 75, menu sounds 0, shake as it is, drag fire on, a typed name.
 		local state = {
 			Scale = source(1),
@@ -115,7 +164,24 @@ return {
 				toggle(6, 3, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
 				toggle(7, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
 			},
+			Keybinds = {
+				keybind("Fire", "SHOOT"),
+				keybind("Aim", "AIM", "Hold to steady your aim"),
+				keybind("Jump", "JUMP"),
+				keybind("AbilityOne", "ABILITY 1", "Your class's first ability"),
+				keybind("AbilityTwo", "ABILITY 2", "Your class's second ability"),
+				keybind("Ultimate", "ULTIMATE", "Your class's ultimate, once charged"),
+				keybind("UpgradeWeapon", "UPGRADE WEAPON", "Step up to your next gun"),
+				keybind("AutoSkip", "AUTO-SKIP", "Turn auto-skip on or off"),
+				keybind("ShoulderLock", "SHOULDER LOCK", "Lock the camera over your shoulder"),
+				keybind("GunOne", "GUN 1", "Pick a gun at the shooting range"),
+			},
+			Platform = source(platform),
+			ListeningRow = source(if moment == "Pad" then 5 elseif isListening then 4 else 0),
+			ListeningSlot = source(if isListening then 1 else 0),
+			ListeningAt = source(if isListening then os.clock() else -math.huge),
 			PickedRow = source(0),
+			PickedSlot = source(1),
 			SavedAt = source(-math.huge),
 		}
 
@@ -163,11 +229,18 @@ return {
 				AskResetAll = noop,
 				CancelResetAll = noop,
 				ConfirmResetAll = noop,
+				Listen = noop,
+				ClearKey = noop,
+				ResetKeybind = noop,
 			}),
 		})
 		swapImages(root)
 		local list = root:FindFirstChild("List", true) :: ScrollingFrame
-		if moment == "Scrolled" then
+		if moment == "Controls" or moment == "Listen" then
+			list.CanvasPosition = Vector2.new(0, 560)
+		elseif moment == "Pad" then
+			list.CanvasPosition = Vector2.new(0, 800)
+		elseif moment == "Scrolled" then
 			list.CanvasPosition = Vector2.new(0, 10_000)
 		elseif moment == "Scroll" then
 			local from = os.clock() + MOMENT_AT

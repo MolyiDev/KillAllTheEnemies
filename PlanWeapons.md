@@ -7,7 +7,13 @@ The models were picked by the user from renders of the downloaded packs (`~/Down
 `Assets/models/GunSources/candidates/preview/` (`tier1.png` to `tier4.png` the roster, `more.png` section 5's ideas,
 `books.png` every grimoire closed and open; `render.py` beside it draws them again). **The user's picks:**
 the Multi Pistol, the Spatula, the Ice Hammer, the Lightning Staff and the grimoires. The other ideas stay in the plan
-too (the user, 2026-11-30: "I like your other ideas too").
+too (the user, 2026-11-30: "I like your other ideas too"). On 2026-12-02 the user turned three of the grimoires into
+things thrown from the hand (the Fireball, the Star, the Poison Flask), gave the Summon Book's summons to a class, and
+moved the Ice Hammer to tier 4 ("two hammers in one tier is strange"): the Eye Book is the one book left. On
+2026-12-03 the user picked four new ideas: the Whip, the Boombox, the Dice Cup and the Electric Guitar (the last two a
+music theme). They took tier 2's open Epic and the places of the Flamethrower, the Magnet Hammer and the Ghost Katana,
+which went back to section 5. A new look on a way of killing already in is not a new weapon: the Firework Launcher was
+turned down as the Rocket Launcher in other colours.
 
 ## 1. Rarity is by tier
 
@@ -65,7 +71,7 @@ A gun's rarity says how special it is **inside its tier**, not among every gun i
 - **One button.** A phone has one fire button, held or locked for auto-fire, and no room for a second (the mobile
   controls rule). So no hold to charge and no right-click move: a player holds to keep shooting, not for a better
   shot. A weapon's big move comes on its own (every Nth shot, or a cooldown that throws it as the next shot).
-- **Names are plain words a kid reads at a glance** (CLAUDE.md, Data): Spatula, Ice Hammer, Fire Book.
+- **Names are plain words a kid reads at a glance** (CLAUDE.md, Data): Spatula, Ice Hammer, Fireball.
 
 ## 3. The roster
 
@@ -77,8 +83,8 @@ The user's picks say (picked). "Fits today" means the gun's data can already do 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
 | Rare | **Multi Pistol** (picked) | three flintlock barrels fanned out: one pull fires three balls in a fan, a pistol that shoots like a small shotgun | ours, built in the BlockyGunz kit (`GunSources/MultiPistol`, Models.md section 21); the voxelspawns `vs_pistol_multi` it replaced did not go with the pack | in the game (`Pellets` 3, a flat fan) |
-| Epic | **Fire Book** (picked) | the brown grimoire opens and throws fireballs that burst on a body | `magicbook` / `magicbookopened` | splash fits today; the book's hold and open are new |
-| Legendary | **Star Book** (picked) | the blue grimoire with the pink gem throws small stars that curve onto the nearest bodies | `magicbook4` / `magicbook4opened` | homing shots |
+| Epic | **Fireball** | a ball of fire held in the open palm, pushed out like a cast: it flies straight and bursts on the first body, throwing what it kills out burning, and a new one grows in the palm | ours, a cut cube of fire with its flames twirling round it built in the BlockyGunz kit (`GunSources/Fireball`, Models.md section 30). It was the Fire Book (`magicbook`) | **in the game, 2026-12-03** (Models.md 30, VFX.md 56, Viewmodel.md 13, Balance.md section 3: 1.15, 34 to the body it bursts in and the splash's share within 6 studs every 0.8 s, 1,500 Gems): `TGun.Spell` "Fireball" (`WeaponService/Spells/Fireball` on `FireballCore`), Hold "Cast" (`FireballController`, `fireballMotion`). Its templates wait for `fireball_effects.luau` to be pasted into both places; silent until its sound round |
+| Legendary | **Hand Crossbow** (picked) | a self-loading pistol crossbow: each bolt flies straight and sticks in what it hits, and a moment after the first bolt went into a body every bolt in it (up to four) blows as one, wider for each (a delayed hit that stacks: hold on one body for a big blast, or spread the bolts). The fuse beats faster and its reach is drawn on the floor on each beat; a body killed meanwhile drops its bolts, which still blow. It took the Star's place (the user, 2026-12-03: "the hand crossbow model that is for the tier 1 rarity legendary") | ours, a pistol crossbow built in the BlockyGunz kit from the user's three pictures (`GunSources/HandCrossbow`, Models.md section 35): swept limbs, a string of one length, a cocking lever, a magazine whose next bolts show | **in the game, 2026-12-03** (Models.md 35, VFX.md 61, Animations.md 28, Viewmodel.md 19, Balance.md section 3: 1.40, a bolt of 12 every 0.5 s and 15 a bolt in its blow 1.55 s after the first, 3.5 studs and 1.5 more a bolt up to 4 (8 studs), 1,750 Gems): `TGun.Stick` (WeaponService's and RangeService's stuck bolts on `CrossbowCore`), Hold "Pistol", its pieces posed by `crossbowAction`, drawn by `boltFx`. Its templates (`crossbow_effects.luau`) are in both places' Studios, unsaved; silent until its sound round |
 | Mythic | **Spatula** (picked) | swung in one hand, forehand and backhand in turn: each smack meets the nearest body in front (the gold wave it throws goes out to 12 studs), and a body it kills is batted off low and fast, a ragdoll trailing sparks, bowling over the bodies it flies through (each it kills batted on in turn). Every 8th swing is the flip: a giant gold ghost of the spatula scoops the nearest 6 in a wide sector and throws them high, each landing in a golden burst. The reference's own sparks pop round it at rest, and its three slots fill with light as the flip charges (the Eye Book's cube, on the model). A crescent of air sweeps out to the swing's exact reach with an arc on the floor where its damage stops. At the range the dummies are batted and bowled too | ours, a gold grill turner built in the BlockyGunz kit (`GunSources/Spatula`, Models.md section 26); the Tugkandeman `the_spatula` was its reference | **in the game, 2026-12-02** (Models.md 26, VFX.md 52, Balance.md section 3: 1.43, 34 a smack every 0.6 s, 2,000 Gems): `TGun.Spell` "Smack" (`WeaponService/Spells/Smack` on `SpatulaCore`), Hold "Melee" (`SpatulaController`, `spatulaMotion`), the corpses' flights through `launches`. Its templates wait for `spatula_effects.luau` to be pasted; silent until its sound round |
 
 ### Tier 2 (shotguns and SMGs, waves 4-9)
@@ -86,27 +92,32 @@ The user's picks say (picked). "Fits today" means the gun's data can already do 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
 | Rare | **Auto Shotgun** | a shotgun that fires as fast as you click: the Pump Shotgun's eight pellets three times a second | ours, a magazine-fed shotgun on the AK's pattern built in the BlockyGunz kit (`GunSources/AutoShotgun`, Models.md section 25; `gold_vepr_12` was its reference for the parts) | **in the game, 2026-12-01** (Models.md 25, VFX.md 49): its own kit, `AutoShotgunFx`, in the shotgun's pink (the brake's blast fanning out of both sides, a red shell out of the port). Its templates wait for `gun_effects_5.luau` to be pasted; silent until its sound round |
-| Epic | **Ice Hammer** (picked) | the slam sends out a ring of frost: bodies in it freeze over and shatter on the next hit. Frozen, a body still creeps on, or thaws after about a second (section 2: no hold) | `ice_hammer` (Tugkandeman) | the slam ring; freezing reuses foam's `Components.Brittle` |
-| Legendary | **Flamethrower** | a short cone of fire that sets the crowd burning | **no model yet** | a stream, burning |
-| Mythic | **Magnet Hammer** | the swing pulls the crowd in toward you, then the slam blows it apart. Toward you is what keeps it apart from the Eye Book, which gathers where you aim: a risk taken for the slam, not a shield. If that is not different enough, it goes back to section 5 | `magnet_hammer` (animated, glows) | the slam ring, a pull |
+| Epic | **Whip** (picked) | a long thin crack down the aim, hardest at the tip, where a spark pops so the sweet spot shows: it rewards keeping your distance, the Spatula's opposite. The lash reaches to where you aim (5 to 24.7 studs, its blow 1.4 / 1.3 times as far) and its cracker snaps what is there, harder the further out it lands; the lash stings what it crosses on its way. In the slot that was left open (the Ice Hammer that was here went to tier 4) | ours, a bullwhip carried coiled, built in the BlockyGunz kit (`GunSources/Whip`, Models.md section 34), its lash one skinned mesh on 19 bones | **in the game, 2026-12-03** (Models.md 34, VFX.md 60, Animations.md 27, Viewmodel.md 18, Balance.md section 3: 2.74, 61 a crack every 0.45 s, the sweet spot 4 studs round the lash's last 7, 85% at 5 studs to all of it at 19, half to what the lash crosses, 3,800 Gems): `TGun.Spell` "Crack" (`WeaponService/Spells/Crack` on `WhipCore`), Hold "Whip" (`WhipController`, `whipMotion`, `whipLash`: the lash's bones turned every frame). Its own hold, not "Melee": a Poser is one a hold, and the Spatula's is "Melee". Its templates wait for `whip_effects.luau` to be pasted into both places; silent until its sound round |
+| Legendary | **Boombox** (picked) | every shot is one beat: a ring of sound pulses out around you, with no aim, and the bodies it catches bob to the beat and slow for a moment (a slow, not a hold: section 2). Every 4th beat is the bass drop, a bigger and harder ring. Carried on the shoulder, its speaker cones pumping on each beat. Around you and a slow, where the Electric Guitar is aimed and shoves; the two music weapons sit in different tiers | ours, a cassette boombox with a skull bass radiator on each end, built in the BlockyGunz kit (`GunSources/Boombox`, Models.md section 32). Its cones, its two end radiators and its antenna are pieces of their own, and three bars and three cells on it are the bass drop's charge | **in the game, 2026-12-03** (Models.md 32, VFX.md 57, Animations.md 24, Viewmodel.md 15, Balance.md section 3: 2.77, 13 a beat every 0.5 s within 10 studs drawn (1.5 more dealt), the drop 2.5 times within 16 and a shove of 6, a boss 3.45 times, 4,200 Gems): `TGun.Spell` "Beat" (`WeaponService/Spells/Beat` on `BoomboxCore`), the slow (`EnemyMovementService.Slow`), Hold "Shoulder" (`BoomboxController`, `boomboxMotion`). Its templates are in the Lobby's Studio unsaved and wait for `boombox_effects.luau` to be pasted into the Game place; silent until its sound round |
+| Mythic | **Dice Cup** (picked) | each shot shakes the cup and slams it forward: two big dice spill out and tumble into the crowd, hitting whatever they roll through, and where each stops it blows by its face (a 1 pops, a 6 booms). Doubles fuse the two into one giant gold die that drops and crushes the spot. A cup, not a die in the hand: a bare throw felt lame (the user, 2026-12-03), so the shake and the numbers coming up are the show. Scored on the average roll, and a 1 must still feel fine. The other way it could go: two glowing dice juggled round the hand, each showing its number as it leaves | ours, a black leather cup with a gold rim, red felt inside and its two dice in the mouth, built in the BlockyGunz kit (`GunSources/DiceCup`, Models.md section 31) | **in the game, 2026-12-03** (Models.md 31, VFX.md 58, Animations.md 25, Viewmodel.md 16, Balance.md section 3: 2.83, 31 a blow by its face (0.55 a 1 to 1.55 a 6, a square 2.25 to 6.75 studs from its middle to a side) and 30% to each body a die rolls through, every 0.8 s, 4,500 Gems; every sixth throw lucky: golden dice, each the best of three rolls; every 36th the mega throw, three golden dice each the best of nine; fused sixes the jackpot; its luck shown building on the cup as green pips and gems): `TGun.Spell` "Dice" (`WeaponService/Spells/Dice` on `DiceCore`: the whole throw worked out from the head, the aim and the shot's seed on every side), Hold "Cup" (`DiceController`, `diceMotion`), drawn by `diceFx`. Its templates wait for `dice_effects.luau` to be pasted into both places. Its sounds shipped 2026-12-03 (Sounds.md, "The Dice Cup"; the idle clatter silent) |
 
 ### Tier 3 (rifles, waves 10-16, the first boss)
 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
 | Rare | **Grenade Launcher** | grenades lobbed in an arc onto the aim: a body stops one and it blows, anything else bounces it once and it blows on the next touch or 0.4 s later | ours, a six-shot drum launcher built in the BlockyGunz kit (`GunSources/GrenadeLauncher`, Models.md section 24; `gold_m79` was its reference for the barrel, sight and stock) | **in the game, 2026-12-01** (Models.md 24, VFX.md 48): a lob (`TGun.Lob`, traced by `GunsCore.Lob` on every side), the rocket's flight and blast; the drum turns a sixth a shot (gunAction's `Cylinder`). Its templates wait for `gun_effects_4.luau` to be pasted; silent until its sound round |
-| Epic | **Poison Book** (picked) | the green grimoire spits a glob that leaves a poison puddle: whatever walks through it melts | `magicbook2` / `magicbook2opened` | a ground zone |
-| Legendary | **Lightning Staff** (picked) | every bolt jumps on to 4 more bodies near the one it hits | `awakened_mage_runestaff` (SamusDev) | chain hits. It renders thin and small: its head may need making bigger |
-| Mythic | **Ghost Katana** | each swing throws a slash of pink petals that cuts through everything in a wide line | `sakura_ghostkatana` (glows) | mostly fits today (a big `Pierce` and `HitRadius`); the slash is the effect |
+| Epic | **Poison Flask** | a flask of poison tossed by hand: it breaks where it lands and leaves a puddle for some seconds, and whatever walks through it melts. A body in two puddles takes one puddle's damage, so flasks piled on one spot do not stack. Its toss is flatter and quicker than the Grenade Launcher's lob, so the tier's two lobs read apart | ours, a round-bellied flask built in the BlockyGunz kit (`GunSources/PoisonFlask`, Models.md section 27). It was the Poison Book (`magicbook2`) | **in the game, 2026-12-02** (Models.md 27, VFX.md 53, Balance.md section 3: 4.60, 110 a break and 18 a tick every 0.25 s in a 9 stud puddle for 4 s, 10,000 Gems): `TGun.Spell` "Flask" (`WeaponService/Spells/Flask` on `FlaskCore`), Hold "Throw" (`FlaskController`, `flaskMotion`), its flight on the lob (`TGun.Lob` with no Bounce). Its templates wait for `flask_effects.luau` to be pasted into the Game place (the Lobby's are in, unsaved); silent until its sound round |
+| Legendary | **Lightning Staff** (picked) | every bolt jumps on to 4 more bodies near the one it hits, and every 6th cast calls a thunder strike down from the sky where the bolt stopped (the reference pack's own move); held upright like a staff, its charge a cube of light growing among its crystals | ours, the `awakened_mage_runestaff` (SamusDev) remade part by part in the BlockyGunz kit (`GunSources/LightningStaff`, Models.md section 28) | **in the game, 2026-12-02** (Models.md 28, VFX.md 54, Animations.md 23, Viewmodel.md 12, Balance.md section 3: 4.65, 95 every 0.5 s, 4 jumps at 60% within 13 studs, the strike 250% within 10, 12,000 Gems): `TGun.Chain` and `TGun.Strike` on the server (WeaponService, RangeService), Hold "Staff" posed by `StaffController`, drawn by `lightningFx` in the pack's violet. Its 24 bolt pictures are uploaded; its templates (`lightning_effects.luau`) are in the Lobby's Studio unsaved and wait to be pasted into the Game place; silent until its sound round |
+| Mythic | **Electric Guitar** (picked) | every strum sends a crackling wave of sound in a cone down the aim that hits everything in it and shoves it back a little, sparks flying off the strings. Every 8th strum is the pyro: an arc of fire rolls out over the same cone behind the wave, jets of fire bursting up row by row across it, a concert's stage show (an arc, not a line: the user's, 2026-12-03). Electric in its look only: it does not chain, which is the Lightning Staff's. Slung across the body, the strumming hand moving on each shot. The music theme with the Boombox (tier 2) | ours, a black metal star guitar with yellow bevels built in the BlockyGunz kit (`GunSources/ElectricGuitar`, the star shape, not the warlock: Models.md section 33). Its strings are a piece of their own and its seven inlays the pyro's charge | **in the game, 2026-12-03** (Models.md 33, VFX.md 59, Animations.md 26, Viewmodel.md 17, Balance.md section 3: 4.71, 34 a strum every 0.44 s in a 28 stud cone 40 degrees either way, a shove of 2, the pyro's arc of fire 5 times and a shove of 9, 304 a second into a boss, 14,000 Gems): `TGun.Spell` "Strum" (`WeaponService/Spells/Strum` on `GuitarCore`), Hold "Guitar" (`GuitarController`, `guitarMotion`), drawn by `guitarFx`. Its templates wait for `guitar_effects.luau` to be pasted into both places; silent until its sound round |
 
 ### Tier 4 (heavy, wave 17 to the end, two bosses)
 
 | Rarity | Name | What it does | Model | Needs |
 | --- | --- | --- | --- | --- |
-| Rare | **Rocket Launcher** | rockets you watch fly, one a second, that burst in a 25 stud blast, throwing what they kill out of it and shoving the rest | ours, an RPG-7 built in the BlockyGunz kit (`GunSources/RocketLauncher`, Models.md section 23; `gold_rpg_7` was its reference for the parts) | **in the game, 2026-12-01** (Models.md 23, VFX.md 47): a shot that flies (`TGun.ProjectileSpeed`, dealt when it lands), splash, a shove out of the blast; the next rocket is pushed in from the front (gunAction's `Rocket`). Its sounds shipped 2026-12-01 (launch, flight, blast, the next rocket seated: Sounds.md section 8); its templates wait for `gun_effects_3.luau` to be pasted |
-| Epic | **Summon Book** (picked) | the old tome with the blue gem opens and calls up a few spirit helpers that fly at the nearest bodies and fight beside you for some seconds | `magicbook3` / `magicbook3opened` | summons (`DefenseService`'s turret targeting, on bodies that move) |
-| Legendary | **Doom Cannon** | hold to charge, let go for a beam that wipes a whole lane and scorches a boss. **Open:** hold to charge breaks section 2's one button (a phone holds to keep firing): the charge wants another trigger | `awakened_gunslinger_doomblaster` (SamusDev, glows) | a charge, a beam. Held with the hand inside its gold gauntlet, not like a rifle |
+| Rare | **Rocket Launcher** | rockets you watch fly, one a second, that burst in a 25 stud blast, throwing what they kill out of it and shoving the rest | ours, an RPG-7 built in the BlockyGunz kit (`GunSources/RocketLauncher`, Models.md section 23; `gold_rpg_7` was its reference for the parts) | **in the game, 2026-12-01** (Models.md 23, VFX.md 47): a shot that flies (`TGun.ProjectileSpeed`, dealt when it lands), splash, a shove out of the blast; the next rocket is pushed in from the front (gunAction's `Rocket`). Its sounds shipped 2026-12-01 (launch, flight, blast, the next rocket seated: Sounds.md section 8); its templates wait for `gun_effects_3.luau` to be pasted. Since 2026-12-03 the daily rewards' week 1 day 7 and no other way (`TGun.IsDailyPrize`, Balance.md section 10) |
+| Epic | **Ice Hammer** (picked) | the slam sends out a ring of frost: bodies in it freeze over and shatter on the next hit. Frozen, a body still creeps on, or thaws after about a second (section 2: no hold). Moved here from tier 2 (the user, 2026-12-02), in the Summon Book's place | `ice_hammer` (Tugkandeman) | the slam ring; freezing reuses foam's `Components.Brittle` |
+| Legendary | **Laser Cannon** | a beam that stays on while the button is held: every body on its line, to its full range, burns while the beam touches it, so it is swept across the crowd. No charge (section 2: one button). On a boss the whole beam hits one body, so its damage a second there stays under the Eye Book's (about 950, Balance.md section 3) | ours, a shoulder cannon built in the BlockyGunz kit to the concept the user picked (`GunSources/LaserCannon`, Models.md section 29). It took the Doom Cannon's place (the user, 2026-12-02), whose hold to charge broke the one button and whose SamusDev licence is unconfirmed | **in the game, 2026-12-02** (Models.md 29, VFX.md 55, Balance.md section 3: 6.48, 54 a tick every 0.1 s down the whole line, 40% kept past each body, 594 a second into a boss, 21,000 Gems): `TGun.IsBeam` and `PierceKeep`, its own hold "Cannon", the crystal its own piece (`Crystal`). Its templates wait for `laser_effects.luau` to be pasted into the Game place (the Lobby's are in, unsaved). Its sounds are in (2026-12-03, `sounds/Review/LaserCannon`: the lighting, the held beam, the let-go, where it burns and its first touch) |
 | Mythic | **Eye Book** (picked) | every shot is a small eye: where it lands it gathers the bodies within a few studs onto its point for about 0.3 s, then bursts (they keep coming, bunched up: its worth is the burst's, scored as splash). Every eighth shot, or on a cooldown, the eye opens all the way: the black hole, thrown as the next shot where you aim, drags the crowd in, then collapses and bursts; a body it pulled cannot be pulled again for a few seconds. The charge's growing cube is the cooldown shown on the book. No hold to charge (section 2) | `magicbook1` / `magicbook1opened` (the eye is on the back cover) | a pull, a burst |
+
+**Summons go to a class** (the user, 2026-12-02: "a summon thing would be better for a class"). The Summon Book's
+spirit helpers (the old tome, `magicbook3`), flying at the nearest bodies and fighting for some seconds, become a class
+ability: a `TAbilityKind` on each side, priced on the turret's growing climb since what it leaves keeps fighting
+(Balance.md section 7).
 
 ## 4. What has to be built
 
@@ -114,15 +125,22 @@ Build a piece and the weapons on it come together. A weapon in brackets is one o
 
 | Piece | Weapons | Reuses |
 | --- | --- | --- |
-| A melee swing (an arc in front, a swing clip, its hold) | Spatula, Ice Hammer, Magnet Hammer, Ghost Katana | **built with the Spatula (2026-12-02)**: a `TGun.Spell` swung in code (Hold "Melee": `spatulaMotion`, posed by its controller in both views), the sector and its nearest bodies in `SpatulaCore`. A hammer or a katana is a new spell and motion on the same hold |
-| A slam ring | Ice Hammer, Magnet Hammer (Lava Hammer) | the enemies' Ring warning shape (`TelegraphCore`) as the footprint |
-| A pull | Magnet Hammer, Eye Book | `EnemyMovementService.Push`, the other way. A gather, not a hold (section 2), weighed by the body (a Heavy shuffles, a boss does not move), and a body held by the Eye Book's full hole cannot be held again for a few seconds. Its worth is measured in `tools/lune/run.luau`: the share of bodies that reach the player, against the Machine Gun's |
-| Ground zones (burning, poison) | Poison Book, Flamethrower's fire (Lava Hammer, Meteor Staff) | the Spider Queen's web patch for the drawing and the footprint |
-| Chain hits | Lightning Staff (Tesla Gun) | the spatial hash |
-| Homing shots | Star Book (Dragon Staff) | |
-| A charge | Doom Cannon (Railgun) | holding the aim (`WeaponController`'s focus). Open: a phone has no aim button and its fire button is held to keep firing (section 2) |
-| Summons | Summon Book (Dragon Staff) | `DefenseService`'s turret targeting |
-| The book's hold | every grimoire | one hold and an open clip for the five covers: built once, all five books are in |
+| A melee swing (an arc in front, a swing clip, its hold) | Spatula, Ice Hammer, Whip (Magnet Hammer, Ghost Katana) | **built with the Spatula (2026-12-02)**: a `TGun.Spell` swung in code (Hold "Melee": `spatulaMotion`, posed by its controller in both views), the sector and its nearest bodies in `SpatulaCore`. A hammer or the whip is a new spell and motion on the same hold |
+| A slam ring | Ice Hammer, Boombox (Magnet Hammer, Lava Hammer) | **the Boombox's built (2026-12-03)**: `WeaponService/Spells/Beat`, a front run out from the holder's feet (`BoomboxCore.Front`), each body taking the blow as it passes, on the holder's floor only (`HEIGHT`, not a footprint flood), drawn as Beams bent into a circle (`boomboxFx`). The Ice Hammer's can take the same front |
+| A cone in front | Electric Guitar | **built with the Electric Guitar (2026-12-03)**: `GuitarCore.InCone` on the Spatula's sector, its wave run out from the holder's feet as the Boombox's ring is (`HitFront`, a GRACE past what is drawn), `EnemyMovementService.Push` for the shove |
+| Floor jets across a cone | Electric Guitar's pyro | **built (2026-12-03; a line until round 2)**: an arc of fire dealt as the wave is (`GuitarCore.FireHitFront`), and `GuitarCore.Jets`, its picture, traced on every side with that side's cast: rows of jets across the cone, each on the floor under its place (so it climbs a stair or drops off a ledge), none past a wall. `TelegraphCore`'s footprint is the Game place's only, and the range needs it too |
+| Dice rolled along the floor | Dice Cup (Bowling Ball) | **built with the Dice Cup (2026-12-03)**: `DiceCore.Throw`, a toss to a landing short of the aim, then a roll traced a stud at a time over the arena's floor (a step up, a drop, stopping at a wall), slowing to its stop; what it rolls through is hit once, on every side from the same seed |
+| A short slow | Boombox | **built (2026-12-03)**: `EnemyMovementService.Slow` (a share of the walking speed for some seconds, `TTick.Slows` in `enemiesUpdate`; never a boss, the stronger slow kept) |
+| A carry pose of its own | Electric Guitar (slung across the body), Boombox (on the shoulder), Dice Cup | posed in code, as the Spatula's and the flask's are (`ViewmodelController.Posers`); the Boombox's built (Hold "Shoulder", 2026-12-03), the Dice Cup's (Hold "Cup", 2026-12-03), the Electric Guitar's (Hold "Guitar", 2026-12-03: both arms on it) |
+| A pull | Eye Book (Magnet Hammer) | `EnemyMovementService.Push`, the other way. A gather, not a hold (section 2), weighed by the body (a Heavy shuffles, a boss does not move), and a body held by the Eye Book's full hole cannot be held again for a few seconds. Its worth is measured in `tools/lune/run.luau`: the share of bodies that reach the player, against the Machine Gun's |
+| A throw from the hand (its hold, a throw clip, a new one in the hand after each) | Fireball, Star, Poison Flask | the Eye Book's hold for a tool that poses itself (`ViewmodelController.Posers`); the flask's flight is the Grenade Launcher's lob. Each throws with its own motion: the Fireball pushed from the palm, the Star flicked overhand, the flask tossed. **Built with the Poison Flask (2026-12-02)**: Hold "Throw" posed in code (`flaskMotion`, `FlaskController`, `Posers.Throw`), the thing leaving the hand at a fixed release (`FlaskCore` RELEASE) so every side starts its flight together, and the next coming up from the hip |
+| Ground zones (burning, poison) | Poison Flask (Flamethrower's fire, Lava Hammer, Meteor Staff) | **built with the Poison Flask (2026-12-02)**: `WeaponService/Spells/Flask`'s puddles, a disc on the floor under the break (`FlaskCore.Floor`, `Stands`) dealing on one beat so piled zones do not stack, its ticks staggering nothing (`DamageMultiple`'s `isTick`); drawn by `flaskFx` |
+| Chain hits | Lightning Staff | **built (2026-12-02)**: `TGun.Chain` on any shot (WeaponService and RangeService), the order `GunsCore.ChainOrder`'s, the arcs `lightningFx`'s |
+| Homing shots | (Star, Dragon Staff) | |
+| A bolt that sticks and blows later | Hand Crossbow | **built with the Hand Crossbow (2026-12-03)**: `TGun.Stick`, a shot that flies (`ProjectileSpeed`) and joins its shooter's stack in the body it stops in, the stack blowing `Fuse` after its first bolt (`CrossbowCore`); every client counts the same bolts (`boltFx`) |
+| A beam | Laser Cannon (Laser Minigun) | **built with the Laser Cannon (2026-12-02)**: a stream of short ticks, each a plain shot down the whole line (`Pierce`, weakening by `PierceKeep`), that every client joins into one live beam (`TGun.IsBeam`, `Client/Utils/laserFx`); no new network event |
+| Summons | none: a class's ability now (section 3), and the Dragon Staff's | `DefenseService`'s turret targeting |
+| The book's hold | Eye Book | built with it; no other book is left on the roster |
 | A launch on the kill | Spatula | **built (2026-12-02)**: `Client/Utils/launches` hands EnemiesController the flight the server bowls along, and the ragdoll flies it under its own gravity |
 
 ## 5. More ideas
@@ -135,9 +153,11 @@ Not on the roster yet. Each says where it would fit and what it clashes with.
 | --- | --- | --- | --- | --- |
 | Triple Pistol | tier 1 Rare | three barrels side by side, all firing straight | `vs_pistol_3` | the Multi Pistol's twin: one or the other |
 | Spoon | tier 1 Mythic | a bonk that launches | `spoon_of_death` | the Spatula's twin, and a plainer model (seven blocks) |
-| Moon Dagger | tier 1 or 2 Legendary | thrown like a boomerang, cuts through the line out and again on the way back | `lunar_crescent_dagger` | a return flight |
-| Poison Rifle | tier 3 Epic | shots leave poison puddles | `vs_rifle_alchemy` (animated) | the same as the Poison Book: one or the other |
-| Lava Hammer | tier 4 Epic | the slam cracks the floor into lava that burns whoever walks in | `molten_obsidian_hammer` (glows) | the slam ring plus a ground zone |
+| Moon Dagger | tier 2 Epic (the open slot) | thrown like a boomerang, cuts through the line out and again on the way back | `lunar_crescent_dagger` | a return flight |
+| Poison Rifle | tier 3 Epic | shots leave poison puddles | `vs_rifle_alchemy` (animated) | the same as the Poison Flask: one or the other |
+| Lava Hammer | tier 4 Epic | the slam cracks the floor into lava that burns whoever walks in | `molten_obsidian_hammer` (glows) | the slam ring plus a ground zone; tier 4's Epic is the Ice Hammer's now, a second hammer in the tier |
+| Magnet Hammer | tier 2 or 4 | the swing pulls the crowd in toward you, then the slam blows it apart | `magnet_hammer` (animated, glows) | tier 2's Mythic until 2026-12-03 (the Dice Cup's now). Toward you keeps it apart from the Eye Book's gather, which is where you aim, but only just |
+| Ghost Katana | tier 3 or 4 Mythic | each swing throws a slash of pink petals that cuts through everything in a wide line | `sakura_ghostkatana` (glows) | tier 3's Mythic until 2026-12-03 (the Electric Guitar's now); mostly fits today on the melee swing (a big `Pierce` and `HitRadius`), the slash is the effect |
 
 **With no model yet:**
 
@@ -145,12 +165,27 @@ Not on the roster yet. Each says where it would fit and what it clashes with.
 | --- | --- | --- | --- |
 | Saw Launcher | tier 2 or 3 | saw blades that bounce between walls and bodies | ricochet is new |
 | Freeze Ray | tier 3 | a beam that slows, then freezes solid | close to the Ice Hammer's freeze: give it the slow alone, or skip it |
-| Tesla Gun | tier 3 or 4 | an arc that sticks to one body and leaps to the next | the Lightning Staff's chain: one or the other |
+| Tesla Gun | tier 3 or 4 | an arc that sticks to one body and leaps to the next | the Lightning Staff's chain: **dropped** (the user, 2026-12-02: the Lightning Staff stays) |
 | Chicken Gun or Rubber Duck Launcher | tier 1 or 2 | a meme gun whose ammo explodes with a squawk | splash fits today; its sound is the point |
-| Railgun | tier 4 | one shot through the whole map, a hum before it fires | the Doom Cannon's charge |
-| Dragon Staff | tier 4 Mythic | calls a small dragon that flies ahead breathing fire for a few seconds | summons and burning |
+| Railgun | tier 4 | one shot through the whole map, a hum before it fires | the Laser Cannon's lane: one or the other. A hum before it fires is a charge, which section 2's one button rules out |
+| Dragon Staff | tier 4 Mythic | calls a small dragon that flies ahead breathing fire for a few seconds | summons and burning: summons are a class's now (section 3), so a class ability more than a weapon |
 | Meteor Staff | tier 4 | calls a meteor down where you aim | close to the Orbital Cannon ultimate: make it smaller and often, or skip it |
-| Laser Minigun | tier 4 | a beam that grows thicker the longer it is held | a beam |
+| Laser Minigun | tier 4 | a beam that grows thicker the longer it is held | the Laser Cannon's beam: one or the other |
+| Flamethrower | tier 2 or 3 | a short cone of fire that sets the crowd burning | tier 2's Legendary until 2026-12-03 (the Boombox's now); its burning is close to the Poison Flask's puddles, and its cone to the Electric Guitar's |
+| Bowling Ball | tier 1 or 2 | rolled along the floor, it bowls through every body on its path (they tumble aside) and rolls on to a wall, up stairs and off ledges | the only shot that keeps to the ground; its roll is the Dice Cup's |
+| Star | tier 1 | a glowing star in the hand, flicked overhand: it curves onto the nearest bodies, and a new one appears in the hand | the tier 1 Legendary until 2026-12-03 (the Hand Crossbow's now); homing and a throwing hold. It was the Star Book (`magicbook4`) |
+| Prism Gun | tier 3 | a beam of light that splits into a rainbow fan at the first body it hits | a split where it hits, apart from the Multi Pistol's fan (at the muzzle) and the Lightning Staff's chain |
+| Spear Gun | tier 2 or 3 | the spear skewers everything on its line and carries the pile with it, dropping it at the first wall | bodies carried on a flight; `Pierce` passes through them instead |
+| Bubble Blower | tier 1 or 2 | slow bubbles that hang in the air where they stop; a body walking into one pops it | a field laid ahead of the crowd; a bubble pops once, where the Poison Flask's puddle ticks |
+| Leaf Blower | tier 2 | a cone of wind that shoves the crowd back; bodies slammed into walls or into each other take the damage | collisions as the damage; its cone and shove are close to the Electric Guitar's: one or the other |
+| Shrink Ray | tier 3 or 4 | each hit shrinks the body a step, and at the smallest it pops | a size for each body on the client |
+| Paintball Gun | tier 2 or 3 | painted bodies take more damage from everyone for a few seconds | team support; the balance tool would have to count the others' damage |
+| Water Gun | tier 2 or 3 | soaked bodies slow a little and conduct: the Lightning Staff jumps further through them, the Ice Hammer freezes them longer | combos with the others' weapons: a soaked state they read |
+| Pirate Cannon | tier 3 | a cannonball that skips across the floor, a blast at each skip | close to the Grenade Launcher's bounce |
+| Spike Ball | tier 2 | a ball on a chain swung round you, hitting whatever it passes | around you, as the Boombox is: one or the other |
+| Bee Gun | tier 2 or 3 | bees that chase a body and sting it | the Star's homing and the class's summons |
+| Chicken Wand | a Mythic's big move | turns a body into a chicken that cannot attack for a few seconds | a hold by section 2's measure: only as a rare move on a cooldown |
+| Firework Launcher | | a rocket that bursts into coloured sparks over the aim | **dropped** (the user, 2026-12-03): the Rocket Launcher in other colours |
 
 **The Gold Guns pack is better as skins** (`TGun.Skins`): a Gold AK-47 or a Gold Sniper on the guns already in, so no
 two weapons kill the same way. Its M79, RPG-7 and Vepr-12 are used above as models only.
@@ -158,7 +193,7 @@ two weapons kill the same way. Its M79, RPG-7 and Vepr-12 are used above as mode
 ## 6. The models
 
 - **Formats.** The Tugkandeman weapons and the Gold Guns are Blockbench files (`.bbmodel`), as the BlockyGunz pack
-  was (Models.md section 20 is the way in). The grimoires, the flintlocks, the Lightning Staff and the Doom Cannon are
+  was (Models.md section 20 is the way in). The grimoires (the Eye Book's), the flintlocks and the Lightning Staff are
   Minecraft item models (`.json` plus their PNGs): open each in Blockbench and save it as a `.bbmodel` first.
 - **Glow.** These packs keep what glows in a separate `<texture>_e.png` that a shader lays over the base in Minecraft.
   In game it is the emissive mask (every gun has one: `gunSpin`'s heat). The renders merge it in.
@@ -166,8 +201,8 @@ two weapons kill the same way. Its M79, RPG-7 and Vepr-12 are used above as mode
   show. Its in-game JSON draws it at 32.
 - **Animated textures** (the Magnet Hammer's sparks, the Ghost Katana's petals, the Poison Rifle's flask, the
   Spatula's sparks) are strips of frames; the renders show the first.
-- **Licences.** The SamusDev packs (Lightning Staff, Doom Cannon) allow editing for "your servers or contents" and
-  forbid reselling the models; written for Minecraft, so confirm a Roblox game is covered. The Tugkandeman,
+- **Licences.** The SamusDev pack (Lightning Staff) allows editing for "your servers or contents" and
+  forbids reselling the models; written for Minecraft, so confirm a Roblox game is covered. The Tugkandeman,
   grimoire, voxelspawns and Gold Guns folders hold no licence file: confirm each before upload.
 - **Renders.** `candidates/render.py` draws them offline through `bbrender.py`
   (`Assets/models/GunSources/StarterMinigun/`), glow and the Ghost Katana's UVs included. Each card is sized to its
@@ -176,12 +211,14 @@ two weapons kill the same way. Its M79, RPG-7 and Vepr-12 are used above as mode
 ## 7. Order of work
 
 1. The user's call on section 2's open question (the rarity by tier is done).
-2. The book's hold and open clip, then the Fire Book: the first special in, on splash that fits today.
+2. The throwing hold, then the Fireball, on splash that fits today; the Star and the Poison Flask follow on it with
+   homing and ground zones.
 3. The Multi Pistol and the Rocket Launcher, which fit today: the specials' price bands and the weapons screen's
    look for Rare to Mythic, on guns that need no new piece.
 4. One piece at a time from section 4, each with the weapons it opens: the melee swing (built with the Spatula,
-   2026-12-02: the Ice Hammer next on it), then
-   the slam ring, the pull, chain hits, ground zones, homing, the charge, summons.
+   2026-12-02: the Ice Hammer and the Whip next on it), then
+   the slam ring (the Ice Hammer and the Boombox), the cone and floor jets (the Electric Guitar), the dice's roll (the
+   Dice Cup), homing (the Star). Chain hits, ground zones and the beam are built.
 5. For each weapon: its numbers with an overrides file in `tools/lune/guns.luau` (Balance.md section 5), its model
    (section 6), its effects and its sound round. A weapon stays silent until its sound round.
 6. `ShopCore.FEATURED_GUNS` takes the Legendary and Mythic specials.

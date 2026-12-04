@@ -1,0 +1,92 @@
+-- The equipment's tricks as every client draws them, in a match and in the lobby's shooting range
+-- (EquipmentTricksService decides them): what each one does on
+-- anybody's body as the server says it went off (Tricks.Fired), the local player's readiness (Tricks.Charged), and the
+-- pieces' crystal glow. What a trick draws is its kind's (Tricks/, one module a TEquipmentTrick).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local trexFx = require(script.Parent.Parent.Utils.trexFx)
+local Local = require(script.Local)
+local BoneShield = require(script.Tricks.BoneShield)
+local Roar = require(script.Tricks.Roar)
+local Stomp = require(script.Tricks.Stomp)
+local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
+local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local TCharacter = require(ReplicatedStorage.Types.TCharacter)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local TData = require(ReplicatedStorage.Types.TData)
+local Types = require(script.Types)
+
+local ServerNetworkTricks = Network.Server.Tricks
+
+local LocalPlayer = Players.LocalPlayer
+
+-- The code behind each TEquipmentTrick: a new trick is a module in Tricks/ and its line here (and in
+-- EquipmentTricksService's).
+local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
+	Roar = Roar,
+	BoneShield = BoneShield,
+	Stomp = Stomp,
+})
+-- Which trick draws each thing that can go off (TricksCore.FIRED).
+local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
+	[TricksCore.FIRED.Roar] = Roar,
+	[TricksCore.FIRED.ShieldGrown] = BoneShield,
+	[TricksCore.FIRED.ShieldBurst] = BoneShield,
+	[TricksCore.FIRED.Stomp] = Stomp,
+	[TricksCore.FIRED.ShieldGone] = BoneShield,
+})
+
+local EquipmentTricksController = {}
+
+local function frame(dt: number)
+	local now = os.clock()
+	for _, trick in TRICKS do
+		if trick.Step then trick.Step(dt, now) end
+	end
+	Local.StepGlows(dt, now)
+	-- In the lobby nothing else steps the boss kit the tricks draw with; in a match BossController does.
+	local root = Local.SelfRoot
+	trexFx.StepUnlessDriven(dt, now, if root then root.Position else nil)
+end
+
+EquipmentTricksController.OnStart = function()
+	RunService.PreRender:Connect(frame)
+end
+
+EquipmentTricksController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
+	Local.SelfRoot = character.HumanoidRootPart
+	for _, trick in TRICKS do
+		if trick.SelfCharacter then trick.SelfCharacter(character) end
+	end
+end :: TCharacterEvents.OnCharacterAdded
+
+EquipmentTricksController.OnSelfCharacterRemoving = function()
+	Local.SelfRoot = nil
+	for _, trick in TRICKS do
+		if trick.SelfCharacter then trick.SelfCharacter(nil) end
+	end
+end
+
+ServerNetworkTricks.Fired.On(function(characterId: number, what: number, at: Vector3)
+	local trick = FIRED_BY[what]
+	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
+	if not trick or not entity then return end
+	local model = World:get(entity, Components.Model)
+	local root = World:get(entity, Components.HumanoidRootPart)
+	if not model or not root then return end
+	trick.Fired(what, model, root, at, model == LocalPlayer.Character)
+end)
+
+ServerNetworkTricks.Charged.On(function(index: number, seconds: number)
+	local name = TricksCore.ORDER[index]
+	local trick = if name then TRICKS[name] else nil
+	if trick and trick.Charged then trick.Charged(seconds) end
+end)
+
+return Ignis.Register(EquipmentTricksController)

@@ -679,7 +679,9 @@ failed, and change the rule/selection at its owner so the next session does not 
   rolls one per play. The file is not sorted: add lines without reordering it (a sort rewrites 1,100 lines).
 - **Uploads** go through `python3 tools/sounds/upload.py <files>` as group 34796361 (ids in
   `Assets/sounds/asset_ids.json`, keyed by file stem, so a stem must be unique). Every upload starts in moderation
-  "Reviewing" and is silent until Approved (`mcp__tripwire__get_asset`). An uploaded audio asset cannot take a new
+  "Reviewing" and is silent until Approved. Tripwire is retired: check from a playtest's Client with
+  `ContentProvider:PreloadAsync` over the bag's Sounds, its callback giving each id's status (`Success` = playable; the
+  Dice Cup's 39 passed minutes after upload). An uploaded audio asset cannot take a new
   version (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new file name.
 - **Reviews** live in `Assets/sounds/Review/<Name>/`: `make_roundN.py`, `roundN/`, a README with the user's words
   and picks, and a `ship_picks.py` that copies the picks to `Assets/sounds/<Group>/`, writes `shipped.json` and the
@@ -703,6 +705,24 @@ failed, and change the rule/selection at its owner so the next session does not 
   longest (`Review/TRex/ship_picks.py`).
 - **Packs the user buys mid-review land in `~/Downloads/sounds`**: look there at the start of every round, copy them into
   the library (zip or rar beside the unpacked folder) and say which candidates use them.
+- **A new thing's sounds never borrow a source another cue already ships**, a sweetener, sub or sparkle layer
+  included: the user knows the bank by ear, and a familiar layer makes a new weapon sound like a UI pop or another
+  system ("you're reusing some sounds we are already using", the Spatula, below). A `shipped.json` does not name its
+  sources, so check each source's file name (or, for a file holding several takes, its folder's) against every
+  other review's scripts and READMEs before offering it: `Review/Spatula/make_round2.py`'s `fresh` does it and
+  stops the build on a match (load it by path, as a later round loads its helpers). It errs safe: a name another
+  review only offered is refused too. Start from families no review has opened; the Spatula's survey found JSE's
+  designed melee hits and recorded metal impacts, Forge & Fantasy's swings and several Sonniss GDC samplers untouched
+  (`grep -rl "<pack or folder>" Assets/sounds/Review --include=*.py --include=*.md` lists who used a family). Already
+  shipped across many cues, so never a new thing's layer: Gamemaster's `collect_item_sparkle_pop`, ESM's
+  `Designed_Bass_Hits`, Forge & Fantasy's `Impact_Powerful` and `Impact_Juicy`, FilmCow's `body fall`, Gamemaster's
+  `punch_head_weapon_bat_impact` (the enemy hit), Plasma Core, ESM Fantasy, Gamemaster's `Magic_Spells`, and the Lego
+  pack of the debris bricks. A layer the user picks anyway ships as picked; say so when handing over.
+- **Rounds built at the same time reach for the same unused families**, and `fresh` only sees what another round has
+  already written. On 2026-12-03 the Laser Cannon, the Lightning Staff and the Poison Flask, built side by side, each
+  took Gamemaster's blaster boom zaps or its cooking sizzles. Before choosing sources, `ListAgents` and tell the busy
+  sessions which families a round claims; a split agreed by word is written into the round's `fresh`
+  (`Review/LaserCannon/make_round1.py`'s `RELEASED_BY`).
 - **A shipped move heard on its video plays the bank, not a review.** `Sounds.txt` holds the levels the game plays
   after the fight's mix; a review's `shipped.json` is what was baked before it (the T-Rex's one-offs 1-2 dB under).
   `Assets/effects/trex/mix_sounds.py` lays every sound a ror preview logged as SoundsCore plays it: a 3D one by its
@@ -1317,6 +1337,202 @@ place of its gunshot and sword layers. What it added to the method:
 - **Glass transients reach a take's peak limit before its body is up**: write the takes low (body -20) and let the
   Volume (2.512) bring them to the level, or the limited takes of a bag play quieter than the rest.
 
+### The Spatula (2026-12-02, `Assets/sounds/Review/Spatula/`, two rounds, shipped)
+
+Seven moments: the swing, the smack as the blade meets a body, a kill batted away, a batted body bowling one over,
+the flip coming due, the flip, a flip's body landing. The README has every candidate, the picks, levels and where each
+is played (all in `SpatulaController`, so `spatulaFx` stays free of sounds and its previews run offline). What it
+added to the method:
+
+- **Round 1 reused the bank and lost three moments to it.** The flip ready, the flip and the landing were all sent
+  back, "you're reusing some sounds we are already using": their sparkle, bass, powerful-impact and body-fall layers
+  were already in the UI, the boss bar and the executions, and two smack candidates carried the shipped enemy hit.
+  Round 2 drew every candidate from families no review had touched, checked by `fresh` ("A new thing's sounds never
+  borrow a source", above), and all four moments were picked from it.
+- **A layer cut short under a mix faded again snaps.** The picked smack layered a plate, a hammer and a ring each cut
+  at 0.5-0.6 s, then faded the mix: it fell from 20 to 40 dB under its peak in 70 ms, where its hammer rings down in
+  240, and was heard "cuts in a snap". Shipped with each layer whole and the mix trimmed only where it has fallen
+  55 dB under its peak (`ship_picks.trimmed`). Measure that fall against the layers' own before offering a juiced take.
+- **A recording that rebounds is two hits.** Most of FilmCow's spatula hits rebound 20-140 ms after the slap, 4-5 dB
+  under it, and slow-swelling layers (clangs that peak 280-495 ms in) laid by their onsets landed a second hit 60-100
+  ms after the first. Lay layers by their peaks (`make_round1.on_peak`) and read each take for a second peak within
+  6 dB before offering it.
+- **A sound on a contact is decided at the press.** The smack plays as the blade crosses, but asked then, the server's
+  kill had already taken the body (in Studio it arrives 0.02 s after the press, before the 0.12 s crossing), so it
+  never played; a body in the swing's sector at the press decides it. The range's dummies stand 30 studs and more from
+  a booth and apart, past the Spatula's 12: a probe walks the body up to one, and the bowl needs a match's crowd.
+
+### The Poison Flask (2026-12-03, `Assets/sounds/Review/PoisonFlask/`, one round, all d shipped)
+
+Eight moments: the throw, the flask in flight, the break, the smog's 4 s, a body stirring it each tick, a melt, the
+cork landing, the next flask in the hand. The README has every candidate, the levels and where each is played. What it
+added to the method:
+
+- **Sound rounds built at the same time split the library first.** The Laser Cannon's and the Lightning Staff's rounds
+  were built beside this one; `fresh` only sees what a review has already written, so the three sessions traded the
+  families each would offer by message (the Gamemaster sizzles split file by file) before any candidate was built.
+- **The effect can change under a round.** The puddle became smog the day the round was built: film from the effect
+  as it is now (`film.sh` uses the live `flaskFx` and kit) and ask the effects session what changed before laying
+  candidates for a moment that is drawn differently.
+- **Liquids land twice.** Most splash and slime-hit recordings land a second hit 0.15-0.32 s after the first (the
+  liquid falling back), and a bottle smash's pieces can crash again 0.18 s in: heard as two breaks. `lands_once`
+  (`make_round1.py`) reads a take for it, and a juiced take keeps only the layered takes that pass.
+- **A helper loaded by path keeps its own film.** The Eye Book's `events()` read the Eye Book's film until this round's
+  `FILM` was set on it: set a loaded helper's `FILM`, `CAMERA` and `TARGET` right after loading it, not in `bed()`.
+- **An effect module stays silent; its controller plays from hooks.** `flaskFx` hands `FlaskController` what a sound
+  needs (`OnBroke`'s smog floor and flying copy, `OnCorkLanded`, `Throw`'s flying copy), so its ror previews still run
+  with no bank; a tick or a kill is voiced once a volley where `EnemiesController` already finds the nearest body.
+
+### The Laser Cannon (2026-12-03, `Assets/sounds/Review/LaserCannon/`, two rounds, shipped)
+
+Five moments: the beam lighting, the beam held (a loop), where it burns (a loop riding the burn point), its first touch
+on a surface, the let-go. The README has every candidate, the picks, levels and where each is played (`laserFx`, on its
+own beats). What it added to the method:
+
+- **A beam is not a stream of shots.** Its ticks come every 0.1 s, so a per-tick gun sound is a machine gun: the data
+  has no `Sound`, and the beam's own sounds sit on what laserFx draws (it lights, it is on, it burns, it lands, it lets
+  go). The enemy hits and kills on each tick already play.
+- **A laser loop can be made from a one-shot's steady middle.** The library's only authored laser loop is the Death
+  Ray (the Orbital's); Mecha's `LASER BEAM` and ESM's energy launcher beams settle into a steady buzz after their start,
+  and their middle with its end crossfaded into its start passes `sfx-inspect --loop` (`make_round1.loop`). The pick
+  was ESM's deep energy beam.
+- **A recognisable recording under a beam goes lower, not out.** The burn's pick (a frying sizzle under a torch hiss)
+  read as "a frying pan" at -18 beside a -12.5 beam: shipped 3 dB under (-21), a line's Volume to move again.
+- **Film beats come from the effect's own clock.** The scene marked the landing on the lighting frame, before the beam
+  reaches its end 0.07 s later; once laserFx played the cue, the stub's log showed it 0.08 s after the film's beat.
+  Compare a scene's printed beat with the cue the module logs once it is wired.
+
+### The Lightning Staff (2026-12-03, `Assets/sounds/Review/LightningStaff/`, two rounds, shipped)
+
+Five moments: the cast (the bolt leaves the crystal and strikes in one frame), each jump of the chain, the strike due,
+the staff raised to call it (a rise peaking as it lands), the thunder strike landing. The README has every candidate,
+the picks, levels and where each is played. What it added to the method:
+
+- **A weapon's round starts from designed game sounds, never recordings of the real thing.** Round 1 was built from a
+  stun gun, flint sparks, radio static and a recorded storm, with a crackle under most moments (the held staff's own
+  idle crackle among them), and was sent back whole: "The sounds don't go with our style." Section 2 already ruled out
+  electrical crackle in combat, and the bosses' blades were "too realistic". Round 2 (Plasma Core's arc impacts, Epic
+  Stock Media's lightning casts, stingers and designed crystal impacts, zapsplat's designed magic hits, whooshes and
+  booms), each a hit held a beat and dying away, was picked. The idle crackle stays silent.
+- **A recording can still be a layer under a designed head.** The user asked for round 1's recorded thunder and storm
+  crash under round 2's designed triple arc boom for the strike: real weather as weight under a designed hit is in the
+  style; as the whole sound it was not.
+- **A moment that lands in the same frame as another is one cue.** The bolt's zap on the body and the cast are one
+  frame apart at most: the cast carries the hit (1 dB louder) and the body has the game's own hit and kill.
+- **A probe run through `execute_luau` on the Client gets its own copies of the modules**: a trigger set and
+  SoundsCore wrapped there touched nothing of the game's. The probe that worked is a LocalScript parented to the
+  playtest client's PlayerScripts, printing tagged lines (CLAUDE.md, "Before Calling It Done").
+
+### The Whip (2026-12-03, `Assets/sounds/Review/Whip/`, two rounds, set G shipped)
+
+Three moments, the bags `WhipController` already asked for: the throw at the press, the crack where the cracker breaks
+(0.28 s later, every crack), the snap on the first body its sweet spot catches. The README has every candidate, the
+levels and the picks. What it added to the method:
+
+- **The library's folder of the thing itself is used whole.** Round 1 left Forge & Fantasy's whip cracks 01 and 03 out
+  (the Spider Queen ships them) and the bag rule (`alike.tightest`, pairs under 3, topped up with speed copies) kept
+  one recording a bag, so the user heard the pack as unused: "you literally have whip sounds here and you didn't used
+  them". Round 2 took all ten whooshes and all five cracks, each a recording of its own, and was picked. Say which
+  takes also play elsewhere instead of dropping them, and never let the alike rule cut a real pack to one take.
+- **A cracking weapon's held level reads low.** A crack is over in 0.1 s, so cracking into a crowd every 0.45 s held
+  -13.5 over 400 ms with the crack 1 dB over the tier's Double Barrel by the body metric; raising the crack and the snap
+  1.5 dB moved the held level 0.9 dB. Judge a crack by its 0.1 s level, not the held one.
+- **A throw played at the press can rise into a hit it knows is coming**: the crack is `CRACK_AFTER` away, so the
+  throw's loudest moment sits 0.24 s in and its supersonic zip 0.265 s in. A Fire Rate card brings the crack sooner and
+  the zip lands a little after it.
+
+### The Dice Cup (2026-12-03, `Assets/sounds/Review/DiceCup/`, one round, shipped)
+
+Eleven moments, all played by `DiceController` on hooks `diceFx` hands it (the throw at the press, the lucky
+sweetener, luck full, the refill, each die's clacks, ticks and lock, its face's blow, the fuse, the crush, the
+jackpot); the idle clatter had no pick and is silent. The README has every candidate, the picks, levels and where each
+is played. What it added to the method:
+
+- **A weapon of a real object takes the object's own sound as its material.** The library had no dice, so Kenney's
+  Casino Audio (CC0) was downloaded for them; the hits over them are designed (ESM, zapsplat's designed fantasy
+  impacts, Gamemaster magic, Plasma Core), as the stud toys sit under the game's designed hits.
+- **Film the beats off the effect's own clock by patching a copy of it.** `patch_fx.py` copies `Client/Utils` and
+  puts a `BEAT` print after each of `diceFx`'s own bursts (a landing, each slap, each turn of the number, the stop, the
+  fuse, the crush); an anchor not found once stops it, so a changed effect is caught before a film lies.
+- **A blow known in advance carries its own swell.** A die blows a fixed 0.2 s after it stops, so its blow is played
+  at the stop and leads in with its own tail turned backwards (`make_round1.swell`): no outside source to sound like
+  another weapon's charge. Cut a tail shorter than the lead and the swell left a 60-80 ms hole before the hit:
+  place the rise to end on the hit, never at the take's start.
+- **One cue a face, levelled up the ladder.** The six faces are six bags (`Blow1` to `Blow6`), -18 at a 1 rising 1.5 dB
+  a face to -10.5 at a 6, so a 1 is still a clear hit; the tick and the lock are one take each, pitched up 5% a face.
+- **A source almost all over 10 kHz is no candidate.** ESM's ring pickups and Gamemaster's magical bells measured
+  85-100% of their energy above 10 kHz: levelled by the body metric they come up as hiss. Read `bands` before offering.
+- **`fresh` lists every stale source at once.** Refusing on the first stopped the build eleven moments deep each time
+  (FilmCow swooshes 2, 5, 7 and two toy-block rummages were already taken); `make_round1.py` collects them in `STALE`
+  and stops with the whole list after building every candidate.
+- **A sound that softens with what it voices takes a pooled volume scale.** `SoundsCore.PlayPooledRandom`'s
+  `volumeScale` (the clacks, x0.35 at a roll's last slap to x1 at the landing); its `playbackSpeed` pitches the ticks
+  and locks by face. Two dice landing inside 35 ms are one pooled cue (`claim`), heard once: by design.
+- **Wiring checked by a probe, as the Lightning Staff's**: a LocalScript in `StarterPlayerScripts` wrapping
+  `PlayPooledRandom`, `PlayWorldNamed`, `PlayNamedOnPart` and `PlaySoundOnPart` on the module table and printing each
+  call with its speed and scale, the cup taken by `RangeController.Try(44, 0)` and fired through
+  `WeaponController.IsTouchTriggerDown`. The range has no crowd, but every dice moment plays on the floor alone.
+- **The user picked in one round, the juiced d for seven moments of eleven** (throw b, luck full a, refill b, tick c):
+  layered takes of a real object's sound under designed hits were the style, not a departure from it.
+
+### The Electric Guitar (2026-12-03, `Assets/sounds/Review/ElectricGuitar/`, two rounds, shipped)
+
+Five moments: each strum, the pyro, the feedback rising into it, the arc of fire, each row of jets. The README has every
+candidate, the picks, levels and where each is played (`Client/Utils/guitarSounds`). What it added to the method:
+
+- **A weapon whose motion already changes can play music.** The fretting hand moves through four chords; each became a
+  note, so a held trigger plays a riff (one bag a chord, the count picking it) and the pyro resolves it. A strum chokes
+  the last chord's ring (its own Sound, faded over 0.05 s), so chords never smear.
+- **A pack of the thing in no key is matched, not dropped.** The bought distorted guitar pack is effects, each on its
+  own note: its takes were measured for pitch and moved onto the riff (up to 5 semitones), and the chords it lacks were
+  synthesized (`guitar.py`) and set to the pack's measured long-term spectrum, so both sit in one sound.
+- **"The takes are too different" is read with `alike`.** The liked feedback take was one held note; windows from the
+  same recording's first half still measured 8-9 apart from it. Every take was cut from just before the liked window
+  (worst pair 2.1).
+- **Fire sources are mostly sub.** Epic Stock Media's fire spells and instant casts held 90-99% of their energy under
+  150 Hz (a phone lost 12-19 dB); cut under 110-160 Hz they lose 4-6.
+
+### The Hand Crossbow (2026-12-03, `Assets/sounds/Review/HandCrossbow/`, one round, set D shipped)
+
+Eight moments: the shot, the bolt's zip (laid into the shot's takes), the cycle (lever, latch, next bolt), a bolt into a
+body, a bolt into the arena, each fuse beat, the gather into the blow, the blow by its bolts. The README has every
+candidate, the levels and where each is played (`Client/Utils/crossbowSounds` on `boltFx`'s hooks). What it added to
+the method:
+
+- **A beep repeated fast never overlaps.** The user's word on shipping: a fuse beat within 5 frames (0.083 s) of the
+  last one played, any stack's, is not played at all, "like the coins" (`crossbowSounds.Tune.TICK_GAP`). SoundsCore's
+  35 ms merge still lets a nearer play through, so a tonal cue that speeds up keeps its own stricter gap. Film the
+  gap too (`make_round1.TICK_GAP`, set by `ship_picks.py`): a fuse's last beats then play every other one.
+- **A blow whose take leads into it is told early.** Set D's blow plays one pop a bolt 0.03 s apart before the burst, so
+  `boltFx` calls `OnBlowDue` `BlowLeads[bolts]` before the blow (once a stack; on the blow if that frame came late).
+  An effect module that knows a moment's time in advance hands the sound its lead, not the moment.
+- **A rise that ends on a hit can end at its top**: the gather is cut on its loudest moment because the blow always
+  lands there. Shape it to climb the whole lead (14 dB here): two of its sources peaked early and fell into the blow.
+- **A layer cut through an FFT keeps ringing to its end.** Rumble-cut booms (`lowcut`) too short for their cut ended
+  24 dB under their peak; every blow is now faded down to its end whatever its length.
+- **The thing's own folders, whole, went further than the Whip's**: Forge & Fantasy's crossbow, bow and arrow impact
+  folders, zapsplat's arrow impacts and Gamemaster's Bow_Arrow were each used whole, four takes another review had only
+  offered included and named; a take another cue ships (Bow_Release 02, 04, 06) still left out.
+
+### The Tyrant set's tricks (2026-12-04, `Assets/sounds/Review/TyrantSet/`, one round, set D shipped)
+
+Five moments of the T-Rex's equipment (`Sounds.Equipment.Tyrant`): the Rex Legs' stomp and its coming back, the Fossil
+Plate's bone shield growing and bursting, the Rex Skull's roar. Judged on the tricks' own effect film
+(`Assets/effects/tyrant/preview.sh`), whose SoundsCore stub already printed each cue. The README has every candidate,
+the levels and where each plays. What it added to the method:
+
+- **A boss's equipment is the boss's sounds at a player's size** (the user: "you can base off the trex sounds"): the
+  T-Rex's shipped files played 1.15-1.36 as fast, which undoes the 0.8 the boss was slowed by, with their dark space
+  cut short, and its voice's animal in takes the boss never plays. Its own files pass the fresh rule by the user's word;
+  every added layer (a hammer's punch, a blade's glint, a bubble, a sub) is fresh.
+- **A boss's sub-heavy hit needs midrange to read on a phone, and adding it does not make it louder.** Levelled to one
+  body, the war hammer and rock under the stomp raised the first 150 ms's midrange from 0.05-0.12 to 0.17-0.27: the
+  same loudness, punchier. Measure the first 150 ms, not the whole take, whose sub tail hides the change.
+- **Time a body's cue to its pose's timeline**: the roar holds to the jaw's clack at 1.1 s and dies by the body's
+  settle at 1.6 (`roarPose`), with the teeth shutting laid at 1.1.
+- **A trick's cue on a moving body rides it** (`Local.PlayOn`): the roar and the shield growing; the stomp and the burst
+  happen at a place.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,
@@ -1340,6 +1556,18 @@ place of its gunshot and sword layers. What it added to the method:
   and brush-head bursts each with their own power-on, run and power-off; and the robot vacuum pack, mostly room
   perspective). The only minigun-specific files in the library are Gamemaster's `gun_auto_barrel_spin_*` (slow, med,
   fast: start, loop, stops); there are no minigun shots.
+- On 2026-12-03 (zapsplat): `Guitar/` (acoustic guitar foley: nylon strums out of tune, string picks stopped by a
+  finger, tuning, a hand sliding up the fretboard, a grab of the neck, set down on carpet or leant on a wall; and
+  Dark Harmonics' 33 distorted guitar effects), `Monsters/Monster Fight` (monster hits, hurts and kills, bloody guts
+  squelches, small dying screeches, a body thrown against a wall, designed magical / warp / vanish kills: 19 of its
+  52 files are already in `Monster Sounds` and `Deep Growls`, the same audio under other metadata) and
+  `Impacts/Fantasy Game` (designed rock, gem and glass smashes with debris, chimed glass breaks, heavy thuds, wet and
+  magical hits; one file also in `Whooshes/Dark Magic`), its zip in `Zips/`.
+- On 2026-12-03, `Kenney/Casino Audio/` (CC0, from kenney.nl, its zip beside it): the library's only real dice (three
+  shakes in a cup, throws, grabs) and casino chips, for the Dice Cup. Kenney's free packs download through a signed
+  link: GET `kenney.nl/download-link/<the page's data-download-id>` with the page's cookies and Referer returns the
+  zip's `url`. Kenney has more CC0 audio packs (Interface Sounds, UI Audio, RPG Audio, checked on kenney.nl): look
+  there first for a real object the library lacks.
 - BeACastleLord's shard burst ice is Gamemaster `ice_spell_impact_shatter` (01, 02, 03, 05, 06, 08, 10), in this
   library too.
 - Gamemaster's sustained sci-fi files and the glitchedtones Force Field, Drone and Hover fade in and out: none is a

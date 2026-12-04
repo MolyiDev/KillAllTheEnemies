@@ -32,6 +32,7 @@ local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("Pla
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
@@ -76,6 +77,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -1938,8 +1940,11 @@ LobbyController.OnStart = function()
 	end
 	ContextActionService:BindAction("LobbyPadKeys", function(_, inputState, input: InputObject)
 		if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
-		local isShoulder = input.KeyCode == Enum.KeyCode.ButtonL1 or input.KeyCode == Enum.KeyCode.ButtonR1
-		if isScreenUp() or GamepadController.IsMenuOpen() or (isShoulder and RangeController.IsInside()) then
+		-- In the range, the keys that step through its guns (the shoulders by default) are its own.
+		local value = input.KeyCode.Value
+		local isRangeStep = KeybindsCore.IsBound(EKeybinds.PreviousGun, value)
+			or KeybindsCore.IsBound(EKeybinds.NextGun, value)
+		if isScreenUp() or GamepadController.IsMenuOpen() or (isRangeStep and RangeController.IsInside()) then
 			return Enum.ContextActionResult.Pass
 		end
 		local action = (actions :: any)[padActions[input.KeyCode]]
@@ -1959,14 +1964,18 @@ LobbyController.OnStart = function()
 	-- The class on show's ability cards: the triggers walk them.
 	local shownClass = DataCore.Classes.ById[Classes.EQUIPPED_CLASS] or DataCore.Classes.All[1]
 	local abilityCount = #shownClass.Abilities + 1
-	-- The triggers walk the row beside them: the ability cards, or EQUIPMENT's slot tabs.
+	-- The triggers walk the row beside them: the ability cards, or the picked piece's looks (as on the weapons screen).
 	local function stepRow(step: number)
 		if state.ClassesPage() == "Equipment" then
-			EquipmentController.StepFilter(step)
+			EquipmentController.StepLook(step)
 			return
 		end
 		SoundsCore.PlayHover()
 		actions.PickAbility((state.ShownAbility() - 1 + step) % abilityCount + 1)
+	end
+	-- A piece with only its own look has no row for them.
+	local function hasRow(): boolean
+		return state.ClassesPage() ~= "Equipment" or EquipmentController.HasLooks()
 	end
 	-- Each page its own first: the classes, or the piece picked on EQUIPMENT (never the cards of the page leaving,
 	-- still drawn as it fades, which the engine then left for the slot tabs).
@@ -1980,26 +1989,34 @@ LobbyController.OnStart = function()
 			local name = EquipmentController.SelectedName()
 			return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstPiece()
 		end,
-		-- A slot tab turned takes its cards with it: the selection goes to the piece it picks.
+		-- A slot tab is picked by walking onto it, and the selection stays there.
 		Refocus = function(): string
-			return `{state.ClassesPage()}{EquipmentController.Filter()}`
+			return state.ClassesPage()
 		end,
 		Prev = turnClassesPage,
 		Next = turnClassesPage,
 		Root = GamepadController.RootOf("Classes"),
 		Gui = "Classes",
 		Tabs = { First = "Tab1", Last = "Tab2" },
-		-- The pad walks the class list and the pieces alone (walking onto a piece picks it); every other button is a
-		-- key, from anywhere on the page. A equips (the class, or the picked piece on or off), X levels up the ability on
-		-- show or shows the piece on the character or not, Y opens the ?, L2 / R2 walk the ability cards or the slot
-		-- tabs (in the slots the row draws in to leave beside it).
-		List = { "ClassList", "Cards" },
+		-- The pad walks the class list, the pieces, the slot tabs over them and the WEARING and COSMETICS slots beside
+		-- the avatar alone (walking onto a piece or a tab picks it); every other button is a key, from anywhere on the
+		-- page. A equips (the class, or the picked piece on or off; nothing on a tab, which walking picked already; on a
+		-- slot, the slot's own press: a WEARING slot picks its piece, a COSMETICS slot draws it bare or again), X levels
+		-- up the ability on show or puts the look on show on its slot as a cosmetic or takes it off, Y opens the ?,
+		-- L2 / R2 walk the ability cards (in the slots the row draws in to leave beside it) or the piece's looks (off the
+		-- swatch row's ends, as on the weapons screen).
+		List = { "ClassList", "Cards", "Filters", "EquipmentSlots" },
 		-- The right stick turns the avatar on either page (avatarTurntable).
 		OwnsStick = true,
 		Keys = {
 			{
 				Key = Enum.KeyCode.ButtonA,
 				Button = { "Slab2", "Slab" },
+				When = function(): boolean
+					local selected = GuiService.SelectedObject
+					local parent = if selected then selected.Parent else nil
+					return not (parent and (parent.Name == "Filters" or parent.Name == "EquipmentSlots"))
+				end,
 				Press = function()
 					-- There is one class, worn already: its EQUIPPED slab has nothing to do yet.
 					if state.ClassesPage() == "Equipment" then EquipmentController.Press() end
@@ -2007,12 +2024,12 @@ LobbyController.OnStart = function()
 			},
 			{
 				Key = Enum.KeyCode.ButtonX,
-				Button = { "Slab1", "Switch" },
+				Button = { "Slab1", "Cosmetic" },
 				Press = function()
 					if state.ClassesPage() == "Classes" then
 						actions.UpgradeAbility(Classes.EQUIPPED_CLASS, state.ShownAbility())
 					else
-						EquipmentController.ToggleShown()
+						EquipmentController.ToggleCosmetic()
 					end
 				end,
 			},
@@ -2030,16 +2047,18 @@ LobbyController.OnStart = function()
 			},
 			{
 				Key = Enum.KeyCode.ButtonL2,
-				Button = { "PadSlotAbilityPrev", "PadSlotFilterPrev" },
+				Button = { "PadSlotAbilityPrev", "PadSlotLookPrev" },
 				Place = "Slot",
+				When = hasRow,
 				Press = function()
 					stepRow(-1)
 				end,
 			},
 			{
 				Key = Enum.KeyCode.ButtonR2,
-				Button = { "PadSlotAbilityNext", "PadSlotFilterNext" },
+				Button = { "PadSlotAbilityNext", "PadSlotLookNext" },
 				Place = "Slot",
+				When = hasRow,
 				Press = function()
 					stepRow(1)
 				end,

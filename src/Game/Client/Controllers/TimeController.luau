@@ -3,9 +3,10 @@
 -- motion is made here: gravity goes with the square of the scale and its speeds with the scale, which keeps every
 -- fall and jump the same shape, only slower. While the upgrade cards cover the screen, or a spider's web holds it
 -- (Bosses.Webbed), it neither walks nor jumps, and in a spider's web patch (Utils/spiderFx) it wades. The Speed card
--- is laid on here too: the walk is the client's.
+-- and the WalkSpeed equipment add are laid on here too: the walk is the client's.
 --
 -- This is the only writer of the local Humanoid's WalkSpeed, JumpPower and JumpHeight, and of Workspace.Gravity.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -13,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
@@ -56,7 +58,8 @@ local function stepBody()
 	if not body or not part then return end
 	local scale = TimeCore.TimeScale
 	local isStill = UpgradePickController.IsCovering() or TimeCore.GameClock < webbedUntil
-	local speed = UpgradesCore.WalkScale(UpgradePickController.GetStat(EUpgradesIds.Speed))
+	local speed =
+		UpgradesCore.WalkScale(UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed"))
 
 	local walkScale = if isStill
 		then 0

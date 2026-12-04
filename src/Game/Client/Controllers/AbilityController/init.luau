@@ -2,7 +2,6 @@
 -- the server only a slot and where it aimed (Abilities.Cast); what happens is AbilityService's. How every player's
 -- casts look is their kind's (Kinds/, one module a TAbilityKind), the caster's own drawn ahead of the server's word so
 -- the hands answer at once.
-local ContextActionService = game:GetService("ContextActionService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +12,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local MatchController = require(script.Parent.MatchController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
@@ -27,6 +27,7 @@ local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Types)
@@ -59,12 +60,9 @@ export type TSlot = {
 
 local AbilityController = {}
 
--- The abilities' keys by slot, and the ultimate's.
-AbilityController.KEYS = table.freeze({ Enum.KeyCode.Q, Enum.KeyCode.E })
-AbilityController.ULTIMATE_KEY = Enum.KeyCode.G
--- On a pad: the face buttons A leaves free (it jumps), the ultimate on the top one.
-AbilityController.PAD_KEYS = table.freeze({ Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonB })
-AbilityController.PAD_ULTIMATE_KEY = Enum.KeyCode.ButtonY
+-- The abilities' actions by slot (their keys are the player's, KeybindsCore), and the ultimate's.
+AbilityController.ACTIONS = table.freeze({ EKeybinds.AbilityOne, EKeybinds.AbilityTwo })
+AbilityController.ULTIMATE_ACTION = EKeybinds.Ultimate
 -- The class the server has this player on, its slots (the ultimate last) and the ultimate's meter.
 AbilityController.Class = AbilitiesCore.ClassOf(nil)
 AbilityController.Slots = {} :: { TSlot }
@@ -127,7 +125,10 @@ end
 -- as the server does.
 function AbilityController.CostOf(slot: TSlot): number
 	local price = AbilitiesCore.CastCost(slot.Ability, slot.Casts)
-	return UpgradesCore.Cost(price, UpgradePickController.GetStat(EUpgradesIds.Discount))
+	return UpgradesCore.Cost(
+		price,
+		UpgradePickController.GetStat(EUpgradesIds.Discount) + wornEquipment.StatOf("Discount")
+	)
 end
 
 function AbilityController.CooldownOf(ability: TData.TAbility): number
@@ -138,7 +139,7 @@ end
 function AbilityController.ChargeKillsOf(ability: TData.TAbility): number
 	return UpgradesCore.ChargeKills(
 		ability.ChargeKills or math.huge,
-		UpgradePickController.GetStat(EUpgradesIds.Overcharge)
+		UpgradePickController.GetStat(EUpgradesIds.Overcharge) + wornEquipment.StatOf("UltimateCharge")
 	)
 end
 
@@ -234,19 +235,17 @@ end
 
 AbilityController.OnStart = function()
 	setClass(AbilityController.Class, {})
-	for slot, key in AbilityController.KEYS do
-		ContextActionService:BindAction(`Ability{slot}`, function(_, state, input: InputObject)
-			if state == Enum.UserInputState.Begin and not isPadKeyBusy(input) then AbilityController.Cast(slot) end
-			return Enum.ContextActionResult.Sink
-		end, false, key, AbilityController.PAD_KEYS[slot])
+	for slot, action in AbilityController.ACTIONS do
+		KeybindsController.Bind(action, function(isDown: boolean, input: InputObject)
+			if isDown and not isPadKeyBusy(input) then AbilityController.Cast(slot) end
+		end)
 	end
 
-	ContextActionService:BindAction("Ultimate", function(_, state, input: InputObject)
-		if state == Enum.UserInputState.Begin and not isPadKeyBusy(input) then
+	KeybindsController.Bind(AbilityController.ULTIMATE_ACTION, function(isDown: boolean, input: InputObject)
+		if isDown and not isPadKeyBusy(input) then
 			AbilityController.Cast(AbilitiesCore.UltimateSlot(AbilityController.Class))
 		end
-		return Enum.ContextActionResult.Sink
-	end, false, AbilityController.ULTIMATE_KEY, AbilityController.PAD_ULTIMATE_KEY)
+	end)
 
 	-- After WeaponController's PreRender, so the aim is the view as shown.
 	RunService.PreRender:Connect(step)

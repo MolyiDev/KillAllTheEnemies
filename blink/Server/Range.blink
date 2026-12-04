@@ -10,7 +10,8 @@ event Offer {
 }
 
 -- To everybody: a shot's damage on one of the range's dummies (its index in RangeCore.DUMMIES), the shooter, and what
--- it did: 0 a hit, 1 a kill (it falls and stands back up), 2 an overkill (a blow worth OVERKILL_SHARE of its health).
+-- it did: 0 a hit, 1 a kill (it falls and stands back up), 2 an overkill (a blow worth OVERKILL_SHARE of its health),
+-- 3 knocked flat by a trick's shove (no damage: it falls and stands back up whole).
 -- A volley that hits a dummy with several pellets is one Hit. Last, whether the shot was a crit (GunsCore.Tune.CRIT_*),
 -- drawn harder.
 event Hit {
@@ -18,4 +19,22 @@ event Hit {
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, CharacterInstanceId.Type, f32, u8, boolean)
+}
+
+-- To one player: the range's zombie (RangeTricksService) landed a blow on them. (what it took of their range health
+-- after their pieces' tricks and armour, 0 when a shield took it whole; the health left; their range maximum)
+event Struck {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u16, u16)
+}
+
+-- To everybody: one of the range's biters (RangeCore.BITERS, by its index as in Hit) winds up a blow at the character
+-- of this id; its arms come down RangeCore.BITE.WINDUP later.
+event Swing {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type)
 }

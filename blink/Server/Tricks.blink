@@ -1,0 +1,23 @@
+import "../Types/CharacterInstanceId.blink"
+import "../Types/Vec.blink"
+
+-- To everybody: a piece's trick went off on a character (EquipmentTricksService), for its effects and sounds.
+-- (character, what happened: 1 a roar, 2 a bone shield grown, 3 a bone shield burst, 4 a stomp, 5 a bone shield gone
+-- with its wearer (downed, out of the range); a point: where the character stood, where the blow the shield took came
+-- from, where the stomp landed). A stomp goes to everybody but its wearer, who drew it as they landed.
+event Fired {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8, Vec.Type)
+}
+
+-- To the wearer: when each of their tricks is ready again, so their own stomp is drawn the moment they land and their
+-- pieces glint as each comes back. (the trick's number in TricksCore's order: 1 Roar, 2 BoneShield, 3 Stomp; seconds
+-- from now, 0 ready; 255 seconds: not worn)
+event Charged {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, f32)
+}

@@ -5,6 +5,7 @@
 -- (Take) and hands back the corpse it threw (Fly), and SpatulaController draws every flight (OnFlying).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local launches = {}
 
@@ -22,8 +23,10 @@ local Tune = table.freeze({
 	GENERATIONS = SpatulaTune.BOWL_GENERATIONS + 1,
 })
 
--- A swing seen: `Left` is how many more bodies it may have killed (the most it meets).
+-- A swing seen: `Left` is how many more bodies it may have killed (the most it meets); `Gun` as its holder has it,
+-- whose reaches its whole chain keeps.
 type TSwing = {
+	Gun: TData.TGun?,
 	Feet: Vector3,
 	Way: Vector3,
 	Reach: number,
@@ -33,8 +36,9 @@ type TSwing = {
 	Until: number,
 }
 
--- A body thrown: its flight on os.clock, which generation of its chain, whether it is a flip's.
+-- A body thrown: its flight on os.clock, which generation of its chain, whether it is a flip's, and its swing's gun.
 export type TLaunch = {
+	Swing: TData.TGun?,
 	Flight: SpatulaCore.TFlight,
 	LeftAt: number,
 	Generation: number,
@@ -44,7 +48,7 @@ export type TLaunch = {
 local swings: { TSwing } = {}
 local flying: { TLaunch } = {}
 -- Where a flip's body came down a moment ago: its kills are thrown away from it.
-local landings: { { At: Vector3, Until: number } } = {}
+local landings: { { At: Vector3, Gun: TData.TGun?, Radius: number, Until: number } } = {}
 
 -- Called for every flight a body starts (with the corpse it is), to draw it. SpatulaController sets it.
 launches.OnFlying = nil :: ((launch: TLaunch, corpse: any) -> ())?
@@ -68,26 +72,29 @@ local function prune(now: number)
 	end
 end
 
--- A swing number `count` from a holder whose feet are at `feet`, along the flat unit `way`, now.
-function launches.Swing(feet: Vector3, way: Vector3, count: number)
+-- A swing number `count` of `gun` (as its holder has it) from a holder whose feet are at `feet`, along the flat unit
+-- `way`, now.
+function launches.Swing(feet: Vector3, way: Vector3, count: number, gun: TData.TGun?)
 	local now = os.clock()
 	prune(now)
-	local reach, cosHalf, most = SpatulaCore.Sector(count)
+	local reach, cosHalf, most = SpatulaCore.Sector(count, gun)
 	swings[#swings + 1] = {
+		Gun = gun,
 		Feet = feet,
 		Way = way,
 		Reach = reach + Tune.REACH_SLACK,
 		CosHalf = math.cos(math.min(math.acos(cosHalf) + math.rad(Tune.ANGLE_SLACK_DEG), math.pi)),
-		IsFlip = SpatulaCore.IsFlip(count),
+		IsFlip = SpatulaCore.IsFlip(count, gun),
 		Left = most,
 		Until = now + Tune.HOLD_SECONDS,
 	}
 end
 
--- Where a flip's body came down, now: what dies round it is thrown away from it.
-function launches.Landed(at: Vector3)
+-- Where a flip's body of a swing of `gun` came down, now: what dies round it is thrown away from it.
+function launches.Landed(at: Vector3, gun: TData.TGun?)
 	local now = os.clock()
-	landings[#landings + 1] = { At = at, Until = now + Tune.HOLD_SECONDS }
+	landings[#landings + 1] =
+		{ At = at, Gun = gun, Radius = SpatulaCore.LandRadius(gun), Until = now + Tune.HOLD_SECONDS }
 end
 
 local function fromSwing(feet: Vector3, now: number): TLaunch?
@@ -98,14 +105,19 @@ local function fromSwing(feet: Vector3, now: number): TLaunch?
 		if not SpatulaCore.InSector(dx, dz, 1, swing.Way.X, swing.Way.Z, swing.Reach, swing.CosHalf) then continue end
 		swing.Left -= 1
 		local way = SpatulaCore.Away(swing.Feet, feet, swing.Way)
-		return { Flight = SpatulaCore.Bat(feet, way, swing.IsFlip), LeftAt = now, Generation = 1, IsFlip = swing.IsFlip }
+		return {
+			Swing = swing.Gun,
+			Flight = SpatulaCore.Bat(feet, way, swing.IsFlip),
+			LeftAt = now,
+			Generation = 1,
+			IsFlip = swing.IsFlip,
+		}
 	end
 	return nil
 end
 
 local function fromFlying(feet: Vector3, now: number): TLaunch?
-	local reachSq = (SpatulaTune.BOWL_RADIUS * Tune.BOWL_SLACK) ^ 2
-	local best, bestSq = nil, reachSq
+	local best, bestSq = nil, math.huge
 	local bestAt = Vector3.zero
 	for _, launch in flying do
 		if launch.IsFlip or launch.Generation >= Tune.GENERATIONS then continue end
@@ -115,22 +127,36 @@ local function fromFlying(feet: Vector3, now: number): TLaunch?
 		local along = math.clamp((feet - flight.From):Dot(flight.Way) / flight.Speed, 0, t)
 		local at = SpatulaCore.At(flight, along)
 		local dx, dz = feet.X - at.X, feet.Z - at.Z
-		if dx * dx + dz * dz < bestSq then
-			best, bestSq, bestAt = launch, dx * dx + dz * dz, at
+		local distanceSq = dx * dx + dz * dz
+		-- Each within its own swing's bowling reach.
+		local bowlRadius = SpatulaCore.Bowl(launch.Swing)
+		if distanceSq < (bowlRadius * Tune.BOWL_SLACK) ^ 2 and distanceSq < bestSq then
+			best, bestSq, bestAt = launch, distanceSq, at
 		end
 	end
 	if not best then return nil end
 	local way = SpatulaCore.Deflect(best.Flight.Way, bestAt, feet)
-	return { Flight = SpatulaCore.Bat(feet, way, false), LeftAt = now, Generation = best.Generation + 1, IsFlip = false }
+	return {
+		Swing = best.Swing,
+		Flight = SpatulaCore.Bat(feet, way, false),
+		LeftAt = now,
+		Generation = best.Generation + 1,
+		IsFlip = false,
+	}
 end
 
 local function fromLanding(feet: Vector3, now: number): TLaunch?
-	local reachSq = (SpatulaTune.LAND_RADIUS + Tune.REACH_SLACK) ^ 2
 	for _, landing in landings do
 		local dx, dz = feet.X - landing.At.X, feet.Z - landing.At.Z
-		if dx * dx + dz * dz > reachSq then continue end
+		if dx * dx + dz * dz > (landing.Radius + Tune.REACH_SLACK) ^ 2 then continue end
 		local way = SpatulaCore.Away(landing.At, feet, Vector3.new(dx, 0, dz))
-		return { Flight = SpatulaCore.Bat(feet, way, false), LeftAt = now, Generation = 2, IsFlip = false }
+		return {
+			Swing = landing.Gun,
+			Flight = SpatulaCore.Bat(feet, way, false),
+			LeftAt = now,
+			Generation = 2,
+			IsFlip = false,
+		}
 	end
 	return nil
 end

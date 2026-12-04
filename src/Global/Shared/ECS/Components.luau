@@ -50,6 +50,9 @@ local Components = {
 	Immunity = jecs.component() :: jecs.Id<number>,
 	-- What every blow on the body is multiplied by while it is set in foam (AbilityService). Removed when it ends.
 	Brittle = jecs.component() :: jecs.Id<number>,
+	-- What every blow on the body is multiplied by for its debuffs (DebuffsService: a curse, chilled through). Removed
+	-- when none is left.
+	Vulnerable = jecs.component() :: jecs.Id<number>,
 	-- On a boss a wave brought (RoundService): the health scale its summons and young take, under its own
 	-- (RoundCore.GetSummonHealthScale). Without it they take the boss's.
 	SummonScale = jecs.component() :: jecs.Id<number>,

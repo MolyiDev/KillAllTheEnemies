@@ -1,6 +1,6 @@
 -- The skip vote under every scene that holds the match (CutsceneService): a boss's intro, the aircraft bringing the
--- squad in or taking whoever extracts out. HOLD TO SKIP sits at the bottom right while one plays: held (Space, a pad's X,
--- or the plate itself under a finger or the mouse) it fills, ticking up, and once full the vote goes to the server and
+-- squad in or taking whoever extracts out. HOLD TO SKIP sits at the bottom right while one plays: held (the player's
+-- SKIP SCENE keys, Space and a pad's X by default, or the plate itself under a finger or the mouse) it fills, ticking up, and once full the vote goes to the server and
 -- the plate shows how many of the squad have held. Once everybody has, the server skips the scene: OnSkipped tells the
 -- scene playing to cut to its end.
 local ContextActionService = game:GetService("ContextActionService")
@@ -14,12 +14,16 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -33,6 +37,8 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 
 local ACTION = "CutsceneSkip"
+local SKIP_KEY = KeybindsController.Key(EKeybinds.SkipScene, EKeybindsPlatform.PC)
+local SKIP_PAD_KEY = KeybindsController.Key(EKeybinds.SkipScene, EKeybindsPlatform.Gamepad)
 
 -- Px at 1080, from the screen's bottom right.
 local Layout = table.freeze({
@@ -43,7 +49,7 @@ local Layout = table.freeze({
 	KEY = 38,
 	KEY_X = 16,
 	KEY_GAP = 12,
-	-- The keyboard's Space cap is a wide key; the plate grows by what it adds over a square one.
+	-- The keyboard's cap is a wide key (SPACE by default); the plate grows by what it adds over a square one.
 	SPACE_KEY = 76,
 	SPACE_TEXT = 16,
 	TEXT = 25,
@@ -165,7 +171,7 @@ local function plate()
 		return now() - sentAt()
 	end
 	local isKeyboard = function(): boolean
-		return not Pad.IsActive() and not Pad.IsTouch()
+		return not Pad.IsActive() and not Pad.IsTouch() and SKIP_KEY() ~= nil
 	end
 	local keyWidth = derive(function(): number
 		return if isKeyboard() then Layout.SPACE_KEY else Layout.KEY
@@ -241,11 +247,14 @@ local function plate()
 						FontFace = Font.Display,
 						TextSize = Layout.SPACE_TEXT,
 						TextColor3 = Palette.White,
-						Text = "SPACE",
+						Text = function()
+							local key = SKIP_KEY()
+							return if key then Components.KeyLabel(key) else ""
+						end,
 						ZIndex = 2,
 					}),
 				}),
-				Components.PadGlyph(Enum.KeyCode.ButtonX, Layout.KEY, {
+				Components.PadGlyph(SKIP_PAD_KEY, Layout.KEY, {
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.new(0, Layout.KEY_X, 0.5, 0),
 					ZIndex = 4,
@@ -382,9 +391,12 @@ ServerNetworkCutscenes.Skipped.On(function()
 	CutsceneController.OnSkipped:Fire()
 end)
 
-CutsceneController.OnStart = function()
-	vide.mount(plate, LocalPlayer:WaitForChild("PlayerGui"))
-	-- Above the default bindings (Space is jump): while a scene plays, Space skips and nothing else.
+-- Above the default bindings and KeybindsController (Space is jump by default): while a scene plays, its skip keys
+-- skip it and do nothing else.
+local function bindSkip()
+	ContextActionService:UnbindAction(ACTION)
+	local keys = KeybindsCore.Bindables(EKeybinds.SkipScene)
+	if #keys == 0 then return end
 	ContextActionService:BindActionAtPriority(ACTION, function(_, inputState: Enum.UserInputState)
 		if not isUp then return Enum.ContextActionResult.Pass end
 		if inputState == Enum.UserInputState.Begin then
@@ -393,7 +405,15 @@ CutsceneController.OnStart = function()
 			hold(false)
 		end
 		return Enum.ContextActionResult.Sink
-	end, false, Enum.ContextActionPriority.High.Value, Enum.KeyCode.Space, Enum.KeyCode.ButtonX)
+	end, false, Enum.ContextActionPriority.High.Value, table.unpack(keys))
+end
+
+CutsceneController.OnStart = function()
+	vide.mount(plate, LocalPlayer:WaitForChild("PlayerGui"))
+	bindSkip()
+	KeybindsCore.OnChanged:Connect(function(action: string)
+		if action == EKeybinds.SkipScene then bindSkip() end
+	end)
 	RunService.PreRender:Connect(step)
 end
 

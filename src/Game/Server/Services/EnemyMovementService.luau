@@ -80,6 +80,7 @@ local tick: enemiesUpdate.TTick = {
 	Lures = {},
 	Focuses = {},
 	Veers = {},
+	Slows = {},
 	Ways = {},
 	BarricadeIds = {},
 	BarricadeCenters = {},
@@ -116,6 +117,8 @@ local tick: enemiesUpdate.TTick = {
 		if EnemyWorld:contains(enemy) then EnemiesService.Remove(enemy, true) end
 	end,
 }
+-- When each slowed body (tick.Slows) walks at its own speed again, on the enemy clock.
+local slowedUntil: { [any]: number } = {}
 -- Reset to 0 after each step rather than carrying the remainder: carrying it raises the effective rate ~17% and
 -- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
 local accumulator = 0
@@ -132,6 +135,19 @@ function EnemyMovementService.Push(enemyEntities: { any }, direction: Vector3, s
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
 		pushes[enemyEntity] = (pushes[enemyEntity] or vector.zero) + shove
+	end
+end
+
+-- Slows `enemyEntities` to walk at `share` of their speed for `seconds` of enemy time: a slow, never a hold (a body
+-- slowed again walks at the stronger share until the later end). A boss walks on.
+function EnemyMovementService.Slow(enemyEntities: { any }, share: number, seconds: number)
+	local slows = tick.Slows :: { [any]: number }
+	local untilAt = TimeCore.EnemyClock + seconds
+	for _, enemyEntity in enemyEntities do
+		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		local current = slows[enemyEntity]
+		slows[enemyEntity] = if current then math.min(current, share) else share
+		slowedUntil[enemyEntity] = math.max(slowedUntil[enemyEntity] or 0, untilAt)
 	end
 end
 
@@ -196,6 +212,17 @@ function EnemyMovementService.TakeWay(enemyEntity: any): number?
 	local way = ways[enemyEntity]
 	ways[enemyEntity] = nil
 	return way
+end
+
+-- Every slow whose time is up lets its body go.
+local function expireSlows()
+	local slows = tick.Slows :: { [any]: number }
+	local now = TimeCore.EnemyClock
+	for enemyEntity, untilAt in slowedUntil do
+		if now < untilAt then continue end
+		slowedUntil[enemyEntity] = nil
+		slows[enemyEntity] = nil
+	end
 end
 
 -- This tick's part of every shove, written as the Force the movement update reads (a velocity, for a Mass of 1).
@@ -288,6 +315,9 @@ end
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	tick.Focuses[entity] = nil
 	tick.Veers[entity] = nil
+	local slows = tick.Slows :: { [any]: number }
+	slows[entity] = nil
+	slowedUntil[entity] = nil
 	local ways = tick.Ways :: { [any]: number }
 	ways[entity] = nil
 end)
@@ -310,6 +340,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	gatherTargets()
 	applyPushes()
+	if next(slowedUntil) ~= nil then expireSlows() end
 	table.clear(aggroCounts)
 	stream(enemiesUpdate(WalkQuery, tick, aggroCounts))
 end)
