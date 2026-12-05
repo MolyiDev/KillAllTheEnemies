@@ -16,7 +16,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
-local AbilityController = require(script.Parent.AbilityController)
+local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local BossController = require(script.Parent.BossController)
 local CoinsController = require(script.Parent.CoinsController)
 local DefensePlacementController = require(script.Parent.DefensePlacementController)
@@ -47,11 +47,12 @@ local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local doubleGems = require(ReplicatedStorage.Shared.Utils.doubleGems)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local Announce = require(script.Announce)
+local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local BarJuice = require(script.BarJuice)
@@ -152,14 +153,6 @@ local Tune = table.freeze({
 	-- Full, it thumps in the hands.
 	LEAVE_RUMBLE = 0.4,
 	LEAVE_RUMBLE_SECONDS = 0.12,
-	-- An ability's cooldown shade and the ultimate's charge bar move in this many steps, about one a pixel.
-	COOLDOWN_STEPS = 96,
-	CHARGE_STEPS = 114,
-	-- What each ability's slot wears, by kind.
-	ABILITY_ACCENTS = {
-		Decoy = Theme.Palette.Pink,
-		FoamCannon = Theme.Palette.Steel,
-	},
 })
 -- The HUD's roots (hudRoot): over the floating numbers (-3), under the mutation and drop cards (2). The squad screen
 -- opens over the upgrade cards (10) and the hurt vignette (11) too, under the settings screen (15).
@@ -190,9 +183,10 @@ for slot, ability in AbilityController.Class.Abilities do
 		Slot = slot,
 		Name = ability.Name,
 		Kind = ability.Kind,
+		Icon = ability.Icon,
 		Key = KeybindsController.Key(AbilityController.ACTIONS[slot], EKeybindsPlatform.PC),
 		PadKey = KeybindsController.Key(AbilityController.ACTIONS[slot], EKeybindsPlatform.Gamepad),
-		Accent = Tune.ABILITY_ACCENTS[ability.Kind] or Theme.Palette.Steel,
+		Accent = AbilityColumn.AccentOf(ability.Kind),
 		Cost = source(ability.Cost or 0),
 		Cooling = source(0),
 		Seconds = source(0),
@@ -354,10 +348,12 @@ local state: Types.THudState = {
 		BarAt = source(Hotbar.HEALTH),
 	},
 	Abilities = abilities,
+	ClassId = source(AbilityController.Class.Id),
 	Ultimate = {
 		Slot = #abilities + 1,
 		Name = AbilityController.Class.Ultimate.Name,
 		Kind = AbilityController.Class.Ultimate.Kind,
+		Icon = AbilityController.Class.Ultimate.Icon,
 		Key = KeybindsController.Key(AbilityController.ULTIMATE_ACTION, EKeybindsPlatform.PC),
 		PadKey = KeybindsController.Key(AbilityController.ULTIMATE_ACTION, EKeybindsPlatform.Gamepad),
 		Charge = source(0),
@@ -884,13 +880,16 @@ end
 
 -- `gameNow` for what runs on the match's clock (cooldowns, the beam), `now` for the HUD's own gestures.
 local function updateAbilities(now: number, gameNow: number)
+	-- The server names the class after the HUD is up.
+	AbilityColumn.FollowClass(state, AbilityController.Class)
+
 	local slots = AbilityController.Slots
 	for _, card in state.Abilities do
 		local slot = slots[card.Slot]
 		if not slot then continue end
 		local left = math.max(slot.ReadyAt - gameNow, 0)
 		local cooldown = if slot.Ability.Cooldown then AbilityController.CooldownOf(slot.Ability) else 1
-		local cooling = math.ceil(left / cooldown * Tune.COOLDOWN_STEPS) / Tune.COOLDOWN_STEPS
+		local cooling = AbilityColumn.Cooling(left, cooldown)
 		card.Cost(AbilityController.CostOf(slot))
 		if cooling == 0 and card.Cooling() > 0 then stamp(card.ReadyAt, now) end
 		card.Cooling(cooling)
@@ -919,13 +918,9 @@ local function updateAbilities(now: number, gameNow: number)
 
 	local share = math.clamp(AbilityController.Charge / needed - owedShare, 0, 1)
 	local beamLeft = AbilityController.BeamUntil - gameNow
-	ultimate.Charge(math.floor(share * Tune.CHARGE_STEPS) / Tune.CHARGE_STEPS)
+	ultimate.Charge(AbilityColumn.Charge(share))
 	ultimate.IsReady(share >= 1)
-	ultimate.Burning(
-		if beamLeft > 0
-			then math.ceil(beamLeft / math.max(AbilityController.BeamSeconds, 1e-3) * Tune.CHARGE_STEPS) / Tune.CHARGE_STEPS
-			else 0
-	)
+	ultimate.Burning(AbilityColumn.Burning(beamLeft, AbilityController.BeamSeconds))
 	if AbilityController.ChargedAt ~= chargedSeen and owedShare == 0 then
 		chargedSeen = AbilityController.ChargedAt
 		stamp(ultimate.ChargedAt, now)

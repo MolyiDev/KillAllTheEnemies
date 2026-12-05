@@ -25,15 +25,15 @@ EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TE
 -- One stat each, a stat no single piece gives, or none and a Text saying how the set ties its pieces' tricks together
 -- (TricksCore.SETS): the equipment screen writes either on one row.
 EquipmentCore.SETS = table.freeze({
-	Berserk = table.freeze({
-		Name = "Berserk",
-		Stats = table.freeze({ table.freeze({ Stat = "Damage", Value = 0.15 }) }),
-	}),
-	Mage = table.freeze({ Name = "Mage", Stats = table.freeze({ table.freeze({ Stat = "Haste", Value = 0.25 }) }) }),
 	Tyrant = table.freeze({
 		Name = "Tyrant",
 		Stats = table.freeze({}),
 		Text = "STOMPS REGROW SHIELD, 2X ROARS",
+	}),
+	Brood = table.freeze({
+		Name = "Brood",
+		Stats = table.freeze({}),
+		Text = "IMPALE EVERY 12, POISON STABS, SILK UNDER",
 	}),
 }) :: { [string]: TData.TEquipmentSet }
 -- A save with nothing in it: what a profile holds before its first change.

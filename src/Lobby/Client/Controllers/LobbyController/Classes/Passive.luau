@@ -1,0 +1,252 @@
+--!nonstrict
+-- A class's passive on the classes screen (PlanAbilities.md: a class above Rare has one): a plate on the front of the
+-- stage's floor, under the avatar, in the class's rarity: its picture in a box, PASSIVE, its name and its line. The
+-- passive is the class itself, always on and never bought, so it stands with the class on its stage rather than among
+-- the abilities, whose panel is for picking and levelling. It is read, never pressed: no hover and no press. It acts as
+-- it lands (its picture thumps and a ring goes out of its box), as the passive will each time it goes off in a match.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local create = vide.create
+local derive = vide.derive
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+
+-- In the stage's px at 1080, x from the screen's middle: the plate's middle and size (its top just over the floor's
+-- front edge, its bottom clear of EXIT's brackets), and inside it the picture's box, the PASSIVE tag, the name and the
+-- line.
+local Layout = table.freeze({
+	MIDDLE_Y = 898,
+	SIZE = Vector2.new(600, 76),
+	BOX = Vector2.new(10, 9),
+	BOX_SIZE = 58,
+	GLYPH = 44,
+	TEXT_X = 84,
+	TAG_Y = 11,
+	TAG_SIZE = Vector2.new(112, 26),
+	TAG_TEXT = 20,
+	NAME_Y = 9,
+	NAME_GAP = 12,
+	NAME_TEXT = 28,
+	LINE_Y = 43,
+	LINE_TEXT = 20,
+})
+
+local Colors = table.freeze({
+	BOX_FACE = Color3.fromRGB(40, 35, 60),
+	-- The card's edge and the box's are the accent this much darker, as a class card's.
+	CARD_EDGE = 0.77,
+	BOX_EDGE = 0.65,
+	TINT = 0.16,
+})
+
+-- Seconds and sizes of its gestures: it rises this far (px) and grows from this share as it comes in, the tag stamps
+-- down from this much bigger this long after, and as it acts the picture thumps by this share and swings (deg), and the
+-- ring grows to this many times the box as it fades.
+local Gesture = table.freeze({
+	RISE = 26,
+	GROW_FROM = 0.9,
+	IN = 0.4,
+	TAG_DELAY = 0.22,
+	TAG = 0.3,
+	STAMP = 0.6,
+	ACT_DELAY = 0.32,
+	ACT = 0.6,
+	THUMP = 0.35,
+	SWING = 14,
+	RING = 0.7,
+	RING_GROWTH = 2.6,
+	RING_PX = 3,
+	GLOW = 0.8,
+	GLOW_ACT = 0.45,
+})
+
+local Passive = {}
+
+local function shade(color: Color3, share: number): Color3
+	return Color3.new(color.R * share, color.G * share, color.B * share)
+end
+
+local function label(props: { [any]: any }): TextLabel
+	return create("TextLabel")({
+		BackgroundTransparency = 1,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextYAlignment = Enum.TextYAlignment.Top,
+		FontFace = Font.Display,
+		TextColor3 = Palette.White,
+		ZIndex = 5,
+		props,
+	})
+end
+
+export type TSpec = {
+	Class: TData.TClass,
+	-- The clock, and when the plate starts in (the page coming up or this class picked, its own delay laid on).
+	Now: () -> number,
+	At: () -> number,
+	-- Whether its page is on show: off it, it stands as it is and leaves with the page.
+	IsShown: () -> boolean,
+}
+
+-- The plate for `spec.Class`'s passive, or nil for a class with none.
+function Passive.Build(spec: TSpec): Frame?
+	local passive = spec.Class.Passive
+	if not passive then return nil end
+
+	local rarity = Theme.Rarities[spec.Class.Rarity]
+	local accent = rarity.Accent
+	-- 0 to 1 as it comes in, and its tag; 1 off the page.
+	local arrived = derive(function(): number
+		if not spec.IsShown() then return 1 end
+		return Progress(spec.Now(), spec.At(), Gesture.IN)
+	end)
+	local tagIn = derive(function(): number
+		if not spec.IsShown() then return 1 end
+		return Progress(spec.Now(), spec.At(), Gesture.TAG, Gesture.TAG_DELAY)
+	end)
+	-- Its act, 0 to 1, as it lands.
+	local acting = derive(function(): number
+		if not spec.IsShown() then return 1 end
+		return Progress(spec.Now(), spec.At(), Gesture.ACT, Gesture.ACT_DELAY)
+	end)
+	local ring = derive(function(): number
+		return math.min(1, acting() / Gesture.RING)
+	end)
+	local size = Layout.SIZE
+	local box = Layout.BOX_SIZE
+
+	return create("Frame")({
+		Name = "Passive",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			local rise = Gesture.RISE * (1 - Motion.Decelerate(arrived()))
+			return UDim2.new(0.5, 0, 0, Layout.MIDDLE_Y + math.round(rise))
+		end,
+		Size = UDim2.fromOffset(size.X, size.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UIScale")({
+			Scale = function()
+				return Gesture.GROW_FROM + (1 - Gesture.GROW_FROM) * Motion.OutBack(arrived())
+			end,
+		}),
+		Components.FadeGroup("Plate", function(): number
+			return Motion.Out(arrived())
+		end, { Size = UDim2.fromScale(1, 1) }, {
+			Components.Card({
+				Accent = shade(accent, Colors.CARD_EDGE),
+				Glow = accent,
+				GlowTransparency = function()
+					return Gesture.GLOW - Gesture.GLOW_ACT * Motion.Bump(acting())
+				end,
+				Tint = Colors.TINT,
+				Edge = 3,
+				Wide = true,
+			}, {
+				Name = "Card",
+				Size = UDim2.fromScale(1, 1),
+				Components.Sheen(arrived, 3),
+				create("Frame")({
+					Name = "GlyphBox",
+					Position = UDim2.fromOffset(Layout.BOX.X, Layout.BOX.Y),
+					Size = UDim2.fromOffset(box, box),
+					BackgroundColor3 = Colors.BOX_FACE,
+					BorderSizePixel = 0,
+					ZIndex = 4,
+					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+					Components.Border(2, {
+						{ Name = "Edge", Px = 2, Color = shade(accent, Colors.BOX_EDGE) },
+					}),
+					Components.Picture(passive.Icon, {
+						Name = "Glyph",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Components.PictureBox(Layout.GLYPH),
+						ZIndex = 6,
+						Rotation = function()
+							return Gesture.SWING * Motion.Swing(acting())
+						end,
+						create("UIScale")({
+							Scale = function()
+								return 1 + Gesture.THUMP * Motion.Bump(acting())
+							end,
+						}),
+					}),
+					-- The act's ring, out of the box and away.
+					create("Frame")({
+						Name = "Ring",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = function()
+							local grown = 1 + (Gesture.RING_GROWTH - 1) * Motion.Decelerate(ring())
+							return UDim2.fromOffset(math.round(box * grown), math.round(box * grown))
+						end,
+						BackgroundTransparency = 1,
+						Visible = function()
+							return ring() < 1
+						end,
+						ZIndex = 5,
+						create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+						create("UIStroke")({
+							Color = accent,
+							Thickness = Gesture.RING_PX,
+							Transparency = function()
+								return Motion.Accelerate(ring())
+							end,
+						}),
+					}),
+				}),
+				Components.Tag({
+					Accent = accent,
+					Text = "PASSIVE",
+					IsInk = rarity.IsInk,
+					Height = Layout.TAG_SIZE.Y,
+					Width = Layout.TAG_SIZE.X,
+					TextSize = Layout.TAG_TEXT,
+					Pad = 0,
+				}, {
+					Name = "Tag",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(
+						Layout.TEXT_X + Layout.TAG_SIZE.X / 2,
+						Layout.TAG_Y + Layout.TAG_SIZE.Y / 2
+					),
+					ZIndex = 5,
+					create("UIScale")({
+						Scale = function()
+							local t = tagIn()
+							return if t <= 0 then 0 else 1 + Gesture.STAMP * (1 - Motion.Decelerate(t))
+						end,
+					}),
+				}),
+				label({
+					Name = "PassiveName",
+					Position = UDim2.fromOffset(Layout.TEXT_X + Layout.TAG_SIZE.X + Layout.NAME_GAP, Layout.NAME_Y),
+					Size = UDim2.fromOffset(
+						size.X - Layout.TEXT_X - Layout.TAG_SIZE.X - Layout.NAME_GAP,
+						Layout.NAME_TEXT
+					),
+					TextSize = Layout.NAME_TEXT,
+					Text = string.upper(passive.Name),
+				}),
+				label({
+					Name = "Line",
+					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.LINE_Y),
+					Size = UDim2.fromOffset(size.X - Layout.TEXT_X - 12, Layout.LINE_TEXT + 4),
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.LINE_TEXT,
+					TextColor3 = Palette.Lavender,
+					Text = passive.Description,
+				}),
+			}),
+		}),
+	})
+end
+
+return Passive

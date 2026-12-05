@@ -7,7 +7,8 @@ run did not move. On 2026-12-02 the tools learned crits, the overkill pierce and
 the ladder and four guns were set again for them (section 9, "Crits and jackpots"). Read it before adding a gun or
 changing one's numbers in `src/Global/Data/Guns`. Section 7 is what abilities cost in a run, section 8 how hard a boss
 hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each gun
-step is bought, how tough a body is. Section 10 is what the daily rewards pay.
+step is bought, how tough a body is. Section 10 is what the daily rewards pay, section 11 what a boss's whole set of
+equipment is worth in a run.
 
 ## 1. The ladder a run climbs
 
@@ -68,7 +69,7 @@ The scores on 2026-12-02, the spacing to keep, with each gun's damage a second i
 | 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
 | 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136) |
 | 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), SCAR 3.96 (266), Sniper 4.29 (224), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304) |
-| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Laser Cannon 6.48 (594), Eye Book 6.60 (933) |
+| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.78 (616, the Minotaur bundle's) |
 
 Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
 2026-11-29 ones (0.31, 1.59, 2.82, 4.70), and every boss column is about 10% over what it was, as every boss's health
@@ -231,6 +232,21 @@ scored 2.66 and 62 2.77. A player who backs off to keep the crowd at the lash's 
 counts. Its weakest crowd is the small one (1.10 into 6 bodies); 61 still takes a wave 1 Basic (33) in one crack at any
 reach. With the crack 0.28 s after the press (CRACK_AFTER, from 0.17: the wind-up was a snap, 2026-12-03) it scores 2.73
 (149), the same within the tool's noise.
+
+**A combo of sweeps and a slam (the Double Axe, 2026-12-04)** is dealt in the tools as `WeaponService/Spells/Chop`
+deals it (`crowd.luau`): the player swings at the nearest body once one is in a sweep's reach; a sweep lands on every
+body within `AxeCore` REACH and GRACE and 90 degrees either side of the aim as its slash reaches it, the survivors
+shoved away; every fifth swing is the slam, SLAM_SCALE (3) times as hard, bursting 11 studs round a point 6.5 ahead (where its head lands) and
+running a fissure 3.5 wide on to 46 studs. The tool's player stands at full health, so the rage (up to twice the damage
+at a fifth of the holder's health) and the heal on each kill are never in its score: a player fighting hurt gets more
+than it counts. **Its worth is its reach, not its damage**: a sweep kills what it reaches, so at 20 studs 160 to 320
+every 0.45 to 0.55 s all scored 5.07 to 5.13. As a tier 3 Legendary (round 1, one cleave 75 degrees either side) 18
+studs scored 4.66. As the tier 4 Mythic (the user's, round 2) at 200 every 0.5 s: 24 studs 5.46, 28 5.92, 32 6.48, 33
+6.61, **34 scored 6.80** with the slash's flight (6.78 since the slam's burst moved from 4 to 6.5 studs ahead, round 3) (x1.03 over the Eye Book, the tier's top at 27,000 Gems as its worth)
+and 35 6.91. 616 a second into a boss it stands at (1,232 in full rage): under the Eye Book's 933 at full health, past
+the boss cap (about 970, section 9 step 4) only deep in the rage, which a player risks a down to reach. A bundle's
+weapon at a rarity that has a free one to come (the Eye Book's twin), so it needs no twin of its own (PlanEquipment.md
+section 7). Its weakest crowd is the small one (1.91 kills a second into 6 bodies: a melee waits for them to walk in).
 
 **A throw of dice (the Dice Cup, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Dice` deals it
 (`crowd.luau`): thrown at the nearest body's feet on a flat floor (`Crowd.FlatCast`), `DiceCore.Throw` works out the
@@ -629,3 +645,100 @@ day 7 of week 2):
   start again), then 5,000, 7,500 and 10,000 Gems.
 - Before, the days paid 50 to 500 (825 in week 1) and every week ended on a gun also sold for Gems (AK-47, SCAR, Heavy
   Sniper, Machine Gun).
+
+## 11. Equipment sets
+
+**The rule** (the user, 2026-12-04): each boss's set has a role, and a set is compared with the others by how far it
+carries a run, never one piece's damage against another's. The Tyrant (the T-Rex's) is a lot of defence and a little
+burst; the Brood (the Spider Queen's) is damage and a little sustain. Each boss's set is a little better than the last
+boss's, with room left for the bosses still to come.
+
+**How it is measured:** `lune run tools/lune/run.luau "$PWD" 1 45 Tyrant` (or `Brood`). `tools/lune/worn.luau` plays
+the whole set in every wave through `crowd.luau`'s hooks (a step a frame, each gun hit for its marks, each kill, each
+blow that lands on the player), counts the player's own health through it (their max, the regeneration, every heal and
+down), and adds its damage a second on a boss, at the guns' 20 to 45 studs and within its tricks' reach ("near"). The
+Tyrant is played on the game's numbers (`TricksCore`, its pieces' data). The Brood is not built, so it is played on
+PlanEquipment.md section 5's numbers, and the two the plan has none for are set here (below); any of its numbers can be
+tried without an edit: `BROOD="IMPALE_SHARE=2,POISON_STRENGTH=0.001" lune run tools/lune/run.luau ...`. Its last table
+is the run with the set: the whole clock, the health blows took, the health bites and the regeneration gave back, the
+downs, and how often each trick went off. With no set worn every number of section 9 is the same.
+
+On 2026-12-04, solo, starter guns, the average hand:
+
+| Set | Whole run | Blows took | Back from bites | Downs | T-Rex 15 | Spider Queen 30 | T-Rex 45 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| None | 47:55 | 27,514 | 0 | 211 | 3:03 | 4:00 | 4:56 |
+| Tyrant | 38:29 | 9,137 | 0 | 45.7 | 3:03 (near 2:47) | 4:00 (3:53) | 4:56 (4:48) |
+| Brood, first guesses | 29:06 | 6,677 | 4,101 | 17.3 | 2:12 | 2:29 | 2:45 |
+| Brood | 36:01 | 11,914 | 5,510 | 47.3 | 2:49 | 3:32 | 4:13 |
+| Brood, round 2 | 37:13 | 13,016 | 6,740 | 48.0 | | | |
+| Brood, round 3 | 36:53 | 12,763 | 6,809 | 46.7 | 2:49 | 3:32 | 4:13 |
+| Brood, heads | 37:26 | 13,439 | 7,489 | 44.7 | | | |
+
+The Brood finishes the run about 6% sooner than the Tyrant and every boss sooner, and goes down as often: the faster
+killer, where the Tyrant takes fewer blows and the Brood heals back what it takes. A little better, as its place says.
+
+**Round 2** (2026-12-04, the user's: the legs stab only as far as they reach, and bring each body to the fangs): the
+stabs' reach fell from 12 studs to 4.5 and the bites from every body within 10 to one at a time (1.1 s each) within
+4.5. On the old numbers that ran 38:57 with 103 downs, behind the Tyrant (bites fell from 3,517 a run to 792). So a
+bite is 15 health and +5% damage (was 3 and 3%) and a stab the whole shot (was half): 37:13 with 48 downs, again a
+little ahead of the Tyrant at about its downs. Tried on the way: heal 7, 38:57 / 90.3 downs; heal 7 and the whole shot,
+38:23 / 82.3; heal 12, 37:13 / 59.0; heal 15 with stabs every 0.3 s, 36:55 / 49.3. The boss times above are the first
+row's: not rerun.
+
+**Round 3** (2026-12-04, the user: "the legs range is too low, make them more longer"): the legs 1.8 times their first
+length (were 1.35), the stab's and the bite's reach 6.5 (were 4.5), the webs 1.5 s (were 4: the balance's silk is a
+reach round a standing player, so it does not see that). 36:53 with 46.7 downs: a little faster, at the Tyrant's downs,
+so nothing else moved.
+
+**Heads** (2026-12-04, the user: the legs take only the head, "the whole body can still explode normally", and it is
+eaten whole): a body is eaten only as it goes down while the fangs are free, no longer queued for 0.6 s, so bites fell
+from 805 a run to 682 (37:26 with 53.7 downs). A bite is 18 health (was 15): 44.7 downs, the Tyrant's 45.7, on a run a
+minute faster. Tried: 17, 48.0 downs; 20, 40.3.
+
+**What placed the Brood.** The plan gives no number for the impale's damage or the poison's strength. The first guesses
+(the impale every 12 kills at the stomp's 4 times the shot, a poison stack 0.5% of a body's max health a second) put it
+about a quarter faster than the Tyrant and with a third of its downs. Taken out one at a time from those guesses:
+
+| Out | Whole run | Downs | What it shows |
+| --- | --- | --- | --- |
+| The impale | 35:11 | 44.0 | the most of its damage: 4 times the shot round the feet every 12 kills, into a crowd queued there |
+| The bites | 33:05 | 95.3 | the whole of its defence: 3 health a kill near the player, and the damage stack |
+| The poison | 34:49 | 31.7 | the most on a boss: a stack is a share of the body's max health, so it grows with the boss (0.5% doubled the Minigun on the Spider Queen, 4:00 to 2:29) |
+| The stabs | 29:36 | 25.3 | little |
+| The silk | 29:09 | 22.7 | little, as modelled |
+
+So the impale is 2 times the shot (`worn.luau`'s `IMPALE_SHARE`) and a poison stack 0.1% of max health a second
+(`POISON_STRENGTH`): 1.5 and 0.001 ran 36:54, 2 and 0.0005 36:51, 1.5 and 0.0015 36:09 (every one about as many
+downs). Both are in the game since 2026-12-04 (`TricksCore.TRICKS.Impale.SHARE`, the Queen's Fangs' poison mark), and
+`worn.luau`'s BROOD is the game's numbers. **The poison is the number to watch on a boss**: a
+boss takes `DebuffsCore`'s `POISON_BOSS_SHARE` of it, on its whole health.
+
+**The Tyrant against no set**: the waves' seconds add up to 1,185 against 1,750, a third less, and its blows take a
+third of the health. That is likely more than PlanEquipment.md section 10 allows a set (+30% at most), though that cap
+is written for a gun's score: not changed, the user's call.
+
+### What the tool does not show
+
+- **A player who moves.** The crowd queues at the feet of a player who never moves, so a blow round the feet (the stomp,
+  the impale, the shield's burst) meets more bodies than it would, for both sets. A Brood player lays no trail standing
+  still: the silk is a ring of `SILK_REACH` (15 studs) round them where a moving player's chasers would walk on it, a
+  guess. The Tyrant stomps the moment one is ready and a body is in its reach (a jump in place).
+- **A run's health and shield.** Each wave starts at full health with no shield (it grows 3 s in), as `run.luau` fights
+  every wave alone.
+- **A boss's blows.** On a boss only the set's damage is counted: the Tyrant's stomp each recharge and a shield's burst
+  each time it grows, near; the Brood's poison always and its stabs near.
+- **One piece, or two.** Only a whole set is played.
+
+## 12. The level rewards
+
+`LevelRewardsCore.RewardAt` (PlanLevels.md section 9), set on 2026-12-04. A level is 25 cleared waves, about 250 Gems of
+waves (6 a wave, 60 a boss wave).
+
+- **Free row**, from level 2: 50 + 10 Gems a level, at most 400 (from level 35), so a fifth to two thirds on top of the
+  waves; a daily spin every 5th level, a Mutation Lab brew every 10th, 1,000 Gems every 25th.
+- **Premium row** (the `LevelPass` pass, 499 Robux): twice the free row, 2,500 Gems every 25th. By level 25 it has paid
+  about 9,400 Gems, 4 spins and 4 brews; by level 50 about 27,000 Gems, 8 spins and 8 brews. Against the shop (2,500
+  Gems for 99 Robux, a spin or a brew about 22 Robux) that is 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50:
+  a player buying it near level 25 gets about their money's worth at once, and it pays on after.
+- Where paid random items are restricted, a premium spin or brew is 150 Gems each.

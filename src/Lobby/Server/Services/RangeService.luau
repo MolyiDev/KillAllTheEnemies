@@ -13,12 +13,16 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local Empower = require(ServerScriptService.GlobalServer.Services.AbilityService.Empower)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
@@ -31,6 +35,7 @@ local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
+local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -154,10 +159,19 @@ type TSwing = {
 
 local RangeService = {}
 
+-- (feet, instanceId) a dummy went down to a blow from the character of that id: the equipment's tricks count it
+-- (RangeTricksService). Fired from inside the blow.
+RangeService.OnDummyKilled = Signal.new()
+
 local dummies: { [number]: RangeCore.TDummy } = {}
 local healths: { number } = {}
 -- os.clock until which each dummy is down (0 standing).
 local downUntil: { number } = {}
+-- Dummies set in foam (SetBrittle): every blow on one lands times its share.
+local brittle: { [number]: number } = {}
+-- Dummies held cursed (Curse: the Lich's Doom): their stacks, and the os.clock they last until.
+local curses: { [number]: number } = {}
+local curseUntil: { [number]: number } = {}
 local sightParams: RaycastParams? = nil
 local armed: { [Player]: TArmed } = {}
 -- The guns each player in the range is offered, and the one of them they hold.
@@ -266,6 +280,23 @@ local rangeCracks: {
 	}
 } =
 	{}
+-- The Double Axe's swings on their way (AxeCore), as the match's Chop deals them: the shooter's id, the axe as they
+-- hold it, the swing's kind, the feet and way it was thrown with, its blow, the os.clock it was thrown, and the dummies
+-- it has dealt. A range shot is the gun's alone (ShotDamage): no rage, no heal. Nothing on a stand is shoved.
+local rangeChops: {
+	{
+		InstanceId: number,
+		Gun: TData.TGun,
+		Kind: AxeCore.TSwingKind,
+		Feet: Vector3,
+		Way: Vector3,
+		Damage: number,
+		CastAt: number,
+		IsCrit: boolean,
+		Struck: { [number]: true },
+	}
+} =
+	{}
 -- Scratch: the feet of each dummy a blow is about to empty, to bat it from there.
 local battedFeet: { [number]: Vector3 } = {}
 -- Rolls each shot's crit (GunsCore.CritChance), as the match's WeaponService does.
@@ -310,6 +341,8 @@ local function arm(player: Player, characterEntity: jecs.Entity<any>, gun: TData
 
 	disarm(player)
 	local tool = template:Clone()
+	local character = humanoid.Parent
+	if character and character:IsA("Model") then bodySize.Fit(character, tool) end
 	humanoid:EquipTool(tool)
 	armed[player] = {
 		Gun = gun,
@@ -423,18 +456,32 @@ local function addSplash(at: Vector3, radius: number, damage: number, directHit:
 	end
 end
 
--- Each dummy's share of the volley as one blow (only standing ones were hit): down it goes when that empties it.
+-- Each dummy's share of the volley as one blow (only standing ones were hit), foam's share (SetBrittle) and a curse
+-- (HoldCurse) laid on: down it goes when that empties it.
 local function payOut(instanceId: number, now: number, isCrit: boolean)
 	for index, damage in hitDamage do
+		local share = brittle[index]
+		if share then
+			damage *= share
+		end
+		local stacks = curses[index]
+		if stacks and now < curseUntil[index] then
+			damage *= DebuffsCore.Vulnerable(stacks, false)
+		end
 		local left = healths[index] - damage
 		local outcome = EOutcome.Hit
-		if left <= 0 then
+		local isKilled = left <= 0
+		if isKilled then
 			left = 0
 			downUntil[index] = now + RangeCore.DOWN_SECONDS
+			curses[index] = nil
+			curseUntil[index] = nil
 			outcome = if damage >= RangeCore.HEALTH * RangeCore.OVERKILL_RATIO then EOutcome.Overkill else EOutcome.Kill
 		end
 		healths[index] = left
 		ServerNetworkRange.Hit.FireAll(index, instanceId, damage, outcome, isCrit)
+		local feet = standingFeet[index]
+		if isKilled and feet then RangeService.OnDummyKilled:Fire(feet, instanceId) end
 	end
 
 	table.clear(hitDamage)
@@ -461,6 +508,88 @@ function RangeService.StrikeDummies(instanceId: number, at: Vector3, radius: num
 	end
 end
 
+-- The standing dummy whose near side is nearest `at` within `radius` across the floor (its index), where its feet
+-- are, and its shape (RangeCore.TDummy.Aim).
+function RangeService.NearestDummy(at: Vector3, radius: number): (number?, Vector3?, vector?)
+	gatherBodies(Workspace:GetServerTimeNow(), os.clock())
+	local best, found, foundFeet = radius, nil, nil
+	for index, feet in standingFeet do
+		local distance = ((at - feet) * FLAT_XZ).Magnitude - dummies[index].Aim.z
+		if distance > best then continue end
+		best, found, foundFeet = distance, index, feet
+	end
+	return found, foundFeet, if found then dummies[found].Aim else nil
+end
+
+-- The dummy of `index` takes `damage` from the character of id `instanceId` as one blow, if it stands.
+function RangeService.StrikeDummy(instanceId: number, index: number, damage: number)
+	local now = os.clock()
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	if damage <= 0 or not standingFeet[index] then return end
+	hitDamage[index] = damage
+	payOut(instanceId, now, false)
+end
+
+-- The standing dummies' feet by index, as shots find them now: the range's own table, read before the next call.
+-- Each one's shape is RangeCore.TDummy.Aim (DummyAim).
+function RangeService.StandingDummies(): { [number]: Vector3 }
+	gatherBodies(Workspace:GetServerTimeNow(), os.clock())
+	return standingFeet
+end
+
+-- Where the dummy of `index` has its feet now, nil while it is down.
+function RangeService.DummyFeet(index: number): Vector3?
+	local dummy = dummies[index]
+	if not dummy or not isStanding(index, os.clock()) then return nil end
+	return RangeCore.Feet(dummy, Workspace:GetServerTimeNow()).Position
+end
+
+-- The dummy of `index`'s shape (chest height, height, half width over its feet), nil for no such dummy.
+function RangeService.DummyAim(index: number): vector?
+	local dummy = dummies[index]
+	return if dummy then dummy.Aim else nil
+end
+
+-- Every standing dummy of `indices` takes `damage` from the character of id `instanceId`, as one blow each (an
+-- ability's), and with `isKnock` every one left standing is knocked flat, to get up whole: a dummy is held to its
+-- stand, so that is what a shove or a toss does to it.
+function RangeService.StrikeSome(instanceId: number, indices: { number }, damage: number, isKnock: boolean)
+	local now = os.clock()
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	if damage > 0 then
+		for _, index in indices do
+			if standingFeet[index] then hitDamage[index] = damage end
+		end
+		payOut(instanceId, now, false)
+	end
+	if not isKnock then return end
+
+	-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
+	for _, index in indices do
+		if not standingFeet[index] or downUntil[index] ~= 0 then continue end
+		downUntil[index] = now + RangeCore.DOWN_SECONDS
+		ServerNetworkRange.Hit.FireAll(index, instanceId, 0, EOutcome.Knock, false)
+	end
+end
+
+-- Every blow on the dummy of `index` lands `share` times as hard (foam on it), or as it is with nil.
+function RangeService.SetBrittle(index: number, share: number?)
+	brittle[index] = share
+end
+
+-- Keeps a curse of at least `stacks` on the dummies of `indices` for `seconds` more, as the match's DebuffsService
+-- holds one: set, never added to.
+function RangeService.HoldCurse(indices: { number }, stacks: number, seconds: number)
+	local now = os.clock()
+	local most = DebuffsCore.Tune.CURSE_MAX_STACKS
+	for _, index in indices do
+		if not dummies[index] then continue end
+		local held = if curses[index] and now < curseUntil[index] then curses[index] else 0
+		curses[index] = math.max(held, math.min(stacks, most))
+		curseUntil[index] = math.max(curseUntil[index] or 0, now + seconds)
+	end
+end
+
 -- Whether the dummy of `index` stands (not down from a kill or a knock), as shots find it.
 function RangeService.IsDummyStanding(index: number): boolean
 	return dummies[index] ~= nil and isStanding(index, os.clock())
@@ -472,7 +601,7 @@ function RangeService.ShotDamage(player: Player): number
 	local entry = armed[player]
 	if not entry then return 0 end
 	local gun = PassivesCore.Shape(entry.Gun, function(name)
-		return EquipmentService.StatOf(player, name)
+		return EquipmentService.StatOf(player, name) + Empower.Stat(player, name)
 	end)
 	local profile = DatabaseService.Get(player)
 	local level = (if profile then LoadoutCore.LevelOf(profile.Loadout.Owned, entry.Gun) else nil) or 1
@@ -709,7 +838,7 @@ local function shoot(
 )
 	-- As the shooter holds it, their worn pieces' passives on it, as every client draws it (PassivesCore.Shape).
 	local gun = PassivesCore.Shape(entry.Gun, function(name)
-		return EquipmentService.StatOf(player, name)
+		return EquipmentService.StatOf(player, name) + Empower.Stat(player, name)
 	end)
 	local profile = DatabaseService.Get(player)
 	local level = (if profile then LoadoutCore.LevelOf(profile.Loadout.Owned, entry.Gun) else nil) or 1
@@ -781,6 +910,28 @@ local function shoot(
 			Damage = LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
 			CrackAt = now + WhipCore.Tune.CRACK_AFTER,
 			IsCrit = isCrit,
+		}
+		return
+	end
+	if gun.Spell == "Chop" then
+		local root = World:get(entry.CharacterEntity, Components.HumanoidRootPart)
+		local kind = AxeCore.Kind(entry.ShotCount, gun)
+		rangeChops[#rangeChops + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			Kind = kind,
+			Feet = origin - Vector3.yAxis * (3 + GunsTune.EYE_HEIGHT),
+			Way = AxeCore.Way(
+				origin,
+				origin + direction * aimDistance,
+				if root then root.CFrame.LookVector else -Vector3.zAxis
+			),
+			Damage = LoadoutCore.Damage(gun, level)
+				* (if kind == "Slam" then AxeCore.Tune.SLAM_SCALE else 1)
+				* (if isCrit then GunsCore.CritMultiplier(gun) else 1),
+			CastAt = now,
+			IsCrit = isCrit,
+			Struck = {},
 		}
 		return
 	end
@@ -1185,6 +1336,41 @@ local function stepCracks(now: number)
 	end
 end
 
+-- Each swing's blows that are due: a sweep's on every standing dummy its slash has reached, the slam's on those its
+-- burst and its crack have reached.
+local function stepChops(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeChops, 1, -1 do
+		local chop = rangeChops[index]
+		local age = now - chop.CastAt
+		local isSlam = chop.Kind == "Slam"
+		local feet, way = chop.Feet, chop.Way
+		local reach = AxeCore.Reach(chop.Gun) + AxeCore.Tune.GRACE
+		for dummy, at in standingFeet do
+			if chop.Struck[dummy] or math.abs(at.Y - feet.Y) > AxeCore.Tune.HEIGHT then continue end
+			local offset = at - feet
+			local radius = dummies[dummy].Aim.z
+			local dueAt = nil
+			if isSlam then
+				dueAt = AxeCore.SlamAt(offset.X, offset.Z, radius, way.X, way.Z, chop.Gun)
+			else
+				local bearing = AxeCore.Bearing(offset.X, offset.Z, radius, way.X, way.Z, reach)
+				dueAt = if bearing
+					then AxeCore.SweepAt(chop.Kind, bearing, math.sqrt(offset.X * offset.X + offset.Z * offset.Z))
+					else nil
+			end
+			if not dueAt or dueAt > age then continue end
+			chop.Struck[dummy] = true
+			hitDamage[dummy] = chop.Damage
+		end
+		if next(hitDamage) then payOut(chop.InstanceId, now, chop.IsCrit) end
+		local ends = if isSlam then AxeCore.SlamEnd(chop.Gun) else AxeCore.SweepEnd(chop.Gun)
+		if age < ends then continue end
+		rangeChops[index] = rangeChops[#rangeChops]
+		rangeChops[#rangeChops] = nil
+	end
+end
+
 -- The booth nobody stands in, the nearest the middle first; all taken, the least crowded.
 local function freeBooth(player: Player): CFrame
 	local best, bestCount = RangeCore.BOOTHS[1], math.huge
@@ -1322,6 +1508,7 @@ RangeService.OnStart = function()
 		if #rangeThrows > 0 then stepThrows(os.clock()) end
 		if #rangeWaves > 0 then stepWaves(os.clock()) end
 		if #rangeCracks > 0 then stepCracks(os.clock()) end
+		if #rangeChops > 0 then stepChops(os.clock()) end
 
 		checkAccumulator += dt
 		if checkAccumulator >= Tune.CHECK_SECONDS then

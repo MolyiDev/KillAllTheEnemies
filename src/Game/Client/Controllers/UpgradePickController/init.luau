@@ -23,6 +23,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local upgradeFx = require(script.Parent.Parent.Utils.upgradeFx)
@@ -30,7 +31,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
@@ -962,6 +963,17 @@ UpgradePickController.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 UpgradePickController.OnStart = function()
+	-- The match's abilities are paid from the run's Gold and shaped by its cards.
+	AbilityController.SetField({
+		CanCast = function(): boolean
+			return true
+		end,
+		Gold = function(): number
+			return MatchController.Gold
+		end,
+		Stat = UpgradePickController.GetStat,
+		IsQuick = false,
+	})
 	vide.mount(function()
 		local guis = { Screen.Build(screen, { Reroll = reroll }) }
 		guis[2] = create("SurfaceGui")({

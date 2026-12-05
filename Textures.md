@@ -238,6 +238,25 @@ rounds taught about paint:
 - **A sunk red window is the flat red and a frame whose inner faces are in their own light** (the lid's face dark,
   the sill's light): no drawn outline, as the Tyrant's eye.
 
+### Flat colour on a creature in the bosses' style (the giant skeleton, 2026-12-04)
+
+No paint at all: `Assets/models/Abilities/GiantSkeleton/skeleton.py` (Models.md section 42) colours every face from
+one 256 map, a column a material and shade down the column, as the Brute zombie does. What its rounds taught about
+colour:
+
+- **Pieces that meet in one plane share one gradient.** Each block shades over its own height, so two coplanar
+  faces of neighbouring blocks met in a step of tone that read as a seam. The skull's pieces take one span (`Piece`'s
+  `span`), and the face reads as one surface.
+- **Teeth are their own material, lighter than the bone they stand in** (ivory `#f8f1de`, stained toward the
+  root), with dark behind them. In the jaw's own bone, with the neck showing through the gaps, they were "plain and
+  boring"; glowing they were part of a "dumb" face.
+- **An eye is a small light deep in a dark socket.** A bright rectangle filling the socket read as a toy; an ember
+  a third of the socket's width on its dark floor, under a brow that overhangs it, reads as a stare. In a slit
+  socket it sits low, or the brow hides it from a camera that is level with it.
+- **A dark piece is a hole only when bone closes round all of it.** The nose hole and the sockets are dark blocks set
+  half a stud behind the face, their outlines the neighbouring pieces' own corners. A dark block that is a brick of
+  its own (the first mouth) reads as a black box the moment the jaw moves.
+
 ## 5. Measuring a model (the scripts that produced this)
 
 The originals are meshes of triangulated boxes, so they have to be taken apart before they can be read:

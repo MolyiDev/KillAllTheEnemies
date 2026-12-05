@@ -3483,7 +3483,9 @@ film included. Set both.
 ## 37. A second set from a boss's body, with a round body part and things held (the Brood set, 2026-12-04)
 
 The Spider Queen's drops (PlanEquipment.md section 5): **Queen's Fangs** (Head), **Spider Legs** (Torso: torso, both
-arms and six legs of hers, each leg a mesh of its own on the waist) and **Silk Boots** (Legs). Built by
+arms and six legs of hers, each leg a mesh of its own on the waist) and **Silk Boots** (Legs: both legs, and her
+abdomen on the waist as the Rex Legs carry the tail; moved from the Spider Legs on 2026-12-04 without a pixel moving,
+the torso having the most). Built by
 `Assets/models/Equipment/blocky/make_brood.py` on section 36's kit. Approved in Blockbench after five rounds; **not
 uploaded, no data files, no trick built**. Section 36's order (measure the boss as numbers first) held and saved its
 three rounds; these five were about other things. **Start from "What would have saved four rounds".**
@@ -3604,8 +3606,9 @@ legs and abdomen left off (`Brood_joins.png`), the back and a leg beside hers.
 
 ### In numbers, and what is left
 
-QueensFangs 6 boxes and 5 meshes (244 triangles), 1.65 x 1.10 x 1.75 studs; SpiderLegs 54 and 94 (2,822) in nine
-meshes, 5.67 x 5.59 x 4.45; SilkBoots 34 and 2 (504), 2.31 x 1.98 x 1.52. Checked offline: the build's checks, 0 pairs
+QueensFangs 6 boxes and 5 meshes (244 triangles), 1.65 x 1.10 x 1.75 studs; SpiderLegs 54 and 78 (2,236) in nine
+meshes, 5.67 x 5.59 x 3.53; SilkBoots 34 and 18 (1,090) in three, 2.31 x 3.61 x 4.12 (the abdomen's 16 meshes moved
+there on 2026-12-04). Checked offline: the build's checks, 0 pairs
 of faces in one plane, the export (0 sides with another colour beside them), the FBX with back faces culled (no
 holes). Not on a real avatar, not in Studio. **Left**: the upload and data files (on the user's word), the red as a
 glow mask (section 36, "Into the game"), the tricks (the Spider Legs' text in PlanEquipment.md says four legs; the
@@ -3613,6 +3616,992 @@ model has six), and whether the rear blades, which stop an eighth of a stud over
 torso, want to move. The eyes version of the head is unbuilt; its shapes (`visor_cubes`, `fangs_and_eyes_cubes`) are
 still in `make_brood.py`.
 
+### Moving parts and into the game (2026-12-04, uploaded on the user's word)
+
+Cut into the groups the game moves, every face of the approved round kept (`make_brood.py`, "the joints"):
+
+- **Spider Legs**: each leg two groups, its thigh (`socket`, `coxa`, `hip`, `femur`, `knee`, `knee_spike`: `Leg Upper
+  Right`) turning at the hip in its socket, and its shin (the rest, from the tibia: `Leg Upper Right Shin`) at the
+  knee. Fifteen meshes.
+- **Queen's Fangs**: `Fang Right` and `Fang Left`, each chelicera with its fang, hinged on the seat it grows out of on
+  the jaw's bar; the jaw and strap stay `Queens Fangs`.
+- **Silk Boots**: the `Abdomen` turns in its stem (`ABDOMEN_PIVOT`, a unit before the rib), so its buried end barely
+  moves.
+- **A joint has a frame of its own**, not only a point: attach.json carries `axes` (its X and Y) beside `pivot`,
+  `export_obj.py` writes `pivot_axes`, `build_models.luau` builds the Pivot attachment with `CFrame.fromMatrix`. A turn
+  is pitch about X then yaw about Y, right-handed, the same in `check_joints` and the game; each X is picked so a
+  positive pitch lifts a knee, folds a shin in, lifts the tail, spreads a fang (`joint(pivot, arm, toward, y)`: X = arm
+  x toward). lune's `CFrame.fromMatrix` was read back against the axes before trusting it.
+- **`check_joints`** (in `build`, 191 poses): each leg through its whole box alone, neighbours through the walk's step
+  against each other, all six reared and slammed together, the abdomen and the fangs at their limits, against the body
+  and every piece they do not join. **The legs wrap the arms close, so each row has its own limits** (`JOINT_LIMITS`,
+  measured one joint at a time: a thigh's lift is held by its neighbours' hip blocks, its swing by the shoulder block
+  and the next knee; a shin folds in only 2 to 12 degrees before its cuff meets the arm but opens 40). A strike is an
+  opening and a whip back, never a cock inward. Sockets meeting sockets, a chelicera in the bar and the stem in the
+  thorax are the joints, let be.
+- **The red glows** (export_obj's `GLOWS`: `BROOD_RED` on the legs and boots, the tint a warm white so her own red shows);
+  the Fangs have no red, so their **steel** is the mask, dark at rest and tinted red: the game heats it as bites stack.
+  The glow is the mask times the strength times the tint, then times the colour map (the emissive masks' beta post).
+
+| Model | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- |
+| QueensFangs | 129629237509521 | 88110480661054 | 136815743490439 |
+| SpiderLegs | 133471440481541 | 102359460722810 | 83382681153363 |
+| SilkBoots | 129146011787998 | 105832424094202 | 71946304534108 |
+
+Checked: the build's checks and `check_joints`, the FBX with back faces culled (no holes), `build.sh` and
+`fetch_meshes.py`, no blank MeshPart and the pivots' frames in the lobby's Studio, the set worn in a lobby playtest.
+The data: `Data/Equipment/QueensFangs`, `SpiderLegs`, `SilkBoots` (the Brood, `EquipmentCore.SETS`), their tricks in
+`TricksCore`, their motion Animations.md 30, their effects VFX.md 63. The Silk Pouch (PlanEquipment.md section 5) has
+no model and is not in the game.
+
+### Round 2: longer legs that strike (2026-12-04, the user: "The legs should be the ones attacking enemies, not an effect, you can lower the range and make the legs be longer")
+
+- **Longer, on the user's word**: every joint past a leg's hip block `LEG_REACH` (1.35) times as far from it, every bar
+  and lump as thick as before; the lower pair raised `LOWER_RAISE` (19 degrees) about the hip block so their blades still
+  stop 0.15 studs over the floor (at 1.35 unraised they went 0.7 into it). At 1.0 a blade could not reach a body ahead of
+  the chest: a hip block is behind the shoulder, a body 4 studs ahead at chest height 5 studs from it, a leg 4.5 long.
+- **A leg bends past its hip, not in it**: socket, coxa and hip block joined the back (`Torso`) and never move; the
+  femur turns at the hip block, the shin at the knee on two axes (its plane, and out of it: the femur's yaw alone could
+  not aim the blade). Turning at the socket, a thigh's hip block swept through the next leg's at a few degrees.
+- **The reach map** (`REACH`, written into `src/Global/Client/Controllers/EquipmentWearController/BroodReach.luau` by
+  the build: never edited by hand): for each right leg's row, every place round the body by bearing (every 20 degrees),
+  distance (2.5 to 5 studs) and height (1.8, 2.8), the leg's joints solved to put its blade there (`leg_solve`: seeded
+  from a table of the leg's own poses, then damped least squares) and the pose tried against the body (its arms aside:
+  they swing with the gun) and every other piece. The game runs the same solver on the same numbers and strikes only
+  where the map is clear. The upper legs, riding on top, are clear at 93 of 156 places (straight ahead out to about
+  4.5 studs), the middle 40, the lower 27. A plain solver from a few starting poses called the front unreachable: it was
+  120 degrees of femur away.
+- `check_joints` now holds the everyday motion (a box per row, the walk's step, the rear and slam) and builds the map.
+  The carry's held poses (a body hung at the fangs, its shoulders and hip under the blades) were tried the same way: clear.
+
+| Model | What changed on the upload | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- | --- |
+| SpiderLegs | the legs longer, the fixed pieces into the back | 118761057197267 | 100619222752054 | 77575844637711 |
+
+The ids it replaces are in `asset_ids_old.json` under "2026-12-04 before the Spider Legs were made longer"; the Fangs and
+the Boots did not change.
+
+### Round 3: longer again (2026-12-04, the user: "the legs range is too low, make them more longer or something so its range can be too")
+
+- `LEG_REACH` 1.35 -> 1.8. Unraised, the middle and lower blades went 4 to 5 pixels into the floor (the body's y -16),
+  which no check looks at: the middle pair is raised `MIDDLE_RAISE` 14 degrees about its hip block and the lower
+  `LOWER_RAISE` 30 (was 19), leaving the blades 0.14 and 0.18 studs over it (printed from `longer()` for each raise).
+- Raised, the middle knee spike met the upper thigh and the lower thigh the middle hip block at the corners of their
+  boxes: `JOINT_LIMITS` narrowed there (upper back 8 -> 3, middle lift 6 -> 4 and forward 8 -> 4, lower lift 5 -> 3 and
+  back 8 -> 5, the lower rear 8 -> 5) until all 203 poses were clear; Brood's `LIMITS` mirror them.
+- The reach map now runs to 8 studs (`dist_count` 12): the upper legs reach about 6 ahead and 8 or more to the sides
+  and behind (were 3.5 to 4 and 5), clear at 186 of 312 places, the middle 88, the lower 58. The stab's and the bite's
+  reach went 4.5 -> 6.5 (TricksCore).
+
+| Model | What changed on the upload | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- | --- |
+| SpiderLegs | the legs 1.8 times their first length, the middle and lower raised | 80410984670251 | 76647251707837 | 76123948180898 |
+
+The round-2 ids are in `asset_ids_old.json` under "2026-12-04 before the Spider Legs were made longer again (1.35 ->
+1.8)"; the round-2 export is in the session's scratchpad only (`Assets/` has no git).
+
+**Heads** (the same day): the stabs aim at the head, so the reach map has a head height (`REACH` heights 1.8, 3.0,
+4.4; the upper legs reach a head from about 3 to 8 studs all round). **The map's holes are mostly a blade brushing
+another leg standing at rest**, not a place out of reach: probed with the build's own solver, the upper leg puts its
+blade right before the fangs within 0.06 studs, grazing only a neighbouring thigh's edge, and the left reaches the
+mirrored points as the right does. So the game prefers the nearest leg and takes a clear one only when it is as near.
+
+**Probing the build without writing a file**: import `make_brood`, stub `rex.write_model` (return `(0, 0, 0, (0, 0),
+0)`), `rex.check_flicker` and `pathlib.Path.write_text`, replace `write_reach` and `REACH` with a grid of your own, and
+call `build()`; or replace `check_joints` with a function that sets up its `groups` and `pivots` the same way and calls
+`leg_solve` and `leg_pose_raw` on chosen targets, printing how far off each lands and what it would sink into. Targets
+are in the worn frame, the feet's middle, -Z ahead, units (`1 / UNIT` a stud).
+
 The Blockbench MCP's tools came and went all day (a call a minute after a working one answered "no such tool", then
 the server refused connections): load the files while it answers (`loadModelFile`, closing only tabs whose `saved`
 is true) and judge the look on `bbrender` sheets, which never needed it.
+
+## 38. A great axe of ours in the pack's kit, into the game (the Double Axe, 2026-12-04)
+
+The Minotaur bundle's tier 4 Mythic (PlanEquipment.md section 6; a tier 3 Legendary until round 2): a labrys, built by
+`Assets/models/GunSources/DoubleAxe/make_doubleaxe.py` (its docstring has the shape, the paint and the grips) and
+reviewed in the user's Blockbench. 8 studs long in the hand (`LENGTH_STUDS`, picked off `preview/sizes.png`), its head
+3.9 across, a pixel 0.068 studs. Only the default wrap ("blood") went in; `preview/variants.png`'s others were not
+uploaded.
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py DoubleAxe                # 376 triangles (Body), maps 126 x 116, Hands R(0.386, 0.5) L(0.213, 0.5) Barrel 0.5
+python3 check_winding.py DoubleAxe       # 0 findings (`keep_winding`: a blade's notches face its own middle)
+blender -b --factory-startup --python export.py -- DoubleAxe
+python3 upload.py DoubleAxe
+./build.sh DoubleAxe                     # Assets/models/Guns/Mythic/DoubleAxe.rbxm (the folder is the rarity's)
+python3 tools/ree/gunmeshes.py 115287581912421   # the mesh for ror and ree, from the repo root
+```
+
+- **Its mask is its edges** (`shine`: the ground edges, the spike, the pommel and the skull's eyes, by their painted
+  tone), tint ember orange; the game lights it by its holder's rage (`axeMotion.Glow`: a breath, a flash a blow, and
+  under a quarter of the way into the rage a heartbeat that quickens as health falls).
+- **Nothing moves and nothing heats**: no pieces, no cells (it has no big move to charge). `muzzle` is the spike's
+  point, its `Tip` (`Hold = "Axe"`).
+- **Two hands**: the right on the upper grip, the left on the lower, either side of the middle band (`GRIP_AT`,
+  `LOWER_AT`); `Hands` are their shares. Both rigid arms reach them in the game (Animations.md 31).
+- **A rarity change moves the file**: `GunsCore.GetModel` loads from `Assets/models/Guns/<Rarity>/`, so the move to
+  Mythic was `guns.py`'s `rarity` and `./build.sh DoubleAxe` again (no upload), and the Legendary file taken away.
+
+| Asset | Id |
+| --- | --- |
+| Mesh (Body) | Model 112049748375702 (MeshId 115287581912421) |
+| Colour map, 126 x 116 | Image 77315466553164 (Decal 125103705960966) |
+| Shine mask, 126 x 116 | Image 80670484633807 (Decal 108201738423758) |
+
+### Checked, and not
+
+- The export's renders (`BlockyPack/out/DoubleAxe/preview_*.png`), the built file read back with lune (one MeshPart 8
+  x 3.9 x 0.75, the `Muzzle` at the spike), and the chop in ror on its own mesh and colour map (VFX.md 64).
+- Played in the Lobby's Studio by probe (2026-12-04): Rojo synced the model, the range handed it over (`Range.Try`, id
+  49) as a Tool with a `Tip`, and the held trigger chopped. Not seen in the Game place; the back fit is not measured
+  (`backgunfits.sh`): on the back it is fitted by its parts' boxes.
+
+## 39. The bundles' accessories into the game (the Phylactery and the Trophy Belt, 2026-12-04): data, glow masks, not uploaded
+
+`make_phylactery.py` (a soul lantern floating beside the head, seven groups: the lantern, the Lid, the Skull, the Soul
+fire and three Chain links) and `make_trophy.py` (a girdle, a bull's head buckle, six skulls on hooks and a nose ring,
+eight groups) were made in an earlier session; their builds are byte for byte the same run again, `check_faces` 0 on
+both and on the worn models. On the user's word to add them:
+
+- `export_obj.py`'s GLOWS: `LICH_SOUL` (make_phylactery.SOUL: the fire, the skull's eyes, the gems, the seal) and
+  `TROPHY_EMBER` (make_trophy.EMBER: every eye); `build_models.luau`'s `Soul` (0.5, a cold white tint) and `Ember`
+  (0.4, a warm white) rest strengths. Exported to `blocky/export/<Model>`, the FBX with back faces culled: no holes.
+- Data: `Data/Equipment/Phylactery` (Accessory, Mythic, +10% arcane damage, trick `SoulJar`) and `TrophyBelt`
+  (Accessory, Mythic, +10% melee damage, trick `Trophies`), ids 16 and 17, no Drop (the bundles are not in the shop).
+  The Phylactery is worn on `NeckAttachment` (`equipmentPieces`' pictures know it now).
+- **Uploaded on the user's word ("upload")**, the same day, then `build.sh` and `fetch_meshes.py`. `build_models.luau`
+  had no accessory type for `NeckAttachment` (it threw on the first neck piece): `Neck` now.
+
+| Model | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- |
+| Phylactery | 102484134259898 | 132088984497434 | 98076464406076 |
+| TrophyBelt | 103737464273511 | 132458806685177 | 116217828858532 |
+
+Checked in the lobby's Studio: all 15 meshes synced, none blank, each with its glow mask and Pivot; in a playtest the
+lantern floated 3.1 studs out past the left arm bobbing, its lid lifted 0.3 studs and its fire blazed as it opened, the
+skull turned 20 degrees to the rays' marks, and the belt's skulls showed one by one in order and hid as they broke. A
+test profile can have the Accessory slot drawn bare (`Hidden.Accessory`): nothing shows until the slot is shown.
+
+## 40. The Minotaur's horns (the class's mark, 2026-12-04): three versions, D picked, uploaded (section 43)
+
+Every player of the Minotaur class wears bull horns (PlanAbilities.md, Minotaur), outside whatever is on the head.
+Built by `Assets/models/Equipment/blocky/make_horns.py` on section 36's kit at its pixel, in the Trophy Belt's ivory,
+bronze and leather (`make_trophy.HORN`, `BRONZE`, `LEATHER`) so the bundle reads as one thing. Loaded into the user's
+Blockbench for review; **no version picked yet, no data, nothing in the game.**
+
+```sh
+cd Assets/models/Equipment/blocky
+python3 make_horns.py            # Horns.bbmodel (PICKED on a bare head), HornsVersions.bbmodel (A crescent,
+                                 # B bull, C charger), HornsWithHeads.bbmodel (the horns on every head piece), attach.json;
+                                 # fails on the kit's checks or on a fit that no longer fits (check_heads)
+python3 make_horns.py fit        # searches every version's place on every head piece (fit_pair), to paste into FIT
+python3 horns_preview.py         # preview/horns/: the versions, close and on the body, and the horns on every head
+```
+
+- **A horn is one mesh bent along a curve** (`Path`: Catmull-Rom through a version's handles, measured by length, its
+  frame carried without twist), square in section, 4 units at the root to a point, about 21 units along, with a gold
+  band two fifths out. Groups `Horn Right`, `Horn Left` (root, horn, point, band), each worn on `HatAttachment`.
+- **The horns grow out of the head** (the user, 2026-12-04: "it seems like an accessory rather than something from
+  the body of the player, like the tail"). They were held on: a leather pad on each side of the head narrowing to a
+  strap round the back (`Band`), a bronze plate on each pad, a bronze cuff on each plate, which read as a headband
+  with horns. All of it is gone. Each horn stands in a burr of its own rough horn (`horn_root`, 5 across to the
+  horn's 4, a tone darker), whose foot is sunk 1.8 into the side of the round head, so the head's own surface closes
+  round it. `check_rooted` holds every corner of a burr's foot inside the head and of its mouth outside it; the burr
+  alone is let into the body (`check_outside` judges the rest). The roots came 1.7 units nearer the head with it.
+- **The horns go up and forward, both whole** (four rounds, 2026-12-04, the user's minotaur pictures each time).
+  A lyre, a yoke and a hook that rose over the head: none picked. Three that left the head's sides and came round to
+  the front low, one snapped: "too at the side ... too horizontal rather than going up and front", and "make them
+  whole, not with one broken" (asked for the round before, then taken back: do not bring the broken horn back).
+  Now each leaves the head's side a short way (3 to 6 units out), then climbs: up 9 to 11, forward 5 to 10, the
+  points over the head and ahead of it, a little in (`VERSIONS`: A crescent, B bull, C charger).
+- **Paint along the curve, never per pixel by the light.** `horn_paint` reads each pixel's place on the middle line
+  (`Laid.place`): ivory darkening to a black point in bands by length, each face one tone by how it looks (the top
+  lit, the back and underside in shade) with a highlight down the top's front edge, and three growth rings as a groove
+  and a lit edge. A tone by the light at every pixel stepped at another column on every stretch as the horn tapered
+  (camouflage), and growth ridges built 0.2 proud were pictures a pixel wide that read as a stack of plates.
+- **One place on the head, whatever else is worn** (the user, 2026-12-04: "don't 'change' how the horns look with each
+  equipment, that makes too much work for the future, just make them overlap"). They leave the middle of the head's
+  sides (root y 36.75: section 41) and overlap a helmet as they are. A place of
+  their own on each head piece was built first (a fit of out, up, back and roll a piece, found by rays against the
+  piece's side and checked at every build) and taken out the same day: every new helmet would have needed one.
+  `HornsWithHeads.bbmodel` only shows the overlap (the Knight Helmet, the Rex Skull, the Queen's Fangs).
+- `check_faces` misreads two faces nearly parallel far from the middle (a plane's distance taken with each face's own
+  normal: at x 88 a 0.004 difference in normal is a unit), so each version's flicker check runs where it is worn.
+
+**The user picked B (bull), then B on A's root** ("I like the root version of the A. but go with the horns of the B";
+asked which, they meant the horn B leaving the head as A does): version D (`PICKED`), the crescent's first two
+stretches (further out of the head and nearly level before it turns up), then the bull's own rise stretch for stretch.
+A, B and C stay in `HornsVersions.bbmodel` beside it. Held back on the user's word ("Don't upload the horns"), then
+uploaded with the tail on their word, the class's marks in the game (section 43, "Into the game with the horns").
+Left: the glow mask (the gold band, or the point, for Bull Rush) and growing with the body in Frenzy.
+
+## 41. The head is round: every avatar on R6's own body, head pieces refitted (2026-12-04), not uploaded
+
+The stand-in's head was a box 1.25 studs across; R6's head is not ("the head model of the r6 is not like rounded?").
+**Every avatar now wears the body equipment is cut to** (`GlobalShared.Utils.Functions.fitBodyAsync`, called by
+`loadCharacter` and the lobby's squad preview): the torso and the four limbs of the description are set to 0, and
+the head stays the player's own on its own shape. **A player's face is part of their head** (since Roblox moved
+every head and face to Dynamic Heads in March 2026, a description's `Head` is the face: setting it to 0, the first
+cut of this lock, gave everybody the default smile, "not the one I have in my character"). So the head is kept: a
+head shape the player picked is cleared (`BodyPartDescription.HeadShape = ""`: Blockhead, Roundy and Trim are
+shapes worn over a head, and without one a head is its own shape, for nearly all the classic round one, 1.16 x
+1.18 studs), and only a head that measures wider than 1.2 or taller than 1.24 is replaced by R6's default (its
+face lost). Nothing reports an R6 head's mesh size, so the head alone is built once as R15, where it is a MeshPart
+as big as its mesh (0.35 s, kept by asset id). A small head that is not round (the old Blockhead asset, 1.09
+across) passes: nothing tells its shape. So one shape is all equipment has to fit. Before that a
+player's own head went on: an R6 Head is always a 2 x 1 x 1 Part with a SpecialMesh, and an avatar's head swaps the
+mesh (Blockhead 1.12 x 1.1 x 1.1, Roundy 1.42 across, Flat Top 1.53, Hex 1.6 wide; a body package adds
+`CharacterMesh`es for the limbs), three of those wider than the Knight Helmet's inside.
+
+- **The head's numbers** (`blocky/bbfile.py`, `HEAD_PROFILE`): Studio's `content/avatar/heads/head.mesh` (the mesh
+  `MeshType.Head` draws, the same as the catalog's "Roblox Classic Head") at the size the engine draws it at Scale
+  1.25, by the offline renderer's calibration (0.797 across and 0.822 up of the scaled part). An upright cylinder
+  0.598 studs in radius for 0.309 above and below the Head part's middle, its rims rounded in to a flat cap 0.299 in
+  radius at 0.618. In the kit's units about the middle (y 36): radius 4.78 from y -2.47 to 2.47, then 4.61 at 3.42,
+  4.09 at 4.22, 3.31 at 4.75, 2.39 at 4.94. **A flat plate fits it only where its side is straight** (5 units of
+  height), and a flat 4 units wide stands 0.4 off it at its edges, a flat 5 wide 0.8.
+- **The kit knows it**: `bbfile.head_radius`, `in_head` (points), `head_solid` (one convex shape for the generators'
+  checks, its flats on the true head) and a round stand-in head in every worn file (`stand_in`; `body_cubes` still
+  gives the box it fits in). `make_equipment.check_outside`, `make_rex.check_outside` and `body_solids`, and
+  `make_brood.check_hidden` judge the head round: a face left out "against the head" at the box's corner looked at
+  air, and a piece cut close to the round head was "inside" the box. `worn_check.luau`'s stand-in wears the real
+  head too (ror draws it from Studio's content folder).
+- **What goes round the head is a square with its corners cut** (section 31's rule for a wide round thing), a hair
+  off it (`HEAD_CLEAR` 4.85): flats to the front, back and sides, 4 units wide, never four straight straps (2 off
+  the head at their corners). One mesh, mitred at every corner, its paint run on round them.
+  - **Queen's Fangs** (`make_brood.py`): the hinges moved to the middle of the head's sides; the strap is one mesh
+    from hinge to hinge round the back (`band`, `rex.tube`); the jaw leaves the hinge along the cheek with its inner
+    side a hair off the head, bends where the cheek turns to the face and runs to the chin (`JAW`; its bend stood 3.3
+    off the round face at the box's corner). The fangs' pivots in `attach.json` moved with it, and a closing fang
+    still clears the head (`check_joints`; the first cut put it 0.08 in).
+  - **Horns** (`make_horns.py`): the band is a leather pad on each side of the head, as tall as the side is
+    straight, narrowing to a strap round the back; each plate sits on its pad's flat. The root came down from the
+    box's upper corner (y 40.3, which a round head does not have: 1.6 of air behind the plate's top) to y 36.75.
+    The helmets' fits are carried over so the horns stand on them where they did (`risen`).
+- **A helmet keeps its outside and closes on the face**: the Knight Helmet's cheek plates are padded back to the
+  round head (`cheek_pads`, each a box behind its plate to a hair off the head's side), so no slot shows beside
+  the face. The Rex Skull, the Berserk Helmet and the Mage hat were looked at on the round head from seven sides
+  (`blocky/heads_preview.py`, `preview/heads/`) and left as they are: each is a closed shell with the head inside
+  it, and nothing of them touched the box's corners.
+- **A helmet's inside is cut round by a collar** (shown as a mock-up first; the user: "you can go with the helmets
+  rounded"): a ring a unit tall inside the rim of the Knight Helmet, the Rex Skull and the Berserk Helmet, a cut
+  square a hair off the head inside, the shell's own walls outside, in the helmet's lining colour, so from below
+  the head sits in a round hole. Its walls are found by rays cast out from the head at the ring's foot and top in
+  16 directions, so it stops at an opening (the Knight's face, the Rex's mouth) and at a piece already there, and
+  none of it is in the shell; its foot stands 0.05 over the rim so no face is in the plane of the shell's feet.
+  `make_rex.collar` (and `ray_into`, a ray against the kit's own pieces) builds it for the Rex Skull, which also
+  hands it the jaw shut and wide open (`moving`): the ring stops 0.2 short of a piece that turns, or the open
+  jaw's floor came 0.08 into it. The Knight Helmet takes it from that kit (`make_equipment.py` brings `make_rex` in
+  inside `helmet_cubes` and `build`, since `make_rex.py` builds on it; a piece with a mesh is written by
+  `rex.write_model`, so the helmet's texture is 128 wide now). The Berserk Helmet's is added by
+  `packs/fit_fine.py` (`collar`, after `separate`: rays against the fitted helmet's own faces, its colour the
+  darkest the helmet's faces show much of, read off one pixel of the sheet). The Mage hat's underside is closed
+  already.
+- Rebuilding `packs/fit_fine.py` moved six pack pieces by 0.05: they had been nudged off the box head's faces
+  (`separate`), which are gone.
+- **Uploaded 2026-12-04, on the user's word** (the Knight Helmet, the Rex Skull, the Queen's Fangs; not the horns),
+  by section 22's order for a changed mesh: the three entries moved to `asset_ids_old.json` ("... cut for the box
+  head ..."), their old exports kept in `old/export_box_head_2026-12-04/`, `export_obj.py` by model name (each
+  line `-> 0`), `to_fbx.py -- <the three folders>`, `upload.py KnightHelmet RexSkull QueensFangs`, `build.sh`, the
+  empty file for Rojo first, `fetch_meshes.py`. Read back in the lobby's Studio: 14 folders, 53 MeshParts, 0 blank,
+  53 DoubleSided; in a playtest the avatar wore the new Queen's Fangs where its attachment says, no client errors;
+  `sweep.py Equipment` 17 runs, 0 errors; ror drew the three on R6's own head (`worn_check.luau`). Not looked at by
+  eye in Studio, and the fangs' spread and snap were not watched live (the build's `check_joints` holds them).
+
+  | Model | Model asset | Texture (Image) | Glow (Image) |
+  | --- | --- | --- | --- |
+  | KnightHelmet | 72809383255639 | 86726092554846 | |
+  | RexSkull | 98877023290725 | 100901361030992 | 101678017225307 |
+  | QueensFangs | 126503646635087 | 87338514298741 | 96947254177320 |
+
+- **The armour packs' sets are out of the game** (the user, 2026-12-04: "Remove the berserk and mage equipment from
+  the game"): their six data files, ids 4 to 9 (retired, never reused), their two `EquipmentCore.SETS` entries, and
+  their eight models out of `asset_ids.json` (kept in `asset_ids_old.json`, "... until the armour packs' sets were
+  removed"), so `build.sh` no longer builds them. `packs/` (the fit, its sources and exports, the Berserk helmet's
+  collar) stays on disk, unused. A test save that held one of the pieces still lists its name: nothing looks it
+  up, and a slot that held one draws bare. The Trophy Belt's and the Phylactery's worn files still show the box
+  head until their generators are next run.
+
+## 42. A giant skeleton in the bosses' style, generated into Blockbench (the Lich's guard, 2026-12-04): rigged 2026-12-05, not uploaded
+
+The giant skeleton the Lich's Doomsday raises (PlanAbilities.md, Lich). Built by
+`Assets/models/Abilities/GiantSkeleton/skeleton.py` on the Brute zombie's hull kit (`Enemies/BruteZombie/brute.py`,
+imported for its frames, rings and convex hulls) and loaded into the user's Blockbench for review. **Rigged on
+2026-12-05** (`anim/`: `GiantSkeleton.blend`, the Idle, both swings and the Slam, FBX files read back; Animations.md
+section 35). **Nothing uploaded, nothing in the game.**
+
+```sh
+cd Assets/models/Abilities/GiantSkeleton
+python3 skeleton.py            # GiantSkeleton.bbmodel, tex/ (colour and glow maps), rig.json (bones, parents, pivots);
+                               # prints its numbers and fails on flicker or a foot not in its seat
+python3 skeleton.py preview    # the same, and preview/*.png (shots.py: no Blockbench needed)
+python3 skeleton.py heads      # the five heads of HEADS side by side: preview/heads*.png, GiantSkeletonHeads.bbmodel
+python3 skeleton.py teeth      # the Mask's sets of teeth, shut and open: preview/teeth*.png, GiantSkeletonTeeth.bbmodel
+python3 skeleton.py hands      # the hands of HANDS, each on a whole body: preview/hands*.png, GiantSkeletonHands.bbmodel
+python3 skeleton.py crowns     # the crowns of CROWNS on the picked head: preview/crowns*.png, GiantSkeletonCrowns.bbmodel
+SKELETON_LOOK=Gaunt python3 skeleton.py   # the whole model with another head of LOOKS
+SKELETON_CROWN=Horned python3 skeleton.py   # the whole model with another crown of CROWNS
+SKELETON_HAND="Five Fingers" python3 skeleton.py   # the whole model with another hand of HANDS
+```
+
+### What it is
+
+- **The bosses' look**: flat chamfered and tapered blocks, the T-Rex's bone (232, 212, 172), ONE glow (the
+  Phylactery's soul blue: an ember in each eye socket, a crystal seen through the ribs, spikes shrinking down the
+  spine and tail, the claws, the crown's front crystal) and one dark metal (the Phylactery's iron: crown, pauldrons,
+  bracers, a broken chain on each wrist). Its teeth are a fourth material, ivory. 6,205 triangles (the T-Rex is about
+  3,700; the bone hands are 1,446 of them, the crown 299), 24.6 studs tall and 18.2 wide as drawn; its size in a
+  match is a number to pick.
+- **It floats** (the user's: "they look better if they float and it's easier to animate them"). No legs: under the
+  ribs the spine goes on as a tail of eight loose vertebrae, each further from the last, curling forward to a soul
+  shard. Short upper arms, a gap at each elbow, floating forearms with huge clawed hands. It can rise out of the
+  floor to its ribs.
+- **Every piece is rigid on one bone** (section 16's rule): 55 bones, a Blockbench group each with its pivot (jaw,
+  core, four neck and nine tail vertebrae, shoulder, upper arm, forearm, hand, three joints a finger, the thumb's
+  hand bone and its two joints, two chain links a wrist). The rest pose is baked into the pieces; every group rests at no rotation. A piece is one Blockbench mesh
+  named in plain words (`Rib 2 L`, `Cheek R`, `Upper Tooth L 3`): the user reviews by piece name.
+- **Colour is one 256 map**: a column a material, shade down the column, each corner's v its facet's tone and its
+  block's gradient (the Brute's way). The glow mask is its twin.
+
+### The kit, past the Brute's
+
+- **`Piece`** (a `brute.Block` computed once): a convex block of a named piece on one bone. `span` gives pieces
+  that meet in one plane ONE shading gradient, so the join between two is not a step of tone (the skull's face).
+  `foot` is what a spike, tooth, claw or crystal stands on.
+- **`sweep` / `tube`**: a bar carried along a path, mitred at each bend, its stretches sharing the corner's corners
+  (ribs, collar bones, the lower jaw, horns). A bend is one mesh, never two blocks crossed.
+- **`slab`**: a face piece is an outline of the left half's corners carried from the braincase to the face's swept
+  front. A hull quietly fills a dent, so `slab` asserts the outline is convex; a piece with a dent is two outlines
+  that share an edge.
+- **`tooth`**: a faceted tooth, flat behind and a ridge in front (`shield`, `fang`, `slab`); `teeth` lays a jaw's
+  rows from a table, the front row square to the swept face, the side rows along the jaw's own bar.
+- **`LOOKS`**: the head is a table of corners and sizes, and every look is the base with some numbers changed. That
+  is what made "make some variants so I can choose" an hour's work and not a rebuild.
+- **`reach` / `girth` / `crown`**: what is worn round a part is cut from that part. `reach` is how far a line from
+  inside a set of blocks goes before it leaves them; `girth` walks it round an axis and returns the outline as a few
+  straight sides, each pushed out to the furthest thing behind it; `crown` lays a band of plates on that line
+  (`CROWNS`, a table as the heads are), and everything on the band is built from the band's own corners: a blade
+  stands on its plate's whole top, the crystal's collar on the front plate's, the point between the brows hangs
+  from its foot. It fits whichever head of `LOOKS` is built.
+
+### Checks (the build fails on the first two, on the crown's and on corners in a line)
+
+- **Flicker**: two DRAWN faces in one plane looking the same way. Faces left out (wholly inside another block of
+  their bone) cannot flicker and are not counted: the face's pieces all end on the braincase's front plane.
+- **Seated**: every corner of a foot inside another block of its bone. A corner on the joint between two stretches
+  of one bar is inside the bar though deep in neither, and passes.
+- **One piece, one bone**: two meshes of one name get one uuid, and Blockbench quietly keeps only one of them (the
+  first finger bones were missing in its viewport and present in the file).
+- **Winding**: every face wound to look out (hulls are; a mirrored block reverses its loops). The offline renderer
+  drops faces that look away, so a face wound inside out shows as a hole there too.
+- **The crown round the skull** (`check_crown`, fails the build): how far the band's foot stands off the bone at the
+  worst place along it (0.072 studs; it is sunk 0.13, so no daylight between them) and how far the bone is inside
+  the band's outer face (0.30). On every head of the bench too.
+- **Corners in a line** (`check_lines`, fails the build): a face with three corners in a line. Blockbench lights a
+  face by its first corners, so such a face has no way to look and is drawn BLACK there, while `shots.py` lights a
+  face by its block's own plane and shows nothing wrong (round 7: "'Crown' has black parts", the front plate built
+  from its two ends and a corner on the middle of each edge). A piece that spans the middle is built from its
+  ends, and a picture from Blockbench itself is looked at before a new piece is shown.
+- **The chin over the chest**: measured (the nearest any head or jaw corner comes to a chest block), not judged
+  from a render. The Mask's long chin was 0.1 studs off the breastbone until the neck was lengthened (0.9 now).
+
+### What the user sent back, round by round (their words)
+
+| Round | What they said | What it was | What settled it |
+| --- | --- | --- | --- |
+| 1 | "Look at the teeth of the trex to make the teeth of this one better. The head is touching the ribs ... the head it's like in a size / position strange with having the ribs in mind. The cheeks don't connect to the Brow and cheeck bones. The cheecks and nose bridge leave some gaps in between the nose hole. The Chin doesn't connect with the jaw bones. The ribs don't connect correctly with the vertebras of the back as a normal skeleton ... look in the web real skeletons and how bones connect" | plates stuck on a block for a face, bars sunk in a block for a jaw, ribs between vertebrae, a head sat on the collar bones | real anatomy looked up; pieces laid out on shared corners; a neck of four vertebrae; one pair of ribs a vertebra |
+| 2 | "The teeth, eyes, nose and probably shape of the skull gives me the 'dumb' feeling and not the 'powerful' or terrifying look that I want" (with five skull pictures) | a square head, bright rectangles filling the sockets, a short wide nose hole, a hanging jaw, gappy glowing teeth | a skull that tapers to the jaw, a heavy brow over deep slanted sockets with only an ember in each, a tall nose hole, the jaw shut, bone teeth |
+| 3 | "Now it looks very strange, like fattier. Make some variants so I can choose." | full cheeks from the jaw to the cheekbone, a low wide dome, a jaw hanging as a wide bowl | five heads from one table; **picked: "Mask"** (a broad flat top, a heavy level brow over slit sockets, cheek fins at eye height, the lower face all teeth) |
+| 4 | "I Still don't like it's teeth, they look plane and boring. Look in the web how to make teeth in this style." | identical flat-fronted teeth in the jaw's own bone, one front row, the neck showing behind them | ivory teeth, dark behind them, each faceted, uneven along the row, carried on down the jaws' sides; three sets; **picked: "Fangs"** |
+| 5 | "'Upper Tooth L 1' is different than 'Upper Tooth R 1' which makes it look strange. Make them just mirror." | each side's teeth varied by its own draws | the same draws for both sides |
+| 5 | "The 'Mouth Floor' and 'Mouth Roof' look strange if we want to make the mouth open / close." | two thick dark blocks that only met with the jaw shut | a thin palate and a throat's back wall on the head, a thin tray on the jaw |
+| 6 | "the hands look strange" (asking whether four fingers would do better than five); then, of four hands on whole bodies, "Go with 4. so it looks more like the sole giant hand ... take inspiration from it to make ours better" | four thin fingers in a tight row (0.8 studs wide, 0.15 apart) on a palm that was one flat slab, short claws: a glove with a comb on it | four hands from one table, on the body; **picked: "Four Bones"**, three fingers and a thumb built as the Grasp's hand is (section 44) |
+| 7 | "The crown of the giant skeleton looks lame and doesn't fit it's head. Make it better." | the Phylactery's lid: one eight-sided slab 5.6 studs across laid on a skull 4.9 across, hanging over the forehead, seven short spikes stood on it | a band that goes ROUND the head, cut to the skull's own outline, low over the brow and 6.5 degrees lower behind; each plate grown into a tall thin blade, the temples' tallest and the sides' trailing back; the crystal in a collar on the front plate over a point that dips between the brows. **Picked: "Spires"** ("I Like the spires"), of three (`skeleton.py crowns`) |
+| 7 | "it has a texture error: 'Crown' has black parts" | not the texture: eight faces of the crown's front plate had three corners in a line (a corner left on the middle of an edge), which Blockbench draws black and the offline renders do not | the plate built from its two ends; `check_lines` |
+
+### What that taught
+
+- **A crown is a ring, not a lid.** It goes round the head where a head would carry it (on the brow, tipped lower
+  at the back), the dome shows inside it, and its outline is the skull's own at that height: square in front on a
+  square forehead, never a shape of its own set on top. Its points are the band's plates carried up (a zigzag with
+  shared corners), not spikes stood on a slab; drawn in at a waist and leaning out, they read as blades, and stout
+  straight-sided ones as a paper king's crown. A point dipping between the brows repeats the brow's own V.
+- **Bones join as a skeleton's do, and the anatomy is looked up first.** Each rib's head sits in the middle of its
+  own vertebra's side, runs back and out, then comes round; the top pairs reach the breastbone, the next stop short,
+  the last floats. The collar bone runs from the breastbone's top to the shoulder blade's outer knob, and the upper
+  arm hangs under that knob. The cheek bone meets the brow above (a post up the eye's outer side), the upper jaw
+  inward and the temple behind (an arch along the skull's side), and the lower jaw hangs from the skull just behind
+  that arch. The lower jaw is one bar from joint to joint, its chin the two sides' own ends joined.
+- **A face is ONE frame laid out on shared corners.** Name each corner once (the socket's four, the nose hole's two,
+  the jaw's corner, the cheekbone's tip) and build every piece from those names, so no piece can leave a gap beside
+  its neighbour: the nose hole is closed by the bridge above, the cheeks beside and the upper jaw below. Section
+  37's "connected means shared corners" holds for bone as it does for equipment.
+- **What reads dumb, and what reads dangerous.** Dumb: a box head, big bright eyes, a short wide nose, an open
+  mouth, sparse even teeth. Dangerous: wide at the brow and cheekbones and narrow at the jaw, a brow hung out over
+  deep slanted sockets (low at the nose, high at the temple), a small light deep in a dark socket, a tall nose hole,
+  the jaw shut, the head tipped down so it looks out from under its brow.
+- **What reads fat**: a cheek filled in from the jaw's corner out to the cheekbone, a low wide dome, a lower jaw as
+  wide as the skull. The cheekbone is a thin wing with a hollow under it, and the jaw's corners tuck in under the
+  cheekbones.
+- **Teeth**: their own lighter material; dark behind them; each a faceted piece; no two in a row alike in height
+  and lean; the row carried down the jaws' sides so it reads from the side. **Left and right are exact mirrors.**
+  The T-Rex's glowing teeth were tried and lost here: glowing, gappy teeth were part of "dumb".
+- **Whatever is in a mouth is judged with the jaw open as well as shut.** Dark behind the teeth is a thin palate in
+  the upper jaw's underside with a back wall hung from its rear edge (the throat), and a thin tray between the lower
+  jaw's bars, as the T-Rex's jaws have theirs. Shut, they close into one dark cavity; open, each stays with its jaw.
+  `skeleton.py teeth` draws a tile with the jaw at 24 degrees.
+- **Hands**: a solid palm reads as a glove on a body that is all separate bones, and a row of thin fingers with
+  hairline gaps reads as one plate with slits. The hand is the Grasp's hand's bones (`bead`, `segment`,
+  `sleeve_claw`, of which `../SkeletonHand/hand.py` keeps its own copy): two rows of wrist bones, a hand bone standing
+  on each upper one's own top face and fanning to a knuckle with gaps between, three bones a finger each turning in a
+  knob on the one before, a claw that caps the last, the thumb on a hand bone of its own. It is written at size 1 in
+  the hand's own frame (the wrist's joint the origin, y to the fingertips, z the way the palm looks) and that frame
+  carries one `size`. Longer fingers reach the floor: the claws' lowest point is printed (1.17 studs over it), and a
+  bigger hand is bought with more curl. A wrist wider than about 1.1 studs a side goes through the chain hanging
+  beside it. Fewer, thicker fingers (three and a thumb) read at a distance where four did not.
+- **A look sent back twice gets variants, not a third guess.** Rendered side by side from the same cameras with the
+  current one first, lined up in one Blockbench file a group a look, losers kept in the table as the bench.
+- **Render every join close, with whatever hides it switched off** (`model_tris(hide=...)`: the pauldrons hide the
+  neck), and render the face from the floor a few studs off, where a player stands under a 24 stud giant.
+
+### Blockbench facts this added (5.0.5, through the MCP)
+
+- A mesh face has four corners at most: a hull's face of more is fanned into four-cornered ones (`bb_mesh`).
+- The model is its own tab, loaded with `loadModelFile({ path, content, name })`; reloaded by closing the tab only
+  when it is saved and loading the file again in one async call, then comparing mesh and face counts with the file,
+  then selecting whichever tab the user was on (other sessions' tabs were open throughout: none was touched).
+- An offscreen view with `capture_screenshot`'s `project` draws the tab without selecting it; it matched `shots.py`
+  every time. The MCP's tools dropped and came back three times: load them again with ToolSearch.
+- A tool call reported as rejected had still run once: before applying a patch script again, look at the file.
+
+### Checked, and not
+
+- Checked: the generator's checks on the whole model; every face's winding and flatness in the file; the tab against
+  the file by mesh and face counts after each reload; renders of every join, of the face from a player's place, and
+  of the jaw shut and at 24 degrees. A cleanup of the generator left the model file identical, mesh for mesh.
+  Round 7: the three crowns on the four crowned heads (no flicker, every foot seated, each fits); the crown from
+  seven cameras (`preview/crown.png`, `crown_before_after.png`); both tabs against their files (169 meshes and
+  3,988 faces, 156 and 2,652), and the crown's front in a Blockbench offscreen picture after the black faces' fix.
+- Not checked: the jaw through its whole swing (two angles only); anything in the engine. The glow is drawn only in
+  the offline renders; Blockbench shows the soul blue flat.
+
+### What rigging it found out about the model (2026-12-05, Animations.md section 35)
+
+Facts of the model as built that the clips had to work round. Each is a number to change HERE if the motion should
+have more room; `anim/build_rig.py` and the bake follow the generator.
+
+- **The pauldron is a closed shell with the upper arm's head a stud inside it and a plate hung under its outer edge.**
+  The arm leaves it cleanly only about 20 degrees further out to the side than it hangs (the plate is what it meets),
+  about 45 ahead, behind or inward. That one number is why the upper arm never rises above level in a clip (the
+  pauldron follows 0.8 of its swing and may tip 66 degrees before it reads as turning over). A shorter plate, or one
+  hung further out, or a shell open on its outer side, would let the arms go higher. `skel_lib.in_shell` measures it.
+- **Nothing can go over the head**: the crown's blades stand to 25.8 studs, 7 over the head's joint. Hands raised
+  "past the head" go beside and behind it.
+- **The hand** (section 44's bones): the outer finger (`Finger1`) is the little finger's side, the thumb is on the
+  other; a finger's hinge is read off its own three joints, which works because the fingers rest curled (three joints
+  in a line would give no hinge). Shut, the claws are long enough to reach the palm and the bracer: the fist that
+  clears both is 70 / 50 / -30 degrees on the fingers, spread 17, the claws lying in a row along the inside of the
+  wrist. The wrist bones sit 0.2 studs inside the bracer as modelled, so a wrist bent more than about 45 degrees open,
+  15 shut or 15 to a side shows it.
+- **The arm hangs nearly straight** (4.35 and 4.5 studs, the wrist 8.1 from the shoulder: 92% of its reach), so a small
+  move of the hand swings the elbow a lot; and the forearm floats, so its gap at the elbow can open 1.6 studs more
+  (a reach) and the forearm can roll about its own length with nothing to show for it at the elbow.
+- **`Root` and `Body` carry no piece**: the export gives each a sliver, or Roblox's importer drops the bone.
+- **The soul crystal is not the same from four sides** (two shards lean out of it): it turns by whole turns in a clip.
+- **The tail hangs 2.3 studs over the floor and curls forward**, its spikes on its back: a body that drops more than
+  that drags it, and it is held over the floor bone by bone (it cannot be lifted by one pitch along its length: what
+  lifts a tail hanging straight lowers one that is curled).
+- **Every bone rests unturned**, so a pose is written in the rig's own axes about each pivot, and a right-hand clip is
+  the left one mirrored bone for bone.
+
+### What is left
+
+- The user's review of the Fangs, of the bone hands on the whole model and of the Spires in Blockbench after the black faces' fix; the bench (`HEADS`,
+  `TEETH`, the slab hands of `HANDS`, the other crowns of `CROWNS`) is theirs to drop. The heads, teeth and hands
+  bench files still show the old crown until their commands are run again.
+- The rig is built (2026-12-05, Animations.md section 35: ONE skinned mesh on the 55 bones, its glow a mask on a
+  SurfaceAppearance as the Brute's is, every vertex whole on one bone) with the guard's Idle, the two swings and the
+  Slam. The user accepted the fourth take of the blows ("Good", 2026-12-05). Left of the clips: the rise out of the floor and the fall to a pile. A change to the model here is
+  `anim/build_rig.py` again, then the bake: the clips read the generator, so they follow it.
+- Its size in a match, and what the camera does with one standing behind the Lich (PlanAbilities.md).
+- An upload waits for the user's word.
+
+## 43. The Minotaur's tail (the class's second mark, 2026-12-04): jointed to move, uploaded with the horns
+
+Every player of the Minotaur class wears a bull's tail with the horns (PlanAbilities.md, Minotaur). Built by
+`Assets/models/Equipment/blocky/make_tail.py` on section 36's kit at its pixel, its metal the horns' and the Trophy
+Belt's (a bronze mount and cuff at the root, the horns' gold band binding the tuft), its hide and hair the belt's
+forelock's browns. Loaded into the user's Blockbench for review (round 2, below); **no data, no motion code, nothing
+in the game.**
+
+```sh
+cd Assets/models/Equipment/blocky
+python3 make_tail.py            # BullTail.bbmodel, BullTailOnBody.bbmodel (its groups bones on their joints: pose it
+                                # in Blockbench), attach.json (each group's pivot and axes); fails on the kit's
+                                # checks, a plug that leaves its piece (check_plugs) or a pose in something (check_joints)
+python3 make_tail.py preview    # and preview/tail/: worn, close, every pose, with the horns and belt, behind each set
+python3 tail_preview.py film    # preview/tail/Tail_motion.mp4 and Tail_motion_frames.png (two minutes)
+```
+
+- **One smooth middle line, cut into pieces** (`Line`: Catmull-Rom through handles in the body's middle plane): out
+  of the mount already falling, straight down the back of the legs as far off them as a walk swings them back, its
+  end flaring out behind so the tuft hangs free: 19.5 units along (2.4 studs), its end 2.8 units off the floor.
+  Square in section, 2.5 units at the cuff to 1.35 at the tuft, the tuft 4.1 across: a thin whip and a heavy end.
+- **It never rises at the root** (round 2, the user: "I don't like the arc at the start", with two minotaurs whose
+  tails fall from the rump and sweep out at the bottom). Round 1 left the back level, went up over a round arch and
+  fell 1.3 studs behind the body (and before that, 2.8 thick, read as a pipe). So the root is a wedge (`tail_mount`,
+  `rex.prism`): thick at its top, its face tipped 35 degrees to look back and down, the cuff and the tail square to
+  it. A flat plate with the line bent down inside the cuff left the first joint's plug outside the cuff.
+- **The end stays more down than back.** Swept level above the floor and curled up (a J, as one of the pictures),
+  the tuft pointed at a camera behind the body and was a dark square from there, the side a player sees their own
+  body from. Look at a worn piece from straight behind before showing it.
+- **Nine groups**: `Tail Root` (mount and cuff, still on the back), `Tail 1` to `Tail 6` (2.2 units long at the root
+  to 1.4 at the end, so a wave speeds up as it runs down), `Tuft` (the gold band, the bulb, three loose locks, no two
+  alike) and `Tuft Tip` (its last lock, which trails). Each turns on the one before it at a point on the middle
+  line, in a frame of its own written to `attach.json` as `pivot` and `axes` (the Brood's way, section 37): pitch about
+  X (positive lifts the tail up and back, away from the legs), then yaw about Y (a swing to the side).
+- **A joint never opens** (`plug`): every piece starts with a ring shrunk to 0.45 and set 0.4 of its thickness back
+  inside the piece before it, and the piece before it is closed at the joint, both one tone under the field. A bent
+  joint shows a soft crease (0.9 units at the widest, the tuft's tip at 36 degrees). In the darkest tone the creases
+  read as cuts across the tail.
+- **Limits and poses are the model's** (`JOINT_LIMITS`, `POSES`): lift 22 to 36 degrees a joint, swing 16 to 36, tuck
+  only 4 to 36 (the lengths near the root carry the whole tail toward the legs, which it now hangs close to). `check_joints` holds eight whole
+  poses (rest, a swish each way, walk, charge with the tail raised like a flag, lash, flinch, curl) and every joint
+  alone at each limit clear of the body, the floor, the root, the other lengths, and the legs swung 30 degrees each
+  way (a walk's swing). At rest it clears legs swung up to 34. The game's limits should mirror them.
+- **Paint**: the hide is one tone a face from cuff to band (lit where it looks away from the body, in shade where it
+  looks in at the legs). Rings at the joints read as a striped tail and one darker stretch as a tail in two
+  colours: both taken out. The tuft is strands down its length, every other column a tone darker.
+- **Its root is still metal, the horns' no longer are**: the horns lost their plates and cuffs the same day (section
+  40). `preview/tail/Tail_root_options.png` (`python3 tail_preview.py root`) shows the root as it is beside the same
+  shapes in the tail's own hide (`pieces("grown")`): the user's to pick.
+- **One place, whatever is worn** (the horns' rule): it leaves the back over the Rex Legs' sacrum and crosses
+  their own tail on its way down, and goes through the Silk Boots' abdomen (`preview/tail/Tail_with_Rex.png`,
+  `Tail_with_Brood.png`). Not fitted to either: the user's to decide (hide it with a piece that has a tail of its own?).
+- 14 meshes, 422 triangles, texture 128 x 16. The film (`Tail_motion.mp4`) is a study of the joints on
+  springs (the Rex tail's stiffness, root to end), not the game's motion.
+- Checked offline: `check_faces` 0 on both files; a look-at export (`export_obj.py --to next blocky/BullTail.bbmodel`:
+  nine meshes, each moving one with its pivot and axes, 0 sides with another colour beside them) and its FBX with back
+  faces culled (no holes); Blockbench reads the worn file's groups as nested bones on their joints. Not in Studio.
+
+Uploaded and in the game with the horns, moving (below, and Animations.md 33). Left: the tail raised in Bull Rush, the
+glow mask (the gold band, with the horns'), growing with the body in Frenzy.
+
+### Into the game with the horns (2026-12-04, on the user's word: "Upload the horns and the tail of the minotaur")
+
+Both as they were last shown (horns D, the tail's round 2 with its bronze root: the root's grown look was never
+picked). The builds came out byte for byte the same run again (`make_horns.py`, `make_tail.py`, attach.json too).
+
+- `export_obj.py blocky/Horns.bbmodel blocky/BullTail.bbmodel`: Horns 2 meshes (`HornRight`, `HornLeft`, on
+  `HatAttachment`), BullTail 9 (`TailRoot`, still, and `Tail1` to `Tail6`, `Tuft`, `TuftTip`, each with its pivot and
+  axes, on `WaistCenterAttachment`), 0 bleeding sides; `to_fbx.py` with `EQUIPMENT_CULL=1`: no holes (the mount's
+  open face is the one against the back). No glow mask: nothing on either glows yet (Bull Rush's, section 40, would be
+  a mask uploaded alone, the meshes kept). Then `upload.py Horns BullTail`, `build.sh`, `fetch_meshes.py`.
+- **They are the class's, not equipment**: no `Data/Equipment` record, never owned, saved or in a slot.
+  `TClass.Marks` names the models (`Data/Classes/Minotaur`: `{ "Horns", "BullTail" }`), `Equipment.Worn` carries
+  each player's class to every client (EquipmentService, from `SelectedClass`), and `EquipmentWearController` draws
+  the marks beside the pieces (`equipmentPieces.CloneModel`), over whatever is worn, hiding none of the avatar's
+  accessories (a horn over a hat is the user's "just make them overlap"). They fall on and flick off as pieces do when
+  the class changes. Nothing can pick a class yet (the classes screen wears Human): `classes pick minotaur` on the
+  lobby's console owns it and plays as it.
+- The tail's motion: Animations.md 33.
+
+| Model | Model asset | Texture (Image) |
+| --- | --- | --- |
+| Horns | 129845503833547 | 87805265310244 |
+| BullTail | 131501439354729 | 105670609958701 |
+
+Checked in the lobby's Studio: 11 MeshParts synced, none blank, the tail's 8 Pivots; in a playtest with the class set
+on the profile, every mark drawn on the body beside the worn set, gone again when the class went back to Human.
+
+## 44. A giant skeleton hand in the giant skeleton's style (the Lich's Grasp of the Grave, 2026-12-04): not rigged, not uploaded
+
+The hand that claws out of the floor for the Lich's Grasp of the Grave (PlanAbilities.md, Lich), read from "the giant
+skeleton hand model that is for the lich class". Built by `Assets/models/Abilities/SkeletonHand/hand.py` on section
+42's kit and colour map (it imports `GiantSkeleton/skeleton.py`, so the two can share one texture) and loaded into the
+user's Blockbench as the tabs `SkeletonHand`, `SkeletonHandLeft` and `SkeletonHandPoses`. **Source files and previews only: no rig, no
+clips, nothing uploaded, nothing in the game.**
+
+```sh
+cd Assets/models/Abilities/SkeletonHand
+python3 hand.py            # SkeletonHand.bbmodel (right), SkeletonHandLeft.bbmodel (its mirror), tex/, rig.json and
+                           # rig_left.json; prints every pose's numbers and the left's, fails on a check
+python3 hand.py preview    # the same, SkeletonHandPoses.bbmodel and preview/*.png (views.py: no Blockbench needed)
+HAND_POSE=Reach python3 hand.py   # the model with another pose of POSES baked in
+```
+
+### What it is
+
+- **A left hand too** (the user's, round 2: "Make a left hand too"): the right one mirrored across x by the generator
+  (`build(pose, left=True)`: every piece, pivot and shade line), the same 39 pieces and 21 bones by the same names, the
+  same texture, in `SkeletonHandLeft.bbmodel` with ids of its own. No corner is off its mirror, and the left passes
+  the four checks by itself. `preview/pair.png` has the two palms on and from behind. The poses file is the right
+  hand's alone.
+- **A right forearm and hand**, whole from the elbow's knob up (19.8 studs tall in its rest pose, 9.4 wide), so a
+  clip can raise it out of the floor as far as it likes. The picture to judge is out of the floor to under its
+  chain (`preview/hero.png`). Its size in a match is a number to pick. 1,833 triangles.
+  **The forearm is 11.5 studs, about 1.27 times the hand** (wrist to the middle finger's tip with the fingers straight,
+  9.06), a real arm's share (`FOREARM_LONG`); every pose leans about the elbow's end (`ELBOW_AT`), which stays in its hole.
+- **The giant skeleton's materials**: its bone, the soul blue as the one glow (five claws, and a shard that floats
+  over the BACK of the hand and is seen from the palm's side between the hand's bones) and its iron (a broken shackle
+  on the forearm, an eye on its side, a whole link and a snapped one hanging from it).
+- **The palm is bare**: the hand comes down palm first on what it hits (the user's, round 1), so nothing stands in
+  or over it.
+- **Real anatomy**: radius (thumb side, broad at the wrist) and ulna (its big knob the elbow's point); two rows of
+  wrist bones, three under and four over, and the thumb's own on the side; a hand bone standing on each of the upper
+  four, apart from its neighbours and arched across; three bones a finger and two for the thumb, the middle finger
+  longest; a claw on each last bone.
+- **21 bones** (`rig.json`): Root, Forearm, Hand, Shard, three a finger (`IndexA` to `LittleC`), `ThumbM`, `ThumbA`,
+  `ThumbB`, `Chain1`, `Chain2`. A Blockbench group is a bone; every piece is rigid on one (section 16's rule) and
+  named in plain words (`Middle Finger B`, `Wrist Bone 3`, `Thumb Claw`).
+- **A pose is a table of joint angles** (`POSES`): Claw (the rest pose baked into the file), Reach (bursting out,
+  fingers flung wide), Smash (the arm tipped over, the palm coming down) and Grab (a cage of fingers).
+  `SkeletonHandPoses.bbmodel` holds the four side by side, a group a pose.
+- **How the ability uses it** (the user's, 2026-12-04, PlanAbilities.md, Lich): ONE hand, a single hit with no grip.
+  It bursts out of the floor in front of the Lich (Reach), slides forward upright above the floor and steers into
+  the nearest boss or the thickest crowd (Claw), then topples palm first onto it (Smash) and sinks back. Its elbow's
+  end stays in the floor the whole way, a hole that slides. **The Grab pose goes unused**: kept in `POSES`, not
+  clipped.
+
+### What the first renders taught (four rounds of my own before it was shown)
+
+- **`chamfer_box` only nicks a box's corners**, and a finger of bones with those for heads read as a string of cubes.
+  `bead` bevels every edge, and a bone's shaft ends in its head's own under face, so the bone flares into its head.
+- **Every joint that moves is a bead on the bone before it**, centred on the joint, with the next bone's foot inside
+  it: the joint stays closed at every angle. A hand bone's foot is its wrist bone's own top face (shared corners).
+- **A cuff that widens toward the hand is a flowerpot** with the hand growing out of it. The shackle is a straight
+  band with a rim on each edge, set a third of the way down the forearm with bare bone over and under it.
+- **A claw is a sleeve over the fingertip, wider than the bone.** Started past the tip of a short last bone, it read
+  as a spear head on a stick. (Round 1 below: pulled down the bone to fix that, it went into the joint under it.)
+- **The claw pose bends the knuckles BACK** and hooks the two joints past them. Curling all three joints forward hid
+  the claws behind the knuckles from in front.
+- **A thumb's claw across the palm reads as part of whatever is in the palm.** The thumb swings out to the side.
+- **A bone's shade runs along its own length** (`Part`'s `along`), not up the picture, so a finger reads the same in
+  every pose.
+- **A thumb is searched for by frame maths, not by building it**: a grid over its five angles that built the whole
+  hand for each candidate did not finish in ten minutes. The claw's tip comes from the joints' frames alone.
+
+### What the user sent back (their words)
+
+| Round | What they said | What it was | What settled it |
+| --- | --- | --- | --- |
+| 1 | "The 'index' of the hand goes throught the index claw." | every claw's sleeve started low enough on its last bone to reach into the bead of the joint under it, and hooked forward from under the bone's tip, so the tip's back edge lay 0.004 studs inside the claw's back. `crossings` skipped a bone and the one it hangs from, so it never looked at a claw and that bead | the last bone longer (bone shows between joint and claw); the sleeve opens just under the tip and runs straight past it before it hooks; `crossings` never skips a claw, and `sleeves` wants the bone's tip 0.04 inside |
+| 1 | "For what is the soul shard? the hand will smash onto the enemies so if you want to add a soul shard add it into the other side of the hand" | a shard floating in the palm, in the way of the blow | the shard floats over the back of the hand, on top as the palm comes down; a Smash pose to judge it by |
+| 3 | "The skeleton hands model shouldn't be longer? Like have more arm into it." | the forearm was 7.3 studs under a hand 9.06 long: shorter than its hand, where a real forearm is about 1.27 times it, so it read as a hand on a stub | `FOREARM_LONG` 11.5, each shaft sized at two heights along it (the radius thickening to the wrist, the ulna to the elbow); the shackle stays at the wrist; poses lean about the elbow, and Smash tips further (lean 50, wrist 36) to bring the palm down at the height it had; `preview/arm_before_after.png` |
+
+**A check that leaves out pairs "that meet by design" is asked which pairs those really are.** A finger bone and the
+bead it turns in meet by design; the claw on that bone and the same bead do not, and the exception hid them.
+
+### Checks (the build fails on any of them, in every pose)
+
+- Section 42's flicker and seated checks.
+- **`crossings`**: pieces of different bones that go through each other (a bone and the one it hangs from, and the
+  chain's links, left out; a claw or the shard is never left out, and for them 0.01 studs is through). It found the
+  thumb's claw through the index finger's in the first Grab.
+- **`sleeves`**: every corner of a last bone that is inside its claw is 0.04 studs inside it, and the bone's end is.
+
+### Checked, and not
+
+- Checked: the four checks in the four poses; renders from four sides, above and below, every join close, and
+  from a player's eye; the three tabs against their files by mesh and face counts (39 and 1,065 a hand, 156 and
+  4,259 the poses) after each load; the left against the right corner by corner; one Blockbench offscreen picture against the offline render (round 0 only). The tab the user was on
+  was put back.
+- Not checked: any angle between the four poses; anything in the engine. The glow is drawn only in the offline
+  renders; Blockbench shows the soul blue flat. The floor, hole and rubble in the pictures are dressing, not model.
+
+### What is left
+
+- The user's review of round 1's fixes. The shard, the shackle and the chain are pieces of their own, easy to take off.
+- `hand.py` imports `GiantSkeleton/skeleton.py` as it is on disk: a change to that kit changes this model on its next build.
+- The rig and clips (burst, travel, smash, sink), its size in a match, and an upload, which waits for the user's word.
+
+## 45. Bone spikes in the giant skeleton's style, five looks (the Lich's Corpse Lance, 2026-12-04): not rigged, not uploaded
+
+The spike a dead body bursts into for the Lich's Corpse Lance (PlanAbilities.md, Lich), with looks to deal out so a
+volley is not one spike over and over. Built by `Assets/models/Abilities/BoneSpike/spike.py` on section 42's kit and
+colour map (the three Lich models can share one texture), from the ability's picture
+(`Assets/ui/rendered/ability_corpse_lance.png`), and loaded into the user's Blockbench as the tab `BoneSpikes`.
+**Source files and previews only: no rig, nothing uploaded, nothing in the game.**
+
+```sh
+cd Assets/models/Abilities/BoneSpike
+python3 spike.py            # BoneSpikes.bbmodel (the looks side by side, a group a look), tex/, rig.json; prints each
+                            # look's numbers and fails on a check
+python3 spike.py preview    # the same, and preview/*.png (sheets.py: no Blockbench needed)
+```
+
+### What it is
+
+- **A harpoon of bone**, the picture's: tiers that stand one in the next, each wide at its back and tapering forward,
+  splinters peeled off its shoulder and swept back (the barbs), a long bare point, and a snapped hollow butt whose
+  broken wall stands round the soul's marrow, a crystal that burns out of the back. About 6 studs ahead of the butt's
+  rim and 1 behind it, 1.5 to 2.2 across: its size in a match is a number to pick.
+- **The giant skeleton's bone and soul blue**, nothing else but the hollow's dark floor. The point is bare (it is the
+  end that hits); the marrow is the one glow, at the back, where its caster sees it and a trail starts.
+- **Five looks, one family** (`SPIKES`, a table of numbers a look): Lance (the picture's: straight, a barb a tier on
+  alternate sides), Tusk (hooked like a talon, barbs along the outside of the curve), Femur (a snapped thigh bone, the
+  knee's two knobs behind and the marrow in the notch between them), Spine (three vertebrae shrinking to a sting, a
+  fin on each one's back and wings on its sides), Fork (split down its length into two points). 117 to 242 triangles.
+- **Bones** (`rig.json`, a look each): `Spike` (everything rigid) and `Shard 1` to `Shard 4`, loose chips to throw off
+  as it bursts out, trail it and scatter where it lands; with `point`, `glow` and `butt` for the effects.
+- **Its own light**: it flies any way up, so a facet's tone is baked against the spike's own back (+z), not the
+  world's up, and its shade runs along its length.
+
+### What its rounds taught (three of my own before it was shown)
+
+- **As thin as the first numbers said, a spike is a toothpick.** Round 1 was 1 stud across on 7 long with barbs as
+  slivers. What reads: a flat section (1.5 across, 0.9 deep), necks about half the next shoulder so each tier's
+  undercut is a real step, barbs that wrap a corner of the section (as deep as the tier at their root).
+- **A barb is its tier's own shell peeled back** (`barb`): its root is the shoulder's own corners and points on the
+  tier's own edges, and its point carries the tier's slope on behind the shoulder and is then lifted off it. Placed
+  by "so far out, so far back" alone, a point swept back fell inside the planes of the faces it grew from, and a face
+  of the barb lay in a face of its tier (the flicker check found it).
+- **The kit leaves a face out on a few sample points**, so a face covered but for a sliver went too: the Spine's first
+  vertebra had a slit to look through between its fin's root and the next vertebra. `unhide` asks every left-out face
+  again with many points and draws it unless all are covered. Sections 42 and 44's models were not re-checked with it.
+- **A knee is two knobs that swell out past the shaft and end blunt**, with a notch between. Two tapered lumps no
+  wider than the flare read as a trumpet.
+
+### Checked, and not
+
+- Checked: flicker, seats, corners in a line and sharp ends inside another piece, on every look; renders of each look
+  from four sides, the butts and joints close, a volley from the side and from behind its caster, bursting out of a
+  floor, and beside the Grasp's hand; the tab against the file (84 meshes, 726 faces) and two Blockbench offscreen
+  pictures (no black face, no hole).
+- Not checked: anything in the engine. The glow is drawn only in the offline renders; Blockbench shows the soul blue flat.
+
+### What is left
+
+- The user's review; a look is one entry of `SPIKES`, easy to drop or add. The chips are pieces of their own.
+- Its size, how a look is dealt to a body, its flight and landing (PlanAbilities.md), the export (a mesh a bone a
+  look) and an upload, which waits for the user's word.
+
+## 46. Piles of bones in the giant skeleton's style, five of them (the Lich's, 2026-12-04): not uploaded
+
+What a body pulled under by the Grasp of the Grave leaves, what the Doomsday guards fall into, and what Corpse Lance
+fires (PlanAbilities.md, Lich), read from "the piles of bones model that is for the lich class ... some variants to
+not use the same one everytime ... optimized to have a lot in the map". Built by
+`Assets/models/Abilities/BonePile/pile.py` on section 42's kit and colour map (it imports
+`GiantSkeleton/skeleton.py`, so the skeleton, the hand and the piles can share ONE texture) and loaded into the
+user's Blockbench as the tab `BonePiles`. **Source files and previews only: nothing uploaded, nothing in the game.**
+
+```sh
+cd Assets/models/Abilities/BonePile
+python3 pile.py            # BonePiles.bbmodel (the five side by side, a group a pile), tex/; prints each pile's
+                           # numbers and fails on a check
+python3 pile.py preview    # the same, and preview/*.png (views.py: no Blockbench needed)
+python3 pile.py skull      # the skull alone from every side: preview/skull.png
+PILE_ONLY=cage python3 pile.py quick    # one pile while it is being laid: preview/quick_Cage.png
+PILE_PIECES=1 python3 pile.py           # each pile's triangles piece by piece
+```
+
+### What it is
+
+- **Bones and nothing else, five piles from one kit** (`PILES`): Throne (the skull behind two crossed thigh bones),
+  Cage (a rib cage standing on its ribs' points, its skull tipped against it), Logs (thigh bones stacked like
+  firewood, the skull on top), Totem (two skulls one on the other, thigh bones leant against them: the tall one)
+  and Scrap (the small one). Turned, mirrored and at two sizes in the game, five read as many more
+  (`preview/field.png`).
+- **The skull is a block head** (1.3 wide, 1.36 tall at size 1): a cube of a braincase with a flat top and its rim
+  cut, two big sockets really sunk in its front, a nose hole, and a separate narrower, shorter jaw under it. From
+  the giant: the brow's dip between the eyes, an ember low in each socket, ivory fangs closed like a zip. 131
+  triangles. The sockets and the nose are holes: the block behind the face stops short of it, a dark slab lies on
+  that block's front, and bone stands round each hole on shared corners.
+- **The glow is the pile's job shown**: a pile is a charge for Corpse Lance, so each has a stretch of spine whose
+  back bones carry soul spikes, shrinking down the stretch as the giant's do down its tail, and the eyes burn.
+  Nothing else glows; no iron.
+- **Cheap on purpose**: 219 to 442 triangles a pile (`BUDGET` 480 fails the build), 1,812 for all five, one
+  material, nothing see-through, nothing that moves, so a pile is one MeshPart on the texture the skeleton and the
+  hand already use. A face nobody can see is left out: one wholly inside another piece, one flat on the floor. A
+  tooth is two triangles (its back lies on the dark slab, its foot in the jaw).
+
+### How a pile is laid (`Pile`): nothing is placed in the air by hand
+
+- **In the order things fell**: what lies on the floor first, what lies on that after.
+- **`lay` rests a thigh bone**: it has one way to tip (end over end), so every tilt is tried, it is let down at
+  each, and of the tilts that leave its middle lowest the steepest is taken. Flat on the floor that is flat;
+  across another bone it is one end on the floor and the shaft on that bone; against a skull it is a lean.
+- **`sit` settles anything else** (a skull, a stretch of spine): let down, then tipped a step at a time whichever
+  way brings its middle lower, until no way does. `stand` only lets a part down (the rib cage on its points).
+- A part is built once and placed again and again (`keep`, `place`): a hull each try was too slow to settle with.
+
+### Checks (the build fails on any of them)
+
+- Section 42's flicker, seated (a soul spike's and a rib's foot in its back bone, an ember's and a tooth's in the
+  face) and corners in a line.
+- **`support`**: a part hanging in the air. Its middle must be over what it touches (the floor, other parts), and
+  what it touches must be spread under it: one spot under its middle is a seesaw.
+- **`crossings`**: two parts more than 0.09 into each other (exact: one's faces clipped by the other's planes).
+  Resting is 0.05.
+- Nothing under the floor; the triangle budget.
+
+### What the user sent back (their words)
+
+| Round | What they said | What it was | What settled it |
+| --- | --- | --- | --- |
+| 1 | "The skull looks bad, take inspiration from the giant skeleton and these references for an optimized look" (five pictures of block skulls) | a faceted braincase with its corners cut, a thin mask of a face on its front with slit triangle sockets, a tiny jaw | a block head: a cube, big sunk sockets, a separate jaw; the giant's brow, embers and fangs on it |
+| 1 | "some of the bones like 'Thigh Bone 4' on the third pile are floating when they should be positioned on top of other bone like 'Thigh Bone 1'" | a bone was lowered until it first touched something and left there, balanced or by one end | every part settled to rest; `support` fails the build on one that is not |
+| 1 | "I don't like the ground 'Heap', it doens't go with the style we have" | a low faceted mound under each pile for the ribs and soul shards to grow out of | no mound: bones only. The glow moved onto a stretch of spine, the ribs onto a rib cage |
+
+### What that taught
+
+- **A small skull in this style is a block**, as the block skulls every player knows: what makes it ours is what is
+  on the block (the brow, the embers, the fangs), not a sculpted braincase. Big simple sockets read; slits do not.
+- **Nothing lies under a pile but the floor.** A mound to give a pile mass and something to root things in is a
+  lump of nothing in a style where every piece is a thing.
+- **"Rests" is a check, not a look.** A bone 0.05 over the floor reads as floating in Blockbench however right the
+  render looked. Three traps on the way: a step by step search stops on the bumps square shafts make rolling on
+  square shafts (try every tilt); in small steps a part lying flat rises too little to tell from a balance and
+  drifts off level (only a big first step may start a tip that gains nothing); and a touch that sinks in a hair is
+  missed by a test for "0.03 inside" (test for near, not for deep).
+- A thigh bone meant to lean on a skull slides its knob under the braincase's overhang instead when it is aimed at
+  the skull's foot: the jaw is narrower than the head. Aim it over the top edge.
+- A dark block as deep as the jaw is a black brick under the skull from behind: dark is a thin slab behind the
+  teeth, bone everywhere else.
+
+### Checked, and not
+
+- Checked: the checks on all five; renders round each, from above, close on each skull, the skull alone from
+  seven sides, the five beside a player and a field of 22; the tab against its file (142 meshes, 1,027 faces) and
+  one Blockbench offscreen picture (no black faces). The tab the user was on was put back.
+- Not checked: anything in the engine (the glow is drawn only in the offline renders), any export.
+
+### What is left
+
+- The user's review; a pile is one function of `PILES`, easy to drop or add.
+- Their size in a match, which pile a death leaves, how one arrives and is spent (PlanAbilities.md), the export
+  (one mesh a pile) and an upload, which waits for the user's word.
+
+## 47. A crystal skull cut as a gem, with a jaw that snaps (the Lich's Doom mark, 2026-12-04): not uploaded
+
+The skull that hangs over the toughest monster near a Lich (PlanAbilities.md, Lich, "Passive: Doom"). Its reference
+is the passive's icon (`Assets/ui/rendered/passive_doom.png`), and its colour the icon's violet, which every Lich
+icon wears (the giant skeleton, the hand, the spikes and the piles are bone with the Phylactery's soul blue). Built by
+`Assets/models/Abilities/DoomSkull/doom.py` on section 42's kit and loaded into the user's Blockbench as the tab
+`DoomSkull`. **Source files and previews only: nothing uploaded, nothing in the game.**
+
+```sh
+cd Assets/models/Abilities/DoomSkull
+python3 doom.py            # DoomSkull.bbmodel, tex/ (colour and glow maps), rig.json; prints its numbers, shut and
+                           # with the jaw at its limit, and fails on any check
+python3 doom.py preview    # the same, and preview/*.png (views.py: no Blockbench needed)
+python3 doom.py film       # the same, and preview/motion.mp4 and motion_frames.png: a study of what its bones can do
+```
+
+### What it is
+
+- **The icon's skull in the bosses' flat blocks**: a faceted dome with one big table on the forehead, a brow in a V
+  hung out over slit sockets, an ember floating in each, a nose hole, two rows of fangs locked like a zip between
+  two long canines (the giant skeleton's teeth, round 2 below; the icon's are six square ones), a chin drawn down
+  to a point, and under it, apart from it, a chevron pointing down. 4.7 studs wide, 7.6 tall with the chevron, 4.2
+  deep as drawn; 703 triangles, 28 pieces. Its size in a match is one number to pick.
+- **Six bones** (`rig.json`; a Blockbench group each, its origin the pivot): `Root`, `Skull`, `Jaw` (hung from a
+  hinge behind the cheekbones; it opens 24 degrees, `JAW_LIMIT`), `EyeL` and `EyeR` (the embers, so they can
+  flare), `Chevron` (it bobs, and drops 0.45 as the jaw opens, `CHEVRON_DROP`).
+- **Four materials on one 256 map**: crystal, teeth (a paler cut of it), dark (sockets, nose hole, the mouth) and
+  ember. **The glow mask has a level a material** (`GLOW`: ember 1, teeth 0.2, crystal 0.18, dark 0), so the whole
+  mark reads in a crowd and the eyes still lead.
+
+### What the kit gained
+
+- **`cut(planes)`: a gem is planes, not points.** The braincase and the forehead are each the solid inside a set of
+  planes at chosen angles (`lean`: through an edge of the face's outline, tipped so many degrees), so every facet
+  is flat and they come in tiers as a cut stone's do. A plane that only nicks a corner (a facet under 0.02 square
+  studs, or with three corners in a line) is dropped. `Gem` takes the facets `cut` found: corners worked out from
+  planes are a hair off them, and a hull split such facets into triangles.
+- **A convex piece's facets must lean back more the higher they are.** The forehead is the brow's face (6 degrees),
+  then the table (25), then the dome's top (50). A table steeper than the facet over it cannot be cut.
+- **`facet()`: a tone a facet.** Lit from above, darker to the sides and underneath, and a step of its own by the
+  way it looks, so two facets side by side never read as one. A tooth's two front faces differ (the one that
+  looks in at the middle is lighter). Everything is by |x|, so the two sides are mirrors.
+- **`RELIEF`: the face is section 42's frame of slabs on shared corners, each corner with a lift of its own**, so a
+  slab's front is two triangles and the face breaks into the icon's facets. The cheekbone's ridge stands proud:
+  the plate over it looks up and is lit, the one from it down to the mouth looks down and is in shade.
+
+### What the first renders taught (my own rounds, before it was shown)
+
+- **A brow built as a band over the sockets is a cap's brim** from three quarters, and its top a white stripe from
+  the front. The brow is the forehead's own lower edge: the piece is cut off under it (the brow's underside, which
+  is what shades the sockets) and its face goes up into the table.
+- **A jaw as wide as the skull and an upper jaw standing out as a box read as a helmet.** The cheek comes down
+  from the cheekbone's tip to the mouth's corner as one plate, the jaw's bars tuck in behind it, and the chin is
+  two faces a side meeting on the middle.
+- **A cheekbone that is only its plate is a fin** standing off the skull. It sends an arch back along the skull's
+  side (section 42's), over the jaw's hinge.
+- **An ember on the socket's floor is hidden by the socket's lower rim from below**, where players stand under a
+  mark that hangs over a monster. It floats 0.3 off the floor.
+- **Teeth set back under the lip sit in a slot.** They stand 0.09 behind it, nearly flush, with gaps between them.
+- **Dark with nothing behind it is a black plate from behind.** Every piece of the mouth's dark has crystal at its
+  back, stopping short of the dark's own edge (level with it, the crystal's edge was a pale line across the mouth).
+
+### What the user sent back (their words)
+
+| Round | What they said | What it was | What settled it |
+| --- | --- | --- | --- |
+| 2 | "Look at the giant skeleton teeth to make these ones better." | the icon's teeth taken literally: six square blocks tight in a row with hairline gaps, the jaw clenched under them and the lower row hidden behind a curtain of dark, so the mouth was a grille | section 42's Fangs, in crystal: the jaws rest apart (the chin's top 0.92 under the upper jaw's foot), every tooth a faceted fang, the lower row standing just behind the upper one and half a tooth along so the two lock like a zip, no two alike in height and lean (the same draws for both sides), the canines longest and closing over the chin's corners, the teeth paler than the skull and stained toward the root, dark behind them. `preview/teeth.png`, `teeth_before_after.png` |
+
+- **The mouth's dark is in two halves, one a jaw** (the giant's way): on the skull a palate and a short curtain
+  hung from its back; on the jaw a floor and a wall that stands up BEHIND the curtain, nearly to the palate. Shut
+  they are one dark mouth; as the jaw opens the wall leans back with it and its top stays over the curtain's foot.
+  Level with each other they left a slit of daylight, and at the mouth's corners there was more of it: both go out
+  past the canines, the wall's ends standing on the jaw's bars.
+- **Look at a mouth on a white ground too.** Daylight through it is white on Blockbench's white and nothing at all
+  on the dark ground the pictures here are drawn on. That is how the slit was found.
+
+### Checks (the build fails on any: shut, at a quarter, half and three quarters of the jaw's swing, and at its limit)
+
+- Section 42's flicker, seated and corners in a line.
+- **`crossings`**: pieces of different bones through each other (the jaw in the skull or its fangs, anything in
+  the chevron).
+- **`shows_through`**: straight ahead of every front corner of a socket's dark there is crystal.
+- **`inside_out`**: every face's corners go round the way it looks. Roblox draws one side; Blockbench and the
+  pictures here draw both.
+
+### Checked, and not
+
+- Checked: the checks at five jaw angles and with the chevron dropped; renders from five sides, above and below,
+  from a player's place under it, every join close, the teeth shut and open from five cameras, the mouth on white
+  at three jaw angles (no daylight), the glow mask alone; the tab against its file (28 meshes, 465 faces) and
+  Blockbench offscreen pictures of the whole and of the mouth (no black faces).
+- Not checked: anything in the engine (the glow is drawn only in the offline renders); any export.
+
+### What is left
+
+- The user's review. The film is a study, not the game's motion.
+- Its size in a match, how it faces (it has a back worth seeing: turned to each camera, or left to turn), how it
+  arrives, moves to the next monster and breaks (PlanAbilities.md), the export (a mesh a bone, or a rig) and an
+  upload, which waits for the user's word.
+
+## 48. The Lich's models into the game (sections 42 and 44 to 47, 2026-12-05): uploaded, not yet seen in the engine
+
+The giant skeleton, the Grasp's hand, Corpse Lance's spikes, the piles of bones and the Doom skull are in the game as
+`ReplicatedStorage.Models.Lich` (`Assets/models/Abilities/lich_models.rbxm`, Rojo's in both project files), uploaded
+on the user's word by group 34796361. `Assets/models/Abilities/Lich/README.md` is the chain and the layout.
+
+- **Two ways in, by how a model moves.** The hand, the spikes, the piles and the skull are a MeshPart a bone, moved by
+  code (`export.py`, `to_fbx.py`, `upload.py`, `build_models.luau`: section 22's chain; each part has a `Pivot`
+  attachment at its bone's pivot and `lichRigs.luau` holds the bones, the hand's three poses and the skull's hinge:
+  Animations.md 36). The giant skeleton is one skinned MeshPart on its 55 bones with an Animator, on six uploaded
+  clips (`upload_skeleton.py`, `add_skeleton.luau`; Animations.md 35 and 37).
+- **Checked as they came back**: every rigid MeshPart within 0.01 studs of where and how big it was exported and
+  unturned (`build_models.luau` fails otherwise), the skeleton's mesh the same and its bones counted, and four of
+  its bones compared with the offline rig's (the same to the hundredth of a stud, its front +Z).
+- **What is set by the builders, never by hand in a model file**: each part's maps on a SurfaceAppearance (one Bone
+  pair for the skeleton, the hand, the spikes and the piles; the skull's own), that it is scenery (anchored, out of
+  every query, no shadow), the attachments, the skeleton's Animator and its Model's pivot at the origin (no
+  PrimaryPart: the game stands it by its pivot, on the floor under it).
+- **Sizes in a match** (picked by the code that draws them, VFX.md 67): the hand at its ability's Radius / 7 (1 to
+  1.36 of the model), a spike 1.15, a pile 0.85 to 1.05 (a guard's 1.7 to 1.9), the skull 62% of its body's height,
+  the skeleton its own size.
+- Not checked: any of it in the engine (count blank MeshParts in the first playtest, and look at the glow: Bone at
+  0.5, the skeleton at 2.2, the skull at 1, all the builders' numbers).
+- **The first skeleton went up inside out** (seen in a match, 2026-12-05: "the heads and others"): `build_rig.py`
+  reversed every face because its axis map "mirrors", but (-x, z, y) flips x and swaps y and z, two mirrors, a turn.
+  Every triangle of the uploaded rig (123373512878647) looked in; Blockbench and Blender draw both sides, so only the
+  game showed it. Fixed and guarded (`build_rig.py` fails on any face looking away from its block's middle) and
+  uploaded again on the user's word: rig 87294072465555 (mesh 117235611419741), in `lich_models.rbxm` by `build.sh`.
+  The clips went up once: they key bones, not faces. ror draws one side as Roblox does, so the two meshes Roblox
+  made, downloaded and drawn, show it (`GiantSkeleton/preview/inside_out_fix.png`).

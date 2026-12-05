@@ -1,9 +1,10 @@
 --!nonstrict
--- The scrollbar every scroll draws beside its window (the engine's own is hidden: ScrollBarThickness = 0): his slim
--- accent pill in a dark groove. It follows the scroll on a spring, widens and glows under the hand, is dragged or
--- clicked to a place, squashes against an end the player scrolled into, and is gone while nothing overflows. It unrolls
--- out of its middle once its panel is in, the thumb riding it swollen and lit, and rolls up the same way; content that
--- takes the bar's room back while nothing overflows (spec.Room) makes way for it first and closes up after it.
+-- The scrollbar every scroll draws beside its window (the engine's own hidden on every ScrollingFrame by
+-- EngineBarHidden): his slim accent pill in a dark groove. It follows the scroll on a spring, widens and glows under the
+-- hand, is dragged or clicked to a place, squashes against an end the player scrolled into, and is gone while nothing
+-- overflows. It unrolls out of its middle once its panel is in, the thumb riding it swollen and lit, and rolls up the
+-- same way; content that takes the bar's room back while nothing overflows (spec.Room) makes way for it first and
+-- closes up after it.
 --
 -- Window is every grid's scroll (the index's pages, the weapons list, the equipment grid, the classes list): the
 -- window under a panel's header with the bar in the margin right of it, so every list scrolls, clips and makes room
@@ -96,6 +97,14 @@ Scrollbar.Room = table.freeze({
 	BAR_FROM_RIGHT = 18,
 	CONTENT_FROM_RIGHT = 41,
 	WIDE_FROM_RIGHT = 24,
+})
+
+-- Every ScrollingFrame's props for the engine's own bar, put in among its others: a thickness of 0 alone still draws its
+-- thumb as a 1 px line down the frame's edge, a second bar beside ours (past the panel's, where a window reaches out
+-- for its cards' glow).
+Scrollbar.EngineBarHidden = table.freeze({
+	ScrollBarThickness = 0,
+	ScrollBarImageTransparency = 1,
 })
 
 -- How much wider a Window's content grows with no bar.
@@ -505,10 +514,7 @@ function Scrollbar.Window(spec: TWindowSpec, content: { any }): (Frame, Scrollin
 			return UDim2.fromOffset(0, math.ceil(canvas()))
 		end,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		-- A thickness of 0 still draws the engine's thumb as a 1 px line down the window's edge (past the panel's, by
-		-- the glow's reach): it is hidden by its image too.
-		ScrollBarThickness = 0,
-		ScrollBarImageTransparency = 1,
+		Scrollbar.EngineBarHidden,
 		ZIndex = zIndex,
 		create("Frame")({
 			Name = "Content",

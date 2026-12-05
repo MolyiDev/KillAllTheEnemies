@@ -3,8 +3,9 @@
 --
 -- A warning lies on the floors it covers (TelegraphCore's footprint, flooded on this client's own bake of the nav
 -- grid), cut into flat pieces, one per run of floor at one height, each showing its slice of the shape's texture. A
--- Texture tiles, so no piece is ever wider than the picture it shows. Never a Highlight: those are the enemies'
--- budget (EnemiesCore.MAX_ALIVE). What it throws besides (pixels, bricks, light) is Client/Utils/telegraphFx, at
+-- Texture tiles, so no piece is ever wider than the picture it shows. How it looks (the pictures, the pieces, the pop,
+-- pulse, heat and flash) is GlobalClient/Utils/floorWarning, which a player's own warnings draw with too; this owns
+-- the colours that say it is an enemy's, the cutting over the floor and the hit. What it throws besides (pixels, bricks, light) is Client/Utils/telegraphFx, at
 -- points picked on those pieces, so nothing is drawn past the floor the hit covers.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -18,9 +19,11 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local telegraphFx = require(script.Parent.Parent.Utils.telegraphFx)
+local doomsdayFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomsdayFx)
+local floorWarning = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.floorWarning)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -31,28 +34,6 @@ local TelegraphsFolder = Workspace:WaitForChild("Telegraphs")
 
 local TelegraphController = {}
 
--- Assets/effects/telegraphs/make_telegraph_textures.py draws these, white, so COLOR tints them; Assets/effects/telegraphs/images.json keeps the ids.
-local IMAGES = table.freeze({
-	CircleSmall = "rbxassetid://98265585775557",
-	CircleLarge = "rbxassetid://123005349416337",
-	CircleSweep = "rbxassetid://135245758643779",
-	Ring = "rbxassetid://103238288994473",
-	Line = "rbxassetid://109245396021117",
-	LineSweep = "rbxassetid://134085922202910",
-	Cone60 = "rbxassetid://90114279811844",
-	Cone60Sweep = "rbxassetid://78130968304852",
-	Cone90 = "rbxassetid://100797374242199",
-	Cone90Sweep = "rbxassetid://79608212025328",
-	Cone120 = "rbxassetid://111058641744984",
-	Cone120Sweep = "rbxassetid://98434016153407",
-})
--- The share of its picture's half-width a shape fills (make_telegraph_textures.py FILL): the rest is the rim's stroke and glow.
-local IMAGE_FILL = 0.94
--- How dark the sweep's fill is drawn under its white front (make_telegraph_textures.py FILL_LIGHT): tinted with the
--- warning's colour over this, the fill is that colour and the front burns white.
-local FILL_LIGHT = 0.25
--- From this radius a circle takes the thinner rim: a texture's rim grows with its shape.
-local LARGE_RADIUS = 16
 -- Measured against the map's floors (VFX.md section 15): red vanishes on the track, and violet is the hits' colour.
 -- Above 1 brightens a Texture, the way a Decal's Color3 does.
 -- selene: allow(roblox_incorrect_color3_new_bounds)
@@ -61,39 +42,22 @@ local COLOR = Color3.new(1.5, 0.18, 0.65)
 -- better than COLOR does, and apart from COLOR by a deltaE of 30 at the sweep's density.
 -- selene: allow(roblox_incorrect_color3_new_bounds)
 local BOSS_COLOR = Color3.new(0.6, 0.15, 1.5)
--- selene: allow(roblox_incorrect_color3_new_bounds)
-local WHITE_HOT = Color3.new(2.4, 2.1, 2.3)
+local WHITE_HOT = floorWarning.WHITE_HOT
+local IMAGES = floorWarning.IMAGES
+local Look = floorWarning.Look
 local CANCEL_COLOR = Color3.new(0.55, 0.5, 0.55)
 
 local Tune = table.freeze({
-	-- Above the floor, and the sweep above the body, so neither fights the surface under it.
-	LIFT = 0.05,
-	SWEEP_LIFT = 0.03,
 	-- Trim: a part this thin or thinner, lying flat, whose top is at most SKIN_REACH above a floor. The pitch's grass,
 	-- stripes and lines stand 0.1-0.4 above the slab enemies walk on.
 	SKIN_MAX_THICKNESS = 1,
 	SKIN_REACH = 1,
-	THICKNESS = 0.05,
 	-- A rotated shape samples the floor finer, since its cells cross the grid's.
 	FINE_STEP = 1,
 	-- Floors this close in height are one piece, at the highest of them: the map's slabs differ by tenths.
 	MERGE_HEIGHT = 0.3,
-	-- Lands slightly too big and settles: the eye catches a thing that moves when it appears.
-	POP_SECONDS = 0.14,
-	POP_SCALE = 1.18,
-	-- The glow pulses faster as the hit nears.
-	PULSE_HZ_START = 1.5,
-	PULSE_HZ_END = 7,
-	GLOW_BASE = 1,
-	GLOW_PULSE = 0.35,
-	-- A boss's throbs deeper.
+	-- A boss's warning throbs deeper than floorWarning's own pulse.
 	BOSS_GLOW_PULSE = 0.6,
-	-- The last stretch of the wind-up heats toward white.
-	WARN_SECONDS = 0.18,
-	WARN_HEAT = 0.55,
-	-- The hit: a white-hot flash that swells a little and fades.
-	IMPACT_SECONDS = 0.32,
-	IMPACT_SWELL = 0.07,
 	-- An ended warning still this far from its hit was taken back (its exploder died).
 	CANCEL_MARGIN = 0.12,
 	CANCEL_SECONDS = 0.22,
@@ -151,17 +115,7 @@ local EState = table.freeze({
 	Cancelled = 4,
 })
 
--- What its part and texture were last given, so a frame that changes nothing writes nothing (a property write is an
--- engine call): the pulse rewrites only a body's colour, and a fill's colour holds until the last moments' heat.
-type TPiece = {
-	Part: Part,
-	Texture: Texture,
-	IsShown: boolean,
-	Size: Vector3,
-	CFrame: CFrame,
-	Color: Color3,
-	Transparency: number,
-}
+type TPiece = floorWarning.TPiece
 
 type TTelegraph = {
 	Kind: number,
@@ -221,30 +175,7 @@ local reusableColors: { Color3 } = {}
 -- ============================== Pieces ==============================
 
 local function takePiece(image: string): TPiece
-	local piece = table.remove(pool)
-	if not piece then
-		local part = Instance.new("Part")
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Transparency = 1
-		local texture = Instance.new("Texture")
-		texture.Face = Enum.NormalId.Top
-		texture.Parent = part
-		piece = {
-			Part = part,
-			Texture = texture,
-			IsShown = false,
-			Size = part.Size,
-			CFrame = part.CFrame,
-			Color = texture.Color3,
-			Transparency = texture.Transparency,
-		}
-	end
-
-	local taken = piece :: TPiece
+	local taken = table.remove(pool) or floorWarning.NewPiece(image)
 	taken.Texture.Texture = image
 	if taken.Transparency ~= 0 then
 		taken.Transparency = 0
@@ -254,9 +185,7 @@ local function takePiece(image: string): TPiece
 end
 
 local function showPiece(piece: TPiece, isShown: boolean)
-	if piece.IsShown == isShown then return end
-	piece.IsShown = isShown
-	piece.Part.Parent = if isShown then TelegraphsFolder else nil
+	floorWarning.ShowPiece(piece, isShown, TelegraphsFolder)
 end
 
 local function releasePiece(piece: TPiece)
@@ -269,67 +198,12 @@ local function releasePiece(piece: TPiece)
 	table.insert(pool, piece)
 end
 
--- Puts a piece over [x0, x1] x [z0, z1] of the warning's frame, `dy` above its centre. The part's axes are the
--- frame's, which is what mapTexture assumes.
--- A sweep growing round its centre keeps its pieces' centres, so CFrame and Size are written apart.
-local function placePiece(piece: TPiece, frame: CFrame, x0: number, x1: number, z0: number, z1: number, dy: number)
-	local size = Vector3.new(x1 - x0, Tune.THICKNESS, z1 - z0)
-	if size ~= piece.Size then
-		piece.Size = size
-		piece.Part.Size = size
-	end
-	local cframe = frame * CFrame.new((x0 + x1) / 2, dy, (z0 + z1) / 2)
-	if cframe ~= piece.CFrame then
-		piece.CFrame = cframe
-		piece.Part.CFrame = cframe
-	end
-end
-
--- Lays the picture that covers [ix0, ix1] x [iz0, iz1] of the warning's frame onto a piece whose +X edge is at x1
--- and +Z edge at z1. On a Top face a Texture is anchored at the part's +X +Z corner, U runs toward -X and V toward -Z,
--- and an offset adds; so the picture's top is the part's +Z, the warning's forward. No document says so: it was read
--- off a calibration row in play (2026-10-24), after two guesses each drew every piece's slice flipped.
-local function mapTexture(texture: Texture, x1: number, z1: number, ix0: number, ix1: number, iz0: number, iz1: number)
-	texture.StudsPerTileU = ix1 - ix0
-	texture.StudsPerTileV = iz1 - iz0
-	texture.OffsetStudsU = ix1 - x1
-	texture.OffsetStudsV = iz1 - z1
-end
-
--- ============================== Shapes ==============================
-
--- The picture's extent in the warning's frame at `scale`, scaled from the shape's anchor (its centre, or a line's
--- start), which is the frame's origin.
-local function imageRect(kind: number, size: number, width: number, scale: number): (number, number, number, number)
-	if kind == ETelegraphs.Line then
-		local halfX, halfZ = width / 2 / IMAGE_FILL, size / 2 / IMAGE_FILL
-		return -halfX * scale, halfX * scale, (size / 2 - halfZ) * scale, (size / 2 + halfZ) * scale
-	end
-
-	local half = size / IMAGE_FILL * scale
-	return -half, half, -half, half
-end
-
--- The fill's extent `progress` of the way through the wind-up: grown from the anchor, a line along its length only
--- (at its full width from the start: it fills from where the attack comes).
-local function fillRect(kind: number, size: number, width: number, progress: number): (number, number, number, number)
-	local x0, x1, z0, z1 = imageRect(kind, size, width, progress)
-	if kind ~= ETelegraphs.Line then return x0, x1, z0, z1 end
-	local halfX = width / 2 / IMAGE_FILL
-	return -halfX, halfX, z0, z1
-end
-
-local function bodyImage(kind: number, size: number, width: number): string
-	if kind == ETelegraphs.Line then return IMAGES.Line end
-	if kind == ETelegraphs.Cone then return IMAGES[`Cone{width}`] end
-	return if size >= LARGE_RADIUS then IMAGES.CircleLarge else IMAGES.CircleSmall
-end
-
-local function sweepImage(kind: number, width: number): string
-	if kind == ETelegraphs.Line then return IMAGES.LineSweep end
-	if kind == ETelegraphs.Cone then return IMAGES[`Cone{width}Sweep`] end
-	return IMAGES.CircleSweep
-end
+local placePiece = floorWarning.PlacePiece
+local mapTexture = floorWarning.MapTexture
+local imageRect = floorWarning.ImageRect
+local fillRect = floorWarning.FillRect
+local bodyImage = floorWarning.BodyImage
+local sweepImage = floorWarning.SweepImage
 
 -- Grid lines over [min, max] every `step`, on the lattice `phase + k * step`, clipped to the ends.
 local function gridLines(out: { number }, min: number, max: number, step: number, phase: number): number
@@ -493,7 +367,7 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 				rects[written + 2] = reusableXs[i1 + 1]
 				rects[written + 3] = reusableZs[j0]
 				rects[written + 4] = reusableZs[j1 + 1]
-				rects[written + 5] = top - center.Y + Tune.LIFT
+				rects[written + 5] = top - center.Y + Look.LIFT
 				written += 5
 			end
 		end
@@ -582,7 +456,7 @@ local function keepPoint(telegraph: TTelegraph, found: number, bricks: number, x
 	local point = telegraph.Frame * Vector3.new(x, dy, z)
 	reusablePoints[found] = point
 	if found <= bricks then
-		reusableFloors[found] = point.Y - Tune.LIFT
+		reusableFloors[found] = point.Y - Look.LIFT
 		reusableColors[found] = floorColorAt(point)
 	end
 	return true
@@ -772,25 +646,13 @@ local function mapSweeps(telegraph: TTelegraph, ix0: number, ix1: number, iz0: n
 			continue
 		end
 
-		placePiece(piece, telegraph.Frame, x0, x1, z0, z1, rects[r + 5] + Tune.SWEEP_LIFT)
+		placePiece(piece, telegraph.Frame, x0, x1, z0, z1, rects[r + 5] + Look.SWEEP_LIFT)
 		mapTexture(piece.Texture, x1, z1, ix0, ix1, iz0, iz1)
 		showPiece(piece, true)
 	end
 end
 
-local function paint(pieces: { TPiece }, color: Color3, transparency: number)
-	for _, piece in pieces do
-		local texture = piece.Texture
-		if piece.Color ~= color then
-			piece.Color = color
-			texture.Color3 = color
-		end
-		if piece.Transparency ~= transparency then
-			piece.Transparency = transparency
-			texture.Transparency = transparency
-		end
-	end
-end
+local paint = floorWarning.Paint
 
 local function finish(id: number)
 	local telegraph = active[id]
@@ -817,6 +679,8 @@ end
 -- The wind-up has run out: a shockwave starts rolling, anything else lands.
 local function strike(telegraph: TTelegraph)
 	shakeForBlast(telegraph)
+	-- A Lich's guards standing in it flinch from it (they cannot be hurt).
+	doomsdayFx.Struck(landingOf(telegraph), telegraph.Size)
 	local blow = telegraph.Blow
 	if blow then SoundsCore.PlayWorldRandom(Tune.BLOW_GROUP, blow, telegraph.Frame.Position) end
 	burst(telegraph)
@@ -858,7 +722,7 @@ function TelegraphController.Show(
 	local telegraph: TTelegraph = {
 		Kind = kind,
 		Color = if isBoss then BOSS_COLOR else COLOR,
-		GlowPulse = if isBoss then Tune.BOSS_GLOW_PULSE else Tune.GLOW_PULSE,
+		GlowPulse = if isBoss then Tune.BOSS_GLOW_PULSE else Look.GLOW_PULSE,
 		Frame = TelegraphCore.Frame(center, yaw),
 		Size = size,
 		Width = width,
@@ -896,7 +760,7 @@ function TelegraphController.Show(
 		telegraph.Sweeps[index] = takePiece(telegraph.SweepImage)
 	end
 
-	mapBodies(telegraph, Tune.POP_SCALE)
+	mapBodies(telegraph, Look.POP_SCALE)
 	paint(telegraph.Bodies, telegraph.Color, 1)
 	for _, piece in telegraph.Bodies do
 		showPiece(piece, true)
@@ -922,10 +786,6 @@ function TelegraphController.End(id: number)
 	strike(telegraph)
 end
 
-local function easeOutCubic(t: number): number
-	return 1 - (1 - t) ^ 3
-end
-
 -- One frame of one warning. Returns false once it is done.
 local function step(telegraph: TTelegraph, dt: number): boolean
 	telegraph.Elapsed += dt
@@ -935,21 +795,17 @@ local function step(telegraph: TTelegraph, dt: number): boolean
 	if state == EState.WindUp then
 		local elapsed, duration = telegraph.Elapsed, telegraph.Duration
 		local progress = math.clamp(elapsed / duration, 0, 1)
-		local pop = math.clamp(elapsed / Tune.POP_SECONDS, 0, 1)
-		if pop < 1 or elapsed - dt < Tune.POP_SECONDS then
-			mapBodies(telegraph, Tune.POP_SCALE + (1 - Tune.POP_SCALE) * easeOutCubic(pop))
-		end
+		if elapsed - dt < Look.POP_SECONDS then mapBodies(telegraph, floorWarning.PopScale(elapsed)) end
 
-		local hz = Tune.PULSE_HZ_START + (Tune.PULSE_HZ_END - Tune.PULSE_HZ_START) * progress * progress
-		telegraph.Phase += 2 * math.pi * hz * dt
-		local glow = Tune.GLOW_BASE + telegraph.GlowPulse * (0.5 + 0.5 * math.cos(telegraph.Phase))
-		local heat = math.clamp((elapsed - (duration - Tune.WARN_SECONDS)) / Tune.WARN_SECONDS, 0, 1) * Tune.WARN_HEAT
+		telegraph.Phase += 2 * math.pi * floorWarning.PulseHz(progress) * dt
+		local heat = floorWarning.Heat(duration - elapsed)
 		local color = telegraph.Color
-		local tint = Color3.new(color.R * glow, color.G * glow, color.B * glow):Lerp(WHITE_HOT, heat)
-		paint(telegraph.Bodies, tint, 1 - pop)
-		-- The fill does not pulse: the outline breathes, the fill only ever grows.
-		local fill = color:Lerp(WHITE_HOT, heat)
-		paint(telegraph.Sweeps, Color3.new(fill.R / FILL_LIGHT, fill.G / FILL_LIGHT, fill.B / FILL_LIGHT), 0)
+		paint(
+			telegraph.Bodies,
+			floorWarning.OutlineTint(color, telegraph.Phase, telegraph.GlowPulse, heat),
+			floorWarning.PopClear(elapsed)
+		)
+		paint(telegraph.Sweeps, floorWarning.FillTint(color, heat), 0)
 
 		-- A fill means "this lands when it is full", and a shockwave does not land then: it starts rolling, and only its
 		-- front hurts. So its wind-up is the outline alone, and the fill is the front itself (Rolling).
@@ -963,9 +819,10 @@ local function step(telegraph: TTelegraph, dt: number): boolean
 	end
 
 	if state == EState.Impact then
-		local t = math.clamp(telegraph.StateElapsed / Tune.IMPACT_SECONDS, 0, 1)
-		mapBodies(telegraph, 1 + Tune.IMPACT_SWELL * easeOutCubic(t))
-		paint(telegraph.Bodies, WHITE_HOT:Lerp(telegraph.Color, t), easeOutCubic(t))
+		local t = math.clamp(telegraph.StateElapsed / Look.IMPACT_SECONDS, 0, 1)
+		local swell, tint, clear = floorWarning.Impact(telegraph.Color, t)
+		mapBodies(telegraph, swell)
+		paint(telegraph.Bodies, tint, clear)
 		return t < 1
 	end
 

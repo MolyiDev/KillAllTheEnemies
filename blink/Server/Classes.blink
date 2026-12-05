@@ -1,9 +1,10 @@
 import "../Types/DataId.blink"
 
--- One class's ability levels, by slot, the ultimate last.
+-- One class's ability levels, by slot, the ultimate last, and whether the player owns it.
 struct ClassLevels {
 	Class: DataId.Type,
 	Levels: u8[],
+	Owned: boolean,
 }
 
 -- To one player: every class's ability levels, once their profile loads and after every Upgrade, a refused one too,
@@ -13,4 +14,13 @@ event Sync {
 	type: Reliable,
 	call: SingleAsync,
 	data: ClassLevels[]
+}
+
+-- To one player: the class they wear (TProfile.SelectedClass), once their profile loads, after every Equip (a refused
+-- one too) and when the console changes it.
+event Equipped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type
 }

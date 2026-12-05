@@ -3,8 +3,8 @@
 -- leaves, when the model names one. Each child Model named in GunsCore.PIECES (its PrimaryPart the piece's body) is
 -- one piece on a Weld of that name, which the clients move (Client/Utils/gunAction, gunSpin). A book (Hold "Book") is
 -- built apart (buildBook). A melee weapon (Hold "Melee") or a thrown one ("Throw", "Cast") fires nothing, and a staff
--- ("Staff"), a box on the shoulder ("Shoulder"), a guitar ("Guitar") or a whip ("Whip") poses itself: its tip is a `Tip`, not a Muzzle, so no gun hold
--- takes it (its own code poses it).
+-- ("Staff"), a box on the shoulder ("Shoulder"), a guitar ("Guitar"), a whip ("Whip") or an axe ("Axe") poses itself:
+-- its tip is a `Tip`, not a Muzzle, so no gun hold takes it (its own code poses it).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -127,6 +127,7 @@ return function(gun: TData.TGun): Tool?
 			or gun.Hold == "Shoulder"
 			or gun.Hold == "Guitar"
 			or gun.Hold == "Whip"
+			or gun.Hold == "Axe"
 		then "Tip"
 		else "Muzzle"
 	muzzle.Parent = handle

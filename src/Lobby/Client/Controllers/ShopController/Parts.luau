@@ -41,9 +41,33 @@ Parts.Timing = table.freeze({
 -- Every gesture keyed off a stamp is over by then.
 Parts.STAMP_SECONDS = 1.2
 
+-- The bench's switches, one an element still being picked (the user picks off the shop story, which writes them
+-- before it builds the screen); the game draws GAME_LOOKS. Art: what a card's face is painted with. Hero: what a class
+-- bundle's page shows and how the featured gun is held. Sticker: the saving on an offer. Exclusive: how a thing only a
+-- bundle gives is marked. Unmade: the bench shows offers not created on Roblox yet.
+Parts.GAME_LOOKS = table.freeze({
+	Art = "Showcase",
+	Hero = "Picture",
+	Sticker = "Ribbon",
+	Exclusive = "None",
+	Unmade = false,
+})
+Parts.Looks = table.clone(Parts.GAME_LOOKS)
+
 -- The featured offers the hero card turns through ("Featured" is the featured gun's product of the moment), and how long
--- each is on show before it turns on by itself (paused while the hand is on the card).
-Parts.HERO = table.freeze({ "Featured", "SurvivorBundle" })
+-- each is on show before it turns on by itself (paused while the hand is on the card). A bundle not created on Roblox
+-- yet (EGamePasses at 0) has nothing to sell it with, so it is left out (but on the bench, Looks.Unmade).
+Parts.HERO = {} :: { string }
+function Parts.FillHero()
+	table.clear(Parts.HERO)
+	for _, key in { "Featured", "MinotaurBundle", "LichBundle" } do
+		local offer = ShopCore.ByName[key]
+		local isUnmade = offer and offer.GamePassId == 0 and offer.ProductId == 0
+		if isUnmade and not Parts.Looks.Unmade then continue end
+		table.insert(Parts.HERO, key)
+	end
+end
+Parts.FillHero()
 Parts.PAGE_SECONDS = 7
 
 -- A tab's glide through the scroll to its section. The section picked stays lit through it (Screen).
@@ -62,7 +86,8 @@ Parts.SECTIONS = table.freeze({
 -- Each offer's accent, its picture and the Showcase look it stands in, by offer Name. A picture is the offer's own:
 -- none is drawn for two offers.
 Parts.LOOKS = table.freeze({
-	SurvivorBundle = { Accent = Palette.Gold, Picture = EIcons.SurvivorVest, Art = "Spotlight" },
+	MinotaurBundle = { Accent = Palette.Pink, Picture = EIcons.ClassMinotaur, Art = "Spotlight" },
+	LichBundle = { Accent = Palette.Green, Picture = EIcons.ClassLich, Art = "Spotlight" },
 	StarterPack = { Accent = Palette.Green, Picture = EIcons.StarterCrate, Art = "Rays" },
 	ArsenalBundle = { Accent = Palette.Violet, Picture = EIcons.ArsenalCase, Art = "Dots" },
 	GemsSmall = { Accent = Palette.Steel, Picture = EIcons.GemTrio, Art = "Dots" },
@@ -77,6 +102,8 @@ Parts.LOOKS = table.freeze({
 	Luck = { Accent = Palette.Green, Picture = EIcons.Clover, Art = "Dots" },
 	PotionSlot = { Accent = Palette.Pink, Picture = EIcons.PotionRack, Art = "Orbit" },
 	ExtraBrew = { Accent = Palette.Violet, Picture = EIcons.Cauldron, Art = "Orbit" },
+	-- The level rewards' premium row, in the level plate's pink.
+	LevelPass = { Accent = Palette.Pink, Picture = EIcons.Rank, Art = "Rays" },
 })
 
 function Parts.Label(props: { [any]: any }): TextLabel
@@ -500,7 +527,6 @@ function Parts.Price(
 			Kind = function()
 				return if owned() > 0.5 then "Off" else "Go"
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light() - 0.3 * cheer.Flash()
@@ -604,7 +630,6 @@ function Parts.Gift(
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
 			Kind = "Violet",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.65 - 0.3 * hand.Light()
@@ -617,8 +642,8 @@ function Parts.Gift(
 			Components.Picture(EIcons.GiftBox, {
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
-				-- Clear of the slab's inner stroke (Marks) by as much as the price's word is: at 0.62 the box's corners met
-				-- it (the user, 2026-11-30).
+				-- At 0.62 the box's corners met the slab's inner stroke (the user, 2026-11-30); the stroke is gone (the user,
+				-- 2026-12-05) and the size was kept.
 				Size = Components.PictureBox(math.round(size * 0.5)),
 				ZIndex = 5,
 				create("UIScale")({

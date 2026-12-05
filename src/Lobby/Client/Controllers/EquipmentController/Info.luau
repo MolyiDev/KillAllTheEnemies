@@ -94,14 +94,6 @@ local Colors = table.freeze({
 	SET_OFF_TRANSPARENCY = 0.5,
 })
 
--- The header's glyph for each slot.
-local SLOT_GLYPHS = table.freeze({
-	Head = EIcons.OpenHelmet,
-	Torso = EIcons.Chestplate,
-	Legs = EIcons.Greaves,
-	Accessory = EIcons.Amulet,
-})
-
 -- The most stats a piece has: the description stands under that many rows' moments, so the rows under it keep one
 -- moment whichever piece is up.
 local MOST_STATS = 0
@@ -183,7 +175,7 @@ local function header(state: Types.TEquipmentState, item: () -> any): { Instance
 			end,
 			Glyph = function()
 				local current = item()
-				return SLOT_GLYPHS[if current then current.Slot else "Head"]
+				return Parts.SLOT_GLYPHS[if current then current.Slot else "Head"]
 			end,
 			Slide = slide,
 			Shown = function()

@@ -13,6 +13,7 @@ local Aim = require(script.Aim)
 local Motion = require(script.Motion)
 local Tune = require(script.Tune)
 local Types = require(script.Types)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
@@ -60,6 +61,15 @@ function BodyPoseController.Roar(model: Model, seconds: number)
 	rig.RoarSeconds = seconds
 end
 
+-- A tool that swings its holder's whole body (AxeController): the torso's twist (+ to the left) and the chest's lean
+-- (+ back) it adds to `model` this frame, both radians, 0 and 0 for a body it does not hold.
+BodyPoseController.SwingOf = nil :: ((model: Model) -> (number, number, number))?
+
+-- A worn piece that moves its wearer's head (the Queen's Fangs' bite: EquipmentTricksController): for `model` this
+-- frame, a point the head turns toward (nil: none) and how much (0 to 1), and a nod (radians, + up). The turn is held to
+-- a little on top of the aim (Tune.HEAD_TOWARD_TURN, HEAD_TOWARD_TILT).
+BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number))?
+
 -- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
 -- empty-handed copy.
 function BodyPoseController.Draw(model: Model)
@@ -78,6 +88,28 @@ function BodyPoseController.Unpose(model: Model, copy: Model)
 		local twin = if twinPart then twinPart:FindFirstChild(joint.Name) else nil
 		if twin and twin:IsA("Motor6D") then twin.C0 = base end
 	end
+end
+
+-- Everything of `rig` that is a distance, for a body now `scale` times an avatar's own size: the joints' rest C0s,
+-- the shoulders, the pose's pivots. The held gun is measured again (it grew with the body).
+local function resize(rig: Types.TRig, scale: number)
+	rig.Scale = scale
+	for joint, base in rig.Bases1 do
+		rig.Bases[joint] = bodyFit.Sized(base, scale)
+	end
+	rig.RightShoulder = Aim.Scaled(rig.RightShoulder1, scale)
+	rig.LeftShoulder = Aim.Scaled(rig.LeftShoulder1, scale)
+	rig.FeetCFrame = bodyFit.Sized(Tune.FEET_CFRAME, scale)
+	rig.UnfeetCFrame = rig.FeetCFrame:Inverse()
+	rig.HipCFrame = bodyFit.Sized(Tune.HIP_CFRAME, scale)
+	rig.UnhipCFrame = rig.HipCFrame:Inverse()
+	rig.PivotCFrame = bodyFit.Sized(Tune.PIVOT_CFRAME, scale)
+	rig.UnpivotCFrame = rig.PivotCFrame:Inverse()
+	-- Its grips where they are now, without drawing it again.
+	local handle = rig.GripsHandle
+	local tool = rig.Tool
+	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	if gun and handle and tool then rig.Grips = gunGrips(gun, handle, tool) end
 end
 
 local function motor(part: Instance?, name: string): Motor6D?
@@ -103,16 +135,18 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		if hip then hips[#hips + 1] = hip end
 	end
 
-	local bases = {}
+	-- As it would be at an avatar's own size: a class's body is bigger, and one can grow.
+	local scale = bodyFit.Of(root)
+	local bases1 = {}
 	for _, joint in { neck, rootJoint, right, left } do
-		bases[joint] = joint.C0
+		bases1[joint] = bodyFit.Sized(joint.C0, 1 / scale)
 	end
 
 	for _, hip in hips do
-		bases[hip] = hip.C0
+		bases1[hip] = bodyFit.Sized(hip.C0, 1 / scale)
 	end
 
-	return {
+	local rig: Types.TRig = {
 		Model = model,
 		Humanoid = humanoid,
 		Torso = torso,
@@ -125,7 +159,17 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		RightShoulder = Aim.Shoulder(right, "RightGripAttachment"),
 		LeftShoulder = Aim.Shoulder(left, "LeftGripAttachment"),
 		Hips = hips,
-		Bases = bases,
+		Bases = {},
+		Bases1 = bases1,
+		Scale = 0,
+		RightShoulder1 = Aim.Scaled(Aim.Shoulder(right, "RightGripAttachment"), 1 / scale),
+		LeftShoulder1 = Aim.Scaled(Aim.Shoulder(left, "LeftGripAttachment"), 1 / scale),
+		FeetCFrame = Tune.FEET_CFRAME,
+		UnfeetCFrame = Tune.UNFEET_CFRAME,
+		HipCFrame = Tune.HIP_CFRAME,
+		UnhipCFrame = Tune.UNHIP_CFRAME,
+		PivotCFrame = Tune.PIVOT_CFRAME,
+		UnpivotCFrame = Tune.UNPIVOT_CFRAME,
 		Handle = nil,
 		Grips = nil,
 		GripsHandle = nil,
@@ -154,8 +198,26 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		RoarRear = 0,
 		RoarYaw = 0,
 		RoarRoll = 0,
+		SwingTwist = 0,
+		SwingChest = 0,
+		SwingDrop = 0,
+		HeadPoint = nil,
+		HeadWeight = 0,
+		HeadNod = 0,
+		StanceChest = 0,
+		StanceChestVelocity = 0,
+		StanceDrop = 0,
+		StanceDropVelocity = 0,
+		StanceNod = 0,
+		StanceNodVelocity = 0,
+		IsAhead = false,
+		WantChest = 0,
+		WantDrop = 0,
+		WantNod = 0,
 		IsBackpedalling = false,
 	}
+	resize(rig, scale)
+	return rig
 end
 
 -- A held gun's handle: a Tool with a Muzzle under its Handle (buildGunTool's shape).
@@ -180,6 +242,22 @@ local function equip(rig: Types.TRig, handle: BasePart?)
 	rig.Raise = 0
 end
 
+-- Has `model`'s whole body take a stance on top of its pose, sprung onto it and held until the next call: its chest
+-- leaned `chest` radians back (negative: forward), its torso sunk `drop` studs over its legs (at an avatar's own
+-- size), its head tipped `nod` radians up. All 0 gives the body back.
+function BodyPoseController.Stance(model: Model?, chest: number, drop: number, nod: number)
+	local rig = if model then rigs[model] else nil
+	if not rig then return end
+	rig.WantChest, rig.WantDrop, rig.WantNod = chest, drop, nod
+end
+
+-- `model` looks the way its body goes (its torso, head and gun square on the root) instead of where it aims, until
+-- given back with false: a body an ability runs (a charge, a leap) faces its run on every client.
+function BodyPoseController.Ahead(model: Model?, isAhead: boolean)
+	local rig = if model then rigs[model] else nil
+	if rig then rig.IsAhead = isAhead end
+end
+
 -- The walk clip runs backwards while the local body backpedals. The default Animate re-sets its speed (always
 -- forward) whenever the walking speed changes, so this re-asserts the sign every frame rather than once.
 local function steerWalkClip(rig: Types.TRig?)
@@ -201,6 +279,8 @@ local function render(dt: number)
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 then continue end
+		local scale = bodyFit.Of(rig.Root)
+		if math.abs(scale - rig.Scale) > Tune.SCALE_STEP then resize(rig, scale) end
 		rig.Handle = findHandle(model)
 		equip(rig, rig.Handle)
 		local tool = rig.Tool
@@ -208,7 +288,16 @@ local function render(dt: number)
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
+		Motion.Stance(rig, dt)
 		rig.RoarChest, rig.RoarRear, rig.RoarYaw, rig.RoarRoll = roarPose.Body(now - rig.RoarAt, rig.RoarSeconds)
+		local swingOf = BodyPoseController.SwingOf
+		if swingOf then
+			rig.SwingTwist, rig.SwingChest, rig.SwingDrop = swingOf(model)
+		end
+		local headOf = BodyPoseController.HeadOf
+		if headOf then
+			rig.HeadPoint, rig.HeadWeight, rig.HeadNod = headOf(model)
+		end
 		Motion.Pose(rig)
 	end
 
@@ -223,7 +312,7 @@ local function animate()
 		local handle = rig.Handle
 		if not handle or not handle.Parent or rig.Humanoid.Health <= 0 then continue end
 		local isLocal = model == localCharacter
-		Aim.Hold(rig, if isLocal then target else nil, isLocal and isFirstPerson)
+		Aim.Hold(rig, if isLocal and not rig.IsAhead then target else nil, isLocal and isFirstPerson)
 	end
 end
 

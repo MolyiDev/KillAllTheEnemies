@@ -19,6 +19,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local fireballFx = require(script.Parent.Parent.Utils.fireballFx)
 local fireballMotion = require(script.Parent.Parent.Utils.fireballMotion)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -82,8 +83,12 @@ type THeld = {
 	-- The flames' Weld off the Handle (they turn about the ball's line) and its rest.
 	Spin: Weld?,
 	SpinRest: CFrame,
-	-- Where the palm closes and where the ball's middle is, in its Handle's space.
+	-- Where the palm closes and where the ball's middle is, in its Handle's space at the tool's unit size (the Spin
+	-- Weld's rest too), how many times an avatar's own size the holder's body is this frame (bodyFit: the motion is
+	-- keyed for an avatar, and grown as it is written), and the ball's middle as the ball is drawn this frame.
 	Palm: Vector3,
+	BallRest: Vector3,
+	Scale: number,
 	Ball: Vector3,
 	Cast: TCast?,
 	-- The held fire's loop on the root (nil while the bank lacks it), the Volume it comes up to, and whether a new ball
@@ -149,7 +154,9 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	for _, part in parts do
 		if spinPiece and part:IsDescendantOf(spinPiece) then flames[part] = true end
 	end
-	local palm = gunGrips(gun, handle, tool).Right
+	-- At the tool's unit size: it is grown with the body that holds it (bodyFit).
+	local unit = bodyFit.Unit(tool)
+	local palm = gunGrips(gun, handle, tool).Right / unit
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local hum, humVolume = startHum(root)
 	return {
@@ -169,9 +176,11 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Glow = -1,
 		IsShown = true,
 		Spin = spinWeld,
-		SpinRest = if spinWeld then spinWeld.C0 else CFrame.identity,
+		SpinRest = if spinWeld then bodyFit.Sized(spinWeld.C0, 1 / unit) else CFrame.identity,
 		Palm = palm,
+		Scale = 1,
 		-- The Handle's -Z runs up through the ball from the palm.
+		BallRest = palm - Vector3.zAxis * MotionTune.BALL,
 		Ball = palm - Vector3.zAxis * MotionTune.BALL,
 		Cast = nil,
 		Hum = hum,
@@ -192,7 +201,7 @@ local function drop(character: Model)
 		end
 	end
 	local spin = held.Spin
-	if spin and spin.Parent then spin.C0 = held.SpinRest end
+	if spin and spin.Parent then spin.C0 = bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool)) end
 	fireballFx.Drop(character)
 	-- The held fire dies away rather than stopping.
 	local hum = held.Hum
@@ -320,14 +329,21 @@ local function stepSounds(held: THeld, dt: number)
 end
 
 local function stepHeld(held: THeld, dt: number)
+	local scale = bodyFit.Of(held.Root)
+	held.Scale = scale
 	local state = held.State
 	local isReleased, isWhole = fireballMotion.Step(state, dt)
 	setGlow(held)
 	local spin = held.Spin
-	-- gunSpin turns this Weld only while the aim is held, and its step runs first (WeaponController's PreRender).
-	if spin and spin.Parent then spin.C0 = held.SpinRest * CFrame.Angles(state.Spin, 0, 0) end
+	-- gunSpin turns this Weld only while the aim is held, and its step runs first (WeaponController's PreRender). Its
+	-- rest is the grown tool's: a Weld written at the size it was measured at stays there as the tool grows.
+	if spin and spin.Parent then
+		spin.C0 = bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool)) * CFrame.Angles(state.Spin, 0, 0)
+	end
 
 	local isOwn = isOwnView(held)
+	-- First person's copy is drawn at the ball's unit size.
+	held.Ball = held.BallRest * (if isOwn then 1 else scale)
 	local torsoFrame = torsoFrameOf(held)
 	torsoFrames[held.Character] = if torsoFrame and not isOwn then torsoFrame else nil
 	local handle, host = drawnHandle(held, isOwn)
@@ -381,22 +397,6 @@ local function render(frameDt: number)
 	fireballFx.Step(dt)
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world); returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
-	local jointWorld = torso.CFrame * joint.C0
-	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
-	local to = jointWorld:PointToObjectSpace(target)
-	local rotation = CFrame.identity
-	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
-		local axis = rest.Unit:Cross(to.Unit)
-		local angle = math.acos(math.clamp(rest.Unit:Dot(to.Unit), -1, 1))
-		if axis.Magnitude > 1e-5 then rotation = CFrame.fromAxisAngle(axis.Unit, angle) end
-	end
-	joint.Transform = rotation
-	return jointWorld * rotation * c1Inverse
-end
-
 -- After the Animator: the right arm on the palm and the ball floating over its hand, through the tool's grip weld,
 -- turned as the motion has it.
 local function animate()
@@ -404,8 +404,10 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * fireballMotion.Held(held.State)
-		local arm = reachArm(torso, shoulder, heldFrame.Position)
+		local scale = held.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(fireballMotion.Held(held.State), scale)
+		local arm = bodyFit.ReachArm(torso, shoulder, heldFrame.Position, handEnd)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -417,10 +419,12 @@ local function animate()
 		if not grip then continue end
 		-- The palm is on the arm's hand (fireballMotion.PalmOnArm: a rigid arm has no wrist), and the ball floats over
 		-- it.
-		local palmAt =
-			fireballMotion.PalmOnArm((arm * HAND_END).Position, (arm * ARM_TOP).Position, heldFrame.LookVector)
-		local float = CFrame.new(0, 0, -fireballMotion.Float(held.State))
-		local handle = CFrame.new(palmAt) * heldFrame.Rotation * float * CFrame.new(-held.Palm)
+		local hand = (arm * handEnd).Position
+		local onArm =
+			fireballMotion.PalmOnArm(hand, (arm * bodyFit.Sized(ARM_TOP, scale)).Position, heldFrame.LookVector)
+		local palmAt = hand + (onArm - hand) * scale
+		local float = CFrame.new(0, 0, -fireballMotion.Float(held.State) * scale)
+		local handle = CFrame.new(palmAt) * heldFrame.Rotation * float * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end

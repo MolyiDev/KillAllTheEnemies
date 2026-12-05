@@ -23,8 +23,10 @@ local function unwrap(from: number, to: number): number
 end
 
 -- The pitch and the body-relative yaw this rig wants now: toward `target` for the local body (or along `look` when
--- it has none), toward the server's relayed angles for anyone else.
+-- it has none), toward the server's relayed angles for anyone else; level and straight ahead for a body that looks
+-- where it goes (IsAhead).
 local function wanted(rig: Types.TRig, isLocal: boolean, target: Vector3?, look: Vector3): (number, number)
+	if rig.IsAhead then return 0, 0 end
 	local direction = look
 	if isLocal then
 		local fromHead = if target then target - rig.Head.Position else nil
@@ -79,6 +81,17 @@ function Aim.Shoulder(joint: Motor6D, gripName: string): Types.TShoulder
 	return table.freeze({ C0 = joint.C0, C1Inverse = c1Inverse, Hand = offset, Length = offset.Magnitude })
 end
 
+-- `shoulder` on a body `scale` times as big: every distance of it grown, no angle changed.
+function Aim.Scaled(shoulder: Types.TShoulder, scale: number): Types.TShoulder
+	local c0, c1Inverse = shoulder.C0, shoulder.C1Inverse
+	return table.freeze({
+		C0 = CFrame.new(c0.Position * scale) * c0.Rotation,
+		C1Inverse = CFrame.new(c1Inverse.Position * scale) * c1Inverse.Rotation,
+		Hand = shoulder.Hand * scale,
+		Length = shoulder.Length * scale,
+	})
+end
+
 -- Turns the shoulder so the hand points at `target`, rolls the arm about that line so its front face is toward `up`
 -- (a block left on its corner pokes through the gun), and slides it along itself (out of the shoulder at
 -- most ARM_SLIDE_OUT, into it at most `slideIn`) for the distance a rigid arm cannot make. Returns its new frame.
@@ -88,7 +101,8 @@ local function reach(
 	frame: CFrame,
 	target: Vector3,
 	up: Vector3,
-	slideIn: number
+	slideIn: number,
+	slideOut: number
 ): CFrame
 	local to = frame:PointToObjectSpace(target)
 	if shoulder.Length < 1e-3 or to.Magnitude < 1e-3 then
@@ -111,7 +125,7 @@ local function reach(
 		rotation = CFrame.fromAxisAngle(line, math.atan2(line:Dot(face:Cross(toward)), face:Dot(toward))) * rotation
 	end
 
-	local slide = line * math.clamp(to.Magnitude - shoulder.Length, -slideIn, Tune.ARM_SLIDE_OUT)
+	local slide = line * math.clamp(to.Magnitude - shoulder.Length, -slideIn, slideOut)
 	local transform = CFrame.new(slide) * rotation
 	joint.Transform = transform
 	return frame * transform * shoulder.C1Inverse
@@ -120,23 +134,30 @@ end
 -- Where a hand's end goes for its grip: HAND_INSET past it along the arm, and `drop` under it across the arm (along
 -- the gun's up, as far as it is square to the arm), so the gun rests on the hand's face rather than running through
 -- the middle of its block. A negative drop puts the hand over its grip (a handle on top).
-local function handPoint(grip: Vector3, shoulderAt: Vector3, up: Vector3, drop: number): Vector3
+local function handPoint(grip: Vector3, shoulderAt: Vector3, up: Vector3, drop: number, inset: number): Vector3
 	local along = (grip - shoulderAt).Unit
-	return grip + along * Tune.HAND_INSET - (up - along * along:Dot(up)) * drop
+	return grip + along * inset - (up - along * along:Dot(up)) * drop
 end
 
 -- Moves `shift` so `point` sits within its arm's reach of `shoulderAt`: `length`, give or take the slides.
-local function pull(shift: Vector3, shoulderAt: Vector3, point: Vector3, length: number, slideIn: number): Vector3
+local function pull(
+	shift: Vector3,
+	shoulderAt: Vector3,
+	point: Vector3,
+	length: number,
+	slideIn: number,
+	slideOut: number
+): Vector3
 	local span = point + shift - shoulderAt
 	local distance = span.Magnitude
 	if distance < 1e-4 then return shift end
-	local wanted = math.clamp(distance, length - slideIn, length + Tune.ARM_SLIDE_OUT)
-	return shift + span * ((wanted - distance) / distance)
+	local within = math.clamp(distance, length - slideIn, length + slideOut)
+	return shift + span * ((within - distance) / distance)
 end
 
 -- The gun placed by its hold and aimed at `target` (the local body's, or along the smoothed aim when nil), then both
 -- arms on its grips. The grip weld's C0 is rewritten every frame, so the gun is where the solve put it whatever hand
--- frame it was welded at.
+-- frame it was welded at. Every distance of the hold is the body's own size times (rig.Scale): the gun grows with it.
 function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	local grips = rig.Grips
 	local hold = rig.Hold
@@ -149,22 +170,23 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 
 	-- The aim frame off the root, written from the torso: its twist and lean undone (in reverse of Motion.Pose's
 	-- order), then the aim's yaw and pitch. So the gun stays on the aim line while the body tips under it.
+	local scale = rig.Scale
 	local torsoCFrame = rig.Torso.CFrame
 	local frame = torsoCFrame
-		* Tune.PIVOT_CFRAME
+		* rig.PivotCFrame
 		* CFrame.Angles(0, -rig.Twist, 0)
 		* CFrame.Angles(0, 0, rig.LeanRoll)
 		* CFrame.Angles(rig.LeanPitch, 0, 0)
 		* CFrame.Angles(0, rig.Yaw, 0)
 		* CFrame.Angles(rig.Pitch + rig.Kick, 0, 0)
-		* Tune.UNPIVOT_CFRAME
+		* rig.UnpivotCFrame
 
 	-- The raise comes up from low and pointing down, carrying a little past the hold; the kick shoves the gun back
 	-- along its barrel and tips the muzzle up.
 	local back = 1 - rig.Raise
 	local lowered = (Tune.RAISE_OVERSHOOT + 1) * back ^ 3 - Tune.RAISE_OVERSHOOT * back ^ 2
 	local grip = if isFirstPerson then Tune.HOLD_FIRST_PERSON else hold.Grip
-	local barrel = frame * (grip + Vector3.new(0, -lowered * Tune.RAISE_DROP, rig.Kick * Tune.KICK_BACK))
+	local barrel = frame * ((grip + Vector3.new(0, -lowered * Tune.RAISE_DROP, rig.Kick * Tune.KICK_BACK)) * scale)
 	local aimed = CFrame.lookAt(barrel, aimPoint, frame.UpVector)
 		* CFrame.Angles(rig.Kick * Tune.KICK_MUZZLE - lowered * Tune.RAISE_TILT, 0, 0)
 	local gun = aimed * CFrame.new(-grips.Barrel)
@@ -176,25 +198,27 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	local left = rig.LeftShoulder
 	local rightFrame = torsoCFrame * right.C0
 	local leftFrame = torsoCFrame * left.C0
-	local slideIn = Tune.ARM_SLIDE_IN + math.max(rig.Kick, 0) * Tune.KICK_SLIDE
-	local rightPoint = handPoint(gun * grips.Right, rightFrame.Position, gun.UpVector, hold.Drop.X)
+	local slideIn = (Tune.ARM_SLIDE_IN + math.max(rig.Kick, 0) * Tune.KICK_SLIDE) * scale
+	local slideOut = Tune.ARM_SLIDE_OUT * scale
+	local inset = Tune.HAND_INSET * scale
+	local rightPoint = handPoint(gun * grips.Right, rightFrame.Position, gun.UpVector, hold.Drop.X * scale, inset)
 	-- A left hand on a piece the gun works (a pump, a break-action's barrels) goes with it.
 	local leftGrip = grips.Left
 	local leftOn, tool = rig.LeftHandOn, rig.Tool
 	local worked = if leftOn and tool then gunAction.Shift(tool, leftOn) else nil
 	if worked then leftGrip = worked * leftGrip end
-	local leftPoint = handPoint(gun * leftGrip, leftFrame.Position, gun.UpVector, hold.Drop.Y)
+	local leftPoint = handPoint(gun * leftGrip, leftFrame.Position, gun.UpVector, hold.Drop.Y * scale, inset)
 	local shift = Vector3.zero
 	if not isFirstPerson then
 		for _ = 1, Tune.SETTLE_ROUNDS do
-			shift = pull(shift, leftFrame.Position, leftPoint, left.Length, slideIn)
-			shift = pull(shift, rightFrame.Position, rightPoint, right.Length, slideIn)
+			shift = pull(shift, leftFrame.Position, leftPoint, left.Length, slideIn, slideOut)
+			shift = pull(shift, rightFrame.Position, rightPoint, right.Length, slideIn, slideOut)
 		end
 	end
 
 	gun += shift
-	local rightArmFrame = reach(rig.Right, right, rightFrame, rightPoint + shift, gun.UpVector, slideIn)
-	reach(rig.Left, left, leftFrame, leftPoint + shift, gun.UpVector, slideIn)
+	local rightArmFrame = reach(rig.Right, right, rightFrame, rightPoint + shift, gun.UpVector, slideIn, slideOut)
+	reach(rig.Left, left, leftFrame, leftPoint + shift, gun.UpVector, slideIn, slideOut)
 
 	-- The Tool's weld into the hand, looked up once per gun (it can arrive a frame after the Tool).
 	local weld = rig.GripWeld

@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local AxeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AxeController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -29,7 +30,7 @@ local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
@@ -130,6 +131,7 @@ WeaponRunController.OnStart = function()
 	GuitarController.GetDeltaTime = TimeCore.GetDeltaTime
 	DiceController.GetDeltaTime = TimeCore.GetDeltaTime
 	WhipController.GetDeltaTime = TimeCore.GetDeltaTime
+	AxeController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)
 		if isDown then WeaponRunController.Upgrade() end

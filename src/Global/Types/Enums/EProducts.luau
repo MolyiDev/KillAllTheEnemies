@@ -44,9 +44,11 @@ return table.freeze({
 	GiftGemsMega = 3735378953,
 	GiftFeaturedLegendary = 3735379037,
 	GiftFeaturedMythic = 3735379054,
-	GiftSurvivorBundle = 3735379080,
 	GiftStarterPack = 3735379100,
 	GiftArsenalBundle = 3735379120,
+	GiftMinotaurBundle = 3739919416,
+	-- 0 until it is made on Roblox: no gift button is drawn for it.
+	GiftLichBundle = 0,
 	GiftDoubleGems = 3735379234,
 	GiftDoubleXp = 3735379262,
 	GiftExtraSpin = 3735379280,
@@ -54,4 +56,5 @@ return table.freeze({
 	GiftLuck = 3735379332,
 	GiftPotionSlot = 3735413162,
 	GiftExtraBrew = 3735413177,
+	GiftLevelPass = 3739864146,
 })

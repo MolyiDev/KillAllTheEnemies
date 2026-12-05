@@ -2,7 +2,9 @@
 -- from the controllers (a source ignores a write of the value it already holds, so a quiet frame redraws nothing);
 -- the pieces only read them and call the actions.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -71,50 +73,9 @@ export type THealthUpgrade = {
 	BarAt: Source<UDim2>,
 }
 
--- One of the class's abilities in the hotbar. Stamps are UiClock time.
-export type TAbilitySlot = {
-	Slot: number,
-	Name: string,
-	-- Its picture (the model of its kind).
-	Kind: string,
-	Key: TKey,
-	-- The same on a pad.
-	PadKey: TKey,
-	Accent: Color3,
-	-- Gold a use costs, after Discount.
-	Cost: Source<number>,
-	-- How much of its cooldown is left, 1 to 0 in the slot's own pixels, and in whole seconds.
-	Cooling: Source<number>,
-	Seconds: Source<number>,
-	-- The last use, the last press refused, and the moment its cooldown last ran out.
-	UsedAt: Source<number>,
-	DeniedAt: Source<number>,
-	ReadyAt: Source<number>,
-}
-
--- The class's ultimate, on its card and the charge bar beside it.
-export type TUltimate = {
-	Slot: number,
-	Name: string,
-	-- Its picture (the model of its kind).
-	Kind: string,
-	Key: TKey,
-	PadKey: TKey,
-	-- The meter, 0 to 1 in the bar's own pixels, and whether it is full.
-	Charge: Source<number>,
-	IsReady: Source<boolean>,
-	-- How much of the ultimate's time is left while it is out, 1 to 0; 0 when it is not.
-	Burning: Source<number>,
-	-- The moment the meter last filled, the last use and the last press refused.
-	ChargedAt: Source<number>,
-	UsedAt: Source<number>,
-	DeniedAt: Source<number>,
-	-- CHARGE NOW under it: whether the product exists, the moment a bought fill arrived (its bolts thrown) and the last
-	-- bolt landing in the bar.
-	CanBuy: boolean,
-	BoughtAt: Source<number>,
-	LandedAt: Source<number>,
-}
+-- One of the class's abilities on its card, and its ultimate (the shared AbilityColumn's).
+export type TAbilitySlot = AbilityColumn.TAbilitySlot
+export type TUltimate = AbilityColumn.TUltimate
 
 -- One player's row on the squad screen.
 export type TSquadMember = {
@@ -421,9 +382,11 @@ export type THudState = {
 	GunAt: Source<number>,
 	Weapon: TWeaponUpgrade,
 	Vital: THealthUpgrade,
-	-- The class's abilities, in slot order, and its ultimate.
+	-- The class's abilities, in slot order, and its ultimate; and the class they are (its id), set after their names,
+	-- kinds and colours are rewritten, so what draws those draws them again.
 	Abilities: { TAbilitySlot },
 	Ultimate: TUltimate,
+	ClassId: Source<number>,
 
 	-- The results' revive (EProducts.Revive) and the one during a run, own or a squadmate's (EProducts.QuickRevive), are
 	-- on sale.

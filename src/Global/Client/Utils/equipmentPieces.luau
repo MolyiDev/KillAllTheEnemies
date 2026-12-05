@@ -1,10 +1,11 @@
 -- A piece of equipment's accessories (ReplicatedStorage.Models.Equipment, one per body attachment), and the ways they
 -- are put on: welded to a body by the attachment each one names, as Roblox's own accessories are (R6 bodies carry every
--- attachment these use: HatAttachment on the Head, Left/RightShoulderAttachment on the arms, WaistCenterAttachment on
--- the Torso, Left/RightFootAttachment on the legs), or laid out as they would sit on a body, for a picture. A handle
--- is a MeshPart with its colour map on a SurfaceAppearance, pixel art drawn with crisp texels.
+-- attachment these use: HatAttachment on the Head, Left/RightShoulderAttachment on the arms, NeckAttachment and
+-- WaistCenterAttachment on the Torso, Left/RightFootAttachment on the legs), or laid out as they would sit on a body,
+-- for a picture. A handle is a MeshPart with its colour map on a SurfaceAppearance, pixel art drawn with crisp texels.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Motion = require(script.Parent.Parent.UI.Motion)
+local bodyFit = require(script.Parent.bodyFit)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Where each attachment sits on a standard R6 body, from the Torso's middle: the Head 1.5 up with HatAttachment 0.6 up
@@ -15,6 +16,7 @@ local BODY_ATTACHMENTS = table.freeze({
 	HairAttachment = CFrame.new(0, 2.1, 0),
 	LeftShoulderAttachment = CFrame.new(-1.5, 1, 0),
 	RightShoulderAttachment = CFrame.new(1.5, 1, 0),
+	NeckAttachment = CFrame.new(0, 1, 0),
 	WaistCenterAttachment = CFrame.new(0, -1, 0),
 	LeftFootAttachment = CFrame.new(-0.5, -3, 0),
 	RightFootAttachment = CFrame.new(0.5, -3, 0),
@@ -79,14 +81,19 @@ local warned: { [string]: boolean } = {}
 -- Weak: a folder Rojo replaces is done again.
 local sharpened: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 function equipmentPieces.Clone(item: TData.TEquipment): { Accessory }
+	return equipmentPieces.CloneModel(item.ModelName)
+end
+
+-- The same by the model's name in ReplicatedStorage.Models.Equipment (a class's mark: TClass.Marks).
+function equipmentPieces.CloneModel(modelName: string): { Accessory }
 	-- Looked up here, not waited for at require: every screen that draws a picture requires this module.
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local equipment = if models then models:FindFirstChild("Equipment") else nil
-	local folder = if equipment then equipment:FindFirstChild(item.ModelName) else nil
+	local folder = if equipment then equipment:FindFirstChild(modelName) else nil
 	if not folder then
-		if not warned[item.ModelName] then
-			warned[item.ModelName] = true
-			warn(`[equipmentPieces] no ReplicatedStorage.Models.Equipment.{item.ModelName}`)
+		if not warned[modelName] then
+			warned[modelName] = true
+			warn(`[equipmentPieces] no ReplicatedStorage.Models.Equipment.{modelName}`)
 		end
 		return {}
 	end
@@ -145,9 +152,37 @@ local function pieceOf(accessory: Accessory): TPiece?
 	}
 end
 
--- Welds `accessory` to `body` by its attachment and parents it to `parent` (under the body). The weld is the handle's
--- own child, so moving the piece is writing its C1; nil when the body has no such attachment.
+-- How many times an avatar's own size `body` is (bodyFit.Of its root: a class's body, an ultimate's). 1 for a body
+-- with no root (a stand for a picture).
+function equipmentPieces.BodyScale(body: Model): number
+	local root = body:FindFirstChild("HumanoidRootPart")
+	return bodyFit.Of(if root and root:IsA("BasePart") then root else nil)
+end
+
+-- `accessory`, as its model is made for an avatar's own size, grown to a body `scale` times that: its handle (or its
+-- mesh) and where each of its attachments sits in it. The server's scale never reaches it: it is this client's own.
+local function fit(accessory: Accessory, scale: number)
+	local handle = accessory:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then return end
+	local mesh = handle:FindFirstChildOfClass("SpecialMesh")
+	if mesh then
+		mesh.Scale *= scale
+	else
+		handle.Size *= scale
+	end
+	for _, child in handle:GetChildren() do
+		if child:IsA("Attachment") then
+			child.Position *= scale
+		end
+	end
+end
+
+-- Welds `accessory` to `body` by its attachment and parents it to `parent` (under the body), grown to the body's own
+-- size. The weld is the handle's own child, so moving the piece is writing its C1; nil when the body has no such
+-- attachment.
 function equipmentPieces.Attach(body: Model, accessory: Accessory, parent: Instance): TPiece?
+	local scale = equipmentPieces.BodyScale(body)
+	if math.abs(scale - 1) > 1e-3 then fit(accessory, scale) end
 	local piece = pieceOf(accessory)
 	if not piece then return nil end
 	local bodyAttachment = findBodyAttachment(body, piece.Attachment.Name)
@@ -195,6 +230,20 @@ function equipmentPieces.Move(piece: TPiece, moved: CFrame)
 	local weld = piece.Weld
 	if not weld then return end
 	weld.C1 = piece.Attachment.CFrame * moved:Inverse()
+end
+
+-- Holds `piece` moved by `moved` as Move does, its mesh scaled by `scale` (per axis, in its handle's own axes) about
+-- `about` (a point in its handle, its Pivot's): a flame grown from its floor, a skull popping onto its hook. The
+-- geometry at `about` stays where Move would put it: the handle is shifted by about * (1 - scale) in its own space.
+function equipmentPieces.MoveScaled(piece: TPiece, moved: CFrame, about: Vector3, scale: Vector3)
+	local weld = piece.Weld
+	if not weld then return end
+	if piece.Mesh then
+		piece.Mesh.Scale = piece.BaseScale * scale
+	else
+		piece.Handle.Size = piece.BaseSize * scale
+	end
+	weld.C1 = CFrame.new(about * (scale - Vector3.one)) * piece.Attachment.CFrame * moved:Inverse()
 end
 
 -- `elapsed` seconds into `piece`'s way on (or off, `isLeaving`), posed there. True once that way is over: on, the piece

@@ -2078,6 +2078,9 @@ that chase the player come toward the camera.
 
 ### What 27 open-source anime VFX packs do (4,778 emitters measured)
 
+**Studied again, whole and with the videos watched, on 2026-12-05: section 68.** What follows is the first, numbers-only
+read, kept for what was built from it.
+
 The pack the user sent (`~/Downloads/VFX`: Marcid's, Jaxelos', KILOFUNCTIONS-style kits) is smooth anime VFX, not
 pixel art, so the textures do not carry over. The craft does:
 
@@ -2515,10 +2518,27 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
   were two studs apart. A `Trail` across the shot, facing the camera, no texture (the crossbow's `Streak`); on a pooled
   part, `:Clear()` it before turning it on, or it draws a line from where the part was parked.
 
+- **A blow's ring and its marks on the floor are the house's**: rings are square (`fatframe` and `frame` lying flat,
+  their corners on the reach), marks on the floor are glowing pixel squares (the T-Rex's crack: squares laid along it),
+  an edge is pixels rising off it. Solid Beam rings, outlines and lines on the floor were the Minotaur's first look and
+  were sent back as "worse than the vfx of other things, they don't use our style" (section 66). **This is no rule
+  against every solid Beam, and no licence to restyle a kit nobody complained about**: the Double Axe's jagged crack
+  line and the blades of light out of it are solid Beams the user likes, and swapping them for squares and pixel
+  pillars was called a downgrade (2026-12-05, section 68). A verdict on one kit is not a verdict on another: before
+  changing a shape in a kit, check whether the user has seen it and what they said of it.
+- **A warning on the floor is the enemies' look, whoever casts it**: a player's aim zone (where a leap lands, where an
+  axe falls) is `GlobalClient/Utils/floorWarning` in its class's colour (section 66), never a look of its own.
+
 ### Working it out with the user (what would have saved the rounds)
 
 - **Bench shapes, not tints**: the round that got a pick stood four looks that differed in the SHAPE of the light on
   one gun, bricks and casing identical. Stand Before beside them.
+- **A restyle changes what was named as off and keeps the rest.** The Minotaur's arrow ahead of the charge was taken
+  out in a house-look pass and asked back the next message ("the arrow in front of the player on the bull rush was
+  good"): ask before dropping a piece the user has seen and not complained of.
+- **"Underwhelming" about a whole kit: first check what the user actually got.** The Minotaur tried in the lobby had no
+  sounds at all and its charge could carry nothing there (the range holds dummies to their stands): both read as
+  weak before any look did (section 66).
 - **"Like X but squares" is X with every circle made a square, and nothing added.** Keep the picked look's layers,
   counts, speeds and timings and swap the sprite. The plus mote and the second drawing were sent back.
 - **A pick does not delete the bench.** The losers were deleted on the pick and asked back the same day ("I still
@@ -2542,6 +2562,10 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
   to the new one. ree shows the joint never between the two (a probe printing every mover's Transform a frame), so
   it is the renderer, not the game.
 - **ror draws a `Trail` in a video** (it records the attachment's path frame by frame), never in a still.
+- **A group-owned texture on a part is drawn from a local PNG through `--set <path>.Texture.Texture=file://...`**
+  (the part named by where it stands, as `MinotaurFx.GhostRectBody`), and a Top face's picture turned half round
+  first: ror lays a Top-face Texture from the opposite corner to the engine (section 33).
+  `minotaur/preview/textures/` and `telegraphs/preview_context.py` do it.
 - **A preview script falls behind the module it drives.** On 2026-12-03 `preview_fireball.luau` called
   `fireballFx.Held` and `Form` without the `host` argument added since, threw every frame and drew no flight or burst
   (the log's `script error` lines). For a comparison film, patch a scratch copy (point its `K` and the generator's
@@ -3147,7 +3171,7 @@ What it rests on:
 
 ## 43. Kill All The Monsters: the Spider Queen (built 2026-11-27 from sections 30 and 40, seen in ror on the real rig, unplayed)
 
-Every effect of the boss: `src/Game/Client/Utils/spiderFx.luau`, said when and where by `BossController/Spider.luau`
+Every effect of the boss: `src/Global/Client/Utils/spiderFx.luau`, said when and where by `BossController/Spider.luau`
 and `BossIntroController`. Templates `ReplicatedStorage.Effects.SpiderFx`, sources, the table of what each move draws
 and every number in `Assets/effects/spider/` (its README). It replaced placeholders built in code (stock sparkle and
 smoke textures, plain Neon slabs, a bare Beam) and the T-Rex's green stamps, waves and bursts under a red spider.
@@ -4808,3 +4832,808 @@ take). `Assets/effects/tyrant/README.md` has the table and the film; what it tau
   recharge is counted from their last stomp). A kit template copied to run on its `Rate` needs `Enabled` set: the
   kit's are bursts, kept off, and drew nothing. The top of a jump is slow for a moment: "in the air" holds 0.25 s past
   the last fast frame, or the charge dropped at every apex.
+
+## 63. Kill All The Monsters: a second boss's effects worn by a player (the Brood set's tricks, built 2026-12-04, seen in ror, played in the lobby by probe)
+
+The Spider Queen's kit at a player's size: `spiderFx`'s `Worn*` functions (`WornHit`, `WornImpale`, `WornGlint`,
+`WornWeb`, `WornCrunch`, `WornNip`, `WornFeed`), thrown by
+`EquipmentTricksController/Tricks/Impale`, `Bite` and `SilkTrail`. `spiderFx` moved to `GlobalClient/Utils` so the range
+draws it too, stepped there by the tricks (`StepUnlessDriven`, as trexFx). `Assets/effects/brood/README.md` has every
+beat, the films and what the first films sent back. The rules it added to 62's:
+
+- **A boss's feed, line and gather are the boss's**: her Feed throws motes off a body three studs wide, her Line beads
+  and fans into toes, her Gather is a big square ring. A player's version is the core of each (a bead and its trail, one
+  plain thread, a glint on the blade), never the boss template sized down.
+- **What a player does every few tenths of a second draws nothing square on the floor**, and its crack is sized
+  (`crack`'s `size`): a stud-wide row of glowing tiles a stab laid a carpet round the player in two seconds.
+- **A template's baked size is measured, never read off its numbers**: her web is drawn 13 studs out a unit of size
+  (`PATCH_RADIUS` says 6), her landing's square shock 17.5 a side a unit. `preview_reach.sh` films the impale from
+  above against its 13.5 ring and prints each frame's lit reach along the axes; everything now stops on it. (The boss's
+  own patches pass `PatchRadius` through `PATCH_RADIUS` too: if they are drawn twice as wide as they slow, that is hers
+  to measure, not changed here.)
+- **What is eaten is seen being eaten**: held upright at the face the body hid the fangs; it hangs by the neck, out
+  and down away from the wearer.
+- **Round 2, the user's: a worn creature's limbs do the attacking, not an effect.** "The legs should be the ones
+  attacking enemies, not an effect" (a crack racing over the floor to a body 12 studs off), "it should be just webs to
+  represent the full range of its slow" (a thread from the abdomen along the floor), "the legs are supposed to take the
+  enemy close ... not just eat it automatically at a distance" (a line of silk from 10 studs). The reach became what the
+  legs reach (4.5), the blade lands on the body (`WornHit`, sparks at the wound, nothing on the floor), the legs carry
+  the body to the fangs, and each web is drawn exactly as wide as it slows.
+- **Round 3** (2026-12-04): the legs longer, the reach 6.5; each web lasts 1.5 s, 1.8 with the boots' Duration (was 4,
+  4.8: "the spider webs on the floor stay there for too long", a run left about 19 behind it); the eaten body is thrown
+  away as the Spider Queen throws a player, never let down at the wearer's feet.
+- **Heads** (the same day): only the head is eaten. The leg spears it off; the body falls headless, or bursts with no
+  head thrown from it (`enemyImpacts.KeepsHead`: an overkill near a wearer whose fangs are free keeps its head for the
+  leg). The head is the overkill's own head piece (the kit's Brick in the body's skin), swallowed whole at the fangs.
+  **A client predicting the server's word runs a network trip late**: it hears of each bite after the server ate it,
+  and stabs every 0.4 s put kills right on the edge of the fangs being free, so the burst threw the head and the bite
+  found none, drawn in its fallback colour (a green from the old part dummies: "the head and debris ... is green but the
+  zombies are grey"). The prediction takes the fangs as free 0.15 s early, and a head with nothing to say its colour
+  wears the skin of the body killed there (`enemyImpacts.SkinNear`, every kill remembered a second).
+
+## 64. Kill All The Monsters: the Double Axe, a combo of full sweeps and a slam, its own range, a crater, its heat, its rage and souls of health (built 2026-12-04, eight rounds the same day, seen in ror, played in the lobby by probe)
+
+The Minotaur bundle's tier 4 Mythic (PlanEquipment.md section 6, Models.md 38), asked for as "the most satisfying and
+juicier it can be". Kit `AxeFx` (`Assets/effects/axe`, its README), drawn by `src/Global/Client/Utils/axeFx.luau` from
+`AxeController`; the swings are `axeMotion` (Animations.md 31). Its colour is its own (section 46): the polished steel
+of its edges white-hot, cooling through the ember its mask glows in to its rage's blood red.
+
+**The combo** (`AxeCore.Kind`): a full sweep to the left, one to the right, left, right, and every fifth swing an
+overhead slam forward (the user's, round 2). A sweep cuts the whole front (90 degrees either side of the aim, out to 34
+studs, dealt 1.5 past); its blade crosses from one edge to the other in 0.14 s and throws a slash on out at 260 studs a
+second, and each body is hit when the slash reaches it (`AxeCore.SweepAt`), so the light and the blow arrive together.
+The slam lands 0.36 s after the press where the head hits the floor 6.5 studs ahead (where the blade really lands,
+swung from the end of the haft: round 3): a burst 11 studs round it and a fissure running on forward at 90 studs a
+second to 46 studs out, 3.5 wide (`AxeCore.SlamAt`). Every blow is harder the lower its holder's health (twice at a
+fifth of it) and every kill gives health back; what is drawn shows both.
+
+**Said of it since (2026-12-05, section 68)**: the slam's crack line and its blades of light are liked as they are and
+stay; its round shockwave ring and wall are to become the house's square ring, with the rest of the before / after
+film in `Assets/effects/vfxpacks/film` (PlanVfx.md, Step 0). Not in the game yet.
+
+**Its range is its own** (round 1 used the Spatula's dotted air and was sent back: those dots are the Spatula's holes,
+they go with nothing else). Read before building (the user asked to look up how): a melee slash reads as ONE smooth
+crescent drawn along the strike's direction, not all at once, brightest at its leading tip and narrower toward its
+tail, with no stray pixels; a slam is layers (the ground breaking, debris and dust, a shockwave, cracks in stages,
+rock coming up out of the floor), its shockwave full size fast, held a moment and gone, and a shake and a hit-stop
+sell the weight.
+
+**Round 3: "the effects seem underwhelming for a mythic weapon"**, with the slam's crater asked for by name: "a crater
+around the player (with the part in front opened, just like the one of Aeternum's serious punch)". Filmed beside the
+Eye Book, the Dice Cup's giant die and the Electric Guitar's pyro first (section 30): they leave things in the world
+(bricks, pools of light, a die), build on the weapon itself toward their big move, and hold colour; the axe was a
+white crescent, a thin line and one burst. What went in:
+
+- **The crater is `brokenFloor`'s** (the T-Rex's and the Spider Queen's, itself Aeternum's RockLibrary): a ring of the
+  floor's own stud chunks 7 studs round the HOLDER, big rock for its width (`TCraterShape.Size` 0.7: chunks 3 to 6
+  studs), left open over the front 140 degrees (`OpenAt` 9 ahead, `OpenRadius` 9.5: Aeternum's NoSpawnRadius rule), so
+  the holder stands in a horseshoe whose mouth the blow leaves by. From the mouth both banks of the fissure are broken
+  up (Aeternum's `Line`: a chunk every 3.4 studs just outside the dealt half width, leaning off the crack, each rising
+  as the front passes it) to a cap of three across its end, which is where its damage ends. **The rocks are biggest
+  by the holder and smallest at the far end** (the user, round 8: "bigger more close to the player and tinier more
+  farther, because the slam loses force"; Aeternum's line grows the other way, and so did round 3's): 5 studs wide
+  where the crack starts down to 1.6 at its end, the cap the smallest. The floor's bricks are thrown out of the
+  impact (`thrownPieces`, landing on the game's brick sound).
+- **The slam's burst** gained a geyser of sparks straight up, a light (a PointLight, 0.3 s), more rock and dust, and a
+  scorch of red heat left on the floor (soft, one hue, eased in). **Blades of light** (`Spike`: a solid Beam facing
+  the eye, wide at the floor, nothing at its top) burst up out of each of the fissure's points as the front passes, 4
+  studs tall at its start to 9 at its end; the crack licks flame where it runs and smoulders 0.9 s after.
+- **The combo heats the axe**: each sweep's blow leaves it hotter (a quarter a sweep; `AxeController`'s `Heat`), flames
+  off its head (`Blaze`, in the embers' box, 12 to 90 a second) and its mask brighter, and each sweep's slash is deeper
+  than the last (0.85 to 1.4 times); the slam spends it. A swing not taken leaves it showing how near the slam is.
+- **A sweep** sheds sparks where the blade throws it (seven places along the arc), is white-hot only where it was just
+  thrown and fire behind (it was cream from end to end), and where it lands on its reach the floor is scorched: a red
+  heat under the line (`ReachGlow`), dust, chips, embers and a lick of flame kicked up along it.
+- Its own holder's pad (and phone) buzzes on a bite and on the slam (`GamepadController.Rumble`).
+
+| Moment | What it draws |
+| --- | --- |
+| At rest | the edges' mask breathing; flames off the head by the combo's heat; in the rage, beating like a heart (two thumps a beat, quicker the lower the health) and embers lifting off the head (`Ember`, in a box riding it), more the deeper the rage |
+| A swing | `Edge` (a Trail each blade) lit from the wind-up through the follow-through, white cooling through ember |
+| A sweep | `Slash` and `SlashEdge`: solid Beams (no texture) in a row of 18 along the arc, each point thrown as the blade passes its bearing and flying out to the reach on AxeCore's beat, so the band is one unbroken ribbon: 5 studs deep (times the heat's 0.85 to 1.4) and white-hot where it was just thrown, fire by a third of its 0.4 s (red in the rage), its outer edge a thin bright line; `SlashSparks` shed along it. `Reach` over `ReachGlow`: a solid line on the floor along the arc at exactly the reach over a red heat 2.2 wide, lit as the slash arrives there and lingering 0.5 s, `Land` kicked up along it. `Chop` as the blade crosses the aim (a white-hot heart, stretched light bars, sparks), and deep in the rage `Rage` round the feet (a red heat pooled on the floor, embers rising) |
+| The slam | `Slam` where the head hits the floor: a white-hot heart, the explosion's glow at the burst's size (section 51: afterglow, rays, hot streaks, pops, glints), a geyser, rock chips and dust, a scorch, a light, bricks; the crater round the holder and the fissure's banks and cap (`Rubble`, in the floor's colour); `Shock` and `ShockWall`: a round solid ring on the floor and a low standing wall out to the burst's edge in 0.11 s, held to 0.22 s, gone by 0.5; `Fissure` over `FissureGlow`: a jagged crack (a hot core over a wide red glow) traced over the real floor (cast down point by point, so it climbs a step) and lit as its front runs, held 0.9 s, faded; `Spike` and `Erupt` at each of its points as the front passes, `Smoulder` while it glows |
+| Every body it cuts | `Gash` at its chest: a bar of light across the cut, a hot heart, sparks and red pixels thrown on along the swing |
+| Every body it kills | thrown away (`blasts`: from the holder for a sweep, from the impact for the slam); a soul of health (`Mote`) arcs home into its holder, `Mend` popping at their chest and their edges flaring |
+| The holder's own view | a hit-stop when a blow bites (an eighth of the swing's speed for 0.06 s, the slam's 0.12), a jolt by the rage (0.55 up to 1.15), the slam's 2.2 felt by everybody within 45 studs, the pad's buzz |
+
+What the films sent back before anyone saw them (`preview.sh slow`, `top`, `slam`, `slamwide`, `fpslow`, `fpslam`,
+`heat`, `play`):
+
+- **The slash's points spaced in time stepped its edge** like a saw when each Beam had one radius: each POINT has its
+  own radius and its own look, and a Beam runs between each two, so width, colour and transparency blend along it.
+- **A fire colour on a Beam at full light is cream** over a bright floor: the slash's band, the floor's heat and the
+  fissure's glow give about half their light (`solid_beam`'s `emission`), and the band is fire by a third of its life.
+- **The heat's flames started white-hot at near half light**: pale squares hanging round the head, confetti. They
+  start amber and give a quarter (the Electric Guitar's lesson, section 59), and are thrown at a rate over time: one a
+  frame at most was a third of them at 30 frames a second.
+- **A crater sized by its radius** (`brokenFloor`'s rule, for a boss's 20 studs) stood low plates round a player: its
+  slabs are sized on their own. The banks stand just outside the dealt half width, never past it by a body.
+- **The slam's light at 5** washed the crowd out: 3.
+- **The slam's pops were big white squares** beside the holder: drawn at about half the rocket's size for its radius.
+- **First person**: the slam's burst and eruptions stood as a wall across the view (drawn at 0.35 there), and the souls
+  coming home to the chest under the eye filled it with their trail (in first person they come home to the hands, 3
+  studs ahead and 1.2 under, at 0.4 of their size). Viewmodel.md 20 has the carry and the slam's lean into the view.
+- Round 1's films (one cleave, the dotted air) are gone with it.
+
+**What it costs a frame, and what was cut** (the finishing pass): a slash is four rows of 18 Beams and a slam's crack
+two rows of 13, a ring, a wall and 13 blades, each Beam and Attachment write an engine call.
+
+- **A row is written only when it changes.** The floor's line and its heat never move: `laySlash` lays them once at
+  the press (they were laid again every frame of the slash's life, 38 Attachments and 72 curves). A point of the band
+  is moved only while it flies (before, it waits where it was laid; after, it lies where it faded). The crack is laid
+  once and only the point at its front moves; a stretch is painted once as the front lights it and again only while
+  it fades (it was painted every frame of 0.9 s held unchanged). The shockwave is laid again only while it grows and
+  left alone once gone.
+- **`kitLayers.PlaceSized` keeps a copy of a template for every size it is asked for**: a size worked out from a
+  number that moves (the rage's pool by its holder's health) made a new copy of the template every swing and kept
+  them all. Sizes come from a small set (`RAGE_STEPS`).
+- **What rides the Handle is placed once**: the blades' ribbons and the embers' box sit at fixed places in the Handle's
+  space, so their Attachments and Weld are written when they are made or the Handle changes (first person's copy),
+  not each frame from world points worked back through the Handle's inverse; and the list of them is the held axe's
+  own, not a table built each frame.
+- **A body is looked up by its tool's name once**: `AxeController` remembers the tools that are not an axe.
+- Checked by filming before and after (`top`, `play`, `rage`, `fp`, `slamtop`): the same picture.
+
+Played in a lobby playtest by probe (2026-12-04, round 3, a playtest shared with another session): the range handed
+over the Mythic, the trigger held at a booth swung the combo, and its slam stood 35 chunks of the range's floor, threw
+13 bricks and lit 12 blades (73 chunks out with the next slam's, under the pool's 160); the torso swung from 73 degrees
+right to 134 left and stood square through the slam; no error from the axe's code. Round 2's probe had the range deal
+200 to every standing dummy in a sweep's arc and 600 on the fifth swing. Not seen there: the effects on screen (the
+MCP's capture of a playtest), the mask's glow (ror cannot load the group's images), first person from the real
+viewmodel, the rage (a lobby body is at full health), a match. The templates (`axe_effects.luau`) are pasted into the
+Lobby's Studio, unsaved, and wait to be pasted into the Game place. Its sounds (`Sounds.Guns.DoubleAxe`, shipped
+2026-12-04) are Sounds.md's "The Double Axe": AxeController plays them, and its thrown bricks land on the game's brick
+sound (`bricks.Landed = thrownPieces.BrickLanded`).
+
+## 65. Kill All The Monsters: the bundles' accessories' tricks, a soul jar and a belt of skulls (the Phylactery and the Trophy Belt, built 2026-12-04, seen in ror, played in the lobby by probe without their models)
+
+The Lich bundle's Phylactery and the Minotaur bundle's Trophy Belt (PlanEquipment.md section 5). Two kits of their own
+(`Assets/effects/accessories`, its README has every template and file): the soul's blue, kept off the Eye Book's violet
+and off anything green (the Lich class's own); bone and the ember its eyes glow in. What makes them read:
+
+- **What flies in is the thing itself.** A soul is a small cube of light with a short dotted tail (the bullets'
+  taste, VFX.md 34), pulled up out of its body first so it is read leaving it, then on an arc into the lantern. A
+  skull taken is a copy of the very mesh worn (its handle cloned), so the one that lands is the one that hangs.
+- **The piece is the meter** (the Tyrant set's rule, VFX.md 62): the soul fire's height and the glow are the fill,
+  rattling and leaking near full; the bull's eyes heat toward the next skull. No bar, no number.
+- **Small and frequent gets no square ring.** Twenty catches a fill each drew a box round the lantern; the slammed
+  lid's flat ring was a thin box at head height. The opening (once a fill) keeps a fat ring and an echo, the shatter
+  (a blow turned) a small one.
+- **A blow turned is answered toward it.** The skull leaps off its hook toward where the blow came from (the server
+  sends that point, as the Bone Shield's burst) and shatters that way.
+- **First person draws the jar's own bursts at a third** (the lantern floats beside the eye) and no leak.
+
+Not seen: in a match or under the place's bloom (the MCP's screenshot of a playtest draws the world black; the films
+draw the export's `.obj` files, the same geometry as the upload). Played in the lobby's range on 2026-12-04 through a server probe: kills with the Spatula counted toward
+skulls, a blow halved (26 to 13) breaking one, `trick trophy` hanging one, souls caught from dummies, `trick jar`
+opening it, 16 rays over its 4 s at the nearest dummies, then shut; no error from these modules.
+
+Round 2, the same day (the user: "the ray effect should be different than the dotted one, make it more like the
+orbital cannon ray or the laser cannon ray", and the Trophy Belt "only takes 50% of the damage and does nothing else"):
+
+- **A ray is a beam, built as the Laser Cannon's** (VFX.md 55): four ribbons (`RayGlow` faint light, `RayBody` blue
+  paint so it stays blue over sky and grass, `RayCore` white-hot in front, `RayStream` pixels running to the mark) shot
+  from the eyes to the mark in 0.05 s, 2.2 times as wide at first, throbbing, held to 0.14 s and collapsed outer layers
+  first; thin at the eyes, full at the mark; its mark bursts as it arrives (sparks, a wash, soul fire). Two small fat
+  rings puff down it from the eyes. The whole lantern swivels to face each mark and is kicked back by it.
+- **A broken skull bursts** (`Quake`, at the feet): a fat square ring and an echo whose corners stop on the 11.5-stud
+  reach, measured from above (`preview_reach.sh`: a ring's outer edge stands 0.77 of its size out, not the 0.5 first
+  guessed, which drew its corners 17.7 out), bone shards and dust thrown out, ten stud chips of bone flung out all
+  round to the reach, what it kills thrown out of it (`blasts`), a harder shake.
+
+## 66. Kill All The Monsters: the Minotaur's abilities, a charge with a heap, a ghost axe that falls on its own rectangle, and a leap into a giant (built 2026-12-04, restyled 2026-12-05, seen in ror, played in the lobby by probe)
+
+Bull Rush, the Ghost Axe, Frenzy and the Horns passive (PlanAbilities.md): kit `MinotaurFx`
+(`Assets/effects/minotaur`, its README), drawn by `src/Game/Client/Utils/minotaurFx.luau` (what the three share: bursts,
+rows of solid Beams, a blow on the floor, what rides a body) under `bullRushFx`, `ghostAxeFx` and `frenzyFx`, each
+said when by its kind. Asked for as "the most satisfying and juicier it can be". Its colours are the Double Axe's
+(section 64), the class's own weapon: nothing new was picked, and the blows on the floor are the axe's own `Slam`,
+`Erupt` and `Rubble` imported into the kit, so a Minotaur's abilities and its axe are one family.
+
+| Moment | What it draws |
+| --- | --- |
+| Bull Rush, running | a thin ember ribbon off each horn's tip (`HornTrail`), a bow wave on the floor ahead as wide as the heap (`Wedge` over `WedgeGlow`: the catch is as wide as it is drawn), the floor torn up every 3 studs (`RushDust`), embers and flames streaming off the body, `Gore` on the horns for a volley of bodies taken |
+| The heap | the caught bodies themselves, each client drawing them piled two deep on the horns, leaning back and jostling (`bullRushFx.HeapFrame` through `EnemiesController.Drive`): the charge outruns the crowd's packets, so they cannot be left to the stream |
+| The dump | the heap thrown in an arc into its clump, then `minotaurFx.Blow` there: the axe's burst at the clump's size, a round shock and wall, a small crater of the floor's own chunks, its bricks, a light; harder against a wall or a boss |
+| The Ghost Axe, standing | the Double Axe's own mesh as a ghost (no texture, Neon and see-through in a ForceField shell), up out of the floor past its height and back, towering over the caster as long as its rectangle, leaning back over them, growing; embers and flames off it by how grown it is; the rectangle on the floor (`RectFill` under `RectEdge`) aimed by the caster's crosshair |
+| The Ghost Axe, falling | tipped back a beat, then down faster and faster **flat onto the rectangle**; the blow where its head lands, blades of light and a kick of rock up both long edges in a wave from the caster's end, the floor broken up outside both edges and across the far end (bigger toward the head: section 64's rule, the force is the head's), bricks, the rectangle's flash; the ghost lies white-hot a tenth of a second and breaks up into its own light |
+| Frenzy | `LeapKick` where the body leaves the floor, ribbons and fire through the air, the landing's blow at 16 studs with a full crater, then `Aura` riding the giant's torso, a `Footfall` every 3.4 studs it walks (times its size), `Vent` as it ends |
+| Horns | `Shoulder`: a bar of light and a puff toward the shoved body. No ring: it happens all the time |
+
+What the films sent back before anyone saw them (`preview_abilities.sh`):
+
+- **A horn's ribbon as wide as the horn, at full light, was a white bar across the screen** behind the charge. It
+  spans only the last of the horn, starts ember, gives 0.6 of its light and is see-through from its start.
+- **The ghost in the kit's ember came out gold against the sky** (Neon adds light): a gun's colour, and the coins'.
+  It is a deep red-orange (240, 70, 34) in an ember shell.
+- **A delayed blow is stepped, never `task.delay`ed**: the dump's blow is a list the frame step lands, so it holds
+  with the match's clock like the rest.
+- The rectangle's flash at 1.5 wide read as a white frame drawn on the floor: 0.9, gone in 0.45 s.
+
+Not seen: any of it in play (the Game place's Studio was not connected), the real bodies on the heap, the caster's
+stance (BodyPoseController.Stance: head down in the charge, the toss, the leap's arch and roar, the landing's
+crouch), the body growing, first person, the place's bloom. The templates (`minotaur_effects.luau`) wait to be pasted
+into the Game place. Its sounds are named and silent (PlanAbilities.md lists them).
+
+### The second round (2026-12-05): a brake, a roar, a wall slam, and an axe that grows in jumps
+
+Asked for after the first films, with Ballarc's Greatshield charge as the model for the charge's end:
+
+| Moment | What it draws |
+| --- | --- |
+| Bull Rush, braking (its last 0.5 s) | the same `RushDust`, thrown on ahead of the hooves every 1.6 studs instead of up behind them: the floor is the brake |
+| The roar (a charge that ran out) | as the heap lands: `minotaurFx.Shock` round the charger where they have skidded to, out to the 11 studs the server deals, a second thinner ring 0.09 s later at 62% of it, `LeapKick` under the hooves, a light, and `Roar` out of the mouth (a breath of heat in a 20 degree cone, bars, pixels, sparks), with BodyPoseController's roar on the body |
+| The slam (a wall or a boss) | the heap crushed where it rides in 0.1 s, then `minotaurFx.Blow` at the server's 13 studs with its crater left open on the wall's side (`TBlow.OpenAt`: no rock stands in the wall), `WallHit` up the wall's face thrown back off it, and 14 to 18 of the floor's bricks back the way the charge came within 65 degrees |
+| A Ghost Axe jump (three of them) | 0.16 s of gathering (7% smaller, 40% of the way to white-hot), then the pop: past its new size and back in 0.2 s (overshoot 2.6), white-hot and solid for 0.24 s, rocked 0.16 rad further back, hopped 0.9 studs, its embers thrown off at once (14, 28, 42), bars and embers at its foot, the rectangle's outline flashed wide, a light. The last jump keeps a third of its heat until the fall, which goes white-hot on the way down |
+
+What to keep:
+
+- **A growth in steps is drawn from where the last step had got to.** Each jump eases from the size drawn that frame
+  (mid-gather) to the new one, so nothing jumps backwards when a jump lands on a squeeze; the rectangle takes the same
+  share as the axe, and its overshoot (about half a stud) stays inside the 1.5 studs the blow is dealt past it.
+- **The dealt size is the stepped one on both sides** (`GhostAxeCore.Growth`), and a press sent on the beat of a jump
+  can land a jump later on the server: the caster's client, already drawing the fall, takes the server's rectangle
+  when its word comes (`ghostAxeFx.Fit`).
+- **A shockwave against a wall is still drawn all the way round**: seen from above (`rush_wall_top`) the ring shows on
+  the floor behind the wall too. Left so: the blow is dealt round, and most walls have nothing behind them to see.
+- Films: `rush_roar` (the brake, the throw and the roar at a quarter speed), `rush_wall`, `rush_wall_slow`,
+  `rush_wall_top`, `axe_jumps` (half speed). Not seen in Studio (its MCP server was not connected that session).
+
+### The third round (2026-12-05): back into the house look
+
+Asked after the user tried the class in the lobby's range: "underwhelming compared to other things in the game". A
+first pass added burnt lines, cracks and smoke in the kit's own shapes and was sent back: "they are worse than the vfx
+of other things, they don't use our style". Held against section 30 and the T-Rex's kit (section 40), what was not the
+house look:
+
+- **Solid Beam shapes as the main read**: round thin shockwave rings and their standing walls, the bow wave's two
+  lines, the Ghost Axe's white outline, standing blades of light, and the first pass's burnt lines. The house look's
+  rings are square and its marks on the floor are glowing pixels (the T-Rex's crack: squares laid along it); a line
+  on the floor reads as a placeholder (section 44, the Spider Queen's "red lines on the floor look cheap").
+- **White**: rings, outlines and blades held white-hot read as white frames; the house look is white only on the
+  first frame, then the one hue.
+- **A soft cloud turned as it flew** (the roar's breath): a pixel is never turned, and the T-Rex's roar is square
+  rings thrown ahead.
+
+What replaced each (templates in `make_minotaur_effects_rbxmx.py`, all the pistol kit's sprites):
+
+| Was | Now |
+| --- | --- |
+| `Shock` / `ShockWall` (round Beam ring and wall) | `Ring`: a pool of ember light, a fat square ring out to the reach by a quarter of its life and an echo past it (the T-Rex's stomp), baked to 11 studs of reach with the square's corners on it, drawn in eighths of that rounded down (`minotaurFx.Shock`) |
+| `Wedge` / `WedgeGlow` (the bow wave's lines) | taken out for `Plough`, and put back the same day (below); `Plough` stays: the floor thrown aside off the heap's two front corners every 1.2 studs, dust, floor pixels and embers, low |
+| hoof tracks, cracks, the gash, footprints as Beam lines | `Print`: a glowing square on the floor (white-hot the frame it is laid, ember, red, gone in about 1.2 s) with pixels rising off it, laid alone (a hoof, every 1.5 studs from one side then the other) or in rows a square's width apart (`minotaurFx.Prints`: a crater's cracks as the ring passes, the gash with the wave, the giant's feet) |
+| `RectEdge` (the Ghost Axe's white outline) | `Fence`: pixels rising off the outline at 14 to 40 a second as it grows, 14 at once on a jump, 22 as it lands; the rectangle itself became the enemies' warning (below) |
+| `Spike` (standing blades of light) | `Pillar`: a column of ember pixels bursting up along both edges with the wave, a heart at its foot, dust |
+| the roar's soft breath | square `Wave` rings thrown out of the mouth growing as they slow, ember pixels, white flecks, steam |
+| the giant's footfall | the T-Rex's step: a thin square ring of its light under the dust |
+
+Kept from the pass before, as house shapes: a crater that smoulders (`Smoulder`: embers, square flames, a breath of
+heat), the giant's flames grown with it, a heat pooled under its feet (`Ground`), the light ember instead of pale.
+Delayed bursts go through one list (`minotaurFx.Later`) thrown at most 18 a frame, since a template has 24 copies a
+frame. Kept as it was, not judged here: the ghost axe itself (the Double Axe's mesh, Neon in a ForceField shell), the
+horns' ribbons, the shared `Slam` burst.
+
+Films: `preview/house/` (`rush`, `rush_top`, `axe`, `axe_top`, `frenzy`, `frenzy_side`), the films before this round
+beside this one's (`preview/before_round3/`); close ones `abilities/rush_close`, `axe_close`, `frenzy_close`. Played
+in the lobby by keys at a booth: Bull Rush, the Ghost Axe and Frenzy threw `Ring`, `Print` (57 copies), `Plough`,
+`Fence`, `Pillar`, `Smoulder`, no error; no picture seen there. The templates were run into the open Lobby place
+(unsaved) and wait to be pasted into the Game place. Every ability is still silent: its fourteen cues
+(PlanAbilities.md) are not in the places.
+
+Then, from the user the same day: "The telegraph feels underwhelming compared to the telegraph of the enemies. The
+arrow in front of the player on the bull rush was good."
+
+- **Bull Rush's arrow is back as it was** (`Wedge` over `WedgeGlow`, two solid lines from 6.5 studs ahead of the horns
+  back to the heap's edges, every number unchanged): the one Beam shape kept, because the user liked it. Taking out a
+  piece the user had seen and not complained of was the mistake: a restyle keeps what worked.
+- **The Ghost Axe's rectangle is drawn as an enemy's line warning is**: TelegraphController's own `Line` and
+  `LineSweep` textures on two flat parts (`GhostRectOutline`, `GhostRectSweep` in `Workspace.MinotaurFx`), tinted the
+  class's ember above 1 (1.6, 0.6, 0.14) as the enemies' magenta is, with their numbers: it lands 1.18 big and settles
+  in 0.14 s, its outline pulses from 1.5 to 7 times a second as the axe grows (flaring with each jump), its fill sweeps
+  from the caster's end to full as the axe finishes growing (drawn dark under its white front, `FILL_LIGHT`), it heats
+  0.55 of the way to white-hot through the fall, and as the axe lands flashes white-hot, swelling 7% and fading over
+  0.32 s. The fence of pixels stays on its edge. One flat piece at the caster's floor, not cut to the nav floor as an
+  enemy's is: a step or a deck under it is not followed.
+- ror lays a Top face's texture from the opposite corner to the engine (section 33), so `preview_abilities.sh` points
+  the two parts at copies of the textures turned half round (`preview/textures/`).
+
+Played in the lobby by keys at a booth: the arrow drawn through the charge; the warning popped in at 3.8 by 10 studs,
+swept to full by its last jump (13.3 by 35.6), flashed and faded as the axe landed, and was gone 0.5 s after; no
+error. Not seen there as a picture.
+
+Then: "The ultimate should also have a telegraph on where the player is landing and move with the steer."
+
+- **Frenzy's landing is the enemies' round warning** (`CircleLarge` from 16 studs, `CircleSmall` under, over
+  `CircleSweep`), as big as the landing's reach, drawn by the caster's own client every frame of the leap at the
+  steered landing (`frenzyFx.Aim` from the kind's `flyOwn`, on the floor under its target): it pops in, its outline
+  pulses faster as the landing nears, its fill grows from the middle to full as the body comes down, it heats over its
+  last 0.18 s, and it flashes where the body actually came down (`frenzyFx.Aimed`).
+- **One warning code for the class**: the pieces, their textures, the line and the circle and the timings moved into
+  `minotaurFx` (`Warn`, `NewWarning`, `DrawLine`, `DrawCircle`, `WarningPulse`), which the Ghost Axe's rectangle uses
+  too.
+- Only the caster sees it: the other clients get the leap's first aim (`FrenzyLeapt`), not the steering nor the
+  caster's levelled reach. Drawing it for them needs both on the wire.
+- Played in the lobby holding D through the leap: the circle popped in at 44 studs across and settled at 42.6 (16
+  studs of reach), slid 9 studs with the key, its fill grew to 33.5 and it flashed where the body came down, 5.6 studs
+  short of the steered point: the leap lands on the first floor it meets past 55% of its flight (`LAND_FROM`), so
+  the drawn landing can run ahead of the real one when steered. No error.
+- Films: `abilities/frenzy_aim`, `frenzy_aim_slow` (`"Steer"` in the scene's context, 9 studs a second).
+
+
+## 67. Kill All The Monsters: the Lich's abilities, a skull that marks, spikes out of the dead, a giant hand and two guards under a storm (built and uploaded 2026-12-05, seen in ror, unplayed)
+
+The Doom passive and the class's aura, Corpse Lance, the Grasp of the Grave and Doomsday (PlanAbilities.md): kit
+`LichFx` (`Assets/effects/lich`, its README), drawn by `src/Global/Client/Utils/lichFx.luau` (what they share: bursts,
+a blow on the floor in the house look, lights, the floor broken up, bricks and bone thrown, what rides a part, a
+warning on the floor through `floorWarning`, and the class's models as rigs of rigid pieces posed by code) under `doomFx`,
+`corpseLanceFx`, `graspFx`, `doomsdayFx` and `bonePileFx`, each said when by its kind. Asked for as "the most
+satisfying and juicier it can be". Its colours are the class's own: the Doom skull's cold violet (white-violet where
+it is hot, down to night) for what the Lich does, and the soul blue the bones burn with for what the bones do. Bone,
+rock and dust are not light.
+
+| Moment | What it draws |
+| --- | --- |
+| The aura | `Aura` in a box riding the torso: slow violet wisps and soul motes lifting, and a faint violet PointLight. On every Lich all match, so it is faint and never a flame |
+| Doom | the crystal skull's own model as a rig of five pieces over the marked body, 62% of its height: it faces the eye, bobs, nods, its chevron bobbing under it, its jaw chattering three times every few seconds, a pixel dripping off it now and then (`DoomDrip`). Moving on, it flies in 0.42 s on an arc turning over once, its jaw thrown open on the way in and snapped shut as it arrives (`DoomLand`: a snap of light, bars thrown down at the body). A Doomsday's line is the same skull at 60%, up to ten, 0.05 s apart |
+| Corpse Lance, called | `Call`: five soul pixels hung between the Lich's chest and each place as its spike bursts out (a row of squares that pop, never a line); each spike bursting up out of the floor one after another over the first half of the wait (`SpikeBurst`: dust, rock, bone, a soul snap, a pool), its four loose shards thrown off, up past where it hangs and back, crooked |
+| Corpse Lance, hanging and flying | each spike bobs, turns onto its body, and draws back 1.3 studs over the last 0.09 s; then flies on a low arc that starts slow and ends fast, its marrow's ribbon behind it (`SpikeTrail`), the volley 0.045 s apart |
+| Corpse Lance, landing | `SpikeHit` along the flight (a white-violet heart, soul bars and sparks on through the body, bone splinters), a soul light, what it kills thrown on along the flight (`blasts`); the spike stands 0.3 s (0.7 in the floor) and crumbles (`SpikeBreak`, three chips of bone as parts) |
+| A pile of bones | one MeshPart of five (`bonePileFx`): up out of the floor past its size and back with `PileRise`, a soul mote off it now and then, smaller as spikes are fired from it, broken up with its last, sunk when its time is over |
+| The Grasp, clawing out | the forearm up out of the floor from all of it under, turned and unwinding, fingers flung wide (Reach) and closing to the claw; `HandBurst` (rock, dust, a geyser of soul light, a violet pool), the floor broken round its hole, bricks, a soul light |
+| The Grasp, sliding | on a spring after the server's word, leaning into its way, swaying, its fingers clawing the air one after another; every 3.2 studs `HandDust`, a glowing violet square where its hole was (`Print`) and a chunk of floor stood up on each side (the wake); soul motes off its claws |
+| The Grasp, coming down | the palm's warning on the floor (below); rocked back 0.42 rad with its fingers spread over 0.3 s, then over in 0.14 s faster and faster onto its palm; `lichFx.Blow`: the explosion's glow in violet at the palm's size, `Ring` (a pool of violet light, a fat square ring out to the reach with its corners on it, an echo past it), a crater of the floor's own chunks with five cracks of glowing squares laid as the ring passes them, 16 bricks, a light; each body it kills goes down into the floor as it stood (`sinks`) with `Pull` (wisps drawn down, a dark pool); the hand jolts, lies half a second and sinks with `Sink` |
+| Doomsday, the sky | `Storm` in a box standing 46 studs over the Lich: violet-grey clouds rolling in, a light swelling inside them, soul light falling out of them; a ColorCorrectionEffect of our own (`LichStorm`) darkens and tints every eye within 90 studs (none past 220), eased in over 0.7 s and out once the guards strike |
+| Doomsday, a guard rising | `Strike`: a column of soul pixels driven down from the clouds onto its spot, and a soul light; on its Rise clip (Animations.md 37) the floor breaks where the clip comes through it: `HandBurst` and a small crater at each fist as it starts, `GuardRise` (rock thrown high, dust, a column of soul light, a violet pool), the body's crater 7 studs out and 16 bricks as the crown comes through at 0.52 s, dust and bricks again as the shoulders follow, its soul thrown off its chest as it roars at 1.37 s; `GuardWake` streaming off its chest from the start |
+| Doomsday, the charge (`doomRayFx`, round 2 below) | from the cast: a magic circle 17 studs across turning on the floor under the Lich, a smaller one turning against it inside, runes and motes lifting off them (`ChargeFloor`); from 0.25 s a ball of soul light 4.5 studs before the Lich and 4 up (two Neon spheres, a pale heart in a deep violet shell) swelling smoothly from a seed to 3.2 studs by the shot, its halo, arcs cracking off it, pixels spat (`Charge`), a light coming up with it; streaks of soul light flying into it from a ring square to the aim, 8 to 12 studs out, creeping at the outside and whipping in, one every 0.1 s at first and every 0.02 s at the end, none launched that could not land by the shot (`Streak`, the only Beams but the ray's); at 0.75, 1.3 and 1.85 s the charge steps: `ChargeNotch` at the ball and a magic circle opens across the aim ahead of it (5, 6.6 and 8.4 studs across, 2.4, 4.7 and 7.4 past the ball, turning against each other), every circle turning up to five times as fast by the shot |
+| Doomsday, the ray | no warning on the floor. `RayMuzzle` (the ball blown open: a heart, a fat square ring and a magic circle thrown open across the aim, bars and pixels down it, sparks back off it), the circles flaring and swelling away one after another, the Lich's lens let go; the Laser Cannon's layers in violet (section 55): a faint band of light, a body of deep violet PAINT, a white-violet core, two rows of pixels racing down it at 150 and 230 studs a second, each ribbon two Beams (a neck leaving the ball at 0.3 of its width and opening over 16 studs, then its run); it shoots out over 0.07 s 0.6 too fat, throbs at 13 and 29 Hz, and collapses over its last 0.32 s, the band first and the core a hairline to the end, 1.4 s in all; square rings flying 95 studs down it and magic circles 36 (`RayLine`), pixels shed off its first 110 studs (`RayShed`); the floor under its first 130 studs as its front passes at 650 studs a second: `RayErupt` every 6 studs across its dealt width, a chunk of floor stood up and a glowing square on each edge every 8, a row of squares down its middle; on a wall `RayHit` (a pool, a heart, molten pixels, sparks, smoke, a square ring pulsed out every 0.16 s) and the wall's bricks torn out; what it kills is thrown off its line (`blasts`); `RayEnd` as the last of it goes |
+| Doomsday, a blow | the blow's warning from its start to its Impact (a swing's band filled the way the claws rake; a slam's two fists), flashed as it lands. A swing: `Rake` in five bursts across the band over 0.16 s, each with a chunk of floor stood up behind it and a glowing square left under it (the furrow), 12 bricks thrown the way it rakes. A slam: `lichFx.Blow` at each fist |
+| Doomsday, the end | the Collapse clip; as the bones land `GuardFall` (dust, bone, the soul let go upward) and 16 chips of bone as parts; the fallen mesh fades out over the pile of bones the server lays there |
+
+What to keep:
+
+- **A player's blow is warned of as an enemy's is** (the user's, of the Ghost Axe, 2026-12-05), through the one
+  warning code (`Client/Utils/floorWarning`, which TelegraphController and the Minotaur draw with too):
+  `lichFx.NewZone`, `DrawZone` and `FlashZone` are that module in the class's violet (1.05, 0.5, 2), with its own
+  numbers (it lands 1.18 big and settles in 0.14 s, its outline pulses from 1.5 to 7 times a second, its fill grows to
+  full by the blow, it heats over its last 0.18 s, and the blow flashes it white-hot, swelling 7%, over 0.32 s).
+- **A model of rigid pieces is a rig the code poses** (`lichFx.NewRig`, `PoseRig`, `lichRigs`): each piece is a
+  MeshPart named for its bone with a `Pivot` attachment, a pose is one turn a bone, two poses blend bone by bone
+  (`CFrame:Lerp`), and every piece moves in one `BulkMoveTo`. The hand's whole motion is three stored poses, a lean
+  about its elbow and a share a finger; the skull's is a hinge and a slide. Animations.md 36.
+- **What stands far over the play is scenery, not a burst**: `lichFx.Stand` and `Feed`'s last argument (README).
+- **The grade is an effect of our own in Lighting**, never the place's: other code owns those.
+- **A guard is an ally nothing can hit**: no Highlight, nothing queries it, and its Lich sees through it.
+- **A delayed thing is stepped, never `task.delay`ed**: a volley, a blow's echo and a pile's arrival are lists the
+  frame step lands, on the match's seconds, so they hold with the match's clock.
+
+### Held against the Minotaur's third round (section 66), the same day
+
+The first pass here was drawn before that round was written; read against it, what was not the house look and what
+replaced it (the films are after):
+
+| Was | Now |
+| --- | --- |
+| `Shock` / `ShockWall`: a thin round ring and a standing wall of solid Beam, with a second ring thrown by code | `Ring`: the house look's square ring baked to 7 studs of reach (a pool, a fat square frame, its echo), drawn in eighths of that rounded down (`lichFx.Shock`). Its frame gives 30% of its light: violet as pure light over a pale floor was a white frame |
+| `Thread`: a Beam from the Lich to each place a spike bursts out | `Call`: five soul pixels hung along that way |
+| `StormBolt`: a Beam from the clouds to a guard's spot | `Strike`: a column of soul pixels driven down from the clouds (the template's +Y aimed down) |
+| no mark left on the floor but pools | `Print`: a glowing square (white the frame it is laid, violet, night, gone in about 1.2 s) through `lichFx.Later`, at most 18 a frame: a blow's cracks as its ring passes, the hand's hole as it slides, a rake's furrow, the ray's two edges |
+| the ray's core held white | white for 0.1 s, then violet; its light is violet, not pale |
+| a warning code of lichFx's own (a copy of the Ghost Axe's) | `floorWarning`, the one warning code: the pop as it lands and the heat over its last moment came with it |
+
+Kept: the ray's Beams (a ray is a beam: the Laser Cannon's and the Orbital Cannon's are), the spikes' and the
+skull's ribbons (Trails behind a thing that flies), and every burst, which was already the pistol kit's squares.
+
+### Round 2 (2026-12-05, the user's, after trying it in the lobby)
+
+"The Q should have an attack even when there are no bone piles on the floor. The E stays still on the lobby. The
+ultimate ray should not have a telegraph, it should be infinite length until there is a wall or a big length, like the
+laser cannon. Make the ultimate ray more like the rays of the laser cannon or the orbital cannon. I want the ray to
+have a big buildup with magic circles, a ball forming in front of the player with rays going into it, mostly like the
+ultimate of the revolver" (Ballarc's Death Line, its VFX.md 19).
+
+- **An ability always does something when it is pressed.** Corpse Lance with nothing lying near was refused before it
+  was paid; now the Lich's own three spikes claw out of the floor round their feet (PlanAbilities.md).
+- **A thing that hunts must be seen to travel.** The hand's palm lands a forearm ahead of its hole, so a crowd round
+  the caster's feet was inside its reach and it stood still; it now ploughs through and whips round (PlanAbilities.md;
+  the films `grasp_near`, `grasp_near_top`). Work a mover's reach out against where its targets usually stand before
+  filming it on a crowd 36 studs off, as the first films were.
+- **An ultimate's ray is charged, not warned of.** The rectangle on the floor went. The charge is Ballarc's: streaks
+  into a ball, stepped, paced to the shot, with only the streaks and the circles stepping and everything that glows
+  rising smoothly. The magic circle is the Eye Book's `seal`, already uploaded (`Assets/effects/eyebook/images.json`):
+  a Texture on both faces of a flat unseen part, one tile a face whatever its size, turned by its CFrame, its
+  Color3 above 1 so it glows; the kit's bursts throw it as a particle too (`seal()`, as the Eye Book's kit does).
+- **The ray is the Laser Cannon's recipe, three times as wide.** What the renders sent back:
+  - **Violet paint at the kit's violet is lilac.** The body is a deeper one (122, 60, 240) with no light added; the
+    first ray, body at a fifth of its light under a band of full light, was a pale lilac bar.
+  - **A wide ribbon beside its own Lich's camera is a pane of light over half the screen** (the Laser Cannon's lesson
+    at three times its width): each ribbon leaves the ball at 0.3 of its width and opens over 16 studs.
+  - **The shot flooded the caster's view white**: a 7 stud heart, sixteen bars and a ring and a circle at full light,
+    all between the camera and the aim. The heart is 3.6, the ring and the bars give a third to a half of their
+    light, the circles flare to a pale violet (never white), and the ball, which stands between the eye and where
+    the ray lands, settles to 0.65 of its size once it has fired.
+  - **Rings flung down a ray outlive it**: a ring living the ray's whole length was still flying after the ray had
+    gone. They live 95 studs and none is thrown that would outlast the collapse.
+  - **A halo sized for the full ball swallows the seed**: three halos, the one fed that the charge's step is at.
+  - **A NumberRange cannot run backwards** (`NumberRange.new(0.2, 0.035)` throws): a pace that shortens is a Vector2.
+- Dealt once down its whole length, then to whatever walks into it for 0.6 s (a body once): a beam drawn for 1.4 s
+  that had hurt only what stood in it on its first frame would be a lie for the rest.
+
+Films: `doomsday_charge` (from where its Lich's camera is), `doomsday_charge_side`, `doomsday_ray` (the shot at a
+quarter speed), `doomsday_wall` (into a wall 70 studs off), `lance_own`, `grasp_near`, `grasp_near_top`.
+
+Not seen: any of it in play (Studio's MCP server was not connected), real bodies pulled under or thrown, the caster's
+stance (BodyPoseController.Stance), their camera, the place's bloom on the ball's Neon and the circles, the circles'
+Textures in the engine (ror lays a Top face's picture from the other corner, which a whole tile does not show), the
+uploaded models and clips in the engine. Films: `Assets/effects/lich/preview/abilities/` (README).
+
+### Round 3 (2026-12-05, the user's)
+
+"Add the death and hit animations to the giant skeletons. Also 4 skeletons are not too much? they are also in front of
+my spell so we can reduce it to 2 one at the left and other at the right. The hand does too low of a movement forward
+and it doesn't leave any effect in the floor, it should make rocks while moving and it should not change rotations on
+the attack, it should try to change its rotation while moving, so it should steer where he wants to slam while also
+making the most damage to the enemies. The lances just appear and sometimes they appear inside their target so they
+fly too little and they disappear in a snap too, they can come out from the floor just like the hand and also impale
+in the floor where the enemy is. The aura of the lich is also too little of an effect."
+
+- **Two guards, one each side** (`LichCore.PostWay`), out of the ray's way; each turns 95 degrees off its post so the
+  two cover the round but straight behind. The Death and Hit clips (Animations.md 38) are played the moment their ids
+  are in `LichCore.GUARD_CLIPS`; the upload is the one step left (below).
+- **A mover steers as it goes; it never turns standing.** The hand's first fix (round 2) ploughed through a near crowd
+  and whipped round on the spot at 540 degrees a second, which read as a turn on the attack. Now it turns only while
+  it slides (`LichCore.GraspSteer`, one law for the server and the film): the circle whose palm passes over the crowd
+  when that is wide enough to drive, else veering off at its full turn until there is room, then coming round. Two
+  laws were tried and dropped first, and are worth knowing: aiming the HOLE at the crowd orbits it forever (the palm
+  is a forearm ahead), and switching between "veer" and "turn" by a distance test chatters between them every frame
+  and drifts off. The exact arc needs no state. It is checked on a grid of crowd spots (121, from 60 ahead to 20
+  behind and 40 each side) at three speeds and two hand sizes: every one reached, 0.9 s on the mean. Which crowd it
+  goes for weighs the bodies against the seconds to be over them, worked out by running the same law ahead
+  (`LichCore.GraspReach`). It glides on as it rears, its way held; the client carries the server's 10 a second word
+  on at the speed and turn of the last two (`graspFx.Move`), so its turns do not lag a tenth of a second behind.
+- **A thing that ploughs leaves a furrow**: every 2.4 studs a chunk of the floor stood up either side of the hole
+  (brokenFloor, leaning off the furrow as a crater's chunks lean off its middle), bricks thrown off both sides and
+  ahead, and dust over the hue's dark smoke. The chunks are the floor's own colour, so on sand they read by their
+  shadows and studs, not their colour. A rock pool is shared (220 slabs): count what a mover lays a second times how
+  long each stands before picking a spacing.
+- **A projectile that rises among its targets must rise over them.** A spike came up where a body died, inside the
+  crowd, and hung 2.4 studs up: in its target. Now the floor cracks open (three of the narrowest chunks round it) and
+  the spike is driven up through it to hang 5.5 studs up, then climbs and dives on a curve whose top is over the
+  higher end (`corpseLanceFx`'s `flight`), through its body into the floor at its feet, the floor broken round it.
+  Its flight is the flat way plus 12 studs at 120 studs a second (0.3 s at the least), which the server deals by.
+  **Nothing that stands vanishes in a frame**: it quivers as it goes in, stands 1.1 s and sinks back into the floor
+  over 0.5 s shedding bone. **A crater is no hole**: `brokenFloor.Crater` picks its rock by its radius from 1.6 studs
+  up, so a 1.7 stud crater a spike buried its caster in a heap; small breaks are a few `PushSlab`s of the narrowest.
+- **An aura on all match is still an effect**: the first was eight faint wisps a second. Now violet tongues of soul
+  fire and wisps over the hue's dark smoke (its deep tone, unlit, PlanVfx.md's first lesson), fire off both hands, a
+  magic circle turning under the feet locked to the Lich (a particle of the Eye Book's seal, a new one fading in as
+  the last fades) with runes and a low dark mist, and its light breathing. **Squash stretches the other way from what
+  one guesses**: a negative Squash on a camera-facing particle is wide, a positive one tall (the first tongues were
+  white streaks across the chest), and past 1 they are needles.
+
+Films: `grasp_near`, `grasp_near_top` (a crowd at the caster's feet: veer, arc, slam), `grasp`, `lance`,
+`lance_side`, `lance_slow`, `doom` (the aura), `doomsday_top` (two guards), `doomsday_death`, `doomsday_hit`.
+Not seen: any of it in play, the uploaded Death and Hit clips in the engine, the aura on a real avatar (the film's
+caster is blocks), the furrow on the arena's own floors.
+
+### Round 4 (2026-12-05, the user's)
+
+"Remove the circles below the lich aura, also by the vfxstudy and its auras, the auras should be locked onto the
+playerpart? ... the lances should leave a crater on coming out and on landing. The giant skeletons have transparency
+which looks bad, remove it. The lances raise from the positions that I killed, but the ones I killed didn't leave any
+piles of bones ... they should always raise near me if there is no piles. There is no need to have telegraphs in things
+like the giant skeletons or the skeleton arm ... The arm does not damage while moving, also it goes too fast and then
+stops and then lands; it should be more like this video [a hand of blood that rises, slides and topples onto its
+target in one motion], the arm goes out moves and lands smoothly, it already starts falling while moving so it never
+stops."
+
+- **An aura is locked to the body** (PlanVfx.md 5's note from the packs: behind the body, slow, about sixty alive, a
+  second tone over life): every torso and hand layer is LockedToPart, so it goes with the Lich and never trails, and
+  its ZOffset is negative (-0.3 to -1.4) so the body draws over it. The floor circle went.
+- **A warning is for a blow whose landing its player must judge.** The palm's circle and the guards' bands and fists
+  went; the Ghost Axe and Frenzy keep theirs.
+- **Nothing of a player's own is drawn see-through to them**: the guards were 30% (72% near the eye) so the caster
+  could see past them; with two guards to the sides there is nothing to see past, and see-through "looks bad".
+- **A source that is not drawn is no source.** Spikes came out of where bodies had died, and nothing marks that spot
+  (a corpse is each client's own and sinks). Only piles of bones fire now; a cast is filled to five out of the floor
+  round the Lich.
+- **A crater is two sizes.** `brokenFloor.Crater` picks its rock from the radius (1.6 studs up), so a spike's crater
+  is asked for with its own rock size (0.3 of the crater default: chunks 1.6 to 2.2 across) at 2.2 studs out of
+  the floor and 2.8 where it goes in, for the first 8 and 10 of a volley (the rest a few chunks): a volley of piles is
+  two dozen craters. The pool of the kit's rock went from 220 to 320.
+- **The hand's attack is one motion** (the reference, measured at 12 frames a second: it rises in about 0.25 s,
+  slides slowly and then faster, bends over through the last half second of the slide and slaps down at the end, a
+  wide wet trail behind it). Ours now: out of the floor, slide from 35% of its speed up to all of it over 0.4 s, and
+  the topple is part of the slide: it starts as soon as the palm, with what it will slide on as it falls, lines up
+  with the crowd, lasts 0.6 s at its speed slowing only over the last 40%, and the lean goes over evenly (power 1.5,
+  where 2.2 left it standing and then dropping it in two frames). No rearing back. The steering counts the slide of
+  the fall into its reach (27 to 29 studs), which made a near crowd's loop wider; the turn went 300 to 250 degrees a
+  second so it still reaches every spot of the grid. What it ploughs through is hurt and shoved, and thrown aside
+  when it dies (`blasts` at each tear).
+- Found filming it: **a film must run the game's numbers**. The film's own speed (38) outlived the data's (30), and
+  at 38 the hand looped past a crowd it reaches at 30; the film reads the data's speed's value now.
+
+Films: `grasp`, `grasp_side`, `grasp_slow` (the topple at a quarter speed), `grasp_top`, `grasp_near`,
+`grasp_near_top`, `lance`, `lance_side`, `lance_own`, `doom`, `doomsday_own`. Not seen: any of it in play.
+
+### Round 5 (2026-12-05, the user's)
+
+"The particles that go around the sphere ray on doomsday should be more like [Ballarc's] revolver ultimate that they
+actually bend their trail and look more like it's charging something. The ray of doomsday should be able to be
+steerable while it has already landed, just like the one of Vel'Koz on League of Legends, I would want it to bend a
+little while it is steering, also it should be bigger. The lances snap after they go out of the floor ... they should
+not snap. The killed one of the mark should leave a bone pile and if it is killed with the ability of the arm it
+should leave two bone piles. The giant skeletons slide when the player moves even when they are already coming out of
+the floor, the skeletons should move freely and go towards the enemies. The ultimate bar should start going down after
+the skeletons can move."
+
+- **A streak into a charge is a curve, not a chord.** Ours set only its two ends' positions, so each was a straight
+  stick across the spiral. Ballarc's turns each end's X axis along the path (`CFrame.lookAt(p, p + along) *
+  CFrame.Angles(0, pi / 2, 0)`: a Beam leaves its first end along that end's X and arrives at its second along that
+  one's) and sets both CurveSizes to a third of the chord, so the Beam is the path's own Hermite span. Ours now does
+  the same, head first with both ends looking back down the spiral, with the turn raised from 0.8 to 1.7 radians, the
+  tail from 0.34 to 0.5 of the flight and the Beam's Segments from 4 to 16 (a curve on four segments is a polyline).
+- **A steered ray is one curve through two legs.** Its near part leaves the ball along the aim, its far part (from
+  35% of its length) runs along a way that follows the near one's a little late, and the curve through that corner is
+  a quadratic (`LichCore.RayPoint`), which a Beam draws exactly from the neck's end to the far end with CurveSize0 and
+  CurveSize1 at two thirds of each leg. The server tests bodies against the same curve in ten pieces. The rest moved
+  with it: the rings' box and the shed box ride the ball and the near part, the wall's burn rides the far end, and
+  what it sweeps over is marked at random points down it (squares, the floor thrown up, chunks at the edges), which
+  the straight ray's one pass of its front could not do. Wider: 7 studs a side (was 5).
+- **A thing that turns in the frame it leaves snaps.** A spike hung pointed at its body's chest and left along its
+  curve's first way, up toward the top: now it hangs pointed along that way, and its flight eases from the way it hung
+  over its first quarter.
+
+Films: `doomsday_charge_side` (the curled streaks), `doomsday`, `doomsday_top` (the guards hunting, the ray swept 40
+degrees: the film's `Sweep`), `lance_slow`. Not seen: any of it in play; the caster's own steering (the film steers
+another Lich's ray, on the server's word).
+
+### Round 6 (2026-12-05, the user's)
+
+"The ray of the ultimate doesn't have any effect when it impacts on a surface, take the Laser Cannon as the reference.
+The particles orbiting around the sphere ... are not smooth, it's like a snap on the position instead of going
+smoothly around and then finishing in it, also they don't bend as much as the ones of Ballarc or BeACastleLord, like
+if they have a limit. The ray of the ultimate should be steerable smoothly and slowly, not instantly, also changing
+directions instantly makes it look robotic. The giant skeletons take too much to start moving, they go out of the floor
+and stay still for some seconds, also they should be mindful of where the other is going and where the other is so
+they don't go for the same target if not needed and they don't end up inside each other."
+
+- **One Beam bends only so far, and a third of the chord at both ends is wrong for a path that speeds up.** A Hermite
+  span's handle at an end is that end's speed times a third of the stretch of path it spans; chord / 3 at both ends
+  (round 5, Ballarc's) over-bends the slow tail and flattens the fast head, which is where a streak whipping in turns
+  most. A streak is now a chain of `STREAK_PIECES` (4) Beams over its tail, each joint looking back along the path
+  and each piece's CurveSize0 / CurveSize1 its own ends' speeds times a third of the flight it spans
+  (`doomRayFx.stepStreaks`). Each piece is painted once a launch for its share of the streak (colour, clearness,
+  width), so a frame writes only ends and bends.
+- **"Orbiting in" is a whirl that speeds up as it closes.** The path turns `STREAK_TURN` 3.4 radians (was 1.7) as
+  `t ^ 1.6` while its radius closes as `1 - t ^ 2` (was `t ^ 2.4`, a creep then a snap inward), over 0.7 s (was 0.5),
+  so it comes round the ball and ends inside it. The ring's lower half is squashed to a fifth by `sin * (1.2 + 0.8 *
+  sin) / 2`, smooth through the ball's level, so a streak may start anywhere round the circle and never goes under
+  the floor. Each one the ball drinks swells it 3.5% (at most 16%, gone in 0.12 s).
+- **A ray's burn on a wall is the Laser Cannon's, at the ray's size.** The client finds the wall's own face within 6
+  studs of where the server stops it (`lichFx.Sight`) and burns it with `RayHit` (a pool of light over a dark smoke of
+  the hue, a white heart, molten pixels sprayed and falling, sparks, violet flames and pixels climbing the wall, embers,
+  dark smoke, a square ring pulsed every 0.16 s), lights it (a PointLight, 5 bright and 30 studs, flickering a
+  quarter), tears bricks out of it every 0.12 s and throws the floor at its foot every 0.14 s. Its first touch, and
+  each wall it is swept onto (its end jumping 8 studs in a frame), lands as a blast (`RayLand`: heart, fat square
+  shock, bars, pixels, rock, and the explosion glow's layers). As it is swept it writes a scorch along the wall
+  (`RayMark`: a nearly solid square of the ray's height at a quarter of its light, white-hot to night over 2 s, with
+  a square of light over it that cools in half a second), one every 2.8 studs its end moves. The first touch was
+  bricks and a flash; the burn was a pool, a heart, a few pixels and smoke sized for a beam a quarter as wide.
+- **A steered thing that turns at a fixed rate is robotic.** The near way now turns as a heavy thing
+  (`LichCore.RaySteer`, both sides): its turning speed eases toward what the aim asks at `RAY_STEER_EASE` 6 a second,
+  the aim asking for its angle off at a quarter of that (critically damped: no swing past the aim), at most 40 degrees
+  a second (was 55, reached in a frame). Measured in lune: a 90 degree sweep reaches 28 degrees a second after 0.2 s,
+  holds 40, eases onto the aim from 2.0 s; a reversal turns round over about 0.2 s. The far part follows at 3 (was
+  3.5), so a sweep at full speed bends it about 13 degrees.
+- **The guards are free once their body is up, and mind each other.** Each hunts from `LichCore.GuardGoes` (its rise
+  plus `RISE_GO` 1.5 s: past the Rise's roar, before its Chain), not from 3.1 s for both; `GUARD_AT` (the first's,
+  2.0 s) is when the ultimate's time starts, so the bar starts down as the first one moves. They gather speed and brake
+  (26 and 34 studs a second a second, to 20) instead of setting off at full speed, never come within 17 studs of
+  another guard (any Lich's) and never place a blow nearer, and a crowd within 20 studs of what another hunts or of
+  where it floats counts a fifth, one nearer another guard counts 0.6, the one already hunted counts 1.25 (two go for
+  one crowd only when there is no other). While the ray burns they keep 8 studs off its sides and leave what it burns
+  to it. Between the server's words (10 a second) each client carries a guard on at the speed the last two gave, so it
+  glides instead of stepping. The storm's light and clouds, timed to `GUARD_AT` before, are timed to the ray now.
+
+- **Then, the same day: "still doesn't leave anything on the wall like the Laser Cannon."** Two reasons the films could
+  not show. Each client drew the ray along its own ways (its own Lich's at once on the aim) but stopped it where the
+  server's cast along the server's ways stopped, a beat behind: swept along a wall at an angle, the end was studs inside
+  the wall or short of it, and its burn and scorch with it. Each client now casts its own drawn ray against the walls
+  (`doomRayFx`'s `measure`, the server's way: from the feet, the near part then the far one), as the Laser Cannon's
+  beam is cast on its own client; the server's lengths only deal damage. And `fxBudget` thins a burst far from the
+  camera's focus and drops it past 120 to 220 studs by tier, where a 300 stud ray's end often is: the burn, its
+  landing, the scorch and the floor at the wall's foot are thrown as scenery now (`lichFx.Burst`'s `isFar`, `Feed`'s
+  `isScenery`; the tier still thins them). The scorch lasts 3 s (was 2) and smoulders (embers, a wisp of smoke), as the
+  Laser Cannon's `Trail` does. The film's wall stands in its arena now, where the clients' casts find it.
+
+- **Then: "The passive skull should have a pop effect when the enemy is killed."** When its body is killed
+  (`Bodies.Killed`, before the server's next look moves the mark) the skull swells 45% over 0.1 s with its jaw thrown
+  past open and shivering, then bursts (`DoomPop`: a white-violet flash, bars, crystal shards flung out and falling,
+  pixels, the soul let out in wisps and motes, an afterglow and glints, and a light): its five pieces are flung out of
+  its middle and up, spinning, falling and fading over 0.5 s. A Doomsday line's small skulls burst the same way.
+  Films: `doom` (the line's), `doom_pop` (the marked giant's, at a quarter speed). Silent until the sound round
+  (`DoomPop`).
+
+Films: `doomsday_charge`, `doomsday_charge_side` (the streaks), `doomsday_wall` (the burn), `doomsday_wall_close` (the
+burn up close, swept away from the camera: the scorch along the wall), `doomsday_wall_own` (from behind the Lich),
+`doomsday_top` (the guards). Not seen: any of it in play; the caster's own steering (the film steers another Lich's
+ray); the guards against a real crowd's pathing.
+
+Then: FOV through the moves, one aim for every ability, and the enemies' warning made the players' too.
+
+- **The lens held through a move** (`fovPunch.Hold(key, degrees, seconds)`: a widening per holder that eases toward
+  its target and adds to the punch, let go with 0): Bull Rush opens 10 degrees through the charge (eased over 0.3 s)
+  and closes over 0.18 s as it ends; the Ghost Axe opens 3 degrees a jump (3, 6, 9) and closes over 0.16 s as it
+  lands; Frenzy opens 14 degrees through the leap (eased over 0.45 s, so it is still opening as the body comes down)
+  and closes over 0.14 s on landing. The punches they replace (out on the start, out again on the end) are gone: a
+  view that widens on the blow read as the opposite of the user's "decrease it on the land". Measured in the lobby:
+  70 to 80 and back in 0.6 s, 70 to 73, 76, 79 and back, 70 to 82 and back.
+- **Every ability aims at what is under the crosshair** (`Local.AimPoint`, the guns' rule too). Bull Rush was the one
+  steering its charge by the camera's forward; it steers toward the crosshair's point now (the camera's way only when
+  the point is within 3 studs of the body). Frenzy's steering by the keys is untouched.
+- **One warning look for enemies and players**: `GlobalClient/Utils/floorWarning` holds the pictures, the pieces and
+  how a picture is laid on them, each shape's extent, and the look over its life (pop, pulse, heat, flash, tints);
+  TelegraphController keeps only what an enemy's needs besides (its colours, cutting it over the nav floor, the
+  network, what the hit throws), and a player's is `floorWarning.NewFlat` and `DrawFlat`: one flat piece for its
+  outline and one for its fill, in the class's colour (`minotaurFx.WARNING`). What differs is what an enemy's has to
+  be, not how it looks: it is the hitbox cut to the floor the hit covers (walls, decks), fixed once shown, in the Game
+  place only (it needs the nav grid); a player's moves and grows every frame, is seen by its caster, and plays in the
+  lobby's range too. The enemies' film (`telegraphs/preview/close_shared`) draws the same as before; it had rotted
+  (no `TimeCore` among its stand-in Cores) and reads its texture ids from `floorWarning` now.
+
+
+## 68. What 45 VFX packs and 52 creator posts taught, and the Double Axe filmed before and after (studied 2026-12-05; the film accepted and put in the game the same day)
+
+The user asked for a complete study of `~/Downloads/VFX` (45 open-source anime kits: 26 `.rbxm`, 19 `.rbxl`, 39
+recordings) and of `github.com/isaiahagi/roblox-ai` (a reference library: 52 VFX posts by creators on X, a few docs),
+then for everything our own effects could gain while keeping the house look (section 30), then for one big effect
+filmed before and after with all of it. **PlanVfx.md is the sweep over every kit that follows from this section**;
+the study's files are `Assets/effects/vfxpacks/` (a note a pack, close-up strips, the tools, the film).
+
+### How it was read (so the next study takes an afternoon)
+
+- **Numbers**: `tools/jdump.luau` (lune 0.11.2 reads these files whole: no Tags stripping needed any more) writes one
+  JSON record an emitter, beam, trail, mesh, light and post effect, with its attributes (`EmitCount`, `EmitDelay`,
+  `EmitDuration` are how these kits stage a burst) and saves every script; `tools/agg.py` prints the statistics and
+  `tools/packstat.py <dir> <pack> [path]` one compact line an instance, grouped by parent and ordered by delay. They
+  read our own `.rbxmx` kits the same way, so theirs and ours are one table.
+- **Videos**: `tools/frames.sh` (12 frames a second), `tools/sheets.py` (timestamped contact sheets of the frames
+  where something moves), `tools/strip.sh <video> <start> <seconds> <fps> <cols> <out>` for a beat faster than a
+  sheet shows. Reading four groups of packs in parallel, each writing a note a pack to one template, took about
+  twelve minutes; a first frame, an impact frame and a gap are only seen in a 30 to 60 fps strip.
+- **A pack with no recording** is played by `ror video <file>`: ror fires `EmitCount` after `EmitDelay` by default
+  (its docs' `playback.md`), so the staged burst plays with no script. Private textures answer 401 and draw nothing.
+- **Posts on X** are fetched with no account through the public embed data (`tools/xfetch.py`: the repository's own
+  method, read before it was run). The work belongs to its creators: local study only.
+
+### Theirs and ours, as numbers
+
+| | Packs (6,788 emitters) | Ours (1,600 in 28 kits) |
+| --- | --- | --- |
+| Unlit dark layers, or negative LightEmission | about 15% | about 1% (20 emitters; 18 kits have none) |
+| Unlit paint (LightEmission 0) | 48% | 11% |
+| Fully additive (0.9 or more) | 27% | 43% |
+| First colour key white | 16% | 48% |
+| Grow over their life / shrink | 53% / 14% | 32% / 63% |
+| Drag on sparks | 7 to 16 | 2 to 6 |
+| Staged by a delay | 16% of all, half of the blasts' | in code, in a few kits |
+| Beams | 506, two thirds curved, 6 to 8 wide | 49, none curved, 0.75 wide |
+| Meshes | 722 MeshParts and 316 SpecialMeshes | none (our solids are stud parts) |
+
+Their stage is a dark baseplate under bloom of 1 to 2 (size 24 to 56, threshold 2); ours is daylight on grass and
+sand under bloom 0.1 / 6 / 1.789, so nearly nothing of ours blooms and our glow is what is baked into the sprites.
+**The gap is value, not shape or count**: light on a bright floor. Most of what the user has sent back across sections
+30 to 67 (a lilac bar, a white frame, a cream slash, lemon yellow, "white on white") is this one thing.
+
+### What the packs do, ranked by what it gives us
+
+1. **Dark under and inside the bright.** Every group of packs does it: a twin of each sprite at Brightness 0 behind
+   it, a dark trail under each bright one and longer than it, black bands inside a pillar, a near-black hull round a
+   beam, a lightning bolt drawn as a black core in a lit rim. A quarter of one gold burst is brown, unlit.
+2. **Every ramp ends in the hue's dark while it is still solid**, then cuts. Nothing fades out pale. What is left at
+   the end is small, crisp and darker.
+3. **A burst is three to five beats about 0.05 s apart, each another shape**: flash, a gap, the body, the debris,
+   the mark. The core stays on the first frame ("punch is the first frame" holds in every pack).
+4. **High speed into high drag**: out in three frames, then a hang. With one speed and one drag the debris stops on a
+   shell that draws the blast's size for a second.
+5. **The mark outlasts the flash eight to ten times** (a ball 0.4 s, its crack 3 s), cooling to dark.
+6. **Anticipation is small, then there is a gap, then the blow is whole on one frame**: a three-frame glint, pieces
+   flying in, a star shrinking to a dot; 0.1 to 0.2 s of nothing; the full footprint.
+7. **The first frame is its own picture**: layers that live 0.03 to 0.07 s, a few very long thin bars, some dark.
+   The hottest frame is flat: two tones, no detail; detail arrives on frames 2 to 4.
+8. **A swept shape has a front and a back that differ**: a hot unbroken leading edge, the hue behind it, a dark tail
+   that breaks up. The sweep breaks along its own path instead of fading.
+9. **In daylight, solid things read and light does not**: the one daylight pack is all LightEmission 0; flat-shaded
+   cubes in fire colours on bright green read better than anything additive; a daylight cut is white with black
+   beside it; a daylight slash leaves the floor darker where it passed for 0.75 s.
+10. **Dust belongs to the floor**: thrown flat and fast into heavy drag, neutral, at most 40% solid, a hollow ring.
+11. **Multi-point blows roll as a wave**, nearest first, in a fixed 0.2 to 0.3 s whatever the count; chained hits
+    leave markers that add up on a 0.10 to 0.15 s beat.
+12. **A ray** has a dark edge, layers at two scroll speeds, a busy contact point with a jet back along the ray, and
+    ends by its width collapsing in 0.2 to 0.25 s. **A charge** is flicker and a dark heart, then silence, then one
+    white frame. **Lightning** is flicker: thickness with three re-strikes, the later ones thicker, the path rolled
+    again 12 to 25 times a second, two empty frames between strikes.
+13. **Hard geometry as an effect's solid body** (the RedCube pack, the nearest relative of our look): boxes with lit
+    edges appear whole on one frame and sink into the floor in 0.45 s, leaving a ring.
+14. **The scene answers a big moment**: the world dimmed or drained while the effect keeps its colour; the view
+    squeezed in fast and let out slow; a shake that ramps through a charge; a light that decays over 0.15 to 0.4 s.
+15. **On a body, tiny and few**: a heal is 34 particles a sixth to a third of a stud across; an aura is about 60 live
+    particles behind the body.
+
+The repository's docs add: an effect is "mostly a timing problem, not a texture problem"; build the shape with one
+emitter in a flat colour and match the peak frame before the fade; "most effects that look wrong in game are too
+small, not too weak": judge at gameplay distance and at a phone's size.
+
+**What does not carry over**: painted flipbooks (48% of their emitters), spun sprites (64% take a random Rotation:
+our pixels are never turned), textured meshes, Highlights on casters and "negative highlight" impact frames (our 255
+are the enemies'), full-screen white or inverted frames for every client, blur, Brightness 5 to 40, 150 to 800
+particles a cast, PointLights of 20 to 35 on every cast, rainbow and hue-crossing ramps.
+
+### Engine facts found on the way
+
+- **Negative LightEmission** is on 8% of their emitters and is outside the documented range (the docs give 0 to 1,
+  normal to additive). Not checked in Studio, and ror may not draw it the engine's way: do not use it until it is; an
+  unlit dark pixel does the job.
+- **Alpha Erosion, Detail and Warp on ParticleEmitters** are a Studio beta since 2026-12-04 (`AlphaErosion`, a
+  NumberSequence that dissolves the soft parts of a particle first; a second scrolling `Detail` texture; a `Warp`
+  texture). Not in live games: a published place draws the particles without them. Emitters that use them take twice
+  the vertex data a particle. No date. **UI particles** (`ParticleEmitter2D` under any GuiObject) are a Studio beta
+  since 2026-11-19, not publishable yet. Both read on the DevForum's announcements.
+- **ror**: plays `EmitCount` / `EmitDelay` / `EmitDuration` attributes by itself; draws a ColorCorrectionEffect a
+  script makes in Lighting while the scene runs (the dim showed); draws a locked inward sphere emitter riding a welded
+  part (the gather); a deep red Beam at 40% over grass comes out brown there, as it would in the engine.
+
+### The film: the Double Axe before and after (`Assets/effects/vfxpacks/film`)
+
+The combo was picked because it has a sweep, a finisher, a floor mark, pieces thrown and a wind-up. Before is the
+game's `axeFx` and kit; After is a copy with the improvements laid over it (`patch_after.py`: exact replacements over
+the game's module, so it can be made again; `make_axe_after.py`: the templates), filmed side by side from the same
+cameras by `film.sh` (the combo at real speed, the slam and a sweep at a quarter speed, both from above, and the
+combo on sand). PlanVfx.md section 3 has every piece with its numbers and what failed first. What making it taught:
+
+- **A rough mock-up from our own templates is a ten minute check** (`tools/proof.luau`: lune clones a kit's
+  emitters into a scene with `EmitCount` / `EmitDelay` attributes, ror plays it). It showed the direction was right
+  and that the first idea was wrong before any module was touched.
+- **A dark layer is the hue's deep red, never near black, and never a bigger square behind the core.** A dark
+  square behind the white heart read as a picture frame; near-black pixels read as black boxes and dirt. A third of
+  the pixels in a dark red of the hue, unlit, on the same flight as the bright ones, read as the body of the burst.
+- **The same tone is brown or red by how solid it is.** A deep red tail at 40% over grass was mud; at 80% it is red.
+- **A dark underlay makes a ring a slab.** Under the square ring at 55% see-through it was an orange carpet over the
+  crowd; at 72% the ring only keeps its colour.
+- **A row of glowing squares spaced along an arc is the row of dots again** (section 30): the sweep keeps its
+  unbroken line and gets an unbroken dark band under it.
+- **A box's fill has to glow.** A dark matte block with bright edges was a black cube in a wire frame; a Neon red fill
+  with pale edges cooling to ember reads as the hue's own block.
+- **The sand film is the judge**: on a pale floor the Before nearly disappears and each deep tone shows what it buys.
+- **Stage through one list the frame steps** (`later`), with each beat's layers as data (`SLAM_STAGES`): the kit's
+  copies are one frame's own (`kitLayers.Place`), so a delayed beat places its own copy when it is due.
+
+### What the user said of it
+
+- First film: "I actually think that it's a downgrade the trail that leaves the downslam ... I liked more how it
+  was before and also I liked a lot the spikes coming out in the trail." The After had swapped the slam's crack
+  (`Fissure` over `FissureGlow`) for a row of cooling squares and its blades of light (`Spike`) for pillars of pixels,
+  because the Minotaur's same shapes had been sent back (section 66). **That verdict was the Minotaur's, never the
+  axe's**: both are back exactly as the game draws them, and section 30's rule is narrowed to say so.
+- Asked whether the round shockwave ring and wall should come back too: "No, it's good how you made it." The square
+  ring stays, and the user then asked for the sweep over the whole game (PlanVfx.md). Read as the rest of the After
+  accepted; not played, not in the game, its cost not measured.
+
+### Where it stands
+
+**The Double Axe's After is the game's** (2026-12-05, the user's word to upload it): `patch_after.py` applied to
+`axeFx.luau`, `make_axe_after.py`'s templates moved into `Assets/effects/axe/make_axe_effects_rbxmx.py` (its new slam is
+`slam_burst`; the old `slam` stays for the Ghost Axe's landing, which the Minotaur's kit builds from it), the round
+`Shock` / `ShockWall` Beams retired. What changed from the film on the way in:
+
+- The boxes ride `motorParts` (pool `AxeBoxes`, 195 parts: three slams' worth): a 1 stud Neon cube a piece under a
+  Brick mesh scaled to the box, moved by its joint, the edges' colour written only when it changes. The film made and
+  destroyed 65 parts a slam.
+- The view's dim is the local player's own slam only (`TBlow.IsOwn`), at CLOSE_SLAM (about a third) in first person.
+- `AxeController` tells the raise at the slam's press (`axeFx.Raise(host, head, isClose)`): nothing in first person.
+- Filmed through the game's module and kit from the film's cameras (`Assets/effects/axe/preview/ingame_*.mp4`, the
+  accepted film on the left): the same picture frame for frame.
+
+Not yet done from PlanVfx.md's Step 0: the helpers (`shade`, `paint_pixels`, `long_bars`, `hang_sparks`) live in the
+axe's generator, not the pistol's; `later` is the axe's own list, not a shared staged burst; the cost is not measured
+in ree. Not seen: Studio's lighting, the real first person, a match.

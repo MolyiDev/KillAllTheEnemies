@@ -6,11 +6,13 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local CharacterService = require(ServerScriptService.Server.Services.CharacterService)
+local DebuffsService = require(ServerScriptService.Server.Services.DebuffsService)
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
 local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
 local WeaponService = require(ServerScriptService.Server.Services.WeaponService)
+local passives = require(script.Parent.passives)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -18,6 +20,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 
@@ -77,6 +80,52 @@ local function strike(wearer: any, center: Vector3, reach: number, damage: numbe
 	table.clear(feetOf)
 end
 
+-- The standing body whose near side is nearest `center` within `reach` across its floor, its feet and its shape.
+local function nearest(center: Vector3, reach: number): (jecs.Entity<any>?, Vector3?, vector?)
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, reach + Tune.MAX_BODY_RADIUS, collect)
+	local best, bestEntity, bestPosition, bestAim = reach, nil, nil, nil
+	for _, enemyEntity in candidates do
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position or math.abs(position.y - center.Y) > Tune.RISE then continue end
+		if (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) <= 0 then continue end
+		local aim = EnemyWorld:get(enemyEntity, Components.AimShape)
+		local dx, dz = position.x - center.X, position.z - center.Z
+		local side = math.sqrt(dx * dx + dz * dz) - (if aim then aim.z else 0)
+		if side > best then continue end
+		best, bestEntity, bestPosition, bestAim = side, enemyEntity, position, aim
+	end
+	if not bestEntity or not bestPosition then return nil, nil, nil end
+
+	return bestEntity, Vector3.new(bestPosition.x, bestPosition.y, bestPosition.z), bestAim
+end
+
+local function strikeOne(wearer: any, target: jecs.Entity<any>, damage: number, mark: TData.TDebuffMark?)
+	if not EnemyWorld:contains(target) then return end
+	one[1] = target
+	EnemiesService.DamageMultiple(wearer.CharacterEntity, one, damage)
+	if not mark or not EnemyWorld:contains(target) then return end
+	if (EnemyWorld:get(target, Components.CurrentHealth) or 0) <= 0 then return end
+	one[1] = target
+	DebuffsService.Lay(wearer.CharacterEntity, mark, one, damage)
+end
+
+local slowed: { jecs.Entity<any> } = {}
+
+local function slow(center: Vector3, reach: number, share: number, seconds: number)
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, reach + Tune.MAX_BODY_RADIUS, collect)
+	table.clear(slowed)
+	for _, enemyEntity in candidates do
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position or math.abs(position.y - center.Y) > Tune.RISE then continue end
+		local dx, dz = position.x - center.X, position.z - center.Z
+		if dx * dx + dz * dz <= reach * reach then slowed[#slowed + 1] = enemyEntity end
+	end
+	if #slowed > 0 then EnemyMovementService.Slow(slowed, share, seconds) end
+	table.clear(slowed)
+end
+
 function tricksArena.Install()
 	EquipmentTricksService.SetField({
 		Clock = function(): number
@@ -98,7 +147,21 @@ function tricksArena.Install()
 		Sight = function(origin: Vector3, direction: Vector3): RaycastResult?
 			return (sightCast(origin, direction))
 		end,
+		Nearest = nearest,
+		StrikeOne = strikeOne,
+		Slow = slow,
+		Heal = function(player: Player, amount: number)
+			local characterEntity = getCharacterEntityFromPlayer(player)
+			if characterEntity then CharacterService.Heal(characterEntity, amount) end
+		end,
+		Boost = function(player: Player, share: number)
+			passives.SetTrick(player, "Damage", share)
+		end,
 	})
+
+	EnemiesService.OnEnemyDied:Connect(function(position: any, _, killer: Player?)
+		EquipmentTricksService.Killed(Vector3.new(position.x, position.y, position.z), killer)
+	end)
 
 	-- The enemy whose blow it is: where it stands, so a shield breaks on that side.
 	CharacterService.AddGuard(function(characterEntity, player: Player, amount: number, source: any): number

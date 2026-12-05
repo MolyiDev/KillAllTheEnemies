@@ -6,11 +6,11 @@
 -- Moment: Rest (the page up and settled on the helmet, worn), Tab (EQUIPMENT picked 0.2 s in: the page fading in over
 -- the classes page), Pick (the shoulders picked 0.2 s in), Equip (the shoulders put on 0.2 s in), Locked (the hip pack
 -- picked and its slab pressed 0.2 s in: refused, where it comes from opened), Filter (TORSO picked 0.2 s in), Close
--- (the screen shutting 0.2 s in), Set (the Berserk Armor picked with the whole Berserk set worn), Part (the Mage Hat
--- picked, the only piece of its set worn), Skin (the Mage Hat on show in a look not owned, its first skin the head's
--- cosmetic), Cosmetic (the helmet and the Berserk Armor worn, the head drawn as the Mage Hat, the torso bare), UseLook
--- (the Mage Hat put on the head as a cosmetic 0.2 s in), Ghost (the Berserk Helmet put in the head slot 0.2 s in, under
--- the Mage Hat's look: its ghost lands and melts), HideSlot (the head drawn bare 0.2 s in), Tyrant (the Rex Legs picked
+-- (the screen shutting 0.2 s in), Set (the Spider Legs picked with the whole Brood set worn), Part (the Queen's Fangs
+-- picked, the only piece of its set worn), Skin (the helmet on show in its Realistic look, not owned), Cosmetic (the
+-- helmet and the Spider Legs worn, the head drawn as the Rex Skull, the torso bare), UseLook (the Rex Skull put on the
+-- head as a cosmetic 0.2 s in), Ghost (the Queen's Fangs put in the head slot 0.2 s in, under the Rex Skull's look:
+-- its ghost lands and melts), HideSlot (the head drawn bare 0.2 s in), Tyrant (the Rex Legs picked
 -- with the whole Tyrant set worn: the longest trick sentence and the set's text row), Skull (the Rex Skull alone), Plate
 -- (the Fossil Plate with the skull, two of its set), for
 -- `rur-native sequence`.
@@ -227,9 +227,9 @@ return {
 		local at = os.clock() + MOMENT_AT
 		local helmet, shoulders, hipPack =
 			EEquipmentIds.KnightHelmet, EEquipmentIds.KnightShoulders, EEquipmentIds.HipPack
-		local berserk = { EEquipmentIds.BerserkHelmet, EEquipmentIds.BerserkArmor, EEquipmentIds.BerserkLeggings }
-		local mageHat = EEquipmentIds.MageHat
+		local brood = { EEquipmentIds.QueensFangs, EEquipmentIds.SpiderLegs, EEquipmentIds.SilkBoots }
 		local tyrant = { EEquipmentIds.RexSkull, EEquipmentIds.FossilPlate, EEquipmentIds.RexLegs }
+		local skull = tyrant[1]
 		local isLooks = moment == "Cosmetic" or moment == "UseLook" or moment == "Ghost"
 		local isSets = moment == "Set"
 			or moment == "Part"
@@ -251,17 +251,17 @@ return {
 				or moment == "Filter"
 			then shoulders
 			elseif moment == "Locked" then hipPack
-			elseif moment == "Set" then berserk[2]
-			elseif moment == "Part" or moment == "Skin" or moment == "Cosmetic" or moment == "UseLook" then mageHat
-			elseif moment == "Ghost" then berserk[1]
+			elseif moment == "Set" then brood[2]
+			elseif moment == "Part" or moment == "Ghost" then brood[1]
+			elseif moment == "Cosmetic" or moment == "UseLook" then skull
 			elseif moment == "Tyrant" then tyrant[3]
 			elseif moment == "Skull" then tyrant[1]
 			elseif moment == "Plate" then tyrant[2]
 			else helmet
 		local equipped: { [string]: number } = if moment == "Set"
-			then { Head = berserk[1], Torso = berserk[2], Legs = berserk[3] }
-			elseif moment == "Part" or moment == "Skin" then { Head = mageHat }
-			elseif moment == "Cosmetic" then { Head = helmet, Torso = berserk[2] }
+			then { Head = brood[1], Torso = brood[2], Legs = brood[3] }
+			elseif moment == "Part" then { Head = brood[1] }
+			elseif moment == "Cosmetic" then { Head = helmet, Torso = brood[2] }
 			elseif moment == "Tyrant" then { Head = tyrant[1], Torso = tyrant[2], Legs = tyrant[3] }
 			elseif moment == "Skull" then { Head = tyrant[1] }
 			elseif moment == "Plate" then { Head = tyrant[1], Torso = tyrant[2] }
@@ -274,6 +274,11 @@ return {
 			ClassesToggledAt = source(if moment == "Close" then at else -math.huge),
 			ClassesPage = source("Equipment"),
 			ClassesPageAt = source(if moment == "Tab" then at else -math.huge),
+			ShownClass = source(EClassesIds.Human),
+			ClassPickedAt = source(-math.huge),
+			OwnedClasses = source({ [EClassesIds.Human] = true }),
+			EquippedClass = source(EClassesIds.Human),
+			ClassEquippedAt = source(-math.huge),
 			ShownAbility = source(1),
 			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(-math.huge),
@@ -297,19 +302,16 @@ return {
 			SelectedAt = source(
 				if moment == "Pick" or moment == "Locked" or moment == "Filter" then at else -math.huge
 			),
-			-- Skin: the hat's first skin, the only one owned, is the head's cosmetic, with its third on show.
-			Look = source(if moment == "Skin" then 3 else 0),
+			-- Skin: the helmet's one skin on show, not owned.
+			Look = source(if moment == "Skin" then 1 else 0),
 			LookAt = source(-math.huge),
 			Owned = source(owned),
 			Equipped = source(equipped),
 			Hidden = source(if moment == "Cosmetic" then { Torso = true } else {}),
 			Cosmetics = source(
-				if moment == "Skin"
-					then { Head = { Item = mageHat, Look = 1 } }
-					elseif moment == "Cosmetic" or moment == "Ghost" then { Head = { Item = mageHat, Look = 0 } }
-					else {}
+				if moment == "Cosmetic" or moment == "Ghost" then { Head = { Item = skull, Look = 0 } } else {}
 			),
-			OwnedLooks = source(if moment == "Skin" then { [mageHat] = 1 } else {}),
+			OwnedLooks = source({}),
 			Pending = source(nil),
 			ChangedItem = source(0),
 			ChangedSlot = source(""),
@@ -353,15 +355,13 @@ return {
 			elseif moment == "UseLook" or moment == "Ghost" or moment == "HideSlot" then
 				vide.batch(function()
 					if moment == "UseLook" then
-						state.Cosmetics({ Head = { Item = mageHat, Look = 0 } })
+						state.Cosmetics({ Head = { Item = skull, Look = 0 } })
 					elseif moment == "Ghost" then
-						state.Equipped({ Head = berserk[1] })
+						state.Equipped({ Head = brood[1] })
 					else
 						state.Hidden({ Head = true })
 					end
-					state.ChangedItem(
-						if moment == "UseLook" then mageHat elseif moment == "Ghost" then berserk[1] else 0
-					)
+					state.ChangedItem(if moment == "UseLook" then skull elseif moment == "Ghost" then brood[1] else 0)
 					state.ChangedSlot("Head")
 					state.Change(
 						if moment == "UseLook" then "Cosmetic" elseif moment == "Ghost" then "Equip" else "Hide"
@@ -376,8 +376,10 @@ return {
 
 		local gui = Classes.Build(lobby, {
 			CloseClasses = noop,
+			PickClass = noop,
 			PickAbility = noop,
 			UpgradeAbility = noop,
+			EquipClass = noop,
 			PickClassesPage = noop,
 		}, {
 			Pieces = EquipmentScreen.Build(state, actions),

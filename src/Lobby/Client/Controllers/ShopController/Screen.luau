@@ -362,7 +362,7 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.fromOffset(0, height),
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		ZIndex = 3,
 		vide.changed("CanvasPosition", function(position: Vector2)

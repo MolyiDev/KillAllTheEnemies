@@ -2,10 +2,12 @@
 -- An ability as it is drawn on its card, the same everywhere a card shows it (the run's ABILITIES column, the lobby's
 -- classes screen): its model from ReplicatedStorage.Models.Abilities (Rojo's, made by Assets/models/Abilities), looked
 -- at from its own angle through GunPicture. The Decoy is the player's own avatar in the doll's pose once there is a
--- copy of it (Doll), as the doll thrown in a run is. A kind with no model draws nothing, as a gun with none does.
+-- copy of it (Doll), as the doll thrown in a run is. A kind with no model draws its rendered icon when it has one (an
+-- ability designed and not built yet), or nothing, as a gun with none does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AvatarPose = require(script.Parent.AvatarPose)
+local Components = require(script.Parent.Components)
 local GunPicture = require(script.Parent.GunPicture)
 local copyCharacter = require(script.Parent.Parent.Utils.copyCharacter)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
@@ -66,8 +68,8 @@ local function avatarPicture(avatar: Model): GunPicture.TPicture?
 end
 
 -- Ability `kind`'s picture. `spec` holds sources, each optional: Rotation (a turn in the card's plane, deg),
--- Transparency and Scale. `doll` is a source of the player's Doll, for the Decoy. `props` are the box's own (its
--- place and size: the picture is fitted to it).
+-- Transparency and Scale; and Icon, the EIcons name drawn when the kind has no model. `doll` is a source of the
+-- player's Doll, for the Decoy. `props` are the box's own (its place and size: the picture is fitted to it).
 function AbilityPicture.Build(
 	kind: string,
 	spec: { [string]: any },
@@ -80,6 +82,17 @@ function AbilityPicture.Build(
 	-- these hold one value at rest.
 	local rotation = if spec.Rotation then derive(spec.Rotation) else 0
 	local scale = if spec.Scale then derive(spec.Scale) else 1
+
+	if not picture and spec.Icon then
+		return Components.Picture(spec.Icon, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Rotation = rotation,
+			ImageTransparency = spec.Transparency,
+			create("UIScale")({ Scale = scale }),
+			props,
+		})
+	end
 
 	return GunPicture.Build(function()
 		local copy = if doll and kind == "Decoy" then doll() else nil

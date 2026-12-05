@@ -141,6 +141,11 @@ local function short(value: number, unit: number, letter: string): string
 	return `{tenths // 10}.{tenths % 10}{letter}`
 end
 
+-- The board's top on the page: TOP_GAP under Roblox's top bar (`topInset`, screen px), never over TOP_MIN.
+function Parts.Top(topInset: number, pageScale: number): number
+	return math.max(Parts.Layout.TOP_MIN, math.ceil(topInset / math.max(pageScale, 0.01) + Parts.Layout.TOP_GAP))
+end
+
 function Parts.Gems(value: number): string
 	value = math.max(math.floor(value), 0)
 	if value < 1000 then return tostring(value) end

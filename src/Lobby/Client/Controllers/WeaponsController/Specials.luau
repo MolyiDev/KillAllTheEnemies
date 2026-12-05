@@ -5,6 +5,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
+local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -73,6 +74,17 @@ local function words(gun: TData.TGun): string?
 			"Every crack lashes out to where you aim: its tip SNAPS the monsters there, and the lash stings any it passes."
 		count += 1
 		lines[count] = "The farther away the tip lands, the harder it hits."
+	elseif gun.Spell == "Chop" then
+		count += 1
+		lines[count] =
+			"Every swing sweeps the WHOLE front, left then right: a slash flies out and cuts every monster in front of you."
+		count += 1
+		lines[count] =
+			`Every {ordinal(AxeCore.SlamEvery(gun))} swing is a SLAM: the axe crashes down and a fissure tears through the crowd ahead.`
+		count += 1
+		lines[count] = `The lower your health, the harder it hits: up to {AxeCore.Tune.RAGE_MOST} times as hard.`
+		count += 1
+		lines[count] = "Every monster it kills gives you a little health back."
 	elseif gun.Spell == "Dice" then
 		count += 1
 		lines[count] =

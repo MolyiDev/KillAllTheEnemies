@@ -32,11 +32,12 @@ table.sort(gunNames)
 local gunTargets = table.clone(gunNames)
 table.insert(gunTargets, 1, "all")
 
-local classTargets = {}
+local classNames = {}
 for name in EClassesIds :: { [string]: number } do
-	classTargets[#classTargets + 1] = string.lower(name)
+	classNames[#classNames + 1] = string.lower(name)
 end
-table.sort(classTargets)
+table.sort(classNames)
+local classTargets = table.clone(classNames)
 table.insert(classTargets, 1, "all")
 
 -- Every piece of equipment, and the same with "all" first.
@@ -104,6 +105,7 @@ return {
 	upgradeName = Conch.register_type("upgrade_name", args.enum_new(upgradeNames, "upgrade_name")),
 	gunName = Conch.register_type("gun_name", args.enum_new(gunNames, "gun_name")),
 	gunOrAll = Conch.register_type("gun_or_all", args.enum_new(gunTargets, "gun_or_all")),
+	className = Conch.register_type("class_name", args.enum_new(classNames, "class_name")),
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),
 	equipmentName = Conch.register_type("equipment_name", args.enum_new(equipmentNames, "equipment_name")),
 	equipmentOrAll = Conch.register_type("equipment_or_all", args.enum_new(equipmentTargets, "equipment_or_all")),

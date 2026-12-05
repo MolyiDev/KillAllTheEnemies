@@ -2,8 +2,9 @@
 -- local body is slowed with it. The body is the one thing this side leaves to the engine's physics, so its slow
 -- motion is made here: gravity goes with the square of the scale and its speeds with the scale, which keeps every
 -- fall and jump the same shape, only slower. While the upgrade cards cover the screen, or a spider's web holds it
--- (Bosses.Webbed), it neither walks nor jumps, and in a spider's web patch (Utils/spiderFx) it wades. The Speed card
--- and the WalkSpeed equipment add are laid on here too: the walk is the client's.
+-- (Bosses.Webbed), it neither walks nor jumps, and in a spider's web patch (Utils/spiderFx) it wades. The Speed card,
+-- the WalkSpeed equipment add and an ability's pace (AbilityController/Steer) are laid on here too: the walk is the
+-- client's.
 --
 -- This is the only writer of the local Humanoid's WalkSpeed, JumpPower and JumpHeight, and of Workspace.Gravity.
 local Players = game:GetService("Players")
@@ -14,11 +15,12 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
-local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
+local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
-local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -58,8 +60,10 @@ local function stepBody()
 	if not body or not part then return end
 	local scale = TimeCore.TimeScale
 	local isStill = UpgradePickController.IsCovering() or TimeCore.GameClock < webbedUntil
-	local speed =
-		UpgradesCore.WalkScale(UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed"))
+	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
+	local speed = UpgradesCore.WalkScale(
+		UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed")
+	) * Steer.Pace
 
 	local walkScale = if isStill
 		then 0

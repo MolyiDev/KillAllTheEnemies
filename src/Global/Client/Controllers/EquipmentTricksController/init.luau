@@ -8,11 +8,17 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local spiderFx = require(script.Parent.Parent.Utils.spiderFx)
 local trexFx = require(script.Parent.Parent.Utils.trexFx)
 local Local = require(script.Local)
+local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
+local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
+local SilkTrail = require(script.Tricks.SilkTrail)
+local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
+local Trophies = require(script.Tricks.Trophies)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -32,6 +38,11 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	Roar = Roar,
 	BoneShield = BoneShield,
 	Stomp = Stomp,
+	Impale = Impale,
+	Bite = Bite,
+	SilkTrail = SilkTrail,
+	SoulJar = SoulJar,
+	Trophies = Trophies,
 })
 -- Which trick draws each thing that can go off (TricksCore.FIRED).
 local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
@@ -40,6 +51,19 @@ local FIRED_BY: { [number]: Types.TTrick } = table.freeze({
 	[TricksCore.FIRED.ShieldBurst] = BoneShield,
 	[TricksCore.FIRED.Stomp] = Stomp,
 	[TricksCore.FIRED.ShieldGone] = BoneShield,
+	[TricksCore.FIRED.Stab] = Impale,
+	[TricksCore.FIRED.Impale] = Impale,
+	[TricksCore.FIRED.Hunger] = Impale,
+	[TricksCore.FIRED.Bite] = Bite,
+	[TricksCore.FIRED.Web] = SilkTrail,
+	[TricksCore.FIRED.Soul] = SoulJar,
+	[TricksCore.FIRED.SoulTwice] = SoulJar,
+	[TricksCore.FIRED.Release] = SoulJar,
+	[TricksCore.FIRED.SoulRay] = SoulJar,
+	[TricksCore.FIRED.SoulFill] = SoulJar,
+	[TricksCore.FIRED.TrophyTaken] = Trophies,
+	[TricksCore.FIRED.TrophyBroke] = Trophies,
+	[TricksCore.FIRED.Trophies] = Trophies,
 })
 
 local EquipmentTricksController = {}
@@ -53,6 +77,12 @@ local function frame(dt: number)
 	-- In the lobby nothing else steps the boss kit the tricks draw with; in a match BossController does.
 	local root = Local.SelfRoot
 	trexFx.StepUnlessDriven(dt, now, if root then root.Position else nil)
+	spiderFx.StepUnlessDriven(dt, now)
+end
+
+-- How a place with corpses takes a head off one to be eaten (EnemiesController, RangeController): see Local.TakeHead.
+function EquipmentTricksController.SetHeadTaker(take: (at: Vector3) -> Local.THead?)
+	Local.TakeHead = take
 end
 
 EquipmentTricksController.OnStart = function()

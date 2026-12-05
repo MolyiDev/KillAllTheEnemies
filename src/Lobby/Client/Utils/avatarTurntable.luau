@@ -68,6 +68,8 @@ local Colors = table.freeze({
 	FLOOR_EDGE_TRANSPARENCY = 0.55,
 })
 local FLOOR_IMAGE = "rbxasset://textures/whiteCircle.png"
+-- The folder a copied body's worn pieces hang in (EquipmentWearController's).
+local WORN_FOLDER = "Equipment"
 
 -- Where a stage stands its avatar, in px of its screen from the stage's top: the square frame's top and side, where
 -- the feet stand in it and how tall the body is; the floor's middle and size and its outline's width; and how far
@@ -302,10 +304,14 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	end
 
 	-- Stands `copy` with its feet on the floor, facing the lens, and frames it so its body is layout.Body px tall
-	-- with the feet layout.Feet px down the frame.
+	-- with the feet layout.Feet px down the frame. Measured without what it wears: a tail, a spider's legs or a tall
+	-- hat would shrink the body to fit them in, and one body stands at one size on every stage.
 	local function stand(copy: Model)
 		copy:PivotTo(CFrame.identity)
+		local worn = copy:FindFirstChild(WORN_FOLDER)
+		if worn then worn.Parent = nil end
 		local box, size = copy:GetBoundingBox()
+		if worn then worn.Parent = copy end
 		local height = math.max(size.Y, 1)
 		base = CFrame.new(0, size.Y / 2 - box.Position.Y, 0)
 		place()

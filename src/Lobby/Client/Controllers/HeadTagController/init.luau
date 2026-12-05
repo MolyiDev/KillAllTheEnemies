@@ -35,7 +35,7 @@ local accelerate = Motion.Accelerate
 local decelerate = Motion.Decelerate
 
 -- The tag in studs (its drawn rect with room, at his 448 x 178 ratio: 5.6 studs were 448 px with 24 of room), how far over the head's middle its middle
--- floats (the panel's bottom edge 1.8 over the head's middle, clear of a Berserk helm's horns at 1.6), and how far away
+-- floats (the panel's bottom edge 1.8 over the head's middle, clear of a horned helm 1.6 tall), and how far away
 -- it is still drawn.
 local WIDTH_STUDS = 5.6 / (448 + 2 * 24) * Tag.BOX.X
 local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X

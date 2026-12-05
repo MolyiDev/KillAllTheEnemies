@@ -15,7 +15,7 @@ local enemiesUpdate = require(ServerScriptService.Server.Utils.enemiesUpdate)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemyPacker = require(ReplicatedStorage.Shared.Packers.EnemyPacker)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -117,8 +117,12 @@ local tick: enemiesUpdate.TTick = {
 		if EnemyWorld:contains(enemy) then EnemiesService.Remove(enemy, true) end
 	end,
 }
--- When each slowed body (tick.Slows) walks at its own speed again, on the enemy clock.
+-- When each slowed body (tick.Slows) walks at its own speed again, on the enemy clock, and the share it was asked to
+-- walk at: a carry holds its walk at nothing meanwhile and gives the share back.
 local slowedUntil: { [any]: number } = {}
+local slowShares: { [any]: number } = {}
+-- Where each carried body is being taken (Carry).
+local carries: { [any]: vector } = {}
 -- Reset to 0 after each step rather than carrying the remainder: carrying it raises the effective rate ~17% and
 -- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
 local accumulator = 0
@@ -145,9 +149,40 @@ function EnemyMovementService.Slow(enemyEntities: { any }, share: number, second
 	local untilAt = TimeCore.EnemyClock + seconds
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
-		local current = slows[enemyEntity]
-		slows[enemyEntity] = if current then math.min(current, share) else share
+		local current = slowShares[enemyEntity]
+		local asked = if current then math.min(current, share) else share
+		slowShares[enemyEntity] = asked
+		if not carries[enemyEntity] then slows[enemyEntity] = asked end
 		slowedUntil[enemyEntity] = math.max(slowedUntil[enemyEntity] or 0, untilAt)
+	end
+end
+
+-- Takes body `enemyEntity` to `to` (a point on its floor) over the next tick whatever its Mass, its own walk held
+-- meanwhile, and again each tick until it is given another spot or let go with nil: a body taken along (a charge's
+-- heap), never one stood still. It still refuses a step off its floor, so what carries it can leave it behind. A boss
+-- is not carried.
+function EnemyMovementService.Carry(enemyEntity: any, to: vector?)
+	if to then
+		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then return end
+		carries[enemyEntity] = to
+		pushes[enemyEntity] = nil
+		return
+	end
+
+	if not carries[enemyEntity] then return end
+	carries[enemyEntity] = nil
+	local slows = tick.Slows :: { [any]: number }
+	slows[enemyEntity] = slowShares[enemyEntity]
+	if EnemyWorld:contains(enemyEntity) then EnemyWorld:set(enemyEntity, Components.Force, vector.zero) end
+end
+
+-- Throws `enemyEntities` up off the floor at `speed` studs a second; they come down under the crowd's own gravity. A
+-- boss stands.
+function EnemyMovementService.Toss(enemyEntities: { any }, speed: number)
+	for _, enemyEntity in enemyEntities do
+		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		local velocity = EnemyWorld:get(enemyEntity, Components.Velocity) or vector.zero
+		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(velocity.x, speed, velocity.z))
 	end
 end
 
@@ -221,7 +256,8 @@ local function expireSlows()
 	for enemyEntity, untilAt in slowedUntil do
 		if now < untilAt then continue end
 		slowedUntil[enemyEntity] = nil
-		slows[enemyEntity] = nil
+		slowShares[enemyEntity] = nil
+		if not carries[enemyEntity] then slows[enemyEntity] = nil end
 	end
 end
 
@@ -242,6 +278,26 @@ local function applyPushes()
 		local step = left * PUSH_SHARE
 		pushes[enemyEntity] = left - step
 		EnemyWorld:set(enemyEntity, Components.Force, step / tick.Dt)
+	end
+end
+
+-- This tick's step of every carry, over whatever shove the body had: the Force that lands it on its spot (the update
+-- divides by Mass and caps the speed), its own walk held.
+local function applyCarries()
+	local slows = tick.Slows :: { [any]: number }
+	for enemyEntity, to in carries do
+		local position = if EnemyWorld:contains(enemyEntity)
+			then EnemyWorld:get(enemyEntity, Components.Position)
+			else nil
+		if not position then
+			carries[enemyEntity] = nil
+			continue
+		end
+
+		local mass = EnemyWorld:get(enemyEntity, Components.Mass) or 1
+		local step = vector.create(to.x - position.x, 0, to.z - position.z)
+		slows[enemyEntity] = 0
+		EnemyWorld:set(enemyEntity, Components.Force, step * ((if mass > 0 then mass else 1) / tick.Dt))
 	end
 end
 
@@ -318,6 +374,8 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	local slows = tick.Slows :: { [any]: number }
 	slows[entity] = nil
 	slowedUntil[entity] = nil
+	slowShares[entity] = nil
+	carries[entity] = nil
 	local ways = tick.Ways :: { [any]: number }
 	ways[entity] = nil
 end)
@@ -340,6 +398,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	gatherTargets()
 	applyPushes()
+	if next(carries) ~= nil then applyCarries() end
 	if next(slowedUntil) ~= nil then expireSlows() end
 	table.clear(aggroCounts)
 	stream(enemiesUpdate(WalkQuery, tick, aggroCounts))

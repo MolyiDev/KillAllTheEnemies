@@ -31,6 +31,7 @@ local BoomboxCore = H.require("ReplicatedStorage/GlobalShared/Core/BoomboxCore")
 local GuitarCore = H.require("ReplicatedStorage/GlobalShared/Core/GuitarCore")
 local DiceCore = H.require("ReplicatedStorage/GlobalShared/Core/DiceCore")
 local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
+local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
 local Crowd = require("./crowd")(H)
 
 local SEEDS = 4
@@ -76,6 +77,13 @@ local function timeToKill(gun, round, distance)
 				-- Strummed once it is in the cone's reach (the walk up is not counted); the pyro's fire burns it too.
 				local isCrit = Crowd.RollCrit(critRandom)
 				local scale = if GuitarCore.IsPyro(shots) then 1 + GuitarCore.Tune.FIRE_SCALE else 1
+				body.hp -= gun.Damage * scale * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Chop" then
+				-- Swung once it is in reach (the walk up is not counted), at full health; the slam its SLAM_SCALE.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local scale = if AxeCore.Kind(shots) == "Slam" then AxeCore.Tune.SLAM_SCALE else 1
 				body.hp -= gun.Damage * scale * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
 				continue
 			end
@@ -208,6 +216,12 @@ local function bossDps(gun): number
 	end
 	-- A crack on a boss kept at the lash's length: every cracker lands on it at its full Power.
 	if gun.Spell == "Crack" then return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) end
+	-- Swings at a boss it stands at, at full health: every sweep and every slam lands.
+	if gun.Spell == "Chop" then
+		local every = AxeCore.Tune.SLAM_EVERY
+		local blows = (every - 1 + AxeCore.Tune.SLAM_SCALE) / every
+		return gun.Damage * blows / gun.FireInterval * Crowd.CritFactor(gun)
+	end
 	-- Every die rolls into the boss and blows on it: every throw of faces at its odds (a lucky throw's each the best of
 	-- LUCKY_ROLLS, a mega throw's three the best of MEGA_ROLLS), fused dice the giant's crush (DiceCore.Worth); one
 	-- throw in LUCKY_EVERY lucky, one in MEGA_EVERY the mega (one of those lucky ones).

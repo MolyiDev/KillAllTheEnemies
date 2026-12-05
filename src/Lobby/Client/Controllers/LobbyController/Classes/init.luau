@@ -2,9 +2,10 @@
 -- The lobby's classes screen (UIMatt.md, Classes), on the designer's drawn rects at 1080: the CLASSES / EQUIPMENT tabs
 -- along the top, ALL CLASSES on the left, the class on its stage in the middle, ABILITIES on the right, EXIT at the
 -- bottom. The HUD's currency stays where it is and the rest of the HUD steps aside (Hud).
--- Our content in his style: Human is the only class and everybody's, the stage holds the player's own avatar (Stage),
--- and the abilities are drawn as the run's cards draw them (AbilityPicture). An ability's levels are bought here with
--- Gems (ClassesService decides).
+-- Our content in his style: a class picked in the list goes up on the stage, which holds the player's own avatar
+-- (Stage) and the class's passive (Passive), and its abilities are drawn as the run's cards draw them (AbilityPicture).
+-- An owned class's ability levels are bought here with Gems (ClassesService decides); a class not owned shows where it
+-- comes from. An owned class is put on here too (ClassesService decides), and the screen opens on the one worn.
 --
 -- Two pages, one screen: the tabs and EXIT are the screen's; the rest is the CLASSES page, and EQUIPMENT is
 -- EquipmentController's page (handed to Build), laid over it on the same panels' rects. It fades in and out over this one, so a tab
@@ -35,6 +36,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local Flight = require(script.Flight)
+local Passive = require(script.Passive)
 local Stage = require(script.Stage)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
@@ -73,7 +75,9 @@ local Layout = table.freeze({
 	-- bar, which it takes back while the list fits (Scrollbar.Widen).
 	CLASS_CARD = Vector2.new(24, 14),
 	CLASS_CARD_SIZE = Vector2.new(455, 88),
-	CLASS_CARD_STEP = 98,
+	-- 19 apart rather than his 10: an Operate card's brackets reach 10.6 px at a press (UI.md, "Brackets, picked and side
+	-- by side"), and two cards' corners crossed at his.
+	CLASS_CARD_STEP = 107,
 	GLYPH_BOX = Vector2.new(12, 12),
 	GLYPH_BOX_SIZE = Vector2.new(63, 64),
 	CLASS_GLYPH = 44,
@@ -84,6 +88,11 @@ local Layout = table.freeze({
 	TAG = Vector2.new(317, 8),
 	TAG_SIZE = Vector2.new(126, 28),
 	TAG_TEXT = 20,
+	-- A class not owned: the lock and where it comes from, right of its name.
+	BUNDLE_RIGHT = 16,
+	BUNDLE_Y = 45,
+	BUNDLE_TEXT = 22,
+	LOCK = 26,
 	-- The ability cards, from the info panel's corner, and inside one its picture's box.
 	-- 22 apart rather than his 12, over the panel's span: two cards' brackets crossed at his.
 	ABILITY_LEFTS = { 23, 188, 353 },
@@ -145,16 +154,20 @@ local Colors = table.freeze({
 	DIM_TRANSPARENCY = 0.7,
 })
 
--- What each ability's card wears, by kind (the HUD's colours for the same abilities, his gold for the ultimate).
+-- What each ability's card wears, by kind (the HUD's colours for the same abilities, his gold for every ultimate).
 local ACCENTS = table.freeze({
 	Decoy = Palette.Pink,
 	FoamCannon = Palette.Steel,
 	OrbitalCannon = Palette.Gold,
+	BullRush = Palette.Pink,
+	GhostAxe = Palette.Steel,
+	Frenzy = Palette.Gold,
+	CorpseLance = Palette.Steel,
+	GraveGrasp = Palette.Violet,
+	Doomsday = Palette.Gold,
 })
 local MAX_LEVEL = AbilitiesCore.MAX_LEVEL
 local STARS = LevelStars.Count(MAX_LEVEL)
--- The profile's SelectedClass is not sent to the client, and Human is the only class: everybody's is equipped.
-local EQUIPPED_CLASS = EClassesIds.Human
 
 -- Seconds after the screen opens (or an ability is picked): when each piece starts in, how long it takes, how far it
 -- comes from. The open and shut are every screen's (ScreenMotion): the panels drop in the order the screen is read,
@@ -166,11 +179,15 @@ local Timing = table.freeze({
 	OUT = Shared.OUT,
 	SHEEN = Shared.SHEEN,
 	SHEEN_LEAD = Shared.SHEEN_LEAD,
-	-- The stage's art and floor, then from its top down: its name, its tag and its avatar.
+	-- The stage's art and floor, then from its top down: its name, its tag, its avatar and its passive.
 	STAGE = ScreenMotion.PanelDelay(2),
 	STAGE_NAME = ScreenMotion.PanelDelay(2) + Shared.TITLE_DELAY,
 	STAGE_TAG = ScreenMotion.PanelDelay(2) + 0.08,
 	AVATAR = ScreenMotion.PanelDelay(2) + Shared.SUBJECT_DELAY,
+	PASSIVE = ScreenMotion.PanelDelay(2) + Shared.SUBJECT_DELAY + 0.15,
+	-- From a class picked in the list: its name slides in at once, its tag and passive after it.
+	PICK_TAG = 0.06,
+	PICK_PASSIVE = 0.12,
 	LIST = ScreenMotion.PanelDelay(1),
 	INFO = ScreenMotion.PanelDelay(3),
 	-- EQUIPPED is stamped on this long after its card starts in.
@@ -223,10 +240,15 @@ Classes.GEMS_DOCK = Vector2.new(
 
 -- How long Now must keep ticking after the screen opens or shuts, or an ability is picked.
 Classes.SETTLE_SECONDS = Timing.SETTLE
--- The class the screen shows and upgrades (the one there is).
-Classes.EQUIPPED_CLASS = EQUIPPED_CLASS
+-- The class worn until the server says which (Classes.Equipped): everybody's own.
+Classes.STARTING_CLASS = EClassesIds.Human
 -- How long a level's Gems fly before it is shown.
 Classes.FLIGHT_SECONDS = Flight.SECONDS
+
+-- The class on the stage.
+function Classes.Shown(state: Types.TLobbyState): TData.TClass
+	return DataCore.Classes.ById[state.ShownClass()] or DataCore.Classes.All[1]
+end
 
 -- The key of an ability's level in state.UpgradeFlights and state.UpgradeAsks.
 function Classes.UpgradeKey(classId: number, slot: number): string
@@ -259,6 +281,13 @@ end
 -- When the CLASSES page last came or went: the screen opening or shutting, or a tab picked since.
 local function pageAt(state: Types.TLobbyState): number
 	return math.max(state.ClassesToggledAt(), state.ClassesPageAt())
+end
+
+-- When the class on show came up, and whether it was picked from the list (rather than the page coming up with it).
+local function classAt(state: Types.TLobbyState): (number, boolean)
+	local page, picked = pageAt(state), state.ClassPickedAt()
+	if picked > page then return picked, true end
+	return page, false
 end
 
 -- Whether this page's pieces are drawn: on show, or still under EQUIPMENT while it fades in over them (`coverSeconds`).
@@ -331,21 +360,37 @@ local function pagePresence(state: Types.TLobbyState, delay: number): () -> numb
 end
 
 -- The stage's title (the class's name) as the page comes and goes: its slide (TITLE, decelerated) and its fade on its
--- own clock (ScreenMotion.Shown's), `delay` after the page comes up. Both hold while the screen shuts.
+-- own clock (ScreenMotion.Shown's), `delay` after the page comes up, at once when a class is picked. Both hold while
+-- the screen shuts.
 local function pageTitle(state: Types.TLobbyState, delay: number): (() -> number, () -> number)
 	local slid = derive(function(): number
 		if not state.IsClassesOpen() then return 1 end
-		local now, at = state.Now(), pageAt(state)
-		if isPageShown(state) then return Motion.Decelerate(Progress(now, at, Shared.TITLE, delay)) end
-		return 1 - Motion.Accelerate(Progress(now, at, Timing.OUT))
+		if not isPageShown(state) then
+			return 1 - Motion.Accelerate(Progress(state.Now(), pageAt(state), Timing.OUT))
+		end
+		local at, isPick = classAt(state)
+		return Motion.Decelerate(Progress(state.Now(), at, Shared.TITLE, if isPick then 0 else delay))
 	end)
 	local shown = derive(function(): number
 		if not state.IsClassesOpen() then return 1 end
-		local now, at = state.Now(), pageAt(state)
-		if isPageShown(state) then return Motion.Out(Progress(now, at, Shared.FADE, delay)) end
-		return 1 - Progress(now, at, Timing.OUT)
+		if not isPageShown(state) then return 1 - Progress(state.Now(), pageAt(state), Timing.OUT) end
+		local at, isPick = classAt(state)
+		return Motion.Out(Progress(state.Now(), at, Shared.FADE, if isPick then 0 else delay))
 	end)
 	return slid, shown
+end
+
+-- A piece of the stage that comes in again with each class picked (its tag): `delay` after the page comes up, or
+-- `pickDelay` after a pick. It holds while the screen shuts and leaves with the page.
+local function classPresence(state: Types.TLobbyState, delay: number, pickDelay: number): () -> number
+	return derive(function(): number
+		if not state.IsClassesOpen() then return 1 end
+		if not isPageShown(state) then
+			return 1 - Motion.Accelerate(Progress(state.Now(), pageAt(state), Timing.OUT))
+		end
+		local at, isPick = classAt(state)
+		return Motion.Decelerate(Progress(state.Now(), at, Timing.IN, if isPick then pickDelay else delay))
+	end)
 end
 
 -- 0 to 1: a piece inside a panel coming in, `delay` after its page comes up, over `seconds`. 1 while it goes: it
@@ -364,6 +409,27 @@ local function rowAt(row: number, isPick: boolean?): number
 	return ScreenMotion.Deal(Timing.INFO, row)
 end
 
+-- Where row `row` of the ABILITIES panel starts after a class is picked (`column` along it): the cards first, at once,
+-- the rest on the same wave.
+local function classRowAt(row: number, column: number?): number
+	return Shared.DEAL_STAGGER * ((row - Timing.ROW_CARDS) + ((column or 1) - 1))
+end
+
+-- 0 to 1: a piece of the ABILITIES panel coming in over `seconds`, `openDelay` after its page comes up or `pickDelay`
+-- after a class is picked. 1 while it goes: it leaves with its panel, or stays under EQUIPMENT.
+local function infoArrival(
+	state: Types.TLobbyState,
+	openDelay: number,
+	pickDelay: number,
+	seconds: number
+): () -> number
+	return derive(function(): number
+		if not isPageShown(state) then return 1 end
+		local at, isPick = classAt(state)
+		return Motion.Decelerate(Progress(state.Now(), at, seconds, if isPick then pickDelay else openDelay))
+	end)
+end
+
 -- 0 to 1, linear: a detail of the picked ability on row `row` coming in over `seconds` (`extra` past its row's start),
 -- both when the page comes up and when another ability is picked, and from the moment `again` stamps if it is given.
 -- 1 while the page goes: the details leave with their panel.
@@ -376,16 +442,18 @@ local function dealt(
 ): () -> number
 	local openAt = rowAt(row) + (extra or 0)
 	local pickAt = rowAt(row, true) + (extra or 0)
+	local classPickAt = classRowAt(row) + (extra or 0)
 
 	return derive(function(): number
 		if not isPageShown(state) then return 1 end
 		local now = state.Now()
 		local opened = Progress(now, pageAt(state), seconds, openAt)
 		local picked = Progress(now, state.AbilityPickedAt(), seconds, pickAt)
+		local classPicked = Progress(now, state.ClassPickedAt(), seconds, classPickAt)
 		-- A stamp still to come (a level whose Gems are flying) leaves the details as they stand until it arrives.
 		local stamp = if again then again() else -math.huge
 		local redealt = if now >= stamp then Progress(now, stamp, seconds, pickAt) else 1
-		return math.min(opened, picked, redealt)
+		return math.min(opened, picked, classPicked, redealt)
 	end)
 end
 
@@ -397,6 +465,18 @@ local function landing(state: Types.TLobbyState, delay: number, isPage: boolean?
 		if not isUp then return 1 end
 		local at = if isPage then pageAt(state) else state.ClassesToggledAt()
 		return Progress(state.Now(), at, Timing.SHEEN, delay + Timing.IN - Timing.SHEEN_LEAD)
+	end)
+end
+
+-- The light crossing a piece of the ABILITIES panel as it lands, from the page coming up or a class picked.
+local function infoLanding(state: Types.TLobbyState, openDelay: number, pickDelay: number): () -> number
+	return derive(function(): number
+		if not isPageShown(state) then return 1 end
+		local at, isPick = classAt(state)
+		local delay = if isPick
+			then pickDelay + Timing.DEAL - Timing.SHEEN_LEAD
+			else openDelay + Timing.IN - Timing.SHEEN_LEAD
+		return Progress(state.Now(), at, Timing.SHEEN, math.max(0, delay))
 	end)
 end
 
@@ -425,7 +505,7 @@ local function panel(
 	name: string,
 	glyph: number,
 	title: string,
-	info: string?,
+	info: (string | () -> string)?,
 	props: { [any]: any }
 )
 	local titleX, titleShown, ruleDrawn = titleMotion(state, titleAt)
@@ -491,10 +571,12 @@ end
 -- ============================== ALL CLASSES ==============================
 
 -- A class's card in the list: his tinted card in the rarity's colour, the class's glyph in its box, the rarity, the
--- name, and EQUIPPED on the one worn.
+-- name, and EQUIPPED on the one worn; one not owned has its name in his lavender and a lock with where it comes from.
+-- A press (or the pad walking onto it) puts it on the stage, and its brackets close round it.
 -- `room` is the list's room for its bar (Scrollbar.Window): the card reaches into it while the list fits.
 local function classCard(
 	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
 	index: number,
 	class: TData.TClass,
 	celebrate: () -> (),
@@ -507,7 +589,24 @@ local function classCard(
 	local dealIn = arrival(state, delay, Timing.DEAL)
 	local landed = landing(state, delay, true)
 	local tag = arrival(state, delay + Timing.TAG_DELAY, Timing.TAG)
-	local isEquipped = class.Id == EQUIPPED_CLASS
+	local isEquipped = derive(function(): boolean
+		return state.EquippedClass() == class.Id
+	end)
+	-- EQUIPPED: dealt with the card, or stamped on from the moment the class is put on while the page is up.
+	local stamp = derive(function(): number
+		if not isEquipped() then return 0 end
+		local at = state.ClassEquippedAt()
+		if isPageShown(state) and at > pageAt(state) then
+			return Motion.Decelerate(Progress(state.Now(), at, Timing.TAG))
+		end
+		return tag()
+	end)
+	local isOwned = derive(function(): boolean
+		return state.OwnedClasses()[class.Id] == true
+	end)
+	local isShown = derive(function(): boolean
+		return state.ShownClass() == class.Id
+	end)
 	local rarityLook = Stage.RARITIES[class.Rarity]
 	local rarity = rarityLook.Accent
 	local size = Layout.CLASS_CARD_SIZE
@@ -531,7 +630,12 @@ local function classCard(
 		ZIndex = 2,
 		Activated = function()
 			hand.Commit()
+			actions.PickClass(class.Id)
 			celebrate()
+		end,
+		-- The pad picks what it walks onto, as the equipment grid does.
+		SelectionGained = function()
+			actions.PickClass(class.Id)
 		end,
 		hand.Events,
 		create("UIScale")({
@@ -539,10 +643,7 @@ local function classCard(
 				return dealIn() * hand.Scale()
 			end,
 		}),
-		-- Picked, as every class here is: its brackets stand closed round it.
-		Components.Brackets(hand.Rise, nil, nil, function()
-			return true
-		end),
+		Components.Brackets(hand.Rise, nil, nil, isShown),
 		Components.Card({
 			Accent = shade(rarity, Colors.CARD_EDGE),
 			Glow = rarity,
@@ -602,42 +703,89 @@ local function classCard(
 				Position = UDim2.fromOffset(Layout.CLASS_NAME.X, Layout.CLASS_NAME.Y),
 				Size = UDim2.fromOffset(260, Layout.CLASS_NAME_TEXT),
 				TextSize = Layout.CLASS_NAME_TEXT,
+				TextColor3 = function()
+					return if isOwned() then Palette.White else Palette.Lavender
+				end,
 				Text = string.upper(class.Name),
 			}),
-			if isEquipped
-				then Components.Tag({
-					Accent = Palette.Green,
-					Text = "EQUIPPED",
-					IsInk = true,
-					Height = Layout.TAG_SIZE.Y,
-					Width = Layout.TAG_SIZE.X,
-					TextSize = Layout.TAG_TEXT,
-					Pad = 0,
-				}, {
-					Name = "Equipped",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					-- On the card's right, which reaches into the bar's room.
+			-- Where a class not owned comes from, on his price's line.
+			if class.Bundle
+				then create("Frame")({
+					Name = "Bundle",
+					AnchorPoint = Vector2.new(1, 0.5),
 					Position = function()
 						return UDim2.fromOffset(
-							Layout.TAG.X + Layout.TAG_SIZE.X / 2 + wider(),
-							Layout.TAG.Y + Layout.TAG_SIZE.Y / 2
+							size.X + wider() - Layout.BUNDLE_RIGHT,
+							Layout.BUNDLE_Y + Layout.CLASS_NAME_TEXT / 2
 						)
 					end,
-					ZIndex = 5,
-					-- Stamped on once the card has landed: it comes down from a little bigger.
-					create("UIScale")({
-						Scale = function()
-							local t = tag()
-							return if t <= 0 then 0 else 1 + Gesture.STAMP * (1 - t)
-						end,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, Layout.LOCK),
+					BackgroundTransparency = 1,
+					Visible = function()
+						return not isOwned()
+					end,
+					ZIndex = 4,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Right,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, 6),
+					}),
+					Components.Picture(EIcons.Lock, {
+						Name = "Lock",
+						LayoutOrder = 1,
+						Size = Components.PictureBox(Layout.LOCK),
+						ZIndex = 4,
+					}),
+					label({
+						Name = "Where",
+						LayoutOrder = 2,
+						AutomaticSize = Enum.AutomaticSize.X,
+						Size = UDim2.fromOffset(0, Layout.BUNDLE_TEXT),
+						TextSize = Layout.BUNDLE_TEXT,
+						TextYAlignment = Enum.TextYAlignment.Center,
+						Text = "BUNDLE",
 					}),
 				})
 				else nil,
+			Components.Tag({
+				Accent = Palette.Green,
+				Text = "EQUIPPED",
+				IsInk = true,
+				Height = Layout.TAG_SIZE.Y,
+				Width = Layout.TAG_SIZE.X,
+				TextSize = Layout.TAG_TEXT,
+				Pad = 0,
+			}, {
+				Name = "Equipped",
+				-- Scaled to 0 its stroke still draws a speck.
+				Visible = function()
+					return stamp() > 0
+				end,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				-- On the card's right, which reaches into the bar's room.
+				Position = function()
+					return UDim2.fromOffset(
+						Layout.TAG.X + Layout.TAG_SIZE.X / 2 + wider(),
+						Layout.TAG.Y + Layout.TAG_SIZE.Y / 2
+					)
+				end,
+				ZIndex = 5,
+				-- Stamped on once the card has landed: it comes down from a little bigger.
+				create("UIScale")({
+					Scale = function()
+						local t = stamp()
+						return if t <= 0 then 0 else 1 + Gesture.STAMP * (1 - t)
+					end,
+				}),
+			}),
 		}),
 	})
 end
 
-local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Instance }
+local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions, celebrate: () -> ()): { Instance }
 	local shown = panelShown(state, Timing.LIST)
 	local drop = panelDrop(state, Timing.LIST)
 	local landed = landing(state, Timing.LIST)
@@ -645,7 +793,7 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Insta
 	local room = source(1)
 	local cards = table.create(#all)
 	for index, class in all do
-		cards[index] = classCard(state, index, class, celebrate, room)
+		cards[index] = classCard(state, actions, index, class, celebrate, room)
 	end
 	local canvas = Layout.CLASS_CARD.Y
 		+ Layout.CLASS_CARD_STEP * (math.max(#all, 1) - 1)
@@ -653,35 +801,34 @@ local function classList(state: Types.TLobbyState, celebrate: () -> ()): { Insta
 		+ Scrollbar.Room.UNDER
 
 	return pageGroup("ClassListGroup", shown, {
-		panel(
-			state,
-			Timing.LIST + Shared.TITLE_DELAY,
-			"ClassList",
-			EIcons.Helmet,
-			"ALL CLASSES",
-			-- Every class here is owned by everybody (DatabaseService's default).
-			`{#all} / {#all} OWNED`,
-			{
-				Position = function()
-					return UDim2.fromOffset(
-						Layout.LIST.X - pageSpread.Spread(),
-						Layout.LIST.Y - lift() + math.round(drop())
-					)
+		panel(state, Timing.LIST + Shared.TITLE_DELAY, "ClassList", EIcons.Helmet, "ALL CLASSES", function(): string
+			local owned, count = state.OwnedClasses(), 0
+			for _, class in all do
+				if owned[class.Id] then
+					count += 1
+				end
+			end
+			return `{count} / {#all} OWNED`
+		end, {
+			Position = function()
+				return UDim2.fromOffset(
+					Layout.LIST.X - pageSpread.Spread(),
+					Layout.LIST.Y - lift() + math.round(drop())
+				)
+			end,
+			Components.Sheen(landed, 3),
+			(Scrollbar.Window({
+				Name = "Classes",
+				Width = Layout.PANEL_SIZE.X,
+				Top = Layout.LIST_WINDOW_Y,
+				Height = function(): number
+					return Layout.PANEL_SIZE.Y + lift() - Layout.LIST_WINDOW_Y - Scrollbar.Room.BOTTOM
 				end,
-				Components.Sheen(landed, 3),
-				(Scrollbar.Window({
-					Name = "Classes",
-					Width = Layout.PANEL_SIZE.X,
-					Top = Layout.LIST_WINDOW_Y,
-					Height = function(): number
-						return Layout.PANEL_SIZE.Y + lift() - Layout.LIST_WINDOW_Y - Scrollbar.Room.BOTTOM
-					end,
-					Canvas = canvas,
-					Shown = shown,
-					Room = room,
-				}, cards)),
-			}
-		),
+				Canvas = canvas,
+				Shown = shown,
+				Room = room,
+			}, cards)),
+		}),
 	})
 end
 
@@ -702,8 +849,9 @@ local function abilityCard(
 	local delay = ScreenMotion.Deal(Timing.INFO, Timing.ROW_CARDS, index)
 	local hand = Hand.React("Take")
 	local accent = ACCENTS[ability.Kind] or Palette.Steel
-	local dealIn = arrival(state, delay, Timing.DEAL)
-	local landed = landing(state, delay, true)
+	local pickDelay = classRowAt(Timing.ROW_CARDS, index)
+	local dealIn = infoArrival(state, delay, pickDelay, Timing.DEAL)
+	local landed = infoLanding(state, delay, pickDelay)
 	local isPicked = derive(function(): boolean
 		return state.ShownAbility() == index
 	end)
@@ -745,6 +893,7 @@ local function abilityCard(
 				Scale = function(): number
 					return 1 + Gesture.PICK_POP * Motion.Bump(picked())
 				end,
+				Icon = ability.Icon,
 			},
 			state.Doll,
 			{
@@ -948,7 +1097,8 @@ local function statRow(
 			Identity = state.ShownAbility,
 			Start = function(): number?
 				if not isPageShown(state) then return nil end
-				local page, picked = pageAt(state), state.AbilityPickedAt()
+				local page, picked, classPicked = pageAt(state), state.AbilityPickedAt(), state.ClassPickedAt()
+				if classPicked > page and classPicked >= picked then return classPicked + classRowAt(row) end
 				return if picked > page then picked + rowAt(row, true) else page + rowAt(row)
 			end,
 			Now = state.Now,
@@ -1123,11 +1273,12 @@ type TInfoSlab = {
 -- A slab of the info panel's foot.
 local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 	local at = spec.At
-	local delay = rowAt(Timing.ROW_SLABS[spec.Index])
+	local row = Timing.ROW_SLABS[spec.Index]
+	local delay = rowAt(row)
 	local hand = Hand.React("Operate", spec.IsLive)
 	-- A button grows onto its place on its row, as a card does.
-	local shown = arrival(state, delay, Timing.DEAL)
-	local landed = landing(state, delay, true)
+	local shown = infoArrival(state, delay, classRowAt(row), Timing.DEAL)
+	local landed = infoLanding(state, delay, classRowAt(row))
 	local size = Layout.SLAB_SIZE
 	local onPress = spec.OnPress
 
@@ -1204,10 +1355,9 @@ local function centreOf(guiObject: GuiObject?): Vector2?
 	return guiObject.AbsolutePosition + guiObject.AbsoluteSize / 2
 end
 
-local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): { Instance }
-	local shown = panelShown(state, Timing.INFO)
-	local drop = panelDrop(state, Timing.INFO)
-	local landed = landing(state, Timing.INFO)
+-- What the ABILITIES panel holds for `class`: its cards, the picked one's details, its price and the two slabs. Built
+-- again for each class picked (infoPanel), so it deals in as the page does.
+local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): Frame
 	local abilities = table.clone(class.Abilities)
 	table.insert(abilities, class.Ultimate)
 
@@ -1254,6 +1404,9 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		local levels = state.ClassLevels()[class.Id]
 		return if levels then levels[state.ShownAbility()] or 1 else 1
 	end)
+	local isOwned = derive(function(): boolean
+		return state.OwnedClasses()[class.Id] == true
+	end)
 	local paidAt = derive(function(): { [number]: number }?
 		return state.UpgradeFlights()[key()]
 	end)
@@ -1279,7 +1432,7 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	-- The Gems still owed for the presses waiting on the server, which the profile has not taken yet.
 	local canPay = derive(function(): boolean
 		local price = cost()
-		if not price then return false end
+		if not price or not isOwned() then return false end
 		local owed = 0
 		for _, ask in state.UpgradeAsks() do
 			owed += ask.Cost
@@ -1292,7 +1445,29 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	end)
 	local word = derive(function(): string
 		local asked = levels.Asked()
-		return if asked >= MAX_LEVEL then "MAX LEVEL" else `UPGRADE TO LV {asked + 1}`
+		if asked >= MAX_LEVEL then return "MAX LEVEL" end
+		return if isOwned() then `UPGRADE TO LV {asked + 1}` else "LOCKED"
+	end)
+	-- The foot's second slab: EQUIPPED on the one worn, EQUIP on one owned (the weapons screen's violet), and where a
+	-- class not owned comes from.
+	local isEquipped = derive(function(): boolean
+		return state.EquippedClass() == class.Id
+	end)
+	local canWear = derive(function(): boolean
+		return isOwned() and not isEquipped()
+	end)
+	local wearKind = derive(function(): string
+		if isEquipped() then return "Go" end
+		return if isOwned() then "Violet" else "Off"
+	end)
+	local wearWord = derive(function(): string
+		if isEquipped() then return "EQUIPPED" end
+		if isOwned() then return "EQUIP" end
+		return if class.Bundle then string.upper(class.Bundle) else "LOCKED"
+	end)
+	local wearGlyph = derive(function(): string?
+		if isEquipped() then return EIcons.Check end
+		return if isOwned() then nil else EIcons.Lock
 	end)
 	-- Each level's Gems fly from the counter into the star it lights, on that star's own stamp, so levels pressed one
 	-- after another fly at once.
@@ -1311,6 +1486,65 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		})
 	end
 
+	return create("Frame")({
+		Name = "Content",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		cards,
+		details(state, actions, abilities, levels, marks),
+		flights,
+		-- His rect, so the price and the slabs keep their place as the panel grows over them.
+		create("Frame")({
+			Name = "Bottom",
+			Position = function()
+				return UDim2.fromOffset(0, lift())
+			end,
+			Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			costLine(state, cost),
+			infoSlab(state, {
+				Index = 1,
+				At = Layout.UPGRADE,
+				Kind = upgradeKind,
+				Content = {
+					DetailParts.SlabWords(function()
+						return if isOwned() then EIcons.Rank else EIcons.Lock
+					end, word),
+				},
+				IsLive = canPay,
+				OnPress = function()
+					actions.UpgradeAbility(class.Id, state.ShownAbility())
+				end,
+			}),
+			infoSlab(state, {
+				Index = 2,
+				At = Layout.EQUIP,
+				Kind = wearKind,
+				Content = { DetailParts.SlabWords(wearGlyph, wearWord) },
+				IsLive = canWear,
+				OnPress = function()
+					actions.EquipClass(class.Id)
+				end,
+			}),
+		}),
+	})
+end
+
+-- The ABILITIES panel: its frame stays, and what it holds is the class on show's (classInfo), built again as each is
+-- picked.
+local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions): { Instance }
+	local shown = panelShown(state, Timing.INFO)
+	local drop = panelDrop(state, Timing.INFO)
+	local landed = landing(state, Timing.INFO)
+	local contents = {}
+	for _, class in DataCore.Classes.All do
+		contents[class.Id] = function()
+			return classInfo(state, actions, class)
+		end
+	end
+
 	return pageGroup("ClassInfoGroup", shown, {
 		panel(state, Timing.INFO + Shared.TITLE_DELAY, "ClassInfo", EIcons.Star, "ABILITIES", nil, {
 			AnchorPoint = Vector2.new(1, 0),
@@ -1323,40 +1557,7 @@ local function infoPanel(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				)
 			end,
 			Components.Sheen(landed, 3),
-			cards,
-			details(state, actions, abilities, levels, marks),
-			flights,
-			-- His rect, so the price and the slabs keep their place as the panel grows over them.
-			create("Frame")({
-				Name = "Bottom",
-				Position = function()
-					return UDim2.fromOffset(0, lift())
-				end,
-				Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
-				BackgroundTransparency = 1,
-				ZIndex = 4,
-				costLine(state, cost),
-				infoSlab(state, {
-					Index = 1,
-					At = Layout.UPGRADE,
-					Kind = upgradeKind,
-					Content = { DetailParts.SlabWords(EIcons.Rank, word) },
-					IsLive = canPay,
-					OnPress = function()
-						actions.UpgradeAbility(class.Id, state.ShownAbility())
-					end,
-				}),
-				infoSlab(state, {
-					Index = 2,
-					At = Layout.EQUIP,
-					Kind = "Go",
-					Content = { DetailParts.SlabWords(EIcons.Check, "EQUIPPED") },
-					-- The class is equipped already (there is one).
-					IsLive = function()
-						return false
-					end,
-				}),
-			}),
+			vide.switch(state.ShownClass)(contents),
 		}),
 	})
 end
@@ -1399,7 +1600,27 @@ export type TOtherPage = {
 -- where there is none (a story of this page alone).
 function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, equipment: TOtherPage?): ScreenGui
 	local coverSeconds = if equipment then equipment.FadeSeconds else 0
-	local class = DataCore.Classes.ById[EQUIPPED_CLASS] or DataCore.Classes.All[1]
+	local shownClass = derive(function(): TData.TClass
+		return Classes.Shown(state)
+	end)
+	-- The class's passive on its stage, built again for each class picked (a class with none has none).
+	local passives = {}
+	for _, class in DataCore.Classes.All do
+		if not class.Passive then continue end
+		passives[class.Id] = function()
+			return Passive.Build({
+				Class = class,
+				Now = state.Now,
+				At = function(): number
+					local at, isPick = classAt(state)
+					return at + if isPick then Timing.PICK_PASSIVE else Timing.PASSIVE
+				end,
+				IsShown = function(): boolean
+					return isPageShown(state)
+				end,
+			})
+		end
+	end
 	local isDrawn = derive(function(): boolean
 		if state.IsClassesOpen() then return true end
 		return state.Now() - state.ClassesToggledAt() < ScreenMotion.LEAVE_SECONDS
@@ -1415,15 +1636,17 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		return ScreenMotion.Drop(false, elapsedOf(state))
 	end)
 	local nameSlid, nameShown = pageTitle(state, Timing.STAGE_NAME)
-	local stageFrame, celebrate = Stage.Build(state, class, {
+	local stageFrame, celebrate = Stage.Build(state, shownClass, {
 		Rings = pagePresence(state, Timing.STAGE),
 		Name = nameSlid,
 		NameShown = nameShown,
-		Tag = pagePresence(state, Timing.STAGE_TAG),
+		Tag = classPresence(state, Timing.STAGE_TAG, Timing.PICK_TAG),
 		Body = pagePresence(state, Timing.AVATAR),
 	}, function(): boolean
 		return isPageShown(state)
-	end)
+	end, {
+		vide.switch(state.ShownClass)(passives),
+	})
 
 	return create("ScreenGui")({
 		Name = "Classes",
@@ -1463,8 +1686,8 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 						end,
 						ZIndex = 2,
 						stageFrame,
-						classList(state, celebrate),
-						infoPanel(state, actions, class),
+						classList(state, actions, celebrate),
+						infoPanel(state, actions),
 					}),
 					create("Frame")({
 						Name = "EquipmentPage",

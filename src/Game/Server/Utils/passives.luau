@@ -1,10 +1,12 @@
--- What each player's passives add up to in a match (PassivesCore): their run cards and the potions they drank (summed by
--- upgrade id in upgradeStats, each read as the passive its card adds to), the equipment they wear, and what the console
--- set. And each weapon's record with their passives laid on (PassivesCore.Shape), kept by the outfit it was shaped for,
--- so a new outfit is shaped again. A leaf holding state on purpose: the services that read a passive require it, and
--- it requires none of theirs.
+-- What each player's passives add up to in a match (PassivesCore): their run cards and the potions they drank (summed
+-- by upgrade id in upgradeStats, each read as the passive its card adds to), the equipment they wear, what an ultimate
+-- adds while it lasts (AbilityService/Empower) and what the console set. And each weapon's record with their passives
+-- laid on (PassivesCore.Shape), kept by what it was shaped for (the outfit, the ultimate's passives), so a new one is
+-- shaped again. A leaf holding state on purpose: the services that read a passive require it, and it requires none of
+-- theirs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
+local Empower = require(ServerScriptService.GlobalServer.Services.AbilityService.Empower)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local upgradeStats = require(script.Parent.upgradeStats)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -15,25 +17,49 @@ local passives = {}
 
 -- What the console added to each player's passives (`passive`), by name.
 local console: { [Player]: { [string]: number } } = {}
--- Each player's weapons shaped, by the outfit (EquipmentService.WornOf's list) and the plain record.
-local shaped: { [Player]: { Outfit: { TData.TEquipment }, Guns: { [TData.TGun]: TData.TGun } } } = {}
+-- What the equipment's tricks add for now (the Queen's Fangs' stack of damage), by name.
+local tricks: { [Player]: { [string]: number } } = {}
+-- Each player's weapons shaped, by what they were shaped for (the outfit, EquipmentService.WornOf's list, and the
+-- passives an ultimate adds, Empower.Passives) and the plain record.
+local shaped: {
+	[Player]: {
+		Outfit: { TData.TEquipment },
+		Empowered: { [TData.TPassive]: number }?,
+		Guns: { [TData.TGun]: TData.TGun },
+	},
+} =
+	{}
 
 -- What every one of `player`'s sources adds to `name`.
 function passives.Get(player: Player, name: TData.TPassive): number
 	local card = PassivesCore.CARDS[name]
 	local total = if card then upgradeStats.Get(player, card) else 0
 	local own = console[player]
-	return total + EquipmentService.StatOf(player, name) + (if own then own[name] or 0 else 0)
+	local trick = tricks[player]
+	return total
+		+ EquipmentService.StatOf(player, name)
+		+ Empower.Stat(player, name)
+		+ (if own then own[name] or 0 else 0)
+		+ (if trick then trick[name] or 0 else 0)
 end
 
--- `gun` as `player` holds it. Only the equipment shapes it (no card or potion changes a weapon's shape or kind), since
--- every client shapes it too from what each player wears (the client's Utils/wornEquipment): what is dealt is what is
--- drawn. The console's passives shape it here alone.
+-- A trick's: `value` more of `name` for `player` while it lasts (0 takes it off). Never a passive that shapes a weapon:
+-- what a client draws of a weapon is shaped from what is worn alone.
+function passives.SetTrick(player: Player, name: TData.TPassive, value: number)
+	local own = tricks[player] or {}
+	own[name] = if value == 0 then nil else value
+	tricks[player] = if next(own) then own else nil
+end
+
+-- `gun` as `player` holds it. Only the equipment and an ultimate shape it (no card or potion changes a weapon's shape
+-- or kind), since every client shapes it too from what each player wears and the ultimate they are in (the client's
+-- Utils/wornEquipment): what is dealt is what is drawn. The console's passives shape it here alone.
 function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 	local outfit = EquipmentService.WornOf(player)
+	local empowered = Empower.Passives(player)
 	local own = shaped[player]
-	if not own or own.Outfit ~= outfit then
-		own = { Outfit = outfit, Guns = {} }
+	if not own or own.Outfit ~= outfit or own.Empowered ~= empowered then
+		own = { Outfit = outfit, Empowered = empowered, Guns = {} }
 		shaped[player] = own
 	end
 	local known = own.Guns[gun]
@@ -41,7 +67,9 @@ function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 
 	local set = console[player]
 	local result = PassivesCore.Shape(gun, function(name)
-		return EquipmentService.StatOf(player, name) + (if set then set[name] or 0 else 0)
+		return EquipmentService.StatOf(player, name)
+			+ (if empowered then empowered[name] or 0 else 0)
+			+ (if set then set[name] or 0 else 0)
 	end, EquipmentCore.MarksOfPieces(outfit))
 	own.Guns[gun] = result
 	return result
@@ -57,6 +85,7 @@ end
 
 function passives.Clear(player: Player)
 	console[player] = nil
+	tricks[player] = nil
 	shaped[player] = nil
 end
 

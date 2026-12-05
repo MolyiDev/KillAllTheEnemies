@@ -3,7 +3,8 @@ import "../Types/EnemyInstanceId.blink"
 import "../Types/DataId.blink"
 import "../Types/Vec.blink"
 
--- Classes and their abilities (Game/Server/Services/AbilityService).
+-- Classes and their abilities (Game/Server/Services/AbilityService), and the shooting range's
+-- (Lobby/Server/Services/RangeAbilitiesService), which plays them on its dummies with the same events.
 
 -- To the owner: the class they play this run, its slots' levels (the ultimate last), the casts each slot has paid for
 -- this run (its price) and their ultimate's meter, on every spawn, every paid cast and every time the meter moves.
@@ -13,6 +14,16 @@ event State {
 	type: Reliable,
 	call: SingleAsync,
 	data: (DataId.Type, u8[], u16[], u16)
+}
+
+-- To the caster, in the shooting range: an ability's slot can be cast again in so many seconds, sent once its last
+-- cast is over (each one comes back a moment later there) and for a press the range refused. The ultimate's word is
+-- its meter (State). (slot, seconds)
+event Cooling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, f32)
 }
 
 -- To the buyer: CHARGE NOW was bought. Fired just before the State that fills the meter, for the show of it filling.
@@ -87,4 +98,234 @@ event OrbitalEnded {
 	type: Reliable,
 	call: SingleAsync,
 	data: CharacterInstanceId.Type
+}
+
+-- A Bull Rush began, to everybody. (caster, the flat way it sets off, seconds it runs at most, the heap's half width,
+-- how many times their own body the caster is)
+event BullRushStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, f32, f32)
+}
+
+-- Bodies a charge took onto its heap, in the order they ride (a client ignores the ones it was never shown).
+-- (caster, enemies)
+event BullRushCaught {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
+}
+
+-- A charge pressed again skids to a stop now. (caster, seconds it brakes over before it ends)
+event BullRushBraking {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32)
+}
+
+-- A charge ended and its heap is thrown. (caster, the clump's middle on the floor, the flat way of the charge, bodies
+-- it caught in all, why: BullRushCore's END_ values, the middle of its shockwave on the floor and how far that
+-- reaches: 0 for none, and the seconds until it lands: a wall the charge has yet to reach, 0 for at once)
+event BullRushEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, u8, u8, Vec.Type, f32, f32)
+}
+
+-- A Ghost Axe rose over its caster, to everybody. (caster, seconds it grows, the rectangle's length and half width at
+-- full size, how far ahead of the feet it starts)
+event GhostAxeRaised {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32, f32, f32, f32)
+}
+
+-- A Ghost Axe is coming down. (caster, the caster's feet, the flat way it falls, how far ahead of the feet its
+-- rectangle starts, the rectangle's length and half width, seconds until it lands)
+event GhostAxeSlammed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, f32, f32, f32, f32)
+}
+
+-- A Ghost Axe went with nothing dealt: its caster went down. (caster)
+event GhostAxeDropped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}
+
+-- A Frenzy's leap, to everybody. (caster, where it leaves from and where it is aimed, on the floor, seconds in the
+-- air, seconds the frenzy lasts after, how many times their own body the caster grows to)
+event FrenzyLeapt {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, f32, f32, f32)
+}
+
+-- The leap landed and the frenzy began. (caster, where on the floor, the landing's reach, what the frenzy adds to
+-- its caster's Area passive: every client shapes their weapons with it)
+event FrenzyLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, f32)
+}
+
+-- The frenzy is over: it ran its time, or its caster went down. (caster)
+event FrenzyEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}
+
+-- The Horns passive shouldered bodies aside, to everybody. (the player's character, where the nearest body stood, how
+-- many times their own body they are)
+event HornsShoved {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32)
+}
+
+-- The Doom passive's mark moved, to everybody. (the Lich's character, the body it hangs over now: 0 for none)
+event DoomMoved {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type)
+}
+
+-- Bodies a Doomsday's ray Doomed, to everybody (a client ignores the ones it was never shown). (the Lich's character,
+-- enemies, seconds they stay Doomed)
+event DoomedLine {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[], f32)
+}
+
+-- Piles of bones were left on the floor, to everybody: each a charge for Corpse Lance. (piles, where each lies, what
+-- left them: 1 the Grasp's kills, 2 a Doomsday guard, seconds they lie)
+event BonePilesLaid {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16[], Vec.Type[], u8, f32)
+}
+
+-- Piles of bones are gone with nothing fired from them: a new run. (piles)
+event BonePilesGone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16[]
+}
+
+-- A Corpse Lance, to everybody: one spike a place a body died, in the order they fly (LichCore.LanceLeaves). (caster,
+-- where each bursts out, the body each flies at: 0 for none, the pile each is fired from: 0 for a body's own spot,
+-- seconds each is in the air, where each lands if its body is not there)
+event CorpseLanced {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type[], EnemyInstanceId.Type[], u16[], f32[], Vec.Type[])
+}
+
+-- A Grasp of the Grave's hand claws out of the floor, to everybody. (caster, the elbow's hole on the floor, the flat
+-- way it faces, how many times its model it is)
+event GraspBurst {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, f32)
+}
+
+-- Where a travelling hand is and faces now, a few times a second. (caster, the elbow's hole, its flat way)
+event GraspMoved {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type)
+}
+
+-- The hand comes down. (caster, the elbow's hole, the flat way it falls, the middle of the palm's blow on the floor,
+-- the blow's reach, seconds until it lands)
+event GraspSlammed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, Vec.Type, f32, f32)
+}
+
+-- A hand went with nothing dealt: its caster went down, or a new run. (caster)
+event GraspGone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}
+
+-- A Doomsday began, to everybody: its times are LichCore.Doomsday's. (caster, where they stood, the flat way they
+-- faced: the guards' posts, how many guards rise, seconds the guards stand once the ray is fired)
+event DoomsdayCalled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, u8, f32)
+}
+
+-- Its ray is fired. (caster, their feet on the floor, its flat way, how far from them it stops: a wall, or its whole
+-- length, its half width)
+event DoomsdayRay {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, f32, f32)
+}
+
+-- Where a steered ray runs now, a few times a second. (caster, where it starts: the Lich's feet raised to the ray, the
+-- flat way it leaves them, the flat way its far part runs (it bends after the near part as it is steered), how far
+-- the near part runs, how far the far part runs after it: short of their whole lengths on a wall)
+event DoomsdayRaySteered {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, Vec.Type, Vec.Type, f32, f32)
+}
+
+-- Where a Doomsday's guards float and the way each faces, a few times a second: they hunt on their own once risen.
+-- (caster, each guard's spot on the floor, each one's flat way)
+event DoomsdayGuardsMoved {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type[], Vec.Type[])
+}
+
+-- A guard starts a blow. (caster, the guard: 1 left, 2 right, the blow: LichCore.BLOWS, where the guard floats over
+-- the floor for it, the flat way it faces)
+event DoomsdayStruck {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8, u8, Vec.Type, Vec.Type)
+}
+
+-- A Doomsday is over. (caster, whether the guards fall into piles of bones: false when they only go, their Lich down
+-- or a new run)
+event DoomsdayEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, boolean)
 }

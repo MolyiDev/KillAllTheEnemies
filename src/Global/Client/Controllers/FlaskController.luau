@@ -19,6 +19,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local flaskFx = require(script.Parent.Parent.Utils.flaskFx)
 local flaskMotion = require(script.Parent.Parent.Utils.flaskMotion)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -84,8 +85,10 @@ type THeld = {
 	Surfaces: { SurfaceAppearance },
 	Glow: number,
 	IsShown: boolean,
-	-- Where the palm closes, in its Handle's space.
+	-- Where the palm closes, in its Handle's space at the tool's unit size, and how many times an avatar's own size
+	-- the holder's body is this frame (bodyFit: the motion is keyed for an avatar, and grown as it is written).
 	Palm: Vector3,
+	Scale: number,
 	Throw: TThrow?,
 }
 
@@ -132,7 +135,8 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Surfaces = surfaces,
 		Glow = -1,
 		IsShown = true,
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / bodyFit.Unit(tool),
+		Scale = 1,
 		Throw = nil,
 	}
 end
@@ -201,7 +205,9 @@ local function release(held: THeld, handle: CFrame, isOwn: boolean)
 	held.Throw = nil
 	local body = held.Body
 	if not throw or not body then return end
-	local bodyFrame = handle * held.Handle.CFrame:ToObjectSpace(body.CFrame)
+	-- The body's place off the held Handle is the grown tool's: first person's copy is at its unit size.
+	local offset = held.Handle.CFrame:ToObjectSpace(body.CFrame)
+	local bodyFrame = handle * (if isOwn then bodyFit.Sized(offset, 1 / held.Scale) else offset)
 	local flying =
 		flaskFx.Throw(body, bodyFrame, throw.Path, throw.Floor, throw.Normal, throw.Gun.Puddle, throw.Way, isOwn)
 	local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "Flight", flying.Position)
@@ -212,6 +218,7 @@ local function release(held: THeld, handle: CFrame, isOwn: boolean)
 end
 
 local function stepHeld(held: THeld, dt: number)
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	local isReleased = flaskMotion.Step(state, dt)
 	setGlow(held)
@@ -222,7 +229,8 @@ local function stepHeld(held: THeld, dt: number)
 	local handle, host = drawnHandle(held, isOwn)
 	if handle and host then
 		if isReleased then release(held, handle, isOwn) end
-		local top = handle * (held.Palm - Vector3.zAxis * MotionTune.TOP)
+		-- First person's copy is drawn at the flask's unit size.
+		local top = handle * ((held.Palm - Vector3.zAxis * MotionTune.TOP) * (if isOwn then 1 else held.Scale))
 		-- The stopper is the Handle's -Z: up the flask.
 		flaskFx.Held(held.Character, host, top, handle.LookVector, state.IsHolding, isOwn)
 	end
@@ -286,22 +294,6 @@ local function render(frameDt: number)
 	stepVoices(os.clock())
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world); returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
-	local jointWorld = torso.CFrame * joint.C0
-	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
-	local to = jointWorld:PointToObjectSpace(target)
-	local rotation = CFrame.identity
-	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
-		local axis = rest.Unit:Cross(to.Unit)
-		local angle = math.acos(math.clamp(rest.Unit:Dot(to.Unit), -1, 1))
-		if axis.Magnitude > 1e-5 then rotation = CFrame.fromAxisAngle(axis.Unit, angle) end
-	end
-	joint.Transform = rotation
-	return jointWorld * rotation * c1Inverse
-end
-
 -- After the Animator: the right arm on the palm and the flask in its hand, through the tool's grip weld, turned as
 -- the motion has it.
 local function animate()
@@ -309,8 +301,10 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * flaskMotion.Held(held.State)
-		local arm = reachArm(torso, shoulder, heldFrame.Position)
+		local scale = held.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(flaskMotion.Held(held.State), scale)
+		local arm = bodyFit.ReachArm(torso, shoulder, heldFrame.Position, handEnd)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -321,7 +315,7 @@ local function animate()
 		end
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the flask never floats off it.
-		local handle = CFrame.new((arm * HAND_END).Position) * heldFrame.Rotation * CFrame.new(-held.Palm)
+		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end

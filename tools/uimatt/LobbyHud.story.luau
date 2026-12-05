@@ -201,6 +201,8 @@ return {
 			CanUpgradeWeapons = source(before[3] > 0),
 			CanUpgradeClasses = source(before[4] > 0),
 			CanBrew = source(before[1] > 0),
+			-- The level plate's "!": rewards wait whenever quests do.
+			LevelsReady = source(if before[1] > 0 then 3 else 0),
 			CallAt = source(-math.huge),
 			PlayAt = source(if moment == "Play" then at else -math.huge),
 			PlayRefusedAt = source(if moment == "PlayRefused" then at else -math.huge),
@@ -236,6 +238,7 @@ return {
 					state.CanUpgradeWeapons(after[3] > 0)
 					state.CanUpgradeClasses(after[4] > 0)
 					state.CanBrew(after[1] > 0)
+					state.LevelsReady(if after[1] > 0 then 3 else 0)
 				end
 				if now >= nextCall then
 					nextCall = now + 1.2
@@ -303,7 +306,7 @@ return {
 				Size = UDim2.new(1, 0, 1, -topBar),
 				Hud.Build(state, { InviteFriends = noop, MarkGemsGlyph = noop, Play = noop }),
 			}),
-			Hud.BuildTop(state, { InviteFriends = noop, MarkGemsGlyph = noop, MarkXpBar = noop }),
+			Hud.BuildTop(state, { InviteFriends = noop, MarkGemsGlyph = noop, MarkXpBar = noop, OpenLevels = noop }),
 		})
 		local function room()
 			state.TopbarRoom(root.AbsoluteSize.X / 2 - unibar)

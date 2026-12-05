@@ -59,6 +59,10 @@ RangeCore.HOLD_SECONDS = 1.6
 RangeCore.RISE_SECONDS = 0.45
 RangeCore.DOWN_SECONDS = RangeCore.FALL_SECONDS + RangeCore.HOLD_SECONDS + RangeCore.RISE_SECONDS
 
+-- Every class ability, the ultimate too, comes back this long after its cast is done in the range
+-- (RangeAbilitiesService): the range is for trying them, so nothing waits long. Its card's shade counts it down.
+RangeCore.ABILITY_QUICK_SECONDS = 2
+
 -- Where TRY stands a player: a spot behind the counter in front of a lane of dummies, root height, facing the
 -- targets. The two in the middle first: the first free one is taken.
 RangeCore.BOOTHS = table.freeze({

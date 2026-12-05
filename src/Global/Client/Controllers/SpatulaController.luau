@@ -18,6 +18,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local launches = require(script.Parent.Parent.Utils.launches)
 local spatulaFx = require(script.Parent.Parent.Utils.spatulaFx)
@@ -122,8 +123,10 @@ type THeld = {
 	-- The charge meter's cells by row, and how lit each row was last written.
 	Cells: { { BasePart } },
 	CellsLit: { number },
-	-- Where the palm closes, in its Handle's space.
+	-- Where the palm closes, in its Handle's space at the tool's unit size, and how many times an avatar's own size
+	-- the holder's body is this frame (bodyFit: the motion is keyed for an avatar, and grown as it is written).
 	Palm: Vector3,
+	Scale: number,
 	-- The last swing's count, the next spark, the swing waiting to be drawn, and the flip's strike (os.clock).
 	Count: number,
 	NextSparkAt: number,
@@ -195,7 +198,8 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Glow = -1,
 		Cells = cellsOf(tool),
 		CellsLit = table.create(CELL_ROWS, -1),
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / bodyFit.Unit(tool),
+		Scale = 1,
 		Count = 0,
 		NextSparkAt = 0,
 		Impact = nil,
@@ -236,9 +240,14 @@ local function drawnHandle(held: THeld): (CFrame?, BasePart?)
 	return handle.CFrame, handle
 end
 
--- A point of the drawn spatula's middle line, `along` studs from the palm toward the tip.
+-- How many times its unit size the spatula is drawn this frame: the body's size, or 1 for first person's copy.
+local function drawnScale(held: THeld): number
+	return if isOwnView(held) then 1 else held.Scale
+end
+
+-- A point of the drawn spatula's middle line, `along` studs (at its unit size) from the palm toward the tip.
 local function bladePoint(held: THeld, handle: CFrame, along: number): Vector3
-	return handle * (held.Palm - Vector3.zAxis * along)
+	return handle * ((held.Palm - Vector3.zAxis * along) * drawnScale(held))
 end
 
 local function setGlow(held: THeld)
@@ -342,7 +351,7 @@ local function strike(held: THeld, impact: TImpact, handle: CFrame)
 	-- First person flashes at the tip, further from the eye than the blade's middle.
 	local isClose = isOwnView(held)
 	local at = bladePoint(held, handle, if isClose then MotionTune.TIP else MotionTune.BLADE_MIDDLE)
-	local feet = root.Position - Vector3.yAxis * FEET_UNDER_ROOT
+	local feet = root.Position - Vector3.yAxis * (FEET_UNDER_ROOT * held.Scale)
 	spatulaFx.Smack(at, feet, impact.Way, impact.IsFlip, isClose, held.Gun)
 	spatulaMotion.Struck(held.State)
 	shakeOwn(held, if impact.IsFlip then Tune.FLIP_SHAKE else Tune.SMACK_SHAKE)
@@ -359,8 +368,9 @@ end
 -- The spark box on the blade, and a spark off it now and then, more as the flip charges.
 local function spark(held: THeld, handle: CFrame, host: BasePart, now: number)
 	local key = held.Character
-	local frame = handle * CFrame.new(held.Palm - Vector3.zAxis * SPARK_ALONG)
-	spatulaFx.Polish(key, host, frame, SPARK_BOX, isOwnView(held))
+	local scale = drawnScale(held)
+	local frame = handle * CFrame.new((held.Palm - Vector3.zAxis * SPARK_ALONG) * scale)
+	spatulaFx.Polish(key, host, frame, SPARK_BOX * scale, isOwnView(held))
 	if now < held.NextSparkAt then return end
 	held.NextSparkAt = now + spatulaFx.SparkGap(held.State.Charge)
 	spatulaFx.Spark(key)
@@ -373,6 +383,7 @@ local function stepHeld(held: THeld, dt: number, now: number)
 		if root then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Ready", root) end
 	end
 
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	local share, isFull = charge(held)
 	spatulaMotion.SetCharge(state, share, isFull)
@@ -441,22 +452,6 @@ local function render(frameDt: number)
 	spatulaFx.Step()
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world); returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
-	local jointWorld = torso.CFrame * joint.C0
-	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
-	local to = jointWorld:PointToObjectSpace(target)
-	local rotation = CFrame.identity
-	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
-		local axis = rest.Unit:Cross(to.Unit)
-		local angle = math.acos(math.clamp(rest.Unit:Dot(to.Unit), -1, 1))
-		if axis.Magnitude > 1e-5 then rotation = CFrame.fromAxisAngle(axis.Unit, angle) end
-	end
-	joint.Transform = rotation
-	return jointWorld * rotation * c1Inverse
-end
-
 -- After the Animator: the right arm on the palm and the spatula in its hand, through the tool's grip weld, turned as
 -- the motion has it.
 local function animate()
@@ -464,8 +459,10 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * spatulaMotion.Held(held.State)
-		local arm = reachArm(torso, shoulder, heldFrame.Position)
+		local scale = held.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(spatulaMotion.Held(held.State), scale)
+		local arm = bodyFit.ReachArm(torso, shoulder, heldFrame.Position, handEnd)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -476,7 +473,7 @@ local function animate()
 		end
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the spatula never floats off it.
-		local handle = CFrame.new((arm * HAND_END).Position) * heldFrame.Rotation * CFrame.new(-held.Palm)
+		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end

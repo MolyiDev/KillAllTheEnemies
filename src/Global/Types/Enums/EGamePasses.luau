@@ -9,8 +9,12 @@ return table.freeze({
 	-- The Mutation Lab's: a third potion slot, and one more free brew a day.
 	PotionSlot = 2093623746,
 	ExtraBrew = 2093359773,
+	-- The level rewards' premium row (LevelRewardsCore.PASS), owned for good: buying it late pays every premium reward
+	-- already passed.
+	LevelPass = 2108227587,
 	-- One-time bundles, sold as passes so they show on the game's store page too.
-	SurvivorBundle = 2094391568,
 	StarterPack = 2093335657,
 	ArsenalBundle = 2092963531,
+	MinotaurBundle = 2108251656,
+	LichBundle = 0,
 })

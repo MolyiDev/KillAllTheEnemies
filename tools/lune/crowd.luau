@@ -41,12 +41,18 @@
 -- at the nearest body once one is in the lash's reach, its cracker reaching that body's distance (WhipCore.Reach), and
 -- WhipCore CRACK_AFTER later the bodies at its sweet spot take the crack's Power there (the survivors shoved on along
 -- it) and those its lash crossed LINE_SHARE of it, on a flat floor.
+-- The Double Axe (TGun.Spell "Chop") is dealt as WeaponService/Spells/Chop deals it on AxeCore's numbers: the player
+-- swings at the nearest body once one is in a sweep's reach; a sweep lands on each body in its arc as the blade reaches
+-- it and shoves the survivors away from the player, and every SLAM_EVERY-th swing is the slam, bursting ahead and running
+-- its fissure on forward. Its holder stands at full health here, so its rage is never in it.
 -- The Dice Cup (TGun.Spell "Dice") is dealt as WeaponService/Spells/Dice deals it on DiceCore's numbers: thrown at the
 -- nearest body's feet on a flat floor, each die rolls through the bodies near its way (its ROLL_SHARE once a body) and
 -- blows where it stops by its face; doubles fuse into the giant die's one crush. The survivors of a blow are shoved out.
 -- A trigger pull is a crit as WeaponService rolls it (GunsCore.Tune.CRIT_*: every pellet, a rocket or a lob's blast
 -- doubled; a spell's bursts never), and a pellet that pulverizes a body spends no pierce on it and goes on at
 -- OVERKILL_PIERCE_KEEP. Jackpots are Gold, run.luau's.
+-- A worn set (worn.luau) plays in a wave through its hooks: a step a frame, each gun hit (its marks), each kill and
+-- each blow that lands on the player.
 --   local Crowd = require("./crowd")(H)
 local roblox = require("@lune/roblox")
 
@@ -90,6 +96,8 @@ return function(H)
 	local Guitar = GuitarCore.Tune
 	local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 	local Whip = WhipCore.Tune
+	local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
+	local Axe = AxeCore.Tune
 	local Spatula = SpatulaCore.Tune
 
 	local LAG_PAD = GunsCore.Tune.LAG_PAD
@@ -234,7 +242,9 @@ return function(H)
 	-- as it dies. Returns kills a second, overkills a second, the seconds it ran, the share of the bodies killed that
 	-- got to the player first, and the health their blows would take from a player who never steps away (every body
 	-- in reach striking as often as its attack allows, the hardest blow of each hurt window).
-	local function fight(gun, round, seed, alive, count)
+	local function fight(gun, round, seed, alive, count, worn)
+		-- A set changes the gun's damage as it plays (a damage stack): its own copy.
+		if worn then gun = table.clone(gun) end
 		local random = H.Random.new(seed)
 		-- Its own stream, so the crowd drawn is the same with crits or without.
 		local critRandom = H.Random.new(seed * 7907 + 13)
@@ -273,17 +283,21 @@ return function(H)
 		-- The Poison Flask's puddles lying ({ X, Z, EndAt }), all dealing on one beat.
 		local puddles = {}
 		local nextTickAt = 0
+		local stepNow = 0
+		local trick = nil
 
 		-- The damage a shot or a spell dealt, taken off the bodies: a kill counted (and replaced while holding a
-		-- count), a survivor shoved by a shoving gun.
-		local function land(damage, direction)
+		-- count), a survivor shoved by a shoving gun. `isTrick`: a worn set's own blow, which lays no gun marks.
+		local function land(damage, direction, isTrick)
 			for index = #crowd, 1, -1 do
 				local body = crowd[index]
 				local taken = damage[body]
 				if not taken then continue end
 				body.hp -= taken
+				if trick and not isTrick and body.hp > 0 then trick.Hit(body, stepNow) end
 				if body.hp <= 0 then
 					kills += 1
+					if trick then trick.Kill(body, stepNow) end
 					if body.reached then
 						reached += 1
 					end
@@ -408,6 +422,49 @@ return function(H)
 					body.x += crack.Way.X * knockback / body.mass
 					body.z += crack.Way.Z * knockback / body.mass
 				end
+			end
+		end
+
+		-- The Double Axe's swings on their way: { CastAt, Kind, Way, Damage, Struck }.
+		local chops = {}
+
+		-- Each swing's blows that are due: a sweep's on each body as the blade reaches it, the slam's as the burst and
+		-- the crack reach it; the survivors shoved away from the player (a sweep) or the head's impact (the slam).
+		local function stepChops(now)
+			local reach = AxeCore.Reach() + Axe.GRACE
+			for index = #chops, 1, -1 do
+				local chop = chops[index]
+				local age = now - chop.CastAt
+				local isSlam = chop.Kind == "Slam"
+				local damage = {}
+				for _, body in crowd do
+					if chop.Struck[body] then continue end
+					local at = nil
+					if isSlam then
+						at = AxeCore.SlamAt(body.x, body.z, body.aim.z, chop.Way.X, chop.Way.Z)
+					else
+						local bearing = AxeCore.Bearing(body.x, body.z, body.aim.z, chop.Way.X, chop.Way.Z, reach)
+						at = if bearing
+							then AxeCore.SweepAt(chop.Kind, bearing, math.sqrt(body.x * body.x + body.z * body.z))
+							else nil
+					end
+					if not at or at > age then continue end
+					chop.Struck[body] = true
+					damage[body] = chop.Damage
+				end
+				land(damage, nil)
+				local fromX = if isSlam then chop.Way.X * Axe.SLAM_AHEAD else 0
+				local fromZ = if isSlam then chop.Way.Z * Axe.SLAM_AHEAD else 0
+				local shove = if isSlam then Axe.SLAM_SHOVE else gun.Knockback or 0
+				for body in damage do
+					if body.hp <= 0 or body.data.IsBoss then continue end
+					local dx, dz = body.x - fromX, body.z - fromZ
+					local distance = math.max(math.sqrt(dx * dx + dz * dz), 0.1)
+					body.x += dx / distance * shove / body.mass
+					body.z += dz / distance * shove / body.mass
+				end
+				local ends = if isSlam then AxeCore.SlamEnd() else AxeCore.SweepEnd()
+				if age >= ends then table.remove(chops, index) end
 			end
 		end
 
@@ -775,10 +832,22 @@ return function(H)
 				land(damage, nil)
 			end
 		end
+		if worn then
+			trick = worn.Begin({
+				Crowd = crowd,
+				Gun = gun,
+				Land = function(damage)
+					land(damage, nil, true)
+				end,
+				ShoveOff = shoveOff,
+			})
+		end
+
 		local seconds = if count then WAVE_SECONDS_MAX else SECONDS
 		local ran = seconds
 		for step = 1, seconds / DT do
 			local now = step * DT
+			stepNow = now
 			if toSpawn > 0 then
 				spawnBank += RoundCore.SPAWNS_PER_SECOND * DT
 				while spawnBank >= 1 and toSpawn > 0 do
@@ -831,9 +900,11 @@ return function(H)
 				windowUntil, windowBlow = now + HURT_WINDOW, 0
 			end
 			if blow > windowBlow then
-				hurt += blow - windowBlow
+				local landed = blow - windowBlow
 				windowBlow = blow
+				hurt += if trick then trick.Hurt(landed, now) else landed
 			end
+			if trick then trick.Step(now) end
 
 			if #spells > 0 then stepSpells(now) end
 			-- Every puddle's beat: a body standing in any takes one puddle's tick (WeaponService/Spells/Flask).
@@ -859,6 +930,7 @@ return function(H)
 			if #throws > 0 then stepThrows(now) end
 			if #waves > 0 then stepWaves(now) end
 			if #cracks > 0 then stepCracks(now) end
+			if #chops > 0 then stepChops(now) end
 
 			if #crowd == 0 then
 				if
@@ -869,6 +941,7 @@ return function(H)
 					and #throws == 0
 					and #waves == 0
 					and #cracks == 0
+					and #chops == 0
 				then
 					ran = now
 					break
@@ -920,6 +993,18 @@ return function(H)
 				local isNear = false
 				for _, body in crowd do
 					local far = Whip.REACH * Whip.STRIKE + Whip.GRACE + body.aim.z
+					if body.x * body.x + body.z * body.z <= far * far then
+						isNear = true
+						break
+					end
+				end
+				if not isNear then continue end
+			end
+			-- A chop waits for a body in its arc's reach, as a swing does.
+			if gun.Spell == "Chop" then
+				local isNear = false
+				for _, body in crowd do
+					local far = AxeCore.Reach() + Axe.GRACE + body.aim.z
 					if body.x * body.x + body.z * body.z <= far * far then
 						isNear = true
 						break
@@ -1002,6 +1087,21 @@ return function(H)
 					Way = way,
 					Reach = WhipCore.Reach(Vector3.zero, way, feet),
 					Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+				}
+				continue
+			end
+
+			if gun.Spell == "Chop" then
+				-- Swung at the nearest body, as the aim assist aims.
+				local kind = AxeCore.Kind(shots)
+				chops[#chops + 1] = {
+					CastAt = now,
+					Kind = kind,
+					Way = AxeCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1)),
+					Damage = gun.Damage * (if kind == "Slam" then Axe.SLAM_SCALE else 1) * (if isCrit
+						then GunsCore.Tune.CRIT_MULTIPLIER
+						else 1),
+					Struck = {},
 				}
 				continue
 			end
@@ -1189,8 +1289,9 @@ return function(H)
 
 	-- A wave of `count` bodies fought to the last: (its seconds, the share of it that reached the player, the health
 	-- their blows took).
-	function Crowd.Wave(gun, round, count, seed)
-		local _, _, ran, reached, hurt = fight(gun, round, seed, 0, count)
+	-- `worn` (worn.luau's, optional) plays its set in it.
+	function Crowd.Wave(gun, round, count, seed, worn)
+		local _, _, ran, reached, hurt = fight(gun, round, seed, 0, count, worn)
 		return ran, reached, hurt
 	end
 

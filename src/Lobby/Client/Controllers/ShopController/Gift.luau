@@ -182,7 +182,7 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 			return UDim2.fromOffset(0, rows + 2 * Layout.LIST_PADDING)
 		end,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ZIndex = 3,
 		create("UIPadding")({
 			PaddingTop = UDim.new(0, Layout.LIST_PADDING),

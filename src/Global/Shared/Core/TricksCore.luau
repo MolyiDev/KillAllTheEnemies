@@ -9,9 +9,50 @@ type TTrick = TData.TEquipmentTrick
 local TricksCore = {}
 
 -- Each trick's number on the wire (Tricks.Charged), in this order.
-TricksCore.ORDER = table.freeze({ "Roar", "BoneShield", "Stomp" } :: { TTrick })
--- What happened, on the wire (Tricks.Fired).
-TricksCore.FIRED = table.freeze({ Roar = 1, ShieldGrown = 2, ShieldBurst = 3, Stomp = 4, ShieldGone = 5 })
+TricksCore.ORDER = table.freeze({
+	"Roar",
+	"BoneShield",
+	"Stomp",
+	"Impale",
+	"Bite",
+	"SilkTrail",
+	"SoulJar",
+	"Trophies",
+} :: { TTrick })
+-- What happened, on the wire (Tricks.Fired), and what its point is.
+TricksCore.FIRED = table.freeze({
+	Roar = 1,
+	ShieldGrown = 2,
+	ShieldBurst = 3,
+	Stomp = 4,
+	ShieldGone = 5,
+	-- A leg stabs the body at the point (the near side of its chest): the blow lands Impale.STRIKE later.
+	Stab = 6,
+	-- The legs impaled everything round the feet at the point.
+	Impale = 7,
+	-- A body that went down with its feet at the point is taken to be eaten: the fangs snap Bite.SNAP later.
+	Bite = 8,
+	-- The legs' hunger: the point's X is the share of the way to the next impale (0 just after one, 1 ready).
+	Hunger = 9,
+	-- A web laid on the floor at the point, as wide as it slows (SilkTrail.WEB_RADIUS).
+	Web = 10,
+	-- The Phylactery caught the soul of a body whose feet are at the point (SoulTwice: an arcane kill's two).
+	Soul = 11,
+	SoulTwice = 12,
+	-- The jar is full and opens over its wearer, who stands at the point: its rays follow.
+	Release = 13,
+	-- A soul ray struck the body whose feet are at the point.
+	SoulRay = 14,
+	-- How full the jar is: the point's X, 0 to 1 (under 0: not in play, drawn full and calm).
+	SoulFill = 15,
+	-- A skull was taken from the body whose feet are at the point and hung on the belt.
+	TrophyTaken = 16,
+	-- A skull broke taking half of a blow that came from the point.
+	TrophyBroke = 17,
+	-- The belt's skulls: the point's X how many (under 0: not in play, every one shown), its Y the share of the way to
+	-- the next.
+	Trophies = 18,
+})
 -- Tricks.Charged's seconds for a trick no longer worn.
 TricksCore.NOT_WORN = 255
 
@@ -48,13 +89,123 @@ TricksCore.TRICKS = table.freeze({
 		SHOVE = 9,
 		RECHARGE = 5,
 	}),
+	-- The Spider Legs: every STAB_EVERY a leg stabs the nearest body whose near side is within STAB_RADIUS of the
+	-- wearer's middle (as far as a blade reaches: make_brood.py's reach map), for STAB_SHARE of the shot, landing
+	-- STRIKE seconds after it starts; every KILLS of the wearer's kills they impale every body within RADIUS for SHARE
+	-- of the shot. The impale's share and the poison's strength were placed by the whole run (Balance.md section 11).
+	-- STAB_RADIUS was 4.5 on legs 1.35 times their first length (2026-12-04, the user: "the legs range is too low, make
+	-- them more longer"); at 1.8 the reach map holds 6 ahead and 8 to the sides and behind.
+	Impale = table.freeze({
+		Name = "Impale",
+		STAB_EVERY = 0.4,
+		STAB_RADIUS = 6.5,
+		STAB_SHARE = 1,
+		STRIKE = 0.11,
+		-- The stab aims at the head, this high up the body at most (studs over its feet): the head of a body a little
+		-- taller than a player's.
+		STAB_HIGH = 4.8,
+		KILLS = 20,
+		RADIUS = 12,
+		SHARE = 2,
+		-- Seconds from the legs rearing (Fired) to their slam, when the blow lands: what every client draws first.
+		WINDUP = 0.42,
+		-- The hunger is told to everybody each time it passes another of these shares (the legs fill on every client).
+		HUNGER_STEPS = 5,
+	}),
+	-- The Queen's Fangs: a body going down within RADIUS of the wearer (by anybody's blow) has its head speared off by
+	-- the Spider Legs and brought to the fangs (without the legs, only one going down within RADIUS_ALONE, right at the
+	-- fangs), one at a time: EAT seconds a head (EAT_ALONE without legs), a body going down meanwhile let be, the fangs
+	-- shutting SNAP after it went down (SNAP_ALONE), when HEAL health comes back and STACK more damage for SECONDS, at
+	-- most MOST together.
+	-- Every hit poisons (the piece's Marks).
+	Bite = table.freeze({
+		Name = "Bite",
+		RADIUS = 6.5,
+		RADIUS_ALONE = 2.5,
+		EAT = 1.1,
+		EAT_ALONE = 0.45,
+		SNAP = 0.85,
+		SNAP_ALONE = 0.3,
+		HEAL = 18,
+		STACK = 0.05,
+		SECONDS = 5,
+		MOST = 0.3,
+	}),
+	-- The Silk Boots: running faster than MOVING (studs a second, across the floor) lays a web every WEB_EVERY studs run,
+	-- WEB_RADIUS wide; it lasts SECONDS, and a body on it walks at 1 - SLOW for SLOW_SECONDS (never a boss), looked at
+	-- every CATCH_EVERY. A web is drawn exactly as wide as it slows. The pieces' Duration lengthens both. SECONDS was 4
+	-- (2026-12-04, the user: the webs "stay there for too long"; a run left about 19 behind it).
+	SilkTrail = table.freeze({
+		Name = "Silk Trail",
+		MOVING = 6,
+		WEB_EVERY = 4,
+		WEB_RADIUS = 2.5,
+		SECONDS = 1.5,
+		SLOW = 0.4,
+		SLOW_SECONDS = 1.5,
+		CATCH_EVERY = 0.2,
+	}),
+	-- The Phylactery: a body going down within RADIUS of the wearer (by anybody's blow, on their floor) sends its soul
+	-- into the jar, TWICE for the wearer's own arcane kill. FULL souls fill it: it opens, and OPEN seconds later for
+	-- SECONDS a ray flies from it every RAY_EVERY at the nearest body within RAY_RADIUS, for RAY_SHARE of the held
+	-- gun's shot. Souls are not caught while it is open.
+	SoulJar = table.freeze({
+		Name = "Soul Jar",
+		RADIUS = 15,
+		TWICE = 2,
+		FULL = 20,
+		OPEN = 0.5,
+		SECONDS = 4,
+		RAY_EVERY = 0.25,
+		RAY_RADIUS = 24,
+		RAY_SHARE = 1 / 3,
+	}),
+	-- The Trophy Belt: every KILLS of the wearer's kills with a melee weapon in hand hang a skull on the belt, at most
+	-- MOST. A blow that lands with a skull on breaks it: the wearer takes TAKEN of the blow, and the skull bursts,
+	-- every body within RADIUS taking SHARE of the held gun's shot and the living shoved SHOVE studs away (the user's
+	-- 5 to 10%, 2026-12-04: the belt was a plain halving next to the Phylactery's rays).
+	Trophies = table.freeze({
+		Name = "Trophies",
+		KILLS = 5,
+		MOST = 6,
+		TAKEN = 0.5,
+		RADIUS = 10,
+		SHARE = 0.1,
+		SHOVE = 10,
+	}),
 })
 
 -- What a whole set (EquipmentCore.SETS) does to its pieces' tricks.
 TricksCore.SETS = table.freeze({
 	-- Every stomp grows the Bone Shield back, and the roar recharges ROAR_RECHARGE as long.
 	Tyrant = table.freeze({ STOMP_GROWS_SHIELD = true, ROAR_RECHARGE = 0.5 }),
+	-- The legs impale every IMPALE_KILLS kills, their stabs carry the Fangs' poison, and every body they impale is
+	-- left in silk (the Silk Trail's slow, its seconds).
+	Brood = table.freeze({ IMPALE_KILLS = 12, STAB_POISONS = true, SILK_UNDER_IMPALED = true }),
 })
+
+-- The set `setName` names, or nil.
+local function setOf(setName: string?)
+	return if setName then TricksCore.SETS[setName] else nil
+end
+
+-- The wearer's kills the legs need for an impale, with `setName` whole.
+function TricksCore.ImpaleKills(setName: string?): number
+	local set = setOf(setName)
+	return if set and set.IMPALE_KILLS then set.IMPALE_KILLS else TricksCore.TRICKS.Impale.KILLS
+end
+
+-- Whether the legs' stabs carry the Fangs' poison with `setName` whole.
+function TricksCore.StabPoisons(setName: string?): boolean
+	local set = setOf(setName)
+	return set ~= nil and set.STAB_POISONS == true
+end
+
+-- Whether every body the legs impale is left in silk with `setName` whole.
+function TricksCore.SilkUnderImpaled(setName: string?): boolean
+	local set = setOf(setName)
+	return set ~= nil and set.SILK_UNDER_IMPALED == true
+end
 
 -- The bodies a trick reaches past what is drawn of it, never short of it (a player's area blow).
 TricksCore.GRACE = 1.5
@@ -92,6 +243,47 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string): (string, st
 			)} is shoved back and every blow takes {accent("half")} for {accent(`{roar.SECONDS} s`)}. Every {accent(
 				`{roar.RECHARGE} s`
 			)}.`
+	end
+	if trick == "Impale" then
+		local impale = TricksCore.TRICKS.Impale
+		return impale.Name,
+			`The legs stab the monsters within their reach on their own for {accent(`{impale.STAB_SHARE}x`)} your gun's shot. Every {accent(
+				`{impale.KILLS} kills`
+			)} they impale every monster within {accent(`{impale.RADIUS} studs`)} for {accent(`{impale.SHARE}x`)}.`
+	end
+	if trick == "Bite" then
+		local bite = TricksCore.TRICKS.Bite
+		return bite.Name,
+			`The legs bring the monsters that fall within their reach to your fangs: each one eaten gives {accent(
+				`{bite.HEAL} health`
+			)} back and {accent(`+{percent(bite.STACK)}`)} damage for {accent(`{bite.SECONDS} s`)}, up to {accent(
+				`+{percent(bite.MOST)}`
+			)}. Everything you hit is poisoned.`
+	end
+	if trick == "SilkTrail" then
+		local silk = TricksCore.TRICKS.SilkTrail
+		return silk.Name,
+			`Running lays webs behind you for {accent(`{silk.SECONDS} s`)}: monsters that cross them are slowed {accent(
+				percent(silk.SLOW)
+			)} for {accent(`{silk.SLOW_SECONDS} s`)}.`
+	end
+	if trick == "SoulJar" then
+		local jar = TricksCore.TRICKS.SoulJar
+		return jar.Name,
+			`Every monster that dies within {accent(`{jar.RADIUS} studs`)} sends its soul into the jar ({accent(
+				`{jar.TWICE}`
+			)} for your arcane kills). At {accent(`{jar.FULL} souls`)} it opens: for {accent(`{jar.SECONDS} s`)} its rays strike the monsters round you, {accent(
+				`{math.round(1 / jar.RAY_EVERY)} a second`
+			)}, each dealing {accent(percent(jar.RAY_SHARE))} of your gun's shot.`
+	end
+	if trick == "Trophies" then
+		local trophies = TricksCore.TRICKS.Trophies
+		return trophies.Name,
+			`Every {accent(`{trophies.KILLS} melee kills`)} hang a skull on your belt, up to {accent(`{trophies.MOST}`)}. A blow breaks one: the skull takes {accent(
+				percent(1 - trophies.TAKEN)
+			)} of it and bursts, dealing {accent(percent(trophies.SHARE))} of your gun's shot to every monster within {accent(
+				`{trophies.RADIUS} studs`
+			)} and throwing them back.`
 	end
 	if trick == "Stomp" then
 		local stomp = TricksCore.TRICKS.Stomp

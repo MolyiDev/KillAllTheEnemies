@@ -557,7 +557,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		BorderSizePixel = 0,
 		CanvasSize = UDim2.fromOffset(0, canvasHeight),
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		-- Nor while a slot waits for a key: a wheel notch is a key it can take.
 		ScrollingEnabled = function()

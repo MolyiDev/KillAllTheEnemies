@@ -105,6 +105,25 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   sound or an image is reviewed in rounds first. "Make" or "remake" ends at the source file and its previews.
 - **Enemy rigs:** `tools/rig/` builds R6 enemy rigs into `Assets/models/Enemies/` (gitignored); Models.md sections
   7-8 for the contract and the upload. The scripts still paint the anime zombie: the stud look is a new paint pass.
+- **A creature in the bosses' flat style, generated into Blockbench** (`Assets/models/Abilities/GiantSkeleton/`,
+  the Lich's giant skeleton: `skeleton.py` on the Brute zombie's hull kit, a mesh a piece and a group a bone, flat
+  colour from one map; `shots.py` renders it with no Blockbench). Bones join as a real skeleton's do (look the
+  anatomy up first) and pieces that join are built from shared corners; a face is one frame laid out on named
+  corners. A head or a set of teeth sent back twice is answered with several looks from one table of numbers
+  (`skeleton.py heads`, `teeth`), side by side and in one Blockbench tab, the current one first. A face is judged
+  from the floor where a player stands, a mouth with the jaw open as well as shut; teeth are their own lighter
+  material with dark behind them, uneven along the row, the two sides exact mirrors. Models.md section 42. Its rig and
+  clips are `anim/` beside it (the clips are numpy functions of time on the generator's own blocks; `skel_clips.py
+  measure` before a film, `sheet` for poses with no Blender): Animations.md section 35.
+- **A creature's blow** (a slam, a swing: Animations.md section 35, "Before authoring a creature's blow", four
+  rounds on the giant skeleton): look up how the real move is done before authoring it; write the wind-up in the
+  body's (chest's) frame and the blow in the world's, and read the wrist and elbow from the shoulder in the chest's
+  frame before any render (a hand placed in the world under a body that turns away ends up in front of the chest);
+  the hands go up and back past the head, body then elbow then forearm then wrist; a hammer blow lands on the little
+  finger's side of the fist; a limb never spins about its own length (the forearm takes the hand's roll); the other
+  limb does one plain job; two fists land apart. **What is worn on a limb goes with it, short of turning over, and
+  the limb is kept to what it covers** (a pauldron: 0.8 of the arm's swing, the upper arm no higher than level). A
+  jump of studs in one frame is a direction or a shortest turn worked out from something passing through zero.
 - **Seeing effects and UI offline:** `ror` (model or effect to PNGs and MP4), `ree` (Luau against an emulated engine)
   and `rur-native` (Roblox UI), in `~/.local/bin`, docs in `~/.local/share/roblox-tools/`. Point `ROR_ROBLOX_CONTENT`
   (ror, ree) **and** `RUR_ROBLOX_CONTENT` (rur) at Vinegar's Studio `content` folder, or built-in fonts and textures
@@ -136,15 +155,18 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   passes before an upload (it names a gun that needs `keep_winding`): Roblox draws one side of a face, Blockbench and
   Blender's previews both, so a face wound inside out is missing only in the game (Models.md section 21).
 - **Equipment models** (`Assets/models/Equipment/`): `packs/fit_fine.py` fits a bought Minecraft armour pack
-  (Berserk, Mage) onto R6 at 0.125 studs a pixel (what the game wears since 2026-12-01; `packs/fit_r6.py` is the first,
-  quarter-stud fit, kept), `blocky/make_equipment.py` builds our own pieces in that style at the same pixel,
+  (Berserk, Mage) onto R6 at 0.125 studs a pixel (the style and pixel everything is built in; the two sets themselves
+  were taken out of the game on 2026-12-04, their sources kept; `packs/fit_r6.py` is the first, quarter-stud fit), `blocky/make_equipment.py` builds our own pieces in that style at the same pixel,
   `check_faces.py` finds faces that flicker, `export_obj.py` writes one mesh a body part with its attachment and a
   texture with gutters, then `to_fbx.py` (Blender), `upload.py` (Open Cloud) and `build.sh` make
   `equipment_models.rbxm`, which Rojo maps into both places. The rules the user set: a worn piece's pixel is
   measured against the body and the guns before building; what goes round a body part grows with it and everything
   else keeps its pixels; pieces that met in the pack still meet; no flicker (any two faces in one plane); the body
   never shows where the pack hid it; a piece goes round a body part and never through it (the head too: look at
-  the neck with the helmet off). The fit prints a count
+  the neck with the helmet off). **The head is round** (R6's own, which every avatar wears: `bbfile.HEAD_PROFILE`,
+  a cylinder 4.78 units in radius with rounded rims, never the box it fits in): what goes round it is a square with
+  its corners cut, a flat plate sits only where its side is straight, and a helmet's openings close on it
+  (Models.md section 41; `blocky/heads_preview.py` shows every head piece on it). The fit prints a count
   for each of those: read them before showing anything. **Never write a property into a model
   file by hand** (`ResampleMode` in the `.rbxm` left every MeshPart Rojo synced a blank box): after any change to a
   model file, count blank MeshParts in a playtest. Models.md section 22 is the method and the rounds it took.
@@ -287,9 +309,11 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
 - **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window (after a blow, 0.35 s in which only
   a harder one lands, for what it is over the hardest so far: a crowd costs its hardest blow a window, and a scratch
   never shields a body from a boss's), regeneration, no auto-respawn,
-  avatars loaded whole by `GlobalServer.Utils.loadCharacter` (R6 from the place's avatar type; never strip the
-  description, or the player loses limbs and accessories), and the InstanceId handshake (announced, acknowledged by
-  every client, then registered).
+  avatars loaded by `GlobalServer.Utils.loadCharacter` (R6 from the place's avatar type, on the body equipment is cut
+  to: `fitBodyAsync` sets the description's torso and limbs to 0 and keeps the player's own head, **which is their
+  face**, on its own round shape, replacing only one that measures bigger than the round head; never set `Head` to
+  0 for everybody or strip the rest of the description), and the InstanceId handshake
+  (announced, acknowledged by every client, then registered).
 - **EnemiesService**: spawn / damage / kill / remove, `DamageMultiple` / `KillMultiple` (one event per volley per
   player), immunity, the stagger, the boss bar. Events go only to the body's AOI subscribers.
 - **AOIService**: per-player area-of-interest subscriptions and camera state. A client only ever holds rows and rigs
@@ -297,7 +321,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
 - **EnemyAttacksService** + **TelegraphCore**: every non-melee enemy attack. The ground warning is the hitbox (a
   Circle, Ring, Cone or Line over its FOOTPRINT: the nav nodes flooded from the floor under its centre through
   step-sized links, so it runs up a stair but never onto a deck over it, off a ledge or through a wall). Both sides
-  flood the same grid, so `TelegraphController` draws exactly what hits.
+  flood the same grid, so `TelegraphController` draws exactly what hits. How a warning looks is
+  `GlobalClient/Utils/floorWarning`, which a player's own aim on the floor (the Ghost Axe's rectangle, Frenzy's
+  landing) draws with too, in its class's colour: a new player warning is a `floorWarning.NewFlat`, never a look of
+  its own.
 - **WeaponService** + **GunsCore**: guns (`Data/Guns`: the BlockyGunz pack's twelve and the Starter Minigun; models in
   `ReplicatedStorage.Models.Guns` from `Assets/models/Guns`). A gun is a Tool built from its model
   (`GlobalServer.Utils.buildGunTool`). The client sends only its aim point and whether the aim is held
@@ -352,6 +379,12 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   puts in `WeaponController.SpellCasters`, and every other gun is data alone. A melee weapon (Hold "Melee", the
   Spatula) has a `Tip`, not a Muzzle, and poses itself (`SpatulaController`, `ViewmodelController.Posers`); the bodies
   it kills fly the server's flights through `Client/Utils/launches` (Models.md 26, VFX.md 52).
+  **A melee weapon's first person shows what third person does**, where each move goes (the middle, a side, up) and
+  how far (a swing may leave the view; never shrink one to keep the weapon on screen), but is keyed on the screen on
+  the swing's own clock, never the body's pose seen from the eye (the Double Axe's `axeMotion` `VIEW_KEYS`: Viewmodel.md
+  section 20). When first person "looks strange", compare it with third person move by move before restyling. A pose
+  for rigid R6 arms is searched for numerically before it is keyed (`GunSources/DoubleAxe/hold/slam_plan.py`,
+  Animations.md 31).
   Console: `gun <name>` swaps the gun.
 - **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each, listed from
   `Data/Abilities`; everybody is Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and
@@ -364,6 +397,67 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   foam holds a body and makes it `Components.Brittle`; the Orbital Cannon lands where aimed, then goes after the
   nearest boss in its reach or the thickest crowd at a capped speed, and overkills what it touches. Client:
   `AbilityController` and its kinds over `Utils/decoyFx`, `foamFx`, `orbitalFx`. Console: `ult` fills the meter.
+  **Every ability aims at what is under the crosshair** (`Local.AimPoint`, the guns' rule), a charge's steering too
+  (Bull Rush steered by the camera's forward until 2026-12-05). **A move that carries the body or grows toward its
+  blow holds the lens wider through it and closes it on the blow** (`fovPunch.Hold(key, degrees, seconds)`, let go
+  with 0: Bull Rush's charge, the Ghost Axe's jumps, Frenzy's leap), never a punch that widens on the landing.
+  **The Minotaur's** (PlanAbilities.md, VFX.md 66; numbers in `Shared/Core/BullRushCore`, `GhostAxeCore`,
+  `FrenzyCore`): Bull Rush carries a heap ahead of the charger (`EnemyMovementService.Carry`; every client draws it
+  on the horns through `EnemiesController.Drive`) and dumps it with a roar's shockwave (at once, skidding, when
+  pressed again: a kind's `Recast`), or slams it against a wall found ahead along its real heading as it closes, a
+  step over the floor (`BullRushCore.WallAhead`: a counter is a wall, a stair is not), never once it has stuck: the
+  caster's client claims it a round trip plus the slam's flight ahead (`BullRushWall`, with its seconds to contact),
+  the server grants it when it finds the wall too and says when it lands (`BullRushEnded`'s last value), and the
+  caster's client throws the slam so it lands just before its body meets the wall (0.03 s at 0 and 200 ms of ping,
+  measured);
+  the Ghost Axe grows in three jumps and comes down on a second press (a kind's `Recast`; its client asks for the
+  press itself after the last jump, `Wants`); Frenzy's body is grown by every client itself
+  (`GlobalClient/Utils/bodyScale`) and it boosts the other abilities through the leaf `AbilityService/Empower`,
+  which no kind reads another for. **An ultimate makes weapons stronger only by adding to its caster's passives**
+  (`TEmpower.Passives`: Frenzy's Damage and Area), which whatever sums passives in the place adds in (the match's
+  `Utils/passives`, the range's shots) and every client shapes with too (`wornEquipment.SetBoosts`): never a number
+  of its own on a weapon. A class passive that does something is a kind too (`TClassPassive.Kind`, `Passives/` on
+  both sides). A kind that runs the local body writes `AbilityController/Steer`, and **the body faces where it is
+  run, never the aim** (`Steer.Face`, read by CameraController before the crosshair; `BodyPoseController.Ahead` for
+  the torso, head and gun on every client).
+  **The Lich's** (PlanAbilities.md, VFX.md 67; numbers in `Shared/Core/LichCore`): the Doom passive holds a curse on
+  the toughest body near its Lich (`DebuffsService.HoldCurse`: set, never stacked) and the Doomed are a leaf
+  (`AbilityService/Doomed`); Corpse Lance's spikes come up out of a crater in the floor over the crowd's heads and
+  dive through their bodies into the floor (another crater); it fires from piles of bones only (`AbilityService/
+  Corpses`; where a body merely died is not kept: nothing is drawn there) and fills a cast to its least out of the
+  floor round its Lich (**an ability always does something when pressed**), each spike dealt as it lands; the Grasp
+  of the Grave's hand is moved by the server and steered as it slides, never turned standing (`LichCore.GraspSteer`,
+  shared with its film: a crowd nearer than its palm lands is ploughed past and come back round onto in an arc; **a
+  thing that hunts is seen to travel**: work its reach out against where its targets usually stand), hurts and
+  shoves what its forearm ploughs through, topples onto its crowd as it slides on, one motion that never stops
+  (`LichCore.GraspSlid`), and pulls what its palm kills under on each client (`Client/Utils/sinks`, read by
+  EnemiesController as `blasts` is); the marked body dies into a pile of bones (two for a Grasp's kill); Doomsday's two guards rise either side
+  of their Lich, out of the ray's way, then hunt on their own once each is up (`LichCore.GuardGoes`; the server moves
+  them: `DoomsdayGuardsMoved`), never into another guard or the burning ray nor onto another's crowd while there is
+  another, and strike for it (`LichCore.BLOWS`); they cannot be hurt, flinch when an
+  enemy's warned blow lands on them (`doomsdayFx.Struck`) and die one after another at the end (`LichCore.GuardEnd`,
+  Animations.md 38), its ray is aimed by its caster's
+  client (`Wants`, which asks again while it burns: it is steered as a heavy thing, `LichCore.RaySteer`, its far part
+  bending after its near part, `LichCore.RayPoint`), burns a wall as the Laser Cannon's beam does, runs level to the first wall and has no warning on the floor: its charge is its warning
+  (`Client/Utils/doomRayFx`: magic circles, a ball filling with streaks, then the Laser Cannon's ribbons), and it
+  empowers one kind only (`TEmpower.Kinds`). Drawn by `Client/Utils/lichFx` and the modules over it; **its models are rigs of rigid pieces posed by code** (`lichFx.NewRig`, `lichRigs`: Animations.md
+  36) but the giant skeleton, one skinned mesh on clips (`LichCore.GUARD_CLIPS`); all of them are
+  `Models.Lich` (`Assets/models/Abilities/Lich/build.sh`). **A player ability's reach is drawn on the floor only
+  where its player cannot tell where it will land** (the Ghost Axe's fixed reach, Frenzy's steered leap: the user's,
+  2026-12-05), as an enemy's warning is, through the one warning code (`Client/Utils/floorWarning`), never for what
+  finds its own target in plain sight (the Lich's hand, the guards' blows), and **a blow's ring and marks are the house look's squares** (a `Ring` and `Print`
+  template a kit, never a ring or a line of solid Beam: VFX.md 66's third round). That verdict was the Minotaur's: the Double Axe's
+  crack line and blades of light are solid Beams the user likes and they stay (VFX.md 68); never restyle a piece nobody
+  complained about.
+  **The server never scales a body that is moving** (`GlobalServer/Utils/bodySize` is for a body as it loads or
+  changes class): `Model:ScaleTo` there writes every part's place from the server's stale copy and pulls the
+  client's own body back to it (Frenzy's leap never left the floor, 2026-12-05).
+  **A body can be bigger than an avatar** (`TClass.BodySize`, an ultimate): anything a client hangs on a body or
+  poses it with reads the root's size (`Size.Y / 2`), as BodyPoseController, EquipmentWearController and every
+  weapon controller do (`GlobalClient/Utils/bodyFit`: a motion stays keyed for an avatar and its frames are grown as
+  they are written; what is measured off a held tool is kept at the tool's unit size, and a Weld's rest is written
+  back at the tool's size now; first person's copy is always the tool's own size); a stud offset written for an
+  avatar's own size is wrong on it (Animations.md 34).
 - **DefenseService**: placement validated on the nav grid; barricades block nodes and are the barricade field's
   targets; turrets shoot the nearest enemy and credit their owner.
 - **EquipmentService** (global) + **EquipmentCore**: pieces kept for good (`Data/Equipment`, `TProfile.Equipment` by
@@ -371,15 +465,23 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   worn ones add (`StatOf`: max health in CharacterService, armor on each blow, kill Gold in RoundService, damage in
   EnemiesService, ability haste in AbilityService and, for the client's own count, `GlobalClient.Utils.wornEquipment`);
   **EquipmentDropsService** rolls a boss's pieces for every player as it dies. **A set** (`TEquipment.Set`,
-  `EquipmentCore.SETS`: Berserk, Mage) adds its own stats once one of its pieces is in every slot. **A skin** is the
+  `EquipmentCore.SETS`: the bosses' Tyrant and Brood) adds its own stats, or ties its pieces' tricks together, once
+  one of its pieces is in every slot. **A skin** is the
   piece's own record with another model's look (`TEquipment.Skins`, `EquipmentCore.Look`; owned and picked per piece
   in `TProfile.Equipment.SkinsOwned` and `Skins`, on the equipment screen's swatches), as a gun's is. Every client
   draws everybody's shown pieces in their looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
   Folder a piece and look, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
   can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). A mesh with a `Pivot` moves on the
   body (`EquipmentWearController/Joints`: the Rex Legs' tail bones and the Rex Skull's jaw, springs the body's motion
-  and the tricks drive; Animations.md 29). Lobby screen: the classes screen's
-  EQUIPMENT tab (`EquipmentController`). Console: `gear give <piece|all>` / `gear clear` / `gear skin <piece> [look]`.
+  and the tricks drive; Animations.md 29; its `Brood`: the Spider Legs' six two-piece legs, the abdomen and the fangs,
+  each Pivot in its joint's own frame, Animations.md 30; its `Phylactery` and `Trophies`: the floating lantern, its
+  lid, skull, fire and chain, and the belt's six skulls, Animations.md 32). **A piece that floats off the body rides
+  the root, never the Torso**, and trails it round an arc (where the body is and which way it faces on two springs,
+  its lag eased, never clamped): 3 studs out, every clip and lean of the Torso and a hard clamp on a run shook it
+  (measured: the second difference of its world position read at the last render step). A tell for "about to fire"
+  never runs on a state shown out of play (a jar drawn full in the lobby trembled all the time). Lobby screen: the
+  classes screen's EQUIPMENT tab (`EquipmentController`). Console: `gear give <piece|all>` / `gear clear` / `gear skin
+  <piece> [look]`.
 
 ### Enemies and navigation
 
@@ -398,7 +500,7 @@ This is the part that makes the game: keep its rules when the enemies change.
   section 17): a one-shot that runs out drops its pose in one frame and the engine's fade is linear. A fade asked of
   `EnemiesController` becomes a blend, every one-shot is watched to its end, and a hand-over the camera holds on (an
   intro's end) is authored into the clip instead.
-- **A kill ragdolls** on the client (`Client/Utils/ragdoll`), colliding with the floor only (raycasts at
+- **A kill ragdolls** on the client (`GlobalClient/Utils/ragdoll`, which the lobby range's dummies use too), colliding with the floor only (raycasts at
   `Workspace.Arena`), then sinks and is destroyed; `MAX_CORPSES` caps them. A corpse keeps its own Highlight, the
   kill's flash fading into ash (`stepCorpseHighlight`), the first to give way at the cap: a rig's texture is a
   `TextureID`, so nothing else can tint it. An **overkill** (a blow worth 4x max health, decided by
@@ -464,6 +566,19 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   preview shows it (four feet landing together ticked under one, 2026-11-27). A boss kit throws its templates through
   `Client/Utils/kitLayers` (`Place`: a fresh copy a burst a frame; never keep what it returns); anything else that
   can throw one template from two places in a frame takes its copies in turn (`gunFx`, `enemyImpacts`).
+- **A drawn thing is written only when it changes, and sized from a small set**: a row of Beams or Attachments that
+  does not move is laid once, not each frame of its life (the Double Axe's slash and fissure, VFX.md 64: each write is
+  an engine call), and `kitLayers.PlaceSized` keeps a copy of a template for every size it is asked for, so a size
+  worked out from a moving number (a holder's health) makes copies without end: round it to a few steps.
+- **The floor a blow breaks** is `Client/Utils/brokenFloor` (stud chunks of the floor in its colour: a crater, left
+  open on a side by its `shape`, or single slabs along a crack): reach for it when a finisher hits the floor, and for
+  the rarity's bar film the weapon beside its tier's best first (VFX.md 64).
+- **A thing far over the play is scenery, not a burst** (a storm's clouds, VFX.md 67): `fxBudget` thins or drops
+  what is far from the camera's focus, so it is fed with the focus as its place (`lichFx.Feed`'s last argument), and
+  its emitters sit in a box that stands by itself (`lichFx.Stand`), never welded to a far part.
+- **The sweep over every kit** (a deep tone among the bright, ramps that end dark, staged beats, sparks that jump and
+  hang, something left after): PlanVfx.md is the order of work and what the user has already said, VFX.md 68 the study
+  behind it. Each kit is filmed before and after first (`Assets/effects/vfxpacks/film` is the Double Axe's).
 - A new boss's effects: VFX.md section 44 is the order of work and what the user expects (the last boss's weight,
   nothing appearing in one frame, no Neon lines on the floor), section 43 the Spider Queen's kit to start from.
 - An explosion carries the shared glow (`kit.afterglow`, `rays`, `streaks`, `pops`, `glints` in
@@ -484,6 +599,14 @@ The lobby has no `Workspace.Arena`, and `sightCast` with no params casts at the 
 nothing: a client that needs the lobby's floor or walls (an effect landing, a lash lying on the floor, a wall a crack
 stops at) casts with params including `Workspace.Lobby`, as `stepFx` and `WhipController` do (the range's own code,
 both sides, uses `RangeCore.SightParams`).
+
+**The range's dummies are the match's zombies** (2026-12-04, the user: a grab "works bad, probably because those
+zombies are not really skinned meshes"): each is drawn as the stand-in monster's skinned rig (`RangeController/Rigs`:
+`RangeCore.STAND_IN`'s model and clips, Idle while the range is drawn, its Attack for a biter's swing), the place's part
+dummy hidden on the client, and a kill ragdolls with a match corpse's numbers (`GlobalClient/Utils/ragdoll`), the dummy
+dropping back onto its stand as a match zombie arrives. A trick that works on bodies is tried there as it plays in a
+match. The rigs face their own +Z (as `EnemiesController`'s `buildTarget` has it) and their Idle keys Root: placed by
+their feet's frame, turned half round, and a fall starts from the frame last placed, never Root's Transform.
 
 The lobby's screens (classes, weapons, index, quests, daily, settings, codes, shop) are one up at a time: opening one
 from over another goes through `LobbyController`'s `swapTo` (the screen up leaves, then the new one comes in), and a
@@ -862,6 +985,10 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   (`EquipmentTricksService.Force`) skips the landing's guards, and a probe on it passed while every real jump-stomp
   was thrown away (2026-12-04). In the lobby the tricks play only inside the range (`RangeCore.IsInside`), the
   console's too: stand the body at a booth first; the range's lane dummies all stand 27 studs or more from a booth.
+  A piece put on through the client's `Equipment.Equip` can still be drawn as something else: the slot may be drawn
+  bare (`Equipment.Hidden`) or dressed as a cosmetic set by an earlier equip (`Equipment.Cosmetics`, set only when
+  empty), and other sessions' playtests save their own gear to the same Studio profile. Read both from the profile
+  first and use `Equipment.Show` / `Equipment.Cosmetic` (2026-12-04: the Phylactery "worn" and nothing drawn, twice).
 - Another Claude session may be using the same Studio (2026-11-27: a balance session's probe had stubbed
   `CharacterService.Kill` in the playtest this one was reading, and two runs did nothing with no error). A playtest
   that behaves as the code cannot: `ListAgents`, ask, and start a fresh one. Say so to the others before stubbing a

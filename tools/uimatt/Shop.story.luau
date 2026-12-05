@@ -21,6 +21,8 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Screen)
+local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
+local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 
 local source = vide.source
 local create = vide.create
@@ -39,8 +41,93 @@ local SWAPS = {
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
 local MOMENT_AT = 0.2
+-- The bench's backdrops, not uploaded yet (Assets/ui/shop/backdrops/make.py).
+local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"
+local BACKDROP_FILES = {
+	Stud = "stud_tile.png",
+	Glow = "glow_soft.png",
+	Minotaur = "scene_minotaur.png",
+	Lich = "scene_lich.png",
+	Showroom = "scene_showroom.png",
+	Starter = "scene_starter.png",
+	Arsenal = "scene_arsenal.png",
+	Crystals = "scene_crystals.png",
+	Halftone = "scene_halftone.png",
+}
+for key, file in BACKDROP_FILES do
+	Backdrop.IMAGES[key] = BACKDROPS .. file
+end
+
+-- The guns' and the equipment's meshes and maps are the group's, which offline delivery refuses: each MeshPart is
+-- swapped for a Part with a SpecialMesh reading the local copies (Assets/models/Guns/meshes, Assets/models/Equipment/
+-- meshes, the BlockyPack's exports), so the gun pictures and the hero's 3D scenes draw here. The renderer also needs
+-- ROR_ROBLOX_CONTENT set for its 3D viewports, or a plain part fails the whole scene.
+local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
+local GUN_MAPS = {
+	["100036537405007"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ak47/color.png",
+	["123122571772995"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/AutoShotgun/color.png",
+	["79352291224943"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Boombox/color.png",
+	["82417911516670"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DiceCup/color.png",
+	["77315466553164"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DoubleAxe/color.png",
+	["108285453674022"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DoubleBarrel/color.png",
+	["109360408598305"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Dragunov/color.png",
+	["88845710480669"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/ElectricGuitar/color.png",
+	["129402492315711"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/EyeBook/color.png",
+	["84155453037912"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Fireball/color.png",
+	["122200788575353"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Glock19/color.png",
+	["121005174255654"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/GrenadeLauncher/color.png",
+	["89575622716420"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/HandCrossbow/color.png",
+	["118413824462244"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/LaserCannon/color.png",
+	["103772031026569"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/LightningStaff/color.png",
+	["84528452383930"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M107/color.png",
+	["97882098715787"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M16/color.png",
+	["133912397940449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M249/color.png",
+	["118799712711918"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/MultiPistol/color.png",
+	["107605531020006"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/PoisonFlask/color.png",
+	["135043427823637"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Revolver/color.png",
+	["125342013851444"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/RocketLauncher/color.png",
+	["94039838974705"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Scar/color.png",
+	["111427357403165"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Spas12/color.png",
+	["127440308453564"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Spatula/color.png",
+	["123853532110115"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ump45/color.png",
+	["128290269736946"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Uzi/color.png",
+	["80436560515607"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Whip/color.png",
+}
+
+local function swapMeshes(folder: Instance, meshRoot: string, mapOf: (string) -> string)
+	for _, handle in folder:GetDescendants() do
+		if not handle:IsA("MeshPart") then continue end
+		local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+		local stand = Instance.new("Part")
+		stand.Name = handle.Name
+		stand.Size = handle.Size
+		stand.CFrame = handle.CFrame
+		stand.CanCollide = false
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = meshRoot .. string.match(handle.MeshId, "%d+")
+		local map = if surface then surface.ColorMapContent.Uri else handle.TextureID
+		mesh.TextureId = if map and map ~= "" then mapOf(string.match(map, "%d+")) else ""
+		mesh.Parent = stand
+		for _, child in handle:GetChildren() do
+			if not child:IsA("SurfaceAppearance") then child.Parent = stand end
+		end
+		stand.Parent = handle.Parent
+		local model = handle.Parent
+		if model:IsA("Model") and model.PrimaryPart == nil then model.PrimaryPart = stand end
+		handle:Destroy()
+	end
+end
+swapMeshes(ReplicatedStorage.Models.Guns, MODELS .. "Guns/meshes/", function(id)
+	return GUN_MAPS[id] or ""
+end)
+swapMeshes(ReplicatedStorage.Models.Equipment, MODELS .. "Equipment/meshes/", function(id)
+	return MODELS .. "Equipment/meshes/" .. id .. ".png"
+end)
 -- The section each moment opens on, and a scroll past it for the moments about the class bundle.
 local SECTIONS = { Bundles = "Bundles", Gems = "Gems", Passes = "Passes", Restricted = "Passes", Mega = "Gems" }
+-- The hero's page each moment opens on.
+local PAGES = { Page2 = 2, Turn = 2, Granted = 2, Page3 = 3 }
 local SCROLLS = { Mega = 1500, Bottom = 99999 }
 
 local function swapImages(root: Instance)
@@ -78,14 +165,27 @@ return {
 			"Page2",
 			"Turn",
 			"Pick",
+			"Page3",
 		},
+		-- The bench (Parts.Looks): the shipped look first in each.
+		Art = { "Showcase", "Studs", "Scenes" },
+		Hero = { "Picture", "Pose", "Turntable", "Move" },
+		Sticker = { "Ribbon", "Slap", "Plaque" },
+		Exclusive = { "None", "Tag", "Foil" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		Parts.Looks.Art = props.controls.Art()
+		Parts.Looks.Hero = props.controls.Hero()
+		Parts.Looks.Sticker = props.controls.Sticker()
+		Parts.Looks.Exclusive = props.controls.Exclusive()
+		-- The Lich bundle is not made on Roblox yet: the bench shows it anyway.
+		Parts.Looks.Unmade = true
+		Parts.FillHero()
 		local at = os.clock() + MOMENT_AT
 		local owned = {}
 		if moment == "Owned" then
-			owned = { Vip = true, DoubleGems = true, StarterPack = true, SurvivorBundle = true }
+			owned = { Vip = true, DoubleGems = true, StarterPack = true, MinotaurBundle = true }
 		end
 
 		local state = {
@@ -98,7 +198,7 @@ return {
 			HasFeatured = source(moment == "Owned"),
 			FeaturedEndsAt = source(os.time() + ShopCore.FeaturedSecondsLeft(os.time())),
 			Clock = source(os.time()),
-			Page = source(if moment == "Page2" or moment == "Turn" or moment == "Granted" then 2 else 1),
+			Page = source(PAGES[moment] or 1),
 			PagePrev = source(1),
 			PageStep = source(1),
 			PageAt = source(if moment == "Turn" then at else -math.huge),
@@ -137,8 +237,8 @@ return {
 			end
 			if os.clock() < grantAt then return end
 			grantAt = math.huge
-			state.Owned({ SurvivorBundle = true })
-			state.GrantedAt({ SurvivorBundle = os.clock() })
+			state.Owned({ MinotaurBundle = true })
+			state.GrantedAt({ MinotaurBundle = os.clock() })
 		end)
 
 		local root = create("Frame")({

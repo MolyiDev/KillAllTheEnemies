@@ -1,4 +1,4 @@
--- Headless check of the death ragdoll (Game/Client/Utils/ragdoll) on the R6 zombie's rest shape (tools/rig): a body
+-- Headless check of the death ragdoll (Global/Client/Utils/ragdoll) on the R6 zombie's rest shape (tools/rig): a body
 -- standing on the floor knocked over from every direction, and one killed mid-air over a drop. Reports how long the
 -- fall takes, how flat the body ends up, and how far any limb stretched. Run from the repo root:
 --   lune run tools/lune/ragdoll.luau "$PWD"
@@ -8,7 +8,7 @@ local H = require("./harness")(process.args[1])
 
 local Vector3 = roblox.Vector3
 local CFrame = roblox.CFrame
-local Ragdoll = H.require("StarterPlayer/StarterPlayerScripts/Client/Utils/ragdoll")
+local Ragdoll = H.require("StarterPlayer/StarterPlayerScripts/GlobalClient/Utils/ragdoll")
 
 -- tools/rig/r6_zombie.py's body (Roblox's R6 with the classic head), centred on Y: 5.1 tall, feet at -2.55. The same
 -- numbers EnemiesController measures off a rig.

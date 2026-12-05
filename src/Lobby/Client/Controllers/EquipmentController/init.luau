@@ -28,15 +28,6 @@ local PIECES = DataCore.Equipment.ById
 -- The folder EquipmentWearController keeps a character's pieces in: the stage's copy is dressed by the stage instead.
 local WORN_FOLDER = "Equipment"
 -- The sound a piece put on makes, by its rarity: the upgrade pick's, as the screen's own cue on the UI bus.
-local PICK_SOUNDS = table.freeze({
-	Common = "PickCommon",
-	Uncommon = "PickUncommon",
-	Rare = "PickRare",
-	Epic = "PickEpic",
-	Legendary = "PickLegendary",
-	Mythic = "PickMythic",
-})
-
 local EquipmentController = {}
 
 -- How long the classes page stays drawn under this one as it comes up: its stage takes that long to go.
@@ -277,7 +268,7 @@ local function answer(
 	stamp(state.ChangedAt)
 	local item = PIECES[pendingItem]
 	if (pending == "Equip" or pending == "Cosmetic") and item then
-		SoundsCore.PlayUINamed("UI.UpgradePick", PICK_SOUNDS[item.Rarity])
+		SoundsCore.PlayUINamed("UI.UpgradePick", Parts.RARITIES[item.Rarity].Pick)
 	else
 		SoundsCore.PlayClick()
 	end

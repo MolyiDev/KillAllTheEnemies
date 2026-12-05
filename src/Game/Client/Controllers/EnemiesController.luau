@@ -16,16 +16,20 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local EquipmentTricksController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentTricksController)
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local MatchController = require(script.Parent.MatchController)
+local Bodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Bodies)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
+local sinks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.sinks)
 local flaskFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flaskFx)
-local Ragdoll = require(script.Parent.Parent.Utils.ragdoll)
+local Ragdoll = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ragdoll)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -33,7 +37,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemyPacker = require(ReplicatedStorage.Shared.Packers.EnemyPacker)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
@@ -121,6 +125,11 @@ local Tune = table.freeze({
 	-- After a corpse's flash, its own Highlight comes over it in ash, to this transparency over this long, so in a crowd
 	-- the dead read apart from the living at a glance. It is the first Highlight to give way when the budget is full.
 	CORPSE_ASH_COLOR = Color3.fromRGB(38, 36, 42),
+	-- An eaten head's skin when its type gives none (TakeHead), how far from the body's feet its corpse is looked for,
+	-- and its middle under the top of the rig (R6's, at its size).
+	CORPSE_SKIN = Color3.fromRGB(120, 150, 95),
+	CORPSE_TAKE_REACH = 4.5,
+	CORPSE_HEAD_DOWN = 0.6,
 	CORPSE_ASH_TRANSPARENCY = 0.35,
 	CORPSE_ASH_SECONDS = 0.3,
 	-- A body the Poison Flask killed melts: the ash that comes over it is the poison's green, and lit.
@@ -203,11 +212,7 @@ local BASE_RENDER_DISTANCE = if IS_PHONE then Tune.TOUCH_RENDER_DISTANCE else Tu
 local MAX_RENDER_DISTANCE_SQ = Tune.MAX_RENDER_DISTANCE * Tune.MAX_RENDER_DISTANCE
 
 -- The R6 contract's limbs, in the order the ragdoll's limb ends are numbered (tools/rig/r6_zombie.py).
-local LIMB_NAMES = table.freeze({ "ArmLeft", "ArmRight", "LegLeft", "LegRight" })
-local LIMB_IS_LEG = table.freeze({ false, false, true, true })
--- The R6 zombie's proportions (tools/rig/r6_zombie.py): legs 2 tall, torso 2, at the rig's size. The size is read
--- off the bones (hips over feet), not the extents, which grow with whatever hair or headgear a rig wears.
-local R6_HIPS_HEIGHT = 2
+local LIMB_NAMES = Ragdoll.LIMB_NAMES
 
 local EnemiesController = {}
 
@@ -322,18 +327,7 @@ local rigQueue: { number } = {}
 local rigQueueHead = 1
 local rigQueueTail = 0
 
--- A rig's rest pose as the ragdoll needs it, measured once per template. Rest frames are the bones' world CFrames
--- with every Transform at identity, so a bone's Transform can be solved from where the ragdoll puts its segment.
-type TRagdollRig = {
-	shape: Ragdoll.TRig,
-	scale: number,
-	rootRest: CFrame,
-	rootRestInverse: CFrame,
-	torsoRest: CFrame,
-	torsoRestInverse: CFrame,
-	limbRest: { CFrame },
-	limbRestInverse: { CFrame },
-}
+type TRagdollRig = Ragdoll.TSkinRig
 -- nil when the rig has not got the R6 bones: such a body vanishes when killed.
 local ragdollRigs: { [number]: TRagdollRig | false } = {}
 
@@ -357,6 +351,12 @@ type TCorpse = {
 	gravity: number?,
 	-- What comes over it in place of the ash (Tune.MELT_COLOR for a body the poison killed).
 	ashColor: Color3?,
+	-- Its skin, when its type says (TEnemy.Colors).
+	skin: Color3?,
+	-- Its head taken to be eaten (TakeHead).
+	isBeheaded: boolean,
+	-- How fast it goes under, when not at SINK_SPEED (a body pulled under: Utils/sinks).
+	sinkSpeed: number?,
 }
 local CORPSE_STUB: TCorpse = {
 	model = nil :: any,
@@ -372,6 +372,7 @@ local CORPSE_STUB: TCorpse = {
 	highlight = nil,
 	flashRemaining = 0,
 	ashShare = -1,
+	isBeheaded = false,
 }
 local corpses: { TCorpse } = {}
 
@@ -535,48 +536,6 @@ local function reserveFor(dataId: number): { TData.TEnemyModel }
 	return reserve
 end
 
--- The rest pose's shape off the rig's own bones: limb joints exactly where the rig turns them, the torso box and
--- head at R6's proportions for the rig's height.
-local function buildRagdollRig(template: TData.TEnemyModel): TRagdollRig?
-	local part = template.PrimaryPart
-	local root = part.Root
-	local torso = root:FindFirstChild("Torso")
-	if not torso or not torso:IsA("Bone") then return nil end
-
-	local rootRest = part.CFrame * root.CFrame
-	local torsoRest = rootRest * torso.CFrame
-	local feet = rootRest.Position
-	local scale = (torsoRest.Position.Y - feet.Y) / R6_HIPS_HEIGHT
-	local torsoBottomY = feet.Y + 2 * scale
-	-- The top of the rig (hair included) over the torso's centre: how far it has to sink to be gone.
-	local headTop = template:GetExtentsSize().Y - 3 * scale
-
-	local shape = Ragdoll.NewRig(feet + Vector3.new(0, 3 * scale, 0), Vector3.new(1, 1, 0.5) * scale, headTop)
-	local limbRest, limbRestInverse = table.create(4), table.create(4)
-
-	for i, name in LIMB_NAMES do
-		local bone = torso:FindFirstChild(name)
-		if not bone or not bone:IsA("Bone") then return nil end
-		local rest = torsoRest * bone.CFrame
-		limbRest[i] = rest
-		limbRestInverse[i] = rest:Inverse()
-		local joint = rest.Position
-		local length = if LIMB_IS_LEG[i] then joint.Y - feet.Y else joint.Y - torsoBottomY
-		Ragdoll.AddLimb(shape, joint, math.max(length, 0.1 * scale), LIMB_IS_LEG[i])
-	end
-
-	return {
-		shape = shape,
-		scale = scale,
-		rootRest = rootRest,
-		rootRestInverse = rootRest:Inverse(),
-		torsoRest = torsoRest,
-		torsoRestInverse = torsoRest:Inverse(),
-		limbRest = limbRest,
-		limbRestInverse = limbRestInverse,
-	}
-end
-
 local function getTemplate(enemyData: TData.TEnemy): TData.TEnemyModel?
 	local cached = templates[enemyData.Id]
 	if cached then return cached end
@@ -630,7 +589,7 @@ local function getTemplate(enemyData: TData.TEnemy): TData.TEnemyModel?
 		end
 	end
 	task.spawn(ContentProvider.PreloadAsync, ContentProvider, preload)
-	local ragdollRig = buildRagdollRig(template)
+	local ragdollRig = Ragdoll.MeasureRig(template)
 	-- A body that never walks (a spider's egg sac) has nothing to fall with: it pops.
 	if not ragdollRig and not clips.Death and enemyData.BaseMovementSpeed > 0 then
 		warn(`[EnemiesController] {enemyData.ModelName} has not got the R6 bones; kills will not ragdoll`)
@@ -829,6 +788,34 @@ local function destroyRig(model: TData.TEnemyModel)
 	bossRigs[model] = nil
 
 	model:Destroy()
+end
+
+-- The head of the ragdolled corpse whose torso is nearest `at` (a body's feet as the server had them), within
+-- `reach`, taken off it to be eaten (the Queen's Fangs: EquipmentTricksController): where it was and the body's skin,
+-- the corpse falling on headless. nil when none is near (it burst, was killed off screen, past the corpse cap, or into
+-- its Death clip).
+function EnemiesController.TakeHead(at: Vector3, reach: number)
+	local best, found = reach * reach, nil
+	for index, corpse in corpses do
+		if corpse.isBeheaded then continue end
+		local center = Ragdoll.Center(corpse.body)
+		local offset = center - at
+		local distance = offset.X * offset.X + offset.Z * offset.Z
+		if distance > best or math.abs(offset.Y) > reach then continue end
+		best, found = distance, index
+	end
+	if not found then return nil end
+
+	local corpse = corpses[found]
+	corpse.isBeheaded = true
+	local rig = corpse.rig
+	local shape = rig.shape
+	local torso = corpse.root:FindFirstChild("Torso")
+	local head = if torso then torso:FindFirstChild("Head") else nil
+	if head and head:IsA("Bone") then head.Transform = CFrame.new(0, -shape.HeadTop * 0.75, 0) end
+	-- Off the ragdoll's own frame: its bones may not be written this frame yet.
+	local middle = shape.TorsoCenter + Vector3.yAxis * (shape.HeadTop - Tune.CORPSE_HEAD_DOWN * rig.scale)
+	return { At = Ragdoll.TorsoFrame(corpse.body) * middle, Color = corpse.skin or Tune.CORPSE_SKIN }
 end
 
 -- Takes every corpse away at once, for behind a cut: a held match (a boss's intro) holds their fall too, and one
@@ -1099,6 +1086,8 @@ local function startRagdoll(
 		Ragdoll.Start(rig.shape, torsoFrame, limbFrames, velocity, topVelocity, probeFloor(center, cframe.Position.Y))
 	corpse.probedAt = center
 	if launch then corpse.gravity = launch.Flight.Gravity end
+	local colors = enemyData.Colors
+	if colors then corpse.skin = colors.Skin end
 	-- A blast of fire (a fireball's) throws it burning, and it chars to embers instead of ash.
 	if burn and not launch then
 		corpse.ashColor = burn.AshColor
@@ -1218,6 +1207,15 @@ local function removeEnemy(
 			then launches.Take((cframe :: CFrame).Position)
 			else nil
 		if launch then isOverkill = false end
+		-- A body the Grasp of the Grave's palm killed is pulled under whole, as it stood (sinks).
+		local isPulled = killerId ~= nil
+			and killerId ~= 0
+			and not clipCorpse
+			and not launch
+			and isOnScreen
+			and not enemyData.IsBoss
+			and sinks.Near((cframe :: CFrame).Position)
+		if isPulled then isOverkill = false end
 		local corpse = if killerId
 				and not clipCorpse
 				and killerId ~= 0
@@ -1227,6 +1225,13 @@ local function removeEnemy(
 			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame, launch)
 			else nil
 		if corpse and launch then launches.Fly(launch, corpse.body) end
+		if corpse and isPulled then
+			-- No fall: it goes down into the floor in the pose it died in.
+			corpse.restingFrame = Ragdoll.TorsoFrame(corpse.body)
+			corpse.sinkDelay = sinks.DELAY
+			corpse.sinkDepth = Ragdoll.TopY(corpse.body) - corpse.body.floorY + Tune.SINK_MARGIN * corpse.rig.scale
+			corpse.sinkSpeed = sinks.SPEED
+		end
 		if corpse then
 			-- Every killing blow flashes (a kill that does not flash reads as a miss). The flash is
 			-- spent by duration, so it is a corpse's Highlight that gives way when the budget is full.
@@ -1625,7 +1630,7 @@ local function update(dt: number)
 			corpse.sinkDelay -= gameDt
 		else
 			-- Limbs are posed relative to the torso, so sinking the whole body is Root's write alone.
-			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + Tune.SINK_SPEED * gameDt)
+			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + (corpse.sinkSpeed or Tune.SINK_SPEED) * gameDt)
 			local sunkFrame = CFrame.new(0, -corpse.sunk, 0) * corpse.restingFrame
 			corpse.root.Transform = rig.rootRestInverse * sunkFrame * rig.rootRest
 			isGone = corpse.sunk >= corpse.sinkDepth
@@ -2011,6 +2016,22 @@ local function applyGraphicsScale()
 end
 
 EnemiesController.OnStart = function()
+	-- The corpse handed over is looked for round the body's middle, a little over its feet.
+	EquipmentTricksController.SetHeadTaker(function(at: Vector3)
+		return EnemiesController.TakeHead(at + Vector3.yAxis * 2, Tune.CORPSE_TAKE_REACH)
+	end)
+	-- The bodies the abilities set and carry are these.
+	Bodies.GetCFrame = EnemiesController.GetCFrame
+	Bodies.SetStiff = EnemiesController.SetStiff
+	Bodies.Drive = EnemiesController.Drive
+	Bodies.Shape = function(instanceId: number): (vector?, boolean)
+		local enemyData = enemyDataOf(instanceId)
+		if not enemyData then return nil, false end
+		return EnemiesCore.AimShape(enemyData), enemyData.Boss ~= nil
+	end
+	EnemiesController.OnEnemyKilled:Connect(function(instanceId: number, _, _, _, at: Vector3)
+		Bodies.Killed:Fire(instanceId, at)
+	end)
 	applyGraphicsScale()
 	GraphicsQualityController.OnChanged:Connect(applyGraphicsScale)
 	-- PreSimulation runs after the Animator has posed the rigs for the frame, so these root writes land last.

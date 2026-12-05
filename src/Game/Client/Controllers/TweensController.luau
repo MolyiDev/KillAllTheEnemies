@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -27,16 +28,10 @@ local root: BasePart? = nil
 local fovBoost = 0
 -- The last FieldOfView written: standing still, the view does not change, and a write is a reflection call.
 local fovWritten = 0
-local fovPunch = 0
--- Seconds the punch eases back over, set per punch by the caller.
-local fovPunchReturn = 0.18
 
--- Punch the FOV out by `degrees` and ease it back over `returnSeconds`. The larger of the running punch and the new
--- one wins rather than their sum: two hits a frame apart must not stack into a lurch.
+-- Punch the FOV out by `degrees` and ease it back over `returnSeconds` (fovPunch).
 function TweensController.PunchFov(degrees: number, returnSeconds: number)
-	if degrees <= 0 then return end
-	if degrees > fovPunch then fovPunch = degrees end
-	if returnSeconds > 0 then fovPunchReturn = returnSeconds end
+	fovPunch.Punch(degrees, returnSeconds)
 end
 
 local function updateFov(dt: number)
@@ -49,13 +44,7 @@ local function updateFov(dt: number)
 	end
 	fovBoost += (boost - fovBoost) * math.clamp(dt * Tune.FOV_BOOST_RESPONSE, 0, 1)
 
-	-- Snapped to zero at the tail rather than left creeping toward it, so an ordinary frame skips it.
-	if fovPunch ~= 0 then
-		fovPunch -= fovPunch * math.clamp(dt / fovPunchReturn, 0, 1)
-		if fovPunch < 0.01 then fovPunch = 0 end
-	end
-
-	local fov = Tune.BASE_FOV + fovBoost + fovPunch - WeaponController.FocusFov() - WeaponController.ShotFov()
+	local fov = Tune.BASE_FOV + fovBoost + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
 	if fov == fovWritten then return end
 	fovWritten = fov
 	Workspace.CurrentCamera.FieldOfView = fov

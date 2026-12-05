@@ -109,13 +109,9 @@ local Timing = table.freeze({
 })
 
 local FILTERS = Parts.FILTERS
-local FILTER_MARKS = table.freeze({
-	All = EIcons.Grid,
-	Head = EIcons.OpenHelmet,
-	Torso = EIcons.Chestplate,
-	Legs = EIcons.Greaves,
-	Accessory = EIcons.Amulet,
-})
+local FILTER_MARKS = table.clone(Parts.SLOT_GLYPHS)
+FILTER_MARKS.All = EIcons.Grid
+table.freeze(FILTER_MARKS)
 
 local Grid = {}
 

@@ -158,7 +158,7 @@ export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBef
 export type Server_Quests_QuestBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
-export type Server_Classes_ClassLevels = { Class: number, Levels: { number } }
+export type Server_Classes_ClassLevels = { Class: number, Levels: { number }, Owned: boolean }
 export type Server_Equipment_Player_Type = Player
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
@@ -216,6 +216,8 @@ return {
 		},
 		Invites = {
 		},
+		LevelRewards = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -251,6 +253,8 @@ return {
 			},
 		},
 		Invites = {
+		},
+		LevelRewards = {
 		},
 	},
 

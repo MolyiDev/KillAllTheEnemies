@@ -1139,7 +1139,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 			return UDim2.fromOffset(0, height)
 		end,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ZIndex = 3,
 		sectionHead(state, elapsed, "IN THIS SERVER", EIcons.Squad, function()
 			return 0

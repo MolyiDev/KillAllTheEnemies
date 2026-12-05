@@ -629,3 +629,67 @@ seven pieces are not on a travel each (Animations.md 28): the copy takes each on
 (`crossbowAction.Shift`, in the Handle's space at the held size, its move scaled by the hold's `Scale`), and hides the
 bolt on the rail while the held one is hidden (`IsCrossbow` pieces). `tools/ree/guns.sh "Hand Crossbow"`: the bolt's
 line ends under and right of the crosshair, the limbs spread across the bottom of the view.
+
+
+## 20. A great axe in both hands (the Double Axe's "Axe", 2026-12-04)
+
+The tenth hold whose tool poses itself: `AxeController` answers `Posers.Axe` from `axeMotion` (Animations.md 31), with
+a `Tip` at the spike (`buildGunTool`), so no gun hold takes it. Both hands are on it. Its first person took five
+rounds in one day, and what they taught is for every melee weapon after it.
+
+### The rules
+
+- **First person shows what third person does: where a move goes, and how far.** The user, of a slam drawn on the
+  right of the view while the body brought it to the middle: "Not what I meant... the actual third person was making
+  it go to the center, raising it and slamming. So actually what I wanted is to look more like third person." And of
+  sweeps kept inside the view: "On third person is more exaggerated, the swings of the axe go a lot more, in first
+  person they seem to want to stay always on screen which is not a thing that always are done in games." When the
+  two views differ in where a move goes (the middle, a side, up) or how big it is, first person is the one that is
+  wrong. A weapon leaving the view on its wind-up and its follow-through is ordinary; never shrink a swing to keep the
+  weapon on screen.
+- **When first person "looks strange", compare it with third person move by move before restyling anything**, and ask
+  which move if it is not clear. The first complaint ("the animations of the axe look very strange on first person.
+  You can look at the ones of BeACastleLord and its heavy attack of the swords") was read as "restyle it like that
+  game's sword": a whole new track was built, and the slam, which was the complaint, was still on the right.
+- **But it is keyed on the screen, not carried over from the body.** The camera never turns or leans with the torso,
+  so the body's pose seen from the eye (rounds 2 and 3: the palm carried a share of its way, turned by a share of the
+  twist, leaned with the chest) was two arm blocks, the grips and a pommel. `axeMotion`'s `VIEW_KEYS` are a second
+  track on the same clock and beats (`TViewKey`: the right fist in view space, the haft's yaw, pitch and roll, how far
+  the axe has slid out through the fists, and how the stretch up to it is eased). The same move, framed for the eye.
+
+### How the track is built (BeACastleLord's sword's method: its `ToolSwingAnims`, and its Animations.md section 1)
+
+- **The hands lead and the head follows**: every turn has hand travel under it. Channels run straight from key to
+  key, never a slerp, each stretch on its own curve: a wind-up is thrown out and settles, a cut speeds up all the way
+  to its blow (a square, not a cube: a cube over a tenth of a second lands half its way in the last frame), a
+  follow-through carries past and slows, the way home is even by way of a gather off the line back, and settles.
+- **A swing caught by the next starts from where the axe is** (the first stretch runs from the pose at the press), so
+  a held trigger is one figure.
+- **The working end is what the eye follows**, and an axe is not a sword: its blade is at the far end of a long haft.
+  Held up in the view, the swings were two arm blocks and a pole, so the fists swing low, most of the way under the
+  bottom edge, the haft rising out of it. Level or pointing down, a sweep's flat blades are a sliver, edge on, so the
+  haft points up to its head (17 degrees at the blow) and the eye looks down ONTO them. The axe slides a stud out
+  through the fists on a swing, its pommel out of the eye.
+- **A sweep** winds behind the right shoulder (125 degrees off the aim, the hands out and back), crosses the aim on
+  the blow at the slash's own height, and carries on to behind the left shoulder (126), held there for the sweep back.
+  Thrown from rest, a sweep to the right goes over the top to its wind-up on the left (`VIEW_VIA`): straight across,
+  the wind-up was itself a sweep through the view, the wrong way.
+- **The slam** comes to the middle of the view and is hauled straight up it, the fists going up past the eye and out
+  of the top of the view (the user: "raise more with the two hands over the player head, like a real hammer slam";
+  the arms are a V across the view for that beat), tips back a beat (20 degrees past upright, as the body's) and falls
+  straight down the middle onto the floor where the blow lands. On the eye's own line a fallen axe is its pommel's end
+  and nothing else: what shows it is the fists well under the eye (3.2 studs), so the eye looks down along the haft
+  to the head. Its blades are turned 25 degrees off the plane it falls in: dead in it, a head seen from behind is a
+  line.
+
+### The hold and how it was checked
+
+- Its `HOLDS` entry: the right palm at rest 4 studs out low on the right (`Reach` 2.1; a posed copy is drawn at full
+  size), the haft rising to the head over the right corner; the right shoulder out and under on the right, the left low
+  on the left, `ArmLength` 7. `VIEW_REST` is that palm: change them together.
+- Filmed in ror (`Assets/effects/axe/preview.sh fpidle`, `fp`, `fpslow`, `fpslowright`, `fpslam`, `fpslamslow`), its
+  arms the controller's own blocks. A sheet of twelve frames misses a sweep whole (the blade is across the view in
+  0.14 s): grab frames a twentieth of a second apart through the blow, and a held trigger at real speed.
+- In a lobby playtest the real viewmodel's Handle was read off the camera every tenth of a second through a held
+  trigger with the camera locked in first person (a probe setting `CameraMode`): it ran the sweeps and the slam with
+  no error. Not seen on screen there.

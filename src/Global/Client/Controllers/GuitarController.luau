@@ -23,6 +23,7 @@ local blasts = require(script.Parent.Parent.Utils.blasts)
 local guitarFx = require(script.Parent.Parent.Utils.guitarFx)
 local guitarMotion = require(script.Parent.Parent.Utils.guitarMotion)
 local guitarSounds = require(script.Parent.Parent.Utils.guitarSounds)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
@@ -97,7 +98,8 @@ type THeld = {
 	Grip: Weld?,
 	Surfaces: { SurfaceAppearance },
 	Glow: number,
-	-- The strings' Weld off the Handle and its rest.
+	-- The strings' Weld off the Handle and its rest (at the tool's unit size, as every measure of the tool here is:
+	-- it is grown with the body that holds it, bodyFit).
 	Strings: Weld?,
 	StringsRest: CFrame,
 	-- The pyro's charge cells by inlay (Charge1 to Charge7), the inlays' and the meter's on the body's back (seen in
@@ -109,6 +111,9 @@ type THeld = {
 	Fret: Vector3,
 	-- The model box's middle (its Frame) in the Handle's space, where its fire's boxes are laid out from.
 	Middle: Vector3,
+	-- How many times an avatar's own size the holder's body is this frame: the motion is keyed for an avatar, and
+	-- grown as it is written.
+	Scale: number,
 	Count: number,
 	StrumAt: number,
 	Pick: TPick?,
@@ -144,10 +149,11 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	end
 	local found = handle:FindFirstChild("Strings")
 	local strings = if found and found:IsA("Weld") and found.Part1 then found else nil
+	local unit = bodyFit.Unit(tool)
 	local grips = gunGrips(gun, handle, tool)
 	local frame = tool:FindFirstChild("Frame", true)
 	local middle = if frame and frame:IsA("BasePart")
-		then handle.CFrame:PointToObjectSpace(frame.Position)
+		then handle.CFrame:PointToObjectSpace(frame.Position) / unit
 		else Vector3.zero
 	return {
 		Character = character,
@@ -165,13 +171,14 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Surfaces = surfaces,
 		Glow = -1,
 		Strings = strings,
-		StringsRest = if strings then strings.C0 else CFrame.identity,
+		StringsRest = if strings then bodyFit.Sized(strings.C0, 1 / unit) else CFrame.identity,
 		Cells = cells,
 		-- Unset, so the first frame writes every cell (the model builds them unseen).
 		Lit = -1,
-		Palm = grips.Right,
-		Fret = grips.Left - grips.Right,
+		Palm = grips.Right / unit,
+		Fret = (grips.Left - grips.Right) / unit,
 		Middle = middle,
+		Scale = 1,
 		Count = 0,
 		StrumAt = -math.huge,
 		Pick = nil,
@@ -192,8 +199,11 @@ end
 local function setStrings(held: THeld, across: number)
 	local strings = held.Strings
 	if not strings or not strings.Parent then return end
-	-- The Handle's +Y runs across the strings (buildGunTool's frame: guitarMotion's).
-	strings.C0 = if across ~= 0 then CFrame.new(0, across, 0) * held.StringsRest else held.StringsRest
+	-- The Handle's +Y runs across the strings (buildGunTool's frame: guitarMotion's). Written at the tool's size now: a
+	-- Weld written at the size it was measured at stays there as the tool grows.
+	local grown = bodyFit.Unit(held.Tool)
+	local rest = bodyFit.Sized(held.StringsRest, grown)
+	strings.C0 = if across ~= 0 then CFrame.new(0, across * grown, 0) * rest else rest
 end
 
 local function drop(character: Model)
@@ -223,10 +233,11 @@ local function drawnHandle(held: THeld, isOwn: boolean): (CFrame?, BasePart?)
 	return held.Handle.CFrame, held.Handle
 end
 
--- The strings under the strumming hand, +Y out of their face, on the guitar drawn with its Handle at `handle`.
-local function stringsAt(held: THeld, handle: CFrame): CFrame
+-- The strings under the strumming hand, +Y out of their face, on the guitar drawn with its Handle at `handle`,
+-- `scale` times its unit size (the body's size, or 1 for first person's copy).
+local function stringsAt(held: THeld, handle: CFrame, scale: number): CFrame
 	local out = handle.XVector
-	return kitLayers.Aimed(handle * held.Palm + out * Tune.FACE_OUT, out)
+	return kitLayers.Aimed(handle * (held.Palm * scale) + out * (Tune.FACE_OUT * scale), out)
 end
 
 -- Written every frame it moves: gunSpin writes the same strength as a gun's heat after each shot.
@@ -246,7 +257,7 @@ end
 -- The pick crosses the strings: the sparks off them where the guitar is drawn, and the view's thump.
 local function pick(held: THeld, picked: TPick, isOwn: boolean, handle: CFrame)
 	local gun = held.Gun
-	guitarFx.Strum(stringsAt(held, handle), picked.Count, isOwn, gun)
+	guitarFx.Strum(stringsAt(held, handle, if isOwn then 1 else held.Scale), picked.Count, isOwn, gun)
 	guitarFx.Stoke(held.Character, picked.Count, gun)
 	local isPyro = GuitarCore.IsPyro(picked.Count, gun)
 	if not isPyro then guitarSounds.Strum(held.Character, picked.Count, handle.Position, held.Handle, gun) end
@@ -255,6 +266,7 @@ local function pick(held: THeld, picked: TPick, isOwn: boolean, handle: CFrame)
 end
 
 local function stepHeld(held: THeld, dt: number)
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	guitarMotion.Step(state, dt)
 	setGlow(held)
@@ -271,11 +283,12 @@ local function stepHeld(held: THeld, dt: number)
 		pick(held, picked, isOwn, handle)
 	end
 	local isDue = guitarMotion.IsPyroDue(state)
+	local drawn = if isOwn then 1 else held.Scale
 	guitarFx.Held(
 		held.Character,
 		host,
-		held.Middle,
-		stringsAt(held, handle),
+		held.Middle * drawn,
+		stringsAt(held, handle, drawn),
 		held.Glow,
 		isDue,
 		state.Charge,
@@ -359,9 +372,13 @@ local function animate()
 		if not held or not torso then continue end
 		local state = held.State
 		local torsoFrame = torso.CFrame
+		-- Worked out for an avatar's own size, grown as it is written.
+		local scale = held.Scale
 		local strum = guitarMotion.Held(state)
-		local rightArm = guitarMotion.ArmFrame(MOTION_TUNE.RIGHT_SHOULDER, guitarMotion.StrumHand(state, strum))
-		local leftArm = guitarMotion.ArmFrame(MOTION_TUNE.LEFT_SHOULDER, guitarMotion.FretHand(state, strum, held.Fret))
+		local rightHand = guitarMotion.StrumHand(state, strum)
+		local leftHand = guitarMotion.FretHand(state, strum, held.Fret)
+		local rightArm = bodyFit.Sized(guitarMotion.ArmFrame(MOTION_TUNE.RIGHT_SHOULDER, rightHand), scale)
+		local leftArm = bodyFit.Sized(guitarMotion.ArmFrame(MOTION_TUNE.LEFT_SHOULDER, leftHand), scale)
 		setArm(held.RightShoulder, torsoFrame, rightArm)
 		setArm(held.LeftShoulder, torsoFrame, leftArm)
 		local neck = held.Neck
@@ -375,7 +392,11 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		grip.C0 = (torsoFrame * rightArm):Inverse() * torsoFrame * strum * CFrame.new(-held.Palm) * grip.C1
+		grip.C0 = (torsoFrame * rightArm):Inverse()
+			* torsoFrame
+			* bodyFit.Sized(strum, scale)
+			* CFrame.new(-held.Palm * scale)
+			* grip.C1
 	end
 end
 

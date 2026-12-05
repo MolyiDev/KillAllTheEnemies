@@ -4,9 +4,11 @@
 --     --story tools/uimatt/Classes.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (open and settled on the first ability), Open (the screen opening 0.2 s in), Pick (the ultimate
--- picked 0.2 s in), Close (shutting 0.2 s in), Upgraded (a level paid 0.2 s in: its Gems fly from a stand-in for the
--- HUD's Gems glyph, and the level is shown as they land), Spam (three levels pressed 0.15 s apart, each answered at
--- once), Refused (a press refused 0.2 s in), for `rur-native sequence`. Level is every ability's, Gems what the player holds. The avatar is a plain blocky stand-in with
+-- picked 0.2 s in), PickClass (Class picked from the list 0.2 s in, the screen open on Human), Close (shutting 0.2 s
+-- in), Upgraded (a level paid 0.2 s in: its Gems fly from a stand-in for the HUD's Gems glyph, and the level is shown
+-- as they land), Spam (three levels pressed 0.15 s apart, each answered at once), Refused (a press refused 0.2 s in),
+-- Equipped (the class on show worn, its EQUIPPED stamped on 0.2 s in), for `rur-native sequence`. Class is the one on show, Owned whether the player owns it (Human always). Level is
+-- every ability's, Gems what the player holds. The avatar is a plain blocky stand-in with
 -- no Humanoid: ror's viewport worker draws nothing for a model that holds one. rur reads the project file as plain
 -- JSON, so strip its comments into a copy first. The group-owned images 403 offline, so they are swapped for the local
 -- PNGs they were made from.
@@ -92,13 +94,13 @@ local SWAPS = {
 	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
 	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
 	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
+	[Icons.Pictures.PassiveDoom.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
 local MOMENT_AT = 0.2
-
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
 		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
@@ -147,7 +149,9 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Pick", "Close", "Upgraded", "Spam", "Refused" },
+		Moment = { "Rest", "Open", "Pick", "PickClass", "Close", "Upgraded", "Spam", "Refused", "Equipped" },
+		Class = { "Human", "Minotaur", "Lich" },
+		Owned = false,
 		-- The shown ability's level, and the Gems held.
 		Level = 2,
 		Gems = 1000,
@@ -161,6 +165,9 @@ return {
 		local level = props.controls.Level()
 		local at = os.clock() + MOMENT_AT
 		local levels = { level, level, level }
+		local classId = EClassesIds[props.controls.Class()]
+		local owned = { [EClassesIds.Human] = true }
+		if props.controls.Owned() or moment == "Equipped" then owned[classId] = true end
 		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
 		local paid = if moment == "Upgraded" then { at } elseif moment == "Spam" then { at, at + 0.15, at + 0.3 } else {}
 		local key = Classes.UpgradeKey(EClassesIds.Human, 1)
@@ -181,10 +188,15 @@ return {
 			ClassesToggledAt = source(if moment == "Open" or moment == "Close" then at else -math.huge),
 			ClassesPage = source("Classes"),
 			ClassesPageAt = source(-math.huge),
+			ShownClass = source(if moment == "PickClass" then EClassesIds.Human else classId),
+			ClassPickedAt = source(-math.huge),
+			OwnedClasses = source(owned),
+			EquippedClass = source(if moment == "Equipped" then classId else EClassesIds.Human),
+			ClassEquippedAt = source(if moment == "Equipped" then at else -math.huge),
 			ShownAbility = source(if moment == "Pick" then 3 else 1),
 			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
-			ClassLevels = source({ [EClassesIds.Human] = levels }),
+			ClassLevels = source({ [EClassesIds.Human] = levels, [classId] = levels }),
 			Gems = source(props.controls.Gems()),
 			UpgradeAsks = source({}),
 			UpgradeFlights = source({}),
@@ -209,12 +221,20 @@ return {
 			state.UpgradeFlights({ [key] = flights })
 		end)
 
-		local gui = Classes.Build(state, {
+		local actions = {
 			CloseClasses = noop,
 			PickAbility = noop,
 			UpgradeAbility = noop,
+			EquipClass = noop,
 			PickClassesPage = noop,
-		})
+			Stir = noop,
+			PickClass = function(id: number)
+				state.ShownClass(id)
+				state.ClassPickedAt(os.clock())
+			end,
+		}
+		local gui = Classes.Build(state, actions)
+		if moment == "PickClass" then task.delay(MOMENT_AT, actions.PickClass, classId) end
 		local root = create("Frame")({
 			Name = "Root",
 			BackgroundTransparency = 1,

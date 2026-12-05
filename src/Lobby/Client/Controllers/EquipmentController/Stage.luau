@@ -52,7 +52,7 @@ local Layout = table.freeze({
 	FLOOR_Y = 742,
 	FLOOR_SIZE = Vector2.new(440, 80),
 	EDGE = 2,
-	-- A tall hat stands 2.2 studs over the head (the Mage Hat), 164 px at this body's size, and a frame cuts off what
+	-- A tall hat stands 2.2 studs over the head, 164 px at this body's size, and a frame cuts off what
 	-- stands past it: the frame starts that far over the head.
 	VIEW_TOP = 196,
 	VIEW = 576,

@@ -23,6 +23,7 @@ local Squad = require(script.Squad)
 local Stage = require(script.Stage)
 local Stats = require(script.Stats)
 local Types = require(script.Types)
+local fitBodyAsync = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBodyAsync)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkResults = NetworkMeta.Server.Results
@@ -131,6 +132,7 @@ local function loadAvatar(member: Types.TMember, shownGeneration: number)
 		fetched, description = pcall(Players.GetHumanoidDescriptionFromUserIdAsync, Players, member.UserId)
 	end
 	if not fetched then description = Instance.new("HumanoidDescription") end
+	fitBodyAsync(description)
 
 	-- R6, as the lobby loads its players.
 	local built, model =

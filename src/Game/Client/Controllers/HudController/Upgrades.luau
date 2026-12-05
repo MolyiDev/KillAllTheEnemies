@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -22,31 +23,22 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His drawn rects at 1080 (from the screen's left and top), grown for a phone: at his 150 px a card's name drew 5 pt
--- on a phone, so the cards are 172 (Survive a Million Monkeys' are 173 on the same phone) and stand higher, the packs
--- under them ending clear of Roblox's thumbstick (whose top is about 818 design px down on a phone).
+-- The HUD's card (AbilityColumn.Card, the abilities column's too) on his drawn rects from the screen's left. The packs
+-- under the cards end clear of Roblox's thumbstick (whose top is about 818 design px down on a phone).
+local Card = AbilityColumn.Card
 local LEFT = 40
--- 4 px over his: under a press the cards' brackets reach 16 px up, to the foot of his title's words.
-local TITLE_TOP = 176
-local TITLE_TEXT = 22
-local TOP = 214
-local CARD = 172
--- 24 px between cards: under a press a card's brackets reach 16 px out.
-local STEP = 196
--- The key in the top right corner, as far in from the top as from the side: nearer, it touches the card's edge (the
--- lobby rail's cards keep theirs as far, CARD_PAD_INSET).
-local KEY_SIZE = 34
-local KEY_INSET = 12
-local KEY = Vector2.new(CARD - KEY_SIZE - KEY_INSET, KEY_INSET)
-local PRICE = Vector2.new(14, 82)
-local PRICE_TEXT = 32
--- The band is the lobby cards' (ItemCard's), one line of name: the name never wraps, a long one shrinks to fit. It
--- stands on the card's 3 px edge (Components.Card's), not on its foot: PLATE_TOP is where it starts, NAME the top left
--- of the name's one-line box, in the band's middle.
-local BAND = 44
-local PLATE_TOP = CARD - 3 - BAND
-local NAME_TEXT = 22
-local NAME = Vector2.new(14, PLATE_TOP + (BAND - NAME_TEXT) / 2)
+local TITLE_TOP = Card.TITLE_TOP
+local TITLE_TEXT = Card.TITLE_TEXT
+local TOP = Card.TOP
+local CARD = Card.SIZE
+local STEP = Card.STEP
+local KEY = Card.KEY
+local KEY_SIZE = Card.KEY_SIZE
+local PRICE = Card.PRICE
+local PRICE_TEXT = Card.PRICE_TEXT
+local BAND = Card.BAND
+local NAME = Card.NAME
+local NAME_TEXT = Card.NAME_TEXT
 -- The packs: his gold slabs, the gold pack picture and the value on them, the green price tag over the top-right corner.
 local PACK_LEFT = 39
 local PACK_TOP = TOP + STEP + CARD + 30
@@ -96,22 +88,8 @@ local PACK_COINS_RISE = 0.18
 
 local Upgrades = {}
 
--- A card's insides, which the abilities column draws its cards with too.
-Upgrades.Card = table.freeze({
-	TITLE_TOP = TITLE_TOP,
-	TITLE_TEXT = TITLE_TEXT,
-	TOP = TOP,
-	SIZE = CARD,
-	STEP = STEP,
-	KEY = KEY,
-	KEY_SIZE = KEY_SIZE,
-	PRICE = PRICE,
-	PRICE_TEXT = PRICE_TEXT,
-	BAND = BAND,
-	PLATE_TOP = PLATE_TOP,
-	NAME = NAME,
-	NAME_TEXT = NAME_TEXT,
-})
+-- The HUD's card, for what is laid out by it (Items).
+Upgrades.Card = Card
 
 -- A Robux buy's green price tag over the top-right corner of the slab it is put in, as the packs wear theirs.
 function Upgrades.PriceTag(width: number, price: string): Frame

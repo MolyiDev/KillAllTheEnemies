@@ -16,6 +16,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
@@ -175,9 +176,15 @@ local function syncGuns(player: Player)
 	LoadoutService.Sync(player)
 end
 
+-- The classes screen's levels and owned classes, and the class worn.
+local function syncClasses(player: Player)
+	ClassesService.Sync(player)
+	ClassesService.SyncEquipped(player)
+end
+
 local function syncAll(player: Player)
 	syncGuns(player)
-	ClassesService.Sync(player)
+	syncClasses(player)
 	EquipmentService.Sync(player)
 end
 
@@ -267,17 +274,21 @@ local function registerWeapons()
 	})
 end
 
--- `classes give <class|all>` owns classes with every ability at the top level; `classes clear` takes them back to a
--- new player's.
+-- `classes give <class|all>` owns classes with every ability at the top level; `classes pick <class>` owns one and
+-- plays as it (the classes screen cannot pick one yet); `classes clear` takes them back to a new player's.
 local function registerClasses()
 	Conch.register("classes", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself classes with every ability at the top level, or clear them back to a new player's.",
+		description = "Give yourself classes with every ability at the top level, play as one, or clear them back to a new player's.",
 		arguments = function()
 			return args.overload({
 				{
 					description = "Give a class, or all",
 					arguments = { args.literal("give"), CommandTypes.classOrAll("class", "The class, or all.") },
+				},
+				{
+					description = "Play as a class (given first)",
+					arguments = { args.literal("pick"), CommandTypes.className("class", "The class.") },
 				},
 				{
 					description = "Clear your classes",
@@ -287,7 +298,24 @@ local function registerClasses()
 		end,
 		callback = function(verb: string, target: string?)
 			if verb == "clear" then
-				if commit(clearClasses, ClassesService.Sync) then Conch.log("normal", "Classes cleared.") end
+				if commit(clearClasses, syncClasses) then Conch.log("normal", "Classes cleared.") end
+				return
+			end
+			if verb == "pick" then
+				local picked: number? = nil
+				for name, classId in EClassesIds :: { [string]: number } do
+					if string.lower(name) == target then picked = classId end
+				end
+				if not picked or not DataCore.Classes.ById[picked] then
+					Conch.log("error", `No class {target}.`)
+					return
+				end
+				local classId: number = picked
+				local isDone = commit(function(profile)
+					giveClasses(profile, target :: string)
+					profile.SelectedClass = classId
+				end, syncClasses)
+				if isDone then Conch.log("normal", `Playing as {target}.`) end
 				return
 			end
 
@@ -478,6 +506,61 @@ local function registerMaps()
 	})
 end
 
+-- `levels set <level>` puts the player at that level with no XP into it; `levels pass` gives the premium row's pass or
+-- takes it back, whether or not it is made on Roblox yet; `levels reset` unclaims every level reward.
+local function registerLevels()
+	Conch.register("levels", {
+		permissions = { PERMISSION_DEV },
+		description = "Test the level rewards: set your level, give or take the premium pass, or unclaim every reward.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Set your level, with no XP into it",
+					arguments = { args.literal("set"), args.number("level", "The level (1 or more).") },
+				},
+				{
+					description = "Give the premium rewards' pass, or take it back",
+					arguments = { args.literal("pass") },
+				},
+				{
+					description = "Unclaim every level reward on both rows",
+					arguments = { args.literal("reset") },
+				},
+			})
+		end,
+		callback = function(action: string, level: number?)
+			if action == "set" then
+				-- Profile.Sync sends the level as a u16.
+				local target = math.clamp(math.floor(level or 1), 1, 65535)
+				if commit(function(profile)
+					profile.Level = target
+					profile.Xp = 0
+				end) then
+					Conch.log("normal", `Level {target}.`)
+				end
+			elseif action == "pass" then
+				local hasIt = false
+				if
+					commit(function(profile)
+						-- Taken back, it is gone from the list rather than kept as false.
+						local entitlements: { [string]: boolean? } = profile.Entitlements
+						hasIt = not entitlements[LevelRewardsCore.PASS]
+						entitlements[LevelRewardsCore.PASS] = if hasIt then true else nil
+					end)
+				then
+					Conch.log("normal", if hasIt then "Premium rewards: yours." else "Premium rewards: taken back.")
+				end
+			elseif action == "reset" then
+				if commit(function(profile)
+					profile.LevelRewards = nil
+				end) then
+					Conch.log("normal", "Every level reward is unclaimed.")
+				end
+			end
+		end,
+	})
+end
+
 CommandsService.OnStart = function()
 	registerGems()
 	registerWeapons()
@@ -485,6 +568,7 @@ CommandsService.OnStart = function()
 	registerUnlock()
 	registerQuest()
 	registerMaps()
+	registerLevels()
 end
 
 return Ignis.Register(CommandsService)

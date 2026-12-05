@@ -11,9 +11,11 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local RangeService = require(script.Parent.RangeService)
+local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -57,14 +59,32 @@ local healths: { [Player]: THealth } = {}
 local biters: { TBiter } = {}
 local nextGatherAt = 0
 
--- The character of `player` while it stands in the range: its entity, root and id.
-local function standing(player: Player): (jecs.Entity<any>?, BasePart?, number?)
-	local characterEntity = getCharacterEntityFromPlayer(player)
-	if not characterEntity then return nil, nil, nil end
+-- The biter the dummy of `index` is, if it is one, starts no blow for `seconds` and drops one it is winding up (an
+-- ability holding it: foam).
+function RangeTricksService.Calm(index: number, seconds: number)
+	local now = os.clock()
+	for _, biter in biters do
+		if biter.Index ~= index then continue end
+		biter.SwingAt = 0
+		biter.ReadyAt = math.max(biter.ReadyAt, now + seconds)
+	end
+end
+
+-- The root of the character while it stands in the range (alive, not held on a pad), or nil: where the range's
+-- tricks and abilities play (RangeAbilitiesService).
+function RangeTricksService.RootOf(characterEntity: jecs.Entity<any>): BasePart?
+	if not World:contains(characterEntity) then return nil end
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
-	if not humanoid or humanoid.Health <= 0 or not root or root.Anchored then return nil, nil, nil end
-	if not RangeCore.IsInside(root.Position) then return nil, nil, nil end
+	if not humanoid or humanoid.Health <= 0 or not root or root.Anchored then return nil end
+	return if RangeCore.IsInside(root.Position) then root else nil
+end
+
+-- The character of `player` while it stands in the range: its entity, root and id.
+function RangeTricksService.Standing(player: Player): (jecs.Entity<any>?, BasePart?, number?)
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local root = if characterEntity then RangeTricksService.RootOf(characterEntity) else nil
+	if not characterEntity or not root then return nil, nil, nil end
 	return characterEntity, root, World:get(characterEntity, Components.InstanceId)
 end
 
@@ -104,10 +124,12 @@ local function gatherBiters()
 	end
 end
 
--- A biter's blow lands on `player`: their tricks take it first (EquipmentTricksService.Guard, from its chest), then
--- their armour, and what is left comes off their range health; a body left low lets the tricks know (Hurt).
+-- A biter's blow lands on `player`: what their casts do to blows first (AbilityService.Guard, a Frenzy's), their
+-- tricks next (EquipmentTricksService.Guard, from its chest), then their armour, and what is left comes off their
+-- range health; a body left low lets the tricks know (Hurt).
 local function land(biter: TBiter, player: Player, characterEntity: jecs.Entity<any>, now: number)
-	local amount = EquipmentTricksService.Guard(player, characterEntity, Tune.BLOW, biter.Chest)
+	local blow = AbilityService.Guard(player, Tune.BLOW)
+	local amount = EquipmentTricksService.Guard(player, characterEntity, blow, biter.Chest)
 	local health = healthOf(player)
 	if amount > 0 then
 		amount *= 1 - EquipmentService.StatOf(player, "Armor")
@@ -132,7 +154,7 @@ local function stepBiter(biter: TBiter, now: number)
 		biter.ReadyAt = now + BITE.COOLDOWN
 		local target = biter.Target
 		if not target then return end
-		local characterEntity, root = standing(target)
+		local characterEntity, root = RangeTricksService.Standing(target)
 		if characterEntity and root and isInReach(biter, root, BITE.HIT_REACH) then
 			land(biter, target, characterEntity, now)
 		end
@@ -142,7 +164,7 @@ local function stepBiter(biter: TBiter, now: number)
 
 	local nearest, nearestId, best = nil, 0, math.huge
 	for _, player in Players:GetPlayers() do
-		local characterEntity, root, instanceId = standing(player)
+		local characterEntity, root, instanceId = RangeTricksService.Standing(player)
 		if not characterEntity or not root or not instanceId or not isInReach(biter, root, BITE.REACH) then continue end
 		local distance = ((root.Position - biter.Feet) * FLAT_XZ).Magnitude
 		if distance < best then
@@ -170,7 +192,7 @@ RangeTricksService.OnStart = function()
 		IsPaused = function(): boolean
 			return false
 		end,
-		Standing = standing,
+		Standing = RangeTricksService.Standing,
 		CanAct = function(): boolean
 			return true
 		end,
@@ -183,7 +205,27 @@ RangeTricksService.OnStart = function()
 			if not params then return nil end
 			return (sightCast(origin, direction, params))
 		end,
+		Nearest = RangeService.NearestDummy,
+		-- A dummy takes no debuff: the mark is the match's.
+		StrikeOne = function(wearer, target: any, damage: number)
+			RangeService.StrikeDummy(wearer.InstanceId, target, damage)
+		end,
+		-- The dummies stand on their spots: nothing to slow.
+		Slow = function() end,
+		Heal = function(player: Player, amount: number)
+			local health = healthOf(player)
+			health.Current = math.min(health.Current + amount, health.Max)
+		end,
+		-- A range shot's damage is the gun's alone (RangeService.ShotDamage): the bite's stack is the match's.
+		Boost = function() end,
 	})
+
+	RangeService.OnDummyKilled:Connect(function(feet: Vector3, instanceId: number)
+		local entity = CharacterCore.GetCharacterByInstanceId(instanceId)
+		local model = if entity then World:get(entity, Components.Model) else nil
+		local killer = if model then Players:GetPlayerFromCharacter(model) else nil
+		EquipmentTricksService.Killed(feet, killer)
+	end)
 
 	RunService.Heartbeat:Connect(function(dt: number)
 		local now = os.clock()

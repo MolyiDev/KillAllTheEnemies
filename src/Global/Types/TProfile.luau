@@ -162,6 +162,9 @@ export type TProfile = {
 	Daily: TDaily?,
 	-- Nil until the first spin or purchase, so adding it needed no store wipe.
 	Spins: TSpins?,
+	-- The level rewards (LevelRewardsCore): the last level claimed on the free row and on the premium row (claims go in
+	-- order). Nil until the first claim, so adding it needed no store wipe.
+	LevelRewards: { Free: number, Premium: number }?,
 	-- Nil until a run has ended and again once its results were seen, so adding it needed no store wipe.
 	LastMatch: TMatchRecord?,
 	-- Nil until the first death or trophy, so adding it needed no store wipe.

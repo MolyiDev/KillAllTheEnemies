@@ -10,8 +10,10 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
+local bodySize = require(script.Parent.Parent.Utils.bodySize)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -25,7 +27,7 @@ local EquipmentService = {}
 
 -- Each loaded player's worn piece Ids, the pieces drawn on them and the look of each as everybody last heard them, and
 -- the same as one string to compare.
-local sent: { [Player]: { Worn: { number }, Drawn: { number }, Looks: { number }, Key: string } } = {}
+local sent: { [Player]: { Worn: { number }, Drawn: { number }, Looks: { number }, Class: number, Key: string } } = {}
 -- What each player's worn pieces add to each stat, worked out on the first ask and forgotten when their profile
 -- changes: a match asks on every blow dealt and taken.
 local totals: { [Player]: { [string]: number } } = {}
@@ -185,13 +187,25 @@ local function wornOf(save: TProfile.TEquipmentSave): ({ number }, { number }, {
 	return worn, drawn, looks
 end
 
+-- The body `player`'s class gives them (TClass.BodySize: the Minotaur's a little bigger), on the character they have
+-- now. The class is part of what a player wears, so it is sized here: as the profile loads, as a character does, and
+-- when the class changes.
+local function sizeBody(player: Player, classId: number)
+	local character = player.Character
+	local class = DataCore.Classes.ById[classId]
+	if not character or not class then return end
+	bodySize.Set(character, class.BodySize or 1)
+end
+
 local function broadcast(player: Player, profile: TProfile.TProfile)
 	local worn, drawn, looks = wornOf(EquipmentCore.SaveOf(profile.Equipment))
-	local key = `{table.concat(worn, ",")}/{table.concat(drawn, ",")}/{table.concat(looks, ",")}`
+	local class = profile.SelectedClass
+	local key = `{table.concat(worn, ",")}/{table.concat(drawn, ",")}/{table.concat(looks, ",")}/{class}`
 	local last = sent[player]
 	if last and last.Key == key then return end
-	sent[player] = { Worn = worn, Drawn = drawn, Looks = looks, Key = key }
-	ServerNetworkEquipment.Worn.FireAll(player, worn, drawn, looks)
+	sent[player] = { Worn = worn, Drawn = drawn, Looks = looks, Class = class, Key = key }
+	ServerNetworkEquipment.Worn.FireAll(player, worn, drawn, looks, class)
+	if not last or last.Class ~= class then sizeBody(player, class) end
 end
 
 EquipmentService.OnDataLoaded = function(player: Player)
@@ -204,9 +218,17 @@ EquipmentService.OnDataLoaded = function(player: Player)
 	broadcast(player, profile)
 	for other, last in sent do
 		if other == player or other.Parent ~= Players then continue end
-		ServerNetworkEquipment.Worn.Fire(player, other, last.Worn, last.Drawn, last.Looks)
+		ServerNetworkEquipment.Worn.Fire(player, other, last.Worn, last.Drawn, last.Looks, last.Class)
 	end
 end :: TPlayerEvents.OnDataLoaded
+
+-- A new body (a spawn, a revive) is its class's size from the start; one loaded before its profile is sized as the
+-- profile opens (broadcast).
+EquipmentService.OnCharacterAdded = function(character)
+	local player = Players:GetPlayerFromCharacter(character)
+	local last = if player then sent[player] else nil
+	if player and last then sizeBody(player, last.Class) end
+end :: TCharacterEvents.OnCharacterAdded
 
 EquipmentService.OnPlayerDisconnected = function(player: Player)
 	sent[player] = nil

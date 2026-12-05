@@ -78,6 +78,8 @@ export type TPool = {
 	Params: RaycastParams?,
 }
 
+export type TCraterShape = { OpenAt: Vector3?, OpenRadius: number?, Size: number? }
+
 -- Every pool made, for Standing.
 local pools: { TPool } = {}
 local random = Random.new()
@@ -226,18 +228,26 @@ local function drawSize(width: NumberRange, depth: NumberRange, height: NumberRa
 end
 
 -- A crater of rings of `templates` (narrowest first) round `center`, out to `radius`, in `color`, each ring rising as
--- the blow's shock passes it and standing about `hold` seconds.
+-- the blow's shock passes it and standing about `hold` seconds. `shape` changes it: with `OpenAt`, no slab stands
+-- within `OpenRadius` of that point (a crater left open on one side, where the blow went on: a point past the rim on
+-- that side, a radius a little over its distance from the middle); `Size` is how big its slabs are (else by its
+-- radius: a small crater of big rock).
 function brokenFloor.Crater(
 	pool: TPool,
 	templates: { BasePart },
 	center: Vector3,
 	color: Color3,
 	radius: number,
-	hold: number
+	hold: number,
+	shape: TCraterShape?
 )
 	if #templates == 0 then return end
 	local rings = math.clamp(math.round(radius / Tune.RING_EVERY), 1, Tune.RINGS_MAX)
-	local size = math.clamp(radius / Tune.SIZE_RADIUS, Tune.SIZE_MIN, Tune.SIZE_MAX)
+	local size = if shape and shape.Size
+		then shape.Size
+		else math.clamp(radius / Tune.SIZE_RADIUS, Tune.SIZE_MIN, Tune.SIZE_MAX)
+	local openAt = if shape then shape.OpenAt else nil
+	local openRadius = if shape then shape.OpenRadius else nil
 
 	for ring = 1, rings do
 		local ringRadius = radius * ring / rings
@@ -251,8 +261,9 @@ function brokenFloor.Crater(
 		for i = 1, count do
 			if #pool.Slabs >= pool.Limit then return end
 			local turn = offset + i * step
-			local at = center
-				+ Vector3.new(math.cos(turn), 0, math.sin(turn)) * ringRadius
+			local spot = center + Vector3.new(math.cos(turn), 0, math.sin(turn)) * ringRadius
+			if openAt and openRadius and (spot - openAt).Magnitude < openRadius then continue end
+			local at = spot
 				+ Vector3.new(random:NextNumber(-irregular, irregular), 0, random:NextNumber(-irregular, irregular))
 			local template = nearest(templates, drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, ringSize))
 			local templateSize = sizeOf(template)

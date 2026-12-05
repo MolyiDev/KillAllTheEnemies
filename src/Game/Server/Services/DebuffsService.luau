@@ -16,9 +16,9 @@ local AOIService = require(script.Parent.AOIService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
-local DebuffsCore = require(ReplicatedStorage.Shared.Core.DebuffsCore)
+local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -281,6 +281,25 @@ end
 -- Lays one debuff from the console (`debuff`): `mark` on `enemyEntities`, as a blow of `blow` would.
 function DebuffsService.Lay(caster: TEntity, mark: TData.TDebuffMark, enemyEntities: { TEntity }, blow: number)
 	layAll(caster, { mark }, enemyEntities, blow, 1)
+end
+
+-- Keeps a curse of at least `stacks` on `enemyEntities` for `seconds` more (a mark held on a body: the Lich's Doom, a
+-- Doomsday's line). Set, never added to, so a mark held look after look does not climb; it takes nothing off a curse
+-- a weapon stacked higher.
+function DebuffsService.HoldCurse(enemyEntities: { TEntity }, stacks: number, seconds: number)
+	local now = TimeCore.EnemyClock
+	table.clear(laid)
+	for _, enemyEntity in enemyEntities do
+		if not EnemyWorld:contains(enemyEntity) then continue end
+		local state = stateOf(enemyEntity)
+		if now >= state.CurseUntil then state.Curse = 0 end
+		state.Curse = math.max(state.Curse, math.min(stacks, Tune.CURSE_MAX_STACKS))
+		state.CurseUntil = math.max(state.CurseUntil, now + seconds)
+		setVulnerable(enemyEntity, state, now)
+		laid[#laid + 1] = enemyEntity
+	end
+
+	if #laid > 0 then tell("Curse", laid, seconds) end
 end
 
 -- A full shock or a shatter: the nearest bodies round where it went off (never the body it went from) take its damage.

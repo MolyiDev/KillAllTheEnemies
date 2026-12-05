@@ -10,9 +10,14 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local EquipmentService = require(script.Parent.EquipmentService)
 local Shared = require(script.Shared)
+local Bite = require(script.Tricks.Bite)
 local BoneShield = require(script.Tricks.BoneShield)
+local Impale = require(script.Tricks.Impale)
 local Roar = require(script.Tricks.Roar)
+local SilkTrail = require(script.Tricks.SilkTrail)
+local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
+local Trophies = require(script.Tricks.Trophies)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -25,9 +30,15 @@ local TRICKS: { [TData.TEquipmentTrick]: Types.TTrick } = table.freeze({
 	Roar = Roar,
 	BoneShield = BoneShield,
 	Stomp = Stomp,
+	Impale = Impale,
+	Bite = Bite,
+	SilkTrail = SilkTrail,
+	SoulJar = SoulJar,
+	Trophies = Trophies,
 })
--- The order a blow meets them in: a shield takes it whole before a roar halves it.
-local GUARD_ORDER = table.freeze({ "BoneShield", "Roar" } :: { TData.TEquipmentTrick })
+-- The order a blow meets them in: a shield takes it whole before a skull or a roar halves it (a skull breaks only on a
+-- blow that reaches it).
+local GUARD_ORDER = table.freeze({ "BoneShield", "Trophies", "Roar" } :: { TData.TEquipmentTrick })
 
 local Tune = table.freeze({
 	-- How often who stands where tricks play, and what each wears, is read again.
@@ -108,6 +119,16 @@ local function refresh(player: Player)
 	end
 end
 
+-- What a trick keeps of a player between their lives (recharges, hunger, silk laid), let go.
+local function forget(player: Player)
+	Roar.Forget(player)
+	Stomp.Forget(player)
+	Impale.Forget(player)
+	SilkTrail.Forget(player)
+	SoulJar.Forget(player)
+	Trophies.Forget(player)
+end
+
 -- Where tricks play in this place, set once as it starts: until then nothing plays.
 function EquipmentTricksService.SetField(field: Types.TField)
 	Shared.Field = field
@@ -118,8 +139,7 @@ end
 function EquipmentTricksService.ResetRun()
 	for _, player in Players:GetPlayers() do
 		stop(player)
-		Roar.Forget(player)
-		Stomp.Forget(player)
+		forget(player)
 		refresh(player)
 	end
 end
@@ -158,6 +178,20 @@ function EquipmentTricksService.Hurt(player: Player, characterEntity: jecs.Entit
 	end
 end
 
+-- A body went down on the field with its feet at `at`, put down by `killer`'s blow (nil: nobody's). The field calls it,
+-- from inside the blow: each trick only notes it (Types.TTrick.Killed).
+function EquipmentTricksService.Killed(at: Vector3, killer: Player?)
+	local field = Shared.Field
+	if not field then return end
+	local now = field.Clock()
+	for player, wearer in Wearers do
+		for _, trick in wearer.Tricks do
+			local killed = TRICKS[trick].Killed
+			if killed then killed(wearer, at, player == killer, now) end
+		end
+	end
+end
+
 -- The console's: sets `player`'s `trick` off now, ready or not (the shield grows). Returns whether it plays for them.
 function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTrick): boolean
 	refresh(player)
@@ -169,8 +203,16 @@ function EquipmentTricksService.Force(player: Player, trick: TData.TEquipmentTri
 		Roar.Force(wearer, now)
 	elseif trick == "Stomp" then
 		Stomp.Force(wearer, now)
-	else
+	elseif trick == "Impale" then
+		Impale.Force(wearer, now)
+	elseif trick == "BoneShield" then
 		BoneShield.Grow(wearer, now)
+	elseif trick == "SoulJar" then
+		SoulJar.Force(wearer, now)
+	elseif trick == "Trophies" then
+		Trophies.Force(wearer)
+	else
+		return false
 	end
 
 	return true
@@ -178,8 +220,7 @@ end
 
 EquipmentTricksService.OnPlayerDisconnected = function(player: Player)
 	stop(player)
-	Roar.Forget(player)
-	Stomp.Forget(player)
+	forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 Shared.OnStomp:Connect(function(wearer: Types.TWearer)

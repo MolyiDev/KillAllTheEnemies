@@ -54,6 +54,7 @@ local DailyController = require(script.Parent.DailyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local SpinsController = require(script.Parent.SpinsController)
 local QuestsController = require(script.Parent.QuestsController)
+local LevelRewardsController = require(script.Parent.LevelRewardsController)
 local ShopController = require(script.Parent.ShopController)
 local InviteGiftController = require(script.Parent.InviteGiftController)
 local MutationController = require(script.Parent.MutationController)
@@ -252,6 +253,7 @@ local state: Types.TLobbyState = {
 	CanUpgradeWeapons = source(false),
 	CanUpgradeClasses = source(false),
 	CanBrew = source(false),
+	LevelsReady = source(0),
 	CallAt = source(-math.huge),
 	PlayAt = source(-math.huge),
 	PlayRefusedAt = source(-math.huge),
@@ -266,10 +268,15 @@ local state: Types.TLobbyState = {
 	ClassesToggledAt = source(-math.huge),
 	ClassesPage = source("Classes" :: Types.TClassesPage),
 	ClassesPageAt = source(-math.huge),
+	ShownClass = source(Classes.STARTING_CLASS),
+	ClassPickedAt = source(-math.huge),
 	ShownAbility = source(1),
 	IsAbilityHelpOpen = source(false),
 	AbilityPickedAt = source(-math.huge),
 	ClassLevels = source({} :: { [number]: { number } }),
+	OwnedClasses = source({ [Classes.STARTING_CLASS] = true } :: { [number]: boolean }),
+	EquippedClass = source(Classes.STARTING_CLASS),
+	ClassEquippedAt = source(-math.huge),
 	Gems = source(0),
 	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
 	UpgradeFlights = source({} :: { [string]: { [number]: number } }),
@@ -289,6 +296,8 @@ local lastRightIcon: GuiObject? = nil
 local topbarRightEdge: number? = nil
 local lobbyRightEdge = 0
 local isProfileShown = false
+-- The class an Equip asked for and not answered yet: the slab takes no other press meanwhile.
+local equipAsked: number? = nil
 local nextDailyCall = math.huge
 local nextGemGlint = math.huge
 local nextPlayCall = math.huge
@@ -440,6 +449,7 @@ local function isPlayerScreenUp(): boolean
 		or WeaponsController.IsOpen()
 		or IndexController.IsOpen()
 		or QuestsController.IsOpen()
+		or LevelRewardsController.IsOpen()
 		or DailyController.IsOpen()
 		or SettingsController.IsOpen()
 		or CodesController.IsOpen()
@@ -564,11 +574,17 @@ local function setClassesOpen(isOpen: boolean)
 	vide.batch(function()
 		state.IsClassesOpen(isOpen)
 		state.ClassesToggledAt(now)
-		-- The CLASSES slab opens the screen on its own page, whichever was left up, the description shut.
+		-- The CLASSES slab opens the screen on its own page and the player's own class, whichever was left up, the
+		-- description shut.
 		if isOpen then
 			state.ClassesPage("Classes")
 			state.ClassesPageAt(-math.huge)
 			state.IsAbilityHelpOpen(false)
+			if state.ShownClass() ~= state.EquippedClass() then
+				state.ShownClass(state.EquippedClass())
+				state.ShownAbility(1)
+			end
+			state.ClassPickedAt(-math.huge)
 		end
 	end)
 	EquipmentController.SetShown(isOpen and state.ClassesPage() == "Equipment", true)
@@ -586,6 +602,7 @@ local function closeScreens(): boolean
 	WeaponsController.Close()
 	IndexController.Close()
 	QuestsController.Close()
+	LevelRewardsController.Close()
 	DailyController.Close()
 	SettingsController.Close()
 	CodesController.Close()
@@ -828,6 +845,10 @@ end
 local function upgradeAbility(classId: number, slot: number)
 	local class = DataCore.Classes.ById[classId]
 	if not class or not AbilitiesCore.AbilityAt(class, slot) then return end
+	if not state.OwnedClasses()[classId] then
+		refuseUpgrade()
+		return
+	end
 	local key = Classes.UpgradeKey(classId, slot)
 	local levels = state.ClassLevels()[classId]
 	local level = if levels then levels[slot] or 1 else 1
@@ -849,6 +870,18 @@ local function upgradeAbility(classId: number, slot: number)
 	table.insert(asks, { Key = key, Class = classId, Slot = slot, Cost = cost })
 	state.UpgradeAsks(asks)
 	ClientNetworkClasses.Upgrade.Fire(classId, slot)
+end
+
+-- Checked here first only to answer at once: the server checks it again, and its answer (Classes.Equipped) puts it on.
+local function equipClass(classId: number)
+	if equipAsked or not DataCore.Classes.ById[classId] or state.EquippedClass() == classId then return end
+	if not state.OwnedClasses()[classId] then
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		return
+	end
+
+	equipAsked = classId
+	ClientNetworkClasses.Equip.Fire(classId)
 end
 
 -- The invite list's players, by display name: everyone in this server but this player.
@@ -1182,6 +1215,9 @@ local actions: Types.TLobbyActions = {
 	OpenQuests = function()
 		QuestsController.Open()
 	end,
+	OpenLevels = function()
+		swapTo(LevelRewardsController.Open, LevelRewardsController.IsOpen)
+	end,
 	OpenIndex = function()
 		IndexController.Open()
 	end,
@@ -1203,6 +1239,7 @@ local actions: Types.TLobbyActions = {
 		DailyRewardsController.SetGemsTarget(glyph)
 		SpinsController.SetGemsTarget(glyph)
 		QuestsController.SetGemsTarget(glyph)
+		LevelRewardsController.SetGemsTarget(glyph)
 		CodesController.SetGemsTarget(glyph)
 		ShopController.SetGemsTarget(glyph)
 		WeaponsController.SetGemsTarget(glyph)
@@ -1224,6 +1261,18 @@ local actions: Types.TLobbyActions = {
 		EquipmentController.SetShown(page == "Equipment", false)
 		stir(now + Classes.SETTLE_SECONDS)
 	end,
+	-- A class from the list onto the stage: its abilities deal in from the first, the help shut.
+	PickClass = function(classId: number)
+		if not DataCore.Classes.ById[classId] or state.ShownClass() == classId then return end
+		local now = UiClock.Now()
+		vide.batch(function()
+			state.ShownClass(classId)
+			state.ClassPickedAt(now)
+			state.ShownAbility(1)
+			state.IsAbilityHelpOpen(false)
+		end)
+		stir(now + Classes.SETTLE_SECONDS)
+	end,
 	PickAbility = function(index: number)
 		local now = UiClock.Now()
 		vide.batch(function()
@@ -1233,6 +1282,7 @@ local actions: Types.TLobbyActions = {
 		stir(now + Classes.SETTLE_SECONDS)
 	end,
 	UpgradeAbility = upgradeAbility,
+	EquipClass = equipClass,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
 	end,
@@ -1439,14 +1489,16 @@ local function isAnythingWaiting(): boolean
 	return state.IsDailyWaiting()
 		or state.IndexCount() > 0
 		or state.QuestsReady() > 0
+		or state.LevelsReady() > 0
 		or state.CanUpgradeWeapons()
 		or state.CanUpgradeClasses()
 end
 
--- Whether the Gems held raise any class's ability a level.
+-- Whether the Gems held raise any owned class's ability a level.
 local function canUpgradeClasses(): boolean
-	local gems, byClass = state.Gems(), state.ClassLevels()
+	local gems, byClass, owned = state.Gems(), state.ClassLevels(), state.OwnedClasses()
 	for _, class in DataCore.Classes.All do
+		if not owned[class.Id] then continue end
 		local levels = byClass[class.Id]
 		for slot = 1, AbilitiesCore.UltimateSlot(class) do
 			local cost = AbilitiesCore.UpgradeCost(if levels then levels[slot] or 1 else 1)
@@ -1664,11 +1716,13 @@ ServerNetworkLobby.InviteAnswered.On(function(userId: number, result: number)
 end)
 
 -- Every Upgrade is answered with one, a refused one too, in the order they were asked.
-ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { number } } })
-	local byClass = {}
+ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { number }, Owned: boolean } })
+	local byClass, owned = {}, {}
 	for _, entry in classes do
 		byClass[entry.Class] = entry.Levels
+		owned[entry.Class] = entry.Owned or nil
 	end
+	state.OwnedClasses(owned)
 
 	-- Only an answer flies Gems: the Sync on joining, or one nobody asked for, sets the levels as they are.
 	local asks = state.UpgradeAsks()
@@ -1709,6 +1763,32 @@ ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { numb
 	end)
 	if rose > 0 then stir(now + LevelStars.STAGGER_SECONDS * rose + Classes.FLIGHT_SECONDS + Classes.SETTLE_SECONDS) end
 	if not isGranted then refuseUpgrade() end
+end)
+
+-- The class worn: on joining and from the console as it is, or the answer to an Equip, stamped and sounded in the
+-- class's rarity when it is the one asked for.
+ServerNetworkClasses.Equipped.On(function(classId: number)
+	local asked = equipAsked
+	equipAsked = nil
+	if not asked then
+		state.EquippedClass(classId)
+		return
+	end
+
+	local class = DataCore.Classes.ById[classId]
+	if classId ~= asked or not class then
+		state.EquippedClass(classId)
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		return
+	end
+
+	local now = UiClock.Now()
+	vide.batch(function()
+		state.EquippedClass(classId)
+		state.ClassEquippedAt(now)
+	end)
+	stir(now + Classes.SETTLE_SECONDS)
+	SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[class.Rarity].Pick)
 end)
 
 ServerNetworkLobby.MapRecords.On(
@@ -1940,11 +2020,15 @@ LobbyController.OnStart = function()
 	end
 	ContextActionService:BindAction("LobbyPadKeys", function(_, inputState, input: InputObject)
 		if inputState ~= Enum.UserInputState.Begin then return Enum.ContextActionResult.Pass end
-		-- In the range, the keys that step through its guns (the shoulders by default) are its own.
+		-- In the range, the keys that step through its guns (the shoulders by default) and cast the class's abilities
+		-- are its own.
 		local value = input.KeyCode.Value
-		local isRangeStep = KeybindsCore.IsBound(EKeybinds.PreviousGun, value)
+		local isRangeKey = KeybindsCore.IsBound(EKeybinds.PreviousGun, value)
 			or KeybindsCore.IsBound(EKeybinds.NextGun, value)
-		if isScreenUp() or GamepadController.IsMenuOpen() or (isRangeStep and RangeController.IsInside()) then
+			or KeybindsCore.IsBound(EKeybinds.AbilityOne, value)
+			or KeybindsCore.IsBound(EKeybinds.AbilityTwo, value)
+			or KeybindsCore.IsBound(EKeybinds.Ultimate, value)
+		if isScreenUp() or GamepadController.IsMenuOpen() or (isRangeKey and RangeController.IsInside()) then
 			return Enum.ContextActionResult.Pass
 		end
 		local action = (actions :: any)[padActions[input.KeyCode]]
@@ -1962,8 +2046,9 @@ LobbyController.OnStart = function()
 		actions.PickClassesPage(if state.ClassesPage() == "Classes" then "Equipment" else "Classes")
 	end
 	-- The class on show's ability cards: the triggers walk them.
-	local shownClass = DataCore.Classes.ById[Classes.EQUIPPED_CLASS] or DataCore.Classes.All[1]
-	local abilityCount = #shownClass.Abilities + 1
+	local function abilityCount(): number
+		return AbilitiesCore.UltimateSlot(Classes.Shown(state))
+	end
 	-- The triggers walk the row beside them: the ability cards, or the picked piece's looks (as on the weapons screen).
 	local function stepRow(step: number)
 		if state.ClassesPage() == "Equipment" then
@@ -1971,7 +2056,7 @@ LobbyController.OnStart = function()
 			return
 		end
 		SoundsCore.PlayHover()
-		actions.PickAbility((state.ShownAbility() - 1 + step) % abilityCount + 1)
+		actions.PickAbility((state.ShownAbility() - 1 + step) % abilityCount() + 1)
 	end
 	-- A piece with only its own look has no row for them.
 	local function hasRow(): boolean
@@ -2018,8 +2103,11 @@ LobbyController.OnStart = function()
 					return not (parent and (parent.Name == "Filters" or parent.Name == "EquipmentSlots"))
 				end,
 				Press = function()
-					-- There is one class, worn already: its EQUIPPED slab has nothing to do yet.
-					if state.ClassesPage() == "Equipment" then EquipmentController.Press() end
+					if state.ClassesPage() == "Equipment" then
+						EquipmentController.Press()
+					else
+						actions.EquipClass(state.ShownClass())
+					end
 				end,
 			},
 			{
@@ -2027,7 +2115,7 @@ LobbyController.OnStart = function()
 				Button = { "Slab1", "Cosmetic" },
 				Press = function()
 					if state.ClassesPage() == "Classes" then
-						actions.UpgradeAbility(Classes.EQUIPPED_CLASS, state.ShownAbility())
+						actions.UpgradeAbility(state.ShownClass(), state.ShownAbility())
 					else
 						EquipmentController.ToggleCosmetic()
 					end
@@ -2181,6 +2269,7 @@ LobbyController.OnStart = function()
 			WeaponsController.IsOpen()
 			IndexController.IsOpen()
 			QuestsController.IsOpen()
+			LevelRewardsController.IsOpen()
 			LobbyEnteringController.IsOpen()
 			DailyController.IsOpen()
 			SettingsController.IsOpen()
@@ -2210,6 +2299,9 @@ LobbyController.OnStart = function()
 			state.QuestsReady(QuestsController.ReadyCount())
 		end)
 		vide.effect(function()
+			state.LevelsReady(LevelRewardsController.ReadyCount())
+		end)
+		vide.effect(function()
 			state.CanUpgradeWeapons(WeaponsController.CanUpgrade())
 		end)
 		vide.effect(function()
@@ -2222,11 +2314,13 @@ LobbyController.OnStart = function()
 			local held = DailyRewardsController.HeldGems()
 				+ SpinsController.HeldGems()
 				+ QuestsController.HeldGems()
+				+ LevelRewardsController.HeldGems()
 				+ CodesController.HeldGems()
 				+ ShopController.HeldGems()
 			local isFed = DailyRewardsController.IsLandingGems()
 				or SpinsController.IsLandingGems()
 				or QuestsController.IsLandingGems()
+				or LevelRewardsController.IsLandingGems()
 				or CodesController.IsLandingGems()
 				or ShopController.IsLandingGems()
 			vide.untrack(function()

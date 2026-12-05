@@ -29,7 +29,21 @@ export type TRig = {
 	RightShoulder: TShoulder,
 	LeftShoulder: TShoulder,
 	Hips: { Motor6D },
+	-- Each joint's rest C0 as the body is now, and at an avatar's own size (Bases1: a body can grow, and the pose
+	-- writes these joints every frame).
 	Bases: { [Motor6D]: CFrame },
+	Bases1: { [Motor6D]: CFrame },
+	-- How many times an avatar's own size the body is (its root's, read each frame), the shoulders at an avatar's own
+	-- size, and the pose's pivots at the body's: the feet, the hips and the chest.
+	Scale: number,
+	RightShoulder1: TShoulder,
+	LeftShoulder1: TShoulder,
+	FeetCFrame: CFrame,
+	UnfeetCFrame: CFrame,
+	HipCFrame: CFrame,
+	UnhipCFrame: CFrame,
+	PivotCFrame: CFrame,
+	UnpivotCFrame: CFrame,
 	-- The gun's handle this frame, or nil unarmed (looked up once a frame, in the PreRender pass).
 	Handle: BasePart?,
 	-- The held gun's grips and hold, measured once per Handle (GripsHandle), and how far it has come up (0 to 1).
@@ -72,6 +86,30 @@ export type TRig = {
 	RoarRear: number,
 	RoarYaw: number,
 	RoarRoll: number,
+	-- A swing its held tool's own code adds this frame (BodyPoseController.SwingOf): the torso's twist (+ to the left)
+	-- and the chest's lean (+ back), both radians, and how far the torso sinks over the legs (studs).
+	SwingTwist: number,
+	SwingChest: number,
+	SwingDrop: number,
+	-- What its worn pieces have the head do this frame (BodyPoseController.HeadOf): a point it turns toward (nil: none)
+	-- and how much (0 to 1), and a nod (radians, + up), all on top of the aim.
+	HeadPoint: Vector3?,
+	HeadWeight: number,
+	HeadNod: number,
+	-- A stance something has the whole body take (BodyPoseController.Stance: a charge's head-down lean): the chest's
+	-- lean (+ back), the torso's drop (studs, at an avatar's own size) and the head's nod (+ up), each sprung toward
+	-- what was asked (Want), on top of everything else.
+	StanceChest: number,
+	StanceChestVelocity: number,
+	StanceDrop: number,
+	StanceDropVelocity: number,
+	StanceNod: number,
+	StanceNodVelocity: number,
+	-- The body looks the way it goes, not where it aims (BodyPoseController.Ahead).
+	IsAhead: boolean,
+	WantChest: number,
+	WantDrop: number,
+	WantNod: number,
 }
 
 return nil

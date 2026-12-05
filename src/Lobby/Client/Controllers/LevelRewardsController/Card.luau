@@ -1,0 +1,646 @@
+--!nonstrict
+-- One reward on the road: the quest card's look in its row's colour (steel free, gold premium), the reward's picture
+-- in its tile, what it is, and CLAIM, CLAIMED, LOCKED or the level it comes at.
+--
+-- A card grows onto its place as its row is dealt, and a reward that waits grows its CLAIM in as it lands, the light
+-- crossing CLAIM every few seconds. A claim winds the card up while the server is asked; on the answer the card
+-- flashes, thumps its picture and throws one ring, the light crosses it, CLAIM shrinks away as CLAIMED comes up with
+-- its tick, and the card goes grey (its Gems are thrown by the controller's payout from the picture). The premium row
+-- opening while the screen is up takes the locks off one card after another, and each card's CLAIM grows in after.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local Parts = require(script.Parent.Parts)
+local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+
+local create = vide.create
+local derive = vide.derive
+local source = vide.source
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+local Label = Parts.Label
+
+-- In px at 1080, from the card's top left (Parts.Layout.CARD: 516 x 96), the quest card's pieces where they fit.
+local Layout = table.freeze({
+	TILE = Vector2.new(12, 12),
+	TILE_SIZE = 72,
+	PICTURE = 56,
+	-- The small padlock over a locked tile's top right corner.
+	LOCK = 28,
+	TITLE_X = 100,
+	TITLE_TEXT = 30,
+	BUTTON = Vector2.new(330, 18),
+	BUTTON_SIZE = Vector2.new(174, 59),
+	BUTTON_TEXT = 22,
+	PLAQUE = Vector2.new(332, 20),
+	PLAQUE_SIZE = Vector2.new(170, 56),
+	PLAQUE_TEXT = 21,
+	PLAQUE_GLYPH = 17,
+})
+
+local Timing = table.freeze({
+	-- A waiting reward's CLAIM grows in as its card lands, or as it comes to wait.
+	CLAIM_IN = 0.3,
+	-- The idle light across a CLAIM waiting to be pressed: one crossing every PERIOD, each row a beat after the one
+	-- above, the premium card a beat after the free one.
+	IDLE_PERIOD = 2.6,
+	IDLE_CROSS = 0.55,
+	IDLE_STAGGER = 0.09,
+	-- The press: the card and CLAIM go in while the server is asked.
+	WIND_UP = 0.14,
+	WIND_CARD = 0.012,
+	WIND_BUTTON = 0.07,
+	-- The answer: a flash, a thump (the picture punched up), one ring, the light across, CLAIM away and CLAIMED in, and
+	-- the grey coming in.
+	FLASH = 0.4,
+	THUMP = 0.3,
+	THUMP_SIZE = 0.03,
+	PICTURE_THUMP = 0.45,
+	RING = 0.5,
+	RING_REACH = 26,
+	SWEEP = 0.5,
+	SWAP_OUT = 0.18,
+	SWAP_IN_DELAY = 0.1,
+	SWAP_IN = 0.3,
+	CHECK_PERIOD = 0.3,
+	CHECK_DAMPING = 0.45,
+	CHECK_POP = 0.45,
+	TURN_DELAY = 0.35,
+	TURN = 0.45,
+	-- The premium row opening: each card's padlock swells and fades off this long, a row after the one above, and its
+	-- CLAIM grows in as the padlock is half gone.
+	LOCK_OFF = 0.35,
+	LOCK_STAGGER = 0.07,
+	LOCK_STAGGER_MOST = 0.6,
+	LOCK_SWELL = 0.35,
+	-- A press on a reward not reached yet: the card shakes this many px and goes back.
+	SHAKE = 0.42,
+	SHAKE_REACH = 9,
+	-- The glow at rest, under the hand, while a reward waits, and on one not reached yet.
+	GLOW = 0.7,
+	GLOW_LIT = 0.3,
+	GLOW_WAITING = 0.25,
+	GLOW_FAR = 0.88,
+})
+
+-- Everything a card's pieces read, derived once a card: what it pays and where it stands, and where each of its
+-- gestures stands (each 0 to 1 unless it says otherwise). A gesture reads the clock only while it can be under way (a
+-- claim, the row opening, CLAIM growing in), so a card at rest is not worked out again on every tick.
+type TCardMotion = {
+	Reward: () -> LevelRewardsCore.TReward,
+	IsReached: () -> boolean,
+	IsLocked: () -> boolean,
+	IsReady: () -> boolean,
+	IsClaimed: () -> boolean,
+	-- Claimed and struck: before its moment a claimed card still shows CLAIM.
+	IsShownClaimed: () -> boolean,
+	StrikeAt: () -> number,
+	ClaimIn: () -> number,
+	-- The padlock's way off as the premium row opens, 0 while it is on; and whether it is drawn (shut, or still going).
+	LockOff: () -> number,
+	IsLockShown: () -> boolean,
+	-- The idle light's travel across CLAIM (1 at rest).
+	Idle: () -> number,
+	Wind: () -> number,
+	Struck: () -> number,
+	Flash: () -> number,
+	Thump: () -> number,
+	SwapOut: () -> number,
+	SwapIn: () -> number,
+	-- The card going grey.
+	Turn: () -> number,
+	-- A Motion.Shake, -1 to 1.
+	Shake: () -> number,
+	Accent: () -> Color3,
+}
+
+-- The plaque's words, glyph and colour for a reward claimed or behind the pass (a level's own is the card's).
+type TPlaqueLook = { Text: string, Glyph: string, Color: Color3 }
+local PLAQUE_LOOKS: { [string]: TPlaqueLook } = table.freeze({
+	Claimed = table.freeze({ Text = "CLAIMED", Glyph = EIcons.Check, Color = Palette.Green }),
+	Locked = table.freeze({ Text = "LOCKED", Glyph = EIcons.Lock, Color = Palette.Gold }),
+})
+
+local Card = {}
+
+Card.SIZE = Parts.Layout.CARD
+-- The wind-up's length: the controller holds a fast answer's strike until it is over.
+Card.WIND_UP = Timing.WIND_UP
+-- How long a strike's gestures run, and the premium row's locks coming off, for the controller's clock.
+Card.STRIKE_SECONDS = Timing.TURN_DELAY + Timing.TURN
+Card.UNLOCK_SECONDS = Timing.LOCK_STAGGER_MOST + Timing.LOCK_OFF + Timing.CLAIM_IN
+
+local function motionOf(state: Types.TLevelsState, row: Types.TRow, level: number, landsAt: () -> number): TCardMotion
+	local rowNumber = Parts.ROW_NUMBERS[row]
+	local isPremiumRow = row == "Premium"
+	local reward = derive(function(): LevelRewardsCore.TReward
+		return Parts.RewardOf(state, level, row)
+	end)
+	local isReached = derive(function(): boolean
+		return level <= state.Level()
+	end)
+	local isClaimed = derive(function(): boolean
+		return level <= (if isPremiumRow then state.Premium() else state.Free())
+	end)
+	local isLocked = derive(function(): boolean
+		return isPremiumRow and not state.HasPremium()
+	end)
+	local isReady = derive(function(): boolean
+		return isReached() and not isClaimed() and not isLocked()
+	end)
+	-- -inf for one claimed before the screen saw it.
+	local strikeAt = derive(function(): number
+		local strikes = state.Strikes()[row]
+		return if strikes and strikes[level] then strikes[level] else -math.huge
+	end)
+	-- One claimed before the screen saw it reads no clock: only a claim under way does.
+	local isShownClaimed = derive(function(): boolean
+		if not isClaimed() then return false end
+		local at = strikeAt()
+		return at == -math.huge or state.Now() >= at
+	end)
+	-- When this card's padlock comes off: the row's opening, a row after the one above in view.
+	local unlockAt = derive(function(): number
+		local at = state.UnlockedAt()
+		if at == -math.huge then return at end
+		local order = math.max(level - state.ShownFrom(), 0)
+		return at + math.min(Timing.LOCK_STAGGER * order, Timing.LOCK_STAGGER_MOST)
+	end)
+	local lockOff = derive(function(): number
+		if not isPremiumRow or not state.HasPremium() then return 0 end
+		local at = unlockAt()
+		-- Opened before the screen saw it: long off, and no clock read.
+		if at == -math.huge then return 1 end
+		return Progress(state.Now(), at, Timing.LOCK_OFF)
+	end)
+	-- When its CLAIM grows in: as the card lands if the reward waits already, else the moment it comes to wait.
+	local readyAt = source(if isReady() then landsAt() else math.huge)
+	local wasReady = isReady()
+	vide.effect(function()
+		local ready = isReady()
+		vide.untrack(function()
+			if ready and not wasReady then
+				local opening = unlockAt()
+				readyAt(if opening > -math.huge then opening + Timing.LOCK_OFF / 2 else UiClock.Now())
+			end
+			wasReady = ready
+		end)
+	end)
+	-- 0 before the strike, then `curve` over `seconds` after `delay`; for a claimed card only, and over (`curve(1)`, no
+	-- clock read) for one claimed before the screen saw it.
+	local function afterStrike(seconds: number, curve: (number) -> number, delay: number?): () -> number
+		return derive(function(): number
+			if not isClaimed() then return 0 end
+			local at = strikeAt()
+			if at == -math.huge then return curve(1) end
+			local now = state.Now()
+			-- A cascade's later cards are stamped ahead: nothing of theirs shows before their moment.
+			if now < at then return 0 end
+			return curve(Progress(now, at, seconds, delay))
+		end)
+	end
+	local function linear(t: number): number
+		return t
+	end
+	local turn = afterStrike(Timing.TURN, Motion.Out, Timing.TURN_DELAY)
+	local accent = Parts.ACCENTS[row]
+
+	return {
+		Reward = reward,
+		IsReached = isReached,
+		IsLocked = isLocked,
+		IsReady = isReady,
+		IsClaimed = isClaimed,
+		IsShownClaimed = isShownClaimed,
+		StrikeAt = strikeAt,
+		ClaimIn = derive(function(): number
+			if not isReady() and not isClaimed() then return 0 end
+			local at = readyAt()
+			if at == math.huge then return 0 end
+			return Motion.Decelerate(Progress(state.Now(), at, Timing.CLAIM_IN))
+		end),
+		LockOff = lockOff,
+		IsLockShown = derive(function(): boolean
+			if not isPremiumRow then return false end
+			-- Opened before the screen saw it, its moment reads as long over (1).
+			return isLocked() or lockOff() < 1
+		end),
+		Idle = derive(function(): number
+			if not isReady() or state.PendingRow() >= 0 then return 1 end
+			local stagger = Timing.IDLE_STAGGER * ((level - state.ShownFrom()) + if isPremiumRow then 0.5 else 0)
+			local phase = (state.Pulse() - stagger) % Timing.IDLE_PERIOD
+			return math.min(phase / Timing.IDLE_CROSS, 1)
+		end),
+		Wind = derive(function(): number
+			local pending = state.PendingRow()
+			if pending < 0 or not isReady() then return 0 end
+			-- CLAIM ALL (0) winds up every card it will claim; a card's CLAIM every one up to it on its row.
+			if pending ~= 0 and (pending ~= rowNumber or level > state.PendingLevel()) then return 0 end
+			return Motion.Out(Progress(state.Now(), state.PressedAt(), Timing.WIND_UP))
+		end),
+		Struck = afterStrike(Timing.RING, linear),
+		Flash = afterStrike(Timing.FLASH, function(t: number): number
+			return if t < 1 then 1 - t else 0
+		end),
+		Thump = afterStrike(Timing.THUMP, Motion.Bump),
+		SwapOut = afterStrike(Timing.SWAP_OUT, Motion.Accelerate),
+		SwapIn = afterStrike(Timing.SWAP_IN, Motion.Decelerate, Timing.SWAP_IN_DELAY),
+		Turn = turn,
+		Shake = derive(function(): number
+			if state.RefusedRow() ~= rowNumber or state.RefusedLevel() ~= level then return 0 end
+			local at = state.RefusedAt()
+			return Motion.Shake(Progress(state.Now(), at, Timing.SHAKE), at)
+		end),
+		Accent = derive(function(): Color3
+			return accent:Lerp(Parts.CLAIMED, turn())
+		end),
+	}
+end
+
+-- CLAIM: grows in as a waiting reward's card lands, goes in and white while the server is asked, shrinks away on the
+-- strike.
+local function claimButton(motion: TCardMotion, press: () -> ()): TextButton
+	local hand = Hand.React("Operate")
+
+	return Components.Button({
+		Name = "Claim",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(
+			Layout.BUTTON.X + Layout.BUTTON_SIZE.X / 2,
+			Layout.BUTTON.Y + Layout.BUTTON_SIZE.Y / 2
+		),
+		Size = UDim2.fromOffset(Layout.BUTTON_SIZE.X, Layout.BUTTON_SIZE.Y),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return motion.ClaimIn() > 0 and motion.SwapOut() < 1
+		end,
+		ZIndex = 7,
+		Activated = function()
+			hand.Commit()
+			press()
+		end,
+		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				return motion.ClaimIn()
+					* (1 - motion.SwapOut())
+					* hand.Scale()
+					* (1 - Timing.WIND_BUTTON * motion.Wind())
+			end,
+		}),
+		Components.Slab({
+			Kind = "Go",
+			Marks = true,
+			GlowTransparency = function()
+				return 0.6 - 0.3 * hand.Light()
+			end,
+		}, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(hand, 3, 3),
+			create("Frame")({
+				Name = "Wind",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 3,
+				Visible = function()
+					return motion.Wind() > 0
+				end,
+				BackgroundTransparency = function()
+					return 1 - 0.35 * motion.Wind()
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+			Components.Sheen(function(): number
+				local glint = hand.Glint()
+				return if glint < 1 then glint else motion.Idle()
+			end, 3),
+			Components.Tracked("CLAIM", Layout.BUTTON_TEXT, 2, Font.Display, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 4,
+			}),
+		}),
+	}) :: TextButton
+end
+
+-- What stands in CLAIM's place while there is no CLAIM: the level it comes at, LOCKED behind the pass, or CLAIMED as
+-- the claim comes up. One plaque that changes its word.
+local function plaque(motion: TCardMotion, level: number): Frame
+	local checkPop, strikeCheck = Hand.Kick(Timing.CHECK_PERIOD, Timing.CHECK_DAMPING)
+	-- The tick pops as a claim comes up, not as a row claimed long ago scrolls back into view and is built again.
+	local wasIn = motion.SwapIn() > 0
+	vide.effect(function()
+		local isIn = motion.SwapIn() > 0
+		vide.untrack(function()
+			if isIn and not wasIn then strikeCheck(Timing.CHECK_POP) end
+			wasIn = isIn
+		end)
+	end)
+	-- "Claimed", "Locked" (reached, behind the pass) or "Level" (not reached yet); "" while CLAIM stands there.
+	local word = derive(function(): string
+		if motion.IsShownClaimed() then return "Claimed" end
+		if not motion.IsReached() then return "Level" end
+		if motion.IsLockShown() then return "Locked" end
+		return ""
+	end)
+	local levelLook: TPlaqueLook =
+		table.freeze({ Text = `LEVEL {level}`, Glyph = EIcons.Rank, Color = Palette.Lavender })
+	local look = derive(function(): TPlaqueLook
+		local current = word()
+		return if current == "Level" then levelLook else PLAQUE_LOOKS[current] or levelLook
+	end)
+
+	return Parts.Plaque({
+		Name = "Plaque",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(
+			Layout.PLAQUE.X + Layout.PLAQUE_SIZE.X / 2,
+			Layout.PLAQUE.Y + Layout.PLAQUE_SIZE.Y / 2
+		),
+		Size = UDim2.fromOffset(Layout.PLAQUE_SIZE.X, Layout.PLAQUE_SIZE.Y),
+		Visible = function()
+			return word() ~= ""
+		end,
+		ZIndex = 6,
+		create("UIScale")({
+			Scale = function()
+				if motion.IsShownClaimed() then return Motion.Lerp(0.5, 1, motion.SwapIn()) + checkPop() end
+				-- LOCKED swells off with the padlock as the row opens; a level's plaque stays.
+				local off = motion.LockOff()
+				if word() ~= "Locked" or off <= 0 then return 1 end
+				return (1 + Timing.LOCK_SWELL * off) * (1 - Motion.Accelerate(off))
+			end,
+		}),
+		create("Frame")({
+			Name = "Word",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.PLAQUE_TEXT),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 8),
+			}),
+			Components.Picture(function(): string
+				return look().Glyph
+			end, {
+				LayoutOrder = 1,
+				Size = Components.PictureBox(Layout.PLAQUE_GLYPH),
+				ImageColor3 = function(): Color3
+					-- The white-plastic tick takes its colour; the padlock and the rank are pictures of their own.
+					return if word() == "Claimed" then Palette.Green else Palette.White
+				end,
+			}),
+			Label({
+				LayoutOrder = 2,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.PLAQUE_TEXT),
+				TextSize = Layout.PLAQUE_TEXT,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				TextColor3 = function(): Color3
+					return look().Color
+				end,
+				Text = function(): string
+					return look().Text
+				end,
+			}),
+		}),
+	})
+end
+
+-- The reward's picture in its tile, in the card's colour; a padlock on its corner while the premium row is shut. The
+-- picture is what the Gems burst out of.
+local function tile(
+	motion: TCardMotion,
+	hand: Hand.TReaction,
+	actions: Types.TLevelsActions,
+	row: Types.TRow,
+	level: number
+): Frame
+	local isDim = derive(function(): boolean
+		return not motion.IsReached() or motion.IsLocked()
+	end)
+
+	return create("Frame")({
+		Name = "Tile",
+		Position = UDim2.fromOffset(Layout.TILE.X, Layout.TILE.Y),
+		Size = UDim2.fromOffset(Layout.TILE_SIZE, Layout.TILE_SIZE),
+		BackgroundColor3 = function()
+			return Parts.TILE_FACE:Lerp(motion.Accent(), 0.12)
+		end,
+		BorderSizePixel = 0,
+		ZIndex = 4,
+		create("UIStroke")({
+			Color = motion.Accent,
+			Transparency = 0.5,
+			Thickness = 1,
+			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+		}),
+		Components.Picture(function(): string
+			return Parts.PictureOf(motion.Reward())
+		end, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = Components.PictureBox(Layout.PICTURE),
+			ImageColor3 = function(): Color3
+				return if isDim() then Parts.DIM_PICTURE else Palette.White
+			end,
+			ZIndex = 2,
+			vide.action(function(instance: Instance)
+				actions.MarkGlyph(row, level, instance :: GuiObject)
+			end),
+			create("UIScale")({
+				Scale = function()
+					return 1 + 0.12 * hand.Rise() + Timing.PICTURE_THUMP * motion.Thump()
+				end,
+			}),
+		}),
+		Components.Picture(EIcons.Lock, {
+			Name = "Lock",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(1, 0),
+			Size = Components.PictureBox(Layout.LOCK),
+			Visible = motion.IsLockShown,
+			ImageTransparency = function()
+				return Motion.Accelerate(motion.LockOff())
+			end,
+			ZIndex = 3,
+			create("UIScale")({
+				Scale = function()
+					return 1 + Timing.LOCK_SWELL * motion.LockOff()
+				end,
+			}),
+		}),
+	})
+end
+
+-- One ring off the card as the claim lands.
+local function ring(motion: TCardMotion): Frame
+	return create("Frame")({
+		Name = "Ring",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = function()
+			local reach = 2 * math.round(Timing.RING_REACH * Motion.Decelerate(motion.Struck()))
+			return UDim2.new(1, reach, 1, reach)
+		end,
+		BackgroundTransparency = 1,
+		Visible = function()
+			local t = motion.Struck()
+			return t > 0 and t < 1
+		end,
+		ZIndex = 8,
+		create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+		create("UIStroke")({
+			Color = Palette.White,
+			Thickness = 3,
+			Transparency = function()
+				return 0.15 + 0.85 * motion.Struck()
+			end,
+		}),
+	})
+end
+
+-- `row`'s reward at `level`, its middle at `at` in the row. `dealt` is its growth as it is dealt in (0 to 1) and
+-- `landsAt` the moment it has landed (a waiting reward's CLAIM grows in from then).
+function Card.Build(
+	state: Types.TLevelsState,
+	actions: Types.TLevelsActions,
+	row: Types.TRow,
+	level: number,
+	at: Vector2,
+	dealt: () -> number,
+	landsAt: () -> number
+): TextButton
+	local motion = motionOf(state, row, level, landsAt)
+	local hand = Hand.React("Operate", function(): boolean
+		return not motion.IsShownClaimed()
+	end)
+	local edge = derive(function(): Color3
+		return motion.Accent():Lerp(Color3.new(), 0.15)
+	end)
+	vide.cleanup(function()
+		actions.MarkGlyph(row, level, nil)
+	end)
+
+	-- A waiting reward's CLAIM arriving as the screen opens ticks, so an open counts out loud what waits. A card built
+	-- with its CLAIM already up (a row scrolled into view) is silent.
+	local isClaimUp = derive(function(): boolean
+		return motion.ClaimIn() > 0
+	end)
+	local wasUp = isClaimUp()
+	vide.effect(function()
+		local isUp = isClaimUp()
+		vide.untrack(function()
+			if isUp and not wasUp and state.IsOpen() and motion.IsReady() then
+				SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+			end
+			wasUp = isUp
+		end)
+	end)
+
+	local function press()
+		if motion.IsShownClaimed() then return end
+		if motion.IsLocked() then
+			actions.Unlock()
+			return
+		end
+		actions.Claim(row, level)
+	end
+
+	return Components.Button({
+		Name = `{row}{level}`,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			return UDim2.fromOffset(at.X + math.round(Timing.SHAKE_REACH * motion.Shake()), at.Y)
+		end,
+		Size = UDim2.fromOffset(Card.SIZE.X, Card.SIZE.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Activated = function()
+			if not motion.IsShownClaimed() then hand.Commit() end
+			press()
+		end,
+		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				return Motion.Decelerate(dealt())
+					* (1 + Timing.THUMP_SIZE * motion.Thump() - Timing.WIND_CARD * motion.Wind())
+			end,
+		}),
+		Components.Card({
+			Accent = edge,
+			Glow = motion.Accent,
+			GlowTransparency = function()
+				local rest = if motion.IsReady() and not motion.IsShownClaimed()
+					then Timing.GLOW - Timing.GLOW_WAITING
+					elseif motion.IsReached() then Timing.GLOW
+					else Timing.GLOW_FAR
+				return rest - Timing.GLOW_LIT * hand.Light() - 0.3 * motion.Flash()
+			end,
+			Tint = function(): number
+				return if motion.IsReached() then 0.3 else 0.12
+			end,
+			Wide = true,
+		}, {
+			Name = "Card",
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(hand, 3, 2),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				ZIndex = 3,
+				Visible = function()
+					return motion.Flash() > 0
+				end,
+				BackgroundTransparency = function()
+					local flash = motion.Flash()
+					return 1 - 0.45 * flash * flash
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+			Components.Sheen(function(): number
+				if not motion.IsClaimed() then return 1 end
+				return Progress(state.Now(), motion.StrikeAt(), Timing.SWEEP)
+			end, 3),
+			tile(motion, hand, actions, row, level),
+			Label({
+				Name = "Title",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromOffset(Layout.TITLE_X, Card.SIZE.Y / 2),
+				Size = UDim2.fromOffset(Layout.BUTTON.X - Layout.TITLE_X - 12, Layout.TITLE_TEXT),
+				TextSize = Layout.TITLE_TEXT,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				TextColor3 = function(): Color3
+					return if motion.IsReached() and not motion.IsLocked() then Palette.White else Palette.Lavender
+				end,
+				Text = function(): string
+					return Parts.TitleOf(motion.Reward())
+				end,
+			}),
+			claimButton(motion, press),
+			plaque(motion, level),
+		}),
+		ring(motion),
+	}) :: TextButton
+end
+
+return Card

@@ -1,0 +1,530 @@
+-- The Doom mark as it is seen (lichFx's kit, the skull of Assets/models/Abilities/DoomSkull as a rig of rigid pieces):
+-- a crystal skull hanging over the body a Lich's Doom passive has marked, facing whoever looks at it, bobbing, its jaw
+-- chattering now and then; flying over to the next body in an arc when the mark moves, and snapping its jaw as it
+-- arrives; when its body is killed it swells, gapes and bursts, its pieces flung apart. A Doomsday's line is the same
+-- skull, smaller, over each body of the line. And the aura every Lich wears:
+-- soul fire and wisps off the body over a dark smoke of the hue, locked to it and drawn behind it, fire off both hands,
+-- a low dark mist at the feet, and a violet light breathing on the torso.
+-- Never a Highlight: the mark is a model over the body. A skull is five pieces moved in one call a frame.
+local Workspace = game:GetService("Workspace")
+local lichFx = require(script.Parent.lichFx)
+local lichRigs = require(script.Parent.lichRigs)
+
+local doomFx = {}
+
+-- Where body `id` stands as this client draws it (its ground frame) and its aim shape (chest height, height, half
+-- width), set by whoever knows the place's bodies; nil for one it does not draw.
+doomFx.BodyFrame = nil :: ((id: number) -> CFrame?)?
+doomFx.BodyShape = nil :: ((id: number) -> vector?)?
+-- Called as a skull arrives over a body, and as one bursts over its body killed: its Lich (0 for a line's skull) and
+-- where.
+doomFx.OnLanded = nil :: ((casterId: number, at: Vector3) -> ())?
+doomFx.OnPopped = nil :: ((casterId: number, at: Vector3) -> ())?
+
+local UP = Vector3.yAxis
+local Skull = lichRigs.Skull
+
+local Tune = table.freeze({
+	LAND = { Core = NumberRange.new(1, 1), Bars = NumberRange.new(5, 7), Pixels = NumberRange.new(5, 8) },
+	POP = {
+		Core = NumberRange.new(1, 1),
+		Bars = NumberRange.new(8, 11),
+		Shards = NumberRange.new(14, 20),
+		Pixels = NumberRange.new(10, 14),
+		Soul = NumberRange.new(5, 7),
+		Motes = NumberRange.new(8, 12),
+		Afterglow = NumberRange.new(1, 1),
+		Glints = NumberRange.new(6, 9),
+	},
+	-- Its body killed, the skull swells POP_SWELL bigger over SWELL seconds with its jaw thrown open and shivering
+	-- SHIVER of its height, then bursts (`DoomPop`, a light POP_LIGHT strong): its pieces flung out at SHATTER_OUT
+	-- studs a second and up at SHATTER_UP, spinning up to SHATTER_SPIN radians a second, falling at GRAVITY, gone
+	-- over SHATTER seconds.
+	SWELL = 0.1,
+	POP_SWELL = 0.45,
+	SHIVER = 0.03,
+	POP_LIGHT = 0.9,
+	SHATTER = 0.5,
+	SHATTER_OUT = NumberRange.new(12, 22),
+	SHATTER_UP = NumberRange.new(10, 18),
+	SHATTER_SPIN = 14,
+	GRAVITY = 70,
+	-- The skull is HEIGHT_SHARE of its body's height tall (never under SMALLEST or over BIGGEST of the model), and
+	-- hangs GAP of its own height over the body's head. A line's skulls are LINE_SHARE of that.
+	HEIGHT_SHARE = 0.62,
+	SMALLEST = 0.36,
+	BIGGEST = 1.5,
+	GAP = 0.3,
+	LINE_SHARE = 0.6,
+	-- It follows its body on a spring (FOLLOW a second), bobs BOB of its height at BOB_RATE, and nods NOD radians.
+	FOLLOW = 14,
+	BOB = 0.07,
+	BOB_RATE = 2.1,
+	NOD = 0.09,
+	-- The chevron bobs CHEVRON of the skull's height at CHEVRON_RATE, under the skull's own.
+	CHEVRON = 0.05,
+	CHEVRON_RATE = 4.2,
+	-- Moving to the next body: FLIGHT seconds on an arc ARC of the way's length high (at least ARC_LEAST studs),
+	-- turning over once; coming in it drops from DROP of its height over where it will hang.
+	FLIGHT = 0.42,
+	ARC = 0.35,
+	ARC_LEAST = 4,
+	DROP = 1.6,
+	APPEAR = 0.3,
+	-- The jaw: thrown open as the skull arrives and snapped shut SNAP seconds later; and every CHATTER_EVERY seconds
+	-- or so it chatters CHATTERS times, CHATTER_SECONDS a snap, CHATTER_OPEN of its swing.
+	SNAP = 0.16,
+	CHATTER_EVERY = NumberRange.new(2.6, 5),
+	CHATTERS = 3,
+	CHATTER_SECONDS = 0.11,
+	CHATTER_OPEN = 0.55,
+	-- A line's skulls come in LINE_STAGGER apart, LINE_MOST of them at the most.
+	LINE_STAGGER = 0.05,
+	LINE_MOST = 10,
+	-- A pixel falls from a hanging skull this often a second.
+	DRIP_RATE = 1.4,
+	-- The aura (sizes and spots at an avatar's size, grown with its torso): a box round the torso and what it throws a
+	-- second; one under the feet, FEET_DOWN under the root, and its mist a second; one at each hand, HAND_DOWN under
+	-- the arm's middle; and the light, AURA_LIGHT bright breathing AURA_BREATH of that at AURA_BREATH_HZ.
+	AURA_SIZE = Vector3.new(4.2, 4, 3),
+	AURA = table.freeze({ Shade = 4, Wisps = 10, Flames = 22, Motes = 5 } :: { [string]: number }),
+	FEET_SIZE = Vector3.new(5, 0.2, 5),
+	FEET_DOWN = 2.9,
+	FEET = table.freeze({ Mist = 2.5 } :: { [string]: number }),
+	HAND_SIZE = Vector3.new(0.8, 0.5, 0.8),
+	HAND_DOWN = 1.05,
+	HAND = table.freeze({ Flames = 14, Motes = 3 } :: { [string]: number }),
+	AURA_LIGHT = 1.2,
+	AURA_BREATH = 0.25,
+	AURA_BREATH_HZ = 0.6,
+	AURA_RANGE = 13,
+})
+
+type TSkull = {
+	Rig: lichFx.TRig?,
+	CasterId: number,
+	BodyId: number,
+	Share: number,
+	-- Where it is drawn, and how big.
+	At: Vector3,
+	Scale: number,
+	-- os.clock it came to this body, where from (nil: it appears over it) and when it gets there.
+	MovedAt: number,
+	From: Vector3?,
+	ArrivesAt: number,
+	HasLanded: boolean,
+	NextChatterAt: number,
+	ChatterAt: number,
+	Until: number,
+	Drip: lichFx.TRider?,
+	IsShown: boolean,
+	Seed: number,
+	-- Its body killed: when it began to burst (nil: not), and each piece's flight once it has.
+	PoppedAt: number?,
+	Velocities: { Vector3 },
+	Spins: { Vector3 },
+}
+
+type TAura = {
+	Torso: BasePart,
+	Root: BasePart?,
+	Arms: { BasePart },
+	Scale: number,
+	Rider: lichFx.TRider?,
+	Feet: lichFx.TRider?,
+	Hands: { lichFx.TRider },
+	Light: PointLight,
+	Seed: number,
+}
+
+-- The skull each Lich's passive hangs, and the skulls of the lines (by body).
+local marks: { [number]: TSkull } = {}
+local lines: { [number]: TSkull } = {}
+-- Skulls bursting over their bodies killed, theirs no more.
+local popping: { TSkull } = {}
+local auras: { [Model]: TAura } = {}
+local turns: { CFrame } = table.create(#Skull.Bones, CFrame.identity)
+local random = Random.new()
+
+local JAW = 0
+local CHEVRON = 0
+for index, bone in Skull.Bones do
+	if bone.Name == "Jaw" then JAW = index end
+	if bone.Name == "Chevron" then CHEVRON = index end
+end
+
+local function newSkull(casterId: number, bodyId: number, share: number, from: Vector3?, delay: number): TSkull
+	local now = os.clock() + delay
+	return {
+		Rig = lichFx.NewRig("DoomSkull", Skull.Bones),
+		CasterId = casterId,
+		BodyId = bodyId,
+		Share = share,
+		At = from or Vector3.zero,
+		Scale = 0,
+		MovedAt = now,
+		From = from,
+		ArrivesAt = now + (if from then Tune.FLIGHT else Tune.APPEAR),
+		HasLanded = false,
+		NextChatterAt = now + random:NextNumber(Tune.CHATTER_EVERY.Min, Tune.CHATTER_EVERY.Max),
+		ChatterAt = -math.huge,
+		Until = math.huge,
+		Drip = nil,
+		IsShown = true,
+		Seed = random:NextNumber(0, 10),
+		PoppedAt = nil,
+		Velocities = {},
+		Spins = {},
+	}
+end
+
+local function release(skull: TSkull)
+	if skull.Rig then lichFx.DropRig(skull.Rig) end
+	if skull.Drip then lichFx.Unride(skull.Drip, 0) end
+end
+
+-- `skull` starts to burst: one that was never seen over its body only goes.
+local function pop(skull: TSkull, now: number)
+	if not skull.HasLanded or not skull.IsShown or not skull.Rig then
+		release(skull)
+		return
+	end
+	skull.PoppedAt = now
+	popping[#popping + 1] = skull
+end
+
+-- The Doom mark of Lich `casterId` hangs over body `bodyId` now (0: over none).
+function doomFx.Mark(casterId: number, bodyId: number)
+	local skull = marks[casterId]
+	if bodyId == 0 then
+		if skull then release(skull) end
+		marks[casterId] = nil
+		return
+	end
+
+	local from = if skull and skull.IsShown and skull.HasLanded then skull.At else nil
+	if skull then release(skull) end
+	marks[casterId] = newSkull(casterId, bodyId, 1, from, 0)
+end
+
+-- Bodies `bodyIds` are Doomed for `seconds`: a small skull over each, the first LINE_MOST of them, one after another.
+function doomFx.Line(bodyIds: { number }, seconds: number)
+	local count = 0
+	for _, bodyId in bodyIds do
+		if lines[bodyId] or count >= Tune.LINE_MOST then continue end
+		local skull = newSkull(0, bodyId, Tune.LINE_SHARE, nil, count * Tune.LINE_STAGGER)
+		skull.Until = os.clock() + seconds
+		lines[bodyId] = skull
+		count += 1
+	end
+end
+
+-- Body `bodyId` is killed: every skull over it bursts (the passive's next body is its own word).
+function doomFx.BodyGone(bodyId: number)
+	local now = os.clock()
+	for casterId, skull in marks do
+		if skull.BodyId ~= bodyId then continue end
+		marks[casterId] = nil
+		pop(skull, now)
+	end
+	local skull = lines[bodyId]
+	if not skull then return end
+	lines[bodyId] = nil
+	pop(skull, now)
+end
+
+-- Every skull goes: a new run.
+function doomFx.Clear()
+	for _, skull in popping do
+		release(skull)
+	end
+	table.clear(popping)
+	for _, skull in marks do
+		release(skull)
+	end
+	for _, skull in lines do
+		release(skull)
+	end
+	table.clear(marks)
+	table.clear(lines)
+end
+
+local function setShown(skull: TSkull, isShown: boolean)
+	if skull.IsShown == isShown then return end
+	skull.IsShown = isShown
+	local rig = skull.Rig
+	if rig then rig.Model.Parent = if isShown then lichFx.Folder() else nil end
+end
+
+-- How far open the jaw is (0 to 1) `now`: thrown open as it arrives, chattering now and then.
+local function jawOpen(skull: TSkull, now: number): number
+	local sinceLanding = now - skull.ArrivesAt
+	if sinceLanding >= 0 and sinceLanding < Tune.SNAP then return 1 - (sinceLanding / Tune.SNAP) ^ 3 end
+	if sinceLanding < 0 then return math.clamp(1 + sinceLanding / 0.12, 0, 1) end
+
+	if now >= skull.NextChatterAt then
+		skull.ChatterAt = now
+		skull.NextChatterAt = now + random:NextNumber(Tune.CHATTER_EVERY.Min, Tune.CHATTER_EVERY.Max)
+	end
+	local chatter = now - skull.ChatterAt
+	if chatter < 0 or chatter >= Tune.CHATTERS * Tune.CHATTER_SECONDS then return 0 end
+	local beat = (chatter / Tune.CHATTER_SECONDS) % 1
+	return Tune.CHATTER_OPEN * math.sin(beat * math.pi)
+end
+
+-- One skull's frame. False once it is to go.
+local function stepSkull(skull: TSkull, now: number, dt: number, eye: Vector3): boolean
+	if now >= skull.Until then return false end
+	local age = now - skull.MovedAt
+	local frameOf, shapeOf = doomFx.BodyFrame, doomFx.BodyShape
+	local ground = if frameOf then frameOf(skull.BodyId) else nil
+	local shape = if shapeOf then shapeOf(skull.BodyId) else nil
+	if age < 0 or not ground or not shape then
+		setShown(skull, false)
+		return true
+	end
+	setShown(skull, true)
+
+	local scale = math.clamp(shape.y * Tune.HEIGHT_SHARE / Skull.Height, Tune.SMALLEST, Tune.BIGGEST) * skull.Share
+	local tall = Skull.Height * scale
+	local hang = ground.Position + UP * (shape.y + tall * Tune.GAP)
+	local share = math.clamp(age / (skull.ArrivesAt - skull.MovedAt), 0, 1)
+	local at: Vector3
+	local tumble = 0
+	local from = skull.From
+	if share < 1 and from then
+		-- Over in an arc, turning over once on the way, onto its place from above.
+		local eased = share * share * (3 - 2 * share)
+		local arc = math.max((hang - from).Magnitude * Tune.ARC, Tune.ARC_LEAST)
+		at = from:Lerp(hang, eased) + UP * (arc * math.sin(share * math.pi))
+		tumble = eased * 2 * math.pi
+	elseif share < 1 then
+		-- Dropped in from above, growing.
+		local eased = 1 - (1 - share) ^ 3
+		at = hang + UP * (tall * Tune.DROP * (1 - eased))
+		scale *= 0.3 + 0.7 * eased
+	else
+		local blend = 1 - math.exp(-Tune.FOLLOW * dt)
+		at = skull.At:Lerp(hang, blend)
+	end
+	skull.At = at
+	skull.Scale = scale
+
+	if share >= 1 and not skull.HasLanded then
+		skull.HasLanded = true
+		lichFx.Burst("DoomLand", Tune.LAND, at, -UP, lichFx.Sized(scale * 1.2))
+		local onLanded = doomFx.OnLanded
+		if onLanded then onLanded(skull.CasterId, at) end
+	end
+
+	local rig = skull.Rig
+	if not rig then return true end
+	local phase = now * Tune.BOB_RATE + skull.Seed
+	local bob = math.sin(phase) * tall * Tune.BOB
+	local toEye = Vector3.new(eye.X - at.X, 0, eye.Z - at.Z)
+	local facing = if toEye.Magnitude > 0.1 then toEye.Unit else Vector3.zAxis
+	-- The model's front is its +Z: its frame looks away from the eye so +Z comes at it; its origin is the chevron's
+	-- foot, which hangs where `at` is.
+	local root = CFrame.lookAt(at + UP * bob, at + UP * bob - facing)
+		* CFrame.Angles(math.sin(phase * 0.7) * Tune.NOD - tumble, 0, 0)
+
+	local open = jawOpen(skull, now)
+	turns[JAW] = CFrame.fromAxisAngle(Skull.JawAxis, math.rad(Skull.JawLimitDeg) * open)
+	turns[CHEVRON] = CFrame.new(
+		0,
+		(-Skull.ChevronDrop * open + math.sin(now * Tune.CHEVRON_RATE + skull.Seed) * Skull.Height * Tune.CHEVRON)
+			* scale,
+		0
+	)
+	lichFx.PoseRig(rig, root, scale, turns)
+
+	if skull.HasLanded then
+		local drip = skull.Drip
+		if not drip then
+			local piece = lichFx.Piece(rig, "Skull")
+			drip = if piece then lichFx.Ride("DoomDrip", piece, piece.Size * 0.6, CFrame.identity) else nil
+			skull.Drip = drip
+		end
+		if drip then lichFx.Feed(drip, "Drip", Tune.DRIP_RATE, dt) end
+	end
+	return true
+end
+
+-- A skull bursting over its body killed, where it last hung (the body is a corpse now): it swells and gapes, then
+-- bursts and its pieces fly apart and fade. False once they are gone.
+local function popSkull(skull: TSkull, now: number, dt: number, eye: Vector3): boolean
+	local rig = skull.Rig
+	local poppedAt = skull.PoppedAt
+	if not rig or not poppedAt then return false end
+	local since = now - poppedAt
+	local at, scale = skull.At, skull.Scale
+	local tall = Skull.Height * scale
+
+	if since < Tune.SWELL then
+		local share = since / Tune.SWELL
+		local shiver = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1))
+			* (tall * Tune.SHIVER * share)
+		local toEye = Vector3.new(eye.X - at.X, 0, eye.Z - at.Z)
+		local facing = if toEye.Magnitude > 0.1 then toEye.Unit else Vector3.zAxis
+		local root = CFrame.lookAt(at + shiver, at + shiver - facing)
+		turns[JAW] = CFrame.fromAxisAngle(Skull.JawAxis, math.rad(Skull.JawLimitDeg) * 1.3)
+		turns[CHEVRON] = CFrame.new(0, -Skull.ChevronDrop * scale, 0)
+		lichFx.PoseRig(rig, root, scale * (1 + Tune.POP_SWELL * share * share), turns)
+		return true
+	end
+
+	local frames = rig.Frames
+	local velocities, spins = skull.Velocities, skull.Spins
+	if #velocities == 0 then
+		-- It bursts: the light and the shards out of its middle, and every piece flung out from it.
+		local middle = at + UP * (tall * 0.6)
+		lichFx.Burst("DoomPop", Tune.POP, middle, UP, lichFx.Sized(scale * 1.3))
+		lichFx.Flash(middle, Tune.POP_LIGHT * math.clamp(skull.Share, 0.5, 1), lichFx.VIOLET, 0.35)
+		for index, frame in frames do
+			local out = frame.Position - middle
+			out = if out.Magnitude > 1e-3 then out.Unit else UP
+			velocities[index] = out * random:NextNumber(Tune.SHATTER_OUT.Min, Tune.SHATTER_OUT.Max) * scale
+				+ UP * random:NextNumber(Tune.SHATTER_UP.Min, Tune.SHATTER_UP.Max) * scale
+			spins[index] = Vector3.new(random:NextNumber(-1, 1), random:NextNumber(-1, 1), random:NextNumber(-1, 1))
+				* Tune.SHATTER_SPIN
+		end
+		local onPopped = doomFx.OnPopped
+		if onPopped then onPopped(skull.CasterId, middle) end
+	end
+
+	local flying = since - Tune.SWELL
+	if flying >= Tune.SHATTER then return false end
+	for index, frame in frames do
+		local velocity = velocities[index] - UP * (Tune.GRAVITY * dt)
+		velocities[index] = velocity
+		local spin = spins[index]
+		local turn = if spin.Magnitude > 1e-3
+			then CFrame.fromAxisAngle(spin.Unit, spin.Magnitude * dt)
+			else CFrame.identity
+		frames[index] = CFrame.new(frame.Position + velocity * dt) * turn * frame.Rotation
+	end
+	Workspace:BulkMoveTo(rig.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	lichFx.FadeRig(rig, (flying / Tune.SHATTER) ^ 2)
+	return true
+end
+
+-- What the aura throws from, made once the kit is in the place (until then nothing rides).
+local function dress(aura: TAura)
+	local scale = aura.Scale
+	if not aura.Rider then aura.Rider = lichFx.Ride("Aura", aura.Torso, Tune.AURA_SIZE * scale, CFrame.identity) end
+	local root = aura.Root
+	if not aura.Feet and root then
+		aura.Feet = lichFx.Ride("AuraFeet", root, Tune.FEET_SIZE * scale, CFrame.new(0, -Tune.FEET_DOWN * scale, 0))
+	end
+	if #aura.Hands == 0 then
+		for _, arm in aura.Arms do
+			local rider =
+				lichFx.Ride("AuraHand", arm, Tune.HAND_SIZE * scale, CFrame.new(0, -Tune.HAND_DOWN * scale, 0))
+			if rider then aura.Hands[#aura.Hands + 1] = rider end
+		end
+	end
+end
+
+local function undress(aura: TAura)
+	if aura.Rider then lichFx.Unride(aura.Rider, 1.8) end
+	if aura.Feet then lichFx.Unride(aura.Feet, 2.2) end
+	for _, rider in aura.Hands do
+		lichFx.Unride(rider, 1)
+	end
+	aura.Light:Destroy()
+end
+
+-- The aura on Lich `character`, or taken off (`isOn` false).
+function doomFx.Aura(character: Model, isOn: boolean)
+	local aura = auras[character]
+	if isOn == (aura ~= nil) then return end
+	if aura then
+		auras[character] = nil
+		undress(aura)
+		return
+	end
+
+	local torso = character:FindFirstChild("Torso")
+	if not torso or not torso:IsA("BasePart") then return end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local arms = {}
+	for _, name in { "Left Arm", "Right Arm" } do
+		local arm = character:FindFirstChild(name)
+		if arm and arm:IsA("BasePart") then arms[#arms + 1] = arm end
+	end
+	local scale = torso.Size.Y / 2
+	local light = Instance.new("PointLight")
+	light.Name = "LichAura"
+	light.Color = lichFx.VIOLET
+	light.Brightness = Tune.AURA_LIGHT
+	light.Range = Tune.AURA_RANGE * scale
+	light.Shadows = false
+	light.Parent = torso
+	local made: TAura = {
+		Torso = torso,
+		Root = if root and root:IsA("BasePart") then root else nil,
+		Arms = arms,
+		Scale = scale,
+		Rider = nil,
+		Feet = nil,
+		Hands = {},
+		Light = light,
+		Seed = random:NextNumber(0, 10),
+	}
+	dress(made)
+	auras[character] = made
+end
+
+function doomFx.Step(dt: number, timeScale: number)
+	local now = os.clock()
+	local eye = Workspace.CurrentCamera.CFrame.Position
+	for casterId, skull in marks do
+		if stepSkull(skull, now, dt, eye) then continue end
+		marks[casterId] = nil
+		release(skull)
+	end
+	for bodyId, skull in lines do
+		if stepSkull(skull, now, dt, eye) then continue end
+		lines[bodyId] = nil
+		release(skull)
+	end
+	for index = #popping, 1, -1 do
+		local skull = popping[index]
+		if popSkull(skull, now, dt, eye) then continue end
+		popping[index] = popping[#popping]
+		popping[#popping] = nil
+		release(skull)
+	end
+
+	for character, aura in auras do
+		if not character.Parent then
+			auras[character] = nil
+			undress(aura)
+			continue
+		end
+		-- The kit came into the place after the aura was put on.
+		if not aura.Rider or not aura.Feet or #aura.Hands == 0 then dress(aura) end
+		local rider = aura.Rider
+		if rider then
+			for layer, rate in Tune.AURA do
+				lichFx.Feed(rider, layer, rate, dt)
+			end
+		end
+		local feet = aura.Feet
+		if feet then
+			for layer, rate in Tune.FEET do
+				lichFx.Feed(feet, layer, rate, dt)
+			end
+		end
+		for _, hand in aura.Hands do
+			for layer, rate in Tune.HAND do
+				lichFx.Feed(hand, layer, rate, dt)
+			end
+		end
+		local breath = math.sin((now + aura.Seed) * Tune.AURA_BREATH_HZ * 2 * math.pi)
+		aura.Light.Brightness = Tune.AURA_LIGHT * (1 + Tune.AURA_BREATH * breath)
+	end
+	lichFx.Step(timeScale)
+end
+
+return doomFx

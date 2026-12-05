@@ -13,8 +13,13 @@ PlanAbilities.md the classes.
 - **Equipment comes from a boss or from a shop bundle**, nothing else (the Knight Helmet, everybody's first piece,
   aside). It is never bought with Gems.
 - **Weapons and classes come from one of three places**: bought with Gems, dropped by a boss, or in a shop bundle.
-- **A bundle is a theme, and holds a class** as Survive a Million Monkeys' do (section 6). **Its equipment is one
-  accessory, never a set** (2026-12-04): every set is earned in play, and the accessory goes on over any of them.
+- **A bundle is a monster, and holds a class made for it** as Survive a Million Monkeys' do (section 6): **the class,
+  its weapon(s), one accessory and Gems**, no title (2026-12-04). **Its equipment is one accessory, never a set**
+  (2026-12-04): every set is earned in play, and the accessory goes on over any of them.
+- **Each bundle's accessory has a role of its own**: crowd control, damage, sustain, defence... no two bundles'
+  accessories do the same job (2026-12-04).
+- **Equipment sets are the bosses' alone** (2026-12-04): the Berserk and Mage sets (the bought Minecraft packs) are
+  removed, so each boss drops its own set.
 - **Four slots: head, torso, legs and an accessory** (2026-12-04). The accessory is worn on the neck, the back or the
   waist, never the head (it goes with every helmet), and counts for no set (section 4.1).
 - **A boss drops its own body**: the T-Rex its leg armour (it has strong legs), the Spider Queen her fangs and her
@@ -50,7 +55,7 @@ them its own.
 | **Poison** | Poison Flask |
 | **Lightning** | Lightning Staff (its bolt, jumps and thunder strike) |
 | **Sound** | Boombox, the Electric Guitar's strum |
-| **Melee** | Spatula, Whip, Ice Hammer, the free twins Moon Dagger and Ghost Katana, the Berserk Axe |
+| **Melee** | Spatula, Whip, Ice Hammer, the free twins Moon Dagger and Ghost Katana, the Double Axe |
 | **Beam** | Laser Cannon, the free twin Prism Gun |
 | **Arcane** | Eye Book |
 | **Ice** | Ice Hammer's frost |
@@ -90,6 +95,7 @@ weapon reads these:
 | Electric Guitar | the cone | | | yes | | | the pyro |
 | Laser Cannon | | more kept past each body | | | | | |
 | Eye Book | the gather, the burst | | | | | | the hole |
+| Double Axe | the sweep's reach, the slam's burst and fissure | | | yes | | | the slam |
 
 Crit passives do nothing for the Eye Book, whose bursts are never crits (Balance.md section 3). **Pierce is the
 strongest shape passive** (a point of it is nearly a body a shot, Balance.md section 4): +1 at most, and only on a
@@ -185,8 +191,8 @@ weapon, so a set is a build. Every set is a boss's drop; no bundle holds one.
 A fourth slot outside every set (the user's, 2026-12-04). A set fills head, torso and legs, so before it a bundle's
 piece could only replace a boss's set, never add to it; the accessory goes on over whatever set is worn.
 
-- **Worn on the neck, the back or the waist, never the head**, so it goes with every helmet (the Headphones hang round
-  the neck). R6's torso carries the attachments for it (`NeckAttachment`, `BodyBackAttachment`, `WaistCenterAttachment`).
+- **Worn on the neck, the back or the waist, never the head**, so it goes with every helmet (the Lich's Phylactery hangs
+  round the neck). R6's torso carries the attachments for it (`NeckAttachment`, `BodyBackAttachment`, `WaistCenterAttachment`).
 - **Free pieces fill it too**, so Robux never buys a slot play cannot fill: the Hip Pack moves here from the legs, and
   a boss's other accessories come with it. A bundle's accessory sits in the same band as a boss's: a trick for
   flavour, never bigger numbers.
@@ -240,54 +246,48 @@ guarantee is the boss's own body.
 
 ### The Spider Queen (wave 30): the Brood set, poison and slows
 
-She also drops the Mage set, as she does today (below).
-
 | Slot | Rarity | Chance | Piece | What it does |
 | --- | --- | --- | --- | --- |
 | Legs | Rare | 10% | **Silk Pouch** | +15% Gems a run pays |
-| Legs | Epic | 5% | **Silk Boots** (set) | **Silk Trail**: running lays a line of silk behind for 4 s; a body crossing it is slowed 40% for 1.5 s. +20% duration |
-| Head | Legendary | 3% | **Queen's Fangs** (set, the user's: a mask of her mandibles over the mouth) | **Bite**: a body killed within 10 studs is bitten: 3 health back and +3% damage for 5 s, up to +30%. Mark: every hit poisons. +15% poison damage |
-| Torso | Mythic | 1% | **Spider Legs** (set, the user's: her legs strapped on the back) | four legs over the shoulders **stab the nearest bodies within 12 studs on their own**, a stab every 0.4 s for half the held gun's shot; every 20 kills they rear up and **impale** every body within 12 studs at once (her Impale, the player's way) |
+| Legs | Epic | 5% | **Silk Boots** (set) | **Silk Trail**: running lays a web every 4 studs, 2.5 studs wide, for 4 s; a body on one is slowed 40% for 1.5 s. +20% duration |
+| Head | Legendary | 3% | **Queen's Fangs** (set, the user's: a mask of her mandibles over the mouth) | **Bite**: a body killed within the Spider Legs' reach (6.5 studs; 2.5 without them) has its head speared off by the nearest leg and brought to the fangs, which swallow it whole, one at a time as each goes down (the body falls headless or bursts as usual): 18 health back and +5% damage for 5 s, up to +30%. Mark: every hit poisons. +15% poison damage |
+| Torso | Mythic | 1% | **Spider Legs** (set, the user's: her legs strapped on the back) | six legs out of her thorax down the back **stab the nearest body within their reach (6.5 studs) on their own**, the nearest leg's own blade, a stab every 0.4 s for the held gun's shot; every 20 kills they rear up and **impale** every body within 12 studs at once for 2 times the shot (her Impale, the player's way) |
 
 **The Brood set**: the legs impale every 12 kills, their stabs carry the Fangs' poison, and silk is laid under every body
 they impale.
 
-### The armour packs' sets: boss drops
+The user's (2026-12-04): **the bite is her execution turned round**, the Spider Legs grab a body already killed and
+the Queen's Fangs eat its head; **the legs do the attacking**, as far as they reach ("not an effect": round 2, the legs
+made longer); **the legs bring the body to the fangs**, never eaten at a distance; **running lays webs that show the
+slow's whole reach**. A poison stack is 0.1% of a body's health a second; the heal, stack and stab share were raised
+when the reach fell from 12 to 4.5 and the bites to one at a time (Balance.md section 11).
 
-The Berserk and Mage sets (the bought Minecraft packs) stay boss drops, as they are in the data today: Berserk from
-the T-Rex, Mage from the Spider Queen, 2% a piece. They can move to bosses still to come, so each boss keeps one set.
+### The armour packs' sets: removed
 
-**The Berserk set** (Mythic, three skins kept), melee and crits:
-
-| Slot | Piece | What it does |
-| --- | --- | --- |
-| Head | **Berserk Helmet** | **Rage**: every blow taken gives +5% damage for 6 s, up to +40%. +10% crit damage |
-| Torso | **Berserk Armor** | **Spikes**: a body whose blow lands is thrown back and takes 3 times the blow. +15% armor |
-| Legs | **Berserk Leggings** | **Unstoppable**: bodies walked into are shoved aside, so a crowd never pins its wearer. +15% melee damage |
-| Set | | under 30% health, +50% fire rate and 2 health a kill |
-
-**The Mage set** (Mythic, three skins kept), arcane and abilities:
-
-| Slot | Piece | What it does |
-| --- | --- | --- |
-| Head | **Mage Hat** | **Spellbound**: every ability cast also looses 5 arcane bolts at the nearest bodies within 30 studs. +15% arcane damage |
-| Torso | **Mage Robe** | **Rune Circle**: standing still for a second draws a circle of runes 8 studs round the feet; inside it the abilities recharge twice as fast, and a body stepping in is thrown out |
-| Legs | **Mage Boots** | **Mana Surge**: each ability cast gives +30% fire rate and walk speed for 4 s. Big moves a shot sooner |
-| Set | | 25% faster abilities (as today), and Spellbound's bolts double |
+The Berserk and Mage sets (the bought Minecraft packs, Mythic, three looks each) are boss drops in the data today,
+Berserk from the T-Rex and Mage from the Spider Queen at 2% a piece. **They are removed** (the user's, 2026-12-04), so
+each boss drops its own set alone. Done 2026-12-04: their six data files and skins (and so the two bosses' drops of
+them), their ids (4 to 9, retired), their models out of `equipment_models.rbxm` (`asset_ids.json`) and their two
+entries in `EquipmentCore.SETS` (Models.md section 41).
 
 ### The bundles' accessories
 
-One a bundle, each leaning to its bundle's weapon, so a bundle reads as a weapon and the piece that makes it sing.
-Mythic, every one new (models, tricks, sound rounds); numbers are first guesses.
+One a bundle, each with **a role of its own** (crowd control, damage, sustain, defence: the user's, 2026-12-04), so no
+two bundles' pieces do the same job, and each leaning to its bundle's weapon. Mythic, every one new (models, tricks,
+sound rounds); numbers are first guesses. Each shows its trick's readiness on the piece.
 
-| Bundle | Piece | Worn | What it does |
-| --- | --- | --- | --- |
-| Musician | **Headphones** | round the neck | **Hype**: kills under 1.5 s apart build hype, +2% damage each up to +30%; it drains when the kills stop. At full hype each kill throws a note at the nearest body for half the kill shot. **Encore**: the Boombox and the Electric Guitar deal 20% more, and full hype charges their big move (the drop, the pyro) at once. +10% sound damage |
-| Berserker | **War Horn** | on the hip | **Call to Arms**: every 25 melee kills the horn blows: for 6 s melee swings reach 30% wider and shove twice as far (no heal: the Berserk Axe's kills heal already). +10% melee damage |
-| Mage | **Crystal Orb** | floating over the shoulder | **Gather**: a body an arcane burst kills leaves a wisp the orb draws in; at 10 wisps the orb lets out a ring of light that shoves every body within 10 studs and deals them half the held gun's shot. +10% arcane damage |
+| Bundle | Role | Piece | Worn | What it does |
+| --- | --- | --- | --- | --- |
+| Minotaur | defence | **Trophy Belt** | round the waist, the skulls on the side, clear of the Rex Legs' tail and the Silk Boots' abdomen behind | **Trophies**: every 5 melee kills hang a skull on the belt, up to 6 (the user's: six, so the hips match). A blow taken breaks one: the skull takes half the blow and bursts, 10% of the shot to every monster within 10 studs, shoved 10 (the user's, 2026-12-04: a plain halving was underwhelming next to the Phylactery). +10% melee damage |
+| Lich | damage | **Phylactery** (the jar a lich keeps its soul in) | a soul lantern floating beside the head, out past the left arm (the user's: not held, not on a chain round the neck) | **Soul Jar**: bodies killed within 15 studs send their souls streaking into the jar (an arcane kill counts twice), filling it on the piece. Full at 20, it spends them: for 4 s soul rays fly from the jar at the bodies round its wearer, a ray every 0.25 s for a third of the held gun's shot. +10% arcane damage |
+| Siren | sustain | later (the user's) | | first proposal: a **Shell Necklace** close round the throat, the Headphones' hype turned to sustain: kills under 1.5 s apart build her song, a pearl lit a step; at full song its wearer and the teammates near heal a little every second while it lasts, and the Boombox and the Electric Guitar charge their big move faster |
+| the next bundle | crowd control | open | | the War Horn's Call to Arms can come back here: every 25 melee kills the horn blows, and for 6 s melee swings reach 30% wider and shove twice as far |
 
-The Musician set it came from is dropped: the Rocker Jacket's Stage Dive and the Platform Boots' Moonwalk wait for a
-boss of their own.
+Left out: the **Crystal Orb** (replaced by a floating wisp, the user's, then by the Phylactery: a wisp does not go with a
+lich) and the **Headphones** (a rock star's, not a siren's). **The wisp** waits for a bundle it suits (a forest
+spirit's): it floats over the shoulder and attacks bodies with little rays. A healing wisp would copy the Vampire's
+Blood Drain (PlanAbilities.md). The Musician set the Headphones came from is dropped too: the Rocker Jacket's Stage
+Dive and the Platform Boots' Moonwalk wait for a boss of their own.
 
 ## 6. Bundles
 
@@ -304,40 +304,53 @@ exclusive things tagged as such. 50,000 Gems there is about two and a half runs 
 
 ### Ours
 
-| Bundle | Robux | Class | Weapons | Equipment | Also |
+| Bundle | Robux | Class | Weapons | Accessory | Also |
 | --- | --- | --- | --- | --- | --- |
-| **Berserker** | 849 | Werewolf (recommended: PlanAbilities.md's pure brawler) | **Berserk Axe** (new, below) | War Horn | BERSERKER title, Gems |
-| **Mage** | 899 | Ghost (recommended: Witching Hour is the nearest to a spell) | Eye Book (tier 4 Mythic) | Crystal Orb | ARCHMAGE title, Gems |
-| **Musician** | 949 | Vampire (recommended: the goth rock star; Blood Rain under a red sky is a concert) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | Headphones | ROCKSTAR title, Gems |
+| **Minotaur** | 849 | Minotaur (new) | **Double Axe** (new, below) | Trophy Belt | Gems |
+| **Lich** | 899 | Lich (new) | Eye Book (tier 4 Mythic) | Phylactery | Gems |
+| **Siren** | 949 | Siren (new) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
 - **Priced inside Survive a Million Monkeys' band** (599 to 949), now each holds one piece as theirs do: the
-  Musician, with two weapons, at the Pyromaniac's 949; one weapon less, 50 less.
+  Siren, with two weapons, at the Pyromaniac's 949; one weapon less, 50 less.
 - **Gems in each: about 2,000**, two and a half runs to wave 30 at section 9's rate, the share theirs gives.
-- **The class.** The four planned classes are monsters (PlanAbilities.md: unlocking one reads as being bitten or turned),
-  and each bundle takes the nearest. The other way: a class of the bundle's own theme (a Berserker, a Mage, a Rockstar),
-  outside the monster fantasy. The user's call.
-- **Titles** are new: a word under the name on the head tag (`HeadTagService` draws level and class today).
+- **The bundle is a monster, and its class is made for it** (the user's, 2026-12-04: the names were Berserker, Mage
+  and Musician; Orc and Witch were less cool, Skeleton read as a low-rarity class). The Minotaur's and the Lich's
+  kits are designed (2026-12-04, PlanAbilities.md: the Minotaur Legendary, the Lich Mythic, each with a passive); the Siren's is still the user's
+  to design. The Werewolf, Ghost and Vampire go to Gems or a boss (section 8).
+- **No titles** (the user's, 2026-12-04).
 - **A bundle holds an accessory, never a set** (section 4.1): its accessory is no stronger than a boss's, and its
   weapons have free twins (section 7), so Robux buys a theme and a look, never more than play can get.
 - The Survivor bundle (Human, which everybody has) is to be sorted out later.
 
-**The Berserk Axe** (bundle only, tier 3 Legendary beside the Lightning Staff, so no hole and no twin): a two-handed axe
-that chops a wide arc in front, every body in it, **harder the lower its wearer's health** (up to twice at a fifth of
-it: Ballarc's Berserker augment as a weapon), each kill healing a little. A melee that pays for standing close and
-hurt; no other weapon reads its holder's health. Built on the melee swing (`SpatulaCore`'s sector, its own hold).
+**The Double Axe** (the Minotaur's, bundle only, tier 4 Mythic beside the Eye Book: the user's, 2026-12-04, from tier 3
+Legendary): a two-handed, double-bladed axe swung through a combo, a full sweep to the left, one to the right, left,
+right, then an overhead slam forward (the user's), each sweep cutting every body across the whole front and the slam
+bursting ahead and tearing a fissure on through the crowd, **harder the lower its wearer's health** (up to twice at a
+fifth of it: Ballarc's Berserker augment as a weapon), each kill healing a little. A melee that pays for standing in the
+crowd and hurt; no other weapon reads its holder's health.
+**In the game, 2026-12-04** (Models.md 38, VFX.md 64, Animations.md 31, Viewmodel.md 20, Balance.md section 3: 6.78,
+the top of tier 4; 200 a sweep every 0.5 s on every body within 34 studs and 90 degrees either side, a shove of 2.5; the
+slam every 5th at 3 times, 11 studs round a point 4 ahead and a fissure 3.5 wide to 46 studs, a shove of 7; up to twice
+at a fifth of its holder's health, 1.5% of their health back a kill (six a swing at most), 616 a second into a boss at
+full health, 27,000 Gems as its worth): `TGun.Spell` "Chop" (`WeaponService/Spells/Chop` on `AxeCore`), `Bundle`
+"Minotaur", Hold "Axe" (`AxeController`, `axeMotion`, the body's turn through `BodyPoseController.SwingOf`), drawn by
+`axeFx`. Its templates (`axe_effects.luau`) are in the Lobby's Studio unsaved and wait to be pasted into the Game place;
+silent until its sound round. The shooting range deals it at the gun's damage alone (no rage, no heal), as every range
+shot.
 
 ## 7. Weapons: where each comes from, and the ladder
 
 **The rule**: every tier keeps a weapon at every rarity a free player can get. A weapon a bundle keeps has a **free
 twin** of its tier and rarity, scored in the same band (Balance.md section 3), never under it. A bundle weapon that is
-an extra at a rarity that already has a free one (the Berserk Axe) needs none.
+an extra at a rarity whose hole another bundle weapon already leaves (the Double Axe, beside the Eye Book) needs no second
+twin: the one free twin fills the tier's Mythic.
 
 | Tier | Common (free) | Uncommon (Gems) | Rare | Epic | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball | Hand Crossbow | Spatula |
-| 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Musician)** / free twin | Dice Cup |
-| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Poison Flask | Lightning Staff, **Berserk Axe (Berserker)** | **Electric Guitar (Musician)** / free twin |
-| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | **Ice Hammer (planned)** | Laser Cannon | **Eye Book (Mage)** / free twin |
+| 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup |
+| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Poison Flask | Lightning Staff | **Electric Guitar (Siren)** / free twin |
+| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | **Ice Hammer (planned)** | Laser Cannon | **Eye Book (Lich)**, **Double Axe (Minotaur)** / free twin |
 
 The rest stay on Gems, some also in a bundle or a day's reward as a shortcut (the Revolver in the Starter Pack, four
 in the Arsenal Bundle, the Heavy Sniper in the Survivor Bundle).
@@ -362,9 +375,10 @@ leave it out.
 | --- | --- |
 | Human | everybody's |
 | Zombie | Gems: the zombies are the waves every player fights, the first class to work toward |
-| Werewolf | the Berserker bundle |
-| Ghost | the Mage bundle |
-| Vampire | the Musician bundle |
+| Werewolf, Ghost, Vampire | Gems, or a boss's drop (bitten) |
+| Minotaur | the Minotaur bundle |
+| Lich | the Lich bundle |
+| Siren | the Siren bundle |
 | later classes | Gems, or a boss's drop (bitten), with the promise below |
 
 A class has no Gems price yet (`ShopCore.GemsWorth` says so). A bundle's class is a side step, never stronger than a
@@ -476,12 +490,46 @@ are, where they differ from section 5's first words:
 - **Queen's Fangs**: not a mask. Her jawbone under the wearer's mouth, hinged on the sides of the head, a chelicera
   and a steel fang under each arm (the user's pick of two; the one with her eyes too was dropped, and her whole face
   as a mask and her head as a hood were sent back before it).
-- **Spider Legs**: her thorax down the small of the back, her abdomen out behind the waist as the Rex's tail goes
-  out, **six** legs (a pair over the shoulders, a pair behind the arms, a pair down to the ground), and one of her
+- **Spider Legs**: her thorax down the small of the back, **six** legs (a pair over the shoulders, a pair behind the arms, a pair down to the ground), and one of her
   eggs held on the chest. The trick's text in section 5 still says four legs.
-- **Silk Boots**: silk wound round the foot and shin, her knee and its tower on the wearer's. No blade: the blades
-  are the back's.
+- **Silk Boots**: silk wound round the foot and shin, her knee and its tower on the wearer's, and her abdomen out
+  behind the waist as the Rex's tail goes out (moved from the Spider Legs, 2026-12-04: the torso has the most; the set
+  worn whole is the same to the pixel). No blade: the blades are the back's.
 - The Silk Pouch has no model yet.
+
+**Built on 2026-12-04, on the user's word ("upload the Spider Queen equipment with all its effects and animations")**:
+the Brood set into the game. Its three models cut into moving parts (each leg a thigh and a shin, the abdomen on its
+stem, each chelicera and fang on a hinge) with joint frames and limits checked (Models.md 37), uploaded with a glow
+mask each (her red; the Fangs' steel, heated red as they feed), `equipment_models.rbxm` rebuilt. Data
+`Data/Equipment/QueensFangs` (Legendary, 3%, +15% poison damage, every kind's hits poison), `SpiderLegs` (Mythic, 1%),
+`SilkBoots` (Epic, 5%, +20% duration), all the Spider Queen's; the Brood in `EquipmentCore.SETS`. Their tricks in
+`TricksCore` (`Impale`, `Bite`, `SilkTrail`, the set's tie), one kind module a side each, played in a match
+(`tricksArena`: the nearest body, one-body blows with a mark, slows, heals, the bite's damage stack through
+`passives.SetTrick`, every death fed to the tricks) and in the range (`RangeService.NearestDummy`, `StrikeDummy`,
+`OnDummyKilled`). The impale's blow lands on the legs' slam, 0.42 s after they rear. The motion is Animations.md 30, the
+effects VFX.md 63 and `Assets/effects/brood/README.md`; the bite takes the ragdoll over in a match
+(`EnemiesController.TakeCorpse`). Silent until a listening round. Not playtested in a match (the Game place's Studio was
+not connected); played in the lobby's range. The Silk Pouch has no model and is not in. Shown in no first person: the
+pieces are hidden with the body there. **Round 2 the same day** (the user: the legs attack, webs show the slow, the
+legs bring the body): the Spider Legs remade longer and re-uploaded, each leg's strike solved through its own joints
+where the build's reach map holds it clear, the bite carried by the legs (the ragdoll, in the range too), webs in
+place of the trail; played in the lobby's range through the player's path.
+
+**Built on 2026-12-04, on the user's word ("Add the phylactery of the lich and the thropy belt of the minotaur
+accessories with their effects and animations")**: both bundles' accessories, models from an earlier session
+(`make_phylactery.py`, `make_trophy.py`). Data `Data/Equipment/Phylactery` and `TrophyBelt` (Accessory, Mythic, no Drop:
+the bundles are not in the shop; `gear give` gives them). Their tricks in `TricksCore` (`SoulJar`, `Trophies`, FIRED 11
+to 18), one kind module a side each; a kill counts as arcane or melee by the Tool its wearer holds as it lands. The
+belt's skull is met by a blow after the Bone Shield and before the Roar (GUARD_ORDER). Console: `trick jar`, `trick
+trophy`. Motion Animations.md 32, effects VFX.md 65 and `Assets/effects/accessories`, glow masks and export Models.md
+39. Uploaded the same day on the user's word ("upload"); played in the lobby's range by probe with the real meshes
+(the tricks' server side, every client event, the lantern's float, lid, fire and skull, the skulls shown and broken, no
+error); filmed in ror with the export's meshes. The effects are pasted into the Lobby's Studio only (unsaved): the Game
+place still needs `Assets/effects/accessories/accessory_effects.luau`. The Phylactery's six sounds shipped the same day
+(Sounds.md, "The Phylactery's Soul Jar"); the belt is silent until its listening round. Not balanced (`run.luau` wears no accessory). Round 2 the same day: the Trophy Belt's broken skull also bursts (10% of the shot to everything
+within 10 studs, shoved 10: the user's 5 to 10%), the rays are beams built as the Laser Cannon's, the lantern no longer
+shakes (it trembled when full, and out of play it is drawn full) and follows the body round an arc, and the trick words
+give shares as percentages.
 
 **Left:**
 
@@ -491,7 +539,7 @@ are, where they differ from section 5's first words:
    the time) in the service's init, effects `Assets/effects/tyrant`. They play in a match and in the lobby's shooting range
    (each place hands the service its field: `Game/Server/Utils/tricksArena`, `RangeTricksService`, whose three biters,
    dummies past the counter, strike at whoever comes up to them so the shield and the roar can be tried). Not balanced (`guns.luau`, `run.luau` count no
-   trick), silent until a sound round. Every other piece's trick is still to build.
+   trick), silent until a sound round. The Brood's three are built (2026-12-04, above). Every other piece's trick is still to build.
    2026-12-04: the Bone Shield's bubble measured round the posed body (8.05 across, VFX.md 62); the stomp's readiness
    shown on the legs (dark and filling, then a glint, a bright breathing crystal and motes; charged in the air); and
    the set moves (`EquipmentWearController/Joints`, Animations.md 29: the tail sways, lags turns, is slammed by
@@ -499,12 +547,17 @@ are, where they differ from section 5's first words:
    on joints (Models.md 36, "Moving parts"), uploaded 2026-12-04. The roar plays on the body too (`roarPose`: the chest
    back, the head rearing and shaking, the jaw easing open, the breath out of the jaws), and every trick's rings end
    at what it deals (VFX.md 62). The `StompReady` cue joins the listening round's list.
-2. **Content**: the pieces of section 5, the kind pieces on every boss (a `Drop` for any boss), the bundles, titles,
-   the Berserk Axe and the free twins, their models (Models.md section 22, the gun kit) and sound rounds.
+2. **Content**: the pieces of section 5, the kind pieces on every boss (a `Drop` for any boss), the bundles and
+   their classes, the free twins, the Berserk and Mage sets removed (section 5), their models
+   (Models.md section 22, the gun kit) and sound rounds.
 3. **The weapons screen** shows a bundle gun's bundle in place of a price, locked; **the equipment screen** lights a
    row that helps a gun in the loadout and writes a piece's marks and trick.
 4. **Gems**: `tools/lune/gems.luau` and the level road (section 9).
-5. **The tools**: `guns.luau` with passives in its overrides file, `run.luau` with a worn outfit (section 10).
+5. **The tools**: `guns.luau` with passives in its overrides file. `run.luau` wears a boss's whole set since
+   2026-12-04 (`lune run tools/lune/run.luau "$PWD" 1 45 Tyrant|Brood`; `tools/lune/worn.luau` plays its tricks in
+   `crowd.luau`'s waves, adds them on a boss, and counts the player's health, heals and downs). The Brood is played on
+   section 5's numbers, with the impale's share (2) and the poison's strength (0.001) set by it; one piece alone is not
+   modelled yet.
 6. ~~**The accessory slot**~~: built 2026-12-04. `"Accessory"` in `TEquipmentSlot` and the last of
    `EquipmentCore.SLOTS` (the wire's slot numbers and bits run on it as they were); `EquipmentCore.SET_SLOTS` (head,
    torso, legs) is what `WholeSet` and the info panel's set count read, so an accessory never breaks a set; the Hip
@@ -516,12 +569,14 @@ are, where they differ from section 5's first words:
 
 ## 12. The user's calls still open
 
-1. The bundles' classes: the nearest monster class (Werewolf, Ghost, Vampire) or a class of the bundle's own theme.
+1. ~~The bundles' classes~~: each bundle is a monster with a class made for it, Minotaur, Lich and Siren
+   (2026-12-04). The Minotaur's and the Lich's abilities are designed (2026-12-04, PlanAbilities.md); the Siren's
+   (later).
 2. The free twins (later).
 3. The Survivor bundle (later).
-4. Titles: in, as Survive a Million Monkeys has them, or not.
-5. Which free pieces join the Hip Pack in the accessory (the Lucky Clover, the Silk Pouch, the kind pieces), and the
-   bundles' War Horn and Crystal Orb (first proposals).
+4. ~~Titles~~: none (2026-12-04).
+5. Which free pieces join the Hip Pack in the accessory (the Lucky Clover, the Silk Pouch, the kind pieces).
+6. The Siren's accessory (later).
 
 Found in a lobby playtest on 2026-12-04, not changed: the Hip Pack, now in the Accessory slot, is worn with the Rex
 Legs, and both hang off `WaistCenterAttachment` (the pack's belt and the Rex pelvis in one place): not looked at.

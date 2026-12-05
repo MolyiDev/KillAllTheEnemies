@@ -174,6 +174,8 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 	if marks then
 		for _, mark in marks do
 			if not table.find(kinds, mark.Kind) then continue end
+			-- One debuff a piece marks every kind with (the Queen's Fangs') is laid once on a weapon of two kinds.
+			if added and table.find(added, mark.Debuff) then continue end
 			added = added or table.clone(gun.Marks or {})
 			table.insert(added :: { TData.TDebuffMark }, mark.Debuff)
 		end

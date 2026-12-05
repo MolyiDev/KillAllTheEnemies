@@ -8,7 +8,7 @@
 -- Offline with rur, where the group-owned images 403, Offline swaps them for the local PNGs they were made from:
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story src/Lobby/Client/Stories/Receipt.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 \
---     --time 5 --controls '{"Offer": "Survivor bundle", "Moment": "Play", "Offline": true}' --dir <out>
+--     --time 5 --controls '{"Offer": "Minotaur bundle", "Moment": "Play", "Offline": true}' --dir <out>
 -- and `rur-native sequence` the same way for the motion. The gun models live in the places, so their pictures come out
 -- empty offline: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -48,7 +48,8 @@ local BACKGROUND = Color3.fromRGB(40, 40, 60)
 local OFFERS = {
 	{ Label = "Gem pack", Offer = "GemsHuge", Giver = "", Refund = 0 },
 	{ Label = "Mega Gem pack", Offer = "GemsMega", Giver = "", Refund = 0 },
-	{ Label = "Survivor bundle", Offer = "SurvivorBundle", Giver = "", Refund = 0 },
+	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
+	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
 	{ Label = "Arsenal bundle", Offer = "ArsenalBundle", Giver = "", Refund = 0 },
 	{ Label = "Starter pack, gun owned", Offer = "StarterPack", Giver = "", Refund = 1500 },
 	{ Label = "Featured gun", Offer = "FeaturedLegendary", Giver = "", Refund = 0 },

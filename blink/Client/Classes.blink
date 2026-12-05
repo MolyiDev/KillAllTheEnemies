@@ -10,3 +10,11 @@ event Upgrade {
 	call: SingleAsync,
 	data: (DataId.Type, u8)
 }
+
+-- Wear an owned class. Answered with Equipped, a refused one too.
+event Equip {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type
+}

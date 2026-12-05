@@ -26,6 +26,7 @@ local Layout = table.freeze({
 	NAME_TEXT = 92,
 	TAG = Vector2.new(-60, 312),
 	TAG_SIZE = Vector2.new(120, 34),
+	TAG_PAD = 15,
 	TAG_TEXT = 20,
 	RINGS_Y = 560,
 	OUTER_RADIUS = 260,
@@ -38,7 +39,8 @@ local Layout = table.freeze({
 	VIEW_TOP = 330,
 	VIEW = 520,
 	FEET = 500,
-	BODY = 400,
+	-- The equipment page's body, so the two stages show one size.
+	BODY = 380,
 })
 
 -- The pieces' way in: the rings and the floor grow from this share of their size, the name slides in from the left as
@@ -78,17 +80,21 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- The stage for `class`, its pieces as far in as `shown` says, its avatar turning while `isActive` (its page is on show).
--- Returns the stage and the avatar's cheer, which the class's card calls too.
+-- The stage for the class `classOf` gives (the one picked), its pieces as far in as `shown` says, its avatar turning
+-- while `isActive` (its page is on show), `pieces` laid on it (the class's passive). Returns the stage and the avatar's
+-- cheer, which the class's card calls too.
 function Stage.Build(
 	state: Types.TLobbyState,
-	class: TData.TClass,
+	classOf: () -> TData.TClass,
 	shown: TShown,
-	isActive: () -> boolean
+	isActive: () -> boolean,
+	pieces: { any }?
 ): (Frame, () -> ())
 	local look = Showcase.Looks.Classes
 	local isRings = look == "Rings"
-	local rarity = Stage.RARITIES[class.Rarity]
+	local rarity = vide.derive(function()
+		return Stage.RARITIES[classOf().Rarity]
+	end)
 	local view, celebrateAvatar = avatarTurntable.Build({
 		Avatar = state.Avatar,
 		IsActive = isActive,
@@ -127,7 +133,7 @@ function Stage.Build(
 		Shown = shown.Rings,
 		Grown = grown,
 		Accent = function(): Color3
-			return rarity.Accent
+			return rarity().Accent
 		end,
 		CheeredAt = cheeredAt,
 		IsActive = isActive,
@@ -152,19 +158,27 @@ function Stage.Build(
 			TextTransparency = function()
 				return 1 - shown.NameShown()
 			end,
-			Text = string.upper(class.Name),
+			Text = function()
+				return string.upper(classOf().Name)
+			end,
 		}),
 		Components.Tag({
-			Accent = rarity.Accent,
-			Text = rarity.Text,
-			IsInk = rarity.IsInk,
+			Accent = function(): Color3
+				return rarity().Accent
+			end,
+			Text = function(): string
+				return rarity().Text
+			end,
+			IsInk = function(): boolean
+				return rarity().IsInk
+			end,
 			Transparency = function()
 				return 1 - shown.Tag()
 			end,
 			Height = Layout.TAG_SIZE.Y,
-			Width = Layout.TAG_SIZE.X,
+			-- As wide as its word: his COMMON's 120, a longer word's more.
 			TextSize = Layout.TAG_TEXT,
-			Pad = 0,
+			Pad = Layout.TAG_PAD,
 		}, {
 			Name = "Rarity",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -175,6 +189,7 @@ function Stage.Build(
 				end,
 			}),
 		}),
+		pieces,
 	})
 
 	return stage, celebrate

@@ -15,6 +15,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local diceFx = require(script.Parent.Parent.Utils.diceFx)
 local diceMotion = require(script.Parent.Parent.Utils.diceMotion)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
@@ -87,7 +88,9 @@ local BLOW_NODES = table.freeze({ "Blow1", "Blow2", "Blow3", "Blow4", "Blow5", "
 local HAND_END = CFrame.new(0, -1, 0)
 
 -- One die in the cup: its part, its Weld off the Handle and that Weld's rest, and its piece's name.
-type TCupDie = { Part: BasePart, Weld: Weld, Rest: CFrame, Name: string }
+-- A die in the cup: its Weld off the Handle and that Weld's rest, and its seat off the Handle, both at the tool's unit
+-- size (the tool is grown with the body that holds it, bodyFit).
+type TCupDie = { Part: BasePart, Weld: Weld, Rest: CFrame, Seat: CFrame, Name: string }
 
 type THeld = {
 	Character: Model,
@@ -106,8 +109,14 @@ type THeld = {
 	Surfaces: { SurfaceAppearance },
 	Glow: number,
 	IsShown: boolean,
-	-- Where the hand closes (the cup's middle line at its grip), in its Handle's space.
+	-- Where the hand closes (the cup's middle line at its grip) and the cup's mouth is, in its Handle's space at the
+	-- tool's unit size; how many times an avatar's own size the holder's body is this frame (bodyFit: the motion is
+	-- keyed for an avatar, and grown as it is written), and the size Look was last written for (the body's, or 1 for
+	-- first person's copy).
 	Palm: Vector3,
+	Mouth: Vector3,
+	Scale: number,
+	Drawn: number,
 	-- A throw asked and not yet out of the cup, traced at the ask, and its count.
 	Pending: DiceCore.TThrow?,
 	PendingCount: number,
@@ -151,14 +160,22 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		if descendant:IsA("SurfaceAppearance") then surfaces[#surfaces + 1] = descendant end
 	end
 
+	local unit = bodyFit.Unit(tool)
 	local dice, looks = {}, {}
 	for _, name in { "Die1", "Die2" } do
 		local weld = handle:FindFirstChild(name)
 		local part = if weld and weld:IsA("Weld") then weld.Part1 else nil
 		if not weld or not part then continue end
 		local rest = (weld :: Weld).C0
-		dice[#dice + 1] = { Part = part, Weld = weld :: Weld, Rest = rest, Name = name }
-		looks[#looks + 1] = { Part = part, Seat = rest * (weld :: Weld).C1:Inverse(), Name = name }
+		local seat = rest * (weld :: Weld).C1:Inverse()
+		dice[#dice + 1] = {
+			Part = part,
+			Weld = weld :: Weld,
+			Rest = bodyFit.Sized(rest, 1 / unit),
+			Seat = bodyFit.Sized(seat, 1 / unit),
+			Name = name,
+		}
+		looks[#looks + 1] = { Part = part, Seat = seat, Name = name }
 	end
 	local tip = handle:FindFirstChild("Tip")
 	local mouth = if tip and tip:IsA("Attachment") then tip.Position else Vector3.zero
@@ -179,7 +196,10 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Surfaces = surfaces,
 		Glow = -1,
 		IsShown = true,
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / unit,
+		Mouth = mouth / unit,
+		Scale = 1,
+		Drawn = unit,
 		Pending = nil,
 		PendingCount = 0,
 		LuckCount = 0,
@@ -193,7 +213,7 @@ local function drop(character: Model)
 	torsoFrames[character] = nil
 	-- A tool handed back (a revive, the range) shows its dice again, at rest.
 	for _, die in held.Dice do
-		if die.Weld.Parent then die.Weld.C0 = die.Rest end
+		if die.Weld.Parent then die.Weld.C0 = bodyFit.Sized(die.Rest, bodyFit.Unit(held.Tool)) end
 		die.Part.Transparency = 0
 	end
 	diceFx.Drop(character)
@@ -247,10 +267,26 @@ end
 
 -- The dice rattling in the cup on their Welds (the viewmodel's copy rides the same Welds).
 local function rattle(held: THeld)
+	-- A Weld written at the size it was measured at stays there as the tool grows: written at the tool's size now.
+	local grown = bodyFit.Unit(held.Tool)
 	for index, die in held.Dice do
 		if not die.Weld.Parent then continue end
 		local knock, turn = diceMotion.Rattle(held.State, index)
-		die.Weld.C0 = CFrame.new(die.Rest.Position + knock) * CFrame.Angles(turn.X, turn.Y, turn.Z) * die.Rest.Rotation
+		die.Weld.C0 = CFrame.new((die.Rest.Position + knock) * grown)
+			* CFrame.Angles(turn.X, turn.Y, turn.Z)
+			* die.Rest.Rotation
+	end
+end
+
+-- The cup's mouth and its dice's seats, as the effects read them (Look), for the size the cup is drawn at: the body's,
+-- or 1 for first person's copy. Written only when that changes.
+local function fitLook(held: THeld, drawn: number)
+	if drawn == held.Drawn then return end
+	held.Drawn = drawn
+	local look = held.Look
+	look.Mouth = held.Mouth * drawn
+	for index, die in held.Dice do
+		look.Dice[index].Seat = bodyFit.Sized(die.Seat, drawn)
 	end
 end
 
@@ -282,12 +318,14 @@ local function release(held: THeld, pending: DiceCore.TThrow, handle: CFrame, is
 end
 
 local function stepHeld(held: THeld, dt: number)
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	local isReleased, isWhole = diceMotion.Step(state, dt)
 	setGlow(held)
 	rattle(held)
 
 	local isOwn = isOwnView(held)
+	fitLook(held, if isOwn then 1 else held.Scale)
 	local torsoFrame = torsoFrameOf(held)
 	torsoFrames[held.Character] = if torsoFrame and not isOwn then torsoFrame else nil
 	local handle, host = drawnHandle(held, isOwn)
@@ -348,12 +386,12 @@ local function render(frameDt: number)
 	diceFx.Step(dt)
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world), `weight` of the way from the Animator's pose;
--- returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3, weight: number): CFrame
+-- A shoulder turned so its arm's hand end (`handEnd`, in the arm's space) points at `target` (world), `weight` of the
+-- way from the Animator's pose; returns the arm's frame.
+local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3, weight: number, handEnd: CFrame): CFrame
 	local jointWorld = torso.CFrame * joint.C0
 	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
+	local rest = (c1Inverse * handEnd).Position
 	local to = jointWorld:PointToObjectSpace(target)
 	local rotation = CFrame.identity
 	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
@@ -373,10 +411,12 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * diceMotion.Held(held.State)
-		local fist = diceMotion.Fist(heldFrame)
+		local scale = held.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(diceMotion.Held(held.State), scale)
+		local fist = heldFrame.Position + (diceMotion.Fist(heldFrame) - heldFrame.Position) * scale
 		local armIn = math.min(held.State.Clock / Tune.ARM_IN_SECONDS, 1)
-		local arm = reachArm(torso, shoulder, fist, armIn * armIn * (3 - 2 * armIn))
+		local arm = reachArm(torso, shoulder, fist, armIn * armIn * (3 - 2 * armIn), handEnd)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -386,8 +426,8 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		local middle = (arm * HAND_END).Position + (heldFrame.Position - fist)
-		local handle = CFrame.new(middle) * heldFrame.Rotation * CFrame.new(-held.Palm)
+		local middle = (arm * handEnd).Position + (heldFrame.Position - fist)
+		local handle = CFrame.new(middle) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end

@@ -12,6 +12,7 @@ local RunService = game:GetService("RunService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
 local staffMotion = require(script.Parent.Parent.Utils.staffMotion)
@@ -61,8 +62,10 @@ type THeld = {
 	-- The charge's cells by size, and how lit each was last written.
 	Cells: { BasePart },
 	CellsLit: { number },
-	-- Where the palm closes, in its Handle's space.
+	-- Where the palm closes, in its Handle's space at the tool's unit size, and how many times an avatar's own size
+	-- the holder's body is this frame (bodyFit: the motion is keyed for an avatar, and grown as it is written).
 	Palm: Vector3,
+	Scale: number,
 	-- The last shot's count, and when the last strike was called (os.clock).
 	Count: number,
 	StrikeAt: number,
@@ -100,7 +103,8 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Grip = nil,
 		Cells = cellsOf(tool),
 		CellsLit = table.create(Tune.CELLS, -1),
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / bodyFit.Unit(tool),
+		Scale = 1,
 		Count = 0,
 		StrikeAt = -math.huge,
 		ReadyAt = math.huge,
@@ -162,6 +166,7 @@ local function stepHeld(held: THeld, dt: number, now: number)
 		playOnHolder(held, if strike then strike.ReadySound else nil)
 	end
 
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	staffMotion.Step(state, dt)
 	local share, isFull = GunsCore.StrikeCharge(held.Gun, held.Count)
@@ -205,22 +210,6 @@ local function render(frameDt: number)
 	end
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world); returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
-	local jointWorld = torso.CFrame * joint.C0
-	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
-	local to = jointWorld:PointToObjectSpace(target)
-	local rotation = CFrame.identity
-	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
-		local axis = rest.Unit:Cross(to.Unit)
-		local angle = math.acos(math.clamp(rest.Unit:Dot(to.Unit), -1, 1))
-		if axis.Magnitude > 1e-5 then rotation = CFrame.fromAxisAngle(axis.Unit, angle) end
-	end
-	joint.Transform = rotation
-	return jointWorld * rotation * c1Inverse
-end
-
 -- After the Animator: the right arm on the palm and the staff in its hand, through the tool's grip weld, turned as the
 -- motion has it.
 local function animate()
@@ -228,8 +217,10 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * staffMotion.Held(held.State)
-		local arm = reachArm(torso, shoulder, heldFrame.Position)
+		local scale = held.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(staffMotion.Held(held.State), scale)
+		local arm = bodyFit.ReachArm(torso, shoulder, heldFrame.Position, handEnd)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -240,7 +231,7 @@ local function animate()
 		end
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the staff never floats off it.
-		local handle = CFrame.new((arm * HAND_END).Position) * heldFrame.Rotation * CFrame.new(-held.Palm)
+		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end

@@ -59,6 +59,10 @@ local Layout = table.freeze({
 	BAR_SIZE = Vector2.new(356, 20),
 	BAR_CORNER = 6,
 	BAR_TICKS = 4,
+	-- The plate opens the level rewards, and its Notice (as a rail card's, 40) has its middle on the badge's bottom left
+	-- corner: the plate's top stands 10 px under the screen's, where a chip on its top corner would be cut off.
+	LEVEL_NOTICE = Vector2.new(0, 80),
+	LEVEL_NOTICE_SIZE = 40,
 	-- The Gems counter, in its own gui from the SCREEN's top (it stands up in Roblox's top bar strip): its middle,
 	-- centred across the top (docked on the classes and weapons pages, where each page says: Hud's gemsCounter); his
 	-- coin pill, its gem's middle and longer side and its number's left; his + square, PLUS_GAP right of the pill, and
@@ -150,9 +154,10 @@ local INDEX_RED = Color3.fromRGB(230, 60, 72)
 -- How faint the slabs' glow is at rest, as his.
 local SLAB_GLOW_TRANSPARENCY = 0.55
 
--- What waits behind a button, worn as a Notice: the index's discoveries, the finished quests and a brew ("!"), and a
--- gun or a class ability the Gems held can pay for (the up arrow). The button also calls for it in light.
-type TNotice = "Index" | "Quests" | "Lab" | "Weapons" | "Classes"
+-- What waits behind a button, worn as a Notice: the index's discoveries, the finished quests, a brew and the level
+-- rewards ("!"), and a gun or a class ability the Gems held can pay for (the up arrow). The button also calls for it in
+-- light.
+type TNotice = "Index" | "Quests" | "Lab" | "Weapons" | "Classes" | "Levels"
 
 -- A rail card: its word, its picture (Icons.Pictures), its accent (and its glow where his is not the accent), the
 -- action's name in TLobbyActions (nil: nothing to open yet), and what waits behind it.
@@ -390,8 +395,8 @@ local Gesture = table.freeze({
 	NOTICE_AFTER = 0.15,
 })
 -- Each Notice's place in the wave, and the last place.
-local NOTICE_ORDER = table.freeze({ Quests = 0, Index = 1, Lab = 2, Weapons = 3, Classes = 4 })
-local NOTICE_LAST = 4
+local NOTICE_ORDER = table.freeze({ Quests = 0, Index = 1, Lab = 2, Weapons = 3, Classes = 4, Levels = 5 })
+local NOTICE_LAST = 5
 -- PLAY's life, every beat a curve of the clock from its stamp. Every few seconds (init's call) the light crosses it
 -- and its glow swells CALL_GLOW. A press launches it: the face flashes white, its glow surges and one white ring
 -- leaves the slab; the HUD then steps aside for the pad. A press the server refused (no pad free) shakes it SHAKE px.
@@ -633,6 +638,7 @@ local function waiting(state: Types.TLobbyState, name: TNotice?, delay: number, 
 		if name == "Quests" then return state.QuestsReady() > 0 end
 		if name == "Lab" then return state.CanBrew() end
 		if name == "Weapons" then return state.CanUpgradeWeapons() end
+		if name == "Levels" then return state.LevelsReady() > 0 end
 		return state.CanUpgradeClasses()
 	end)
 	local callDelay = Gesture.NOTICE_STAGGER * NOTICE_ORDER[name]
@@ -751,9 +757,16 @@ end
 -- The plate's level, its bar's share and its count, rolled toward the profile's (Hud.Rolled): his LV, XP caption, count
 -- and bar on a lit dark plate, the level on a pink gloss badge at its left end, the bar sunk into the plate with a gloss
 -- fill (XpBar has the beats).
-local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions): Frame
+local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
 	local arrive = arrival(state, Arrive.LEVEL, Vector2.new(0, -Arrive.FROM_TOP), "Plate")
 	local landed = landing(state, Arrive.LEVEL)
+	local hand = Hand.React("Operate")
+	local waits = waiting(state, "Levels", Arrive.LEVEL, Layout.LEVEL_NOTICE_SIZE, Layout.LEVEL_NOTICE)
+	-- The light crossing the plate: as it lands, then each time it calls for the rewards waiting behind it.
+	local called = function(): number
+		local light = landed()
+		return if light < 1 then light else waits.Called()
+	end
 	-- The room from the Gems counter's left (centred at rest, its + PLUS_GAP right of its pill) to Roblox's buttons,
 	-- shared by the gap and the plate.
 	-- A spring, as the counter's: the row glides to the middle as the plate leaves and back as it returns.
@@ -886,7 +899,7 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local badgeSide = Layout.BADGE
 	local badgeMiddle = badgeSide / 2
 	local corner = UDim.new(0, Layout.BAR_CORNER)
-	return create("Frame")({
+	return Components.Button({
 		Name = "Level",
 		-- Scaled from its right edge, so it shrinks away from the counter.
 		AnchorPoint = Vector2.new(1, 0.5),
@@ -895,251 +908,269 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 		end,
 		Size = UDim2.fromOffset(Layout.LEVEL_SIZE.X, Layout.LEVEL_SIZE.Y),
 		BackgroundTransparency = 1,
+		Activated = function()
+			hand.Commit()
+			actions.OpenLevels()
+		end,
+		hand.Events,
 		create("UIScale")({ Scale = fit }),
-		-- The ring and the chips are the badge's, not carried by its pop.
+		-- Everything the hand moves, in a frame placed by its middle: the plate grows and presses from its middle, while
+		-- the fit above shrinks it from its right edge.
 		create("Frame")({
-			Name = "Ring",
+			Name = "Face",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(badgeMiddle, badgeMiddle),
-			Size = function()
-				local grow = math.round(XpBar.RING_REACH * Motion.Out(ring()))
-				return UDim2.fromOffset(badgeSide + 2 * grow, badgeSide + 2 * grow)
-			end,
-			BackgroundTransparency = 1,
-			Visible = isRinging,
-			ZIndex = 2,
-			create("UICorner")({ CornerRadius = UDim.new(0, XpBar.RING_CORNER) }),
-			-- Fading faster than it grows: its spring's long tail held a faint square round the badge.
-			create("UIStroke")({
-				Color = FILL_LIGHT,
-				Thickness = XpBar.RING_LINE,
-				Transparency = function()
-					local left = 1 - ring()
-					return 1 - left * left
-				end,
-				LineJoinMode = Enum.LineJoinMode.Miter,
-			}),
-		}),
-		chips(travel, isBursting, Vector2.new(badgeMiddle, badgeMiddle), LEVEL_CHIPS),
-		Components.DarkPlate({
-			Brackets = true,
-			BracketTransparency = 0.45,
-			BracketLength = 21,
-			Glow = Palette.Pink,
-			GlowTransparency = function()
-				return XpBar.PLATE_GLOW - XpBar.GLOW_LIT * lit()
-			end,
-		}, {
-			Name = "Plate",
+			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
-			Components.Sheen(Hand.Sheen(punch, landed), 3),
-			Components.Picture(EIcons.Rank, {
-				Name = "Rank",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(Layout.RANK.X, Layout.RANK.Y),
-				Size = Components.PictureBox(Layout.RANK_PICTURE),
-				ZIndex = 4,
-			}),
-			label({
-				Name = "Caption",
-				Position = UDim2.fromOffset(Layout.XP.X, Layout.XP.Y),
-				Size = UDim2.fromOffset(60, Layout.XP_TEXT),
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.XP_TEXT,
-				TextColor3 = Palette.Gold,
-				Text = "XP",
-			}),
-			label({
-				Name = "Count",
-				AnchorPoint = Vector2.new(1, 0.5),
-				Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.XP.Y + Layout.XP_TEXT / 2),
-				Size = UDim2.fromOffset(180, Layout.XP_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.XP_TEXT,
-				RichText = true,
-				-- Written on most frames of a roll.
-				AutoLocalize = false,
-				Text = function()
-					return `{percent()}<font transparency="0.45"> / 100</font>`
-				end,
-				create("UIScale")({
-					Scale = function()
-						return 1 + XpBar.COUNT_POP * land()
-					end,
-				}),
-			}),
+			BackgroundTransparency = 1,
+			create("UIScale")({ Scale = hand.Scale }),
+			waits.Chip,
+			-- The ring and the chips are the badge's, not carried by its pop.
 			create("Frame")({
-				Name = "Track",
-				Position = UDim2.fromOffset(Layout.BAR.X, Layout.BAR.Y),
-				Size = UDim2.fromOffset(barWidth, Layout.BAR_SIZE.Y),
-				vide.action(function(instance: Instance)
-					actions.MarkXpBar(instance :: GuiObject)
-				end),
-				BorderSizePixel = 0,
-				ZIndex = 4,
-				create("UICorner")({ CornerRadius = corner }),
-				Components.Gradient(TRACK_KEYS),
-				-- Sunk into the plate: shaded under its top edge, a faint light along its bottom.
-				Components.RimLight(Color3.new(), XpBar.TRACK_SHADE, true),
-				Components.RimLight(Palette.White, XpBar.TRACK_LIP, false),
-				ticks,
-				-- What the gain will fill, at once; the fill runs into it.
-				create("Frame")({
-					Name = "Band",
-					Size = function()
-						return UDim2.new(0, bandPx(), 1, 0)
+				Name = "Ring",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(badgeMiddle, badgeMiddle),
+				Size = function()
+					local grow = math.round(XpBar.RING_REACH * Motion.Out(ring()))
+					return UDim2.fromOffset(badgeSide + 2 * grow, badgeSide + 2 * grow)
+				end,
+				BackgroundTransparency = 1,
+				Visible = isRinging,
+				ZIndex = 2,
+				create("UICorner")({ CornerRadius = UDim.new(0, XpBar.RING_CORNER) }),
+				-- Fading faster than it grows: its spring's long tail held a faint square round the badge.
+				create("UIStroke")({
+					Color = FILL_LIGHT,
+					Thickness = XpBar.RING_LINE,
+					Transparency = function()
+						local left = 1 - ring()
+						return 1 - left * left
 					end,
-					BackgroundColor3 = FILL_LIGHT,
-					BackgroundTransparency = XpBar.BAND_TRANSPARENCY,
-					BorderSizePixel = 0,
-					Visible = function()
-						return bandPx() > fillPx()
+					LineJoinMode = Enum.LineJoinMode.Miter,
+				}),
+			}),
+			chips(travel, isBursting, Vector2.new(badgeMiddle, badgeMiddle), LEVEL_CHIPS),
+			Components.DarkPlate({
+				Brackets = true,
+				BracketTransparency = 0.45,
+				BracketLength = 21,
+				Glow = Palette.Pink,
+				GlowTransparency = function()
+					local call = if waits.IsCalling() then Gesture.CALL_GLOW else 0
+					return math.max(XpBar.PLATE_GLOW - XpBar.GLOW_LIT * math.max(lit(), hand.Light()) - call, 0)
+				end,
+			}, {
+				Name = "Plate",
+				Size = UDim2.fromScale(1, 1),
+				Hand.WashLayer(hand, 3, 3),
+				Components.Sheen(Hand.Sheen(punch, called), 3),
+				Components.Picture(EIcons.Rank, {
+					Name = "Rank",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(Layout.RANK.X, Layout.RANK.Y),
+					Size = Components.PictureBox(Layout.RANK_PICTURE),
+					ZIndex = 4,
+				}),
+				label({
+					Name = "Caption",
+					Position = UDim2.fromOffset(Layout.XP.X, Layout.XP.Y),
+					Size = UDim2.fromOffset(60, Layout.XP_TEXT),
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.XP_TEXT,
+					TextColor3 = Palette.Gold,
+					Text = "XP",
+				}),
+				label({
+					Name = "Count",
+					AnchorPoint = Vector2.new(1, 0.5),
+					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.XP.Y + Layout.XP_TEXT / 2),
+					Size = UDim2.fromOffset(180, Layout.XP_TEXT),
+					TextXAlignment = Enum.TextXAlignment.Right,
+					TextYAlignment = Enum.TextYAlignment.Center,
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.XP_TEXT,
+					RichText = true,
+					-- Written on most frames of a roll.
+					AutoLocalize = false,
+					Text = function()
+						return `{percent()}<font transparency="0.45"> / 100</font>`
 					end,
-					ZIndex = 2,
-					create("UICorner")({ CornerRadius = corner }),
+					create("UIScale")({
+						Scale = function()
+							return 1 + XpBar.COUNT_POP * land()
+						end,
+					}),
 				}),
 				create("Frame")({
-					Name = "Fill",
-					Size = function()
-						return UDim2.new(0, fillPx(), 1, 0)
-					end,
+					Name = "Track",
+					Position = UDim2.fromOffset(Layout.BAR.X, Layout.BAR.Y),
+					Size = UDim2.fromOffset(barWidth, Layout.BAR_SIZE.Y),
+					vide.action(function(instance: Instance)
+						actions.MarkXpBar(instance :: GuiObject)
+					end),
 					BorderSizePixel = 0,
-					Visible = function()
-						return fillPx() > 0
-					end,
-					ZIndex = 3,
+					ZIndex = 4,
 					create("UICorner")({ CornerRadius = corner }),
-					Components.Gradient(FILL_KEYS),
-					create("UIShadow")({
-						Name = "Glow",
-						BlurRadius = UDim.new(0, XpBar.FILL_GLOW_BLUR),
-						Color = Palette.Pink,
-						Spread = UDim2.new(),
-						Transparency = function()
-							return XpBar.FILL_GLOW - XpBar.GLOW_LIT * lit() - XpBar.GLOW_CHARGED * charge()
-						end,
-						ZIndex = -1,
-					}),
-					Components.RimLight(Palette.White, XpBar.FILL_LIP, true),
-					Components.RimLight(Color3.new(), XpBar.FILL_UNDER, false),
-					-- The light riding the fill's head while it rolls, longer as it charges for a level: a white head
-					-- fading back down the fill. Never longer than the fill, or it pokes out of the track's start.
+					Components.Gradient(TRACK_KEYS),
+					-- Sunk into the plate: shaded under its top edge, a faint light along its bottom.
+					Components.RimLight(Color3.new(), XpBar.TRACK_SHADE, true),
+					Components.RimLight(Palette.White, XpBar.TRACK_LIP, false),
+					ticks,
+					-- What the gain will fill, at once; the fill runs into it.
 					create("Frame")({
-						Name = "Head",
+						Name = "Band",
+						Size = function()
+							return UDim2.new(0, bandPx(), 1, 0)
+						end,
+						BackgroundColor3 = FILL_LIGHT,
+						BackgroundTransparency = XpBar.BAND_TRANSPARENCY,
+						BorderSizePixel = 0,
+						Visible = function()
+							return bandPx() > fillPx()
+						end,
+						ZIndex = 2,
+						create("UICorner")({ CornerRadius = corner }),
+					}),
+					create("Frame")({
+						Name = "Fill",
+						Size = function()
+							return UDim2.new(0, fillPx(), 1, 0)
+						end,
+						BorderSizePixel = 0,
+						Visible = function()
+							return fillPx() > 0
+						end,
+						ZIndex = 3,
+						create("UICorner")({ CornerRadius = corner }),
+						Components.Gradient(FILL_KEYS),
+						create("UIShadow")({
+							Name = "Glow",
+							BlurRadius = UDim.new(0, XpBar.FILL_GLOW_BLUR),
+							Color = Palette.Pink,
+							Spread = UDim2.new(),
+							Transparency = function()
+								return XpBar.FILL_GLOW - XpBar.GLOW_LIT * lit() - XpBar.GLOW_CHARGED * charge()
+							end,
+							ZIndex = -1,
+						}),
+						Components.RimLight(Palette.White, XpBar.FILL_LIP, true),
+						Components.RimLight(Color3.new(), XpBar.FILL_UNDER, false),
+						-- The light riding the fill's head while it rolls, longer as it charges for a level: a white head
+						-- fading back down the fill. Never longer than the fill, or it pokes out of the track's start.
+						create("Frame")({
+							Name = "Head",
+							AnchorPoint = Vector2.new(1, 0),
+							Position = UDim2.fromScale(1, 0),
+							Size = function()
+								local head = math.round(Motion.Lerp(XpBar.HEAD, XpBar.HEAD_CHARGED, charge()))
+								return UDim2.new(0, math.min(head, fillPx()), 1, 0)
+							end,
+							BackgroundColor3 = Palette.White,
+							BorderSizePixel = 0,
+							Visible = isRolling,
+							create("UICorner")({ CornerRadius = corner }),
+							create("UIGradient")({
+								Transparency = NumberSequence.new(1, 0.05),
+							}),
+						}),
+						-- A gain landing washes the fill white.
+						flashLayer("Wash", land, XpBar.FILL_FLASH, Components.Corner(Layout.BAR_CORNER), 1),
+					}),
+					-- A level filled: the full fill drains off to the right, white going pink, over the next level's climbing
+					-- in under it.
+					create("Frame")({
+						Name = "Drain",
 						AnchorPoint = Vector2.new(1, 0),
 						Position = UDim2.fromScale(1, 0),
 						Size = function()
-							local head = math.round(Motion.Lerp(XpBar.HEAD, XpBar.HEAD_CHARGED, charge()))
-							return UDim2.new(0, math.min(head, fillPx()), 1, 0)
+							return UDim2.new(0, math.round(barWidth * drain()), 1, 0)
 						end,
-						BackgroundColor3 = Palette.White,
+						BackgroundColor3 = function()
+							return Palette.Pink:Lerp(Palette.White, drain())
+						end,
+						-- Fading as it goes: a last stub of it at the bar's end read as fill left behind.
+						BackgroundTransparency = function()
+							return 1 - drain()
+						end,
 						BorderSizePixel = 0,
-						Visible = isRolling,
+						Visible = function()
+							return drain() > 0.02
+						end,
+						ZIndex = 5,
 						create("UICorner")({ CornerRadius = corner }),
 						create("UIGradient")({
-							Transparency = NumberSequence.new(1, 0.05),
+							Transparency = NumberSequence.new(0.6, 0),
 						}),
 					}),
-					-- A gain landing washes the fill white.
-					flashLayer("Wash", land, XpBar.FILL_FLASH, Components.Corner(Layout.BAR_CORNER), 1),
+					-- And the whole track flashes.
+					flashLayer("Flash", flash, XpBar.FLASH, Components.Corner(Layout.BAR_CORNER), 6),
 				}),
-				-- A level filled: the full fill drains off to the right, white going pink, over the next level's climbing
-				-- in under it.
-				create("Frame")({
-					Name = "Drain",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.fromScale(1, 0),
-					Size = function()
-						return UDim2.new(0, math.round(barWidth * drain()), 1, 0)
-					end,
-					BackgroundColor3 = function()
-						return Palette.Pink:Lerp(Palette.White, drain())
-					end,
-					-- Fading as it goes: a last stub of it at the bar's end read as fill left behind.
-					BackgroundTransparency = function()
-						return 1 - drain()
-					end,
-					BorderSizePixel = 0,
-					Visible = function()
-						return drain() > 0.02
-					end,
-					ZIndex = 5,
-					create("UICorner")({ CornerRadius = corner }),
-					create("UIGradient")({
-						Transparency = NumberSequence.new(0.6, 0),
-					}),
-				}),
-				-- And the whole track flashes.
-				flashLayer("Flash", flash, XpBar.FLASH, Components.Corner(Layout.BAR_CORNER), 6),
 			}),
-		}),
-		Components.Slab({
-			Kind = "Pink",
-			-- Flush against the plate it heads: a round corner there let the plate's dark in at the joint.
-			SquareSide = "Right",
-			GlowTransparency = function()
-				return math.max(
-					XpBar.BADGE_GLOW
-						- XpBar.GLOW_LIT * lit()
-						- XpBar.GLOW_CHARGED * charge()
-						- XpBar.BADGE_SURGE * flash(),
-					0
-				)
-			end,
-		}, {
-			Name = "Badge",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(badgeMiddle, badgeMiddle),
-			Size = UDim2.fromOffset(badgeSide, badgeSide),
-			ZIndex = 3,
-			create("UIScale")({
-				Scale = function()
-					return 1 + XpBar.BADGE_POP * pop() + XpBar.CHARGE_SWELL * charge()
+			Components.Slab({
+				Kind = "Pink",
+				-- Flush against the plate it heads: a round corner there let the plate's dark in at the joint.
+				SquareSide = "Right",
+				GlowTransparency = function()
+					return math.max(
+						XpBar.BADGE_GLOW
+							- XpBar.GLOW_LIT * lit()
+							- XpBar.GLOW_CHARGED * charge()
+							- XpBar.BADGE_SURGE * flash(),
+						0
+					)
 				end,
-			}),
-			Components.Sheen(Hand.Sheen(punch, landed), 3),
-			flashLayer("Flash", flash, XpBar.BADGE_FLASH, Components.Corner(XpBar.BADGE_CORNER, "Right"), 3),
-			label({
-				Name = "LV",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_LV),
-				Size = UDim2.fromOffset(badgeSide, Layout.BADGE_LV_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.BADGE_LV_TEXT,
-				Text = "LV",
-				ZIndex = 5,
-				create("UIStroke")({ Color = Color3.new(), Thickness = 1.5, Transparency = XpBar.INK_EDGE }),
-			}),
-			-- A new level punched in from big and faint.
-			label({
-				Name = "Number",
+			}, {
+				Name = "Badge",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_NUMBER),
-				Size = UDim2.fromOffset(badgeSide, Layout.BADGE_NUMBER_TEXT),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextSize = function()
-					return if level() >= 100 then Layout.BADGE_NUMBER_TEXT_LONG else Layout.BADGE_NUMBER_TEXT
-				end,
-				TextTransparency = numberFade,
-				Text = function()
-					return tostring(level())
-				end,
-				ZIndex = 5,
+				Position = UDim2.fromOffset(badgeMiddle, badgeMiddle),
+				Size = UDim2.fromOffset(badgeSide, badgeSide),
+				ZIndex = 3,
 				create("UIScale")({
 					Scale = function()
-						return 1 + XpBar.NUMBER_POP * pop()
+						return 1 + XpBar.BADGE_POP * pop() + XpBar.CHARGE_SWELL * charge()
 					end,
 				}),
-				create("UIStroke")({
-					Color = Color3.new(),
-					Thickness = 1.5,
-					Transparency = function()
-						return XpBar.INK_EDGE + (1 - XpBar.INK_EDGE) * numberFade()
+				Components.Sheen(Hand.Sheen(punch, called), 3),
+				flashLayer("Flash", flash, XpBar.BADGE_FLASH, Components.Corner(XpBar.BADGE_CORNER, "Right"), 3),
+				label({
+					Name = "LV",
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_LV),
+					Size = UDim2.fromOffset(badgeSide, Layout.BADGE_LV_TEXT),
+					TextXAlignment = Enum.TextXAlignment.Center,
+					FontFace = Font.DisplayBold,
+					TextSize = Layout.BADGE_LV_TEXT,
+					Text = "LV",
+					ZIndex = 5,
+					create("UIStroke")({ Color = Color3.new(), Thickness = 1.5, Transparency = XpBar.INK_EDGE }),
+				}),
+				-- A new level punched in from big and faint.
+				label({
+					Name = "Number",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_NUMBER),
+					Size = UDim2.fromOffset(badgeSide, Layout.BADGE_NUMBER_TEXT),
+					TextXAlignment = Enum.TextXAlignment.Center,
+					TextYAlignment = Enum.TextYAlignment.Center,
+					TextSize = function()
+						return if level() >= 100 then Layout.BADGE_NUMBER_TEXT_LONG else Layout.BADGE_NUMBER_TEXT
 					end,
+					TextTransparency = numberFade,
+					Text = function()
+						return tostring(level())
+					end,
+					ZIndex = 5,
+					create("UIScale")({
+						Scale = function()
+							return 1 + XpBar.NUMBER_POP * pop()
+						end,
+					}),
+					create("UIStroke")({
+						Color = Color3.new(),
+						Thickness = 1.5,
+						Transparency = function()
+							return XpBar.INK_EDGE + (1 - XpBar.INK_EDGE) * numberFade()
+						end,
+					}),
 				}),
 			}),
 		}),

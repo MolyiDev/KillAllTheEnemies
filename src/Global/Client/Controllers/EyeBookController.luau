@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local eyeBookFx = require(script.Parent.Parent.Utils.eyeBookFx)
 local eyeBookMotion = require(script.Parent.Parent.Utils.eyeBookMotion)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
@@ -59,6 +60,8 @@ local SOUND_GROUP = "Guns.EyeBook"
 local LEAF_HALF = 0.72
 local HAND_END = CFrame.new(0, -1, 0)
 
+-- A piece of the book on its Weld off the Handle. Its rest is at the tool's unit size (the tool is grown with the body
+-- that holds it, bodyFit), and written at the size it is now.
 type TPiece = { Name: string, Weld: Weld?, Part: BasePart, Rest: CFrame }
 
 type TBook = {
@@ -80,6 +83,9 @@ type TBook = {
 	RightShoulder: Motor6D?,
 	LeftShoulder: Motor6D?,
 	Grip: Weld?,
+	-- How many times an avatar's own size the holder's body is this frame: the motion is keyed for an avatar, and
+	-- grown as it is written.
+	Scale: number,
 	-- The count of the last shot (the server's since the gun was handed over): the fill is its share of the hole's.
 	Count: number,
 	-- Where the effects leave from this frame (world): over the pages, the big one, the open spread, the hinge.
@@ -112,9 +118,15 @@ local function piecesOf(tool: Tool): { TPiece }
 	local handle = tool:FindFirstChild("Handle")
 	local pieces = {}
 	if not handle then return pieces end
+	local shrink = 1 / bodyFit.Unit(tool)
 	for _, weld in handle:GetChildren() do
 		if not weld:IsA("Weld") or not weld.Part1 then continue end
-		pieces[#pieces + 1] = { Name = weld.Name, Weld = weld, Part = weld.Part1 :: BasePart, Rest = weld.C0 }
+		pieces[#pieces + 1] = {
+			Name = weld.Name,
+			Weld = weld,
+			Part = weld.Part1 :: BasePart,
+			Rest = bodyFit.Sized(weld.C0, shrink),
+		}
 	end
 	return pieces
 end
@@ -160,6 +172,7 @@ local function newBook(character: Model, tool: Tool, gun: TData.TGun?): TBook
 		RightShoulder = if torso then torso:FindFirstChild("Right Shoulder") :: Motor6D? else nil,
 		LeftShoulder = if torso then torso:FindFirstChild("Left Shoulder") :: Motor6D? else nil,
 		Grip = nil,
+		Scale = 1,
 		Count = 0,
 		Above = Vector3.zero,
 		CubeAt = Vector3.zero,
@@ -248,23 +261,28 @@ local function viewHinge(state: eyeBookMotion.TState): CFrame
 end
 
 -- Where the effects leave from: off the book where it is drawn, `drawn` its hinge (in first person, ViewmodelController's
--- copy, swaying and bobbing off the pose), else the held book's on `torsoFrame`.
+-- copy, swaying and bobbing off the pose, at the book's unit size), else the held book's on `torsoFrame`, as big as
+-- its holder's body.
 local function placeEffects(book: TBook, torsoFrame: CFrame, drawn: CFrame?)
 	local state = book.State
 	local hinge = eyeBookMotion.Book(state)
-	local at = drawn or torsoFrame * hinge
-	book.Above = at * hinge:PointToObjectSpace(eyeBookMotion.Above(state))
-	book.CubeAt = at * hinge:PointToObjectSpace(eyeBookMotion.CubeAt(state))
-	book.Pages = at * hinge:ToObjectSpace(eyeBookMotion.Pages(state))
+	local scale = if drawn then 1 else book.Scale
+	local at = drawn or torsoFrame * bodyFit.Sized(hinge, scale)
+	book.Above = at * (hinge:PointToObjectSpace(eyeBookMotion.Above(state)) * scale)
+	book.CubeAt = at * (hinge:PointToObjectSpace(eyeBookMotion.CubeAt(state)) * scale)
+	book.Pages = at * bodyFit.Sized(hinge:ToObjectSpace(eyeBookMotion.Pages(state)), scale)
 	book.Hinge = at
 end
 
 -- The covers' and leaves' welds and the leaves' fade (ViewmodelController's copy follows them in first person). In
 -- third person the book's place and the arms come after the Animator (animate).
 local function poseHeld(book: TBook, torsoFrame: CFrame, cover: number, isOwnView: boolean)
+	book.Scale = bodyFit.Of(book.Root)
+	-- A Weld written at the size it was measured at stays there as the tool grows: written at the tool's size now.
+	local grown = bodyFit.Unit(book.Tool)
 	for _, piece in book.Pieces do
 		local weld = piece.Weld
-		if weld and piece.Name ~= "Spine" then weld.C0 = pieceFrame(piece, cover, leafTurns) end
+		if weld and piece.Name ~= "Spine" then weld.C0 = bodyFit.Sized(pieceFrame(piece, cover, leafTurns), grown) end
 	end
 	-- Transparency, not LocalTransparencyModifier: first person hides the held book by that.
 	for index, leaf in book.Leaves do
@@ -274,7 +292,7 @@ local function poseHeld(book: TBook, torsoFrame: CFrame, cover: number, isOwnVie
 	end
 
 	if not isOwnView then
-		hingeFrames[book.Character] = torsoFrame * eyeBookMotion.Book(book.State)
+		hingeFrames[book.Character] = torsoFrame * bodyFit.Sized(eyeBookMotion.Book(book.State), book.Scale)
 		placeEffects(book, torsoFrame, nil)
 		return
 	end
@@ -394,22 +412,6 @@ local function render(dt: number)
 	eyeBookFx.Step(gameDt)
 end
 
--- A shoulder turned so its arm's hand end points at `target` (world); returns the arm's frame.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
-	local jointWorld = torso.CFrame * joint.C0
-	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_END).Position
-	local to = jointWorld:PointToObjectSpace(target)
-	local rotation = CFrame.identity
-	if rest.Magnitude > 1e-3 and to.Magnitude > 1e-3 then
-		local axis = rest.Unit:Cross(to.Unit)
-		local angle = math.acos(math.clamp(rest.Unit:Dot(to.Unit), -1, 1))
-		if axis.Magnitude > 1e-5 then rotation = CFrame.fromAxisAngle(axis.Unit, angle) end
-	end
-	joint.Transform = rotation
-	return jointWorld * rotation * c1Inverse
-end
-
 -- After the Animator: the arms on their hands and the book over the palm, through the tool's grip weld.
 local function animate()
 	for character, hinge in hingeFrames do
@@ -420,8 +422,13 @@ local function animate()
 		if not torsoFrame then continue end
 		local state = book.State
 		local right, left = book.RightShoulder, book.LeftShoulder
-		local rightArm = if right then reachArm(torso, right, torsoFrame * state.PalmHand) else nil
-		if left then reachArm(torso, left, torsoFrame * state.CastHand) end
+		-- The hands are worked out for an avatar's own size, grown as they are written.
+		local scale = book.Scale
+		local handEnd = bodyFit.Sized(HAND_END, scale)
+		local rightArm = if right
+			then bodyFit.ReachArm(torso, right, torsoFrame * (state.PalmHand * scale), handEnd)
+			else nil
+		if left then bodyFit.ReachArm(torso, left, torsoFrame * (state.CastHand * scale), handEnd) end
 
 		local grip = book.Grip
 		if not grip or not grip.Parent then

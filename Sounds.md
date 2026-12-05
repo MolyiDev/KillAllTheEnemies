@@ -1533,6 +1533,147 @@ the levels and where each plays. What it added to the method:
 - **A trick's cue on a moving body rides it** (`Local.PlayOn`): the roar and the shield growing; the stomp and the burst
   happen at a place.
 
+### The Double Axe (2026-12-04, `Assets/sounds/Review/DoubleAxe/`, four rounds, shipped)
+
+Six cues under `Sounds.Guns.DoubleAxe`, all played by `AxeController`: a sweep's swing as four bags by the combo's heat
+(`Swing1` to `Swing4`), the bite, the slam's raise, the slam, the crack it runs, a soul reaching its holder (`Mend`); and
+the slam's thrown bricks land on the game's brick sound. The README has every candidate, the picks and the levels. The
+film is the axe's own effect preview patched to print its beats (`patch_fx.py`); `film.sh air` films the same swings with
+no crowd. What it added to the method:
+
+- **A giant's weapon is the pack's own weapon, slowed.** Round 1 (JSE's designed axes, fresh rock and fire) was sent
+  back whole: "The sounds don't represent the 'giant' of the double axe, you have sounds for axes and heavy impacts
+  already on Forge & Fantasy". Round 2 played Forge & Fantasy's axe swings, powerful, juicy, dull and body impacts and
+  strong clashes slower than recorded (swing 0.8, bite 0.85) and the swing and the bite were picked. Those files ship in
+  the Spider Queen and the Spatula; used by the user's word (the fresh rule gives way to it), slowed they did not read as
+  either.
+- **"Acute like glass or prizes" is gems, glass, an anvil's ring, metal clashes and stones on a pile.** A ground slam is
+  built as the T-Rex's stomp and step were (a colossus step, a body falling, an earthquake, a stone giant's thump) under
+  the weapon's own blow, with none of those.
+- **Too slowed and deep is a direction too.** Round 3 played the slam's blow at 0.7, cut everything over 3.5 kHz and
+  kept the sub whole (71-95% under 150 Hz): "too slowed and deep", the crack at 0.8 the same. The picks: the blow at 0.85,
+  the ground layers as recorded, the rumble cut under 110 Hz and the top open to 6 kHz (24-76% under 150 Hz); the crack
+  at 0.9. Offer a ladder of depth, not one extreme.
+- **A rise cut at full level on the hit it leads into snaps, even under the hit.** The raise (a big falling whoosh into
+  the slam) stopped where the head lands and was heard: "h snaps cut the sound at the final". Every layer now runs on
+  past the impact under the slam and dies away; its swell lets go over 60 ms. (The crossbow's gather, small under a loud
+  blow, ended on its top unheard; a big whoosh does not.)
+- **Effort is a rope under load.** The user asked for BeACastleLord's split (its revolver's ChargeDrawStress: a thick old
+  rope creaking under tension beside the mechanism): the heave of the raise carries zapsplat's rope creak at its top,
+  the tighten creak under it.
+- **A combo's build is heard as bags by step.** One bag a sweep of the combo, a dB louder and 2% deeper each (pitched in
+  the files), a flame layer growing under it; the slam spends it (the first bag again).
+- **Offer the film without the crowd.** The user asked for it after round 4: with no bodies the weapon's own cues are
+  heard alone (the bite and the souls do not play there), beside the crowd's version.
+- **A probe counting `Played` on world clones counted none.** `SoundsCore.PlayWorldSound` clones a Sound under an
+  Attachment in Terrain; connecting `Played` there caught no brick landings, while counting the Sounds added under
+  Workspace caught 68 of them. Pooled cues (clones under SoundService) did fire `Played`.
+
+### The Phylactery's Soul Jar (2026-12-04, `Assets/sounds/Review/Phylactery/`, one round, shipped)
+
+Six cues under `Sounds.Equipment.Lich`, all played by `EquipmentTricksController/Tricks/SoulJar` at a place: a soul
+pulled out of each dying body (`Lift`), the jar taking it (`Catch`), the jar thrown open (`Release`), each ray from
+the skull's eyes (`Ray`) and on its body (`Strike`), the lid slammed (`Shut`). Picked in one round: Lift, Strike and
+Shut d, Catch b, Ray c, and Release d with its death whistle taken out. The README has every candidate, the picks and
+the levels. What it added to the method:
+
+- **A trick filmed by a preview with no game sounds gets the game's bed laid by the round**: the accessories' film
+  kills and strikes from a script, so the round adds the game's kill on every `Lift` (each is a death) and its hit
+  on every `Strike` (`make_round1.py`'s `film_events`), or the candidates are judged over silence.
+- **A count can climb as bags by step, offered beside a flat one**: Catch d was five bags, one a fifth of the jar,
+  4% higher and 0.6 dB louder each, every take levelled on its own (uneven choir slices had put one step's takes 12 dB
+  apart). The user took the flat b.
+- **A recording that stops short ships faded**: a fire take ending 0.26 s after its hit and stabs cut to 0.34 s for
+  a 0.25 s stream ended 24-30 dB under their peak; the ship script fades the last 80 ms of any take ending within 35
+  dB of its peak.
+
+### The Trophy Belt (2026-12-04, `Assets/sounds/Review/TrophyBelt/`, one round, set d shipped)
+
+Five moments of the Minotaur bundle's accessory (`Sounds.Equipment.Minotaur`, played by
+`EquipmentTricksController/Tricks/Trophies`): a skull torn off a body (Rip), hooked on the belt (Hang, a bag a skull:
+`Hang1` to `Hang6`), the sixth on (Full), a skull broken by a blow (Break) and its burst round the feet (Quake). Judged
+on the belt's own effect film (`Assets/effects/accessories/preview_motion.sh`, `self`) with the game's kill laid on
+every body it cut down. The README has every candidate, the picks, the levels and the playtest's measure. What it added
+to the method:
+
+- **A reward that comes in a run climbs.** The hang's chime goes up a step for each skull on the belt (a major
+  pentatonic run, the sixth an octave over the first), one bag a step at one Volume: the belt filling is heard, as
+  a combo's build is (the Double Axe's swings). The client plays the step's bag by name (`Hang<index>`).
+- **"Cut out in a snap at the final" is a fade on sound still ringing.** The quake's layers were cut at 0.35-0.6 s and
+  its take fell 47 dB in its last 120 ms with a roar and shards still sounding. Shipped, every layer rings out and the
+  take's last half (0.5 s at least) falls evenly to silence. A short fade over a busy crunch is the same fault: 50 ms
+  ended 21 dB under the peak. Check a take's fall rate, not only how far under it ends.
+- **A frequent cue's bag is tightened before it is offered.** Rip, hang, break and quake come every few seconds: each
+  bag keeps only takes whose every pair measures under 4 (`PaidGuns/alike.py`), topped up with copies 3% slower and
+  faster.
+- **A cue played with another is shaped for the pair.** The break and the quake land on the same blow: the quake
+  carries the punch and body (a kick and a bowling ball landing over a deep thud), the break the bone on top. With the
+  thud on top the quake's first 150 ms held 5-11% midrange; the kick leading, 13-34%.
+- **A review's bed plays the bank, so a shipped cue played twice.** The bed lays every cue the film logged from
+  `Sounds.txt`; once the belt's lines landed, every film made after had its cues from the bank under the candidates'
+  own (the quake 3.4 dB louder). `bed_events` leaves the round's own group out of the bed.
+- **Families split by word.** Three equipment rounds were built the same day (the Brood set's, the Phylactery's, this);
+  each told the others its families before choosing, and none shares a file. Celery snapping is the bone here (the
+  foley trick), with Gamemaster's neck snaps.
+
+### The Minotaur class (2026-12-05, `Assets/sounds/Review/Minotaur/`, 15 cues and 54 files shipped; round 5 out for the Ghost Axe's jumps)
+
+Fifteen moments (the fourteen `Sounds.Abilities` cues the class's kinds already play, silent, and a new Brake), four
+candidates each, judged on the class's own effect films (`film.sh`: `film/scene.luau` runs
+`Assets/effects/minotaur/preview_abilities.luau` unchanged, wrapping the fx modules to print each cue where its kind
+plays it, so another session's effect preview is never edited). What it added to the method:
+
+- **A source is not fresh because its name appears nowhere: other rounds name files by patterns**
+  (`Club_Swing_{:02d}.wav`, `explosion_large_0*.wav`, `DSGNBram____... Huge-{n}.wav`). The plain-name check let
+  Forge & Fantasy's lance, spear, club and mace swings, the Horn Braams and Gamemaster's large explosions and low
+  whooshes through. `Review/Minotaur/fresh_check.py` also matches every string literal in the other rounds that holds
+  `{..}`, `*` or `[..]` as a file pattern, skipping code fragments and patterns with no run of 10 plain characters
+  (`zapsplat_{stem}_[0-9]*.wav` would refuse the whole library). Rounds also name zapsplat files without their
+  `zapsplat_` prefix through a helper (`zap(folder, stem)`), which a full-stem check never finds: the check also looks
+  for the bare stem and for zapsplat's own number (the Lich round's addition, 2026-12-05). `survey.py <folder>` lists a
+  folder's fresh files.
+- **A note with no moment's name is placed by its take numbers before anything is built.** "the c takes ... take 2
+  of c ... take4 of d" sat under the Horns line in round 1's answer and was read as the Horns'; it was the Ghost
+  Axe's jumps (the only bag of four takes). Three Horns rounds carried a grunt the user never asked for. Check which
+  moments have the takes a note names; when more than one could, ask.
+- **A liked part of a take ships in every take of the bag.** Rebuild the candidates and read `alike.tightest`'s kept
+  indices to see which layer each take was built on, then measure the liked element (the Grow's thin sound: a ring at
+  1720 Hz standing 30 dB over its band, `make_round5.py`) in every take, and carry that one file through the bag.
+- **"More impactful" at one level is the first 150 ms's midrange.** FrenzyLand's take 1 held 27% of its first 150 ms
+  between 150 Hz and 2 kHz, takes 2-3 7-11%, all at one body level. Evened by turning that band up or down
+  (`make_round2.mid_to`), never by level alone.
+- **A player's ability takes the Spider Queen's room, not the T-Rex's.** Asked for "like the roar of the trex ...
+  reverb and a lot more", round 2 put the T-Rex roar's hall (10 dB under, 3.6 s) on the Bull Rush roar and the T-Rex
+  step's space (16 dB under, 1.6 s) on Frenzy's steps: "too much echo / reverb", both. Round 3 offers none to a 1.0 s
+  space 22-30 dB under; when a request names the T-Rex's reverb, start the ladder there and offer the hall at most as
+  its top.
+- **"Cartoonish" in a body hit is a blop: a pitch rung by the hit.** zapsplat's `body_hit_punch_or_kick` rings
+  100-160 Hz for its first 120 ms, 15-24 dB over its band (`Review/Minotaur/blop.py`); a rucksack caught or set down
+  measures 6-11, a shirt's punch impact 9-13. Measure a body layer's ring before offering it; a liked tonal voice on top
+  (the Horns' grunt, 270 Hz) reads the same way, so measure the body alone.
+- **A class's cues on its body are clones under the part, not `PlayWorldSound`.** `studio-levels-probe` wraps
+  `SoundsCore.PlayWorldSound`; `PlayNamedOnPart` clones straight under the part and slips past it. A probe watching
+  `Workspace.DescendantAdded` for Sounds by their bank names catches both. Casting through the client's
+  `Abilities.Cast` from a probe does not run the local body's half of a move (a charge's steering): a move the caster's
+  own client drives is measured in a real match, or by the keys.
+- **A recording of a throw hits late.** The monster-against-a-wall takes throw the body for 0.3 s first; a cue played
+  on the crash plays them from their hit (`from_peak`), or the crash lands a third of a second after the picture.
+
+### The Lich class (2026-12-05, `Assets/sounds/Review/Lich/`, round 1 out)
+
+Thirty moments (every `Sounds.Abilities` cue the class's kinds play, all silent), four candidates each, judged on the
+class's own effect films (`film.sh`: `film/scene.luau` runs `Assets/effects/lich/preview_abilities.luau` unchanged and
+prints each cue where its kind plays it), the Minotaur's round machinery loaded by path. What it added to the method:
+
+- **Rounds name zapsplat files without their prefix** (`zap(folder, stem)`), so the plain check took the Minotaur's
+  shipped dark magic whooshes for fresh. `Review/Lich/fresh_check.py` also matches a zapsplat file by its stem without
+  `zapsplat_` and by its number (`_86039`).
+- **A film shot from `--start` logs its events from the scene's start.** A round laying cues on it moves them into film
+  time (`make_round1.py`'s `STARTS`), or every cue lands `--start` seconds late.
+- **Bones without bone recordings**: celery (snaps, joints creaking when slowed), dead branches thrown onto a stone pile
+  (big bones on rubble) and a wooden box of small things set down or slid (a skeleton's rattle). The library's bone
+  breaks are almost all shipped.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,

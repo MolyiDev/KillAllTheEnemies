@@ -1,15 +1,15 @@
 -- Equipment ids (Data/Equipment): never reused. Only for the network: the profile keeps each piece by its Name.
+-- 4 to 9 were the Berserk and Mage sets (the armour packs), removed 2026-12-04.
 return table.freeze({
 	KnightHelmet = 1,
 	KnightShoulders = 2,
 	HipPack = 3,
-	BerserkHelmet = 4,
-	BerserkArmor = 5,
-	BerserkLeggings = 6,
-	MageHat = 7,
-	MageRobe = 8,
-	MageBoots = 9,
 	RexSkull = 10,
 	FossilPlate = 11,
 	RexLegs = 12,
+	QueensFangs = 13,
+	SpiderLegs = 14,
+	SilkBoots = 15,
+	Phylactery = 16,
+	TrophyBelt = 17,
 })

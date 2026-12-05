@@ -58,16 +58,16 @@ Theme.Palette = table.freeze({
 })
 
 -- The one rarity look (TData.TRarity, keyed as ERarities): every gun, class, piece of equipment, potion and run upgrade
--- card draws its rarity from here, so a rarity reads the same wherever it is met. Its colour, its word, and whether its
--- tag is lettered in ink. His grey COMMON, green UNCOMMON, pink EPIC and gold LEGENDARY; MYTHIC is red, which he did
--- not draw.
+-- card draws its rarity from here, so a rarity reads the same wherever it is met. Its colour, its word, whether its
+-- tag is lettered in ink, and the sound of a thing of it put on (UI.UpgradePick's bag). His grey COMMON, green
+-- UNCOMMON, pink EPIC and gold LEGENDARY; MYTHIC is red, which he did not draw.
 Theme.Rarities = table.freeze({
-	Common = table.freeze({ Accent = Theme.Palette.Grey, Text = "COMMON", IsInk = true }),
-	Uncommon = table.freeze({ Accent = Theme.Palette.Green, Text = "UNCOMMON", IsInk = true }),
-	Rare = table.freeze({ Accent = Theme.Palette.Violet, Text = "RARE", IsInk = false }),
-	Epic = table.freeze({ Accent = Theme.Palette.Pink, Text = "EPIC", IsInk = false }),
-	Legendary = table.freeze({ Accent = Theme.Palette.Gold, Text = "LEGENDARY", IsInk = true }),
-	Mythic = table.freeze({ Accent = Color3.fromRGB(230, 60, 72), Text = "MYTHIC", IsInk = false }),
+	Common = table.freeze({ Accent = Theme.Palette.Grey, Text = "COMMON", IsInk = true, Pick = "PickCommon" }),
+	Uncommon = table.freeze({ Accent = Theme.Palette.Green, Text = "UNCOMMON", IsInk = true, Pick = "PickUncommon" }),
+	Rare = table.freeze({ Accent = Theme.Palette.Violet, Text = "RARE", IsInk = false, Pick = "PickRare" }),
+	Epic = table.freeze({ Accent = Theme.Palette.Pink, Text = "EPIC", IsInk = false, Pick = "PickEpic" }),
+	Legendary = table.freeze({ Accent = Theme.Palette.Gold, Text = "LEGENDARY", IsInk = true, Pick = "PickLegendary" }),
+	Mythic = table.freeze({ Accent = Color3.fromRGB(230, 60, 72), Text = "MYTHIC", IsInk = false, Pick = "PickMythic" }),
 })
 -- The same looks by ERarities number, as a card or a potion carries its rarity.
 local raritiesByNumber = {}

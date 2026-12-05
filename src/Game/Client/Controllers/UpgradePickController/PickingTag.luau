@@ -10,7 +10,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 
 local create = vide.create
 local derive = vide.derive

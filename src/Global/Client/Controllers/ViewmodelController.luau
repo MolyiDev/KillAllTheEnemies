@@ -8,6 +8,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local crossbowAction = require(script.Parent.Parent.Utils.crossbowAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
@@ -27,6 +28,7 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Shoulder = true,
 	Guitar = true,
 	Whip = true,
+	Axe = true,
 })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
@@ -316,6 +318,26 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Reach = 1.3,
 		ArmLength = 5,
 	},
+	-- The Double Axe poses itself (axeMotion): Grip is its right palm at rest in first person, low on the right with the
+	-- haft rising across to the head over the corner (Reach: its copy is drawn at full size, so kept small by
+	-- distance). Both hands are on it: the right shoulder out and under on the right, the left low on the left, so each
+	-- arm comes up from under the view to its grip; long arms, so their cut ends stay out of it.
+	Axe = {
+		Scale = 1,
+		Grip = Vector3.new(1.4, -0.89, -4.04),
+		Right = Vector3.new(2.6, -3.0, -0.8),
+		Left = Vector3.new(-2.4, -3.8, -1.2),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(1.4, -0.89, -4.04),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 2.1,
+		ArmLength = 7,
+	},
 })
 
 local Tune = table.freeze({
@@ -438,6 +460,7 @@ type TViewPiece = {
 type TMirror = {
 	Source: BasePart,
 	Weld: Weld?,
+	-- The inverse of the Weld's C1, at the tool's unit size (the copy's: a held tool is grown with its holder's body).
 	Unweld: CFrame,
 	Transparency: number,
 	Surface: SurfaceAppearance?,
@@ -644,6 +667,7 @@ local function mirrorsOf(tool: Tool, parts: { BasePart }, sourceOf: { [BasePart]
 		if weld:IsA("Weld") and weld.Part1 then weldOf[weld.Part1 :: BasePart] = weld end
 	end
 
+	local shrink = 1 / bodyFit.Unit(tool)
 	local mirrors = table.create(#parts)
 	for index, part in parts do
 		local source = sourceOf[part] or part
@@ -652,7 +676,7 @@ local function mirrorsOf(tool: Tool, parts: { BasePart }, sourceOf: { [BasePart]
 		mirrors[index] = {
 			Source = source,
 			Weld = weld,
-			Unweld = if weld then weld.C1:Inverse() else CFrame.identity,
+			Unweld = if weld then bodyFit.Sized(weld.C1:Inverse(), shrink) else CFrame.identity,
 			Transparency = part.Transparency,
 			Surface = surface,
 			SourceSurface = source:FindFirstChildOfClass("SurfaceAppearance"),
@@ -686,7 +710,9 @@ local function build(character: Model, tool: Tool): TView?
 	copy:Destroy()
 	local copyHandle = model:FindFirstChild("Handle") :: BasePart
 	model.PrimaryPart = copyHandle
-	model:ScaleTo(hold.Scale)
+	-- The copy is drawn at the tool's own size, whatever body holds it: a held tool is grown with its holder's body (a
+	-- class's size, an ultimate's), and the view's hands and poses are an avatar's.
+	model:ScaleTo(hold.Scale / bodyFit.Unit(tool))
 
 	-- Each moving piece's parts go after the fixed ones, piece by piece, so placing a piece is one more loop rather
 	-- than a test per part.
@@ -955,10 +981,19 @@ end
 
 -- A self-posing tool's copy on the held tool's own Welds (the rest, the Handle, where it was built), as transparent and
 -- as lit (and in the colour) as the held one.
-local function placeMirrors(mirrors: { TMirror }, parts: { BasePart }, offsets: { CFrame }, handle: CFrame)
+-- `shrink` brings the held tool's own Welds (grown with its holder's body) back to the copy's unit size.
+local function placeMirrors(
+	mirrors: { TMirror },
+	parts: { BasePart },
+	offsets: { CFrame },
+	handle: CFrame,
+	shrink: number
+)
 	for index, mirror in mirrors do
 		local weld = mirror.Weld
-		movedFrames[index] = if weld then handle * weld.C0 * mirror.Unweld else handle * offsets[index]
+		movedFrames[index] = if weld
+			then handle * bodyFit.Sized(weld.C0, shrink) * mirror.Unweld
+			else handle * offsets[index]
 		local transparency = mirror.Source.Transparency
 		if transparency ~= mirror.Transparency then
 			mirror.Transparency = transparency
@@ -1050,6 +1085,8 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 		* CFrame.Angles(kick * hold.Climb - left * Tune.RAISE_TILT, twist.X, twist.Y + spin)
 		* current.Mount
 	local tool = current.Tool
+	-- What brings a measure of the held tool (grown with its holder's body) back to the copy's unit size.
+	local shrink = 1 / bodyFit.Unit(tool)
 	local mirrors = current.Mirrors
 	local posed, rightAt, leftAt = nil, nil, nil
 	local pose = ViewmodelController.Posers[current.PoseHold]
@@ -1066,11 +1103,11 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 	local count = #offsets
 	local placed = current.Fixed
 	if mirrors then
-		placeMirrors(mirrors, current.Parts, offsets, handle)
+		placeMirrors(mirrors, current.Parts, offsets, handle, shrink)
 		local bend = ViewmodelController.Benders[current.PoseHold]
 		if bend then bend(tool, handle) end
 		for _, pair in current.Bones do
-			pair.Copy.Transform = pair.Source.Transform
+			pair.Copy.Transform = bodyFit.Sized(pair.Source.Transform, shrink)
 		end
 	else
 		for index = 1, placed do
@@ -1092,12 +1129,12 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 		elseif piece.IsCrystal then
 			-- Its pose is at the held tool's size: the copy is scaled.
 			local crystalPose = gunSpin.CrystalPose(tool)
-			local scaled = CFrame.new(crystalPose.Position * current.Hold.Scale) * crystalPose.Rotation
+			local scaled = CFrame.new(crystalPose.Position * (current.Hold.Scale * shrink)) * crystalPose.Rotation
 			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
 		elseif piece.IsCrossbow then
 			-- Its place is at the held tool's size: the copy is scaled.
 			local shift, fade = crossbowAction.Shift(tool, piece.Name)
-			pieceHandle = handle * (CFrame.new(shift.Position * current.Hold.Scale) * shift.Rotation)
+			pieceHandle = handle * (CFrame.new(shift.Position * (current.Hold.Scale * shrink)) * shift.Rotation)
 			if fade ~= piece.Fade then
 				piece.Fade = fade
 				for index = placed + 1, piece.Last do

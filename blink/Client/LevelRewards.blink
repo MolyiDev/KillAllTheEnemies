@@ -1,0 +1,9 @@
+-- The level rewards screen's request (LevelRewardsService): claim a row's rewards up to a level, every one before it
+-- on that row with it (claims go in order). Row 0 claims both rows up to the player's level. What each pays is the
+-- server's. (row: 0 both, 1 free, 2 premium; level)
+event Claim {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16)
+}

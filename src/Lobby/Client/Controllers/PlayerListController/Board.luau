@@ -206,8 +206,7 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 	-- The board's top under Roblox's top bar, and the window's room down to the bottom it may reach. The cards on the
 	-- right stand on the page held to the screen's middle, so their top is carried down by the page's.
 	local top = derive(function(): number
-		local scale = math.max(state.PageScale(), 0.01)
-		return math.max(Layout.TOP_MIN, math.ceil(state.TopInset() / scale + Layout.TOP_GAP))
+		return Parts.Top(state.TopInset(), state.PageScale())
 	end)
 	local room = Hand.Spring(function(): number
 		local cardTop = state.RightCardTop()
@@ -252,7 +251,7 @@ function Board.Build(state: Types.TPlayerListState, actions: Types.TPlayerListAc
 		end,
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		Visible = function()

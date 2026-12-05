@@ -502,6 +502,7 @@ local function state(phase: string, moment: string)
 			BarAt = source(UDim2.fromOffset(1241, 505)),
 		},
 		-- The Human class: the Decoy ready, the Foam Cannon part way through its cooldown, the ultimate at 62%.
+		ClassId = source(1),
 		Abilities = {
 			{
 				Slot = 1,

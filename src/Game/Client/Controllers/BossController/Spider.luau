@@ -6,7 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnemiesController = require(script.Parent.Parent.EnemiesController)
-local spiderFx = require(script.Parent.Parent.Parent.Utils.spiderFx)
+local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderLegs = require(script.Parent.Parent.Parent.Utils.spiderLegs)
 local spiderSounds = require(script.Parent.Parent.Parent.Utils.spiderSounds)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
@@ -17,7 +17,7 @@ local getCharacterEntityFromInstanceId =
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
 

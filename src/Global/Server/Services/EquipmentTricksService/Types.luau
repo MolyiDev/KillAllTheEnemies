@@ -34,6 +34,17 @@ export type TField = {
 	Strike: (wearer: TWearer, center: Vector3, radius: number, damage: number, shove: number) -> (),
 	-- A ray for sight on this field (sightCast's, with the place's floor).
 	Sight: (origin: Vector3, direction: Vector3) -> RaycastResult?,
+	-- The standing body whose near side is nearest `center` within `radius` across its floor (the field's own handle for
+	-- it), where its feet are, and its shape (EnemiesCore.AimShape: chest height, height, half width); nil when none.
+	Nearest: (center: Vector3, radius: number) -> (any, Vector3?, vector?),
+	-- The body `target` (Nearest's handle) takes `damage` from the wearer as one blow, and `mark` on it when given.
+	StrikeOne: (wearer: TWearer, target: any, damage: number, mark: TData.TDebuffMark?) -> (),
+	-- Everything within `radius` of `center` on its floor walks at `share` of its speed for `seconds` (never a boss).
+	Slow: (center: Vector3, radius: number, share: number, seconds: number) -> (),
+	-- `player`'s body gets `amount` health back.
+	Heal: (player: Player, amount: number) -> (),
+	-- `player`'s blows deal `share` more for as long as it is set (0 takes it off): a trick's stack of damage.
+	Boost: (player: Player, share: number) -> (),
 }
 
 export type TTrick = {
@@ -48,6 +59,9 @@ export type TTrick = {
 	Guard: ((wearer: TWearer, amount: number, from: Vector3?, now: number) -> number)?,
 	-- A blow landed and the wearer stands, on `share` of their health.
 	Hurt: ((wearer: TWearer, share: number, now: number) -> ())?,
+	-- A body went down with its feet at `at`, `isOwn` when the wearer's blow put it down. Called from inside the blow:
+	-- only noted here, and anything it sets off dealt in Step (a blow dealt now would land inside the one landing).
+	Killed: ((wearer: TWearer, at: Vector3, isOwn: boolean, now: number) -> ())?,
 }
 
 return nil

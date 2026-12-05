@@ -1,0 +1,84 @@
+-- The Doom passive as every client sees it (Utils/doomFx): the crystal skull over the body each Lich has marked,
+-- flying on to the next when the mark moves and bursting when its body is killed, and the aura every Lich wears
+-- (their class is the server's word: EquipmentWearController.ClassOf). The skulls of a Doomsday's line are doomFx's too, said by the Doomsday kind.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
+local doomFx = require(script.Parent.Parent.Parent.Parent.Utils.doomFx)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local Bodies = require(script.Parent.Parent.Bodies)
+local Cues = require(script.Parent.Parent.Cues)
+local Types = require(script.Parent.Parent.Types)
+
+local ServerNetworkAbilities = Network.Server.Abilities
+
+local Tune = table.freeze({
+	-- Who wears the aura is looked at this often (real seconds).
+	AURA_EVERY = 0.5,
+})
+
+local Doom = {}
+
+local auraAccumulator = 0
+-- The characters wearing the aura at the last look.
+local worn: { [Model]: true } = {}
+local seen: { [Model]: true } = {}
+
+-- The aura goes on every character whose class has this passive, and off one that no longer does.
+local function lookAtAuras()
+	table.clear(seen)
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local class = DataCore.Classes.ById[EquipmentWearController.ClassOf(player)]
+		local passive = if class then class.Passive else nil
+		if not character or not passive or passive.Kind ~= "Doom" then continue end
+		seen[character] = true
+		if worn[character] then continue end
+		worn[character] = true
+		doomFx.Aura(character, true)
+	end
+	for character in worn do
+		if seen[character] then continue end
+		worn[character] = nil
+		doomFx.Aura(character, false)
+	end
+end
+
+function Doom.Step(_: number, dt: number)
+	auraAccumulator += dt
+	if auraAccumulator >= Tune.AURA_EVERY then
+		auraAccumulator = 0
+		lookAtAuras()
+	end
+	doomFx.Step(dt, TimeCore.TimeScale)
+end
+
+doomFx.BodyFrame = function(id: number): CFrame?
+	return Bodies.GetCFrame(id)
+end
+
+doomFx.BodyShape = function(id: number): vector?
+	return (Bodies.Shape(id))
+end
+
+doomFx.OnLanded = function(_: number, at: Vector3)
+	Cues.Play("DoomLand", at)
+end
+
+doomFx.OnPopped = function(_: number, at: Vector3)
+	Cues.Play("DoomPop", at)
+end
+
+ServerNetworkAbilities.DoomMoved.On(function(casterId: number, bodyId: number)
+	doomFx.Mark(casterId, bodyId)
+end)
+
+Bodies.Killed:Connect(function(instanceId: number)
+	doomFx.BodyGone(instanceId)
+end)
+
+return Doom :: Types.TPassive

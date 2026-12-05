@@ -1,17 +1,19 @@
 -- The lobby's shooting range on this client (RangeCore). The shooting is the match's own (WeaponController and the
 -- rest of GlobalClient: the first person, the recoil and shake, the body's jolt, the crosshair and its markers, the
 -- damage numbers); this adds what only the range has:
---   - its dummies drawn where the server has them (some swaying side to side, its biters striking at whoever comes up
---     to them: Biters), each an EnemyWorld row the guns aim at,
---     answering every blow (RangeService's Range.Hit) as an enemy does: the white flash, the jolt away from the
---     shooter, the stand-in monster's bursts and sounds, and a killed one knocked flat and back up (one the Spatula
---     killed batted off its stand on the server's flight, launches, and hopped back onto it to get up);
+--   - its dummies drawn where the server has them as a match's zombies are (Rigs: the stand-in monster's skinned rig and
+--     clips over the place's dummy, which is hidden), some swaying side to side, its biters striking at whoever comes
+--     up to them (Biters), each an EnemyWorld row the guns aim at, answering every blow (RangeService's Range.Hit) as
+--     an enemy does: the white flash, the jolt away from the shooter, the stand-in monster's bursts and sounds, and a
+--     killed one ragdolled as a match's corpse (thrown on the Spatula's flight, launches), the dummy dropping back onto
+--     its stand as a match's zombie arrives once it is up again; a trick's shove knocks it flat and back up whole;
 --   - the strip of the guns the range offers across the bottom while the player stands in it and no lobby screen is up
 --     (Strip): their loadout, or only the gun TRY brought;
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
 --
 -- The engine draws at most 255 Highlights; the lobby has no enemies, so the dummies' flashes (36: the twelve in lanes,
--- the three hordes at the back, tools/lobby/range_hordes.py, and the three biters, range_biters.py) are its only ones.
+-- the three hordes at the back, tools/lobby/range_hordes.py, and the three biters, range_biters.py) and their corpses'
+-- are its only ones.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,19 +23,30 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
+local Bodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Bodies)
+local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
+local EquipmentTricksController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentTricksController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
 local boltFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boltFx)
+local decoyFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.decoyFx)
+local foamFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.foamFx)
+local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
+local lichFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lichFx)
+local minotaurFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.minotaurFx)
+local orbitalFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.orbitalFx)
 local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
-local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -45,7 +58,9 @@ local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local Abilities = require(script.Abilities)
 local Biters = require(script.Biters)
+local Rigs = require(script.Rigs)
 local Strip = require(script.Strip)
 local Types = require(script.Types)
 
@@ -63,12 +78,24 @@ local FLAT_XZ = Vector3.new(1, 0, 1)
 local feetOf = RangeCore.Feet
 
 local Tune = table.freeze({
+	-- A corpse whose torso is this near a body's feet (across the floor and up or down) is the one whose head is taken to
+	-- be eaten (takeHead; EnemiesController's CORPSE_TAKE_REACH).
+	TAKE_REACH = 4.5,
+	-- A killed dummy is back up as a match's zombie arrives (EnemiesController's): dropping onto its stand from this
+	-- high and fading in over the last this long of its time down.
+	ARRIVAL_HEIGHT = 6,
+	ARRIVAL_TIME = 0.5,
+	-- A frame longer than this steps the corpses this far only.
+	LONGEST_FRAME = 0.1,
 	-- The dummies are drawn while the camera is this close to the range's middle.
 	DRAW_DISTANCE = 320,
 	-- Looked for again this often until the range has streamed in.
 	GATHER_RETRY_SECONDS = 1,
 	-- The hit flash (EnemiesController's): white, gone in this long.
+	FLASH_COLOR = Color3.new(1, 1, 1),
 	FLASH_TIME = 0.12,
+	-- A dummy set in foam (Bodies.SetStiff) rests lit this much (EnemiesController's STIFF_TRANSPARENCY).
+	STIFF_TRANSPARENCY = 0.35,
 	-- The jolt of a hit, as an enemy's (EnemiesController): a lean away from the shooter on the feet, a push and a
 	-- sideways shake. A hit inside RETRIGGER of the last does not restart it.
 	FLINCH_ANGLE = math.rad(24),
@@ -81,22 +108,12 @@ local Tune = table.freeze({
 	FLINCH_RETRIGGER = 0.22,
 	-- A body's hit sound plays at most once in this long; the flash shows every hit.
 	HIT_SOUND_DEBOUNCE = 0.5,
-	-- Flat on its back is this far over; it lands with a bounce this high (share of the way back up) that dies at
-	-- this rate, ringing this fast. An overkill throws it over in this share of the time.
+	-- A trick's shove knocks it flat on its back this far over; it lands with a bounce this high (share of the way back
+	-- up) that dies at this rate, ringing this fast.
 	FLAT = math.rad(88),
 	BOUNCE = 0.14,
 	BOUNCE_SPEED = 26,
 	BOUNCE_DAMPER = 9,
-	OVERKILL_FALL_SHARE = 0.6,
-	-- A dummy the Spatula batted turns over this many times on its way (a flip's twice), lies where it lands with its
-	-- middle this far over the floor, and in the last HOP_SECONDS before it gets up hops back onto its stand, this high.
-	BAT_TURNS = 1,
-	LIE_UP = 0.5,
-	HOP_SECONDS = 0.45,
-	HOP_HEIGHT = 3,
-	-- The floor under a landing is looked for from this far over it to this far under.
-	FLOOR_LOOK_UP = 4,
-	FLOOR_SEARCH = 60,
 	-- A pick (or TRY) the server has not answered in this long gives way to the gun really in hand: a pick it let go
 	-- (RangeService's PICK_SECONDS) must not leave the strip showing another gun.
 	PICK_ANSWER_SECONDS = 0.6,
@@ -116,24 +133,22 @@ type TBody = {
 	Dummy: RangeCore.TDummy,
 	Entity: jecs.Entity<any>,
 	Look: TData.TEnemy,
-	Flash: Highlight,
+	-- The rig it is drawn as: out of the place from a kill until it arrives back (its corpse is the old one).
+	Rig: Rigs.TRig,
 	FlashEndsAt: number,
 	-- The Flash is lit, so the frame fades it rather than reading it back off the Highlight.
 	IsFlashing: boolean,
+	-- Set in foam (Bodies.SetStiff): the colour its Flash rests lit in.
+	Stiff: Color3?,
 	FlinchAt: number,
 	Away: Vector3,
 	DownAt: number,
-	IsOverkill: boolean,
+	-- Down from a kill (its rig a corpse), not a trick's shove (knocked flat and back up whole).
+	IsKilled: boolean,
 	IsAiming: boolean,
 	HitSoundAt: number,
 	-- Drawn at rest last frame: a still dummy is not moved again until something moves it.
 	IsAtRest: boolean,
-	-- Batted by the Spatula (launches): its flight, the body spatulaFx trails (its `center`), and where and when (its
-	-- flight's seconds) it comes down.
-	Launch: launches.TLaunch?,
-	Corpse: { center: Vector3 },
-	LandMiddle: Vector3,
-	LandAt: number,
 	-- One of RangeCore.BITERS: what it is doing.
 	Biter: Biters.TBiter?,
 }
@@ -158,15 +173,27 @@ local state: Types.TRangeState = {
 	HeldAt = source(-math.huge),
 	CoverAt = source(-math.huge),
 	UncoverAt = source(-math.huge),
+	BoardBottom = source(0),
 	SlotKeys = slotKeys,
 }
 local stir = UiClock.Motion(state.Now)
+-- The class's abilities' cards (Abilities), on the same clock.
+local abilityColumn = Abilities.New(state)
 
 local bodies: { [number]: TBody } = {}
+-- What the rigs are made from (nil until the stand-in's rig is in the place), the dummies killed into ragdolls, whether
+-- the range is drawn (its rigs' clips play), and when the last frame was.
+local kit: Rigs.TKit? = nil
+local corpses: { Rigs.TCorpse } = {}
+local isDrawingBodies = false
+local lastFrameAt = os.clock()
 local nextGatherAt = 0
 -- The last FieldOfView written (frame).
 local fovWritten = BASE_FOV
 local selfRoot: BasePart? = nil
+local selfHumanoid: Humanoid? = nil
+-- The pace an ability runs the body at (Steer.Pace) as last laid on its walk.
+local walkPace = 1
 -- The gun WeaponController last said is in hand, so the strip follows the server's word, and when the strip last
 -- showed one in hand ahead of it.
 local lastGun: TData.TGun? = nil
@@ -185,6 +212,12 @@ local isCovered = false
 -- Scratch for one BulkMoveTo a frame.
 local moveParts: { BasePart } = {}
 local moveFrames: { CFrame } = {}
+
+-- How far down the screen the lobby's player board reaches, folded at the top right (screen px; PlayerListController
+-- folds it in the range): the abilities' column stands under it.
+function RangeController.SetBoardBottom(bottom: number)
+	state.BoardBottom(bottom)
+end
 
 -- Whether the local player stands in the range. Reads a vide source, so a view that calls it follows it.
 function RangeController.IsInside(): boolean
@@ -264,19 +297,33 @@ local actions: Types.TRangeActions = {
 
 -- ============================== Dummies ==============================
 
+-- The place's own dummy, hidden on this client: its rig is drawn in its place.
+local function hideDummy(dummy: RangeCore.TDummy)
+	for index, part in dummy.Parts do
+		if not dummy.IsBody[index] then continue end
+		part.LocalTransparencyModifier = 1
+		for _, child in part:GetDescendants() do
+			if child:IsA("SurfaceGui") then
+				child.Enabled = false
+			elseif child:IsA("Decal") then
+				child.LocalTransparencyModifier = 1
+			end
+		end
+	end
+end
+
 local function gather()
 	local dummies = RangeCore.GatherDummies()
 	if not next(dummies) then return end
+	local made = kit or Rigs.Kit()
+	if not made then return end
+	kit = made
 
 	for _, dummy in dummies do
-		local highlight = Instance.new("Highlight")
-		highlight.Name = "Flash"
-		highlight.FillColor = Color3.new(1, 1, 1)
-		-- Resting: invisible, and an invisible highlight renders for free.
-		highlight.FillTransparency = 1
-		highlight.OutlineTransparency = 1
-		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-		highlight.Parent = dummy.Model
+		hideDummy(dummy)
+		local rig = Rigs.New(made)
+		Rigs.Place(made, rig, dummy.Home)
+		Rigs.Show(made, rig, isDrawingBodies)
 
 		local entity = EnemyWorld:entity()
 		EnemyWorld:set(entity, Components.CFrame, dummy.Home)
@@ -288,22 +335,19 @@ local function gather()
 		bodies[dummy.Index] = {
 			Dummy = dummy,
 			Entity = entity,
-			Look = RangeCore.LookOf(dummy),
-			Flash = highlight,
+			Look = RangeCore.STAND_IN,
+			Rig = rig,
 			FlashEndsAt = -math.huge,
 			IsFlashing = false,
+			Stiff = nil,
 			FlinchAt = -math.huge,
 			Away = Vector3.zero,
 			DownAt = -math.huge,
-			IsOverkill = false,
+			IsKilled = false,
 			IsAiming = true,
 			HitSoundAt = -math.huge,
 			IsAtRest = false,
-			Launch = nil,
-			Corpse = { center = Vector3.zero },
-			LandMiddle = Vector3.zero,
-			LandAt = 0,
-			Biter = if dummy.IsBiter then Biters.New(dummy) else nil,
+			Biter = if dummy.IsBiter then Biters.New() else nil,
 		}
 	end
 
@@ -314,14 +358,19 @@ local function gather()
 	boltFx.FloorParams = params
 	laserFx.SightParams = params
 	EnemyImpacts.SetFloorParams(params)
+	decoyFx.SetFloorParams(params)
+	foamFx.SetFloorParams(params)
+	lichFx.SetFloorParams(params)
+	minotaurFx.SetFloorParams(params)
+	orbitalFx.SetFloorParams(params)
 end
 
--- How far over a dummy is (0 standing, 1 flat on its back, a little under 0 as it rocks forward getting up), or nil
--- once it is up again.
+-- How far over a dummy a trick's shove knocked down is (0 standing, 1 flat on its back, a little under 0 as it rocks
+-- forward getting up), or nil once it is up again.
 local function overOf(body: TBody, now: number): number?
 	local since = now - body.DownAt
 	if since >= RangeCore.DOWN_SECONDS then return nil end
-	local fall = RangeCore.FALL_SECONDS * (if body.IsOverkill then Tune.OVERKILL_FALL_SHARE else 1)
+	local fall = RangeCore.FALL_SECONDS
 	if since < fall then
 		local t = since / fall
 		return t * t
@@ -357,38 +406,6 @@ local function flinched(body: TBody, cframe: CFrame, elapsed: number): CFrame?
 		* cframe.Rotation
 end
 
--- A dummy the Spatula batted, as drawn: turning over along its flight (about its middle, so it leaves its stand where
--- it stood), lying where it comes down, and hopped back onto its stand lying flat just in time to get up (overOf's
--- rise). nil when it was not batted, or once it is getting up.
-local function flown(body: TBody, feet: CFrame, now: number): CFrame?
-	local launch = body.Launch
-	if not launch then return nil end
-	local since = now - body.DownAt
-	local riseAt = RangeCore.FALL_SECONDS + RangeCore.HOLD_SECONDS
-	if since >= riseAt then
-		body.Launch = nil
-		return nil
-	end
-
-	local toFeet = CFrame.new(0, -SpatulaCore.Tune.BAT_HEIGHT, 0)
-	local t = now - launch.LeftAt
-	local landAt = body.LandAt
-	if t < landAt then
-		local middle = SpatulaCore.At(launch.Flight, t)
-		body.Corpse.center = middle
-		local turns = Tune.BAT_TURNS * (if launch.IsFlip then 2 else 1)
-		local over = (Tune.FLAT + TAU * turns) * t / landAt
-		return CFrame.new(middle) * feet.Rotation * CFrame.Angles(over, 0, 0) * toFeet
-	end
-
-	local lying = CFrame.new(body.LandMiddle) * feet.Rotation * CFrame.Angles(Tune.FLAT, 0, 0) * toFeet
-	local hopAt = math.max(landAt, riseAt - Tune.HOP_SECONDS)
-	if since < hopAt then return lying end
-	local share = (since - hopAt) / (riseAt - hopAt)
-	local home = feet * CFrame.Angles(Tune.FLAT, 0, 0)
-	return lying:Lerp(home, share) + V3_YAXIS * (Tune.HOP_HEIGHT * math.sin(math.pi * share))
-end
-
 local function setAiming(body: TBody, isAiming: boolean)
 	if body.IsAiming == isAiming then return end
 	body.IsAiming = isAiming
@@ -399,47 +416,73 @@ local function setAiming(body: TBody, isAiming: boolean)
 	end
 end
 
-local function drawBodies(now: number)
+-- A killed dummy's way back: (whether its rig is drawn, how far it still has to drop onto its stand as a share of the
+-- arrival, 0 once it is up).
+local function arrivalOf(body: TBody, now: number): (boolean, number)
+	if not body.IsKilled then return true, 0 end
+	local left = (body.DownAt + RangeCore.DOWN_SECONDS - now) / Tune.ARRIVAL_TIME
+	if left > 1 then return false, 1 end
+	if left > 0 then return true, left end
+	body.IsKilled = false
+	return true, 0
+end
+
+local function drawBodies(now: number, made: Rigs.TKit)
 	local serverTime = Workspace:GetServerTimeNow()
 	local count = 0
 	for _, body in bodies do
+		local rig = body.Rig
 		if body.IsFlashing then
 			local remaining = body.FlashEndsAt - now
 			body.IsFlashing = remaining > 0
-			body.Flash.FillTransparency = if remaining > 0 then 1 - remaining / Tune.FLASH_TIME else 1
+			local rest = if body.Stiff then Tune.STIFF_TRANSPARENCY else 1
+			rig.Flash.FillTransparency = math.min(1 - math.max(remaining, 0) / Tune.FLASH_TIME, rest)
 		end
 
 		local dummy = body.Dummy
-		local over = overOf(body, now)
-		setAiming(body, over == nil)
+		local isDrawn, left = arrivalOf(body, now)
+		local over = if body.IsKilled then nil else overOf(body, now)
+		setAiming(body, not body.IsKilled and over == nil)
 		local feet = feetOf(dummy, serverTime)
 		local pose = flinched(body, feet, now - body.FlinchAt)
 		local upright = pose or feet
 		local biter = body.Biter
-		local arms = if biter then biter.Arms else nil
-		local armsTurn, isBiting = CFrame.identity, false
+		local isBiting = false
 		if biter then
 			local biterPose
-			biterPose, armsTurn, isBiting =
-				Biters.Step(biter, feet, now, over == nil, body.DownAt, body.Flash, body.IsFlashing)
+			biterPose, isBiting = Biters.Step(
+				biter,
+				feet,
+				now,
+				over == nil and not body.IsKilled,
+				body.DownAt,
+				if rig.IsShown then rig.Flash else nil,
+				body.IsFlashing
+			)
 			upright *= biterPose
 		end
-		local isAtRest = dummy.SwayStuds == 0 and over == nil and pose == nil and not isBiting
-		if isAtRest and body.IsAtRest then continue end
+		-- The rig is placed every frame (a clip may key its Root); a still dummy's row is left alone.
+		local isAtRest = dummy.SwayStuds == 0 and over == nil and pose == nil and not isBiting and not body.IsKilled
+		local wasAtRest = body.IsAtRest
 		body.IsAtRest = isAtRest
-
-		EnemyWorld:set(body.Entity, Components.CFrame, feet)
-		local frame = flown(body, feet, now)
-			or if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
-		for index, part in dummy.Parts do
-			count += 1
-			moveParts[count] = part
-			-- A biter's arms turn at its shoulders (Biters.New); every other part keeps its rest offset.
-			local arm = if arms then arms[index] else nil
-			moveFrames[count] = if arm
-				then frame * arm.Pivot * armsTurn * arm.Rest
-				else (if dummy.IsBody[index] then frame else feet) * dummy.Offsets[index]
+		if not (isAtRest and wasAtRest) then EnemyWorld:set(body.Entity, Components.CFrame, feet) end
+		-- The place's own dummy (hidden, its stand seen) keeps to its rail.
+		if dummy.SwayStuds > 0 then
+			for index, part in dummy.Parts do
+				count += 1
+				moveParts[count] = part
+				moveFrames[count] = feet * dummy.Offsets[index]
+			end
 		end
+
+		if not isDrawn then continue end
+		if not rig.IsShown then Rigs.Show(made, rig, isDrawingBodies) end
+		Rigs.Fade(rig, left)
+		local frame = if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
+		if left > 0 then
+			frame += V3_YAXIS * (Tune.ARRIVAL_HEIGHT * left * left)
+		end
+		Rigs.Place(made, rig, frame)
 	end
 
 	for index = count + 1, #moveParts do
@@ -449,25 +492,22 @@ local function drawBodies(now: number)
 	if count > 0 then Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 end
 
--- Where a batted dummy comes down (its middle, lying, over the floor under its flight's end) and when: its flight goes
--- on past its own seconds until it gets there. It is drawn flying from now on (flown), and trailed (launches.Fly).
-local function bat(body: TBody, launch: launches.TLaunch)
-	local flight = launch.Flight
-	local over = SpatulaCore.At(flight, flight.Seconds)
-	local hit = Workspace:Raycast(
-		over + V3_YAXIS * Tune.FLOOR_LOOK_UP,
-		-V3_YAXIS * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH),
-		RangeCore.SightParams()
-	)
-	local floorY = if hit then hit.Position.Y else flight.From.Y - SpatulaCore.Tune.BAT_HEIGHT
-	local drop = floorY + Tune.LIE_UP - flight.From.Y
-	local reach = flight.Up * flight.Up - 2 * flight.Gravity * drop
-	local landAt = (flight.Up + math.sqrt(math.max(reach, 0))) / flight.Gravity
-	body.Launch = launch
-	body.LandAt = landAt
-	body.LandMiddle = SpatulaCore.At(flight, landAt)
-	body.Corpse.center = flight.From
-	launches.Fly(launch, body.Corpse)
+-- The corpses falling, lying and sinking.
+local function stepCorpses(dt: number, made: Rigs.TKit)
+	for index = #corpses, 1, -1 do
+		if not Rigs.StepCorpse(made, corpses[index], dt) then continue end
+		corpses[index] = corpses[#corpses]
+		corpses[#corpses] = nil
+	end
+end
+
+-- Every rig's idle on while the range is drawn, off past it.
+local function setDrawing(isDrawing: boolean)
+	if isDrawing == isDrawingBodies then return end
+	isDrawingBodies = isDrawing
+	for _, body in bodies do
+		Rigs.Animate(body.Rig, isDrawing)
+	end
 end
 
 -- The shooter's root, when this client knows the character.
@@ -539,6 +579,8 @@ local function frame()
 	updateTrip(uiNow, now)
 	updateInside(uiNow, now)
 
+	local dt = math.min(now - lastFrameAt, Tune.LONGEST_FRAME)
+	lastFrameAt = now
 	local anyBody = next(bodies)
 	if not anyBody and now >= nextGatherAt then
 		nextGatherAt = now + Tune.GATHER_RETRY_SECONDS
@@ -546,16 +588,33 @@ local function frame()
 		anyBody = next(bodies)
 	end
 	local camera = Workspace.CurrentCamera
-	if anyBody and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE then
-		drawBodies(now)
-	end
+	local made = kit
+	local isDrawing = anyBody ~= nil
+		and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE
+	setDrawing(isDrawing)
+	if made and isDrawing then drawBodies(now, made) end
+	if made then stepCorpses(dt, made) end
 
-	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov): nothing
-	-- else in the lobby writes it.
-	local fov = BASE_FOV - WeaponController.FocusFov() - WeaponController.ShotFov()
+	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov), and out on
+	-- an ability's punch (fovPunch): nothing else in the lobby writes it.
+	local fov = BASE_FOV + fovPunch.Step(dt) - WeaponController.FocusFov() - WeaponController.ShotFov()
 	if fov ~= fovWritten then
 		fovWritten = fov
 		camera.FieldOfView = fov
+	end
+
+	-- The abilities' cards are written while they can be seen: a full ultimate's card breathes every frame.
+	if state.IsUp() or uiNow - state.UpAt() < Strip.SETTLED then
+		Abilities.Update(abilityColumn, uiNow, TimeCore.GameClock, stir)
+	end
+
+	-- An ability running the body (a charge) walks it at its pace: laid on the walk as it changes, so the lobby's own
+	-- hold on the walk (a screen up) keeps working.
+	local pace = Steer.Pace
+	local humanoid = selfHumanoid
+	if pace ~= walkPace and humanoid then
+		humanoid.WalkSpeed = humanoid.WalkSpeed / walkPace * pace
+		walkPace = pace
 	end
 
 	if isOfferWithdrawn and not state.IsUp() and uiNow - state.UpAt() >= Strip.SETTLED then
@@ -573,6 +632,37 @@ local function updateScale()
 	state.Scale(math.max(math.min(byHeight, byWidth), 0.01))
 end
 
+-- ============================== The abilities' bodies ==============================
+
+-- The bodies the abilities set are the dummies, named by their index (AbilityController/Bodies): where one stands
+-- while it is up, and its shape.
+local function bodyCFrame(index: number): CFrame?
+	local body = bodies[index]
+	if not body or body.IsKilled then return nil end
+	return EnemyWorld:get(body.Entity, Components.CFrame)
+end
+
+local function bodyShape(index: number): (vector?, boolean)
+	local body = bodies[index]
+	return if body then body.Dummy.Aim else nil, false
+end
+
+-- Foam's tint on the dummy's own Flash, which rests lit in it (drawBodies) until it is let go with nil.
+local function setStiff(index: number, color: Color3?)
+	local body = bodies[index]
+	if not body then return end
+	body.Stiff = color
+	local flash = body.Rig.Flash
+	flash.FillColor = color or Tune.FLASH_COLOR
+	if not body.IsFlashing then flash.FillTransparency = if color then Tune.STIFF_TRANSPARENCY else 1 end
+end
+
+-- The dummy went down (killed or knocked flat): what an ability set on it goes, as with a body that dies.
+local function bodyDown(index: number, body: TBody, at: Vector3)
+	if body.Stiff then setStiff(index, nil) end
+	Bodies.Killed:Fire(index, at)
+end
+
 -- ============================== Wiring ==============================
 
 -- Every blow on a dummy, anybody's: what an enemy shows of it, and the crosshair's and the numbers' share.
@@ -588,6 +678,7 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	local isOwn = attackerId ~= 0 and attackerId == CharacterController.GetLocalCharacterId()
 	local heard = if isOwn then Workspace.CurrentCamera.CFrame.Position else chest
 
+	if body.IsKilled then return end
 	body.FlashEndsAt = now + Tune.FLASH_TIME
 	body.IsFlashing = true
 	body.IsAtRest = false
@@ -604,8 +695,8 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		EnemyImpacts.PlayHit(body.Look, chest, heard)
 		body.HitSoundAt = now
 		body.DownAt = now
-		body.IsOverkill = false
 		setAiming(body, false)
+		bodyDown(index, body, feet.Position)
 		return
 	end
 	if outcome == 0 then
@@ -622,10 +713,21 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		return
 	end
 
-	-- A dummy the Spatula batted flies whole, however hard the blow was.
+	-- A dummy the Spatula batted flies whole, however hard the blow was; an overkill bursts and leaves no body.
 	local launch = launches.Take(feet.Position)
 	local isOverkill = outcome == 2 and not launch
-	if launch then bat(body, launch) end
+	local made = kit
+	local rig = body.Rig
+	bodyDown(index, body, feet.Position)
+	if made and rig.IsShown then
+		if isOverkill then
+			Rigs.Destroy(rig)
+		else
+			table.insert(corpses, Rigs.Fall(made, rig, from, feet, launch))
+		end
+		body.Rig = Rigs.New(made)
+		body.IsFlashing = false
+	end
 	if isOverkill then
 		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from)
 	else
@@ -635,7 +737,7 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	EnemyImpacts.PlayDeath(body.Look, chest, heard, isOverkill)
 	EnemyImpacts.AddKills(1, heard)
 	body.DownAt = now
-	body.IsOverkill = isOverkill
+	body.IsKilled = true
 	setAiming(body, false)
 	targetHits.Killed:Fire(index, attackerId, damage, isOverkill, chest, nil, isCrit)
 end)
@@ -647,6 +749,7 @@ ServerNetworkRange.Swing.On(function(index: number, targetId: number)
 	if not body or not biter then return end
 	local dummy = body.Dummy
 	Biters.Swing(biter, targetId, dummy.Home.Position + V3_YAXIS * dummy.Aim.x, body.Look)
+	if not body.IsKilled then Rigs.Attack(body.Rig, RangeCore.BITE.WINDUP) end
 	body.IsAtRest = false
 end)
 
@@ -665,14 +768,52 @@ ServerNetworkRange.Offer.On(function(gunIds: { number })
 end)
 
 RangeController.OnSelfCharacterAdded = function(character)
+	task.spawn(Abilities.CopyAvatar, abilityColumn, character)
 	selfRoot = character.HumanoidRootPart
+	selfHumanoid = character.Humanoid
+	walkPace = 1
 end :: TCharacterEvents.OnCharacterAdded
 
 RangeController.OnSelfCharacterRemoving = function()
 	selfRoot = nil
+	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
+-- The head of the corpse whose torso is nearest `at` (a body's feet as the server had them), within TAKE_REACH, taken
+-- off it to be eaten (the Queen's Fangs: EquipmentTricksController) as a match's is; nil when none is near.
+local function takeHead(at: Vector3)
+	local made = kit
+	if not made then return nil end
+	local reach = Tune.TAKE_REACH
+	local best, found = reach * reach, nil
+	for _, corpse in corpses do
+		if corpse.IsBeheaded then continue end
+		local offset = Rigs.CenterOf(corpse) - at
+		local distance = offset.X * offset.X + offset.Z * offset.Z
+		if distance > best or math.abs(offset.Y) > reach then continue end
+		best, found = distance, corpse
+	end
+	if not found then return nil end
+
+	return Rigs.Behead(made, found)
+end
+
 RangeController.OnStart = function()
+	EquipmentTricksController.SetHeadTaker(takeHead)
+	-- The class's abilities are cast in the range for free, each back a moment after it is done (the server's word).
+	AbilityController.SetField({
+		CanCast = function(): boolean
+			return state.IsInside()
+		end,
+		Gold = nil,
+		Stat = function(): number
+			return 0
+		end,
+		IsQuick = true,
+	})
+	Bodies.GetCFrame = bodyCFrame
+	Bodies.Shape = bodyShape
+	Bodies.SetStiff = setStiff
 	vide.mount(function()
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsUp() or state.Now() - state.UpAt() < Strip.SETTLED
@@ -702,6 +843,7 @@ RangeController.OnStart = function()
 						BackgroundTransparency = 1,
 						vide.create("UIScale")({ Scale = state.Scale }),
 						Strip.Build(state, actions),
+						Abilities.Build(abilityColumn, state),
 					}),
 				}),
 			}),

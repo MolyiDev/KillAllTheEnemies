@@ -284,6 +284,61 @@ local headTrails: { THeadTrail } = {}
 local nextHeadTrail = 1
 -- A boss's look at each bullet's scale: its colours, sized by the shot.
 local bossLooks: { [number]: { [number]: TBodyLook } } = {}
+-- The heads an overkill kept rather than threw (KeepsHead): where each was, its skin and when. And every killed body's
+-- skin, where and when (SkinNear).
+local keptHeads: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
+local killedSkins: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
+-- Either list keeps what is no older than this (nothing asks after a second).
+local REMEMBER_SECONDS = 1
+
+-- Notes `at` and `color` now in `list`, letting go of what is too old to be asked after (in time order).
+local function remember(list: { { At: Vector3, Color: Color3, KeptAt: number } }, at: Vector3, color: Color3)
+	local now = os.clock()
+	while list[1] and now - list[1].KeptAt > REMEMBER_SECONDS do
+		table.remove(list, 1)
+	end
+	table.insert(list, { At = at, Color = color, KeptAt = now })
+end
+
+-- Asked as an overkill would throw its head from `at`: true keeps it where it is to be taken (TakeKeptHead) instead,
+-- the Queen's Fangs' legs spearing it (EquipmentTricksController's Bite).
+EnemyImpacts.KeepsHead = nil :: ((at: Vector3) -> boolean)?
+
+-- The skin of a body killed within `reach` of `at` (across the floor) in the last `seconds`, or nil: what a head
+-- taken from it is drawn in when nothing else says.
+function EnemyImpacts.SkinNear(at: Vector3, reach: number, seconds: number): Color3?
+	local now = os.clock()
+	for index = #killedSkins, 1, -1 do
+		local killed = killedSkins[index]
+		if now - killed.KeptAt > seconds then
+			table.remove(killedSkins, index)
+			continue
+		end
+		local offset = killed.At - at
+		if offset.X * offset.X + offset.Z * offset.Z <= reach * reach then return killed.Color end
+	end
+
+	return nil
+end
+
+-- An overkill's head kept within `reach` of `at` (across the floor) in the last `seconds`, taken: where it was and its
+-- skin. nil when none was.
+function EnemyImpacts.TakeKeptHead(at: Vector3, reach: number, seconds: number): (Vector3?, Color3?)
+	local now = os.clock()
+	for index = #keptHeads, 1, -1 do
+		local kept = keptHeads[index]
+		if now - kept.KeptAt > seconds then
+			table.remove(keptHeads, index)
+			continue
+		end
+		local offset = kept.At - at
+		if offset.X * offset.X + offset.Z * offset.Z > reach * reach then continue end
+		table.remove(keptHeads, index)
+		return kept.At, kept.Color
+	end
+
+	return nil, nil
+end
 
 -- What the stud pieces bounce on; nil is Workspace.Arena. The lobby's range names its own hall.
 function EnemyImpacts.SetFloorParams(params: RaycastParams?)
@@ -615,17 +670,27 @@ local function headTrailOf(found: TKit): THeadTrail?
 	return trail
 end
 
+-- The piece an overkill's head is drawn as (the kit's Brick), to copy; nil until the kit is in the place.
+function EnemyImpacts.HeadTemplate(): BasePart?
+	local found = kitOf()
+	return if found then found.Head else nil
+end
+
 local function throwHead(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
 	local found = kitOf()
 	if not found then return end
+	local look = lookOf(enemyData, aim.y)
+	local feet = chest.Y - aim.x
+	local head = Vector3.new(chest.X, feet + aim.y * (Tune.HEAD_SHARE + 1) / 2, chest.Z)
+	local keeps = EnemyImpacts.KeepsHead
+	if keeps and keeps(head) then
+		remember(keptHeads, head, look.Skin)
+		return
+	end
 	local distance = (cameraPosition - chest).Magnitude
 	if thrownPieces.Allowed(pieces, 1, distance) == 0 then return end
 	local brick = found.Head
 	if not brick then return end
-
-	local look = lookOf(enemyData, aim.y)
-	local feet = chest.Y - aim.x
-	local head = Vector3.new(chest.X, feet + aim.y * (Tune.HEAD_SHARE + 1) / 2, chest.Z)
 	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
 	local away = if flat.Magnitude > 0.1 then flat.Unit else Vector3.xAxis
 	local across = Vector3.yAxis:Cross(away)
@@ -676,6 +741,7 @@ end
 
 -- The killing blow: a hit's light, and more of the body coming off as it falls.
 function EnemyImpacts.EmitKill(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+	remember(killedSkins, chest, lookOf(enemyData, aim.y).Skin)
 	if killBursts >= Tune.MAX_KILL_BURSTS_PER_FRAME then return end
 	killBursts += 1
 	burstOn(TIERS.Kill, enemyData, chest, aim, from)
@@ -684,6 +750,7 @@ end
 -- A blow worth several times the body's health: the whole body comes apart in pieces under a flash and a square
 -- shockwave. It stands in for the killing blow's burst and for the vanish.
 function EnemyImpacts.EmitOverkill(enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+	remember(killedSkins, chest, lookOf(enemyData, aim.y).Skin)
 	if endBursts >= Tune.MAX_END_BURSTS_PER_FRAME then return end
 	endBursts += 1
 	burstOn(TIERS.Overkill, enemyData, chest, aim, from)

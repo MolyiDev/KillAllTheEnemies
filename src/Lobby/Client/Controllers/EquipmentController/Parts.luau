@@ -18,6 +18,7 @@ local WeaponsParts = require(script.Parent.Parent.WeaponsController.Parts)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -45,6 +46,13 @@ Parts.Timing = table.freeze({
 
 -- A rarity's colour, word and whether its tag is lettered in ink: the classes'.
 Parts.RARITIES = Theme.Rarities
+-- Each slot's mark: its tab's, the info panel's header's, a receipt's line for a piece.
+Parts.SLOT_GLYPHS = table.freeze({
+	Head = EIcons.OpenHelmet,
+	Torso = EIcons.Chestplate,
+	Legs = EIcons.Greaves,
+	Accessory = EIcons.Amulet,
+})
 -- The slot tabs, in the order they stand.
 Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs", "Accessory" } :: { Types.TFilter })
 -- A piece not owned yet, drawn dim as a gun not owned is.

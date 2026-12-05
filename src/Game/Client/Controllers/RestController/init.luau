@@ -18,7 +18,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Panel = require(script.Panel)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 

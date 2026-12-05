@@ -193,14 +193,15 @@ local function registerGear()
 	})
 end
 
--- `trick <roar|shield|stomp>` sets one of your worn pieces' tricks off now, ready or not (`shield` grows the plate):
--- in a match, or in the lobby's shooting range.
+-- `trick <roar|shield|stomp|impale|jar|trophy>` sets one of your worn pieces' tricks off now, ready or not (`shield`
+-- grows the plate, `impale` rears the Spider Legs unfed, `jar` opens the Phylactery unfilled, `trophy` hangs a skull
+-- on the Trophy Belt): in a match, or in the lobby's shooting range.
 local function registerTrick()
 	Conch.register("trick", {
 		permissions = { PERMISSION_DEV },
-		description = "Set off a worn piece's trick now: roar, shield (grows the plate) or stomp.",
+		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar or trophy.",
 		arguments = function()
-			return args.string("trick", "roar, shield or stomp.")
+			return args.string("trick", "roar, shield, stomp, impale, jar or trophy.")
 		end,
 		callback = function(name: string)
 			local player = getContextPlayer()
@@ -210,9 +211,12 @@ local function registerTrick()
 				then "Roar"
 				elseif wanted == "shield" then "BoneShield"
 				elseif wanted == "stomp" then "Stomp"
+				elseif wanted == "impale" then "Impale"
+				elseif wanted == "jar" then "SoulJar"
+				elseif wanted == "trophy" then "Trophies"
 				else nil
 			if not trick then
-				Conch.log("error", "roar, shield or stomp.")
+				Conch.log("error", "roar, shield, stomp, impale, jar or trophy.")
 				return
 			end
 			local isWorn = EquipmentTricksService.Force(player, trick)

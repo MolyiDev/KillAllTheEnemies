@@ -1,4 +1,6 @@
 -- Class ids (Data/Classes), saved in the profile (TProfile.SelectedClass): never reused.
 return table.freeze({
 	Human = 1,
+	Minotaur = 2,
+	Lich = 3,
 })

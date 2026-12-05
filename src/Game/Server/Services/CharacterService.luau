@@ -25,8 +25,8 @@ local NavService = require(script.Parent.NavService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local passives = require(ServerScriptService.Server.Utils.passives)
 local upgradeStats = require(ServerScriptService.Server.Utils.upgradeStats)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
-local UpgradesCore = require(ReplicatedStorage.Shared.Core.UpgradesCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -397,6 +397,27 @@ function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number
 	World:set(characterEntity, Components.CurrentHealth, current)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if humanoid then humanoid.Health = current end
+	sendHealth(characterEntity)
+end
+
+-- Raises a standing body's max health by `amount` and its health by as much, as a bought HEALTH level does, or with a
+-- negative `amount` takes both back down, the health never under 1: what lasts a while (an ultimate's extra health).
+function CharacterService.AddMaxHealth(characterEntity: jecs.Entity<any>, amount: number)
+	if not World:has(characterEntity, Tags.Alive) then return end
+	local current = World:get(characterEntity, Components.CurrentHealth)
+	local max = World:get(characterEntity, Components.MaxHealth)
+	if not current or not max or current <= 0 then return end
+	max = math.max(max + amount, 1)
+	current = math.clamp(current + amount, 1, max)
+	World:set(characterEntity, Components.MaxHealth, max)
+	World:set(characterEntity, Components.CurrentHealth, current)
+	local humanoid = World:get(characterEntity, Components.Humanoid)
+	if humanoid then
+		-- The maximum first when it grows: Health is clamped to it.
+		if amount > 0 then humanoid.MaxHealth = max end
+		humanoid.Health = current
+		humanoid.MaxHealth = max
+	end
 	sendHealth(characterEntity)
 end
 

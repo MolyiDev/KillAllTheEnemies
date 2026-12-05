@@ -13,6 +13,7 @@ local MOUNTS = {
 	["ReplicatedStorage/Data"] = "src/Global/Data",
 	["ServerScriptService/Server"] = "src/Game/Server",
 	["StarterPlayer/StarterPlayerScripts/Client"] = "src/Game/Client",
+	["StarterPlayer/StarterPlayerScripts/GlobalClient"] = "src/Global/Client",
 }
 local STUBS = {
 	["ReplicatedStorage/Packages/jabby"] = { register = function() end, applets = { world = {} } },

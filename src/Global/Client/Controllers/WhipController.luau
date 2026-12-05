@@ -17,6 +17,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local whipFx = require(script.Parent.Parent.Utils.whipFx)
 local whipLash = require(script.Parent.Parent.Utils.whipLash)
@@ -104,8 +105,11 @@ type THeld = {
 	Grip: Weld?,
 	Surfaces: { SurfaceAppearance },
 	Glow: number,
-	-- Where the palm closes, in its Handle's space.
+	-- Where the palm closes, in its Handle's space at the tool's unit size (the lash is read at that size too), and
+	-- how many times an avatar's own size the holder's body is this frame (bodyFit: the motion is keyed for an avatar,
+	-- and grown as it is written).
 	Palm: Vector3,
+	Scale: number,
 	Crack: TCrack?,
 	-- The crack's target and the world's down in the lash's plane.
 	Plane: whipLash.TPlane,
@@ -139,7 +143,8 @@ end
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	local handle = tool:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then return nil end
-	local lash = whipLash.Read(handle)
+	local unit = bodyFit.Unit(tool)
+	local lash = whipLash.Read(handle, unit)
 	if not lash then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	return {
@@ -155,7 +160,8 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Grip = nil,
 		Surfaces = surfacesOf(tool),
 		Glow = -1,
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / unit,
+		Scale = 1,
 		Crack = nil,
 		Plane = whipLash.NewPlane(),
 		IsAtRest = false,
@@ -192,6 +198,16 @@ end
 local function drawnHandle(held: THeld): (CFrame?, BasePart?)
 	if isOwnView(held) then return ViewmodelController.GetHandle(), ViewmodelController.GetHandlePart() end
 	return held.Handle.CFrame, held.Handle
+end
+
+-- How many times its unit size the whip is drawn this frame: the body's size, or 1 for first person's copy.
+local function drawnScale(held: THeld): number
+	return if isOwnView(held) then 1 else held.Scale
+end
+
+-- The lash part's frame for the whip drawn at `handle`, `scale` times its unit size.
+local function lashFrame(held: THeld, handle: CFrame, scale: number): CFrame
+	return handle * bodyFit.Sized(held.Lash.Offset, scale)
 end
 
 local function setGlow(held: THeld)
@@ -297,15 +313,18 @@ local function bendLash(held: THeld, handle: CFrame)
 
 	local crack = held.Crack
 	if crack and not isCoiled then
-		local partFrame = handle * lash.Offset
-		local floorHit = worldCast(whipLash.Knot(lash, partFrame), -Vector3.yAxis * Tune.FLOOR_PROBE)
-		whipLash.Plane(lash, plane, partFrame, crack.Target, if floorHit then floorHit.Position.Y else nil)
+		local scale = drawnScale(held)
+		local partFrame = lashFrame(held, handle, scale)
+		local floorHit = worldCast(whipLash.Knot(lash, partFrame, scale), -Vector3.yAxis * Tune.FLOOR_PROBE)
+		whipLash.Plane(lash, plane, partFrame, crack.Target, if floorHit then floorHit.Position.Y else nil, scale)
 	end
 	whipMotion.StepLash(state, lash.Rest, plane.Distance, plane.Angle, plane.Down, plane.Floor)
-	held.IsAtRest = whipLash.Write(lash, state)
+	-- The bones written are the held tool's own, grown with the body.
+	held.IsAtRest = whipLash.Write(lash, state, bodyFit.Unit(held.Tool))
 end
 
 local function stepHeld(held: THeld, dt: number, now: number)
+	held.Scale = bodyFit.Of(held.Root)
 	local torsoFrame = torsoFrameOf(held)
 	local isOwn = isOwnView(held)
 	torsoFrames[held.Character] = if torsoFrame and not isOwn then torsoFrame else nil
@@ -317,7 +336,8 @@ local function stepHeld(held: THeld, dt: number, now: number)
 		if isOwn then
 			aim = whipMotion.FromFirstPerson(Workspace.CurrentCamera.CFrame:PointToObjectSpace(target))
 		elseif torsoFrame then
-			aim = torsoFrame:PointToObjectSpace(target)
+			-- The motion's studs are an avatar's.
+			aim = torsoFrame:PointToObjectSpace(target) / held.Scale
 		end
 	end
 	local state = held.State
@@ -340,12 +360,13 @@ local function stepHeld(held: THeld, dt: number, now: number)
 	if not handle or not host then return end
 
 	local lash = held.Lash
-	local partFrame = handle * lash.Offset
-	local tip, behind = whipLash.Points(lash, state, partFrame, Tune.RIBBON_JOINTS)
+	local scale = drawnScale(held)
+	local partFrame = lashFrame(held, handle, scale)
+	local tip, behind = whipLash.Points(lash, state, partFrame, Tune.RIBBON_JOINTS, scale)
 	if isRibbonOn then whipFx.Lash(held.Character, host, tip, behind) end
 	if crack and isBreaking then
 		crack.HasBroken = true
-		breakCrack(held, crack, tip, partFrame * lash.Knot)
+		breakCrack(held, crack, tip, whipLash.Knot(lash, partFrame, scale))
 	end
 	if isGlinting then
 		held.NextGlintAt = now + whipFx.GlintGap()
@@ -392,15 +413,16 @@ local function turnBetween(from: Vector3, to: Vector3): CFrame
 	return CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(from.Unit:Dot(to.Unit), -1, 1)))
 end
 
--- A shoulder turned so its arm's grip points at `target` (world); returns the arm's frame. The arm is pitched first,
+-- A shoulder turned so its arm's grip (`handGrip`, in the arm's space) points at `target` (world); returns the arm's
+-- frame. The arm is pitched first,
 -- about the torso's side to side, then turned the least the rest of the way: the least turn alone raised an arm
 -- overhead by way of its side, and an R6 arm hangs from its inner edge, so it lay over the head (2026-12-03, the
 -- crack's wind-up). The pitch runs from -90 degrees (straight back) to 270, so it never flips overhead.
-local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3): CFrame
+local function reachArm(torso: BasePart, joint: Motor6D, target: Vector3, handGrip: CFrame): CFrame
 	local torsoFrame = torso.CFrame
 	local jointWorld = torsoFrame * joint.C0
 	local c1Inverse = joint.C1:Inverse()
-	local rest = (c1Inverse * HAND_GRIP).Position
+	local rest = (c1Inverse * handGrip).Position
 	local to = jointWorld:PointToObjectSpace(target)
 	if to.Magnitude < 1e-3 then return jointWorld * joint.Transform * c1Inverse end
 
@@ -427,8 +449,10 @@ local function animate()
 		local held = helds[character]
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
-		local heldFrame = torsoFrame * whipMotion.Held(held.State)
-		local arm = reachArm(torso, shoulder, heldFrame.Position)
+		local scale = held.Scale
+		local handGrip = bodyFit.Sized(HAND_GRIP, scale)
+		local heldFrame = torsoFrame * bodyFit.Sized(whipMotion.Held(held.State), scale)
+		local arm = reachArm(torso, shoulder, heldFrame.Position, handGrip)
 
 		local grip = held.Grip
 		if not grip or not grip.Parent then
@@ -439,7 +463,7 @@ local function animate()
 		end
 		if not grip then continue end
 		-- The palm is where the arm's grip is, so the whip never floats off it.
-		local handle = CFrame.new((arm * HAND_GRIP).Position) * heldFrame.Rotation * CFrame.new(-held.Palm)
+		local handle = CFrame.new((arm * handGrip).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end
@@ -496,7 +520,10 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, _: number,
 	playPooled("Throw", head, isOwn)
 	-- Before the first frame of the throw: the motion starts from the knot's real plane, not last crack's.
 	local handle = drawnHandle(held)
-	if handle then whipLash.Plane(held.Lash, held.Plane, handle * held.Lash.Offset, held.Crack.Target) end
+	local scale = drawnScale(held)
+	if handle then
+		whipLash.Plane(held.Lash, held.Plane, lashFrame(held, handle, scale), held.Crack.Target, nil, scale)
+	end
 end
 
 WhipController.OnCharacterRemoving = function(character: Model)

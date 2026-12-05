@@ -9,23 +9,28 @@
 -- A boss is not fought here, only timed: its health over the gun's damage a second while it can be shot
 -- (BOSS_UPTIME, an estimate) plus each shield (its summons' health over the same gun, or the shield's own seconds).
 -- Crits are in the waves (crowd.luau) and at their average on a boss; kill Gold counts jackpots at their average.
+-- A boss's whole set worn (worn.luau: Tyrant, Brood) plays in every wave, and on a boss adds its damage a second at the
+-- guns' distance (the boss table) and within its tricks' reach (near); its last table is what the set did all run.
 -- Run from the repo root:
---   lune run tools/lune/run.luau "$PWD" [players] [last wave]
+--   lune run tools/lune/run.luau "$PWD" [players] [last wave] [set]
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
-local UpgradesCore = H.require("ReplicatedStorage/Shared/Core/UpgradesCore")
+local UpgradesCore = H.require("ReplicatedStorage/GlobalShared/Core/UpgradesCore")
 local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 local EUpgradesIds = H.require("ReplicatedStorage/Types/Enums/Data/EUpgradesIds")
 local ERarities = H.require("ReplicatedStorage/Types/Enums/ERarities")
 local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
 local Crowd = require("./crowd")(H)
+local Worn = require("./worn")(H)
 
 local PLAYERS = tonumber(process.args[2]) or 1
 local LAST_WAVE = tonumber(process.args[3]) or 45
+local SET = process.args[4]
+assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
 local MAP = "Baseplate"
 local SEEDS = 3
 -- Seconds a player takes over a hand of cards (UpgradesCore.AUTO_PICK_SECONDS at most).
@@ -141,11 +146,14 @@ local AVERAGE = HANDS[2]
 local ladder = GunsCore.STARTER_LADDER
 local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 
+local worn = Worn.New(SET)
+
 print(
 	string.format(
-		"A run of %d, %d player(s), starter guns, the average hand of cards. Ladder prices: %s. Health levels: %s (+%d each).",
+		"A run of %d, %d player(s), starter guns, the average hand of cards, %s set worn. Ladder prices: %s. Health levels: %s (+%d each).",
 		LAST_WAVE,
 		PLAYERS,
+		worn.Name,
 		table.concat(GunsCore.LADDER_PRICES, " / "),
 		table.concat(healthUpgrades.PRICES, " / "),
 		healthUpgrades.GAIN
@@ -170,7 +178,7 @@ for round = 1, LAST_WAVE do
 
 	local waveSeconds, reach, hurt = 0, 0, 0
 	for seed = 1, SEEDS do
-		local ran, reached, taken = Crowd.Wave(gun, round, own, seed)
+		local ran, reached, taken = Crowd.Wave(gun, round, own, seed, worn)
 		waveSeconds += ran / SEEDS
 		reach += reached / SEEDS
 		hurt += taken / SEEDS
@@ -225,7 +233,9 @@ for round = 1, LAST_WAVE do
 		local handDamage, handRate = hand.Of(round)
 		local carried = gunWith(held, handDamage, handRate)
 		local dps = carried.Damage / carried.FireInterval * Crowd.CritFactor(carried)
-		row.Hands[index] = { Dps = dps, Seconds = bossSeconds(boss, round, dps) }
+		local near = dps + Worn.BossDps(SET, carried, health, true)
+		dps += Worn.BossDps(SET, carried, health, false)
+		row.Hands[index] = { Dps = dps, Seconds = bossSeconds(boss, round, dps), Near = bossSeconds(boss, round, near) }
 		if hand == AVERAGE then
 			seconds += row.Hands[index].Seconds
 		end
@@ -257,8 +267,14 @@ for _, row in bossRows do
 	local cells = {}
 	for index, hand in HANDS do
 		local own = row.Hands[index]
-		cells[#cells + 1] =
-			string.format("%s %4.0f %s x%.2f", hand.Name, own.Dps, clock(own.Seconds), own.Seconds / row.Way)
+		cells[#cells + 1] = string.format(
+			"%s %4.0f %s x%.2f%s",
+			hand.Name,
+			own.Dps,
+			clock(own.Seconds),
+			own.Seconds / row.Way,
+			if SET then string.format(" (near %s)", clock(own.Near)) else ""
+		)
 	end
 	print(
 		string.format(
@@ -272,6 +288,27 @@ for _, row in bossRows do
 		)
 	)
 end
+
+-- The set's run: every wave's seeds summed, so each total is over SEEDS.
+print(
+	string.format(
+		"\nthe run with %s worn: %s in all, a player of %d health who never moves takes %.0f from blows, gets %.0f back from bites and %.0f from regeneration, and goes down %.1f times. Its tricks dealt %.0f.",
+		worn.Name,
+		clock(seconds),
+		worn.MaxHealth,
+		worn.Hurt / SEEDS,
+		worn.Healed / SEEDS,
+		worn.Regen / SEEDS,
+		worn.Downs / SEEDS,
+		worn.Dealt / SEEDS
+	)
+)
+local firedNames = {}
+for name, times in worn.Fired do
+	firedNames[#firedNames + 1] = string.format("%s %.0f", name, times / SEEDS)
+end
+table.sort(firedNames)
+if #firedNames > 0 then print("went off: " .. table.concat(firedNames, ", ")) end
 
 print("\nblows to down a player (bare: base health, no armor | built: every health level, the average hand's armor)")
 print("wave  " .. (function()

@@ -629,7 +629,7 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 		Size = UDim2.new(1, 2 * Layout.GLOW_ROOM, 1, 0),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
-		ScrollBarThickness = 0,
+		Scrollbar.EngineBarHidden,
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		CanvasSize = function()

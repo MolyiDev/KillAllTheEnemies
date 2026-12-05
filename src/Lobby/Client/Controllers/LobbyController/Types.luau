@@ -193,6 +193,8 @@ export type TLobbyState = {
 	CanUpgradeClasses: Source<boolean>,
 	-- A brew could go in the Mutation Lab now (MutationController.CanBrew): the LAB card wears "!".
 	CanBrew: Source<boolean>,
+	-- How many level rewards wait to be claimed (LevelRewardsController.ReadyCount): the level plate wears "!".
+	LevelsReady: Source<number>,
 	CallAt: Source<number>,
 	-- When PLAY was last pressed, when the server last found no pad for it, and when the light last crossed it (every few
 	-- seconds while the HUD is up).
@@ -217,6 +219,10 @@ export type TLobbyState = {
 	-- was last left for it (-math.huge while the screen has been on one page since it opened).
 	ClassesPage: Source<TClassesPage>,
 	ClassesPageAt: Source<number>,
+	-- The class on its stage (an EClassesIds id), and when it was picked from the list (-math.huge while the one the
+	-- screen opened on is up).
+	ShownClass: Source<number>,
+	ClassPickedAt: Source<number>,
 	-- The ability its info panel shows (an index into the class's abilities, the ultimate after them), and when it
 	-- was picked.
 	ShownAbility: Source<number>,
@@ -225,6 +231,11 @@ export type TLobbyState = {
 	IsAbilityHelpOpen: Source<boolean>,
 	-- Each class's ability levels by slot, the ultimate last (Classes.Sync), and the Gems the profile holds.
 	ClassLevels: Source<{ [number]: { number } }>,
+	-- The classes the player owns, by id (Classes.Sync).
+	OwnedClasses: Source<{ [number]: boolean }>,
+	-- The class worn (Classes.Equipped), and when one was last put on from the screen.
+	EquippedClass: Source<number>,
+	ClassEquippedAt: Source<number>,
 	Gems: Source<number>,
 	-- The upgrades asked for and not answered yet, oldest first: each ability's key (Classes.UpgradeKey) and the Gems
 	-- it costs. Each granted level's moment its Gems set off from the pill, by key and star: its star lights as they
@@ -264,6 +275,8 @@ export type TLobbyActions = {
 	OpenClasses: () -> (),
 	OpenWeapons: () -> (),
 	OpenQuests: () -> (),
+	-- The level rewards, from the level plate.
+	OpenLevels: () -> (),
 	OpenIndex: () -> (),
 	OpenLab: () -> (),
 	-- The shop, on a section ("Gems" from the pill's +), or on FEATURED.
@@ -274,8 +287,11 @@ export type TLobbyActions = {
 	MarkXpBar: (bar: GuiObject) -> (),
 	CloseClasses: () -> (),
 	PickClassesPage: (page: TClassesPage) -> (),
+	PickClass: (classId: number) -> (),
 	PickAbility: (index: number) -> (),
 	UpgradeAbility: (classId: number, slot: number) -> (),
+	-- Wears an owned class.
+	EquipClass: (classId: number) -> (),
 }
 
 return nil

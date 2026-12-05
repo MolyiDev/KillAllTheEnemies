@@ -1,7 +1,7 @@
 -- The lobby's player list (Board, Row), in place of Roblox's own, which DefaultRobloxUI turns off with the rest of the
 -- CoreGui: everybody in the server with their level and Gems, from the figures the server sends everybody
 -- (Profile.Public, through HeadTagController), placed by level and then Gems, at the screen's top right. Tab folds it,
--- as Tab toggles Roblox's. A row's ADD FRIEND and INSPECT open Roblox's own prompts; nothing else is asked of anyone.
+-- as Tab toggles Roblox's, and walking into the shooting range folds it out of the abilities' way. A row's ADD FRIEND and INSPECT open Roblox's own prompts; nothing else is asked of anyone.
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,8 +15,10 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
+local RangeController = require(script.Parent.RangeController)
 local Board = require(script.Board)
 local Parts = require(script.Parts)
 local Types = require(script.Types)
@@ -61,6 +63,12 @@ local ranked: { [Types.TEntry]: boolean } = {}
 local dropAt = math.huge
 local wasCovered = false
 local wasEntered = false
+-- Whether the local player stood in the shooting range at the last step, and whether walking in folded the board
+-- (walking out opens it again then, unless Tab has turned it since).
+local wasInRange = false
+local isFoldedForRange = false
+-- How far down the screen the folded board reaches, as RangeController was last told.
+local foldedBottom = -1
 
 local function entryOf(userId: number): Types.TEntry?
 	for _, entry in entries do
@@ -258,6 +266,27 @@ local function step()
 		stir(now + Parts.SETTLE_SECONDS)
 	end
 
+	-- In the range the abilities' cards stand where the board does (RangeController's column): it folds out of their
+	-- way, and the column stands under its header and brackets, in screen px.
+	local pageScale = state.PageScale()
+	local bottom = (Parts.Top(state.TopInset(), pageScale) + Parts.Layout.HEADER + Components.BRACKET.OUTSET)
+		* pageScale
+	if bottom ~= foldedBottom then
+		foldedBottom = bottom
+		RangeController.SetBoardBottom(bottom)
+	end
+	local isInRange = RangeController.IsInside()
+	if isInRange ~= wasInRange then
+		wasInRange = isInRange
+		if isInRange and not state.IsFolded() then
+			actions.Fold()
+			isFoldedForRange = true
+		elseif not isInRange and isFoldedForRange then
+			isFoldedForRange = false
+			if state.IsFolded() then actions.Fold() end
+		end
+	end
+
 	if now >= dropAt then dropGone(now) end
 	if isOrderStale then reorder(now) end
 end
@@ -348,6 +377,7 @@ PlayerListController.OnStart = function()
 	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
 		if isProcessed or input.KeyCode ~= Enum.KeyCode.Tab then return end
 		if LobbyController.IsCovered() then return end
+		isFoldedForRange = false
 		actions.Fold()
 	end)
 	RunService.Heartbeat:Connect(step)

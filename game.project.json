@@ -199,6 +199,11 @@
                 "Abilities": {
                     "$path": "Assets/models/Abilities/ability_models.rbxmx"
                 },
+                // The Lich's models, drawn in the world by its abilities: the Grasp's hand, Corpse Lance's spikes, the piles of
+                // bones, the Doom skull and the giant skeleton (Assets/models/Abilities/Lich/build.sh, its README). Rojo's too.
+                "Lich": {
+                    "$path": "Assets/models/Abilities/lich_models.rbxm"
+                },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.
                 "Equipment": {

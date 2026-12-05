@@ -1,0 +1,444 @@
+-- Classes and their abilities on the server: the class each player plays, their cooldowns, the ultimate's meter
+-- (filled by kills, never by time) and the cast request, on the field the place sets (SetField: a match's arena, or
+-- the lobby's shooting range). The client sends a slot and where it aimed (Abilities.Cast); what that slot is and
+-- whether it is ready are worked out here, and what the cast does is its kind's (Kinds/, one module a TAbilityKind),
+-- which reaches bodies only through the field.
+--
+-- Every area hit is one Field.Damage a blow, never a call per body.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Network = require(ServerScriptService.GlobalServer.Network)
+local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
+local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local BullRush = require(script.Kinds.BullRush)
+local CorpseLance = require(script.Kinds.CorpseLance)
+local Decoy = require(script.Kinds.Decoy)
+local Doomsday = require(script.Kinds.Doomsday)
+local FoamCannon = require(script.Kinds.FoamCannon)
+local Frenzy = require(script.Kinds.Frenzy)
+local GhostAxe = require(script.Kinds.GhostAxe)
+local GraveGrasp = require(script.Kinds.GraveGrasp)
+local OrbitalCannon = require(script.Kinds.OrbitalCannon)
+local Doom = require(script.Passives.Doom)
+local Horns = require(script.Passives.Horns)
+local Corpses = require(script.Corpses)
+local Empower = require(script.Empower)
+local Field = require(script.Field)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local TData = require(ReplicatedStorage.Types.TData)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local Types = require(script.Types)
+
+local ServerNetworkAbilities = Network.Server.Abilities
+local ClientNetworkAbilities = Network.Client.Abilities
+
+-- The code behind each TAbilityKind: a new kind is a module in Kinds/ and its line here (and in AbilityController's).
+-- The analyzer checks each entry's key and shape, not that every kind has one.
+local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
+	BullRush = BullRush,
+	CorpseLance = CorpseLance,
+	Decoy = Decoy,
+	Doomsday = Doomsday,
+	FoamCannon = FoamCannon,
+	Frenzy = Frenzy,
+	GhostAxe = GhostAxe,
+	GraveGrasp = GraveGrasp,
+	OrbitalCannon = OrbitalCannon,
+})
+
+-- The code behind each class passive that does something: a module in Passives/ and its line here.
+local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
+	Doom = Doom,
+	Horns = Horns,
+})
+
+local Tune = table.freeze({
+	-- A cast is accepted this much early against its cooldown: the caster's client counts it down on its own clock.
+	COOLDOWN_TOLERANCE = 0.9,
+})
+
+type TLoadout = {
+	Class: TData.TClass,
+	-- Each slot's level (the ultimate last), and the ability it casts at that level.
+	Levels: { number },
+	Abilities: { TData.TAbility },
+	-- The field's clock each slot can next be cast at, and was last cast at (empowered, a slot comes back by its last
+	-- cast alone: Empower).
+	ReadyAt: { [number]: number },
+	CastAt: { [number]: number },
+	-- Casts each slot has paid for this run: its price (AbilitiesCore.CastCost).
+	Casts: { number },
+	-- Kills banked toward the ultimate.
+	Charge: number,
+	-- On a quick field: the slots whose last cast is not done yet, and when the ultimate's meter fills again (nil: it
+	-- is not waiting).
+	Pending: { [number]: true },
+	ChargeAt: number?,
+}
+
+local AbilityService = {}
+
+local loadouts: { [Player]: TLoadout } = {}
+-- Each passive's standing holders this frame, and the records they are written in: both reused.
+local holders: { Types.TCaster } = {}
+local holderRecords: { Types.TCaster } = {}
+-- The field's clock at the last step.
+local lastClock: number? = nil
+
+local function sendState(player: Player, loadout: TLoadout)
+	ServerNetworkAbilities.State.Fire(player, loadout.Class.Id, loadout.Levels, loadout.Casts, loadout.Charge)
+end
+
+local function ultimateOf(loadout: TLoadout): TData.TAbility
+	return loadout.Abilities[AbilitiesCore.UltimateSlot(loadout.Class)]
+end
+
+-- The kills `player`'s ultimate needs, after their Overcharge.
+local function chargeKillsOf(player: Player, loadout: TLoadout): number
+	local kills = ultimateOf(loadout).ChargeKills or 0
+	local field = Field.Current
+	return UpgradesCore.ChargeKills(kills, if field then field.Stat(player, "UltimateCharge") else 0)
+end
+
+-- The class a player plays, and its abilities' levels, are the profile's the first time it is asked this run: the
+-- lobby is where they change. Asked before the profile is open (a friend coming into a run, whose line on the squad
+-- screen goes out at once), it is everybody's default and not kept, or the run would play it. On a quick field the
+-- ultimate starts full.
+local function loadoutOf(player: Player): TLoadout
+	local loadout = loadouts[player]
+	if loadout then return loadout end
+
+	local profile = DatabaseService.Get(player)
+	local class = AbilitiesCore.ClassOf(if profile then profile.SelectedClass else nil)
+	local levels = AbilitiesCore.SlotLevels(if profile then profile.AbilityLevels else nil, class)
+	local abilities = table.create(#levels)
+	for slot, level in levels do
+		abilities[slot] = AbilitiesCore.AtLevel(AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility, level)
+	end
+
+	local made: TLoadout = {
+		Class = class,
+		Levels = levels,
+		Abilities = abilities,
+		ReadyAt = {},
+		CastAt = {},
+		Casts = table.create(#levels, 0),
+		Charge = 0,
+		Pending = {},
+		ChargeAt = nil,
+	}
+	local field = Field.Current
+	if field and field.QuickSeconds then made.Charge = chargeKillsOf(player, made) end
+	if profile then loadouts[player] = made end
+	return made
+end
+
+-- Whether `player`'s last cast of `ability` is still out (a beam burning).
+local function isOut(player: Player, ability: TData.TAbility): boolean
+	local kind = KINDS[ability.Kind]
+	local isOutOf = if kind then kind.IsOut else nil
+	return isOutOf ~= nil and isOutOf(player)
+end
+
+-- Whether `player`'s last cast of `ability` is still at work: out, or busy (a doll standing).
+local function isBusy(player: Player, ability: TData.TAbility): boolean
+	if isOut(player, ability) then return true end
+	local kind = KINDS[ability.Kind]
+	local isBusyOf = if kind then kind.IsBusy else nil
+	return isBusyOf ~= nil and isBusyOf(player)
+end
+
+-- Where abilities play from now on: the place's own, set once as it starts.
+function AbilityService.SetField(field: Types.TField)
+	Field.Current = field
+end
+
+-- A new run: every meter empty, every cooldown over, nothing left standing from the last one.
+function AbilityService.ResetRun()
+	for _, kind in KINDS do
+		if kind.Clear then kind.Clear() end
+	end
+	for _, passive in PASSIVES do
+		if passive.Clear then passive.Clear() end
+	end
+
+	Corpses.Clear()
+	table.clear(loadouts)
+	for _, player in Players:GetPlayers() do
+		sendState(player, loadoutOf(player))
+	end
+end
+
+-- Tells `player`'s client its class and what its meter holds (a place's moment for it: the range walked into). On a
+-- quick field, with nothing of theirs at work, the class and levels are read again: they change in the lobby.
+function AbilityService.Sync(player: Player)
+	local field = Field.Current
+	local loadout = loadouts[player]
+	if field and field.QuickSeconds and loadout and not next(loadout.Pending) and not loadout.ChargeAt then
+		loadouts[player] = nil
+	end
+
+	sendState(player, loadoutOf(player))
+end
+
+-- The class `player` plays this run. Asked before the run starts, it is the profile's as it stands; the run's start
+-- asks again.
+function AbilityService.GetClass(player: Player): TData.TClass
+	return loadoutOf(player).Class
+end
+
+-- Fills `player`'s ultimate (the console's `ult`, and CHARGE NOW). A bought fill is told first, so the client shows it
+-- filling instead of the meter jumping.
+function AbilityService.FillUltimate(player: Player, isBought: boolean?)
+	local loadout = loadoutOf(player)
+	if isBought then ServerNetworkAbilities.UltimateBought.Fire(player, loadout.Charge) end
+	loadout.Charge = chargeKillsOf(player, loadout)
+	sendState(player, loadout)
+end
+
+-- Whether a fill would do anything: the meter not full yet, and the ultimate not out (kills do not fill it meanwhile
+-- either).
+function AbilityService.CanFillUltimate(player: Player): boolean
+	local loadout = loadoutOf(player)
+	if isOut(player, ultimateOf(loadout)) then return false end
+	return loadout.Charge < chargeKillsOf(player, loadout)
+end
+
+-- Kills fill the meter, a volley at a time (`killerPlayer`'s `count` bodies). Not while the ultimate is out: it would
+-- refill itself. Never on a quick field, whose meter fills by itself.
+function AbilityService.Killed(killerPlayer: Player?, count: number)
+	local field = Field.Current
+	if not killerPlayer or not field or field.QuickSeconds then return end
+	local loadout = loadoutOf(killerPlayer)
+	if isOut(killerPlayer, ultimateOf(loadout)) then return end
+	local needed = chargeKillsOf(killerPlayer, loadout)
+	if loadout.Charge >= needed then return end
+	loadout.Charge = math.min(loadout.Charge + count, needed)
+	sendState(killerPlayer, loadout)
+end
+
+-- A body is leaving the field: what the kinds keep on it goes.
+function AbilityService.BodyRemoving(body: Types.TBody)
+	for _, kind in KINDS do
+		if kind.BodyRemoving then kind.BodyRemoving(body) end
+	end
+	for _, passive in PASSIVES do
+		if passive.BodyRemoving then passive.BodyRemoving(body) end
+	end
+end
+
+-- A blow landing on `player`'s character, through what their casts do to blows (Frenzy's): what is left of it.
+function AbilityService.Guard(player: Player, amount: number): number
+	for _, kind in KINDS do
+		if kind.Guard then amount = kind.Guard(player, amount) end
+	end
+
+	return amount
+end
+
+-- A press on an ability refused on a quick field: the client waits for the slot's word, so it is told when it can
+-- try again (nothing while its last cast is still at work: it hears once that is done). The ultimate's word is its
+-- meter (Abilities.State).
+local function refuse(player: Player, loadout: TLoadout, slot: number, now: number)
+	local field = Field.Current
+	local ability = loadout.Abilities[slot]
+	if not field or not field.QuickSeconds or not ability or not ability.Cooldown or loadout.Pending[slot] then
+		return
+	end
+	ServerNetworkAbilities.Cooling.Fire(player, slot, math.max((loadout.ReadyAt[slot] or 0) - now, 0))
+end
+
+-- A quick field's cast: free, and the slot (the ultimate's meter too) waits for it to be done (stepQuick).
+local function castQuick(player: Player, loadout: TLoadout, slot: number, ability: TData.TAbility, now: number): boolean
+	if now < (loadout.ReadyAt[slot] or 0) then return false end
+	if not ability.Cooldown then
+		if loadout.Charge < chargeKillsOf(player, loadout) then return false end
+		loadout.Charge = 0
+		sendState(player, loadout)
+	end
+	loadout.ReadyAt[slot] = math.huge
+	loadout.CastAt[slot] = now
+	loadout.Pending[slot] = true
+	return true
+end
+
+-- A match's cast: its cooldown over and its Gold paid in the same step (free and quick while empowered), or the meter
+-- full.
+local function castPaid(player: Player, loadout: TLoadout, slot: number, ability: TData.TAbility, now: number): boolean
+	local field = Field.Get()
+	local cooldown = ability.Cooldown
+	if not cooldown then
+		if loadout.Charge < chargeKillsOf(player, loadout) then return false end
+		loadout.Charge = 0
+		sendState(player, loadout)
+		return true
+	end
+
+	local empower = Empower.Of(player, now)
+	if empower and empower.Kinds and not empower.Kinds[ability.Kind] then empower = nil end
+	local readyAt = loadout.ReadyAt[slot] or 0
+	if empower then
+		local quick = (loadout.CastAt[slot] or -math.huge) + empower.Cooldown * Tune.COOLDOWN_TOLERANCE
+		readyAt = math.min(readyAt, quick)
+	end
+	if now < readyAt then return false end
+	if not empower then
+		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
+		local cost = UpgradesCore.Cost(price, field.Stat(player, "Discount"))
+		if not field.Pay(player, cost) then return false end
+		loadout.Casts[slot] += 1
+	end
+	local haste = field.Stat(player, "Haste")
+	loadout.ReadyAt[slot] = now + UpgradesCore.Cooldown(cooldown, haste) * Tune.COOLDOWN_TOLERANCE
+	loadout.CastAt[slot] = now
+	sendState(player, loadout)
+	return true
+end
+
+-- The standing players whose class has passive `name`, as casters (one list, reused: read it before the next call).
+local function holdersOf(name: TData.TPassiveKind): { Types.TCaster }
+	local field = Field.Get()
+	local count = 0
+
+	table.clear(holders)
+	for player, loadout in loadouts do
+		local passive = loadout.Class.Passive
+		if not passive or passive.Kind ~= name then continue end
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		local root = if characterEntity then field.Root(characterEntity) else nil
+		local instanceId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+		if not characterEntity or not root or not instanceId then continue end
+		count += 1
+		local record = holderRecords[count]
+		if record then
+			record.Player, record.CharacterEntity, record.InstanceId, record.Root =
+				player, characterEntity, instanceId, root
+		else
+			record = { Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root }
+			holderRecords[count] = record
+		end
+		holders[count] = record
+	end
+
+	return holders
+end
+
+-- A quick field's slots: one whose cast is done comes back QuickSeconds later, an ability's client told at once and
+-- the ultimate's meter filling then.
+local function stepQuick(now: number, quickSeconds: number)
+	for player, loadout in loadouts do
+		for slot in loadout.Pending do
+			local ability = loadout.Abilities[slot]
+			if isBusy(player, ability) then continue end
+			loadout.Pending[slot] = nil
+			loadout.ReadyAt[slot] = now + quickSeconds
+			if ability.Cooldown then
+				ServerNetworkAbilities.Cooling.Fire(player, slot, quickSeconds)
+			else
+				loadout.ChargeAt = now + quickSeconds
+			end
+		end
+
+		local chargeAt = loadout.ChargeAt
+		if not chargeAt or now < chargeAt then continue end
+		loadout.ChargeAt = nil
+		loadout.Charge = chargeKillsOf(player, loadout)
+		sendState(player, loadout)
+	end
+end
+
+-- The intent only: a slot and where the crosshair was. The guards are this side's: the field not paused, a character
+-- the field lets cast (standing where abilities play, every client knowing it, not picking an upgrade), a slot its
+-- class has, its last cast no longer out (a press meanwhile is its kind's to take: Recast), and that slot ready
+-- (castPaid's or castQuick's). The reach is clamped by the kind.
+ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: Vector3)
+	local field = Field.Current
+	if not field or field.IsPaused() then return end
+	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
+	local loadout = loadoutOf(player)
+	local now = field.Clock()
+	local characterEntity, root, instanceId = field.Caster(player)
+	if not characterEntity or not root or not instanceId then
+		refuse(player, loadout, slot, now)
+		return
+	end
+
+	local ability = loadout.Abilities[slot]
+	if not ability then return end
+	local kind = KINDS[ability.Kind]
+	-- An ability designed and not built yet (a class whose kinds are still to come) casts nothing and costs nothing.
+	if not kind then
+		refuse(player, loadout, slot, now)
+		return
+	end
+	local caster: Types.TCaster =
+		{ Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root }
+	if isOut(player, ability) then
+		if kind.Recast then kind.Recast(caster, ability, aimPoint) end
+		return
+	end
+
+	local isCast = if field.QuickSeconds
+		then castQuick(player, loadout, slot, ability, now)
+		else castPaid(player, loadout, slot, ability, now)
+	if not isCast then
+		refuse(player, loadout, slot, now)
+		return
+	end
+
+	field.Count(player, if ability.Cooldown then "Abilities" else "Ultimates")
+	kind.Cast(caster, ability, aimPoint)
+end)
+
+-- A fresh character's client learns its class and what its meter holds: both outlive a death. Sent once every client
+-- knows its id, which is where the client reads its own.
+CharacterIdsService.OnCharacterReady:Connect(function(_, player: Player)
+	AbilityService.Sync(player)
+end)
+
+-- The profile is open: the class asked for before it is the real one now.
+AbilityService.OnDataLoaded = function(player: Player)
+	sendState(player, loadoutOf(player))
+end :: TPlayerEvents.OnDataLoaded
+
+AbilityService.OnPlayerDisconnected = function(player: Player)
+	for _, kind in KINDS do
+		if kind.PlayerLeft then kind.PlayerLeft(player) end
+	end
+	for _, passive in PASSIVES do
+		if passive.PlayerLeft then passive.PlayerLeft(player) end
+	end
+
+	Empower.Set(player, nil)
+	loadouts[player] = nil
+end :: TPlayerEvents.OnPlayerDisconnected
+
+-- On the field's clock: a stopped match holds every cast. The game seconds a step are the clock's own steps (never
+-- back: a new run starts the match's clock again at 0).
+RunService.Heartbeat:Connect(function(dt: number)
+	local field = Field.Current
+	if not field then return end
+	local now = field.Clock()
+	local gameDt = math.max(now - (lastClock or now), 0)
+	lastClock = now
+	if field.IsPaused() then return end
+	for _, kind in KINDS do
+		if kind.Step then kind.Step(now, gameDt, dt) end
+	end
+	for name, passive in PASSIVES do
+		passive.Step(now, gameDt, holdersOf(name))
+	end
+
+	local quickSeconds = field.QuickSeconds
+	if quickSeconds then stepQuick(now, quickSeconds) end
+end)
+
+return Ignis.Register(AbilityService)

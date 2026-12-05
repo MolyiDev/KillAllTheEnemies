@@ -30,4 +30,5 @@ return table.freeze({
 	ElectricGuitar = 46,
 	Whip = 47,
 	HandCrossbow = 48,
+	DoubleAxe = 49,
 })

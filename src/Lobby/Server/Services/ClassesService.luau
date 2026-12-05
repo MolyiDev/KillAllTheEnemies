@@ -1,10 +1,12 @@
--- The classes screen's purchases (TProfile.AbilityLevels, AbilitiesCore): raising a class ability a level with Gems.
--- Every request is answered with the player's levels (Classes.Sync), a refused one too, so the screen waiting on it
--- always hears back.
+-- The classes screen's requests: raising a class ability a level with Gems (TProfile.AbilityLevels, AbilitiesCore), and
+-- wearing an owned class (TProfile.SelectedClass). Every request is answered, a refused one too, so the screen waiting
+-- on it always hears back: an upgrade with the player's levels (Classes.Sync), a class with the one worn
+-- (Classes.Equipped).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -15,21 +17,33 @@ local ClientNetworkClasses = NetworkMeta.Client.Classes
 
 local ClassesService = {}
 
--- Sends every class's ability levels (Classes.Sync).
+-- Sends every class's ability levels and whether it is owned (Classes.Sync).
 function ClassesService.Sync(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 
 	local classes = table.create(#DataCore.Classes.All)
 	for index, class in DataCore.Classes.All do
-		classes[index] = { Class = class.Id, Levels = AbilitiesCore.SlotLevels(profile.AbilityLevels, class) }
+		classes[index] = {
+			Class = class.Id,
+			Levels = AbilitiesCore.SlotLevels(profile.AbilityLevels, class),
+			Owned = table.find(profile.OwnedClasses, class.Id) ~= nil,
+		}
 	end
 
 	ServerNetworkClasses.Sync.Fire(player, classes)
 end
 
+-- Sends the class the player wears (Classes.Equipped).
+function ClassesService.SyncEquipped(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	ServerNetworkClasses.Equipped.Fire(player, profile.SelectedClass)
+end
+
 ClassesService.OnDataLoaded = function(player: Player)
 	ClassesService.Sync(player)
+	ClassesService.SyncEquipped(player)
 end :: TPlayerEvents.OnDataLoaded
 
 -- No character needed: the levels are the player's own, changed from the menu whatever their body is doing. Each check
@@ -52,6 +66,25 @@ ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: 
 	end
 
 	ClassesService.Sync(player)
+	-- The shooting range's abilities take the new level (AbilityService.Sync).
+	AbilityService.Sync(player)
+end)
+
+-- No character needed, as for Upgrade: the body there is takes the class as the profile changes (EquipmentService sizes
+-- it and tells every client its marks, HeadTagService its tag).
+ClientNetworkClasses.Equip.On(function(player: Player, classId: number)
+	local class = DataCore.Classes.ById[classId]
+	if class then
+		DatabaseService.Update(player, function(profile)
+			if profile.SelectedClass == class.Id or not table.find(profile.OwnedClasses, class.Id) then return false end
+			profile.SelectedClass = class.Id
+			return true
+		end)
+	end
+
+	ClassesService.SyncEquipped(player)
+	-- The shooting range's abilities are the new class's (AbilityService.Sync).
+	AbilityService.Sync(player)
 end)
 
 return Ignis.Register(ClassesService)

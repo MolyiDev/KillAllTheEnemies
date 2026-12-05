@@ -1,6 +1,7 @@
 -- What the tricks share, a leaf so they never require EquipmentTricksController: their sounds, the camera's shake, the
 -- floor, and the glow of the pieces' crystal (their SurfaceAppearances' emissive mask: equipment_models.rbxm writes it
 -- at a rest strength, and each trick raises it while it is up and flares it as it goes off).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local BodyPoseController = require(script.Parent.Parent.BodyPoseController)
@@ -14,9 +15,18 @@ local Local = {}
 -- The local player's root while their body stands, written by EquipmentTricksController.
 Local.SelfRoot = nil :: BasePart?
 
+-- The head of a body killed near `at` (its feet), taken off it to be eaten (the Queen's Fangs' bite): where it was
+-- and its skin, the body falling on headless. nil where nothing has a corpse there (it burst, or past the corpse
+-- cap). EquipmentTricksController.SetHeadTaker writes it (the match's EnemiesController, the range's RangeController).
+export type THead = { At: Vector3, Color: Color3 }
+Local.TakeHead = nil :: ((at: Vector3) -> THead?)?
+
 local Tune = table.freeze({
-	-- Where the tricks' sounds live (Sounds.Equipment.Tyrant).
+	-- Where the tricks' sounds live (Sounds.Equipment.Tyrant, Sounds.Equipment.Brood).
 	SOUNDS = "Equipment.Tyrant",
+	BROOD_SOUNDS = "Equipment.Brood",
+	-- The camera this near its own head is in first person.
+	FIRST_PERSON = 1.5,
 	-- A shake is felt whole this near the local body, nothing this far.
 	NEAR = 14,
 	FAR = 90,
@@ -48,9 +58,58 @@ function Local.Jolt(character: Model, jolt: "Stomp" | "Roar" | "ShieldBurst" | "
 	EquipmentWearController.Jolt(character, jolt, seconds)
 end
 
+-- What a trick has each wearer's head do (BodyPoseController.HeadOf): a point it turns toward, how much, and a nod.
+function Local.SetHeadOf(headOf: (model: Model) -> (Vector3?, number, number))
+	BodyPoseController.HeadOf = headOf
+end
+
 -- `character`'s body roars for a breath of `seconds`: the chest thrown back, the head rearing and shaking (roarPose).
 function Local.Roar(character: Model, seconds: number)
 	BodyPoseController.Roar(character, seconds)
+end
+
+-- A leg of `character`'s Spider Legs stabs at `target`: false when no leg is drawn to.
+function Local.Stab(character: Model, target: Vector3): boolean
+	return EquipmentWearController.Stab(character, target)
+end
+
+-- `character`'s legs rear and slam, the abdomen and fangs with them.
+function Local.Impale(character: Model)
+	EquipmentWearController.Impale(character)
+end
+
+-- A leg of `character`'s Spider Legs spears a head at `target` and holds it where `point` answers (world points each
+-- frame; nil lets go). Returns the leg's side (1 right, -1 left), or nil with no leg drawn.
+function Local.Skewer(character: Model, target: Vector3, point: () -> Vector3?): number?
+	return EquipmentWearController.Skewer(character, target, point)
+end
+
+-- Whether `character` is drawn wearing the Spider Legs.
+function Local.HasLegs(character: Model): boolean
+	return EquipmentWearController.HasLegs(character)
+end
+
+-- `character`'s fangs spread and snap `seconds` later.
+function Local.Bite(character: Model, seconds: number)
+	EquipmentWearController.Bite(character, seconds)
+end
+
+-- `character`'s blade points now, into `into`.
+function Local.Blades(character: Model, into: { Vector3 }): { Vector3 }
+	return EquipmentWearController.Blades(character, into)
+end
+
+function Local.Hunger(character: Model, share: number)
+	EquipmentWearController.Hunger(character, share)
+end
+
+function Local.Spin(character: Model)
+	EquipmentWearController.Spin(character)
+end
+
+-- Plays the Brood set's cue `name` (Sounds.Equipment.Brood) at `at`.
+function Local.PlayBrood(name: string, at: Vector3)
+	SoundsCore.PlayWorldNamed(Tune.BROOD_SOUNDS, name, at)
 end
 
 -- The characters drawn wearing the piece that does `trick`, into `into`.
@@ -68,6 +127,15 @@ function Local.HandlesOf(character: Model, trick: TData.TEquipmentTrick): { [str
 	end
 
 	return found
+end
+
+-- Whether `character` is the local player's own, seen in first person (the camera in its head): a piece's own bursts
+-- are drawn small there, beside the eye.
+function Local.IsFirstPerson(character: Model): boolean
+	if character ~= Players.LocalPlayer.Character then return false end
+	local head = character:FindFirstChild("Head")
+	if not head or not head:IsA("BasePart") then return false end
+	return (Workspace.CurrentCamera.CFrame.Position - head.Position).Magnitude < Tune.FIRST_PERSON
 end
 
 -- Plays the trick's cue `name` at `at`: for what happens at a place and rings no longer than a body could move off it.

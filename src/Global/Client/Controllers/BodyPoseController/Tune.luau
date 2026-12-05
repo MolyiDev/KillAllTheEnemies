@@ -7,6 +7,11 @@ local Tune = {
 	-- Aim: how far the torso and head turn toward it, and how fast the pose follows it (exponential).
 	TWIST_TORSO = math.rad(80),
 	TWIST_HEAD = math.rad(55),
+	-- A worn piece turning the head toward a point (BodyPoseController.HeadOf) turns it at most this much on top of the
+	-- aim, and tips it at most this much (the user: "you can make the player head move a little but don't make it do
+	-- unnatural things").
+	HEAD_TOWARD_TURN = math.rad(30),
+	HEAD_TOWARD_TILT = math.rad(15),
 	TWIST_RATE = 10,
 	RATE = 16,
 	PITCH_MIN = math.rad(-70),
@@ -18,6 +23,8 @@ local Tune = {
 	HIP = 1,
 	-- The feet, under the root's centre: the lean tips the body from here.
 	FEET_DEPTH = 3,
+	-- A body's size (bodyFit.Of) is followed once it has moved this much.
+	SCALE_STEP = 1e-3,
 	-- First person the body's gun is hidden: its barrel sits here, out of the camera, and the arms are not solved.
 	HOLD_FIRST_PERSON = Vector3.new(1.25, 0.2, -1.55),
 	-- The grip sits this far inside the hand's block rather than on its face.
@@ -43,6 +50,11 @@ local Tune = {
 	KICK_MUZZLE = 0.6,
 	KICK_HEAD = 0.9,
 	KICK_CHEST = 0.6,
+	-- A stance (BodyPoseController.Stance) is sprung onto the body: fast, overshooting once, and at rest under
+	-- STANCE_REST of everything.
+	STANCE_FREQUENCY = 17,
+	STANCE_DAMPING = 0.55,
+	STANCE_REST = 1e-3,
 	-- Head nearer the target than this, or the aim is taken along the look instead.
 	MIN_TARGET_DISTANCE = 2,
 	-- Lean: at full walk speed, and at full acceleration (studs/s/s), forward and sideways. The sum is held to
@@ -72,6 +84,9 @@ local Tune = {
 	-- is backwards instead and the hips turn toward its opposite. Slower than LEG_MIN_SPEED (studs/s) is standing.
 	LEG_MAX = math.rad(60),
 	LEG_BLADE = 0.5,
+	-- The legs pivot with this share of a held tool's swing (BodyPoseController.SwingOf: the Double Axe's sweeps turn
+	-- the body 124 degrees round; the hips alone twisted that far read as a broken body).
+	LEG_SWING = 0.45,
 	LEG_RATE = 12,
 	BACKPEDAL_ANGLE = math.rad(100),
 	BACKPEDAL_HYSTERESIS = math.rad(12),

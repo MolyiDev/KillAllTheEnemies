@@ -77,25 +77,74 @@ function Motion.Step(rig: Types.TRig, dt: number)
 	rig.LegYaw += (legTarget - rig.LegYaw) * (1 - math.exp(-Tune.LEG_RATE * dt))
 end
 
+local function stanceSpring(position: number, velocity: number, target: number, dt: number): (number, number)
+	local omega = Tune.STANCE_FREQUENCY
+	velocity += (omega * omega * (target - position) - 2 * Tune.STANCE_DAMPING * omega * velocity) * dt
+	return position + velocity * dt, velocity
+end
+
+-- The stance springs, one frame: nothing while the body rests in no stance.
+function Motion.Stance(rig: Types.TRig, dt: number)
+	local rest = Tune.STANCE_REST
+	local isResting = rig.WantChest == 0
+		and rig.WantDrop == 0
+		and rig.WantNod == 0
+		and math.abs(rig.StanceChest) + math.abs(rig.StanceDrop) + math.abs(rig.StanceNod) < rest
+		and math.abs(rig.StanceChestVelocity)
+				+ math.abs(rig.StanceDropVelocity)
+				+ math.abs(rig.StanceNodVelocity)
+			< rest
+	if isResting then
+		rig.StanceChest, rig.StanceDrop, rig.StanceNod = 0, 0, 0
+		return
+	end
+
+	rig.StanceChest, rig.StanceChestVelocity = stanceSpring(rig.StanceChest, rig.StanceChestVelocity, rig.WantChest, dt)
+	rig.StanceDrop, rig.StanceDropVelocity = stanceSpring(rig.StanceDrop, rig.StanceDropVelocity, rig.WantDrop, dt)
+	rig.StanceNod, rig.StanceNodVelocity = stanceSpring(rig.StanceNod, rig.StanceNodVelocity, rig.WantNod, dt)
+end
+
+-- The head's turn and tip toward a worn piece's point (HeadOf) on top of the aim's `turn` and `pitch` (the neck's, in
+-- the torso's frame): as far as it takes to face it, held to a little, by the piece's weight.
+local function toward(rig: Types.TRig, turn: number, pitch: number): (number, number)
+	local point = rig.HeadPoint
+	if not point or rig.HeadWeight <= 0 then return 0, 0 end
+	local offset = rig.Torso.CFrame:VectorToObjectSpace(point - rig.Head.Position)
+	if offset.Magnitude < 0.1 then return 0, 0 end
+	local wantTurn = math.atan2(-offset.X, -offset.Z)
+	local wantTilt = math.asin(math.clamp(offset.Unit.Y, -1, 1))
+	local weight = rig.HeadWeight
+	return math.clamp(wantTurn - turn, -Tune.HEAD_TOWARD_TURN, Tune.HEAD_TOWARD_TURN) * weight,
+		math.clamp(wantTilt - pitch, -Tune.HEAD_TOWARD_TILT, Tune.HEAD_TOWARD_TILT) * weight
+end
+
 -- Lean (from the feet), the torso's twist and kick (about the hips), the hips turned back under it to where the legs
 -- walk, and the head: the aim's pitch, held level through the lean.
 function Motion.Pose(rig: Types.TRig)
-	local lean = Tune.UNFEET_CFRAME
+	local lean = rig.UnfeetCFrame
 		* CFrame.Angles(-rig.LeanPitch, 0, 0)
 		* CFrame.Angles(0, 0, -rig.LeanRoll)
-		* Tune.FEET_CFRAME
+		* rig.FeetCFrame
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
+	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
 	rootJoint.C0 = lean
-		* Tune.HIP_CFRAME
-		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist)
-		* CFrame.fromAxisAngle(Vector3.xAxis, rig.Kick * Tune.KICK_CHEST + rig.RoarChest)
-		* Tune.UNHIP_CFRAME
+		* CFrame.new(0, -(rig.SwingDrop + rig.StanceDrop) * rig.Scale, 0)
+		* rig.HipCFrame
+		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
+		* CFrame.fromAxisAngle(
+			Vector3.xAxis,
+			rig.Kick * Tune.KICK_CHEST + rig.RoarChest + rig.SwingChest + rig.StanceChest
+		)
+		* rig.UnhipCFrame
 		* base
 
-	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk.
+	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot
+	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing.
 	local rest = rootJoint.Transform * rootJoint.C1:Inverse()
-	local hipFrame = (rootJoint.C0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, -rig.LegYaw, 0)
+	local hipFrame = (rootJoint.C0 * rest):Inverse()
+		* (lean * base * rest)
+		* CFrame.Angles(0, -rig.LegYaw + rig.SwingTwist * Tune.LEG_SWING, 0)
 	for _, hip in rig.Hips do
 		hip.C0 = hipFrame * rig.Bases[hip]
 	end
@@ -103,12 +152,20 @@ function Motion.Pose(rig: Types.TRig)
 	local neckBase = rig.Bases[rig.Neck]
 	-- A hold's blade turns the torso off the aim; the head takes it back, past its own reach, so the eyes stay on it.
 	local blade = if rig.Hold then rig.Hold.Blade else 0
-	local turn = math.clamp(rig.Yaw - rig.Twist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD + blade)
+	local turn = math.clamp(rig.Yaw - rig.Twist - rig.SwingTwist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD + blade)
+	local pitch = rig.Pitch * Tune.HEAD_SHARE
+	local towardTurn, towardTilt = toward(rig, turn, pitch)
 	rig.Neck.C0 = CFrame.new(neckBase.Position)
-		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw)
+		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
-			rig.Pitch * Tune.HEAD_SHARE + rig.Kick * Tune.KICK_HEAD + rig.LeanPitch * Tune.HEAD_LEVEL + rig.RoarRear
+			pitch
+				+ rig.Kick * Tune.KICK_HEAD
+				+ rig.LeanPitch * Tune.HEAD_LEVEL
+				+ rig.RoarRear
+				+ towardTilt
+				+ rig.HeadNod
+				+ rig.StanceNod
 		)
 		* CFrame.fromAxisAngle(Vector3.zAxis, rig.LeanRoll * Tune.HEAD_LEVEL + rig.RoarRoll)
 		* neckBase.Rotation

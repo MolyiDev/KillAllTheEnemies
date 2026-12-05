@@ -19,6 +19,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local boomboxFx = require(script.Parent.Parent.Utils.boomboxFx)
 local boomboxMotion = require(script.Parent.Parent.Utils.boomboxMotion)
 local boomboxSounds = require(script.Parent.Parent.Utils.boomboxSounds)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
@@ -64,7 +65,8 @@ local Tune = table.freeze({
 })
 
 -- One of the box's pieces on its Weld off the Handle: its rest, the way it punches (Handle space), and for the
--- antenna its foot's frame in the rest's space.
+-- antenna its foot's frame in the rest's space. Rest and Pivot are at the tool's unit size (the tool is grown with the
+-- body that holds it, bodyFit) and written at the size it is now.
 type TPiece = { Weld: Weld, Rest: CFrame, Out: Vector3, Pivot: CFrame? }
 
 -- A beat whose punch is still to come (RELEASE after it, on the motion's clock): its count and the holder's feet.
@@ -91,9 +93,12 @@ type THeld = {
 	-- The drop's charge cells by row (Charge1 to Charge3), and how many rows are lit.
 	Cells: { { BasePart } },
 	Lit: number,
-	-- Where the palm closes under the base, and the deck's middle (the light and the notes), in the Handle's space.
+	-- Where the palm closes under the base, and the deck's middle (the light and the notes), in the Handle's space at
+	-- the tool's unit size; and how many times an avatar's own size the holder's body is this frame (the motion is
+	-- keyed for an avatar, and grown as it is written).
 	Palm: Vector3,
 	Deck: Vector3,
+	Scale: number,
 	Count: number,
 	Punch: TPunch?,
 }
@@ -106,17 +111,17 @@ local clock = 0
 
 -- ================================================================ Building
 
-local function pieceOf(handle: BasePart, name: string, outAxis: Vector3): TPiece?
+local function pieceOf(handle: BasePart, name: string, outAxis: Vector3, unit: number): TPiece?
 	local weld = handle:FindFirstChild(name)
 	if not weld or not weld:IsA("Weld") or not weld.Part1 then return nil end
 	local rest = weld.C0
 	local pivot = weld.Part1:FindFirstChild("Pivot")
 	return {
 		Weld = weld,
-		Rest = rest,
+		Rest = bodyFit.Sized(rest, 1 / unit),
 		-- A piece's body is unturned in the model, so its own axes are the model's (make_boombox.py's frame).
 		Out = rest:VectorToWorldSpace(outAxis),
-		Pivot = if pivot and pivot:IsA("Attachment") then pivot.CFrame else nil,
+		Pivot = if pivot and pivot:IsA("Attachment") then bodyFit.Sized(pivot.CFrame, 1 / unit) else nil,
 	}
 end
 
@@ -140,8 +145,9 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 			end
 		end
 	end
+	local unit = bodyFit.Unit(tool)
 	local deck = if body
-		then handle.CFrame:PointToObjectSpace(body.Position + Vector3.yAxis * body.Size.Y / 2)
+		then handle.CFrame:PointToObjectSpace(body.Position + Vector3.yAxis * body.Size.Y / 2) / unit
 		else Vector3.yAxis
 	return {
 		Character = character,
@@ -157,28 +163,31 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Grip = nil,
 		Surfaces = surfaces,
 		Glow = -1,
-		Cones = pieceOf(handle, "Cones", -Vector3.zAxis),
-		BassFront = pieceOf(handle, "BassFront", -Vector3.xAxis),
-		BassBack = pieceOf(handle, "BassBack", Vector3.xAxis),
-		Antenna = pieceOf(handle, "Antenna", Vector3.zero),
+		Cones = pieceOf(handle, "Cones", -Vector3.zAxis, unit),
+		BassFront = pieceOf(handle, "BassFront", -Vector3.xAxis, unit),
+		BassBack = pieceOf(handle, "BassBack", Vector3.xAxis, unit),
+		Antenna = pieceOf(handle, "Antenna", Vector3.zero, unit),
 		Cells = cells,
 		Lit = 0,
-		Palm = gunGrips(gun, handle, tool).Right,
+		Palm = gunGrips(gun, handle, tool).Right / unit,
 		Deck = deck,
+		Scale = 1,
 		Count = 0,
 		Punch = nil,
 	}
 end
 
-local function slide(piece: TPiece?, studs: number)
+-- `piece` out `studs` (at the tool's unit size) along its punch, on a tool `grown` times its own size.
+local function slide(piece: TPiece?, studs: number, grown: number)
 	if not piece or not piece.Weld.Parent then return end
-	piece.Weld.C0 = if studs > 0 then CFrame.new(piece.Out * studs) * piece.Rest else piece.Rest
+	local rest = bodyFit.Sized(piece.Rest, grown)
+	piece.Weld.C0 = if studs > 0 then CFrame.new(piece.Out * (studs * grown)) * rest else rest
 end
 
-local function turn(piece: TPiece?, angle: number)
-	local pivot = if piece then piece.Pivot else nil
+local function turn(piece: TPiece?, angle: number, grown: number)
+	local pivot = if piece and piece.Pivot then bodyFit.Sized(piece.Pivot, grown) else nil
 	if not piece or not pivot or not piece.Weld.Parent then return end
-	piece.Weld.C0 = piece.Rest * pivot * CFrame.Angles(angle, 0, 0) * pivot:Inverse()
+	piece.Weld.C0 = bodyFit.Sized(piece.Rest, grown) * pivot * CFrame.Angles(angle, 0, 0) * pivot:Inverse()
 end
 
 local function setLit(held: THeld, lit: number)
@@ -198,10 +207,11 @@ local function drop(character: Model)
 	helds[character] = nil
 	posed[character] = nil
 	-- A tool handed back (a revive, the range) rests: its pieces home, its meter dark.
-	slide(held.Cones, 0)
-	slide(held.BassFront, 0)
-	slide(held.BassBack, 0)
-	turn(held.Antenna, 0)
+	local grown = bodyFit.Unit(held.Tool)
+	slide(held.Cones, 0, grown)
+	slide(held.BassFront, 0, grown)
+	slide(held.BassBack, 0, grown)
+	turn(held.Antenna, 0, grown)
 	setLit(held, 0)
 	local neck = held.Neck
 	if neck and neck.Parent then neck.Transform = CFrame.identity end
@@ -231,33 +241,37 @@ local function setGlow(held: THeld)
 	end
 end
 
--- Each speaker of the box drawn with its Handle at `handle`, +Y out of its face, from where the held pieces are now.
-local function speakersOf(held: THeld, handle: CFrame): boomboxFx.TSpeakers
+-- Each speaker of the box drawn with its Handle at `handle`, `drawn` times its unit size (the body's size, or 1 for
+-- first person's copy), +Y out of its face, from where the held pieces are now on the held tool.
+local function speakersOf(held: THeld, handle: CFrame, drawn: number): boomboxFx.TSpeakers
 	local woofers, basses = {}, {}
-	local toDrawn = handle * held.Handle.CFrame:Inverse()
+	local held0 = held.Handle.CFrame
+	-- A piece's place off the held Handle is the grown tool's: brought to the size the box is drawn at.
+	local ratio = drawn / bodyFit.Unit(held.Tool)
 	local cones = held.Cones
 	local coneBody = if cones then cones.Weld.Part1 else nil
 	if coneBody then
-		local frame = toDrawn * coneBody.CFrame
+		local frame = handle * bodyFit.Sized(held0:ToObjectSpace(coneBody.CFrame), ratio)
 		local out = frame:VectorToWorldSpace(-Vector3.zAxis)
 		for _, side in { -1, 1 } do
-			local at = frame * Vector3.new(side * Tune.WOOFER_ALONG, 0, 0) + out * Tune.FACE_OUT
+			local at = frame * Vector3.new(side * Tune.WOOFER_ALONG * drawn, 0, 0) + out * (Tune.FACE_OUT * drawn)
 			woofers[#woofers + 1] = kitLayers.Aimed(at, out)
 		end
 	end
 	for _, piece in { held.BassFront, held.BassBack } do
 		local bassBody = if piece then piece.Weld.Part1 else nil
 		if not piece or not bassBody then continue end
-		local frame = toDrawn * bassBody.CFrame
+		local frame = handle * bodyFit.Sized(held0:ToObjectSpace(bassBody.CFrame), ratio)
 		local out = handle:VectorToWorldSpace(piece.Out)
-		basses[#basses + 1] = kitLayers.Aimed(frame.Position + out * Tune.FACE_OUT, out)
+		basses[#basses + 1] = kitLayers.Aimed(frame.Position + out * (Tune.FACE_OUT * drawn), out)
 	end
 	return { Woofers = woofers, Basses = basses }
 end
 
 -- The beat's punch lands: the effects out of the speakers where the box is drawn, and the view's answer.
 local function punch(held: THeld, beat: TPunch, isOwn: boolean, handle: CFrame)
-	boomboxFx.Punch(beat.Feet, beat.Count, speakersOf(held, handle), isOwn, held.Gun)
+	local speakers = speakersOf(held, handle, if isOwn then 1 else held.Scale)
+	boomboxFx.Punch(beat.Feet, beat.Count, speakers, isOwn, held.Gun)
 	boomboxSounds.Punch(beat.Count, held.Handle, held.Gun)
 	local isDrop = BoomboxCore.IsDrop(beat.Count, held.Gun)
 	local close = if ViewmodelController.IsActive then Tune.SHAKE_CLOSE else 1
@@ -277,14 +291,17 @@ local function punch(held: THeld, beat: TPunch, isOwn: boolean, handle: CFrame)
 end
 
 local function stepHeld(held: THeld, dt: number)
+	held.Scale = bodyFit.Of(held.Root)
 	local state = held.State
 	boomboxMotion.Step(state, dt)
 	setGlow(held)
 	local cone, front, back, antenna = boomboxMotion.Pieces(state)
-	slide(held.Cones, cone)
-	slide(held.BassFront, front)
-	slide(held.BassBack, back)
-	turn(held.Antenna, antenna)
+	-- A Weld written at the size it was measured at stays there as the tool grows: written at the tool's size now.
+	local grown = bodyFit.Unit(held.Tool)
+	slide(held.Cones, cone, grown)
+	slide(held.BassFront, front, grown)
+	slide(held.BassBack, back, grown)
+	turn(held.Antenna, antenna, grown)
 	setLit(held, boomboxMotion.Lit(state))
 	boomboxSounds.Idle(held.Character, held.Handle, state.Clock - state.BeatAt >= Tune.IDLE_BACK, dt)
 
@@ -301,7 +318,7 @@ local function stepHeld(held: THeld, dt: number)
 	boomboxFx.Held(
 		held.Character,
 		host,
-		handle * held.Deck,
+		handle * (held.Deck * (if isOwn then 1 else held.Scale)),
 		boomboxFx.Lamp(math.max(held.Count, 1)),
 		held.Glow,
 		isBuilding,
@@ -351,8 +368,10 @@ local function animate()
 		local torso, shoulder = if held then held.Torso else nil, if held then held.RightShoulder else nil
 		if not held or not torso or not shoulder then continue end
 		local torsoFrame = torso.CFrame
+		-- Worked out for an avatar's own size, grown as it is written.
+		local scale = held.Scale
 		local palm = boomboxMotion.Held(held.State)
-		local arm = torsoFrame * boomboxMotion.ArmFrame(boomboxMotion.ArmPitch(palm.Position))
+		local arm = torsoFrame * bodyFit.Sized(boomboxMotion.ArmFrame(boomboxMotion.ArmPitch(palm.Position)), scale)
 		shoulder.Transform = (torsoFrame * shoulder.C0):Inverse() * arm * shoulder.C1
 		local neck = held.Neck
 		if neck then neck.Transform = CFrame.Angles(boomboxMotion.Nod(held.State), 0, 0) end
@@ -365,7 +384,7 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		grip.C0 = arm:Inverse() * torsoFrame * palm * CFrame.new(-held.Palm) * grip.C1
+		grip.C0 = arm:Inverse() * torsoFrame * bodyFit.Sized(palm, scale) * CFrame.new(-held.Palm * scale) * grip.C1
 	end
 end
 

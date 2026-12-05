@@ -3051,3 +3051,765 @@ trick jolts the springs (`EquipmentWearController.Jolt`, from `EquipmentTricksCo
   the client): 65 MeshParts, none blank; the tail's tip swaying about 0.7 studs side to side over 2.4 s standing; a
   roar (forced at a booth: tricks play only in the range) opening the jaw to 20 degrees over 0.25 s, the chest back 7,
   the head shaking, all shut and settled 1.4 s later. Not watched by eye, no picture taken.
+
+## 30. The Brood set moving on the body: six legs, the abdomen and the fangs, in code (2026-12-04)
+
+`src/Global/Client/Controllers/EquipmentWearController/Brood.luau`, stepped from `Joints` on every body near the camera
+(not the camera's own in first person). Each joint follows a target built in layers on a spring a little under
+critically damped (a strike overshoots a hair and settles), and is shown eased into make_brood.py's `JOINT_LIMITS`
+(`soft`, tanh), never stopped at them; the limits are mirrored in its `LIMITS`.
+
+- **Standing**: each leg breathes on its own phase (1.5 degrees), and now and then one twitches open (a share of its
+  shin's open, 0.28 s), more often and farther as the legs' hunger fills; past 60% they tremble. The abdomen sways
+  slowly and breathes; the fangs flutter.
+- **Walking**: the legs in two alternating threes (Upper Right, Middle Left, Lower Right against the rest), each lifted
+  as it swings forward (3 degrees each, `GAIT`: check_joints walks neighbours through it against each other); the
+  abdomen sways with the gait, bobs a step, and keeps its heading through a turn (9 degrees out as a run turned in the
+  film). In the air the legs spread; a landing braces them down.
+- **A stab** (round 2: the leg itself strikes): of the free legs the build's reach map holds clear for the body
+  (`BroodReach`, Models.md 37 "Round 2"), the one whose hip is nearest it (round 3, the user: "the legs that are more
+  close to the zombie are used instead of the ones that are further"; it was by row and bearing, never the last leg,
+  which sent far legs across); a leg mid-stab is not free, so the nearest two take turns. Its joints are solved to put the blade where it aims (`solveFor`: the nearest
+  of its seed poses refined by damped least squares, the build's own solver), cocked by 0.05 s (the blade 1.1 studs
+  over the line and half the way back to rest), driven by 0.1 (0.35 studs past the near side of the body's chest,
+  fastest as it lands: the server lands the blow at 0.11), held, home by 0.4, on a stiffer spring while it strikes.
+- **The impale**: every leg reared by 0.28 (lifted, shins wide open), trembling at the top, slammed at 0.42 (the
+  server's `WINDUP`: the blow lands then), settled by 1.05. The abdomen rises and is slammed down, the fangs spread and
+  snap.
+- **The bite** (heads, 2026-12-04; the user: "make the legs only grab the head ... the whole body can still explode
+  normally", eaten "whole like the spider queen does on the player"): the leg whose stab is in the head (its strike's
+  target within 1.5 studs, holding on from its strike pose), else the free one whose hip is nearest, spears it where it
+  came off (`Brood.Skewer`), the body falling on headless or bursting; the head is brought along an arc to just before
+  the mouth on the carrying leg's side (`OFFER`, in the torso's frame, where the leg reaches without crossing the face)
+  by 0.55 s, and the wearer's head turns down and toward it (`BodyPoseController.HeadOf`: at most 30 degrees of turn
+  and 15 of tilt on top of the aim, the user: "make the player head move a little but don't make it do unnatural
+  things"), rearing 6 degrees as the fangs spread, snapping down 12 on the snap (0.85 s) and chewing up and down at 5 Hz
+  as it dies away; the head is pulled off the blade into the jaws over 0.18 s. Everything eases out from where it is
+  (section 17): the wearer's head keeps facing where the meal was while its turn fades over 0.35 s (facing the
+  swallowed piece, it jumped home), the leg lets go over 0.45 s (in the grab's 0.12 it snapped home). Measured in the
+  range (2026-12-04): the nearest leg carried every head, its blade 0.07 to 0.14 from the head's middle once on it, no
+  part of it nearer than 1.37 to the wearer's head's middle, the meal 1.0 from the fang tips; after the snap no frame
+  turned the head more than 4 degrees (the chew) or moved the blade more than 0.3 studs.
+- **Frames, found the hard way**: an armed body's torso turns to its aim, up to a right angle off its root, and its head
+  turns on its own again. The legs hang from the torso and the fangs ride the head, so the reach map is read in the
+  waist's frame and the held head placed in the torso's, the head turning toward it; read off the root, the far leg
+  reached across and the head was held 1.3 to 3.5 studs off the fangs, and placed in the head's frame the point moved
+  as the head turned and the leg crossed the face reaching it.
+- **Stabs go to the nearest leg**: the free leg whose hip is nearest the body, a leg the map holds clear only when its
+  hip is within 0.3 of the nearest (a body straight ahead). The map's holes are mostly a blade brushing another leg at
+  rest; taking only clear legs sent the far one across (the user: "it's using the leg that is far from the zombie"). (Round 2 carried the whole body by its shoulders and hip,
+  round 3 threw it away after.)
+- **Webs**: the abdomen flicks as each is laid.
+- **Round 3** (the legs 1.8 times their first length, Models.md 37): each row's everyday limits narrowed where the
+  longer legs met (`LIMITS`, mirroring `JOINT_LIMITS`: upper back 3, middle lift 4 and forward 4, lower lift 3 and back
+  5, the lower rear 5); the gait (3 and 2) stays inside them.
+
+`preview/motion/motion.txt` (Assets/effects/brood) has the angles a tenth of a second.
+
+## 31. A great axe swung in both hands, its combo in code (the Double Axe, 2026-12-04)
+
+`src/Global/Client/Utils/axeMotion.luau` swings the Double Axe with no clip, the Spatula's method (section 22) with both
+rigid arms on it (the Electric Guitar's, section 26): pure code the game's body, first person and the ror preview all
+pose from the same numbers. Its combo is the user's (round 2): a full sweep to the left, one to the right, left, right,
+and an overhead slam forward (`AxeCore.Kind`). Round 1 (a downward cleave each way) was sent back: "I want the swing to
+be full left and right".
+
+- **Read before keying** (the user asked to look up how): a heavy weapon wants a clear wind-up, its speed peaking
+  through the middle of the arc, the follow-through held a moment and a long way home; both hands stay on the haft, and
+  the haft clears the body.
+- **A full sweep is the whole body.** Two rigid R6 arms on one haft 1.38 studs between the fists hold it only while it
+  points 55 to 85 degrees off the chest to the right: pointed further round, its butt (1.7 studs past the left fist)
+  runs through the chest or the head. So the haft stays there and the body turns: wound 69 degrees right, whipped round
+  through the aim to 124 left, and back. BodyPoseController takes the twist and the chest's lean from
+  `BodyPoseController.SwingOf` (AxeController's) on the RootJoint, the legs pivot with 45% of it (`LEG_SWING`: the hips
+  alone twisted 124 degrees read as a broken body), and the head is held on the aim as for a gun's twist. Checked in a
+  lobby playtest: the torso swung from 66 right to 134 left, the legs following the same way.
+- **The arms turn about their real joints** (an R6 shoulder's: the arm's top inner corner, its hand end 1.58 from it),
+  not round a line from the arm's middle: reaching across or over the body, the line overstated the distance and no
+  overhead slam fit.
+- **The slam is down the middle, the body square** (round 3; the user, of round 2's: "I don't like how the player
+  tilts on the slam instead of getting the axe on the middle, raising it and then slamming". Round 2 turned the torso
+  64 degrees and threw the chest 0.45 rad forward so the haft, held off to the right, pointed down the aim: the whole
+  body leaning on a diagonal). Now the twist unwinds to nothing as the axe comes to the middle (0.1 s), it goes up
+  through both hands until it towers straight over the head (0.2 s: its head 9 studs over the floor), tips back a
+  beat (0.265 s), comes straight down onto the floor 6.5 studs ahead (keyed 0.03 s early: the springs land it on
+  0.36 s), and the body sinks onto it after (the torso 0.25 studs down over legs that stand where they stood, its lean
+  0.18 rad arriving late: an R6 landing's order, section 20), then home. The chest never leans more than 0.18 rad.
+- **What makes it possible is the fists sliding to the end of the haft** (a real chop's grip: the hands slide down as
+  the axe goes up, `TKey.Left` and a `Slide` under 0). Held at its grips, the haft's butt (1.7 studs past the left
+  fist) runs through the chest or the head whenever the haft points down the body's middle; with the left fist 1.15
+  down toward the pommel and the right half a stud from it, the butt ends half a stud behind the fists, in front of
+  the chest. Further apart, or with more haft behind, it went into the chest on the way down. The axe is that much
+  longer ahead, which is why its head lands 6.5 studs out (`AxeCore.SLAM_AHEAD`, the dealt point moved to it).
+- **The raise goes as high as two rigid arms can take one haft** (round 7; the user: "the slam should raise more with
+  the two hands over the player head, like a real hammer slam"). Both fists truly over the head cannot be had: an R6
+  arm turns about its top inner corner a stud from the middle, so two arms meeting on a haft over the head pass
+  through its sides, and behind it through its back (searched: every pose with the right fist over 2.0 studs up put
+  an arm more than 0.12 into the head). What it does: the fists go up in front of the forehead to the head's top
+  (the right 1.9 up, 1.55 ahead; from chin height before), the arms 0.9 out of their shoulders (`SLIDE_OUT`, from
+  0.5), and the chest arches 0.2 rad back at the top, which carries the fists over the head's line. In first person
+  the fists go up past the eye and out of the top of the view, the arms a V across it, before it all comes down.
+- **A sweep caught out of the slam goes by a via key** (`VIA`, when the left fist is still down the haft): the haft is
+  turned half way to the right first, the fists still at its end, and only then do they slide back to their grips.
+  Let straight to the wind-up, the butt the fists free swung 0.23 studs into the chest as the haft turned; holding
+  the fists back instead (a slower slide) put the left fist past its own shoulder.
+- **The torso's drop** is a third number from `BodyPoseController.SwingOf` (`SwingDrop`, laid on the RootJoint before
+  the hips: the legs keep their place).
+- **The blow lands on AxeCore's beat at any pace**: the wind-up and the blow are fixed seconds (a sweep's blade across
+  the aim at 0.2 s, the slam's head on the floor at 0.36), only the follow-through and the way home are faster on a
+  faster axe, so the server's blow and the drawn one never part. Keys pass through each other on a cubic, the palm and
+  the twist on springs after them (46 and 42, under critical).
+- **Placed by numbers first**: `Assets/models/GunSources/DoubleAxe/hold/swing_plan.py` (a sweep's keys) and
+  `hold/slam_plan.py` (the slam's: the chest's lean and the torso's drop, the fists and each arm's block against the
+  head, the blade's depth in the floor) try keys, and `hold/swing_check.luau` plays the real module at 60 frames a
+  second through the whole combo. As it stands: the arms slide at most 0.91 out (at the top of the slam's raise, its
+  limit 0.9), nothing of the axe in the head, 0.03 in the torso for one frame, each arm turning at most 9.5 degrees a
+  frame, an arm's block 0.15 into the head for a frame on the way up (0.13 at a sweep's wind-up, as round 2 left
+  it). Round the slam's blow it prints how high the axe's lowest point stands over the floor each frame and how far
+  ahead: it crosses the floor at 0.367 s, 6.6 studs out, so AxeCore's SLAM_AFTER and SLAM_AHEAD are read off it.
+- **Search for a pose before keying it**: loop `slam_plan.py`'s `check` over a grid of fists and haft angles and keep
+  what passes. Keying first and checking after took the slam's raise three tries, and only the search showed that two
+  things cannot be had at all (the haft down the middle from its grips; both fists over the head).
+- **A hit-stop**: a blow that bites holds the motion at an eighth of its speed (0.06 s, the slam 0.12; AxeController),
+  as a blade biting in; what it hits is the server's.
+- **First person is a second track on the same clock**, keyed in the view's space, not the body's pose seen from the
+  eye: a body that swings by turning its torso gives the eye nothing to draw. It must still show what third person
+  does, where each move goes and how far (the slam down the middle, the sweeps out of the view at both ends: both
+  were sent back when it did not). Viewmodel.md 20 has its rules and the rounds they took.
+- **`axeMotion` in one frame**: `target` writes the body's keys into one table kept for it (no table a frame), the
+  springs' constants are worked out before their loop, and first person's pose is written into the state's own
+  table. A swing's start is the only place a table is made.
+
+## 32. The bundles' accessories moving on the body: a floating lantern and a belt of hanging skulls, in code (2026-12-04)
+
+`EquipmentWearController/Phylactery` and `Trophies`, made by `Joints.Rig` beside the Tyrant's and the Brood's, stepped
+by `Joints.Step` on bodies near the camera, out of first person. Filmed in `Assets/effects/accessories` (`motion.txt`).
+
+- **The lantern floats**: welded to the neck 3 studs out past the left arm, its middle follows that spot on a loose
+  spring (7 rad/s, damping 0.55, never more than 1.4 studs behind), so it lags a run and swings in after a stop; it
+  leans into its drift (0.3 rad a stud, softly held to 22 degrees), bobs 0.12 studs, drifts and turns slowly. A move
+  of more than 12 studs (a teleport) puts it straight back.
+- **The fill is shown, eased**: the soul fire scales from its floor (`equipmentPieces.MoveScaled`: the handle shifted
+  by about x (1 - scale), checked in lune) from 22% to full height with the fill, flickering on two sines out of step;
+  the skull rides up on it from the cage's floor.
+- **The lid is a spring under critically damped toward open or shut**: thrown up past open as the jar opens and slammed
+  shut after, bouncing a third of its speed off its seat (the Rex jaw's clack); each ray kicks it, each soul hops it,
+  and past 75% full it rattles. Open, the skull rises 1.5 pixels under it and turns to each ray's mark, held softly to
+  20 degrees (its cranium's corners clear the ring's bore risen into it) and 12 of pitch.
+- **The chain and the skulls are pendulums**: each link and skull swings against the lantern's or the body's
+  acceleration (the body's speed eased first: a frame's own difference is the physics' jitter), loose (damping 0.18
+  for the skulls), the skulls also thrown out by turning and bounced by the stride, all inside make_trophy.py's
+  SWING (10 degrees a skull, 20 the nose ring) and make_phylactery.py's 16 a link, eased into, never stopped dead.
+- **Skulls shown are the count**: hidden by their handle's Transparency (`Trophies.Show`), so a rig made again (the
+  piece put on, the body back) is shown as last told; one hooked on pops on squashed tall to wide over 0.45 s and is
+  kicked swinging; one broken is gone at once and the rest are jolted.
+
+Round 2 (the user: "The phylactery shakes normally?"): it did not, and measured in a playtest (the lantern's world
+position read at the last render step, its frame-to-frame second difference) it was shaking: standing still 0.0068
+studs a frame against its bob's 0.0002, its lid flipping 3.2 degrees a frame. A full jar out of play (drawn full)
+switched on a 13 Hz tremble and a 17 Hz lid rattle meant as "about to open", and the lag's hard clamp stuttered on a
+run. Now: no tremble anywhere; the near-full tell is the lid clinking now and then, in play only; the lag is eased, never
+clamped; and the lantern follows the body's root (the Torso, 3 studs in, moved every clip and lean) **round an arc**:
+where the body is and which way it faces lag on two springs, so a turn swings it round at its own distance (a 180
+degree turn passed it 3.08 studs from the body's line, never through the head). Measured again: standing 0.0002,
+walking 0.0002, a 90 degree turn 0.0015 mean (0.03 before), 0.038 at worst (0.21).
+
+## 33. The Minotaur's tail: a heavy whip on the hips, in code (2026-12-04)
+
+`EquipmentWearController/BullTail` (made by `Joints.Rig`, which leaves the Rex tail's `Tail<n>` names to it when a
+`Tuft` is there; stepped by `Joints.Step` on bodies near the camera, out of first person). The class's mark, not a
+piece (Models.md 43): kills and blows reach it through `EquipmentWearController` (`targetHits.Killed` for its wearer's
+kills, in a match and at the range; `HealthController`'s every-body health for blows), the Tyrant's tricks through
+`Jolt`. Eight joints (`Tail1` to `Tail6`, `Tuft`, `TuftTip`), each turning in its Pivot's own frame (yaw about Y, then
+pitch about X, as make_tail.py's `turn_of`), each angle a spring toward a sum of layers, shown eased into
+make_tail.py's `JOINT_LIMITS` (`soft`). Springs 14 rad/s at the root to 8 at the tip, damping 0.42: the tuft trails
+and overshoots once.
+
+- **Standing**: a sway running down it as a wave (0.6 to 3.2 degrees a joint, ±9 summed, one swing in 4 s) and a breath;
+  every 2.6 to 7 s **a swish at a fly**: a wave sent down the tail (0.05 s a joint), out fast and back slow, now and then
+  a second one back the other way. The film's first: -47 degrees summed, back past to +24, settled in a second; in a
+  lobby playtest the tuft's tip swung 0.6 studs out and 0.5 back past its rest.
+- **Moving**: streamed out behind with speed (make_tail.py's walk pose), the gait's sway down it; the body's
+  acceleration (its speed eased first, as the Trophy Belt's) lifts it setting off and throws it aside on a sidestep;
+  stopping swings it in half as far (toward the legs); a turn is taken back off each joint (12% at the root to 40% at
+  the tip) so it swings in after. A jump presses it down at take-off (-9 at the tip), a fall floats it (`AIR`), a
+  landing slams it down onto the floor and it rebounds, curling up behind (summed down the tail: -20 to -29, then +11).
+- **A kill lashes it**, sides in turn, at most every 0.32 s (an S down the tail, the tuft snapped round, from
+  make_tail.py's lash pose), and each kill excites it: a run of kills carries it high and sways it farther and faster,
+  fading by 45% a second. **A blow taken** tucks the root in and flicks the tuft up and aside, bigger for a harder blow.
+  The Rex set's tricks: a stomp slams it as a landing, the roar excites and lashes it, the shield bursting flinches it.
+- **It hangs behind the hips, not the torso.** An armed torso turns up to a right angle off the root (and an axe swing
+  throws it 75 degrees): followed, `Tail 1` and `Tail 2` went 0.85 units into the leg it turned over. The torso's turn
+  off the root is taken back off the first four joints at once (`COUNTER`, not through the springs, which lagged a
+  swing), the first ones lifted toward a right angle so the root clears the top of the leg; 35% of the torso's turning
+  still whips it, so a swing flings the tuft out to the side. That cleared `Tail 2` (0.71 in before); **not cleared**:
+  past 45 degrees of twist `Tail 1`, just under the cuff by its own pivot, still dips up to 0.85 units (0.1 studs) into
+  the top back corner of the leg the root turns over. No joint moves it: the root itself sits over that leg. Clearing it
+  is the model's (the mount higher or further back) or the body pose's to answer, and the user's to decide.
+- **Found in the film and fixed**: a fall's own acceleration read as a push lifted every joint 22 degrees and curled the
+  tail over the back as it came down (only a push up presses it now, and no push moves a joint more than 10 degrees
+  times its weight). A stop and a landing put the tuft's tip 0.3 to 0.58 units through the floor: the joints' small
+  tucks add up down the chain (the landing's -63 summed; make_tail.py's test put the tip under its 0.4 clearance
+  past -30 of that shape), so no cap on the angles is safe for every mix. **The floor is guarded by measuring**: after
+  the springs, the chain is composed and the lowest corner of the tuft's and the tip's boxes read against the floor
+  (2 studs under the waist attachment); under it, every downward angle is eased back by the largest share that clears,
+  found by halving six times (in quarter steps the pose jumped between frames). The tuft and tip are also shown with
+  less tuck than the model's limits (`TUCK`), braking is halved and the slam softer (3.5 -> 2.6).
+- **Checked as poses**: `Assets/effects/minotaur/preview_motion.sh` films the uploaded model on a stand-in moved by
+  this module (standing, a walk and a turn at a run, a stop and a turn back, a jump, eight kills, two blows, two axe
+  swings), and `check_motion.py` poses the model by every recorded frame (a twentieth of a second) and runs
+  make_tail.py's own collision test with the legs as that frame had them, swung and turned under the torso.
+  The last film: 361 frames, 10 run into anything, every one the twist above (43 degrees and over, `Tail 1` into the
+  leg). Nothing into the floor, the walking legs or another length. Films and `motion.txt` in
+  `Assets/effects/minotaur/preview/motion/` (`side`, `tail`, `self`).
+- **In the engine** (a lobby playtest, the class set on the profile): the tuft's tip swayed about 0.1 studs standing
+  and swished 0.6 studs out and 0.5 back past rest; across two jumps its box stayed 0.11 to 0.67 studs over the feet;
+  no errors. A kill's lash and a blow's flinch were played only in the film (the range's dummies need a gun aimed and
+  fired; the match's blows a match).
+
+## 34. A stance asked of the whole body, and a body that is not an avatar's size (the Minotaur, 2026-12-04, unplayed)
+
+The Minotaur's abilities pose the body with no clip and no arm work: `BodyPoseController.Stance(model, chest, drop,
+nod)` sets what the chest leans (radians back), how far the torso sinks over the legs (studs at an avatar's own size)
+and what the head tips, held until the next call and sprung onto the body (17 rad/s, damping 0.55: it overshoots once
+in and out, so nothing snaps). It sits on top of the lean, the aim, a roar and a held tool's own swing. Every client
+sets it for every caster, from the kinds' events.
+
+| Moment | Chest | Drop | Head |
+| --- | --- | --- | --- |
+| Bull Rush, charging | 0.62 forward | 0.3 | 0.2 up (the eyes stay ahead) |
+| Bull Rush, braking (its last 0.5 s) | 0.16 back | 0.55 | 0.05 up: sat back on the heels |
+| The dump and the roar (0.75 s) | 0.34 back, with `BodyPoseController.Roar` | 0 | 0.42 up: the horns throw the heap |
+| The slam against a wall or a boss (0.45 s) | 0.5 back | 0.2 | 0.3 up: thrown back off it |
+| Ghost Axe growing | 0.14 back, 0.07 more a jump | 0 | 0.22 up, 0.06 more a jump, looking at it |
+| Ghost Axe falling (to 0.3 s after) | 0.38 forward | 0.25 | 0.15 down |
+| Frenzy's leap | 0.3 back, with `BodyPoseController.Roar` for the flight | 0 | 0.25 up |
+| Frenzy's landing (0.4 s) | 0.32 forward | 0.6 | 0.12 down |
+
+The arms stay the held weapon's own (a gun's aim, the axe's swing): only the torso and the head are the stance's.
+Not seen in play; the numbers are first picks. A stance set again while the last is still settling is the jolt
+itself: the Ghost Axe's three jumps each move the target a little, and the spring's overshoot is the body taking the
+weight.
+
+**A body an ability runs faces its run, never its aim** (the user's, 2026-12-05: the charger "still looks where the
+crosshair is"). Three things turned a body to the crosshair, and each is told: the root (CameraController wrote it to
+the view's look every frame while the mouse is locked, WeaponController eased it to the aim with a gun and a free
+cursor) now follows `AbilityController/Steer.Face` first, eased onto it at 18 a second and back onto the aim at 11 once
+it is let go, never snapped; the torso's twist, the head's turn and the gun's hold (BodyPoseController's aim) go
+level and straight ahead while `BodyPoseController.Ahead(model, true)` is set, which the kind sets for every caster on
+every client, since the others see the aim the server relays. `Steer.Run` faces the body the way it walks;
+`Steer.Hold` keeps it turned there once the keys have it back (the charger roars facing where it charged, for 0.75 s).
+
+**A body bigger than an avatar** (the class's 1.12, set by the server as the body loads, `GlobalServer/Utils/
+bodySize`; Frenzy's 2, grown by each client itself, `GlobalClient/Utils/bodyScale`, since a server's `ScaleTo` pulls
+a moving body back to its stale copy of it): BodyPoseController
+keeps every joint's rest C0, both shoulders and its three pivots (feet, hips, chest) at an avatar's own size and
+grows them by the root's size (`Size.Y / 2`, read each frame, `resize` when it moves a thousandth), since it writes
+the neck, the root joint and the hips every frame and would otherwise put a grown body's joints back where an
+avatar's are. A gun's hold is grown with it (the grip's place, the hand's inset and drop, the arms' slides, the raise
+and the kick), and the gun's grips are measured again without drawing it again. AxeController grows the frames
+axeMotion gives (`bodyFit.Sized`) and measures the axe again when the body's size moves. The size itself is one
+function for everybody who asks (`bodyFit.Of`: BodyPoseController, EquipmentWearController, equipmentPieces, the Frenzy
+kind's camera, every weapon controller).
+
+**The other nine code-posed weapons follow it too** (2026-12-05: Spatula, Whip, Staff, Flask, Fireball, Dice Cup, Eye
+Book, Guitar, Boombox), through `GlobalClient/Utils/bodyFit` and one rule each controller keeps:
+
+- **Motion stays keyed for an avatar; what is written is grown.** Each controller reads the body's size once a frame
+  (`bodyFit.Of(root)`, the root's height over 2) and grows the positions of the frames its motion gives as it writes
+  them (`bodyFit.Sized`: the offset times the size, the turn kept): the held frame in torso space, the arm's hand end
+  the shoulder is turned to (`HAND_END`, the Whip's `HAND_GRIP`; the turn itself is `bodyFit.ReachArm`, shared by
+  the five weapons that point a rigid arm at a hand), an arm's whole frame (Guitar, Boombox), the palm's
+  place on a rigid arm and the ball's float (Fireball), the fist's grip on the cup (Dice Cup), both hands' targets
+  (Eye Book). A target given to a motion in torso space is divided by the size (the Whip's aim).
+- **What is measured off the tool is kept at the tool's unit size.** The tool is grown with the body
+  (`bodyFit.Unit(tool)`, its Model scale), so the palm from `gunGrips`, a Weld's rest C0 (the Fireball's flames, the
+  dice, the Guitar's strings, the Boombox's cones, basses and antenna, the book's covers and leaves), an attachment's
+  place (the cup's mouth) and the Whip's whole lash (`whipLash.Read(handle, unit)`: bone offsets, lengths, the knot)
+  are divided by it as they are read. **A Weld written back at the size it was measured at stays that size while the
+  tool grows round it** (`ScaleTo` multiplies what is there; the next frame's write undoes it), so every per-frame
+  write of a rest is `bodyFit.Sized(rest, tool's scale now)`.
+- **Drawn at the body's size in third person, at 1 in first person.** First person's copy of a tool is now built at
+  the tool's own size whatever body holds it (`ViewmodelController`: `ScaleTo(hold.Scale / bodyFit.Unit(tool))`; it
+  used to be built at the held tool's size, so a Minotaur's guns were 12% bigger in the view than a Human's and one
+  swapped in mid-Frenzy would have been twice the size), its mirrored pieces and bones are brought back to that size,
+  and a controller's effect points in the Handle's space (the blade's tip, the flask's top, the strings, the speakers,
+  the lash's tip) are multiplied by the body's size only for the held tool.
+- Not changed: where a weapon's blow is dealt from. Both sides take the feet as 3 studs under the root whatever the
+  body's size (the spells' `FEET_UNDER_EYE`), so on a giant that point is above the floor; effects drawn there
+  (a ring round the feet) sit at that height.
+
+Not seen in play (Studio's MCP server was not connected): linted, compiled, and the Whip filmed again at an avatar's
+size to check the lash's unit-size path.
+
+## 35. A floating giant of rigid pieces, its blows as functions of time (the Lich's giant skeleton, 2026-12-05, accepted, not uploaded)
+
+The Doomsday guard's rig and its first clips (PlanAbilities.md, Lich; the model is Models.md section 42). Sections
+16 and 19's recipe on a body generated by our own code, so the clips read the model straight off the generator and
+no rig is dumped from Blender first. **Not uploaded, not in the game.** Four takes in one day: the user sent the arms
+back, then the pauldrons twice and the fists' spacing ("What the user sent back", below), and said "Good" of the
+fourth (2026-12-05). **Read "Before authoring a creature's blow" at the end of this section first**: it is the four
+rounds as a checklist.
+
+### Files and commands
+
+Under `Assets/models/Abilities/GiantSkeleton/anim/`:
+
+| File | What it is |
+| --- | --- |
+| `build_rig.py` | headless: `../GiantSkeleton.blend` from `../skeleton.py` (one mesh, 55 bones, every vertex whole on one, the two maps packed in the file) and `rest.json` (each bone's rest matrix). Run on the existing file it replaces the rig and mesh and keeps the actions |
+| `skel_lib.py` | numpy: the model as arrays, poses as one deform a bone, the hand's joints read off the rig, the arm solved from where the wrist is, loose parts on springs, the measures, pictures through the generator's own renderer (`shots.py`: 0.2 s a picture, no Blender) |
+| `skel_clips.py` | every clip as a function of time; `measure`, `sheet`, `film`, `json`, and `bake` (in Blender: it bakes, saves, and compares Blender's deformed mesh with the numpy skin) |
+| `skel_bake.py` | section 18's bake: one LINEAR key a whole frame into Blender 5's layered action |
+| `render.py` | headless films from a COPY: three cameras side by side (ahead where a squadmate stands, its side, behind it where its Lich stands), a quarter-speed copy, a sheet |
+| `export.py` | headless on a COPY: the rig's FBX and one a clip through `tools/rig/to_fbx.py`, each read back and compared by the skinned mesh. Uploads nothing |
+| `clips.json` | each clip's length and beats, the rake's line (the lowest claw a frame) and where the fists land, in the model's studs |
+
+```sh
+cd Assets/models/Abilities/GiantSkeleton/anim
+python3 skel_clips.py measure [Clip ...]          # SKEL_TABLE=1 adds the speeds every tenth of a second
+python3 skel_clips.py sheet SwingLeft             # twelve frames, three cameras, in a few seconds, no Blender
+blender -b --factory-startup --python build_rig.py                     # once, or after the model changes
+blender -b ../GiantSkeleton.blend --python skel_clips.py -- bake       # every clip; prints 0.00001 studs apart
+cp ../GiantSkeleton.blend <scratch>/c/ && blender -b <scratch>/c/GiantSkeleton.blend --python skel_clips.py -- bake Combo
+blender -b <scratch>/c/GiantSkeleton.blend --python render.py -- ../preview/clips SwingLeft SwingRight Slam Idle Combo
+blender -b <scratch>/c/GiantSkeleton.blend --python export.py -- ../fbx
+```
+
+### The set as built
+
+| Clip | Length | Beats |
+| --- | --- | --- |
+| Idle (loop) | 3.6 s | the guard: a bob of half a stud, a breath behind it, the head drifting, the hands riding late, the fingers working one after another, the soul crystal swaying in its cage. Up to 1.5 studs off the stance (the blend's to cover) |
+| SwingLeft / SwingRight | 2.0 s | `Impact` 0.9 (frame 54), `Chain` 1.35 (the next blow may start). An overhand claw. Dip 0.13; the open hand taken up the front, the elbow under it, and laid back PAST the head on its own side by 0.62 (4.5 studs behind the head's joint as the chest sees it, the elbow out and level, the palm up, the body turned 30 degrees onto it, the head on what is to be hit, the other hand reached out at it); straining to 0.73; then body first, elbow next, forearm and wrist last: over the top and down across the front in 0.17 s, the hand on the floor at the blow and its claws under 3 studs from x 5 to x -7, 8 to 13 studs ahead, at about 500 studs/s, the other arm tucked in beside the ribs as the body comes round. They leave the blow at 0.45 of that, carry past the far side, hang there 0.44 s still drifting, and go home at a walk. The right is the left mirrored |
+| Slam | 2.55 s | `Clench` 0.667, `Impact` 1.167 (frame 70), `Roar` 1.567, `Chain` 2.0. A hammer blow of both fists. The hands thrown open, taken up the front wide of the crown and shut finger by finger as they go (the thumb last), then over and back PAST the head (4.8 studs behind its joint as the chest sees it), the elbows out to the sides and level with the forearms standing on them, the body 2.6 studs taller and arched back 26 degrees with the head kept on what is to be hit; straining to 0.97; the body thrown down first and the fists over the top after it in 0.2 s, landing on the BOTTOM of the fist (the little finger's side down, the thumb on top, the palms facing each other) each under its own shoulder, 5.2 either side of the middle and 11 ahead (5.8 studs of floor between them), at about 380 studs/s. They stop dead; the weight goes on down through them for 0.12 s (the elbows' gaps shut, the fists jolt open a hair and clench), the tail streams out and whips over, the head is thrown up and roars over the planted fists, and they are dragged home late |
+| Combo | 5.25 s | SwingLeft, SwingRight and the Slam, each begun at the last one's `Chain` and blended over a third of a second as the game's blend would: a preview, never exported |
+
+Measured (the accepted take; `measure` prints every one of these):
+
+| | SwingLeft | Slam |
+| --- | --- | --- |
+| a tenth of a second with nothing over 0.05 studs a frame | none | none |
+| the working end into the blow, studs a frame | 5.5, 6.1, 6.7, 8.0, then 3.3 (it also reaches 8.4 going over the top six frames earlier: left) | 2.8, 3.5, 4.0, 4.7, 5.5, then 0.7 |
+| the way home's fastest against the strike's | 11% | 8% |
+| lowest point of the hand | -0.07 on the rake | 6.4 the frame before the blow, -0.10 from it until it lifts |
+| top of the wind-up, from the shoulder in the chest's frame (out, up, ahead) | elbow (3.9, 0.3, -1.9), wrist (3.7, 4.4, -3.6) | elbow (3.9, 0.2, -1.8), wrist (3.3, 4.2, -3.6) |
+| the wrist behind the head's joint | 4.5 studs | 4.8 studs |
+| the upper arm from hanging, at the most | 85 degrees | 85 degrees |
+| its pauldron tipped, at the most; in a frame, at the most | 66 degrees; 8.5 | 66 degrees; 8.3 |
+| the upper arm inside its pauldron's shell (0.4 as modelled) | 0.8 studs of its length | 0.9 |
+| the hand's turn about its own length, blow to end; in a frame | 68 degrees; 7.3 | 62 degrees; 5.8 |
+| first and last frames off the stance | 0.000, 0.001 | 0.000, 0.001 |
+
+The Idle seams at 0.000 and its fastest point goes 0.15 studs a frame. The rake's line (the lowest claw a frame, from
+five frames before the blow, in `clips.json`): down from (14, 23, 4) to (8, 5, 12), on the floor at (1.4, 1.1, 12.7)
+on the blow, then (-1, 1.1, 10), (-3.5, 1.7, 10), (-5, 2.2, 9), (-6.5, 2.6, 9), (-7.8, 3.3, 7.5): under a body's
+height (5 studs) from x 8 to x -8.
+
+### What it took
+
+- **The clips read the generator, not a dumped rig.** `skel_lib.Model` takes `skeleton.build()`'s blocks (corners,
+  bone, planes) and its pivots, so a change to the model is one rebuild away and the same blocks serve the skin, the
+  pictures and the "is this inside that" test. Only `rest.json` comes from Blender (bone rest matrices for the
+  channels): Blender's deformed mesh matched the numpy skin to 0.00001 studs on every clip.
+- **A hand's joints are read off its pivots.** A finger's hinge is the normal of its own three joints
+  (`cross(B - A, C - B)`), which curls it toward the palm for a positive turn on BOTH hands (mirrored points give the
+  mirrored axis with its sense kept); the palm's normal is that hinge crossed with wrist-to-knuckle. No axis is typed.
+- **The arm is solved from where the wrist is** (`Arm.solve`: two bones, a pole for the elbow, and the floating
+  forearm's own stretch, the gap at the elbow opened by what is out of reach and flung open through a blow). A swing is
+  then a PATH for the wrist, walked by distance (`Walk`), and its speed is one curve: slow out, creeping in the
+  strain, a square and a cube of the strike's time mixed into the blow (0.1 and 0.9 for the swing, 0.5 and 0.5 for the
+  slam: more cube starts later and arrives faster), then a monotone cubic that LEAVES at 0.45 of the arriving speed
+  (`flow(..., start=)`), so the hand never stops between the blow and the stance.
+- **A wind-up is a pose of the BODY, so it is written in the chest's frame.** The first take gave the cocked hand a
+  place in the world while the chest turned 42 degrees and arched under it: seen from the chest, the hand was in front
+  of the ribs and inside the elbow, and the user saw exactly that. A path's points, a hand's turns and the elbow's pole
+  each carry a space now (`carried`: "chest" goes where the chest goes, "world" stays): the way up and the top are the
+  chest's, the blow and the way home the world's, and one curve runs through both.
+- **The pole is kept square to the arm.** A pole that lined up with shoulder-to-wrist mid-rake flipped the elbow 5
+  studs in a frame. Under the hand and out on the way up, out to the side and a little back while the hand is laid back,
+  out and up over the blow, ahead as the arm crosses the chest. Where the pole would put the upper arm over its limit
+  (the pauldron's, below) the solver walks the elbow round from it, so a pole is a wish, and `measure` prints where the
+  elbow really was.
+- **The forearm rolls with the hand** (`Arm.solve`: whatever of the wrist's turn is about the forearm's own length is
+  given to the forearm, as a forearm does; it floats, so that roll costs nothing at the elbow). The hand's turn is
+  then authored all clip long (`hand_turns`), the wrist only bends, and nothing twists in the bracer. The first take
+  let the hand ride the forearm outside the blow instead, so the hand took every roll of the elbow's plane: 252
+  degrees about its own length on the way home ("it does a full rotation for some reason").
+- **The wrist is the last joint to go.** The hand stays laid back until four frames before the blow and turns over in
+  those: turned early, the claws were fastest over the top and slowing into the blow.
+- **A fist is searched against everything round it.** Curled tight the claws went through the palm; opened at the last
+  joint to lie along the palm they went 0.6 studs into the bracer, which the first search had left out. The fist is
+  70 / 50 / -30 degrees on the fingers, spread 17, the claws in a row along the inside of the wrist (`SHAPES["fist"]`).
+  The wrist's own height on the blow is the shut fist's lowest point measured on the hand alone: measured on an arm
+  that could not reach the spot, it was 1.2 studs wrong.
+- **A pauldron goes WITH its arm, and never over; so the arm is kept to what the pauldron can cover**
+  (`Arm.CARRY`, `RAISE_MOST`, `Arm.pauldron`, `settle_pauldrons`). Four takes, each sent back or caught:
+  1. left where it was: a raised arm went up through it;
+  2. carried 0.85 of the upper arm's swing, the arm free to go straight up: upside down under a raised arm, and near
+     straight up it whirled and snapped ("go inside out ... go crazy and then snap on the slam"). A swing's axis is
+     undefined half a turn from where it is measured, which for a hanging arm is straight up, where a slam's arms went;
+  3. tipped 0.3 of the swing so it stayed upright: "now the arm goes inside the shoulder armor", the shaft up through
+     the shell for 4 studs of its length. Then, from the user: "you should move the shoulder armor with the arm too,
+     but not inside out";
+  4. what holds: the two are ONE budget. The arm may leave the shell only about 20 degrees from the way it was
+     modelled to (the plate under the pauldron's outer edge is what it meets first, on a swing out to the side), and
+     the pauldron may tip about 65 before it reads as turning over: so the pauldron takes 0.8 of the arm's swing and
+     the UPPER ARM never swings more than 85 degrees from hanging (about level). The solver keeps it there
+     (`Arm.solve`: the elbow is walked round the shoulder-to-wrist line, the least way from its pole, and where
+     going round is not enough the floating forearm's gap opens), so a hand overhead is an elbow out to the side
+     with the forearm standing on it. The pauldron is then eased over the frames round it with the arm left exactly
+     as solved (it follows a thrown arm on a bell: 8 degrees a frame at the most, still settling after the blow).
+  Read by `measure`: the pauldron tipped 66 degrees at the most, the upper arm 85 from hanging, and inside its shell
+  for 0.9 studs of its length at the most (0.4 as modelled; 4.0 in take 3). `in_shell` walks the arm's middle line
+  through the shell's own blocks: the "deeper than as modelled" list had read 0.7 for a shaft clean through it,
+  because the arm's head sits a stud inside the shell as modelled.
+- **Loose parts are springs on a point** (`Loose`, `loosen`): each tail bone, chain link and so on swings to follow
+  where its far end would be, so the body's moves as well as its turns throw them. Three rules it needed: the point
+  never lags further than 0.75 of the bone's length (past that the swing flips over the pivot: 12 studs in a frame); a
+  one-shot tapers the swing out over its last 0.35 to 0.6 s so it ends on the stance; a loop is run round four times
+  without its repeated last pose and seams at 0 (two passes left the tip 0.4 off).
+- **A tail over a floor.** The plunge dropped the body 5 studs and the tail went 2.8 under. A guard that pitched the
+  whole tail by "the least that clears" failed twice: the direction that lifts a hanging tail lowers a curled one, so
+  its eased share put the tail under the floor on the frames either side. What holds: each bone's far end is kept
+  over the floor inside the spring step, turned up by the least that clears (nothing where it clears already, so
+  nothing switches on), lying out on the side its own point is on, and the spring's point is put there. Authored with
+  it: the tail streams out behind through the fall (13 to 16.5 degrees a bone) until the body is back up.
+- **The soul crystal spins up as a blow is gathered** (a rate keyed in turns a second and summed: `spin`), scaled so
+  the clip ends on a whole turn. It is not four-sided (two shards lean out of it), so a quarter turn does not seam.
+- **Beats sit on whole frames** (`SW`, `SL` are frames over 60): 1.12 s was frame 67.2 and the fist was measured half a
+  stud up "on the blow".
+- **The other arm of a swing does a thrower's job** (`follow_arm`: an offset on its wrist in the chest's frame, the
+  hand as it rests on the forearm): reached out at what is to be hit while the hand goes up, tucked in beside the ribs
+  as the body comes round, let down with the body. The first take threw it out behind with its wrist bent back to
+  keep the claws off the floor: "the other hand does strange things". An arm that hangs nearly straight swings its
+  elbow a lot for a little lag: the Idle's hands trail by a quarter of a stud.
+- **Every one-frame jump here had one cause, and one way of being found.** Five times a part crossed studs in a
+  frame: the elbow (a pole lined up with the arm), the pauldron (a swing measured from the direction the arm then
+  passed opposite), the hand (the short way between two turns that both move), a spring's bone (its point lagging
+  past its own pivot), the tail's tip (a floor rule that switched on, then one that chose its side from a direction
+  passing through nothing). Each is a DIRECTION OR A SHORTEST TURN WORKED OUT FROM SOMETHING THAT CAN PASS THROUGH
+  ZERO OR HALF A TURN. The cures are three: put the blind spot where the motion never goes (measure from another
+  direction, or keep the limb out of it), carry the state (the side it was on last frame), or author the thing
+  instead of deriving it. And each was found by the same two lines of `measure`, never by a render: the fastest point
+  each frame with its bone, and the biggest change of speed in one frame.
+- **A module-level name used inside a clip is read when the clip RUNS.** `_E` (the swing's length) was set again for
+  the slam further down the file, and the swing's last frames were built on the slam's length: 1.8 studs off the
+  stance, found only by the first-and-last-frame line of `measure`. Constants a clip reads have one name each.
+
+### What the user sent back (round 1, 2026-12-05, their words)
+
+| What they said | What it was | What settled it |
+| --- | --- | --- |
+| "The slam should be with the side of the palm that doesn't have the thumb." | the fists came down palm first, the knuckles' row on the floor | a hammer fist: `Hand.aim_side` aims the hand by where its little finger's side goes; at the blow that side points down (0, -0.97, -0.24), the thumb is 3 studs over the outer finger |
+| "When the hand comes back from the swing it does a full rotation for some reason." | 252 degrees about the hand's own length, taken from the elbow's plane | the forearm rolls with the hand; the hand's turn authored all clip |
+| "The other hand on the swing does strange things." | thrown out behind, wrist bent back 55 degrees, half a fist | a thrower's other arm: out at the target, then tucked in |
+| "The elbow bends inwards on raising the hands for the slam, they should raise and go past the head, the same with the swings." | at the top the hands were in front of the chest and inside the elbows (placed in the world under a body that had turned and arched away) | wind-ups in the chest's frame: the hands go up the front, over and back past the head. Take 2 had the elbows up and ahead; since round 3 they are out to the sides and level with the forearms standing on them, the wrist over the elbow and never inside it |
+| "Look in the web how to animate slams and swings of the hands correctly." | the first take was authored from the section's own rules alone | looked up first (below) |
+
+Round 2, the same day, of the second take:
+
+| What they said | What it was | What settled it |
+| --- | --- | --- |
+| "The shoulders (the ones with the little spikes) go inside out on the swings and slam, they also go crazy and then snap on the slam." | each pauldron carried 0.85 of its arm's swing: past upside down with the arm overhead, its axis whirling near straight up, 21 degrees in the slam's last frame | take 3 held it nearly still, which round 3 sent back; what holds is the pauldron's bullet in "What it took" |
+| "the slam hands are too close to each other when they are on the ground, make them more separated" | the fists landed 2.9 either side of the middle, 1.2 studs apart: one lump | each under its own shoulder, 5.8 studs apart |
+
+Round 3 (the third take): "Now the arm goes inside the shoulder armor", with a frame of it, then, as I started on a
+way to keep the pauldron still and move the arm round it, "No, you should move the shoulder armor with the arm too,
+but not inside out". The pauldron's four takes are in "What it took". Of the fourth take: "Good".
+
+What the three rounds had in common, beyond the moves themselves:
+
+- **A piece that only RIDES a limb (a pauldron, a bracer's chain) is checked on its own**: how far it tips from where
+  it sits, how far in one frame, and how much of the limb is inside it. I had measured where it clipped and never how
+  it moved, then how it moved and not what went through it.
+- **A fault I report as "known and left" is not accepted by being reported.** I named the arm in the pauldron's plate
+  in the hand-over of take 3; the next message was a screenshot of it.
+- **When a fix trades one visible fault for another, the answer is a limit on both, not a pick.** Follow the arm or
+  stay upright was never the choice: the pauldron follows AND the arm is kept to what it can follow.
+- **Two words from the user settle more than a search**: "with the arm too, but not inside out" is a rule with two
+  limits in it, and both went in as numbers (`CARRY`, `RAISE_MOST`).
+
+What the sources agreed on, and where each went:
+
+- **A two-handed overhead slam starts with the hands over or behind the head** (a medicine ball slam: arms straight
+  overhead, or bent with the ball behind the head), and its force comes from the stretch before it.
+- **A hammer fist lands on the bottom of the fist** (the little finger's side), the thumb tucked outside the fingers,
+  swung down like a hammer.
+- **Joints break in turn** (Art Babbitt's "successive breaking of joints", in Richard Williams's Survival Kit): the
+  drive starts in the chest and shoulder and unfolds through the elbow, the wrist and the fingers. A thrower's arm is
+  the same: hips, then trunk, and the forearm lags behind the trunk and the upper arm, laid back with the palm up at
+  its furthest, before it comes over.
+- **The other arm of a throw points at the target while the arm cocks, then tucks into the body.**
+- **A heavy blow's wind-up is big and plain** (raised high or drawn far back), and the limb carries on past the blow.
+
+Before a blow is authored for any creature from here: find how the real move is done and how animators break it
+down FIRST, and read `measure`'s two arm lines (the wind-up's wrist and elbow in the chest's own frame, the hand's
+turn about its own length) before looking at a single render. A render of a turned body hid both.
+
+### Seeing it, and what the previews taught
+
+- **Poses first, in seconds, with no Blender**: `skel_lib.picture` skins the generator's own triangles and hands them
+  to `shots.py` (0.2 s a picture). `skel_clips.py sheet` is twelve frames from three cameras; a handful of chosen
+  frames at 430 px each is what a pose is judged from (a twelve-wide sheet is too small to see an elbow in).
+- **Films from Blender, headless, from a copy** (`render.py`, EEVEE, about 27 s a two-second clip for three cameras):
+  ahead where a squadmate stands, from its side, and from behind where its Lich stands, which is the view its owner
+  has all match. Then frames are pulled back out of the film (`ffmpeg -vf "select='eq(n,58)+...',tile=..."`) and
+  LOOKED AT: the film is what the user sees, the pose sheet is not.
+- **A file that will be copied packs its images** (`image.pack()` in `build_rig.py`): the first films were magenta,
+  the copy in the scratch folder having lost its way to `../tex`.
+- **The axis map to Blender is a mirror** ((x, y, z) to (-x, z, y)), so `build_rig.py` winds every face the other
+  way and lays its UVs in that order: built as the generator wound them, every face looked inward.
+- **An earlier take is kept beside the new one** (`preview/clips/v1` to `v3`): the user compares them, and so do I
+  when a round's fix seems to have undone the last one's.
+- **The export** (`export.py`): `Root` and `Body` carry no piece, and Roblox's importer drops a bone with no skin, so
+  each gets a sliver inside the chest; the file's frame is ours plus one (section 7), so the read-back tries both
+  neighbours and says which matched. Read back, the rig is 55 bones all with skin, every vertex whole on one,
+  18.2 x 10.4 x 24.6 studs, and every clip 0.00001 to 0.00002 studs from the copy.
+
+### Checked, and not
+
+- Checked: every number in the table above (`measure`); Blender's mesh against the numpy skin on every clip (0.00001
+  studs); the FBX files read back against the copy by the skinned mesh. Frames of each film looked at from the three
+  cameras, every take.
+- Known and left: for about six frames of the slam's strike the forearm and bracer pass 0.5 to 0.7 studs into the
+  plate under their own pauldron's outer edge (the pauldron eased behind a thrown arm; said to the user, not yet
+  answered); the Idle moves little; the swing's claws are as fast over the top as into the blow; the upper arm 0.5
+  studs into the collar bone and shoulder blade on the swing's way home.
+- Not checked: anything in the engine. The read-back counted 6,195 triangles of the 6,207 built (the importer drops
+  some of no area): harmless, not looked into.
+
+### What is left
+
+- The Rise out of the floor and the end (each piece falling by itself: section 16's piece sim, or the game's own
+  ragdoll on rigid pieces). Both go through "Before authoring a creature's blow" too.
+- The upload (the rig as a Model, four Animations, the two maps), the place's model built to the enemy contract
+  (section 16, "Exporting"), its size in a match, and the code that plays it. Each waits for the user's word.
+- Its effects and sounds: the floor a fist breaks (`brokenFloor`), the rake's trail, the crystal's glow with its spin.
+
+### Before authoring a creature's blow (the four rounds as a checklist)
+
+1. **Look the real move up first**, and how animators break it down: where the hands start, which part of the hand
+   or limb lands, the order the joints go in, what the other limb does. Say the reading back in a sentence.
+2. **Write the wind-up in the body's frame and the blow in the world's** (`carried`). Then read the wrist and the
+   elbow from the shoulder IN THE CHEST'S FRAME at the top: a hand "raised past the head" is over the shoulder and
+   behind it there, with the wrist over the elbow, never inside it.
+3. **Body first, then elbow, then forearm, then wrist**: the hand turns over only in the last frames, and the working
+   end is fastest on the frame it lands.
+4. **A limb never spins about its own length.** Author the hand's turn all clip and let the forearm take its roll;
+   read the hand's turn about its length from the blow to the end (under 90 degrees) and in a frame (under 10).
+5. **The limb that is not striking does one plain job**: points at what is to be hit, then tucks in.
+6. **Two blows landing side by side land apart**: each fist under its own shoulder.
+7. **Whatever is worn on a limb goes with it, short of turning over, and the limb is kept to what it covers.** Find
+   the piece's own numbers first (how far the limb can swing inside it before it meets a wall: `in_shell` on a sweep
+   of directions), then set the share it follows and the limb's limit as one budget. Read how far it tips, how far
+   in a frame, and how much of the limb is inside it.
+8. **Read `measure` before any render**, and the fastest point a frame with its bone before any film: a jump of
+   studs in one frame is a direction passing through nothing.
+9. **Say what is still wrong as a question, not as a note**: a fault named in a hand-over came back as a screenshot.
+
+## 36. Models of rigid pieces posed by code: a giant hand, a skull and a spike (the Lich, 2026-12-05, seen in ror, unplayed)
+
+The Grasp of the Grave's hand, the Doom skull and Corpse Lance's spikes have no clip and no Animator: each piece is a
+MeshPart named for its bone, and the code moves them (`Client/Utils/lichFx`: `NewRig`, `PoseRig`; the numbers are
+`Client/Utils/lichRigs`, generated by `Assets/models/Abilities/Lich/rigs.py` from the models' own generators). The
+giant skeleton is the other way (one skinned mesh on clips: section 35).
+
+- **The contract** (lichRigs' header): `world(bone) = world(parent) * CFrame.new(pivot - parentPivot) * turn`, and
+  `part.CFrame = world(bone) * part.Pivot.CFrame:Inverse()`. A pose is one turn a bone relative to the rest pose;
+  the generator proves it against its own build (2e-6 studs at the worst). A turn may carry a shift too (the skull's
+  chevron slides down as the jaw opens). Scaled, a piece's size and its pivot's offset grow together, written only
+  when the scale changes; every piece moves in one `BulkMoveTo`.
+- **A rig is put in the world by its first pose**, never before: it was seen for a frame where its file left it.
+- **The hand** (`graspFx`) is three stored poses and four numbers a frame. Reach (fingers flung wide) to Claw as it
+  comes up, on `backOut` past its height and back, turned 0.9 rad and unwinding; sliding, each finger goes 34% of the
+  way to Reach and back at 11 a second, a beat behind the last, so it claws the air instead of holding a pose; the
+  lean is laid on the forearm's own turn (`turns[FOREARM] = CFrame.Angles(lean, 0, 0) * turns[FOREARM]`), because
+  the elbow is the pivot every pose leans about and it is what stands in the hole; coming down it is Claw to Reach
+  while it rocks back, then Reach to Smash on a cube of the fall's time. **Smash as modelled stops 6.5 studs over
+  the floor** with the elbow in it (rigs.py prints it): the code tips the forearm 26 degrees further, which lays the
+  palm on the floor and the claws a little into it, under the crater.
+- **The skull** (`doomFx`): its root looks away from the eye (the model's front is its +Z), bobs and nods; the jaw is
+  `CFrame.fromAxisAngle(JawAxis, open)` and the chevron's turn is a shift down by `ChevronDrop * open` plus its own
+  bob. The jaw has two drivers and no state: open from 0.12 s before it arrives and shut on a cube over 0.16 s after,
+  and a chatter (three half-sines of 0.11 s) every 2.6 to 5 s.
+- **A spike** (`corpseLanceFx`) is one piece: its butt and the way its point looks. It comes up on `backOut`, turns
+  onto its body by an exponential that its rise scales (so it comes up crooked and ends true), draws back along its
+  own length, and flies with its POINT as the thing that arrives (its butt a spike's length behind, the way read off
+  the arc a fiftieth ahead).
+
+Not checked: any of it in the engine (BulkMoveTo with twenty MeshParts on SurfaceAppearance, the look of a lean on a
+phone), and no angle between the stored poses was looked at one by one, only in the films.
+
+## 37. The giant skeleton's Rise and Collapse (2026-12-05, seen in ror on the local rig, not judged by the user, uploaded)
+
+**The Collapse is to be replaced by section 38's Death** (asked for the same day): it plays only until the Death's
+clips are uploaded.
+
+The two clips Doomsday's guards were missing (section 35's kit and method; `skel_clips.py`, beats in `clips.json`,
+FBX in `fbx/`, films in `preview/clips/Rise*` and `Collapse*`). Authored by a delegated session to a brief; the user
+has seen neither.
+
+| Clip | Length | Beats |
+| --- | --- | --- |
+| Rise | 1.9 s | `HandsOut` 0.067 (each fist up through the floor 7.1 to its side and 6.1 ahead), `Plant` 0.45 (the claws stabbed in about 10 ahead), `HeadOut` 0.517 (the crown through 8 ahead), `Roar` 1.367, `Chain` 1.617. All of it starts under the floor; the hands haul, the crown creeps up while it strains, then the floor gives and the body comes up at up to 66 studs a second, 1.35 studs past its stance and back; ends on the stance to 0.000 |
+| Collapse | 1.8 s | `Break` 0.3 (the tail's tip lets go), `Thud` 0.867 (the rib cage lands), `Down` 1.1 (the skull lands). A shudder and the head dropping, then every piece falls by itself from the far ends in (tail, claws, hands, forearms, jaw, arms, ribs, neck, the skull last, since the eye is on it), at the ragdoll's gravity (118), into a heap about 6 studs round a middle 2.4 studs ahead |
+
+What the game does with them (`doomsdayFx`, `LichCore.Doomsday`):
+
+- **The body is unseen for the first 0.05 s of its Rise**: parented and played in one frame, a skinned mesh is drawn
+  once in its rest pose (standing whole over the floor) before its Animator poses it under it.
+- **The floor is broken where the clip comes through it, when it does**: the fists' two holes as it starts, the
+  head's burst and the body's crater at `HeadOut`, dust and bricks as the shoulders follow (0.867), the roar's cue
+  at `Roar`. The spots are the clip's own, read off `clips.json` into `doomsdayFx`'s Tune: a change to the clip
+  changes them there.
+- **A one-shot that runs out lets its pose go** (section 17): the heap would stand back up. The pile of bones is laid
+  at `Down`, the fallen mesh fades out from there, and the model is destroyed 0.08 s before the clip ends.
+- A guard may start a blow from the Rise's `Chain`; the game starts them all at 3.1 s, after the last one's.
+
+Left as they are, and to ask about when the user sees them: the rise is the same on both sides, as the Slam is; the
+upper arm is 0.6 studs into its pauldron's plate for a few frames at 1.0 s (the Slam's known 0.9); the heap's pieces
+go through each other (no piece collides with another); `GiantSkeleton.blend` does not hold the two actions (they
+were baked on a copy: `blender -b ../GiantSkeleton.blend --python skel_clips.py -- bake Rise Collapse` adds them).
+**Uploaded the same day on the user's word** (`Assets/models/Abilities/Lich/upload_skeleton.py`: the rig as a Model,
+the six clips as Animations, ids in `fbx/ids.json` and `LichCore.GUARD_CLIPS`); the uploaded rig's bones rest where
+the offline rig's do (Head, Hand_L, Hand_R, Core compared), its front +Z. Not played in the engine yet.
+The offline rig for films is `Assets/effects/lich/make_skeleton_rig.py` (a skinned Roblox mesh written from the
+generator, every vertex whole on one bone) and `bake_clip_rbxmx.py`; ror's poses match the numpy ones to 0.002 studs.
+
+## 38. The giant skeleton's Death and Hit (2026-12-05: the Hits "good", the Death's third take not judged yet; uploaded the same day on the user's word)
+
+Asked for after the user saw the guards "staying still and then despawning" at the end of a Doomsday: a death and a
+hit, with the T-Rex's and the Spider Queen's as the bar (sections 16 and 18). Section 35's kit, in `skel_clips.py`;
+beats and floor spots in `clips.json`, FBX in `fbx/`, films in `preview/clips/` and, through the game's own code,
+`Assets/effects/lich/preview/abilities/doomsday_death*` and `doomsday_hit`. Section 37's Collapse (a shudder and a
+straight drop in 1.8 s) is what plays until these are uploaded, and goes after.
+
+| Clip | Length | Beats |
+| --- | --- | --- |
+| DeathLeft / DeathRight | 6.4 s | `Catch` 2.7 (the right hand's claws into the floor), `Catch2` 2.95 (the left's), `Give` 4.25, `Break` 4.433 (the ribs let go), `Thud` 4.567 (they meet the floor), `Down` 5.217 (the skull lies still). The soul is torn out: a jolt back in 0.2 s, the one quick thing. Then slow: the left hand clawed over the cage, each finger working, while the right reaches out ahead and shuts on nothing, the head following it, the body sinking. The float fails and it SINKS onto its claws, one hand set down and then the other, elbows up; it holds there, pushes up and lifts its head once. The left arm gives, the body drops onto that side, and it comes apart AS IT GOES DOWN, in a third of a second: the tail from its tip up and the left pauldron, the ribs, the right arm, the jaw, the skull (off the neck 13 studs up, already turning onto its cheek) and the neck from the top down. The pieces fall as things fall, drift a little apart, and lie: the skull on its cheek, face out. DeathRight is the mirror |
+| Hit / HitLeft / HitRight | 1.0 s | `Chain` 0.567. A blow from ahead, or from that side: driven back (or across and rolled away) in 0.1 s, the head left behind and then whipped after the body, the jaw knocked open, the arms and tail thrown the other way on their own lag, the pauldrons jumped, the crystal knocked up in its cage; back past the stance with its claws up and its head on what struck it, and home |
+
+Measured (`measure` prints them), the third take: after the jolt (1.7 studs a frame) nothing whole goes over 0.85
+studs a frame and the body is under 0.35 up to `Give`, 0.48 from there to `Break`; the biggest change of speed in one
+frame is 0.68; nothing but a planted hand's claws under the floor (0.9 at the deepest), the planted claws 0.04 off
+their spot at the worst; 24 pieces let go from frame 256 to 281; the ribs let go 1.1 studs over the floor and meet it
+8 frames later at 10 studs a second; the skull lets go 13 studs up, meets the floor at 51 studs a second, is 54
+degrees from how it let go as it lies and sleeps with no push; the pieces lie within 11.7 studs of the ribs' middle;
+the last is asleep on frame 377 of 384; each FBX read back 0.00002 studs from the copy. The Hit starts and ends on
+the stance to 0.001.
+
+### What the user sent back (the second take, their words)
+
+"The last part of the death animation of the giant skeleton is bad, he has all the time in the world to put himself
+into the position of rest to just burst after, make him burst into pieces while going in the pose of rest."
+
+The second take answered "too fast, not smooth" by laying the whole body down on its ribs over a second, the head
+turned onto its cheek, and only THEN letting the pieces go where they lay. A thing that is about to fall apart does
+not first arrange itself: the two were phases, one after the other (the same fault as legs curling under a frozen
+body, section 18). Now the keys are the same and the letting go is moved onto the fall: it starts as the left arm
+gives, the ribs let go 0.18 s after it, and it never reaches the floor whole. "Slow" is for what the creature DOES;
+what it is no longer holding falls as fast as things fall. The clip is 0.6 s shorter for it (7.0 to 6.4).
+
+- **What has not let go yet rides what it hangs from** (`fall_apart`). Before, a piece went from the clip's pose to
+  its own fall, so everything hanging from the ribs had to let go no later than they did, or it would have hung in
+  the air on the keys. Now a bone whose parent has fallen keeps the clip's own pose AGAINST that parent until its own
+  start: the skull goes down with the ribs for 7 frames, the neck still turning it over onto its cheek, and comes
+  off already on its way there. That turn is why it lands on the cheek (54 degrees from letting go, no flip, no
+  push) where the pieces' sum had always laid it on its mask: the second take's searched rest (`DEATH_LAID`) is
+  still where the neck is taking it.
+- **A piece starts with the speed it had as it rode**, read off the last two frames as they were DRAWN (riding
+  included), never the clip's keys. So what lets go of a spinning piece is flung: an upper arm let go two frames
+  after its pauldron (which gets a turn of its own) left at 52 studs a second and rolled 17 studs. A piece lets go
+  ON the frame of what it hangs from, or before it.
+- **Falling together is not coming apart.** With every piece let go inside a third of a second and nothing but
+  gravity, they fell in formation and the heap was the laid pose again. Each piece but the ribs gets a small push
+  level out from the ribs' middle (`burst`, at most 14 studs a second for a 25-stud creature) and the top ones a
+  little up (`pop`), and the pauldrons, neck and tail bones a turn. It reads as let go of, not blown up.
+- The ribs are a piece now too (with the crystal, and the Body bone, which the tail hangs from: the tail is let go
+  first, from its tip up, or it would swing through the floor on them).
+
+### What the user sent back (the first take, their words)
+
+"The hits are good, but the death is not smoothly at all, it goes too fast and at the final the skull makes a flip
+and lands straight on it's chin and somehow balances in with the chin."
+
+The first take was 3.6 s of ten quick beats: a catch that slapped down at 170 studs a second, a topple that slammed
+and threw the skull, which I had authored into a full turn in the air landing upright on its jaw (because the pieces'
+sum always laid it face down, and I wanted the face seen). Section 18's rules were known and not applied: I read
+"the most satisfying and juiciest" as more beats and harder impacts. For a death it is the opposite.
+
+| What they said | What it was | What settled it |
+| --- | --- | --- |
+| "not smoothly at all, it goes too fast" | every beat on its own clock at full speed: 1.3 to 2.8 studs a frame through the whole of it; rings and rocks that started at their peak (a jump of degrees in one frame); a 12 Hz shake; hands sped up into the floor and stopped dead | the same keys played on a slow clock (`DEATH_PACE`, `death_clock`: about 0.4 of their speed after the jolt, the clock coming to REST on the ribs' landing); rings start from nothing (`decay(..., phase=-pi/2)`); the shake at less than half; the hands' way to the floor eased at both ends; the tail and chains eased over the frames round them (`eased`: laid out by a floor rule a frame at a time, their tips flicked 0.9 studs between two frames, which only shows at this pace) |
+| "the skull makes a flip and lands straight on its chin and somehow balances" | an authored tumble ending on a pose the skull could not hold | nothing is thrown: the body is laid down and the neck turns the head onto the one rest that both STAYS and shows its face (on its left cheek, face out: `DEATH_LAID`, searched), and a piece may only sleep where its middle is over what it touches (`lies`) |
+
+### What it took
+
+- **The body's height is worked out from what must touch the floor.** A track of "how far the lowest point of the ribs
+  and pauldrons is over the floor" (`DEATH_OVER`), and the Body's height solved from it each frame whatever the turn
+  is (the hold on its claws, the push up, the drop as the arm gives; from `Break` the ribs are a piece of their own).
+- **The stance is already hunched, so a little pitch hides the face.** Body 30 with the neck and head 46 more showed a
+  player in front the top of the skull for a second. The face is the creature: the body may go over, and the neck and
+  head are keyed back against it (the hold is body 28, neck -8, head -5, then the look up at -24 and -17).
+- **`Arm.reach` may be called once a pose.** It takes the pauldron with the arm FROM WHERE IT FINDS IT, so a second
+  call tips it twice: the shoulders wandered studs across the body under a solve that called it thirty times.
+  `reach_again` puts the pauldron back as the trunk left it first.
+- **A planted hand is the forearm's own.** The Rise's hand (a world turn from the shoulder's height) bent the wrist 49
+  degrees sideways and 92 back here, where the forearm does not stand in a hole. The hand is left as it rests on its
+  forearm and the WRIST is solved so the three finger claws' points sit on their spot (`death_plant`: Newton's steps,
+  since moving the wrist turns the forearm and the hand with it; a fixed-point walk did not converge; warm-started
+  from the last frame asked for, tried again from over the spot). Then the elbow's pole decides everything: out to
+  the side the forearm lay flat and the knuckles went 3.9 studs under the floor; up and out in the WORLD (not the
+  chest's frame, which tips over with the body) it stands on its claws. Where a knuckle would still go under, the
+  spot is let up until it does not.
+- **The pieces' sum lays a skull with a flat mask on that mask, every time** (312 throws tried, forward and backward
+  spins: all face down), and its rubbing lets a piece "sleep" balanced on an edge. The first take authored a tumble
+  round that and was sent back. What holds: `lies` (a piece's middle must be over the patch of floor it touches, or
+  it is pushed on over and may not sleep), then the rest found by throwing the skull every way under that rule and
+  keeping the one that shows its face (on its cheek), then the least turning of neck and head that reaches it from
+  the ribs as they lie. The neck is too short to put it on the floor turned so; it hangs 2 studs over and drops.
+- **A clip's pace is one curve over the keys' own clock** (`death_clock`), so a retime is a list of numbers and the
+  hands' paths, the planted solve and the clutch stay as tuned. What a slow clock shows that a fast one hid: the
+  tail's tip flicking on the floor, a solver walking an elbow round its limit in steps (the reach was lowered out of
+  it), anything that starts at its peak.
+- **A piece that is thrown lets go ON the frame of the stop** (the first take), so it starts with the speed the clip
+  had it at: let go a frame later it only drops. Pieces are groups (`fall_apart`: a hand keeps its fingers, a
+  forearm its chains: thirteen loose finger bones were litter), and a piece that starts with its claws in the floor
+  is let up out of it and never popped.
+- **An arm whose forearm has fallen keeps its shape against the chest.** Still aimed at where its hand had been in the
+  world, the upper arm jumped 3.4 studs in a frame as the body toppled past it.
+- **Mirrored pair, staggered.** Guards dying the same death on the same frame is one death twice: the game plays
+  DeathLeft on the left guard and DeathRight on the right (two since 2026-12-05, one each side), 0.2 s apart
+  (`LichCore.GuardDies`).
+
+### In the game
+
+- `LichCore.GuardEnd()` is the end both sides time by: the Death once both its ids are in `GUARD_CLIPS` (they are,
+  since 2026-12-05: `upload_skeleton.py`), the Collapse until then. The server lays each guard's pile at its own `Down`, where its ribs lie (`LichCore.GuardPile`).
+- `doomsdayFx`: the soul torn out as it starts, the floor broken a little under each hand's claws, chips of bone
+  thrown from the ribs on `Break`, dust where they meet the floor on `Thud` (no crater), the mesh faded out from
+  `Down` over 1.1 s and gone 0.08 s before the clip ends (section 17). Cues named
+  and silent until their round: GuardDeath, GuardCatch, GuardThud, GuardHit (GuardFall is the bones down).
+- **Every clip is loaded as the guard comes into the world, and fetched at start** (`ContentProvider:PreloadAsync`).
+  A clip first loaded as it is played is still coming down, and the guard holds its rest pose for as long as that
+  takes: my reading of the "staying still and then despawning", though in the probe below the clips were already
+  cached and the end played. The body is also not shown before its Rise has a length.
+- **The Hit has no hurt behind it**: a guard cannot be hurt. It plays when an enemy's or a boss's warned blow lands
+  on a guard (`doomsdayFx.Struck`, told by TelegraphController's `strike`), never out of a blow the guard is
+  gathering (that blow is the server's), not twice in 1.4 s. Whether monsters should be able to kill a guard is the
+  user's to say.
+- The ror preview counts a clip baked for the local rig as uploaded, in its own copy of LichCore
+  (`preview_abilities.sh`), so a new clip is filmed through the game's code before it has an id.
+
+Checked: `measure`, Blender's mesh against the numpy skin (0.000006 studs), the FBX files read back, frames of the
+Blender films and of the ror films looked at; in a lobby playtest (a client probe on its own copy of `doomsdayFx`)
+the uploaded Rise, Idle and Collapse played on the engine's rig, staggered, the head going from 20 studs to 6 and the
+mesh fading out. Not checked: the new clips in the engine (not uploaded), a real cast through the server, the Hit
+from a real telegraph.
+
+Left, to ask about when the user sees them: the left hand's claws 0.5 studs into the breastbone while it holds the
+cage; the left bracer 0.8 into its own pauldron for about a quarter of a second as that hand goes down to the floor
+(routes for the wrist were swept: 0.8 was the least); the death is 6.4 s, the bosses' are 4 and 5.3; the right
+upper arm 0.5 into the collar bone and shoulder blade during the reach (the swing's known fault); pieces pass through
+each other on the floor.

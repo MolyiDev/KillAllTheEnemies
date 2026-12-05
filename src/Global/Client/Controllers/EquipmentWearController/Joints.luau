@@ -7,6 +7,10 @@
 -- another piece and nothing hits a wall.
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
 local roarPose = require(script.Parent.Parent.Parent.Utils.roarPose)
+local Brood = require(script.Parent.Brood)
+local BullTail = require(script.Parent.BullTail)
+local Phylactery = require(script.Parent.Phylactery)
+local Trophies = require(script.Parent.Trophies)
 
 local Tune = table.freeze({
 	-- The models' limits (make_rex.py JOINT_LIMITS), radians: each tail bone on the one before it, and the jaw open.
@@ -99,6 +103,13 @@ type TLink = {
 export type TRig = {
 	Tail: { TLink },
 	Jaw: TLink?,
+	-- The Brood set's legs, abdomen and fangs (Brood), nil for none.
+	Brood: Brood.TRig?,
+	-- The Phylactery's float, lid, skull, fire and chain, and the Trophy Belt's skulls and ring; nil for none.
+	Phylactery: Phylactery.TRig?,
+	Trophies: Trophies.TRig?,
+	-- The Minotaur's tail (BullTail), nil for none.
+	Bull: BullTail.TRig?,
 	SwayPhase: number,
 	BreathePhase: number,
 	Walk: number,
@@ -141,6 +152,8 @@ end
 
 -- The moving parts among `parts` (one piece's), or nil when it has none.
 function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
+	-- The bull's tail names its pieces Tail1 to Tail6 too: it is its own.
+	local bull = BullTail.Rig(parts)
 	local tail: { [number]: TLink } = {}
 	local count = 0
 	local jaw: TLink? = nil
@@ -152,14 +165,17 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 			jaw = linkOf(piece, pivot)
 			continue
 		end
-		local index = if string.sub(name, 1, #TAIL_PREFIX) == TAIL_PREFIX
+		local index = if not bull and string.sub(name, 1, #TAIL_PREFIX) == TAIL_PREFIX
 			then tonumber(string.sub(name, #TAIL_PREFIX + 1))
 			else nil
 		if not index then continue end
 		tail[index] = linkOf(piece, pivot)
 		count = math.max(count, index)
 	end
-	if count == 0 and not jaw then return nil end
+	local brood = Brood.Rig(parts)
+	local phylactery = Phylactery.Rig(parts)
+	local trophies = Trophies.Rig(parts)
+	if count == 0 and not jaw and not brood and not phylactery and not trophies and not bull then return nil end
 
 	local chain = table.create(count)
 	for index = 1, count do
@@ -176,6 +192,10 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	return {
 		Tail = chain,
 		Jaw = jaw,
+		Brood = brood,
+		Phylactery = phylactery,
+		Trophies = trophies,
+		Bull = bull,
 		SwayPhase = math.random() * math.pi * 2,
 		BreathePhase = math.random() * math.pi * 2,
 		Walk = 0,
@@ -192,6 +212,8 @@ end
 
 -- A trick's jolt: `seconds` how long a roar lasts.
 function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
+	local bull = rig.Bull
+	if bull then BullTail.Jolt(bull, jolt, now) end
 	if jolt == "Roar" then
 		rig.RoarFrom = now
 		rig.RoarSeconds = seconds or 1
@@ -212,6 +234,18 @@ function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 			link.YawVelocity += Tune.GROW_FLICK * aside * link.Weight
 		end
 	end
+end
+
+-- Its wearer killed something: the bull's tail lashes.
+function Joints.Lash(rig: TRig, now: number)
+	local bull = rig.Bull
+	if bull then BullTail.Lash(bull, now) end
+end
+
+-- Its wearer took a blow worth `share` of their health: the bull's tail flinches.
+function Joints.Flinch(rig: TRig, now: number, share: number)
+	local bull = rig.Bull
+	if bull then BullTail.Flinch(bull, now, share) end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it (both given as positive
@@ -342,6 +376,14 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart)
 	if #rig.Tail > 0 then stepTail(rig, dt, now, velocity, speed, turned) end
 	local jaw = rig.Jaw
 	if jaw then stepJaw(rig, jaw, dt, now) end
+	local brood = rig.Brood
+	if brood then Brood.Step(brood, dt, now, root) end
+	local phylactery = rig.Phylactery
+	if phylactery then Phylactery.Step(phylactery, dt, now) end
+	local trophies = rig.Trophies
+	if trophies then Trophies.Step(trophies, dt, now, root) end
+	local bull = rig.Bull
+	if bull then BullTail.Step(bull, dt, now, root) end
 	rig.IsFresh = false
 end
 

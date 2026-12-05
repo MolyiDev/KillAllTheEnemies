@@ -17,6 +17,8 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local CrosshairController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CrosshairController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
@@ -132,13 +134,18 @@ local function jolt(lost: number, max: number)
 	CameraController.Shake(shake, HIT_SHAKE_ROUGHNESS, Tune.HIT_SHAKE_SECONDS)
 end
 
--- Any player's body going down or a new one standing.
+-- Any player's body going down or a new one standing, and a blow it took flinching what it wears.
 local function trackDown(instanceId: number, current: number, max: number)
 	local characterEntity = getCharacterEntityFromInstanceId(instanceId)
 	if not characterEntity then return end
 	local player = getPlayerFromCharacterEntity(characterEntity)
 	if not player then return end
+	local was = healthOf[player]
 	healthOf[player] = Vector2.new(current, max)
+	if was and max > 0 and current > 0 and current < was.X then
+		local body = World:get(characterEntity, Components.Model)
+		if body then EquipmentWearController.Flinch(body, (was.X - current) / max) end
+	end
 	local isDown = max > 0 and current <= 0
 	if isDown == (downs[player] == true) then return end
 	if isDown then

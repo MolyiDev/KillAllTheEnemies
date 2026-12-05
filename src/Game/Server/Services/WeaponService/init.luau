@@ -25,6 +25,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
 local passives = require(script.Parent.Parent.Utils.passives)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
@@ -32,7 +33,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
-local TimeCore = require(ReplicatedStorage.Shared.Core.TimeCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -44,6 +45,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local Beat = require(script.Spells.Beat)
+local Chop = require(script.Spells.Chop)
 local Crack = require(script.Spells.Crack)
 local Dice = require(script.Spells.Dice)
 local Eye = require(script.Spells.Eye)
@@ -62,6 +64,7 @@ local GunsTune = GunsCore.Tune
 -- The code behind each TGunSpell: a new spell is a module in Spells/ and its line here.
 local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Beat = Beat,
+	Chop = Chop,
 	Crack = Crack,
 	Dice = Dice,
 	Eye = Eye,
@@ -238,6 +241,8 @@ local function equip(player: Player, characterEntity: jecs.Entity<any>, gun: TDa
 	if previous then previous.Tool:Destroy() end
 
 	local tool = template:Clone()
+	local character = humanoid.Parent
+	if character and character:IsA("Model") then bodySize.Fit(character, tool) end
 	humanoid:EquipTool(tool)
 	armed[player] = { Gun = gun, Tool = tool, CharacterEntity = characterEntity, NextShotAt = 0, ShotCount = 0 }
 	ServerNetworkWeapons.Equipped.Fire(player, gun.Id, steps[player] or 1)

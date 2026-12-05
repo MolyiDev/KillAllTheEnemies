@@ -496,6 +496,8 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- (Client/Utils/guitarMotion); a `Tip` as "Melee", on the strings under the strumming hand.
 -- "Whip": a bullwhip carried coiled in the right hand and cracked down the aim, its lash's bones turned by its own code
 -- (Client/Utils/whipMotion); a `Tip` as "Melee", where the lash leaves the handle.
+-- "Axe": a great axe carried at the ready in both hands and chopped across the front, posed by its own code
+-- (Client/Utils/axeMotion); a `Tip` as "Melee", at its spike.
 export type TGunHold =
 	"Rifle"
 	| "Pistol"
@@ -511,6 +513,7 @@ export type TGunHold =
 	| "Cup"
 	| "Guitar"
 	| "Whip"
+	| "Axe"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -541,7 +544,7 @@ export type TGunLob = {
 }
 
 -- A gun that shoots no bullet: its shots are dealt by WeaponService/Spells/<name>.
-export type TGunSpell = "Eye" | "Smack" | "Flask" | "Fireball" | "Dice" | "Beat" | "Strum" | "Crack"
+export type TGunSpell = "Eye" | "Smack" | "Flask" | "Fireball" | "Dice" | "Beat" | "Strum" | "Crack" | "Chop"
 
 -- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
 -- lay a debuff on that kind's hits (TEquipmentMark).
@@ -822,7 +825,19 @@ export type TGun = {
 --                  blasts what is round it.
 --   FoamCannon     a cone of foam: what it catches is held where it stands and takes more damage.
 --   OrbitalCannon  a beam from the sky, called on a spot, then going after a boss or the thickest crowd on its own.
-export type TAbilityKind = "Decoy" | "FoamCannon" | "OrbitalCannon"
+-- Designed, not built yet (PlanAbilities.md): no module on either side, so only the classes screen shows them.
+--   BullRush, GhostAxe, Frenzy           the Minotaur's.
+--   CorpseLance, GraveGrasp, Doomsday    the Lich's.
+export type TAbilityKind =
+	"Decoy"
+	| "FoamCannon"
+	| "OrbitalCannon"
+	| "BullRush"
+	| "GhostAxe"
+	| "Frenzy"
+	| "CorpseLance"
+	| "GraveGrasp"
+	| "Doomsday"
 
 -- The fields of TAbility a level can raise.
 export type TAbilityStat =
@@ -852,6 +867,8 @@ export type TAbility = {
 	Name: string,
 	-- What it does, in a line, for the lobby's classes screen.
 	Description: string?,
+	-- Its picture on a card while its kind has no model (AbilityPicture): an EIcons name.
+	Icon: string?,
 	-- Run Gold the first cast of a run costs. An ultimate has none: it is paid for in kills (ChargeKills).
 	Cost: number?,
 	-- What each cast adds to the next one's price, and what each cast adds to that step (AbilitiesCore.CastCost).
@@ -885,9 +902,48 @@ export type TAbility = {
 	TickSeconds: number?,
 	BossShare: number?,
 
+	-- BullRush: Speed is the charge's (studs a second), Duration how long it runs, Radius the heap's half width,
+	-- Damage what each body dumped takes before the heap's size is laid on. Range is Speed x Duration at level 1.
+	-- GhostAxe: Duration is how long the axe grows, Range and Radius the rectangle's length and half width at full
+	-- size, Damage its blow at full size.
+	-- Frenzy: Range is how far the leap goes, FlightSeconds how long it is in the air, Radius and Damage the
+	-- landing's, Duration how long the frenzy lasts after it. Its caster grows to Size times their own body, gains
+	-- BonusHealth of their max health, takes BlowsTaken of every blow, and casts each of their abilities free every
+	-- EmpoweredCooldown seconds. BonusDamage and BonusArea are added to their Damage and Area passives meanwhile, so
+	-- every weapon grows by them the way it does by a run card's or a worn piece's (PassivesCore.Shape).
+	Size: number?,
+	BonusHealth: number?,
+	BlowsTaken: number?,
+	BonusDamage: number?,
+	BonusArea: number?,
+	EmpoweredCooldown: number?,
+
+	-- CorpseLance: Radius is how near its caster a body must have died (or a pile of bones lie), Duration how many
+	-- seconds ago at the most, Range how far its spikes hunt, Damage each spike's.
+	-- GraveGrasp: Radius is the palm's reach (the hand is drawn Radius / LichCore.Grasp.HAND_RADIUS times its model),
+	-- Speed how fast it slides, Duration how long it slides at the most, Range how far from its caster it looks for
+	-- what to come down on, Damage the palm's blow.
+	-- Doomsday: Range and Radius are the ray's length and half width, Damage its blow, Duration how long the guards
+	-- strike, GuardDamage a guard's swing (a slam is more: LichCore.BLOWS), EmpoweredCooldown how soon Corpse Lance
+	-- comes back meanwhile.
+	GuardDamage: number?,
+
 	-- Bought with Gems in the lobby (AbilitiesCore.MAX_LEVEL - 1 entries): entry n is what level n + 1 sets, and holds
 	-- for every level above it.
 	Levels: { { TAbilityLevelStat } },
+}
+
+export type TPassiveKind = "Horns" | "Doom"
+
+-- A class's passive (PlanAbilities.md: a class above Rare has one): always on, never cast, bought or levelled. Shown on
+-- the classes screen's stage, its Description one short line.
+export type TClassPassive = {
+	Name: string,
+	Description: string,
+	-- Its picture: an EIcons name.
+	Icon: string,
+	-- The code behind it, once it is built (AbilityService/Passives, AbilityController/Passives).
+	Kind: TPassiveKind?,
 }
 
 -- Two abilities and an ultimate (PlanAbilities.md). A slot is an index into Abilities, the ultimate the one after.
@@ -900,6 +956,14 @@ export type TClass = {
 	Icon: string,
 	Abilities: { TAbility },
 	Ultimate: TAbility,
+	Passive: TClassPassive?,
+	-- The bundle that holds it, when only a bundle does (PlanEquipment.md section 8): what its card says while locked.
+	Bundle: string?,
+	-- Models in ReplicatedStorage.Models.Equipment every player of the class wears as part of their body (the
+	-- Minotaur's horns and tail), over whatever else is worn: drawn by EquipmentWearController, never owned or saved.
+	Marks: { string }?,
+	-- How big its players' bodies are, times any avatar's (the Minotaur a little bigger): nil for 1.
+	BodySize: number?,
 }
 
 -- A run upgrade, picked one of three after a cleared wave (UpgradesService). It lasts the run and is never saved.
@@ -977,7 +1041,7 @@ export type TEquipmentSet = {
 
 -- What a piece does on its own in a match, past its stats (TricksCore.TRICKS has each one's numbers and words): the
 -- code behind each is a kind module on each side (EquipmentTricksService/Tricks, EquipmentTricksController/Tricks).
-export type TEquipmentTrick = "Roar" | "BoneShield" | "Stomp"
+export type TEquipmentTrick = "Roar" | "BoneShield" | "Stomp" | "Impale" | "Bite" | "SilkTrail" | "SoulJar" | "Trophies"
 
 -- A piece of equipment, kept for good once got (TProfile.Equipment) and worn on the avatar while it is in its slot.
 export type TEquipment = {

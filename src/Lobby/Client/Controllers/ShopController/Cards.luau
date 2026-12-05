@@ -18,9 +18,13 @@ local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local Backdrop = require(script.Parent.Backdrop)
 local Parts = require(script.Parent.Parts)
+local Stage = require(script.Parent.Stage)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -130,6 +134,13 @@ local Timing = table.freeze({
 	TITLE_DELAY = 0.06,
 	TITLE_PX = 40,
 	PIP_PERIOD = 0.3,
+	-- The saving on the price (the bench's Slap and Plaque): slapped on or grown in STICKER_DELAY after the card is first
+	-- seen, over STICKER_IN.
+	STICKER_DELAY = 0.55,
+	STICKER_IN = 0.26,
+	-- A foil chip's light crosses it every FOIL_EVERY seconds of the idle clock, taking FOIL.
+	FOIL_EVERY = 2.6,
+	FOIL = 0.7,
 	-- The light crosses a waiting price every CALL_EVERY seconds of the shop's idle clock, CALL_AT into each.
 	CALL_EVERY = 3.5,
 	CALL_AT = 1.1,
@@ -137,6 +148,9 @@ local Timing = table.freeze({
 })
 
 local LOOKS = Parts.LOOKS
+local Looks = Parts.Looks
+-- What only a bundle gives is marked in this red (the bench's Exclusive "Tag").
+local EXCLUSIVE = Color3.fromRGB(240, 52, 72)
 
 export type TCardSpec = {
 	-- The card's top left in the scroll.
@@ -289,6 +303,19 @@ local function art(
 	}
 ): { Instance }
 	local edge = Layout.EDGE
+	if Looks.Art ~= "Showcase" then
+		return Backdrop.Build({
+			Look = Looks.Art,
+			Theme = Backdrop.ThemeOf(offer.Name, offer.Section),
+			Accent = look.Accent,
+			Size = size,
+			Edge = edge,
+			Shown = spec.Deal,
+			IsActive = spec.IsActive,
+			Center = look.Center,
+			IsShadeRight = look.Center.X < size.X * 0.3,
+		})
+	end
 	local at = UDim2.fromOffset(look.Center.X - edge, look.Center.Y - edge)
 	local back, front = Showcase.Build({
 		Look = look.Art,
@@ -378,7 +405,7 @@ end
 -- page is on show: `isOn`).
 local function sticker(state: Types.TShopState, offer: ShopCore.TOffer, isOn: (() -> boolean)?): Frame?
 	local saving = ShopCore.Saving(offer, os.time())
-	if saving < 0.05 then return nil end
+	if saving < 0.05 or Looks.Sticker ~= "Ribbon" then return nil end
 
 	return Ribbon.Build({
 		Corner = "TopRight",
@@ -393,6 +420,68 @@ local function sticker(state: Types.TShopState, offer: ShopCore.TOffer, isOn: ((
 		Delay = 0.5,
 		CallOrder = 1,
 		ZIndex = 7,
+	})
+end
+
+-- The saving on the price itself (the bench's Sticker looks): Slap, a red label tilted over the price's top right,
+-- slapped down from big as the card is first seen and nudged by the shop's call; Plaque, a flat plate with its middle
+-- on the price's top right corner, grown in with one flash, the call's light crossing it.
+local function priceSticker(
+	state: Types.TShopState,
+	offer: ShopCore.TOffer,
+	center: Vector2,
+	priceSize: Vector2,
+	since: () -> number,
+	called: () -> number
+): Frame?
+	local saving = ShopCore.Saving(offer, os.time())
+	-- A Gem pack says its bonus in its own tag instead.
+	if saving < 0.05 or Looks.Sticker == "Ribbon" or offer.Section == "Gems" then return nil end
+
+	local isSlap = Looks.Sticker == "Slap"
+	local tall = if priceSize.Y > 70 then 40 else 34
+	local landed = derive(function(): number
+		return Progress(since(), Timing.STICKER_DELAY, Timing.STICKER_IN)
+	end)
+	local flash = derive(function(): number
+		local after = since() - Timing.STICKER_DELAY - Timing.STICKER_IN
+		return if after > 0 and after < 0.3 then 1 - after / 0.3 else 0
+	end)
+	return create("Frame")({
+		Name = "Saving",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = if isSlap
+			-- Over the price's right half: on its left it lay over the gift beside it.
+			then UDim2.fromOffset(center.X + priceSize.X * 0.2, center.Y - priceSize.Y / 2 - 8)
+			else UDim2.fromOffset(center.X + priceSize.X / 2 - 4, center.Y - priceSize.Y / 2 + 2),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, tall),
+		Rotation = if isSlap then -8 else 0,
+		BackgroundTransparency = 1,
+		ZIndex = 8,
+		Visible = function()
+			return not Parts.IsOwned(state, offer) and landed() > 0
+		end,
+		create("UIScale")({
+			Scale = function()
+				local t = landed()
+				local nudge = if isSlap then 0.08 * Motion.Bump(called()) else 0
+				return if isSlap then 1.7 - 0.7 * Motion.Decelerate(t) + nudge else 0.6 + 0.4 * Motion.Out(t)
+			end,
+		}),
+		Components.Tag({
+			Accent = if isSlap then EXCLUSIVE else Palette.Pink,
+			Text = if isSlap then `SAVE {math.floor(saving * 100)}%` else `-{math.floor(saving * 100)}%`,
+			Height = tall,
+			TextSize = math.round(tall * 0.6),
+			Pad = math.round(tall * 0.38),
+			Flash = flash,
+		}, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			ZIndex = 8,
+			if isSlap then nil else Components.Sheen(called, 9),
+		}),
 	})
 end
 
@@ -427,12 +516,15 @@ local function buy(
 				then UDim2.fromOffset(center.X, center.Y - priceSize.Y / 2 - Layout.WAS_OVER + Layout.WAS_TEXT)
 				else UDim2.fromOffset(giftX - gift / 2 - Layout.WAS_GAP, center.Y),
 			Visible = function()
-				return not Parts.IsOwned(state, offer)
+				return not Parts.IsOwned(state, offer) and Looks.Sticker == "Ribbon"
 			end,
 		})
 	end
 
 	return {
+		priceSticker(state, offer, center, priceSize, since, called or function()
+			return 1
+		end),
 		Parts.Price(
 			state,
 			actions,
@@ -442,31 +534,54 @@ local function buy(
 			{ Position = UDim2.fromOffset(center.X, center.Y) },
 			called
 		),
-		Parts.Gift(actions, offer, gift, {
-			Position = UDim2.fromOffset(giftX, center.Y),
-		}),
+		-- An offer with no gift product made yet cannot be given: no button for it.
+		if offer.GiftProductId ~= 0
+			then Parts.Gift(actions, offer, gift, {
+				Position = UDim2.fromOffset(giftX, center.Y),
+			})
+			else nil,
 		was,
 	}
 end
 
--- What an offer gives, one line each, in the order it lists them: a gun with its rarity, a class, its Gems.
+-- What an offer gives, one line each, in the order it lists them: a gun or a piece with its rarity, a class, its Gems.
 local function contents(
 	offer: ShopCore.TOffer,
 	now: number
-): { { Text: string, Kind: string, Color: Color3, IsInk: boolean } }
+): { { Text: string, Kind: string, Color: Color3, IsInk: boolean, IsExclusive: boolean? } }
 	local items = {}
 	for _, content in offer.Contents do
 		if content.Kind == "Gun" or content.Kind == "FeaturedGun" then
 			local name = if content.Kind == "Gun" then content.Name :: string else ShopCore.FeaturedGun(now)
-			local rarity = Parts.RARITIES[LoadoutCore.ByName[name].Rarity]
+			local data = LoadoutCore.ByName[name]
+			local rarity = Parts.RARITIES[data.Rarity]
 			table.insert(items, {
 				Text = `+ {string.upper(name)}`,
 				Kind = rarity.Text,
 				Color = rarity.Accent,
 				IsInk = rarity.IsInk,
+				IsExclusive = data.Bundle ~= nil,
 			})
 		elseif content.Kind == "Class" then
-			table.insert(items, { Text = "+ HUMAN", Kind = "CLASS", Color = Palette.Pink, IsInk = false })
+			local class = DataCore.Classes.ById[content.ClassId :: number]
+			table.insert(items, {
+				Text = `+ {string.upper(if class then class.Name else "Human")}`,
+				Kind = "CLASS",
+				Color = Palette.Pink,
+				IsInk = false,
+				IsExclusive = class ~= nil and class.Bundle ~= nil,
+			})
+		elseif content.Kind == "Equipment" then
+			local piece = EquipmentCore.ByName[content.Name :: string]
+			local rarity = Parts.RARITIES[piece.Rarity]
+			table.insert(items, {
+				Text = `+ {string.upper(content.Name :: string)}`,
+				Kind = rarity.Text,
+				Color = rarity.Accent,
+				IsInk = rarity.IsInk,
+				-- No boss drops it and nobody starts with it: a bundle is the only way to it.
+				IsExclusive = piece.Drop == nil and not piece.EarlyUnlock,
+			})
 		elseif content.Kind == "Gems" then
 			table.insert(items, {
 				Text = `+{Components.Commas(content.Amount :: number)}`,
@@ -481,8 +596,9 @@ local function contents(
 end
 
 -- A column of what an offer gives from `top`, punched one after another as the card (or its page) comes on show
--- (`since`) and again as it cheers.
-local function chips(cheer, since: () -> number, items: { any }, top: number): { Instance }
+-- (`since`) and again as it cheers. What only a bundle gives is marked on the bench's Exclusive look: Tag, a red
+-- EXCLUSIVE tag after its chip; Foil, the chip itself in gold saying EXCLUSIVE, the idle clock's light crossing it.
+local function chips(state: Types.TShopState, cheer, since: () -> number, items: { any }, top: number): { Instance }
 	local built = {}
 	for index, item in items do
 		local pop = derive(function(): number
@@ -491,13 +607,81 @@ local function chips(cheer, since: () -> number, items: { any }, top: number): {
 			local cheered = Motion.Bump((cheer.Since() - 0.1 - stagger) / Timing.CHIP_POP)
 			return math.max(arrive, cheered)
 		end)
-		built[index] = Parts.Pair(item.Text, item.Kind, item.Color, item.IsInk, pop, {
+		local place = UDim2.fromOffset(Layout.LEFT, top + Layout.CHIP_STEP * (index - 1) + Layout.CHIP / 2)
+		local isMarked = item.IsExclusive and Looks.Exclusive ~= "None"
+		local isFoil = isMarked and Looks.Exclusive == "Foil"
+		local chip = Parts.Pair(
+			item.Text,
+			if isFoil then "EXCLUSIVE" else item.Kind,
+			if isFoil then Palette.Gold else item.Color,
+			if isFoil then true else item.IsInk,
+			pop,
+			if isMarked then { LayoutOrder = 1 } else { AnchorPoint = Vector2.new(0, 0.5), Position = place },
+			Layout.CHIP
+		)
+		if isFoil then
+			local stagger = 0.18 * (index - 1)
+			Components.Sheen(function(): number
+				local t = ((state.PageShown() - stagger) % Timing.FOIL_EVERY) / Timing.FOIL
+				return if t > 0 and t < 1 then t else 1
+			end, 6).Parent =
+				chip
+		end
+		if not isMarked or isFoil then
+			if isFoil then
+				chip.AnchorPoint = Vector2.new(0, 0.5)
+				chip.Position = place
+			end
+			built[index] = chip
+			continue
+		end
+		built[index] = create("Frame")({
+			Name = "Exclusive",
 			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.LEFT, top + Layout.CHIP_STEP * (index - 1) + Layout.CHIP / 2),
-		}, Layout.CHIP)
+			Position = place,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.CHIP),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, 10),
+			}),
+			chip,
+			Components.Tag({
+				Accent = EXCLUSIVE,
+				Text = "EXCLUSIVE",
+				Icon = EIcons.Star,
+				Height = Layout.CHIP - 6,
+				TextSize = math.round((Layout.CHIP - 6) * 0.55),
+				Pad = 12,
+				Flash = pop,
+			}, {
+				LayoutOrder = 2,
+				create("UIScale")({
+					Scale = function()
+						return 1 + 0.14 * pop()
+					end,
+				}),
+			}),
+		})
 	end
 
 	return built
+end
+
+-- How many of an offer's things only a bundle gives.
+local function exclusives(items: { any }): number
+	local count = 0
+	for _, item in items do
+		if item.IsExclusive then
+			count += 1
+		end
+	end
+
+	return count
 end
 
 -- A row of tags from (`left`, `top`), left to right.
@@ -649,8 +833,10 @@ local function featuredPage(state: Types.TShopState, actions: Types.TShopActions
 		Pieces = {
 			art(state, page, offer, size, {
 				Art = "Orbit",
+				-- The weapons stage's look is in the gun's rarity; a painted face is in the page's own pink, so it agrees
+				-- with the card's edge and title.
 				Accent = function(): Color3
-					return rarity().Accent
+					return if Looks.Art == "Showcase" then rarity().Accent else accent
 				end,
 				Center = center,
 				Diameter = 600,
@@ -674,8 +860,21 @@ local function featuredPage(state: Types.TShopState, actions: Types.TShopActions
 				Parts.Tag(rarity().Text, rarity().Accent, rarity().IsInk, false, nil, Layout.TAG),
 				Parts.Tag(`TIER {if data then data.Tier else 4} WEAPON`, Palette.Gold, false, true, nil, Layout.TAG),
 			}),
-			chips(cheer, page.Since, items, Layout.WIDE_CHIPS),
-			gun(gunName, page.Light, center, Vector2.new(640, 340), 3),
+			chips(state, cheer, page.Since, items, Layout.WIDE_CHIPS),
+			if Looks.Hero == "Picture"
+				then gun(gunName, page.Light, center, Vector2.new(640, 340), 3)
+				else Stage.Gun({
+					Model = gunName,
+					Look = Looks.Hero,
+					IsActive = page.IsActive,
+					Shown = page.Deal,
+					Light = page.Light,
+				}, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(center.X, center.Y + 10),
+					Size = UDim2.fromOffset(720, 420),
+					ZIndex = 3,
+				}),
 			overPrice(size, "LEAVES THE SHOP IN", function(): string
 				state.Clock()
 				return Parts.Countdown(state.FeaturedEndsAt() - os.time())
@@ -685,15 +884,29 @@ local function featuredPage(state: Types.TShopState, actions: Types.TShopActions
 	}
 end
 
--- His GUNSLINGER BUNDLE card: the class bundle, its vest in the classes stage's spotlight (its gun is a line of what
--- it gives, never a model beside the picture), and what it is all worth.
-local function bundlePage(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
-	local offer = ShopCore.ByName.SurvivorBundle
+-- His GUNSLINGER BUNDLE card: a class bundle (`name`), its picture in the classes stage's spotlight (its gun is a line
+-- of what it gives, never a model beside the picture), and what it is all worth. `kind` is its tag's word.
+local function bundlePage(
+	state: Types.TShopState,
+	actions: Types.TShopActions,
+	page: TPage,
+	name: string,
+	kind: string
+): TPageBuilt
+	local offer = ShopCore.ByName[name]
 	local look = LOOKS[offer.Name]
 	local size = Layout.FEATURED
 	local accent = look.Accent
 	local cheer = Parts.Cheer(state, offer.Name)
 	local center = Vector2.new(Layout.HERO_X, Layout.HERO_Y)
+	local items = contents(offer, os.time())
+	-- A bundle named after its class has the class for its title: its line is not listed again, as the featured gun's
+	-- is not.
+	local first = offer.Contents[1]
+	local class = if first.Kind == "Class" then DataCore.Classes.ById[first.ClassId :: number] else nil
+	-- Counted before the class's line goes: the class is one of the things only the bundle gives.
+	local onlyHere = exclusives(items)
+	if class and string.upper(class.Name) == offer.Title then table.remove(items, 1) end
 
 	return {
 		Accent = accent,
@@ -708,27 +921,59 @@ local function bundlePage(state: Types.TShopState, actions: Types.TShopActions, 
 				FloorSize = Vector2.new(460, 84),
 			}),
 			Parts.Tag(
-				"LIMITED BUNDLE",
+				kind,
 				accent,
 				true,
 				false,
 				{ Position = UDim2.fromOffset(Layout.LEFT, Layout.WIDE_TAG) },
 				Layout.TAG
 			),
-			title("SURVIVOR", "BUNDLE", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, page.Shift),
+			title(offer.Title, offer.Subtitle or "", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, page.Shift),
 			tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
 				Parts.Tag("CLASS", Palette.Pink, false, false, nil, Layout.TAG),
 				Parts.Tag(`{#offer.Contents} ITEMS`, accent, false, true, nil, Layout.TAG),
+				if Looks.Exclusive ~= "None" and onlyHere > 0
+					then Components.Tag({
+						Accent = if Looks.Exclusive == "Foil" then Palette.Gold else EXCLUSIVE,
+						IsInk = Looks.Exclusive == "Foil",
+						Text = `{onlyHere} BUNDLE-ONLY`,
+						Icon = EIcons.Star,
+						Height = Layout.TAG,
+						TextSize = math.round(Layout.TAG * 0.6),
+						Pad = math.round(Layout.TAG * 0.4),
+					})
+					else nil,
 			}),
-			chips(cheer, page.Since, contents(offer, os.time()), Layout.WIDE_CHIPS),
-			picture(look.Picture, center, 300, page.Light, cheer),
+			chips(state, cheer, page.Since, items, Layout.WIDE_CHIPS),
+			if Looks.Hero == "Picture"
+				then picture(look.Picture, center, 300, page.Light, cheer)
+				else Stage.Bundle({
+					Bundle = name,
+					Look = Looks.Hero,
+					IsActive = page.IsActive,
+					Shown = page.Deal,
+				}, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					-- A little over the middle, so the slam lands clear of the pips under it.
+					Position = UDim2.fromOffset(center.X, Layout.FEATURED.Y / 2 - Layout.EDGE - 18),
+					Size = UDim2.fromOffset(620, Layout.FEATURED.Y - 2 * Layout.EDGE),
+					ZIndex = 3,
+				}),
 			overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer, os.time()))} GEMS`),
 			buy(state, actions, offer, size, true, page.Since, page.Called),
 		},
 	}
 end
 
-local PAGES = table.freeze({ Featured = featuredPage, SurvivorBundle = bundlePage })
+local PAGES = table.freeze({
+	Featured = featuredPage,
+	MinotaurBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "MinotaurBundle", "CLASS BUNDLE")
+	end,
+	LichBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "LichBundle", "CLASS BUNDLE")
+	end,
+})
 
 -- His arrow plaque under the thing on show: `step` -1 turns back, 1 on. The glyph leans the way it goes under the hand.
 local function arrow(actions: Types.TShopActions, step: number, x: number): TextButton
@@ -966,7 +1211,7 @@ function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions,
 		}),
 		Parts.Tag("ONE TIME OFFER", accent, true, false, { Position = UDim2.fromOffset(Layout.LEFT, 36) }, Layout.TAG),
 		title("STARTER", "PACK", accent, 86, Layout.TITLE),
-		chips(cheer, since, contents(offer, os.time()), 226),
+		chips(state, cheer, since, contents(offer, os.time()), 226),
 		picture(look.Picture, center, 300, light, cheer),
 		buy(state, actions, offer, size, false, since),
 		sticker(state, offer),

@@ -15,6 +15,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GamepadController = require(script.Parent.GamepadController)
 local KeybindsController = require(script.Parent.KeybindsController)
+local Steer = require(script.Parent.AbilityController.Steer)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -59,6 +60,11 @@ local Tune = table.freeze({
 	-- Shakes landing together add up to at most a blast's: a pack of exploders going off at once is one blow.
 	SHAKE_MAX_MAGNITUDE = 4,
 	RECOIL_REST = 1e-7,
+	-- A body an ability runs is turned onto its way at STEER_TURN_RATE (a second, eased) and, once the ability lets it
+	-- go, back onto the aim at STEER_BACK_RATE until within STEER_BACK_DONE radians of it.
+	STEER_TURN_RATE = 18,
+	STEER_BACK_RATE = 11,
+	STEER_BACK_DONE = rad(2),
 	-- The dot's width at 1920x1080, and its floor in pixels. Kept even: the dot is centred on the mouse, and an odd
 	-- width would put its edges on half pixels.
 	DOT_PIXELS = 6,
@@ -163,6 +169,8 @@ local dotMouse = Vector2.zero
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 local isBodyDead = false
+-- An ability has turned the body to the way it runs: the turn back onto the aim is eased until it is there.
+local isTurningBack = false
 local isGrounded = true
 local bobDistance = 0
 local bobAmount = 0
@@ -540,20 +548,38 @@ end
 
 -- Locked, the body faces along the aim. CameraRelative rotation, with the camera off to one side, left the body facing
 -- away from the aim, further left the more the view tipped down.
-local function faceAim(look: Vector3)
+-- An ability running the body (AbilityController's Steer.Face: a charge, a leap) faces it the way it goes instead,
+-- locked or not, turned onto that way and afterwards back onto the aim rather than snapped.
+local function faceAim(look: Vector3, dt: number)
 	local humanoid = selfHumanoid
 	local root = selfRoot
 	if not humanoid or not root then return end
 
-	local shouldFaceAim = isMouseLocked and not isBodyDead
+	local way = if isBodyDead then nil else Steer.Face
+	local shouldFaceAim = (isMouseLocked or way ~= nil) and not isBodyDead
 	if shouldFaceAim ~= CameraController.IsFacingAim then
 		CameraController.IsFacingAim = shouldFaceAim
 		humanoid.AutoRotate = not shouldFaceAim
 	end
+	isTurningBack = shouldFaceAim and (way ~= nil or isTurningBack)
 	if not shouldFaceAim then return end
 
 	-- The view's pitch is clamped short of straight down, so the flat look never vanishes.
-	root.CFrame = CFrame.lookAlong(root.Position, Vector3.new(look.X, 0, look.Z))
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	if isTurningBack then
+		-- Eased onto the ability's way, or back onto the aim until it is there.
+		local toward = way or flatLook
+		local facing = root.CFrame.LookVector
+		local current = math.atan2(-facing.X, -facing.Z)
+		local delta = (math.atan2(-toward.X, -toward.Z) - current + math.pi) % (2 * math.pi) - math.pi
+		if way or math.abs(delta) >= Tune.STEER_BACK_DONE then
+			local rate = if way then Tune.STEER_TURN_RATE else Tune.STEER_BACK_RATE
+			root.CFrame = CFrame.new(root.Position) * CFrame.Angles(0, current + delta * (1 - math.exp(-rate * dt)), 0)
+			return
+		end
+		isTurningBack = false
+	end
+	root.CFrame = CFrame.lookAlong(root.Position, flatLook)
 end
 
 -- The dot sits on the mouse, which a lock holds at the centre. A touch screen has no mouse to follow, so it shows the
@@ -792,7 +818,7 @@ local function update(dt: number)
 		aimCFrame *= CFrame.new(Tune.FIRST_PERSON_OFFSET:Lerp(Tune.SHOULDER_OFFSET * lockBlend, headAlpha))
 	end
 	CameraController.AimCFrame = aimCFrame
-	faceAim(aimCFrame.LookVector)
+	faceAim(aimCFrame.LookVector, dt)
 
 	local render = aimCFrame
 	if shotRoll ~= 0 then

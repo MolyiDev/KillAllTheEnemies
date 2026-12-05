@@ -1,0 +1,26 @@
+-- The local player as the ability kinds need it, a leaf so they never require AbilityController: written by
+-- AbilityController, read by its kinds; the ultimate's times are the one thing a kind writes.
+local Local = {}
+
+Local.Character = nil :: Model?
+-- The local character's id on the wire: 0 until the server's first State for it.
+Local.Id = 0
+-- What the crosshair is over on the arena from the local body `root` (AbilityController's own aim, set as it loads):
+-- for a kind that aims between presses (the Ghost Axe's rectangle).
+Local.AimPoint = nil :: ((root: BasePart) -> Vector3)?
+-- A ray for sight where the local player plays (the arena, or the range's hall: WeaponController.SightParams), set
+-- as AbilityController loads: for a kind that feels its way ahead of the server (Bull Rush's wall).
+Local.Sight = nil :: ((origin: Vector3, direction: Vector3) -> (RaycastResult?, number))?
+-- The GameClock until which the local player's ultimate is out (0 for none), and how long it lasts.
+Local.UltimateUntil = 0
+Local.UltimateSeconds = 0
+-- The GameClock until which an ultimate empowers the local player's abilities (0 for none): free meanwhile, each
+-- back EmpoweredCooldown seconds after its last cast. Written by the ultimate's kind.
+Local.EmpoweredUntil = 0
+Local.EmpoweredCooldown = 0
+-- The kinds of ability it makes free and quick: nil for every one (a Doomsday's Corpse Lance alone).
+Local.EmpoweredKinds = nil :: { [string]: true }?
+-- How many times their own body the ultimate has made the local player meanwhile: what their abilities grow by.
+Local.EmpoweredSize = 1
+
+return Local

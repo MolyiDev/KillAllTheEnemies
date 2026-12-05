@@ -1,0 +1,106 @@
+-- The level rewards (LevelRewardsCore): where each player's two rows stand, told to their screen (LevelRewards.State),
+-- and claiming them. A claim pays every reward from the row's last claimed level up to the one asked, never past the
+-- player's level; the premium row needs its pass.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+local ServerNetworkLevelRewards = NetworkMeta.Server.LevelRewards
+local ClientNetworkLevelRewards = NetworkMeta.Client.LevelRewards
+
+-- The Claim's row byte.
+local ROW_BOTH = 0
+local ROW_FREE = 1
+local ROW_PREMIUM = 2
+
+local LevelRewardsService = {}
+
+-- The last State each player was sent, so a profile change that does not touch it sends nothing.
+local lastState: { [Player]: string } = {}
+
+local function send(player: Player, profile: TProfile.TProfile, isForced: boolean?)
+	local free, premium = LevelRewardsCore.ClaimedOf(profile)
+	local hasPremium = LevelRewardsCore.HasPremium(profile)
+	local isRestricted = ShopService.IsRandomRestricted(player)
+	local key = `{free}|{premium}|{hasPremium}|{isRestricted}`
+	if not isForced and lastState[player] == key then return end
+	lastState[player] = key
+	ServerNetworkLevelRewards.State.Fire(player, free, premium, hasPremium, isRestricted)
+end
+
+-- Pays `row` from level `from` to `to` into the profile.
+local function pay(
+	profile: TProfile.TProfile,
+	row: LevelRewardsCore.TRow,
+	from: number,
+	to: number,
+	isRestricted: boolean
+)
+	if from > to then return 0 end
+	local sum = LevelRewardsCore.Sum(row, from, to, isRestricted)
+	profile.Gems += sum.Gems
+	if sum.Spins > 0 then
+		local spins = profile.Spins or { Day = 0, Used = 0, Bought = 0 }
+		spins.Bought += sum.Spins
+		profile.Spins = spins
+	end
+	if sum.Brews > 0 then
+		local mutation = profile.Mutation or PotionsCore.Empty()
+		mutation.BrewsBought = (mutation.BrewsBought or 0) + sum.Brews
+		profile.Mutation = mutation
+	end
+
+	return sum.Gems
+end
+
+LevelRewardsService.OnDataLoaded = function(player: Player)
+	local profile = DatabaseService.Get(player)
+	if profile then send(player, profile, true) end
+end :: TPlayerEvents.OnDataLoaded
+
+LevelRewardsService.OnPlayerDisconnected = function(player: Player)
+	lastState[player] = nil
+end :: TPlayerEvents.OnPlayerDisconnected
+
+-- A level gained, a pass bought or a claim made changes what the screen shows; so does PolicyService's answer, which
+-- fires this too (ShopService).
+DatabaseService.OnProfileChanged:Connect(send)
+
+-- The claim needs no character: the rewards are the player's own, claimed from the menu. What is claimable is worked
+-- out again inside the write, on the profile as it is then.
+ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: number)
+	if row ~= ROW_BOTH and row ~= ROW_FREE and row ~= ROW_PREMIUM then return end
+	local isRestricted = ShopService.IsRandomRestricted(player)
+	local freeFrom, freeTo, premiumFrom, premiumTo, gems = 0, 0, 0, 0, 0
+	local hasClaimed = DatabaseService.Update(player, function(profile)
+		local free, premium = LevelRewardsCore.ClaimedOf(profile)
+		local upTo = if row == ROW_BOTH then profile.Level else math.min(level, profile.Level)
+		local newFree, newPremium = free, premium
+		if row ~= ROW_PREMIUM then newFree = math.max(free, upTo) end
+		if row ~= ROW_FREE and LevelRewardsCore.HasPremium(profile) then newPremium = math.max(premium, upTo) end
+		if newFree == free and newPremium == premium then return false end
+
+		gems = pay(profile, "Free", free + 1, newFree, isRestricted)
+			+ pay(profile, "Premium", premium + 1, newPremium, isRestricted)
+		profile.LevelRewards = { Free = newFree, Premium = newPremium }
+		freeFrom, freeTo, premiumFrom, premiumTo = free + 1, newFree, premium + 1, newPremium
+		return true
+	end)
+
+	-- The write sent the new State (OnProfileChanged); a refused one sends the State as it stands, so the screen waiting
+	-- on an answer is put right.
+	if not hasClaimed then
+		local profile = DatabaseService.Get(player)
+		if profile then send(player, profile, true) end
+	end
+	ServerNetworkLevelRewards.Claimed.Fire(player, freeFrom, freeTo, premiumFrom, premiumTo, gems)
+end)
+
+return Ignis.Register(LevelRewardsService)

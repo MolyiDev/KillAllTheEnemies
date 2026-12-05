@@ -8,3 +8,12 @@ event Cast {
 	call: SingleAsync,
 	data: (u8, Vec.Type)
 }
+
+-- The caster's own Bull Rush is about to meet a wall: its client sees it first, a round trip ahead. Only the claim:
+-- the server looks for the wall itself. (seconds until the charge meets it, by the client's count)
+event BullRushWall {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: f32
+}

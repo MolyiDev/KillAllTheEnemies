@@ -2,6 +2,7 @@
 -- what it holds and costs, the featured gun of the moment, and what the passes add. A pass or a bundle is kept in the
 -- profile by its Name (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
@@ -63,6 +64,11 @@ local function gun(name: string): TContent
 	assert(LoadoutCore.ByName[name], `ShopCore: no gun named {name}`)
 	assert(not LoadoutCore.ByName[name].IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
 	return { Kind = "Gun", Name = name }
+end
+
+local function piece(name: string): TContent
+	assert(EquipmentCore.ByName[name], `ShopCore: no piece of equipment named {name}`)
+	return { Kind = "Equipment", Name = name }
 end
 
 local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer
@@ -129,17 +135,40 @@ ShopCore.OFFERS = table.freeze({
 		Contents = { { Kind = "FeaturedGun" }, gems(5000) },
 		Rarity = "Mythic",
 	},
+	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems.
 	{
-		Name = "SurvivorBundle",
+		Name = "MinotaurBundle",
 		Section = "Featured",
-		Title = "SURVIVOR",
+		Title = "MINOTAUR",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Human class\n- M107 (heavy sniper)\n- 15,000 Gems",
-		Robux = 499,
+		Description = "Grants the following:\n- Minotaur class\n- Double Axe\n- Trophy Belt\n- 2,000 Gems",
+		Robux = 849,
 		ProductId = 0,
-		GamePassId = EGamePasses.SurvivorBundle,
-		GiftProductId = EProducts.GiftSurvivorBundle,
-		Contents = { { Kind = "Class", ClassId = EClassesIds.Human }, gun("Heavy Sniper"), gems(15000) },
+		GamePassId = EGamePasses.MinotaurBundle,
+		GiftProductId = EProducts.GiftMinotaurBundle,
+		Contents = {
+			{ Kind = "Class", ClassId = EClassesIds.Minotaur },
+			gun("Double Axe"),
+			piece("Trophy Belt"),
+			gems(2000),
+		},
+	},
+	{
+		Name = "LichBundle",
+		Section = "Featured",
+		Title = "LICH",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Lich class\n- Eye Book\n- Phylactery\n- 2,000 Gems",
+		Robux = 899,
+		ProductId = 0,
+		GamePassId = EGamePasses.LichBundle,
+		GiftProductId = EProducts.GiftLichBundle,
+		Contents = {
+			{ Kind = "Class", ClassId = EClassesIds.Lich },
+			gun("Eye Book"),
+			piece("Phylactery"),
+			gems(2000),
+		},
 	},
 	{
 		Name = "StarterPack",
@@ -156,12 +185,13 @@ ShopCore.OFFERS = table.freeze({
 		Name = "ArsenalBundle",
 		Section = "Bundles",
 		Title = "ARSENAL BUNDLE",
-		Description = "Grants the following:\n- UZI\n- SPAS-12\n- Dragunov\n- M249 SAW",
+		Description = "Grants the following:\n- Multi Pistol\n- Auto Shotgun\n- Grenade Launcher\n- Laser Cannon",
 		Robux = 599,
 		ProductId = 0,
 		GamePassId = EGamePasses.ArsenalBundle,
 		GiftProductId = EProducts.GiftArsenalBundle,
-		Contents = { gun("UZI"), gun("Pump Shotgun"), gun("Sniper"), gun("Machine Gun") },
+		-- One of every tier, each a step past the Gems ladder's plain guns, the last a Legendary.
+		Contents = { gun("Multi Pistol"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Laser Cannon") },
 	},
 	gemPack("GemsSmall", 2500, 99),
 	gemPack("GemsMedium", 7000, 249),
@@ -191,6 +221,12 @@ ShopCore.OFFERS = table.freeze({
 		"One more potion slot in the Mutation Lab: drink one more potion every match."
 	),
 	pass("ExtraBrew", "EXTRA DAILY BREW", 129, "One more free brew in the Mutation Lab, every day.", true),
+	pass(
+		"LevelPass",
+		"PREMIUM REWARDS",
+		499,
+		"A second, bigger reward on every level, and every one you have already passed."
+	),
 } :: { TOffer })
 
 ShopCore.ByName = {} :: { [string]: TOffer }

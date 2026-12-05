@@ -5,9 +5,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
+local EquipmentParts = require(script.Parent.Parent.EquipmentController.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -78,6 +80,9 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 	},
 	ExtraBrew = {
 		{ Count = 1, Text = "FREE DAILY BREW, EVERY DAY", Accent = Palette.Violet, Picture = EIcons.Cauldron },
+	},
+	LevelPass = {
+		{ Count = 1, Text = "REWARD ON EVERY LEVEL", Accent = Palette.Pink, Picture = EIcons.Rank },
 	},
 })
 
@@ -170,6 +175,16 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext, featuredGu
 				Accent = Palette.Pink,
 				Picture = if class then class.Icon else EIcons.ClassHuman,
 				Tag = { Text = "CLASS", Color = Palette.Pink, IsInk = false },
+			})
+		elseif content.Kind == "Equipment" then
+			local item = EquipmentCore.ByName[content.Name :: string]
+			local rarity = Parts.RARITIES[item.Rarity]
+			table.insert(rows, {
+				Text = string.upper(item.Name),
+				Accent = rarity.Accent,
+				-- Its slot's mark, as the equipment page draws it.
+				Picture = EquipmentParts.SLOT_GLYPHS[item.Slot],
+				Tag = { Text = rarity.Text, Color = rarity.Accent, IsInk = rarity.IsInk },
 			})
 		end
 	end

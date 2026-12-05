@@ -1,0 +1,215 @@
+-- The match's field for the class abilities (AbilityService.SetField): its enemies (one DamageMultiple a blow, moved
+-- by EnemyMovementService), the game clock, the arena's floor and nav grid, run Gold and cards, and the kills that fill
+-- the ultimate. Installed once by MatchService as it starts.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local jecs = require(ReplicatedStorage.Packages.jecs)
+local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
+local BossService = require(ServerScriptService.Server.Services.BossService)
+local CharacterService = require(ServerScriptService.Server.Services.CharacterService)
+local DebuffsService = require(ServerScriptService.Server.Services.DebuffsService)
+local EconomyService = require(ServerScriptService.Server.Services.EconomyService)
+local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
+local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
+local NavService = require(ServerScriptService.Server.Services.NavService)
+local QuestProgressService = require(ServerScriptService.Server.Services.QuestProgressService)
+local passives = require(script.Parent.passives)
+local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+
+local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
+local BossesQuery = EnemyWorld:query(Components.Position):with(Tags.Boss):cached()
+
+local Tune = table.freeze({
+	-- Where a thrown thing lands is looked for on the nav grid at the aim, then this many steps back toward the
+	-- thrower: it must stand where enemies can reach it. A floor counts when it is no higher than this over the point
+	-- tried.
+	LANDING_STEPS = 8,
+	FLOOR_TOLERANCE = 3,
+})
+
+local abilitiesArena = {}
+
+-- The list a spatial hash query is collected into.
+local collecting: { any } = {}
+
+local function collect(enemyEntity: any)
+	collecting[#collecting + 1] = enemyEntity
+end
+
+-- The character's root while it stands (alive, its health above 0), or nil.
+local function standingRoot(characterEntity: jecs.Entity<any>): BasePart?
+	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return nil end
+	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return nil end
+	return World:get(characterEntity, Components.HumanoidRootPart)
+end
+
+-- A standing character every client knows that is not picking an upgrade (it cannot be hurt meanwhile).
+local function caster(player: Player): (jecs.Entity<any>?, BasePart?, number?)
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	if not characterEntity or World:has(characterEntity, Tags.Picking) then return nil, nil, nil end
+	local root = standingRoot(characterEntity)
+	local instanceId = World:get(characterEntity, Components.InstanceId)
+	if not root or not instanceId then return nil, nil, nil end
+	return characterEntity, root, instanceId
+end
+
+-- The floor a thing thrown at `target` comes down on: the nav grid's under the aim, or the nearest one found walking
+-- back toward the thrower, or the thrower's own feet. Never a blocked node (a barricade stands there) and never a
+-- point off the grid, where no enemy could get to it.
+local function landing(feet: vector, target: Vector3): vector
+	local nav = ArenaCore.Nav
+	if not nav then return vector.create(target.X, ArenaCore.FlatY, target.Z) end
+
+	local from = Vector3.new(feet.x, feet.y, feet.z)
+	local to = Vector3.new(target.X, math.max(target.Y, feet.y), target.Z)
+	for step = 0, Tune.LANDING_STEPS - 1 do
+		local point = to:Lerp(from, step / Tune.LANDING_STEPS)
+		local node = ArenaCore.NodeAt(nav, point.X, point.Y, point.Z, Tune.FLOOR_TOLERANCE)
+		if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then continue end
+		return vector.create(point.X, ArenaCore.NodeHeight(nav, node), point.Z)
+	end
+
+	return feet
+end
+
+local function bodies(center: Vector3, radius: number, out: { any }): { any }
+	table.clear(out)
+	collecting = out
+	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, radius, collect)
+	return out
+end
+
+local function bosses(out: { any }): { any }
+	table.clear(out)
+	for enemyEntity in BossesQuery do
+		out[#out + 1] = enemyEntity
+	end
+
+	return out
+end
+
+local function feet(enemyEntity: any): vector?
+	return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.Position) else nil
+end
+
+local function shape(enemyEntity: any): vector?
+	return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.AimShape) else nil
+end
+
+local function isLiving(enemyEntity: any): boolean
+	if not EnemyWorld:contains(enemyEntity) then return false end
+	return (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) > 0
+end
+
+function abilitiesArena.Install()
+	AbilityService.SetField({
+		Clock = function(): number
+			return TimeCore.GameClock
+		end,
+		IsPaused = function(): boolean
+			return TimeCore.IsPaused
+		end,
+		Caster = caster,
+		Root = standingRoot,
+		Pay = EconomyService.TrySpendGold,
+		Stat = passives.Get,
+		Count = function(player: Player, metric)
+			QuestProgressService.Add(player, metric, 1)
+		end,
+		QuickSeconds = nil,
+		BossScale = function(): number
+			return RoundCore.GetBossPartyScale(#Players:GetPlayers())
+		end,
+		OverkillRatio = EnemiesService.OVERKILL_DAMAGE_RATIO,
+
+		FloorY = ArenaCore.GetFloorY,
+		Landing = landing,
+		Sight = function(origin: Vector3, direction: Vector3): (RaycastResult?, number)
+			return sightCast(origin, direction)
+		end,
+
+		Bodies = bodies,
+		Bosses = bosses,
+		Feet = feet,
+		Shape = shape,
+		Id = function(enemyEntity: any): number?
+			return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.InstanceId) else nil
+		end,
+		IsLiving = isLiving,
+		IsBoss = function(enemyEntity: any): boolean
+			return EnemyWorld:contains(enemyEntity) and EnemyWorld:has(enemyEntity, Tags.Boss)
+		end,
+		MaxHealth = function(enemyEntity: any): number
+			return if EnemyWorld:contains(enemyEntity)
+				then EnemyWorld:get(enemyEntity, Components.MaxHealth) or 0
+				else 0
+		end,
+		Health = function(enemyEntity: any): number
+			return if EnemyWorld:contains(enemyEntity)
+				then EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0
+				else 0
+		end,
+		Velocity = function(enemyEntity: any): vector?
+			return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.Velocity) else nil
+		end,
+
+		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
+			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
+		end,
+		DamageOne = function(characterEntity: jecs.Entity<any>?, enemyEntity: any, damage: number)
+			EnemiesService.Damage(characterEntity, enemyEntity, damage)
+		end,
+		Toss = EnemyMovementService.Toss,
+		Push = EnemyMovementService.Push,
+		Slow = EnemyMovementService.Slow,
+		Carry = EnemyMovementService.Carry,
+		Speed = function(enemyEntity: any): number?
+			return EnemyWorld:get(enemyEntity, Components.MovementSpeed)
+		end,
+		SetSpeed = function(enemyEntity: any, speed: number)
+			EnemyWorld:set(enemyEntity, Components.MovementSpeed, speed)
+		end,
+		SetBrittle = function(enemyEntity: any, share: number?)
+			if share then
+				EnemyWorld:set(enemyEntity, Components.Brittle, share)
+			else
+				EnemyWorld:remove(enemyEntity, Components.Brittle)
+			end
+		end,
+		Curse = DebuffsService.HoldCurse,
+		-- A negative wind-up is the countdown a finished attack recovers through (enemiesUpdate): it drops the swing
+		-- being wound up and starts none until it has run out.
+		Calm = function(enemyEntity: any, seconds: number)
+			EnemyWorld:set(enemyEntity, Components.AttackWindup, -seconds)
+		end,
+		SlowBoss = BossService.Slow,
+		SetLure = EnemyMovementService.SetLure,
+		ClearLure = EnemyMovementService.ClearLure,
+
+		AddMaxHealth = CharacterService.AddMaxHealth,
+	})
+
+	EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: number)
+		AbilityService.Killed(killerPlayer, count)
+	end)
+	EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
+		AbilityService.BodyRemoving(enemyEntity)
+	end)
+	-- What a cast does to the blows its caster takes (a Frenzy's).
+	CharacterService.AddGuard(function(_, player: Player, amount: number): number
+		return AbilityService.Guard(player, amount)
+	end)
+end
+
+return abilitiesArena

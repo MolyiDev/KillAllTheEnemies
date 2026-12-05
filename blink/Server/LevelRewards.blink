@@ -1,0 +1,18 @@
+-- To one player: where their level rewards stand, once their profile loads and after every change to it. (the last
+-- level claimed on the free row, the same on the premium row, whether they own the premium row's pass, whether paid
+-- random items are restricted for them, so a premium spin or brew shows as Gems)
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u16, boolean, boolean)
+}
+
+-- To one player, after every Claim and after the State it changed: the levels claimed on each row (first and last;
+-- a first past the last is none on that row, all 0 is refused) and the Gems paid.
+event Claimed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u16, u16, u16, u32)
+}
