@@ -1,5 +1,5 @@
--- The shop's purchases (ShopCore), in both places: every Gem pack, featured gun, bundle and pass bought for oneself or
--- as a gift, which passes each player holds (bought here, on the game's page, or given), and who is VIP.
+-- The shop's purchases (ShopCore), in both places: every Gem pack, bundle and pass bought for oneself or as a gift,
+-- which passes each player holds (bought here, on the game's page, or given), and who is VIP.
 --
 -- A GIFT GOES THROUGH THE RECEIVER'S INBOX, a DataStore key of their own that any server may write: the receipt moves
 -- the buyer's pick (PendingGift) into their GiftsOut in the write that claims it, the inbox is written from there, and
@@ -31,8 +31,6 @@ type TInboxEntry = { Id: string, Offer: string, From: string }
 local Tune = table.freeze({
 	-- An inbox holds at most this many gifts; past it the oldest wait in the givers' GiftsOut.
 	MAX_INBOX = 50,
-	-- A second past the featured gun's change, so a clock a hair behind still reads the new one.
-	ROLLOVER_MARGIN = 1,
 })
 
 local GIFT_SENT = 0
@@ -62,7 +60,7 @@ end
 -- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun already owned is paid as
 -- its price in Gems. `isGift`: a pass the receiver got meanwhile is paid as its Robux in Gems, so a gift is never
 -- wasted. Returns the Gems paid in place of what was held already, for the receipt to say.
-local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, now: number, isGift: boolean): number
+local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift: boolean): number
 	local refund = 0
 	if offer.GamePassId ~= 0 then
 		if ShopCore.HasPass(profile, offer.Name) then
@@ -87,7 +85,7 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, now: nu
 			save.Owned[content.Name :: string] = true
 			profile.Equipment = save
 		else
-			local name = if content.Kind == "FeaturedGun" then ShopCore.FeaturedGun(now) else content.Name :: string
+			local name = content.Name :: string
 			local gun = LoadoutCore.ByName[name]
 			if profile.Loadout.Owned[name] ~= nil or gun.Price == 0 then
 				profile.Gems += gun.Price
@@ -101,15 +99,13 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, now: nu
 	return refund
 end
 
-local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean, number, boolean)
-	local now = os.time()
+local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean)
 	local owned = {}
 	for index, offer in ShopCore.OFFERS do
 		if offer.GamePassId ~= 0 and ShopCore.HasPass(profile, offer.Name) then table.insert(owned, index) end
 	end
 
-	local hasFeatured = profile.Loadout.Owned[ShopCore.FeaturedGun(now)] ~= nil
-	return owned, ShopService.IsRandomRestricted(player), ShopCore.FeaturedSecondsLeft(now), hasFeatured
+	return owned, ShopService.IsRandomRestricted(player)
 end
 
 local function vipIds(): { number }
@@ -127,11 +123,11 @@ end
 
 -- Sends the shop's State when it changed (or always, `isForced`), and the VIP list when this player's VIP did.
 local function send(player: Player, profile: TProfile.TProfile, isForced: boolean?)
-	local owned, isRestricted, secondsLeft, hasFeatured = stateOf(player, profile)
-	local key = `{table.concat(owned, ",")}|{isRestricted}|{ShopCore.FeaturedGun(os.time())}|{hasFeatured}`
+	local owned, isRestricted = stateOf(player, profile)
+	local key = `{table.concat(owned, ",")}|{isRestricted}`
 	if isForced or lastState[player] ~= key then
 		lastState[player] = key
-		ServerNetworkShop.State.Fire(player, owned, isRestricted, secondsLeft, hasFeatured)
+		ServerNetworkShop.State.Fire(player, owned, isRestricted)
 	end
 
 	local isVip = ShopCore.HasPass(profile, "Vip")
@@ -145,7 +141,7 @@ local function grantPass(player: Player, offer: ShopCore.TOffer)
 	local refund = 0
 	local isNew = DatabaseService.Update(player, function(profile)
 		if ShopCore.HasPass(profile, offer.Name) then return false end
-		refund = grant(profile, offer, os.time(), false)
+		refund = grant(profile, offer, false)
 		return true
 	end)
 	if not isNew then return end
@@ -180,12 +176,11 @@ local function claim(player: Player)
 
 	local taken: { TInboxEntry } = {}
 	local refunds: { number } = {}
-	local now = os.time()
 	local isWritten = DatabaseService.Update(player, function(profile)
 		for _, entry: TInboxEntry in entries do
 			local offer = ShopCore.ByName[entry.Offer]
 			if not offer or not DatabaseService.ClaimReceipt(profile, `gift:{entry.Id}`) then continue end
-			table.insert(refunds, grant(profile, offer, now, true))
+			table.insert(refunds, grant(profile, offer, true))
 			table.insert(taken, entry)
 		end
 		return true
@@ -265,7 +260,7 @@ local function registerProducts()
 		local offer = entry.Offer
 		if not entry.IsGift then
 			PurchasesService.Register(productId, function(player, profile)
-				local refund = grant(profile, offer, os.time(), false)
+				local refund = grant(profile, offer, false)
 				return true,
 					function()
 						ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
@@ -278,7 +273,7 @@ local function registerProducts()
 		PurchasesService.Register(productId, function(player, profile, receiptId)
 			local pending = profile.PendingGift
 			if not pending or pending.Offer ~= offer.Name or pending.UserId == player.UserId then
-				local refund = grant(profile, offer, os.time(), true)
+				local refund = grant(profile, offer, true)
 				return true,
 					function()
 						ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
@@ -296,19 +291,8 @@ local function registerProducts()
 	end
 end
 
--- Rotates the featured gun: everybody is told, since its seconds and ownership change with it.
-local function rollOver()
-	for _, player in Players:GetPlayers() do
-		local profile = DatabaseService.Get(player)
-		if profile then send(player, profile, true) end
-	end
-
-	task.delay(ShopCore.FeaturedSecondsLeft(os.time()) + Tune.ROLLOVER_MARGIN, rollOver)
-end
-
 ShopService.OnStart = function()
 	registerProducts()
-	task.delay(ShopCore.FeaturedSecondsLeft(os.time()) + Tune.ROLLOVER_MARGIN, rollOver)
 end
 
 ShopService.OnPlayerConnected = function(player: Player)
@@ -368,7 +352,7 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 		not receiver
 		or receiver == player
 		or not receiverProfile
-		or ShopCore.IsOwned(receiverProfile, offer, os.time())
+		or ShopCore.IsOwned(receiverProfile, offer)
 		or isRandomRefused
 	then
 		ServerNetworkShop.GiftResult.Fire(player, index, name, GIFT_REFUSED)

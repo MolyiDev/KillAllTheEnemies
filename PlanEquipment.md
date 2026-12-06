@@ -49,15 +49,15 @@ them its own.
 
 | Kind | Weapons |
 | --- | --- |
-| **Bullet** | Pistol, UZI, Revolver, Multi Pistol, SMG, Double Barrel, Pump Shotgun, Auto Shotgun, Assault Rifle, AK-47, SCAR, Sniper, Minigun, Heavy Sniper, Machine Gun; the Hand Crossbow's bolt |
+| **Bullet** | Pistol, UZI, Revolver, Multi Pistol, SMG, Double Barrel, Pump Shotgun, Auto Shotgun, Assault Rifle, AK-47, SCAR, Sniper, Minigun, Heavy Sniper, Machine Gun; the Hand Crossbow's bolt; the Harpoon Gun's harpoon (its slam Blast) |
 | **Blast** | Rocket Launcher, Grenade Launcher, Dice Cup, the Hand Crossbow's stack blowing, the Fireball's burst |
 | **Fire** | Fireball, the Electric Guitar's pyro |
 | **Poison** | Poison Flask |
 | **Lightning** | Lightning Staff (its bolt, jumps and thunder strike) |
 | **Sound** | Boombox, the Electric Guitar's strum |
-| **Melee** | Spatula, Whip, Ice Hammer, the free twins Moon Dagger and Ghost Katana, the Double Axe |
+| **Melee** | Spatula, Whip, Ice Hammer, the free twin Moon Dagger, the Double Axe |
 | **Beam** | Laser Cannon, the free twin Prism Gun |
-| **Arcane** | Eye Book |
+| **Arcane** | Eye Book, Skull Staff, Tornado Fist |
 | **Ice** | Ice Hammer's frost |
 
 ### 2.2 Passives
@@ -307,7 +307,7 @@ exclusive things tagged as such. 50,000 Gems there is about two and a half runs 
 | Bundle | Robux | Class | Weapons | Accessory | Also |
 | --- | --- | --- | --- | --- | --- |
 | **Minotaur** | 849 | Minotaur (new) | **Double Axe** (new, below) | Trophy Belt | Gems |
-| **Lich** | 899 | Lich (new) | Eye Book (tier 4 Mythic) | Phylactery | Gems |
+| **Lich** | 899 | Lich (new) | **Skull Staff** (new, tier 4 Mythic; the Eye Book until 2026-12-05) | Phylactery | Gems |
 | **Siren** | 949 | Siren (new) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
 - **Priced inside Survive a Million Monkeys' band** (599 to 949), now each holds one piece as theirs do: the
@@ -334,9 +334,23 @@ slam every 5th at 3 times, 11 studs round a point 4 ahead and a fissure 3.5 wide
 at a fifth of its holder's health, 1.5% of their health back a kill (six a swing at most), 616 a second into a boss at
 full health, 27,000 Gems as its worth): `TGun.Spell` "Chop" (`WeaponService/Spells/Chop` on `AxeCore`), `Bundle`
 "Minotaur", Hold "Axe" (`AxeController`, `axeMotion`, the body's turn through `BodyPoseController.SwingOf`), drawn by
-`axeFx`. Its templates (`axe_effects.luau`) are in the Lobby's Studio unsaved and wait to be pasted into the Game place;
+`axeFx`. Its templates (`axe_effects.luau`) are in both places, saved (2026-12-05);
 silent until its sound round. The shooting range deals it at the gun's damage alone (no rage, no heal), as every range
 shot.
+
+**The Skull Staff** (the Lich's, bundle only, tier 4 Mythic: the user's, 2026-12-05, "at the same level as the double
+axe that is already a powerful beast"): every cast three flaming skulls hunt bodies near the aim, three bites each;
+every 6th the Death's Head, a giant skull that chomps slowly down the aim and bursts into eight more. Scored to the
+Double Axe's 6.78, Arcane for the Phylactery. PlanWeapons.md section 3, tier 4, has the whole design. The Eye Book
+leaves the bundle for Gems and is the tier's free Mythic. The bundle's store icons (the emblem over the Eye Book,
+`Assets/ui/store/make.py`) are drawn again over the staff.
+
+**The Arsenal Bundle** (599 R$, `ShopCore`): the Multi Pistol, the Auto Shotgun, the Grenade Launcher and the
+**Harpoon Gun** (tier 4 Epic, new, 2026-12-05) in place of the Laser Cannon, so the bundle tops out at an Epic. Its
+guns stay on Gems too: a shortcut, not a lock.
+
+**The Tornado Fist's pack** (2026-12-05): a pack holding that one weapon, a tier 4 Mythic sold for Robux and nowhere
+else, with the Eye Book as its free twin. Its price and anything else in it are open (section 12).
 
 ## 7. Weapons: where each comes from, and the ladder
 
@@ -350,10 +364,10 @@ twin: the one free twin fills the tier's Mythic.
 | 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball | Hand Crossbow | Spatula |
 | 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup |
 | 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Poison Flask | Lightning Staff | **Electric Guitar (Siren)** / free twin |
-| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | **Ice Hammer (planned)** | Laser Cannon | **Eye Book (Lich)**, **Double Axe (Minotaur)** / free twin |
+| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open beside it) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)** |
 
 The rest stay on Gems, some also in a bundle or a day's reward as a shortcut (the Revolver in the Starter Pack, four
-in the Arsenal Bundle, the Heavy Sniper in the Survivor Bundle).
+in the Arsenal Bundle (the Harpoon Gun in the Laser Cannon's place since 2026-12-05), the Heavy Sniper in the Survivor Bundle).
 
 **The free twins** (the user picks them later; recommended from PlanWeapons.md section 5):
 
@@ -361,13 +375,12 @@ in the Arsenal Bundle, the Heavy Sniper in the Survivor Bundle).
 | --- | --- | --- | --- |
 | Tier 2 Legendary | Boombox | **Moon Dagger**: thrown like a boomerang, cuts the line out and again on the way back (`lunar_crescent_dagger`) | Saw Launcher |
 | Tier 3 Mythic | Electric Guitar | **Prism Gun**: a beam that splits into a rainbow fan at the first body it hits | Shrink Ray |
-| Tier 4 Mythic | Eye Book | **Ghost Katana**: each swing throws a wide slash of petals through a line (`sakura_ghostkatana`) | Shrink Ray |
-| Tier 4 Epic | empty today | **Ice Hammer**, as planned | |
+| Tier 4 Mythic | Double Axe, Skull Staff, Tornado Fist | **the Eye Book**, on Gems since the Lich bundle took the Skull Staff (2026-12-05); the Ghost Katana was recommended before | |
+| Tier 4 Epic | none: the Harpoon Gun is on Gems as well as in the Arsenal | the Ice Hammer, beside it or not (section 12) | |
 
 **In the code**: a gun gets `Bundle: string?` (later `Drop`). A bundle's gun keeps its `Price` as its worth (the tier's
 order, the bundle's saving), the weapons screen shows the bundle in its place (Survive a Million Monkeys draws such a
-gun locked, with its bundle's mark), `LoadoutService` refuses to sell it, and the daily rewards and the featured offer
-leave it out.
+gun locked, with its bundle's mark), `LoadoutService` refuses to sell it, and the daily rewards leave it out.
 
 ## 8. Classes: where each comes from
 
@@ -474,7 +487,7 @@ Mutation Lab).
   chance.
 - **Shop**: a bundle can hold equipment (`TContent` kind `Equipment`, granted in `ShopService`; `EquipmentService` sends
   the new piece whenever a profile change gives one). `TGun.Bundle`: never sold for Gems (`LoadoutService`), warned if
-  named as a day's prize or a featured gun.
+  named as a day's prize.
 - **Console**: `passive <name> <value> [who]` adds to a passive in a match (it shapes the weapons on the server only:
   other clients draw what is worn), `debuff <name> [strength] [radius]` lays one on the bodies round you.
 
@@ -577,6 +590,9 @@ give shares as percentages.
 4. ~~Titles~~: none (2026-12-04).
 5. Which free pieces join the Hip Pack in the accessory (the Lucky Clover, the Silk Pouch, the kind pieces).
 6. The Siren's accessory (later).
+7. The Tornado Fist's pack: its price and whether anything else comes with it (2026-12-05).
+8. Tier 4's Epic: the Harpoon Gun alone, or the Ice Hammer beside it (2026-12-05).
+9. ~~Two staffs in tier 4~~: the tornado is a gauntlet with a tornado round the forearm, the Tornado Fist (2026-12-05).
 
 Found in a lobby playtest on 2026-12-04, not changed: the Hip Pack, now in the Accessory slot, is worn with the Rex
 Legs, and both hang off `WaistCenterAttachment` (the pack's belt and the Rex pelvis in one place): not looked at.

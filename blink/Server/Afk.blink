@@ -1,0 +1,24 @@
+-- To one player in the AFK world (AfkService), once their profile loads and whenever the live rates change: how long
+-- this session has run (seconds, carried over a rejoin), what it has paid (Gems; XP in percents of a level), the
+-- seconds to the next payout, the interval, and what one pays this player (Gems, XP).
+event Session {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u32, u32, f32, f32, u16, u16, f32)
+}
+-- To one player in the AFK world, as an interval pays: the Gems and the XP (percents of a level) it put in the profile,
+-- in the same frame as the profile's Sync.
+event Paid {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, f32)
+}
+-- To one player whose move (to the other place, or to a new AFK server) did not happen: what to say (AfkCore's EFail).
+event Failed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

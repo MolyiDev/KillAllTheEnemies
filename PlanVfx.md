@@ -14,7 +14,7 @@ lesson; this file is the work.
 | --- | --- |
 | Filmed and judged by the user | the Double Axe's combo, `Assets/effects/vfxpacks/film/` (section 3) |
 | In the game | the Double Axe's After (2026-12-05): its module and kit (VFX.md 68, "Where it stands") |
-| Not filmed | every other kit (section 5) |
+| Filmed before / after, built, not pasted | every other kit (2026-12-05, VFX.md 69; films in `Assets/effects/vfxpacks/sweep/out/`) |
 
 **The finding the sweep rests on**: our effects are light drawn on bright floors. The packs put a dark tone under or
 inside nearly everything bright, stage a burst over a quarter of a second, and leave something behind. Ours are born
@@ -32,7 +32,7 @@ landing frame and fade out pale. On sand the Before of the axe's film nearly dis
   crack and the spikes, and they then asked for this plan).
 - **Standing rules that apply to all of it**: ideas from a reference are filmed before and after, side by side, and
   the user picks from the films before anything goes in (VFX.md 50); a restyle changes what was named and keeps the
-  rest; nothing is uploaded without the user's word.
+  rest; uploads need no word unless they cost Robux (2026-12-05), but a look still being picked is not uploaded.
 
 ## 3. The improvements, as they were built on the axe
 
@@ -47,7 +47,7 @@ into `out/`.
 | 3 | Ramps end dark and solid, then cut | Colour keys to the deep tone, transparency held to about 0.75 of the life, then cut | Fading everything pale together |
 | 4 | Staged beats | The slam: core, long bars and rays at 0; ring at +0.04; afterglow, streaks, geyser, body at +0.05; shell, chips, pops, and the crater and bricks at +0.07; dust at +0.08; glints, puffs, scorch at +0.1; the ring's crumbs at +0.36. One list of delayed calls stepped by the frame (`later`), never `task.delay` | Everything on the landing frame: the bricks are born under the flash |
 | 5 | The first frame is its own picture | `long_bars`: 4 or 5 very long thin bars for 0.045 to 0.07 s (Squash -3.8, speed 90 to 150 into Drag 14), one or two of them in the deep tone | |
-| 6 | Jump and hang | `hang_sparks` and the `Shell`: speed chosen so the drag stops them on the burst's edge (`radius x drag x 0.693`), Drag 9 to 12; they are out in three frames and hang | Speed 14 to 32 into Drag 5: a soft swell |
+| 6 | Jump and hang | The `Shell` of square pixels (`paint_pixels` and `shade`): speed chosen so the drag stops them on the burst's edge (`hang_speed`: radius x drag x 0.693), Drag 9 to 12; out in three frames, then they hang. **Pixels only**: a streak flies (`fly_sparks`, row 16) | Speed 14 to 32 into Drag 5: a soft swell. Streaks into Drag 10: they settle into still bars and turn to point down (sent back, VFX.md 69) |
 | 7 | A body | `Molten`: 7 to 9 big slow pixels (1.5 to 2.9 studs) at the heart, cooling to dark | |
 | 8 | Anticipation, then a gap | `Gather` (pixels born on a sphere round the head flying into it, locked to it) for 0.24 s of the 0.36 s raise, a three-frame `Glint` at 0.2 s, then nothing until the impact | |
 | 9 | The square ring | `Ring` baked to the reach with its corners on it (the Minotaur's), over a faint deep ring (`Under`, 72% see-through at birth) so the ember keeps its colour, ending as pixels on its edge (`RingCrumbs`) | `Under` at 55%: an orange slab over the crowd |
@@ -57,6 +57,7 @@ into `out/`.
 | 13 | Edge-lit boxes | Five boxes out of the impact, there whole 0.03 s after it (a little past their height and back), held to 0.16 s, sunk by 0.62 s: a Neon fill (196, 50, 28) with a bar of light on each of the twelve edges, white as they pop, pale cooling to ember | A dark SmoothPlastic fill: a black cube in a white wire frame |
 | 14 | The view dims | The holder's own screen only: Brightness -0.14, Saturation -0.3, Contrast +0.12, in over 0.03 s, out over 0.42 s (a ColorCorrectionEffect of our own in Lighting) | A white wash on top of additive light is a whiteout (VFX.md 40) |
 | 15 | A light that spreads as it dies | The slam's PointLight over 0.42 s, its range growing 45% as it goes out | A 0.05 s blink |
+| 16 | Streaks fly, thick and glowing, and are gone before they fall | `fly_sparks` (the explosion glow's `streaks` for any kit: 3.4 to 6.3 radii a second into Drag 2.5, 0.3 to 0.55 s, LightEmission 1, brightness 2); `emitter()` cuts any streak before it points down or slows under 0.15, easing its gravity rather than its life (VFX.md 69) | Thin streaks into heavy drag cut to 0.1 s: seen only inside the flash ("not as thick ... not even seen ... not as glowy") |
 
 In the film the boxes are plain parts written each frame and the dim is in the module; in the game the boxes go on
 `motorParts` and the dim through one shared helper (section 4).
@@ -72,7 +73,9 @@ In the film the boxes are plain parts written each frame and the dim is in the m
    replacements: read it top to bottom). `AxeController` tells the raise (`axeFx.Raise`, at the slam's press).
 3. Put what every kit will want in shared modules, once (reuse before adding: `minotaurFx.Later` and `lichFx.Later`
    are already the same list):
-   - a staged burst in `kitLayers` or `burstLayers` (a delay a layer, one list the frame steps, on the kit's clock);
+   - a staged burst: **done** two ways. A layer that only waits takes `delay=` in its template (no code); a call that
+     waits (bricks, a crater, a ring's crumbs) goes on `Client/Utils/fxLater`, stepped by the kit's frame on its clock
+     (the axe, the bosses, the classes and `gunFx` use it);
    - the boxes on `motorParts` (one pooled part a box with its edges, or thirteen movers: measure both);
    - the view's dim as one helper that owns one ColorCorrectionEffect, for the local player's own blows only;
    - first person: every new layer at `CLOSE_SCALE` / `CLOSE_SLAM`, no gather and no dim worth more than a third.
@@ -148,6 +151,8 @@ bosses; then the classes; then the special weapons from the most to the least us
 - Use a Highlight (the 255 are the enemies'), full-screen white or inverted frames for every client, blur, spinning
   sprites, painted flipbooks, rainbow ramps, a ring facing the camera, a row of dots with no reason.
 - Use negative LightEmission before it is checked in Studio: it is outside the documented 0 to 1.
+- Let a streak (VelocityParallel) settle or turn to point down, or swap a thick glowing streak for a thinner, shorter
+  one (VFX.md 69). Hang square pixels, never streaks.
 - Use Alpha Erosion, Detail, Warp or UI particles in the game: Studio betas, not in live games yet (VFX.md 68).
 - Add a layer to something thrown hundreds of times a second without a measurement (`fxBudget`, VFX.md 5): on plain
   hits swap what is thrown, do not add to it. Count a sized burst by the square root of its size.
@@ -160,6 +165,7 @@ Add a line when you take a kit; change it when you are done (the film's folder, 
 | Kit | Session / date | State |
 | --- | --- | --- |
 | Double Axe | 2026-12-05 | in the game: `axeFx.luau` and the kit; Step 0's shared helpers and ree measure still open |
+| Every other kit | 2026-12-05 | swept (VFX.md 69): generators, snippets and code done; the snippets run into both places and saved (2026-12-05, `studio_mcp.py run`); a look in Studio and a ree measure still open |
 
 ## 8. Files
 
@@ -168,6 +174,11 @@ Add a line when you take a kit; change it when you are done (the film's folder, 
 - `Assets/effects/vfxpacks/notes/`: a note a pack (45), four ranked group notes (`_group_*.md`) and `roblox-ai.md`.
   They are the readers' raw notes: where one of them says to swap a crack or a blade for squares, section 2 wins.
 - `Assets/effects/vfxpacks/strips/`, `x-refs/`: close-up strips of the packs' videos, the 52 posts' videos.
+- `Assets/effects/vfxpacks/sweep/`: the sweep over every kit (VFX.md 69). `before/` is the tree as it was (a copy of
+  `Assets/effects` and of `src` at the commit before, the rest linked); `pair.sh <kit> <script> <shot>` films a shot
+  BEFORE | AFTER from it, `again.sh` sets a new render beside a kept half (`_after`, `_before`, `_fix1`), `reel.sh`
+  joins films behind title cards; `out/` the films, `notes/` a note a kit (written before the streaks' round two:
+  where a note says `hang_sparks`, read VFX.md 69).
 - `Assets/effects/vfxpacks/tools/`: `jdump.luau` and `packstat.py` (any `.rbxm` / `.rbxl` / `.rbxmx` as numbers, ours
   too), `agg.py` (the statistics), `frames.sh`, `sheets.py`, `strip.sh` (a video as timestamped sheets), `proof.luau`
   (a mock-up scene from our own templates that ror plays by `EmitCount` / `EmitDelay` attributes, with no code).

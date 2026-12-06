@@ -19,6 +19,7 @@ local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local bareHumanoid = require(ServerScriptService.GlobalServer.Utils.bareHumanoid)
 local loadCharacter = require(ServerScriptService.GlobalServer.Utils.loadCharacter)
 local EconomyService = require(script.Parent.EconomyService)
 local NavService = require(script.Parent.NavService)
@@ -502,8 +503,7 @@ CharacterService.OnCharacterAdded = function(character, characterEntity)
 		-- The Humanoid never heals itself: its bar is a mirror of CurrentHealth.
 		local regen = character:FindFirstChild("Health")
 		if regen then regen:Destroy() end
-		-- A downed body keeps its shape where it fell (fall), for every client to draw as one pile of bricks.
-		humanoid.BreakJointsOnDeath = false
+		bareHumanoid(humanoid)
 		humanoid.MaxHealth = maxHealth
 		humanoid.Health = maxHealth
 	end

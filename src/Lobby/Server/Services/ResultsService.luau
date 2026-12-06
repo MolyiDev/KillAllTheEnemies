@@ -7,6 +7,7 @@ local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -29,7 +30,9 @@ local SAMPLE_BOSS_EVERY = 15
 
 local ResultsService = {}
 
+-- Not in the AFK world, whose map has no elevator: the run waits in the profile for the lobby.
 local function show(player: Player)
+	if AfkCore.IsAfkWorld() then return end
 	local profile = DatabaseService.Get(player)
 	local record = if profile then profile.LastMatch else nil
 	if record then ServerNetworkResults.Show.Fire(player, record) end

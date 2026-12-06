@@ -342,4 +342,37 @@ is that order; the range is the worked example.
   mean Studio is minimised: finish offline and say so. Edits made during a playtest are lost; the pusher refuses.
 - **Rojo and Lighting**: `lobby.project.json` owns Lighting's properties and they sync at once, except
   `LightingStyle` (set it in Studio). Sky instances live in the place.
-- **Nothing is saved until the user saves the place.** Say so in every report that touched Studio.
+- **Save the place yourself** (`save_place`, never a publish) once a change is in, and say so in the report.
+
+## 10. The AFK world's map (2026-12-06)
+
+The AFK place runs the lobby's code, so its map keeps what that code finds by name (`Lobby.Map.Range` at its
+coordinates, `Lobby.Pads`, `Lobby.Map.Extra.AFKWorld`) and changes the rest. The first version was an exact copy of
+the lobby's map, sent back as "why is it another place"; of three layouts rendered and then built side by side in the
+place (a garden court, an open-air pad deck, a hub), the user picked the hub.
+
+```
+PREVIEW_PLACE=74888852793140 python3 tools/lobby/preview.py dump research/afk/current.json   # a playtest of the copy
+python3 tools/afk/layout.py research/afk/current.json research/afk                          # AfkWorld.json / .luau
+python3 tools/lobby/preview.py render research/afk/AfkWorld.json <out> --cameras '[...]'      # offline, before Studio
+python3 tools/afk/build_layouts.py research/afk                                              # into the place, in Edit
+```
+
+The edits are replayed in Studio on a fresh copy of `ServerStorage.AfkWorldSource` (the lobby copy the dump came
+from), numbered by the dump's own walk, so the build checks the copy is still that dump before touching it. A copy of a
+lobby piece (a bench, a bed, a lamp, a pad's ship) is cloned from the source; a letter is made by
+`AssetService:CreateMeshPartAsync` (no plugin writes `MeshId`).
+
+- **The hub**: SHOP, LEADERBOARDS and the whole PLAY hall come down. The four pads stand round the plaza where the
+  side buildings stood, each with its ship (the PLAY hall's `Queue` rails), their fronts 35.5 off the plaza's axis,
+  so parties form among the players hanging out. The west end, where PLAY stood, is a lawn with AFK in the plaza's
+  letters on a plinth, benches, beds and lamps. The arrow strips to buildings that are gone go with them.
+- **Nothing stands in a pad or a ship** (the user's, with screenshots of a bed in a pad and a lamp in a ship): every
+  lobby piece whose box meets a pad's or a ship's goes (the terrace blocks that flanked the side buildings, their beds
+  and wall lamps, the beds at the plaza's corners); the rows stand far enough in that the ships' backs clear the
+  floating pillars at the edge.
+- **Nobody leaves the map**: invisible walls (`AfkWorld.Blockers`, Transparency 1) flush with the floor's own edges,
+  from 100 under the floor to 200 over it, closing every side but the range's front. The first walls stood 2 studs
+  past the floor's end, and a body dropped into the slot and slid out under them: checked by running and jumping at
+  every wall in a playtest, from the floor and from the terrace tops.
+- **Lit as the lobby is** (the user's: night was too dark), and **no results elevator**: results wait for the lobby.

@@ -4,4 +4,6 @@ return table.freeze({
 	Enemies = "Enemies",
 	-- Server only (ConfigsService never sends it): the redeemable codes.
 	Codes = "Codes",
+	-- The AFK world's payout (AfkCore.DEFAULTS).
+	Afk = "Afk",
 })

@@ -14,6 +14,7 @@ local brokenFloor = require(script.Parent.brokenFloor)
 local burstLayers = require(script.Parent.burstLayers)
 local floorWarning = require(script.Parent.floorWarning)
 local fxBudget = require(script.Parent.fxBudget)
+local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -41,25 +42,67 @@ lichFx.SOUL = Color3.fromRGB(132, 190, 255)
 lichFx.BONE = Color3.fromRGB(232, 220, 190)
 
 local Tune = table.freeze({
-	-- A blow's burst (the `Slam` template, drawn SLAM_DRAWN studs out at a size of 1), thrown at the nearest of SIZES.
-	SLAM = {
-		Core = NumberRange.new(1, 1),
-		Afterglow = NumberRange.new(1, 1),
-		Rays = NumberRange.new(14, 18),
-		Streaks = NumberRange.new(14, 20),
-		Pops = NumberRange.new(5, 7),
-		Glints = NumberRange.new(12, 16),
-		Chips = NumberRange.new(18, 26),
-		Puffs = NumberRange.new(8, 11),
-		Geyser = NumberRange.new(10, 14),
-		Scorch = NumberRange.new(1, 1),
+	-- A blow's burst (the `Slam` template, drawn SLAM_DRAWN studs out at a size of 1), thrown at the nearest of SIZES
+	-- in beats (the Double Axe's, VFX.md 68): its first frame's long bars light and dark and its rays; the glow, sparks
+	-- that jump and hang, a geyser and a body; the shell, rock and pops; glints, dust and the scorch that stays.
+	SLAM_STAGES = {
+		{
+			At = 0,
+			Layers = {
+				Core = NumberRange.new(1, 1),
+				Slit = NumberRange.new(4, 5),
+				DarkSlit = NumberRange.new(1, 2),
+				Rays = NumberRange.new(12, 15),
+				DarkRays = NumberRange.new(4, 5),
+			},
+		},
+		{
+			At = 0.05,
+			Layers = {
+				Afterglow = NumberRange.new(1, 1),
+				Streaks = NumberRange.new(14, 20),
+				Geyser = NumberRange.new(10, 14),
+				Molten = NumberRange.new(6, 8),
+			},
+		},
+		{
+			At = 0.07,
+			Layers = {
+				Shell = NumberRange.new(12, 16),
+				ShellShade = NumberRange.new(5, 7),
+				Chips = NumberRange.new(18, 26),
+				Pops = NumberRange.new(5, 7),
+			},
+		},
+		{
+			At = 0.1,
+			Layers = {
+				Glints = NumberRange.new(12, 16),
+				Puffs = NumberRange.new(8, 11),
+				Scorch = NumberRange.new(1, 1),
+			},
+		},
 	},
 	SLAM_DRAWN = 7,
 	SIZES = { 0.35, 0.5, 0.75, 1, 1.5, 2, 3 },
 	-- Its shockwave: the kit's `Ring`, a square baked to RING_DRAWN studs of reach, drawn at RING_STEPS steps of it
 	-- (rounded down: a player's blow is never drawn past what it deals) and out to it in about RING_OUT seconds.
-	RING = { Wash = NumberRange.new(1, 1), Shock = NumberRange.new(1, 1), Echo = NumberRange.new(1, 1) },
+	RING = {
+		Under = NumberRange.new(1, 1),
+		Wash = NumberRange.new(1, 1),
+		Shock = NumberRange.new(1, 1),
+		Echo = NumberRange.new(1, 1),
+	},
 	RING_DRAWN = 7,
+	-- The ring leaves RING_AT after the flash, the floor breaks and its bricks leave at FLOOR_AT, DUST_PUFFS puffs of
+	-- dust are thrown flat along the floor at DUST_AT, and the ring ends as pixels on its edge at CRUMBS_AT.
+	RING_AT = 0.04,
+	FLOOR_AT = 0.07,
+	DUST_AT = 0.08,
+	DUST_PUFFS = 9,
+	DUST_FLAT = { Dust = NumberRange.new(1, 1) },
+	CRUMBS_AT = 0.36,
+	RING_CRUMBS = { Pixels = NumberRange.new(1, 2), Shade = NumberRange.new(0, 1) },
 	RING_STEPS = 8,
 	RING_OUT = 0.11,
 	-- Its cracks: CRACKS rows of glowing squares (the kit's `Print`, PRINT_QUAD studs across at a size of 1) running
@@ -85,11 +128,13 @@ local Tune = table.freeze({
 	BONES = 40,
 	BRICK_OUT = NumberRange.new(12, 30),
 	BRICK_LIFT = NumberRange.new(22, 44),
-	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, LIGHT_UP over where it is asked for;
-	-- none over LIGHT_REACH studs from the camera. LIGHTS at once at the most.
+	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, its range growing LIGHT_SPREAD more
+	-- as it goes out (a blink read as a cut), LIGHT_UP over where it is asked for; none over LIGHT_REACH studs from the
+	-- camera. LIGHTS at once at the most.
 	LIGHT_BRIGHTNESS = 3,
 	LIGHT_RANGE = 34,
-	LIGHT_SECONDS = 0.3,
+	LIGHT_SECONDS = 0.42,
+	LIGHT_SPREAD = 0.45,
 	LIGHT_UP = 3,
 	LIGHT_REACH = 120,
 	LIGHTS = 3,
@@ -138,7 +183,17 @@ type TLater =
 	{ Name: string, Counts: { [string]: NumberRange }, At: Vector3, Up: Vector3, Size: number, ThrowAt: number }
 type TLight = { Holder: Attachment, Light: PointLight, From: number, Peak: number, Seconds: number }
 
-local kit = kitLayers.New({ Pool = true, Scorch = true, Heat = true })
+-- The ring's layers too: grown by the square root of its share, as the rest are, a ring drawn at half its reach stood
+-- at seven tenths of it, past what is dealt (VFX.md 62).
+local kit = kitLayers.New({
+	Pool = true,
+	Scorch = true,
+	Heat = true,
+	Under = true,
+	Wash = true,
+	Shock = true,
+	Echo = true,
+})
 local slabs = brokenFloor.NewPool("LichSlabs", Tune.SLABS)
 local bricks = thrownPieces.NewPool("LichBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded
@@ -150,6 +205,8 @@ local debris: { BasePart } = {}
 local shards: { BasePart } = {}
 local spareRows: { [string]: { TRow } } = {}
 local laters: { TLater } = {}
+-- Calls still to run, at an os.clock: a blow's floor and bricks, after its flash.
+local calls: fxLater.TCalls = {}
 local lights: { TLight } = {}
 local partsFolder: Folder? = nil
 local steppedAt = -1
@@ -478,15 +535,54 @@ end
 -- A blow on the floor at `at` reaching `radius`: its burst (the palm's `Slam` at that size), its square ring and its
 -- light, with `crater` the floor broken up in a ring that far out with cracks of glowing squares running out of it,
 -- and `brickCount` of it thrown.
+-- `run` called `delay` seconds from now (os.clock), from the frame's Step.
+local function later(delay: number, run: () -> ())
+	fxLater.Add(calls, os.clock() + delay, run)
+end
+
+-- The blow's dust thrown flat along the floor all round it, and its ring ending as pixels on its square's edge.
+local function settle(floor: Vector3, radius: number, size: number)
+	for index = 1, Tune.DUST_PUFFS do
+		local angle = (index + random:NextNumber()) / Tune.DUST_PUFFS * 2 * math.pi
+		local way = Vector3.new(math.cos(angle), 0.05, math.sin(angle))
+		lichFx.Later("DustFlat", Tune.DUST_FLAT, floor + UP * 0.8, way, size, Tune.DUST_AT)
+	end
+	local half = radius * 0.7071
+	for edge = 0, 3 do
+		for step = -1, 1 do
+			local along = step * half * 0.62 + random:NextNumber(-0.5, 0.5)
+			local offset = if edge == 0
+				then Vector3.new(along, 0, half)
+				elseif edge == 1 then Vector3.new(along, 0, -half)
+				elseif edge == 2 then Vector3.new(half, 0, along)
+				else Vector3.new(-half, 0, along)
+			lichFx.Later("RingCrumbs", Tune.RING_CRUMBS, floor + offset + UP * 0.3, UP, 1, Tune.CRUMBS_AT)
+		end
+	end
+end
+
 function lichFx.Blow(at: Vector3, radius: number, crater: number?, brickCount: number?)
 	local floor = lichFx.Floor(at)
 	local strength = math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.6)
-	lichFx.Burst("Slam", Tune.SLAM, floor, UP, lichFx.Sized(radius / Tune.SLAM_DRAWN))
-	lichFx.Shock(floor, radius)
+	local size = lichFx.Sized(radius / Tune.SLAM_DRAWN)
+	for _, stage in Tune.SLAM_STAGES do
+		if stage.At == 0 then
+			lichFx.Burst("Slam", stage.Layers, floor, UP, size)
+		else
+			lichFx.Later("Slam", stage.Layers, floor, UP, size, stage.At)
+		end
+	end
+	local ringShare = math.floor(radius / Tune.RING_DRAWN * Tune.RING_STEPS) / Tune.RING_STEPS
+	if ringShare > 0 then
+		lichFx.Later("Ring", Tune.RING, floor, UP, ringShare, Tune.RING_AT)
+		settle(floor, Tune.RING_DRAWN * ringShare, size)
+	end
 	lichFx.Flash(floor, strength)
-	if brickCount then lichFx.Bricks(floor, brickCount) end
+	later(Tune.FLOOR_AT, function()
+		if brickCount then lichFx.Bricks(floor, brickCount) end
+		if crater then lichFx.Crater(floor, crater, nil, 1.2) end
+	end)
 	if not crater then return end
-	lichFx.Crater(floor, crater, nil, 1.2)
 	layCracks(floor, crater, radius, Tune.CRACK_WIDTH * strength)
 end
 
@@ -783,18 +879,20 @@ function lichFx.Step(timeScale: number)
 			light.Light.Enabled = false
 		else
 			light.Light.Brightness = light.Peak * left * left
+			light.Light.Range = Tune.LIGHT_RANGE * (1 + Tune.LIGHT_SPREAD * (1 - left))
 		end
 	end
+	fxLater.Step(calls, now)
 	-- Bursts laid for later, a few a frame (a template has so many copies a frame).
 	local thrown = 0
 	for index = #laters, 1, -1 do
-		local later = laters[index]
-		if now < later.ThrowAt then continue end
+		local due = laters[index]
+		if now < due.ThrowAt then continue end
 		if thrown >= Tune.LATER_A_FRAME then break end
 		thrown += 1
 		laters[index] = laters[#laters]
 		laters[#laters] = nil
-		lichFx.Burst(later.Name, later.Counts, later.At, later.Up, later.Size)
+		lichFx.Burst(due.Name, due.Counts, due.At, due.Up, due.Size)
 	end
 	kitLayers.EndFrame(kit)
 end

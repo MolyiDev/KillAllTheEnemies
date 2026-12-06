@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local bareHumanoid = require(ServerScriptService.GlobalServer.Utils.bareHumanoid)
 local loadCharacter = require(ServerScriptService.GlobalServer.Utils.loadCharacter)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -27,6 +28,8 @@ end :: TPlayerEvents.OnPlayerConnected
 CharacterService.OnCharacterAdded = function(character, characterEntity)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if not humanoid then return end
+	bareHumanoid(humanoid)
+
 	humanoid.Died:Once(function()
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then return end

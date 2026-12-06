@@ -828,6 +828,7 @@ export type TGun = {
 -- Designed, not built yet (PlanAbilities.md): no module on either side, so only the classes screen shows them.
 --   BullRush, GhostAxe, Frenzy           the Minotaur's.
 --   CorpseLance, GraveGrasp, Doomsday    the Lich's.
+--   PotionToss, Cauldron, MidnightRide   the Witch's.
 export type TAbilityKind =
 	"Decoy"
 	| "FoamCannon"
@@ -838,6 +839,9 @@ export type TAbilityKind =
 	| "CorpseLance"
 	| "GraveGrasp"
 	| "Doomsday"
+	| "PotionToss"
+	| "Cauldron"
+	| "MidnightRide"
 
 -- The fields of TAbility a level can raise.
 export type TAbilityStat =
@@ -852,6 +856,7 @@ export type TAbilityStat =
 	| "AngleDeg"
 	| "DamageTaken"
 	| "BossShare"
+	| "Heal"
 
 -- One stat a level sets: its new value, and what the classes screen calls it.
 export type TAbilityLevelStat = {
@@ -927,6 +932,18 @@ export type TAbility = {
 	-- strike, GuardDamage a guard's swing (a slam is more: LichCore.BLOWS), EmpoweredCooldown how soon Corpse Lance
 	-- comes back meanwhile.
 	GuardDamage: number?,
+
+	-- PotionToss: Range is how far from the Witch a teammate or monster is reached, Radius how near the crosshair one
+	-- must stand to be picked over the most hurt (a teammate before a monster), Heal what a bottle gives back, Damage its splash on every monster within
+	-- BlastRadius of the teammate, EmpoweredCooldown how soon it comes back while a
+	-- Midnight Ride empowers it (two bottles a throw meanwhile).
+	-- Cauldron: Range is how far it is planted, Radius its ring, Duration how long it boils, Heal what it gives back
+	-- each second to every teammate in the ring, Damage its boil on each monster in the ring a pulse (each spat back
+	-- out past it) and BlastRadius its landing's reach (the landing hits half again as hard).
+	-- MidnightRide: Speed is the broom's (studs a second), Duration the ride, Radius the reach of the sparks it rains
+	-- (Heal each second to every teammate under them), EmpoweredCooldown Potion Toss's meanwhile. Its first pass heals
+	-- every teammate to full.
+	Heal: number?,
 
 	-- Bought with Gems in the lobby (AbilitiesCore.MAX_LEVEL - 1 entries): entry n is what level n + 1 sets, and holds
 	-- for every level above it.

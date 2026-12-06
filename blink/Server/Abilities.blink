@@ -329,3 +329,90 @@ event DoomsdayEnded {
 	call: SingleAsync,
 	data: (CharacterInstanceId.Type, boolean)
 }
+
+-- A Potion Toss bottle leaves its Witch, to everybody: it comes down on its teammate's chest `seconds` later, wherever
+-- they have got to (WitchCore.Potion). (caster, the teammate, seconds in the air, which bottle of the throw: 1 or 2,
+-- its splash's reach)
+event PotionThrown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, CharacterInstanceId.Type, f32, u8, f32)
+}
+
+-- A Potion Toss bottle leaves its Witch for a monster near her crosshair, to everybody: it smashes on it `seconds`
+-- later, wherever it has got to. (caster, the monster, seconds in the air, which bottle of the throw: 1 or 2, its
+-- splash's reach)
+event PotionThrownAtBody {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type, f32, u8, f32)
+}
+
+-- A Potion Toss bottle's splash burned monsters round its teammate. (the bodies)
+event PotionBurned {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: EnemyInstanceId.Type[]
+}
+
+-- A Cauldron is called down, to everybody. (the cauldron, its Witch, where it lands on the floor, its ring's reach,
+-- seconds it boils once down, seconds it falls)
+event CauldronPlanted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type, Vec.Type, f32, f32, f32)
+}
+
+-- A Cauldron's boil spat monsters out of its ring. (the cauldron, the bodies)
+event CauldronBoiled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type[])
+}
+
+-- A Cauldron healed teammates in its ring. (the cauldron, the characters)
+event CauldronHealed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type[])
+}
+
+-- A Cauldron is gone: boiled dry, replaced, its Witch gone, or a new run. (the cauldron)
+event CauldronGone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- A Midnight Ride begins, to everybody: the Witch mounts (WitchCore.Ride.MOUNT) and rides for `seconds` after. (caster,
+-- seconds)
+event RideStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32)
+}
+
+-- A ride healed teammates: its first pass, each to full as it reaches them, or its sparks. (caster, the characters,
+-- whether it is the first pass)
+event RideHealed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, CharacterInstanceId.Type[], boolean)
+}
+
+-- A ride is over: the Witch is down off the broom. (caster)
+event RideEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
+}

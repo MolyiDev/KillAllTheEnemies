@@ -78,12 +78,32 @@ local Tune = table.freeze({
 	ARM_CHANCE = 0.3,
 	-- A piece is thrown at least this share of its tier's Side, so none drops straight down through the body.
 	SIDE_LEAST = 0.3,
-	-- Pixels are born white-hot for this share of their life, then the skin's colour, this far toward white; a puff
-	-- is paler, since it is paint and not light.
+	-- Pixels are paint in the body's own skin (VFX.md 68): born white-hot, this far toward white for a blink
+	-- (HOT_SHARE), the full skin by SKIN_SHARE, and its deep tone by DEEP_SHARE, ending in its dark while still solid.
+	-- A puff is paler, since it is dust and not a piece of the body.
 	HOT = Color3.fromRGB(255, 248, 215),
-	HOT_SHARE = 0.12,
+	HOT_SHARE = 0.1,
 	PIXEL_LIGHTEN = 0.25,
+	SKIN_SHARE = 0.32,
+	DEEP_SHARE = 0.74,
 	PUFF_LIGHTEN = 0.5,
+	-- The skin's deep tone (Assets/effects/pistol's deep_of): its own hue, this saturated at least and at most, at
+	-- this share of its brightness; DARK_VALUE for what a ramp ends in. A warm hue cools toward red as it darkens.
+	-- Near black, a pixel reads as dirt (a black box over the floor): a dark skin's deep tone is held at
+	-- DEEP_LEAST and DARK_LEAST brightness, or the skin's own times DEEP_KEEP and DARK_KEEP when it is darker still.
+	DEEP_SATURATION_LEAST = 0.72,
+	DEEP_SATURATION_MOST = 0.88,
+	DEEP_VALUE = 0.6,
+	DARK_VALUE = 0.37,
+	DEEP_LEAST = 0.45,
+	DARK_LEAST = 0.3,
+	DEEP_KEEP = 0.9,
+	DARK_KEEP = 0.68,
+	-- Sparks cool from white-hot through the skin's light to the full skin by SPARK_SKIN_SHARE, then its deep tone.
+	SPARK_LIT_SHARE = 0.25,
+	SPARK_SKIN_SHARE = 0.55,
+	-- An overkill's flash is its own picture: the body's pieces and its head fly out this long after it.
+	WHOLE_PIECES_SECONDS = 0.045,
 	NO_COLORS = Color3.fromRGB(150, 150, 150),
 	-- An overkill's head: one brick in the skin's colour off the top of the body, thrown highest of everything (studs a
 	-- second up, away from the blow and across), so the eye has one piece of the body to follow. It bounces BOUNCES
@@ -117,9 +137,12 @@ type TTier = {
 	Out: NumberRange,
 	Lift: NumberRange,
 	IsWhole: boolean,
+	-- The pieces (and an overkill's head) wait Tune.WHOLE_PIECES_SECONDS after the light, or fly with it.
+	PiecesLater: boolean?,
 }
 
-local HIT_LAYERS = table.freeze({ Core = ONE, Pixels = NumberRange.new(6, 9) })
+-- A third of a blow's pixels are the skin's deep tone (Shade): swapped out of its bright ones, never added.
+local HIT_LAYERS = table.freeze({ Core = ONE, Pixels = NumberRange.new(4, 6), Shade = NumberRange.new(2, 3) })
 local TIERS: { [string]: TTier } = table.freeze({
 	Hit = table.freeze({
 		Burst = "Hit",
@@ -131,10 +154,11 @@ local TIERS: { [string]: TTier } = table.freeze({
 		IsWhole = false,
 	}),
 	-- The killing blow's light is a hit's (a kill that outshines a hit reads as the effect scaling with the health
-	-- left); what says it killed is the body falling and more of it coming off.
+	-- left); what says it killed is the body falling and more of it coming off: more pieces, a few more of its pixels.
 	Kill = table.freeze({
-		Burst = "Hit",
-		Layers = HIT_LAYERS,
+		Burst = "Kill",
+		Template = "Hit",
+		Layers = table.freeze({ Core = ONE, Pixels = NumberRange.new(6, 8), Shade = NumberRange.new(3, 4) }),
 		Pieces = NumberRange.new(5, 6),
 		Side = 11,
 		Out = NumberRange.new(0, 9),
@@ -150,9 +174,12 @@ local TIERS: { [string]: TTier } = table.freeze({
 		Layers = table.freeze({
 			Bloom = ONE,
 			Core = ONE,
+			Lines = NumberRange.new(3, 4),
+			DarkLines = ONE,
 			Frame = ONE,
-			Flecks = NumberRange.new(8, 10),
-			Pixels = NumberRange.new(10, 14),
+			Flecks = NumberRange.new(6, 8),
+			Pixels = NumberRange.new(7, 9),
+			Shade = NumberRange.new(4, 5),
 		}),
 		Pieces = NumberRange.new(3, 4),
 		Side = 10,
@@ -165,9 +192,13 @@ local TIERS: { [string]: TTier } = table.freeze({
 		Layers = table.freeze({
 			Bloom = ONE,
 			Core = ONE,
+			Lines = NumberRange.new(4, 5),
+			DarkLines = NumberRange.new(2, 2),
 			Frame = ONE,
-			Pixels = NumberRange.new(16, 22),
-			Flecks = NumberRange.new(6, 9),
+			Pixels = NumberRange.new(12, 15),
+			Shade = NumberRange.new(6, 8),
+			Chunks = NumberRange.new(5, 6),
+			Flecks = NumberRange.new(9, 12),
 			Puffs = NumberRange.new(4, 6),
 		}),
 		Pieces = NumberRange.new(13, 16),
@@ -175,10 +206,15 @@ local TIERS: { [string]: TTier } = table.freeze({
 		Out = NumberRange.new(2, 10),
 		Lift = NumberRange.new(10, 26),
 		IsWhole = true,
+		PiecesLater = true,
 	}),
 	Vanish = table.freeze({
 		Burst = "Vanish",
-		Layers = table.freeze({ Puffs = NumberRange.new(7, 9), Pixels = NumberRange.new(5, 7) }),
+		Layers = table.freeze({
+			Puffs = NumberRange.new(7, 9),
+			Pixels = NumberRange.new(4, 5),
+			Shade = NumberRange.new(2, 3),
+		}),
 		Pieces = NumberRange.new(4, 5),
 		Side = 5,
 		Out = NumberRange.new(0, 0),
@@ -196,7 +232,8 @@ local TIERS: { [string]: TTier } = table.freeze({
 			Core = ONE,
 			Frame = ONE,
 			Sparks = NumberRange.new(4, 6),
-			Pixels = NumberRange.new(4, 6),
+			Pixels = NumberRange.new(3, 4),
+			Shade = NumberRange.new(2, 2),
 		}),
 		Pieces = NumberRange.new(0, 2),
 		Side = 6,
@@ -207,12 +244,13 @@ local TIERS: { [string]: TTier } = table.freeze({
 })
 
 -- One copy of a template under Workspace.Terrain (where an attachment's CFrame is its world CFrame, so there is no
--- host part to move): its emitters in the pool's layer order, and what it was last sized and coloured for.
+-- host part to move): its emitters in the pool's layer order, the ones recoloured per body beside the look's colour
+-- each takes (TINTED), and what it was last sized and coloured for.
 type TBurst = {
 	Attachment: Attachment,
 	Emitters: { ParticleEmitter },
-	Pixels: ParticleEmitter?,
-	Puffs: ParticleEmitter?,
+	Tinted: { ParticleEmitter },
+	Tints: { string },
 	Scale: number,
 	Look: TBodyLook?,
 }
@@ -242,10 +280,34 @@ type THeadTrail = { Attachment: Attachment, Emitter: ParticleEmitter, Travel: nu
 type TBodyLook = {
 	Pixels: ColorSequence,
 	Puffs: ColorSequence,
+	Shade: ColorSequence,
+	Sparks: ColorSequence,
 	Skin: Color3,
 	Top: Color3,
 	Legs: Color3,
 	Scale: number,
+}
+
+-- The layers recoloured per body, and which of the look's colours each takes (TBodyLook's fields). A template from
+-- before a layer was added has no such emitter, and is drawn as it was.
+local TINTED = table.freeze({
+	Pixels = "Pixels",
+	Chunks = "Pixels",
+	Puffs = "Puffs",
+	Shade = "Shade",
+	DarkLines = "Shade",
+	Flecks = "Sparks",
+})
+
+-- A burst whose pieces wait for its flash (TTier.PiecesLater): what they are thrown for, and when.
+type TLaterPieces = {
+	At: number,
+	Tier: TTier,
+	Data: TData.TEnemy,
+	Chest: Vector3,
+	Aim: vector,
+	From: Vector3?,
+	Frame: CFrame,
 }
 
 local EnemyImpacts = {}
@@ -287,6 +349,8 @@ local bossLooks: { [number]: { [number]: TBodyLook } } = {}
 -- The heads an overkill kept rather than threw (KeepsHead): where each was, its skin and when. And every killed body's
 -- skin, where and when (SkinNear).
 local keptHeads: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
+-- Bursts whose pieces are still to fly, in the order they were thrown.
+local laterPieces: { TLaterPieces } = {}
 local killedSkins: { { At: Vector3, Color: Color3, KeptAt: number } } = {}
 -- Either list keeps what is no older than this (nothing asks after a second).
 local REMEMBER_SECONDS = 1
@@ -462,17 +526,42 @@ local function kitOf(): TKit?
 	return found
 end
 
+-- `color`'s deep tone at `value` of its brightness (no darker than `least`, or `keep` of its own): its own hue, more
+-- saturated (a grey stays grey), a warm one turned toward red. The effect generators' deep_of, so a template's own
+-- deep tones match it.
+local function deepOf(color: Color3, value: number, least: number, keep: number): Color3
+	local hue, saturation, brightness = color:ToHSV()
+	if saturation > 0.15 then
+		saturation = math.clamp(saturation, Tune.DEEP_SATURATION_LEAST, Tune.DEEP_SATURATION_MOST)
+	end
+	if hue < 75 / 360 then
+		hue *= 0.65
+	end
+	return Color3.fromHSV(hue, saturation, math.max(brightness * value, math.min(least, brightness * keep)))
+end
+
 local function newLook(enemyData: TData.TEnemy, scale: number): TBodyLook
 	local colors = enemyData.Colors
 	local skin = if colors then colors.Skin else Tune.NO_COLORS
 	local lit = skin:Lerp(WHITE, Tune.PIXEL_LIGHTEN)
+	local deep = deepOf(skin, Tune.DEEP_VALUE, Tune.DEEP_LEAST, Tune.DEEP_KEEP)
+	local dark = deepOf(skin, Tune.DARK_VALUE, Tune.DARK_LEAST, Tune.DARK_KEEP)
 	return {
 		Pixels = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Tune.HOT),
 			ColorSequenceKeypoint.new(Tune.HOT_SHARE, lit),
-			ColorSequenceKeypoint.new(1, lit),
+			ColorSequenceKeypoint.new(Tune.SKIN_SHARE, skin),
+			ColorSequenceKeypoint.new(Tune.DEEP_SHARE, deep),
+			ColorSequenceKeypoint.new(1, dark),
 		}),
 		Puffs = ColorSequence.new(skin:Lerp(WHITE, Tune.PUFF_LIGHTEN)),
+		Shade = ColorSequence.new(deep, dark),
+		Sparks = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Tune.HOT),
+			ColorSequenceKeypoint.new(Tune.SPARK_LIT_SHARE, lit),
+			ColorSequenceKeypoint.new(Tune.SPARK_SKIN_SHARE, skin),
+			ColorSequenceKeypoint.new(1, deep),
+		}),
 		Skin = skin,
 		Top = if colors then colors.Top else Tune.NO_COLORS,
 		Legs = if colors then colors.Legs else Tune.NO_COLORS,
@@ -516,11 +605,19 @@ local function newBurst(pool: TBurstPool): TBurst
 		emitters[index] = emitterNamed(attachment, name) :: ParticleEmitter
 	end
 
+	local tinted, tints = {}, {}
+	for name, tint in TINTED do
+		local emitter = emitterNamed(attachment, name)
+		if not emitter then continue end
+		tinted[#tinted + 1] = emitter
+		tints[#tints + 1] = tint
+	end
+
 	local burst = {
 		Attachment = attachment,
 		Emitters = emitters,
-		Pixels = emitterNamed(attachment, "Pixels"),
-		Puffs = emitterNamed(attachment, "Puffs"),
+		Tinted = tinted,
+		Tints = tints,
 		Scale = 1,
 		Look = nil,
 	}
@@ -564,8 +661,10 @@ local function fire(pool: TBurstPool, look: TBodyLook, frame: CFrame)
 	end
 	if burst.Look ~= look then
 		burst.Look = look
-		if burst.Pixels then burst.Pixels.Color = look.Pixels end
-		if burst.Puffs then burst.Puffs.Color = look.Puffs end
+		local tints = burst.Tints
+		for i, emitter in burst.Tinted do
+			emitter.Color = (look :: any)[tints[i]]
+		end
 	end
 
 	burst.Attachment.CFrame = frame
@@ -590,27 +689,22 @@ local function colorAt(look: TBodyLook, share: number): Color3
 	return look.Top
 end
 
--- One burst of `tier` on a body, and its pieces: `chest` and `aim` are the body's aim point and shape
--- (EnemiesCore.AimShape: chest height, height, half width), `from` where the blow came from when somebody dealt it.
-local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
-	local found = kitOf()
-	if not found then return end
+-- `tier`'s stud pieces off a body whose burst was thrown at `frame`, in what it wears: `chest` and `aim` are the
+-- body's aim point and shape (EnemiesCore.AimShape: chest height, height, half width), `from` where the blow came
+-- from when somebody dealt it.
+local function throwPieces(
+	tier: TTier,
+	found: TKit,
+	enemyData: TData.TEnemy,
+	frame: CFrame,
+	chest: Vector3,
+	aim: vector,
+	from: Vector3?
+)
 	local distance = (cameraPosition - chest).Magnitude
-	if distance > Tune.BURST_RANGE then return end
-
 	local look = lookOf(enemyData, aim.y)
 	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
 	local away = if flat.Magnitude > 0.1 then flat.Unit else nil
-	-- A body going whole bursts from its middle, its ring flat like the floor's studs. A blow bursts on the side it
-	-- came from and fountains up and back that way, where whoever dealt it sees it instead of the body's back.
-	local frame = CFrame.new(chest)
-	if away and not tier.IsWhole then
-		local up = (Vector3.yAxis - away * Tune.SPRAY_LEAN).Unit
-		frame = facing(chest - away * (aim.z * Tune.SURFACE_SHARE), up)
-	end
-	local pool = found.Pools[tier.Burst]
-	if pool then fire(pool, look, frame) end
-
 	local bricks = found.Bricks
 	local wanted = math.round(random:NextInteger(tier.Pieces.Min, tier.Pieces.Max) * look.Scale)
 	local count = thrownPieces.Allowed(pieces, wanted, distance)
@@ -646,6 +740,41 @@ local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim
 		end
 		thrownPieces.Throw(pieces, bricks[random:NextInteger(1, #bricks)], color, position, velocity, feet)
 	end
+end
+
+-- One burst of `tier` on a body, and its pieces (now, or once its flash has gone: TTier.PiecesLater).
+local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim: vector, from: Vector3?)
+	local found = kitOf()
+	if not found then return end
+	local distance = (cameraPosition - chest).Magnitude
+	if distance > Tune.BURST_RANGE then return end
+
+	local look = lookOf(enemyData, aim.y)
+	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
+	local away = if flat.Magnitude > 0.1 then flat.Unit else nil
+	-- A body going whole bursts from its middle, its ring flat like the floor's studs. A blow bursts on the side it
+	-- came from and fountains up and back that way, where whoever dealt it sees it instead of the body's back.
+	local frame = CFrame.new(chest)
+	if away and not tier.IsWhole then
+		local up = (Vector3.yAxis - away * Tune.SPRAY_LEAN).Unit
+		frame = facing(chest - away * (aim.z * Tune.SURFACE_SHARE), up)
+	end
+	local pool = found.Pools[tier.Burst]
+	if pool then fire(pool, look, frame) end
+
+	if tier.PiecesLater then
+		table.insert(laterPieces, {
+			At = os.clock() + Tune.WHOLE_PIECES_SECONDS,
+			Tier = tier,
+			Data = enemyData,
+			Chest = chest,
+			Aim = aim,
+			From = from,
+			Frame = frame,
+		})
+		return
+	end
+	throwPieces(tier, found, enemyData, frame, chest, aim, from)
 end
 
 local function headTrailOf(found: TKit): THeadTrail?
@@ -754,7 +883,6 @@ function EnemyImpacts.EmitOverkill(enemyData: TData.TEnemy, chest: Vector3, aim:
 	if endBursts >= Tune.MAX_END_BURSTS_PER_FRAME then return end
 	endBursts += 1
 	burstOn(TIERS.Overkill, enemyData, chest, aim, from)
-	throwHead(enemyData, chest, aim, from)
 end
 
 -- A body that goes on the spot (blown up, or past the corpse cap): puffs hide that it popped out of the world, and a
@@ -806,6 +934,17 @@ function EnemyImpacts.EmitBossHit(hit: TBossHit, out: Vector3)
 	end
 end
 
+-- The pieces (and an overkill's head) of every burst whose flash has gone, in the order they were thrown.
+local function throwLaterPieces(now: number)
+	local found = kitOf()
+	while laterPieces[1] and laterPieces[1].At <= now do
+		local later = table.remove(laterPieces, 1) :: TLaterPieces
+		if not found then continue end
+		throwPieces(later.Tier, found, later.Data, later.Frame, later.Chest, later.Aim, later.From)
+		if later.Tier == TIERS.Overkill then throwHead(later.Data, later.Chest, later.Aim, later.From) end
+	end
+end
+
 -- At the top of the frame, so a kill arriving between steps counts toward the frame it is drawn in. Moves the
 -- pieces in the air too.
 function EnemyImpacts.BeginFrame()
@@ -816,6 +955,7 @@ function EnemyImpacts.BeginFrame()
 	endBursts = 0
 	bossBursts = 0
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
+	if laterPieces[1] then throwLaterPieces(os.clock()) end
 	thrownPieces.Step(pieces)
 end
 

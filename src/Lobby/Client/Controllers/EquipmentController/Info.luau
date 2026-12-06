@@ -50,7 +50,8 @@ local Layout = table.freeze({
 	PREVIEW_SIZE = Vector2.new(472, 240),
 	PREVIEW_PICTURE = 210,
 	TAG = Vector2.new(12, 199),
-	TAG_SIZE = Vector2.new(104, 28),
+	-- Wide enough for the longest rarity words at TAG_TEXT (UNCOMMON and LEGENDARY, ~117 px) with a margin each side.
+	TAG_SIZE = Vector2.new(144, 28),
 	TAG_TEXT = 20,
 	-- The name (every details panel's: 56, shrinking to fit) and the ?.
 	NAME = Vector2.new(24, 344),

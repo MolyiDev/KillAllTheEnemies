@@ -1,9 +1,8 @@
 --!nonstrict
 -- The hero's 3D scenes (the bench's Hero looks, Parts.Looks.Hero): a class bundle's page shows the player dressed as its
--- class, its weapon in hand and its accessory on, and the featured gun's page shows the gun turning on its own. Each is
--- a ViewportFrame posed by code every frame while its page is on show: the copy is never in the Workspace, so no joint
--- or weld moves it (AvatarPose's way); every body part is set from its rest place, and everything worn rides the part
--- it hangs on.
+-- class, its weapon in hand and its accessory on. Each is a ViewportFrame posed by code every frame while its page is on
+-- show: the copy is never in the Workspace, so no joint or weld moves it (AvatarPose's way); every body part is set from
+-- its rest place, and everything worn rides the part it hangs on.
 --
 -- Looks: Pose (a hero's stance, breathing, the camera drifting round it), Turntable (turning on a brick podium), Move
 -- (the weapon's own move on a loop: the axe's overhead slam, the book's cast).
@@ -15,6 +14,8 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local Rig = require(script.Rig)
+local Show = require(script.Show)
 
 local create = vide.create
 local cleanup = vide.cleanup
@@ -74,134 +75,6 @@ local Lens = table.freeze({
 	MOVE_PERIOD = 3.4,
 	SLAM_AT = 1.62,
 })
-
--- The R6 attachments an avatar carries, for a stand-in (Roblox's own places on each part).
-local ATTACHMENTS = {
-	Head = {
-		HatAttachment = Vector3.new(0, 0.6, 0),
-		HairAttachment = Vector3.new(0, 0.6, 0),
-		FaceFrontAttachment = Vector3.new(0, 0, -0.6),
-	},
-	Torso = {
-		NeckAttachment = Vector3.new(0, 1, 0),
-		BodyFrontAttachment = Vector3.new(0, 0, -0.5),
-		BodyBackAttachment = Vector3.new(0, 0, 0.5),
-		WaistCenterAttachment = Vector3.new(0, -1, 0),
-		WaistFrontAttachment = Vector3.new(0, -1, -0.5),
-		WaistBackAttachment = Vector3.new(0, -1, 0.5),
-		LeftCollarAttachment = Vector3.new(-1, 1, 0),
-		RightCollarAttachment = Vector3.new(1, 1, 0),
-	},
-	["Left Arm"] = { LeftShoulderAttachment = Vector3.new(0, 1, 0), LeftGripAttachment = Vector3.new(0, -1, 0) },
-	["Right Arm"] = { RightShoulderAttachment = Vector3.new(0, 1, 0), RightGripAttachment = Vector3.new(0, -1, 0) },
-	["Left Leg"] = { LeftFootAttachment = Vector3.new(0, -1, 0) },
-	["Right Leg"] = { RightFootAttachment = Vector3.new(0, -1, 0) },
-}
-
--- A blocky R6 body in a default avatar's colours, standing with its feet at y -3 and facing -Z.
-local function standIn(): Model
-	local model = Instance.new("Model")
-	model.Name = "Avatar"
-	local skin = Color3.fromRGB(234, 184, 146)
-	local parts = {
-		{ "Torso", Vector3.new(2, 2, 1), Vector3.new(0, 0, 0), Color3.fromRGB(52, 58, 78) },
-		{ "Head", Vector3.new(2, 1, 1), Vector3.new(0, 1.5, 0), skin },
-		{ "Left Arm", Vector3.new(1, 2, 1), Vector3.new(-1.5, 0, 0), skin },
-		{ "Right Arm", Vector3.new(1, 2, 1), Vector3.new(1.5, 0, 0), skin },
-		{ "Left Leg", Vector3.new(1, 2, 1), Vector3.new(-0.5, -2, 0), Color3.fromRGB(34, 38, 52) },
-		{ "Right Leg", Vector3.new(1, 2, 1), Vector3.new(0.5, -2, 0), Color3.fromRGB(34, 38, 52) },
-	}
-	for _, spec in parts do
-		local part = Instance.new("Part")
-		part.Name = spec[1]
-		part.Size = spec[2]
-		part.CFrame = CFrame.new(spec[3])
-		part.Color = spec[4]
-		part.Material = Enum.Material.SmoothPlastic
-		part.TopSurface = Enum.SurfaceType.Smooth
-		part.BottomSurface = Enum.SurfaceType.Smooth
-		if spec[1] == "Head" then
-			local mesh = Instance.new("SpecialMesh")
-			mesh.MeshType = Enum.MeshType.Head
-			mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
-			mesh.Parent = part
-			local face = Instance.new("Decal")
-			face.Texture = "rbxasset://textures/face.png"
-			face.Face = Enum.NormalId.Front
-			face.Parent = part
-		end
-		for name, at in ATTACHMENTS[spec[1]] do
-			local attachment = Instance.new("Attachment")
-			attachment.Name = name
-			attachment.Position = at
-			attachment.Parent = part
-		end
-		part.Parent = model
-	end
-	local root = Instance.new("Part")
-	root.Name = "HumanoidRootPart"
-	root.Size = Vector3.new(2, 2, 1)
-	root.Transparency = 1
-	root.Parent = model
-
-	return model
-end
-
--- The body's attachment named `name`, on whichever part carries it.
-local function bodyAttachment(body: Model, name: string): Attachment?
-	for _, part in body:GetChildren() do
-		if not part:IsA("BasePart") then continue end
-		local found = part:FindFirstChild(name)
-		if found and found:IsA("Attachment") then return found end
-	end
-
-	return nil
-end
-
--- Every accessory of an equipment model put on `body` by its handle's attachment: each handle, its part and its rest
--- place on it.
-local function wear(body: Model, modelName: string, parent: Instance, riders: { any })
-	local folder = ReplicatedStorage.Models.Equipment:FindFirstChild(modelName)
-	if not folder then return end
-
-	for _, accessory in folder:GetChildren() do
-		local handle = accessory:FindFirstChild("Handle")
-		if not handle then continue end
-		local own
-		for _, child in handle:GetChildren() do
-			if child:IsA("Attachment") and child.Name ~= "Pivot" then
-				own = child
-				break
-			end
-		end
-		local on = if own then bodyAttachment(body, own.Name) else nil
-		if not on then continue end
-		local copy = handle:Clone()
-		copy.Anchored = true
-		copy.CFrame = on.WorldCFrame * own.CFrame:Inverse()
-		copy.Parent = parent
-		table.insert(
-			riders,
-			{ Part = copy, On = on.Parent, Rest = (on.Parent :: BasePart).CFrame:ToObjectSpace(copy.CFrame) }
-		)
-	end
-end
-
--- A weapon's model as loose parts, each with its place in the weapon's own frame (the gun's axes where `useAxes`, its
--- pivot's otherwise): they are placed every frame from the hand (Stage.Bundle's step).
-local function weaponParts(model: Model, data, useAxes: boolean, parent: Instance): { [BasePart]: CFrame }
-	local copy = model:Clone()
-	local frame = if useAxes then GunsCore.FindAxes(copy, data) else copy:GetPivot()
-	local rests = {}
-	for _, part in copy:GetDescendants() do
-		if not part:IsA("BasePart") then continue end
-		part.Anchored = true
-		rests[part] = frame:ToObjectSpace(part.CFrame)
-	end
-	copy.Parent = parent
-
-	return rests
-end
 
 local function easeIn(t: number): number
 	return t * t
@@ -310,14 +183,24 @@ export type TBundleSpec = {
 	Shown: () -> number,
 }
 
+-- Whether `bundle` has a show (the Show look's live scene).
+function Stage.HasShow(bundle: string): boolean
+	return Show.Has(bundle)
+end
+
 -- A class bundle's scene, sized and placed by `props`.
-function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): ViewportFrame
+function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): GuiObject
+	if spec.Look == "Show" and Show.Has(spec.Bundle) then
+		return Show.Bundle(spec, props, function(): Model?
+			return (Stage.Avatar and Stage.Avatar()) or Rig.StandIn()
+		end)
+	end
 	local info = BUNDLES[spec.Bundle]
 	local world = create("WorldModel")({})
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = Lens.FOV
 
-	local avatar = (Stage.Avatar and Stage.Avatar()) or standIn()
+	local avatar = (Stage.Avatar and Stage.Avatar()) or Rig.StandIn()
 	avatar.Parent = world
 	local rest = {}
 	for _, part in avatar:GetDescendants() do
@@ -328,13 +211,13 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): ViewportFrame
 	end
 	local riders = {}
 	for _, modelName in info.Worn do
-		wear(avatar, modelName, world, riders)
+		Rig.Wear(avatar, modelName, world, riders)
 	end
 	local weaponData = LoadoutCore.ByName[info.Weapon]
 	local weapon = if weaponData then GunsCore.GetModel(weaponData) else nil
 	local hand = avatar:FindFirstChild(info.Hand) :: BasePart
 	local held =
-		{ Parts = if weapon and hand then weaponParts(weapon, weaponData, info.UseAxes, world) else {}, At = nil }
+		{ Parts = if weapon and hand then Rig.WeaponParts(weapon, weaponData, info.UseAxes, world) else {}, At = nil }
 
 	-- The Turntable's podium: a round plate of studs under the feet.
 	local podium = nil
@@ -489,133 +372,6 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): ViewportFrame
 		Ambient = info.Ambient,
 		LightColor = info.Light,
 		LightDirection = Vector3.new(-0.6, -0.8, 0.5),
-		ImageTransparency = function()
-			return 1 - spec.Shown()
-		end,
-		camera,
-		world,
-		props,
-	}) :: ViewportFrame
-
-	local connection: RBXScriptConnection? = nil
-	effect(function()
-		if spec.IsActive() then
-			if connection then return end
-			local started = UiClock.Now()
-			connection = RunService.Heartbeat:Connect(function()
-				step(UiClock.Now() - started)
-			end)
-		elseif connection then
-			connection:Disconnect()
-			connection = nil
-		end
-	end)
-	cleanup(function()
-		if connection then connection:Disconnect() end
-	end)
-
-	return frame
-end
-
--- What the featured gun's scene is handed: the gun's name, the look, whether it moves, its way in.
-export type TGunSpec = {
-	Model: () -> string?,
-	Look: string,
-	IsActive: () -> boolean,
-	Shown: () -> number,
-	Light: () -> number,
-}
-
--- The featured gun on its own, turning (Turntable), swaying (Pose) or kicking as it fires (Move), sized and placed by
--- `props`. It is framed by its longest side, so it keeps its size whichever way it faces.
-function Stage.Gun(spec: TGunSpec, props: { [any]: any }): ViewportFrame
-	local camera = Instance.new("Camera")
-	camera.FieldOfView = 24
-	local world = create("WorldModel")({})
-	local parts, rests, span = {}, {}, 1
-	local muzzle: Vector3? = nil
-	local flash = Instance.new("Part")
-	flash.Shape = Enum.PartType.Ball
-	flash.Material = Enum.Material.Neon
-	flash.Color = Color3.fromRGB(255, 220, 120)
-	flash.Anchored = true
-	flash.Transparency = 1
-	flash.Parent = world
-
-	effect(function()
-		local name = spec.Model()
-		for _, part in parts do
-			part:Destroy()
-		end
-		table.clear(parts)
-		table.clear(rests)
-		local data = if name then LoadoutCore.ByName[name] else nil
-		local model = if data then GunsCore.GetModel(data) else nil
-		if not model then return end
-		local copy = model:Clone()
-		local _, size = copy:GetBoundingBox()
-		span = math.max(size.X, size.Y, size.Z)
-		-- Its own frame (the barrel along X), turned so the barrel points to the screen's right (-X from a lens on -Z).
-		local axes = CFrame.Angles(0, math.pi, 0) * GunsCore.FindAxes(copy, data):Inverse()
-		local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
-		for _, part in copy:GetDescendants() do
-			if part:IsA("BasePart") then
-				part.Anchored = true
-				rests[part] = axes * part.CFrame
-				local at = rests[part].Position
-				low = low:Min(at - part.Size / 2)
-				high = high:Max(at + part.Size / 2)
-			elseif part:IsA("Attachment") and part.Name == "Muzzle" then
-				muzzle = axes * part.WorldPosition
-			end
-		end
-		-- Its middle on the turn's axis, so it turns in place.
-		local middle = CFrame.new(-(low + high) / 2)
-		for part, rest in rests do
-			rests[part] = middle * rest
-		end
-		if muzzle then muzzle = middle * muzzle end
-		copy.Parent = world
-		table.insert(parts, copy)
-	end)
-
-	local function step(t: number)
-		local yaw, pitch, kick = 0, 0, 0
-		if spec.Look == "Turntable" then
-			yaw = math.rad(Lens.GUN_SPIN * t)
-		elseif spec.Look == "Pose" then
-			yaw = math.rad(Lens.GUN_SWAY * math.sin(2 * math.pi * t / 6))
-			pitch = math.rad(4 * math.sin(2 * math.pi * t / 4))
-		else
-			yaw = math.rad(Lens.GUN_SWAY * 0.5 * math.sin(2 * math.pi * t / 6))
-			local p = t % 2.2
-			kick = if p < 0.35 then 1 - p / 0.35 else 0
-			flash.Transparency = if p < 0.08 then 0.1 + p * 6 else 1
-		end
-		local bob = 0.04 * span * math.sin(t * 2.2)
-		local place = CFrame.new(0, bob, 0)
-			* CFrame.Angles(0, yaw, 0)
-			* CFrame.Angles(0, 0, pitch + math.rad(14) * kick * kick)
-		place = place * CFrame.new(0.08 * span * kick, 0, 0)
-		for part, rest in rests do
-			part.CFrame = place * rest
-		end
-		if muzzle then
-			flash.Size = Vector3.one * span * 0.14
-			flash.CFrame = place * CFrame.new(muzzle)
-		end
-		local distance = (span * 0.46) / math.tan(math.rad(camera.FieldOfView / 2))
-		camera.CFrame = CFrame.lookAt(Vector3.new(0, span * 0.08, -distance), Vector3.zero)
-	end
-	step(0)
-
-	local frame = create("ViewportFrame")({
-		Name = "GunStage",
-		BackgroundTransparency = 1,
-		CurrentCamera = camera,
-		Ambient = Color3.fromRGB(150, 150, 170),
-		LightColor = Color3.fromRGB(255, 245, 230),
-		LightDirection = Vector3.new(-0.5, -1, 0.6),
 		ImageTransparency = function()
 			return 1 - spec.Shown()
 		end,

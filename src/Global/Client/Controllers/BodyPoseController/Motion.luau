@@ -121,10 +121,21 @@ end
 -- Lean (from the feet), the torso's twist and kick (about the hips), the hips turned back under it to where the legs
 -- walk, and the head: the aim's pitch, held level through the lean.
 function Motion.Pose(rig: Types.TRig)
-	local lean = rig.UnfeetCFrame
-		* CFrame.Angles(-rig.LeanPitch, 0, 0)
-		* CFrame.Angles(0, 0, -rig.LeanRoll)
+	-- Seated on a broom, its hover is the lean (rig.SeatFrame, which the broom is drawn on too): a lean from the feet
+	-- under it would tip the body off what it sits on. Gliding, the glide's frame is (its lift, its tilt about the
+	-- chest), and its legs hang instead of walking.
+	local seat = rig.Seat
+	local glide = rig.Glide
+	local gliding = if glide then glide.Share else 0
+	local standing = (1 - seat) * (1 - gliding)
+	local lean = rig.SeatFrame
+		* (if glide and gliding > 0 then glide.Frame else CFrame.identity)
+		* rig.UnfeetCFrame
+		* CFrame.Angles(-rig.LeanPitch * standing, 0, 0)
+		* CFrame.Angles(0, 0, -rig.LeanRoll * standing)
 		* rig.FeetCFrame
+	local seatPose = rig.SeatPose
+	local seatChest = if seatPose then seatPose.Chest else 0
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
 	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
@@ -134,19 +145,48 @@ function Motion.Pose(rig: Types.TRig)
 		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
-			rig.Kick * Tune.KICK_CHEST + rig.RoarChest + rig.SwingChest + rig.StanceChest
+			rig.Kick * Tune.KICK_CHEST + rig.RoarChest + rig.SwingChest + rig.StanceChest + seatChest
 		)
 		* rig.UnhipCFrame
 		* base
 
 	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot
-	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing.
+	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing. Seated, they stay on the broom.
 	local rest = rootJoint.Transform * rootJoint.C1:Inverse()
-	local hipFrame = (rootJoint.C0 * rest):Inverse()
-		* (lean * base * rest)
-		* CFrame.Angles(0, -rig.LegYaw + rig.SwingTwist * Tune.LEG_SWING, 0)
+	-- Seated, the legs (and the broom: SeatOf was handed this turn) still turn toward the walk, so a turn reads at once.
+	local legTurn = -rig.LegYaw * (1 - gliding)
+		+ rig.SwingTwist * Tune.LEG_SWING * standing
+		+ (if glide and gliding > 0 then glide.LegTwist else 0)
+	local hipFrame = (rootJoint.C0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, legTurn, 0)
 	for _, hip in rig.Hips do
-		hip.C0 = hipFrame * rig.Bases[hip]
+		local hipBase = rig.Bases[hip]
+		if glide and gliding > 0 and seat <= 0 then
+			-- Hanging: each leg swung about its own hip (+ pitch its foot back, + roll its foot to the right).
+			local at = hipBase.Position
+			local index = if at.X >= 0 then 1 else 2
+			hip.C0 = hipFrame
+				* CFrame.new(at)
+				* CFrame.Angles(0, 0, glide.LegRolls[index])
+				* CFrame.Angles(-glide.LegPitch[index], 0, 0)
+				* CFrame.new(-at)
+				* hipBase
+			continue
+		end
+		if seat <= 0 then
+			hip.C0 = hipFrame * hipBase
+			continue
+		end
+		-- Seated: the thigh lifted forward (its foot toward the torso's -Z) and splayed out, about the hip itself, and
+		-- swung on that by the seat (its idle, a sweep back as it goes).
+		local at = hipBase.Position
+		local side = if at.X >= 0 then 1 else -1
+		local kick = if seatPose then seatPose.Kicks[if side > 0 then 1 else 2] else 0
+		hip.C0 = hipFrame
+			* CFrame.new(at)
+			* CFrame.Angles(0, 0, Tune.SEAT_SPLAY * side * seat)
+			* CFrame.Angles((Tune.SEAT_THIGH + kick) * seat, 0, 0)
+			* CFrame.new(-at)
+			* hipBase
 	end
 
 	local neckBase = rig.Bases[rig.Neck]
@@ -155,19 +195,26 @@ function Motion.Pose(rig: Types.TRig)
 	local turn = math.clamp(rig.Yaw - rig.Twist - rig.SwingTwist, -Tune.TWIST_HEAD, Tune.TWIST_HEAD + blade)
 	local pitch = rig.Pitch * Tune.HEAD_SHARE
 	local towardTurn, towardTilt = toward(rig, turn, pitch)
+	if seatPose then
+		turn += seatPose.Look
+		pitch += seatPose.Nod
+	end
 	rig.Neck.C0 = CFrame.new(neckBase.Position)
 		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
 			pitch
 				+ rig.Kick * Tune.KICK_HEAD
-				+ rig.LeanPitch * Tune.HEAD_LEVEL
+				+ (rig.LeanPitch * standing + (if glide then glide.DrawnPitch else 0)) * Tune.HEAD_LEVEL
 				+ rig.RoarRear
 				+ towardTilt
 				+ rig.HeadNod
 				+ rig.StanceNod
 		)
-		* CFrame.fromAxisAngle(Vector3.zAxis, rig.LeanRoll * Tune.HEAD_LEVEL + rig.RoarRoll)
+		* CFrame.fromAxisAngle(
+			Vector3.zAxis,
+			(rig.LeanRoll * standing + (if glide then glide.DrawnRoll else 0)) * Tune.HEAD_LEVEL + rig.RoarRoll
+		)
 		* neckBase.Rotation
 end
 

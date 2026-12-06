@@ -19,6 +19,7 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local BullRush = require(script.Kinds.BullRush)
+local Cauldron = require(script.Kinds.Cauldron)
 local CorpseLance = require(script.Kinds.CorpseLance)
 local Decoy = require(script.Kinds.Decoy)
 local Doomsday = require(script.Kinds.Doomsday)
@@ -26,7 +27,9 @@ local FoamCannon = require(script.Kinds.FoamCannon)
 local Frenzy = require(script.Kinds.Frenzy)
 local GhostAxe = require(script.Kinds.GhostAxe)
 local GraveGrasp = require(script.Kinds.GraveGrasp)
+local MidnightRide = require(script.Kinds.MidnightRide)
 local OrbitalCannon = require(script.Kinds.OrbitalCannon)
+local PotionToss = require(script.Kinds.PotionToss)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local Local = require(script.Local)
@@ -49,6 +52,7 @@ local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("Pla
 -- The client side of each TAbilityKind: a new kind is a module in Kinds/ and its line here (and in AbilityService's).
 local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	BullRush = BullRush,
+	Cauldron = Cauldron,
 	CorpseLance = CorpseLance,
 	Decoy = Decoy,
 	Doomsday = Doomsday,
@@ -56,7 +60,9 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	Frenzy = Frenzy,
 	GhostAxe = GhostAxe,
 	GraveGrasp = GraveGrasp,
+	MidnightRide = MidnightRide,
 	OrbitalCannon = OrbitalCannon,
+	PotionToss = PotionToss,
 })
 
 -- The client side of each class passive that does something: a module in Passives/ and its line here.
@@ -236,6 +242,8 @@ function AbilityController.Cast(slot: number)
 		return
 	end
 	local aim = aimPoint(root :: BasePart)
+	local aimAt = kind.AimAt
+	if aimAt then aim = aimAt(ability, aim) end
 	ClientNetworkAbilities.Cast.Fire(slot, aim)
 	state.UsedAt = now
 	state.CastAt = gameNow

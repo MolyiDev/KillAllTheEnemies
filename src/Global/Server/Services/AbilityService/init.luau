@@ -14,6 +14,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local BullRush = require(script.Kinds.BullRush)
+local Cauldron = require(script.Kinds.Cauldron)
 local CorpseLance = require(script.Kinds.CorpseLance)
 local Decoy = require(script.Kinds.Decoy)
 local Doomsday = require(script.Kinds.Doomsday)
@@ -21,7 +22,9 @@ local FoamCannon = require(script.Kinds.FoamCannon)
 local Frenzy = require(script.Kinds.Frenzy)
 local GhostAxe = require(script.Kinds.GhostAxe)
 local GraveGrasp = require(script.Kinds.GraveGrasp)
+local MidnightRide = require(script.Kinds.MidnightRide)
 local OrbitalCannon = require(script.Kinds.OrbitalCannon)
+local PotionToss = require(script.Kinds.PotionToss)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local Corpses = require(script.Corpses)
@@ -35,6 +38,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 local Types = require(script.Types)
 
 local ServerNetworkAbilities = Network.Server.Abilities
@@ -44,6 +48,7 @@ local ClientNetworkAbilities = Network.Client.Abilities
 -- The analyzer checks each entry's key and shape, not that every kind has one.
 local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	BullRush = BullRush,
+	Cauldron = Cauldron,
 	CorpseLance = CorpseLance,
 	Decoy = Decoy,
 	Doomsday = Doomsday,
@@ -51,7 +56,9 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	Frenzy = Frenzy,
 	GhostAxe = GhostAxe,
 	GraveGrasp = GraveGrasp,
+	MidnightRide = MidnightRide,
 	OrbitalCannon = OrbitalCannon,
+	PotionToss = PotionToss,
 })
 
 -- The code behind each class passive that does something: a module in Passives/ and its line here.
@@ -108,6 +115,18 @@ local function chargeKillsOf(player: Player, loadout: TLoadout): number
 	return UpgradesCore.ChargeKills(kills, if field then field.Stat(player, "UltimateCharge") else 0)
 end
 
+-- The class `profile` wears (the default with none), each slot's level and the ability it casts at that level.
+local function classOf(profile: TProfile.TProfile?): (TData.TClass, { number }, { TData.TAbility })
+	local class = AbilitiesCore.ClassOf(if profile then profile.SelectedClass else nil)
+	local levels = AbilitiesCore.SlotLevels(if profile then profile.AbilityLevels else nil, class)
+	local abilities = table.create(#levels)
+	for slot, level in levels do
+		abilities[slot] = AbilitiesCore.AtLevel(AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility, level)
+	end
+
+	return class, levels, abilities
+end
+
 -- The class a player plays, and its abilities' levels, are the profile's the first time it is asked this run: the
 -- lobby is where they change. Asked before the profile is open (a friend coming into a run, whose line on the squad
 -- screen goes out at once), it is everybody's default and not kept, or the run would play it. On a quick field the
@@ -117,13 +136,7 @@ local function loadoutOf(player: Player): TLoadout
 	if loadout then return loadout end
 
 	local profile = DatabaseService.Get(player)
-	local class = AbilitiesCore.ClassOf(if profile then profile.SelectedClass else nil)
-	local levels = AbilitiesCore.SlotLevels(if profile then profile.AbilityLevels else nil, class)
-	local abilities = table.create(#levels)
-	for slot, level in levels do
-		abilities[slot] = AbilitiesCore.AtLevel(AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility, level)
-	end
-
+	local class, levels, abilities = classOf(profile)
 	local made: TLoadout = {
 		Class = class,
 		Levels = levels,
@@ -177,13 +190,22 @@ function AbilityService.ResetRun()
 	end
 end
 
--- Tells `player`'s client its class and what its meter holds (a place's moment for it: the range walked into). On a
--- quick field, with nothing of theirs at work, the class and levels are read again: they change in the lobby.
+-- Tells `player`'s client its class and what its meter holds (a place's moment for it: the range walked into, a class
+-- or level picked there). On a quick field the class and levels are read again, as they change in the lobby. With a
+-- cast still at work the slots and meter keep waiting (walking out and back in skips no wait) and only the levels
+-- change, unless the class did: nothing would ask again once the cast is done, and the old class's casts run out on
+-- their own.
 function AbilityService.Sync(player: Player)
 	local field = Field.Current
 	local loadout = loadouts[player]
-	if field and field.QuickSeconds and loadout and not next(loadout.Pending) and not loadout.ChargeAt then
-		loadouts[player] = nil
+	if field and field.QuickSeconds and loadout then
+		local class, levels, abilities = classOf(DatabaseService.Get(player))
+		local isAtWork = next(loadout.Pending) ~= nil or loadout.ChargeAt ~= nil
+		if isAtWork and class == loadout.Class then
+			loadout.Levels, loadout.Abilities = levels, abilities
+		else
+			loadouts[player] = nil
+		end
 	end
 
 	sendState(player, loadoutOf(player))

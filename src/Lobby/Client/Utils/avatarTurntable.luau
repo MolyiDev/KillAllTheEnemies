@@ -1,49 +1,37 @@
 --!nonstrict
--- A copy of the player's avatar standing on a stage's floor in a ViewportFrame, turning slowly, and the art behind it
--- (his rings and floor, or a Showcase look): the classes screen's and the equipment page's. A drag or the pad's right
--- stick turns it and a quick drag throws it spinning; a click makes it cheer (a hop, a twirl, Roblox's cheer clip and a ring across the floor). It
--- whirls in each time its stage comes up.
+-- A copy of the player's avatar standing on a stage's floor in a ViewportFrame, facing the lens, and the art behind it
+-- (his rings and floor, or a Showcase look): the classes screen's and the equipment page's. It stands still until the
+-- player turns it, as the weapons screen's gun does (turntable: a drag or the pad's right stick turns it, a quick drag
+-- throws it spinning, and let go it comes home to face the lens); a click makes it cheer (a hop, a whole turn, Roblox's
+-- cheer clip and a ring across the floor).
 --
--- The avatar is turned on RenderStepped, connected only while its stage is up; its drag listens to the whole screen
--- only while it holds.
+-- The avatar is turned on RenderStepped, connected only while its stage is up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
-local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local InertialBlend = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local avatarClips = require(script.Parent.avatarClips)
+local Turntable = require(script.Parent.turntable)
 
 local create = vide.create
+local source = vide.source
 local derive = vide.derive
 local spring = vide.spring
 local Palette = Theme.Palette
 
--- The avatar: the lens, how fast it turns at rest (deg a second) and how fast it settles back to that after a throw or
--- the whirl it makes as the stage comes up, how far a drag turns it, the fastest a drag can throw it, how much of the
--- pointer's speed each move keeps, how long a pointer may rest before letting go and still throw, and how far a press
--- may move before it is a drag. A cheer hops it (px), twirls it (deg) and sends a ring across the floor.
+-- The avatar: the lens. A cheer hops it (px), turns it a whole turn (the turntable's flick) and sends a ring across
+-- the floor.
 local Turn = table.freeze({
 	FOV = 20,
-	IDLE_SPIN = 18,
-	ENTRY_SPIN = 720,
-	SPIN_SETTLE = 0.45,
-	DRAG_DEG_PER_PX = 0.5,
-	-- The pad's right stick spins it this fast at full tilt (deg a second); let go, it settles back to the idle turn.
-	STICK_SPIN = 300,
-	MAX_THROW = 900,
-	THROW_SMOOTHING = 0.6,
-	THROW_STILL_SECONDS = 0.1,
-	CLICK_PX = 6,
 	HOP = -26,
 	HOP_PERIOD = 0.42,
 	HOP_DAMPING = 0.4,
-	TWIRL = 540,
 	-- The cheer is blended in from the idle and out of its last frame back into it over this long (inertialBlend).
 	CHEER_BLEND = 0.3,
 	RING_PERIOD = 0.7,
@@ -68,7 +56,7 @@ local Colors = table.freeze({
 	FLOOR_EDGE_TRANSPARENCY = 0.55,
 })
 local FLOOR_IMAGE = "rbxasset://textures/whiteCircle.png"
--- The folder a copied body's worn pieces hang in (EquipmentWearController's).
+-- The folder a copied body's worn pieces and class marks hang in (EquipmentWearController's).
 local WORN_FOLDER = "Equipment"
 
 -- Where a stage stands its avatar, in px of its screen from the stage's top: the square frame's top and side, where
@@ -120,6 +108,7 @@ export type TSpec = {
 local avatarTurntable = {}
 
 avatarTurntable.FLOOR_SEGMENTS = Turn.FLOOR_SEGMENTS
+avatarTurntable.WORN_FOLDER = WORN_FOLDER
 
 -- A straight stroke from `from` to `to`, `width` px thick.
 local function stroke(from: Vector2, to: Vector2, width: number): Frame
@@ -269,7 +258,7 @@ local function load(animator: Animator, id: string, isLooped: boolean): Animatio
 	return track
 end
 
--- The avatar on the floor, turning. Returns the frame and the cheer.
+-- The avatar on the floor, turned by the hand. Returns the frame and the cheer.
 function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	local layout = spec.Frame
 	local shown = spec.Shown
@@ -288,15 +277,10 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	local cheer: AnimationTrack? = nil
 	local blend: InertialBlend.TInertialBlend? = nil
 	local yawDeg = 0
-	local spinDeg = Turn.IDLE_SPIN
 	local stepper: RBXScriptConnection? = nil
-	-- The drag: the pointer's last x and when it moved, how far it has moved in all, its speed, and its listeners
-	-- while it holds.
-	local dragX: number? = nil
-	local dragAt = 0
-	local dragMoved = 0
-	local dragSpeed = 0
-	local dragConnections: { RBXScriptConnection } = {}
+	-- The turntable's clock, ticked only while the stage is up.
+	local clock = source(UiClock.Now())
+	local frame: Frame
 
 	local function place()
 		if not model then return end
@@ -305,14 +289,15 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 
 	-- Stands `copy` with its feet on the floor, facing the lens, and frames it so its body is layout.Body px tall
 	-- with the feet layout.Feet px down the frame. Measured without what it wears: a tail, a spider's legs or a tall
-	-- hat would shrink the body to fit them in, and one body stands at one size on every stage.
+	-- hat would shrink the body to fit them in, and one body stands at one size on every stage. A body a class grows
+	-- (TClass.BodySize, Model:ScaleTo) is framed at an avatar's own size, so it stands that much taller.
 	local function stand(copy: Model)
 		copy:PivotTo(CFrame.identity)
 		local worn = copy:FindFirstChild(WORN_FOLDER)
 		if worn then worn.Parent = nil end
 		local box, size = copy:GetBoundingBox()
 		if worn then worn.Parent = copy end
-		local height = math.max(size.Y, 1)
+		local height = math.max(size.Y / copy:GetScale(), 1)
 		base = CFrame.new(0, size.Y / 2 - box.Position.Y, 0)
 		place()
 
@@ -333,75 +318,41 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		blend = InertialBlend.new(InertialBlend.JointsOf(copy), false)
 	end
 
-	local function step(dt: number)
-		if dragX then return end
-		local stick = Pad.RightStick().X
-		if stick ~= 0 then spinDeg = stick * Turn.STICK_SPIN end
-		spinDeg = Turn.IDLE_SPIN + (spinDeg - Turn.IDLE_SPIN) * math.exp(-dt / Turn.SPIN_SETTLE)
-		yawDeg = (yawDeg + spinDeg * dt) % 360
-		place()
-	end
-
-	local function celebrate()
+	-- A click's cheer beside the turntable's flick, which turns it.
+	local function cheerOn()
 		strikeHop(Turn.HOP)
-		spinDeg += Turn.TWIRL
 		configureRing({ position = 0, velocity = 0 })
 		if cheer and blend then blend:PlayOneShot(cheer, Turn.CHEER_BLEND) end
 	end
 
-	local function release()
-		for _, connection in dragConnections do
-			connection:Disconnect()
-		end
-		table.clear(dragConnections)
-		dragX = nil
+	local turntable = Turntable.Build({
+		Clock = clock,
+		-- Pointer px to the stage's design px: the frame's drawn width against its design width.
+		Scale = function(): number
+			local width = if frame then frame.AbsoluteSize.X else 0
+			return if width > 0 then width / layout.View else 1
+		end,
+		IsActive = spec.IsActive,
+		Reset = spec.Avatar,
+		CanTip = false,
+		OnClick = cheerOn,
+	}, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromOffset(layout.View / 2, layout.Feet + Turn.GRAB_SPARE),
+		Size = UDim2.fromOffset(layout.View * Turn.GRAB_WIDTH, layout.Body + 2 * Turn.GRAB_SPARE),
+		ZIndex = 3,
+	})
+
+	local function celebrate()
+		cheerOn()
+		turntable.Flick()
 	end
 
-	local function drag(moved: InputObject, input: InputObject)
-		local isMove = moved.UserInputType == Enum.UserInputType.MouseMovement
-			or (moved.UserInputType == Enum.UserInputType.Touch and moved == input)
-		if not isMove or not dragX then return end
-		local dx = moved.Position.X - dragX
-		local now = os.clock()
-		local dt = math.max(now - dragAt, 1 / 240)
-		dragX = moved.Position.X
-		dragAt = now
-		dragMoved += math.abs(dx)
-		yawDeg = (yawDeg + dx * Turn.DRAG_DEG_PER_PX) % 360
-		-- Smoothed, so the throw is the pointer's last few moves and not its last frame.
-		dragSpeed = Turn.THROW_SMOOTHING * dragSpeed + (1 - Turn.THROW_SMOOTHING) * dx * Turn.DRAG_DEG_PER_PX / dt
+	-- Placed only when the turn moves: it stands still most of the time.
+	vide.effect(function()
+		yawDeg = turntable.Turn()
 		place()
-	end
-
-	local function letGo()
-		local wasClick = dragMoved < Turn.CLICK_PX
-		-- A drag that stopped before letting go throws nothing.
-		local isStill = os.clock() - dragAt > Turn.THROW_STILL_SECONDS
-		release()
-		if wasClick then
-			celebrate()
-		else
-			spinDeg = if isStill then 0 else math.clamp(dragSpeed, -Turn.MAX_THROW, Turn.MAX_THROW)
-		end
-	end
-
-	local function grab(input: InputObject)
-		local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-		if not isPointer or dragX then return end
-		dragX = input.Position.X
-		dragAt = os.clock()
-		dragMoved = 0
-		dragSpeed = 0
-
-		-- The whole screen, not the stage: a drag may leave it.
-		dragConnections[1] = UserInputService.InputChanged:Connect(function(moved: InputObject)
-			drag(moved, input)
-		end)
-		dragConnections[2] = UserInputService.InputEnded:Connect(function(ended: InputObject)
-			if ended.UserInputType == input.UserInputType then letGo() end
-		end)
-	end
+	end)
 
 	vide.effect(function()
 		local copy = spec.Avatar()
@@ -423,13 +374,14 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		end)
 	end)
 
-	-- Turns while its stage is up, and whirls in as it comes up.
+	-- The turntable's clock runs while its stage is up.
 	vide.effect(function()
 		local isActive = spec.IsActive()
 		vide.untrack(function()
 			if isActive and not stepper then
-				spinDeg = Turn.ENTRY_SPIN
-				stepper = RunService.RenderStepped:Connect(step)
+				stepper = RunService.RenderStepped:Connect(function()
+					clock(UiClock.Now())
+				end)
 			elseif not isActive and stepper then
 				stepper:Disconnect()
 				stepper = nil
@@ -438,11 +390,10 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	end)
 
 	vide.cleanup(function()
-		release()
 		if stepper then stepper:Disconnect() end
 	end)
 
-	local frame = create("Frame")({
+	frame = create("Frame")({
 		Name = "Avatar",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, layout.ViewTop),
@@ -485,16 +436,7 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 			world,
 		}),
 		-- Takes the hand over the body: the press is a click or the start of a drag.
-		create("TextButton")({
-			Name = "Grab",
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.fromOffset(layout.View / 2, layout.Feet + Turn.GRAB_SPARE),
-			Size = UDim2.fromOffset(layout.View * Turn.GRAB_WIDTH, layout.Body + 2 * Turn.GRAB_SPARE),
-			BackgroundTransparency = 1,
-			Text = "",
-			ZIndex = 3,
-			InputBegan = grab,
-		}),
+		turntable.Grab,
 	})
 
 	return frame, celebrate

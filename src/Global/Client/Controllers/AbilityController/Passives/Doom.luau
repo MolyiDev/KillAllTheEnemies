@@ -1,12 +1,15 @@
 -- The Doom passive as every client sees it (Utils/doomFx): the crystal skull over the body each Lich has marked,
--- flying on to the next when the mark moves and bursting when its body is killed, and the aura every Lich wears
--- (their class is the server's word: EquipmentWearController.ClassOf). The skulls of a Doomsday's line are doomFx's too, said by the Doomsday kind.
+-- flying on to the next when the mark moves and bursting when its body is killed, and the aura every Lich wears and
+-- the glide it moves on instead of walking, silent (their class is the server's word: EquipmentWearController.ClassOf).
+-- The skulls of a Doomsday's line are doomFx's too, said by the Doomsday kind.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
+local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local doomFx = require(script.Parent.Parent.Parent.Parent.Utils.doomFx)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -28,7 +31,14 @@ local auraAccumulator = 0
 local worn: { [Model]: true } = {}
 local seen: { [Model]: true } = {}
 
--- The aura goes on every character whose class has this passive, and off one that no longer does.
+-- `character` wears the class's look (the aura and the glide, its steps hushed), or (false) takes it off.
+local function wear(character: Model, isOn: boolean)
+	doomFx.Aura(character, isOn)
+	BodyPoseController.Glide(character, isOn)
+	FootstepsController.Hush(character, isOn)
+end
+
+-- The look goes on every character whose class has this passive, and off one that no longer does.
 local function lookAtAuras()
 	table.clear(seen)
 	for _, player in Players:GetPlayers() do
@@ -39,12 +49,12 @@ local function lookAtAuras()
 		seen[character] = true
 		if worn[character] then continue end
 		worn[character] = true
-		doomFx.Aura(character, true)
+		wear(character, true)
 	end
 	for character in worn do
 		if seen[character] then continue end
 		worn[character] = nil
-		doomFx.Aura(character, false)
+		wear(character, false)
 	end
 end
 
@@ -64,6 +74,8 @@ end
 doomFx.BodyShape = function(id: number): vector?
 	return (Bodies.Shape(id))
 end
+
+BodyPoseController.OnGlideCue = doomFx.GlideCue
 
 doomFx.OnLanded = function(_: number, at: Vector3)
 	Cues.Play("DoomLand", at)

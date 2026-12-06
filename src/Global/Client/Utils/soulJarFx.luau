@@ -23,7 +23,8 @@ local Tune = table.freeze({
 	CATCH = {
 		Core = NumberRange.new(1, 1),
 		Glow = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(5, 8),
+		Pixels = NumberRange.new(4, 5),
+		Shade = NumberRange.new(2, 3),
 	},
 	RELEASE = {
 		Core = NumberRange.new(1, 1),
@@ -31,7 +32,10 @@ local Tune = table.freeze({
 		Column = NumberRange.new(10, 14),
 		Flames = NumberRange.new(18, 24),
 		Rays = NumberRange.new(12, 16),
-		Pixels = NumberRange.new(20, 28),
+		Pixels = NumberRange.new(14, 19),
+		Shade = NumberRange.new(7, 9),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(2, 3),
 		Ring = NumberRange.new(1, 1),
 		Echo = NumberRange.new(1, 1),
 	},
@@ -41,7 +45,8 @@ local Tune = table.freeze({
 		Glow = NumberRange.new(1, 1),
 		Flames = NumberRange.new(6, 9),
 		Bars = NumberRange.new(5, 7),
-		Pixels = NumberRange.new(6, 9),
+		Pixels = NumberRange.new(4, 6),
+		Shade = NumberRange.new(2, 3),
 	},
 	SHUT = { Puffs = NumberRange.new(5, 7), Sparks = NumberRange.new(6, 9) },
 	-- A soul: pulled up LIFT_UP studs out of its body over LIFT_SECONDS, wobbling, then flown into the jar in

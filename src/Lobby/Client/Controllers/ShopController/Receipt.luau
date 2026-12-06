@@ -41,13 +41,15 @@ local Layout = table.freeze({
 	-- The receipt is centred in the screen below this: the HUD's Gems counter reaches 78 down (LobbyController's
 	-- Hud.Layout, COUNTER_MIDDLE 44 and its + square 67 tall), and the Gems land in it, so it stays in sight.
 	TOP_CLEAR = 84,
+	-- A receipt taller than the room under the counter (a bundle's card and five lines) is shrunk whole to fit, this
+	-- far from both ends.
+	FIT_MARGIN = 16,
 	CARD = Vector2.new(500, 440),
 	BAND = 72,
 	NAME_TEXT = 38,
-	-- The picture's middle from the card's top, and its longest side; a gun's box instead.
+	-- The picture's middle from the card's top, and its longest side.
 	PICTURE_Y = 192,
 	PICTURE = 270,
-	GUN = Vector2.new(460, 250),
 	ART = 480,
 	ART_FLOOR = 120,
 	CARD_EDGE = 3,
@@ -128,9 +130,6 @@ local Look = table.freeze({
 	STAMP_FADE = 0.4,
 	TAB_IN = 0.22,
 	TAB_FROM = 0.6,
-	-- A gun on the card turns toward the viewer as it lands, and back.
-	GUN_TURN = 26,
-	GUN_TURN_SECONDS = 0.7,
 	-- A line grows from this share as it slides out; it thumps as it stamps; its count punches.
 	ROW_FROM = 0.6,
 	ROW_LAND_FLASH = 0.6,
@@ -173,11 +172,14 @@ Receipt.Layout = Layout
 -- Every gesture of the way out is over by then: the light's fade is the longest.
 Receipt.LEAVE_SECONDS = Look.RAYS_OUT + 0.05
 
+-- In the stage's px, which are design px until the stage is shrunk by `Scale` about `Pivot` (a design point) to fit.
 export type TPlace = {
 	CardCenter: Vector2,
 	-- Each line's middle.
 	Rows: { Vector2 },
 	Button: Vector2,
+	Pivot: Vector2,
+	Scale: number,
 }
 
 -- What every piece of one receipt reads: its clock and plan, where it all stands, its way out (0 to 1) and when the
@@ -193,7 +195,7 @@ type TView = {
 }
 
 -- Where the card, the lines and CONTINUE stand for a receipt of `rowCount` lines, the whole centred below the Gems
--- counter.
+-- counter and shrunk if it is taller than the room there.
 function Receipt.Place(rowCount: number): TPlace
 	local rowsHeight = if rowCount > 0 then rowCount * Layout.ROW.Y + (rowCount - 1) * Layout.ROW_GAP else 0
 	local total = Layout.TAB / 2
@@ -202,8 +204,9 @@ function Receipt.Place(rowCount: number): TPlace
 		+ Layout.BUTTON_GAP
 		+ Layout.BUTTON.Y
 	local room = Layout.DESIGN.Y - Layout.TOP_CLEAR
-	local cardTop = math.round(Layout.TOP_CLEAR + (room - total) / 2 + Layout.TAB / 2)
 	local middle = Layout.DESIGN.X / 2
+	local pivot = Vector2.new(middle, Layout.TOP_CLEAR + room / 2)
+	local cardTop = math.round(pivot.Y - total / 2 + Layout.TAB / 2)
 	local rows = table.create(rowCount)
 	local rowsTop = cardTop + Layout.CARD.Y + Layout.ROWS_GAP
 	for index = 1, rowCount do
@@ -215,13 +218,16 @@ function Receipt.Place(rowCount: number): TPlace
 		CardCenter = Vector2.new(middle, cardTop + Layout.CARD.Y / 2),
 		Rows = rows,
 		Button = Vector2.new(middle, above + Layout.BUTTON_GAP + Layout.BUTTON.Y / 2),
+		Pivot = pivot,
+		Scale = math.min((room - 2 * Layout.FIT_MARGIN) / total, 1),
 	}
 end
 
 -- Where a line's icon stands, in design px: where its Gems burst from.
 function Receipt.IconAt(place: TPlace, index: number): Vector2
 	local row = place.Rows[index]
-	return Vector2.new(row.X - Layout.ROW.X / 2 + Layout.ICON_X, row.Y)
+	local icon = Vector2.new(row.X - Layout.ROW.X / 2 + Layout.ICON_X, row.Y)
+	return place.Pivot + (icon - place.Pivot) * place.Scale
 end
 
 -- 1 at `at`, falling to 0 over `seconds` as a square: a white flash, short and bright.
@@ -350,14 +356,16 @@ local function card(view: TView): Frame
 	local margin = Layout.MARGIN
 	local edge = Layout.CARD_EDGE
 
-	-- Off the screen above until it falls, faster and faster, onto its place; then the landing's dip.
+	-- Off the screen above until it falls, faster and faster, onto its place; then the landing's dip. The screen's
+	-- top, in the stage's px, is above the stage's when it is shrunk.
+	local screenTop = place.Pivot.Y * (1 - 1 / place.Scale)
 	local offset = derive(function(): number
 		local current, t = plan(), now()
 		if t >= current.SlamAt then
 			return math.round(Look.SLAM_DIP * bump((t - current.SlamAt) / Look.SLAM_DIP_SECONDS))
 		end
 		local fall = Progress(t, current.SlamAt - DROP, DROP)
-		return -math.round((place.CardCenter.Y + size.Y / 2 + margin) * (1 - fall * fall))
+		return -math.round((place.CardCenter.Y - screenTop + size.Y / 2 + margin) * (1 - fall * fall))
 	end)
 	local scale = derive(function(): number
 		local current, t = plan(), now()
@@ -410,9 +418,6 @@ local function card(view: TView): Frame
 			+ Look.PICTURE_PUNCH * bump((t - current.SlamAt) / Look.PICTURE_PUNCH_SECONDS)
 			+ Look.PICTURE_FINALE * bump((t - current.FinaleAt) / Look.PICTURE_PUNCH_SECONDS)
 	end)
-	local gunYaw = derive(function(): number
-		return Look.GUN_TURN * bump((now() - plan().SlamAt) / Look.GUN_TURN_SECONDS)
-	end)
 	local isRibboned = derive(function(): boolean
 		return now() >= plan().RibbonAt
 	end)
@@ -444,19 +449,14 @@ local function card(view: TView): Frame
 		})
 	end
 
-	local shown = if receipt.Gun
-		then gunOf(receipt.Gun, gunYaw, Layout.GUN, {
-			Position = UDim2.fromOffset(center.X, center.Y),
-			ZIndex = 3,
-		})
-		else Components.Picture(receipt.Picture, {
-			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(center.X, center.Y),
-			Size = Components.PictureBox(Layout.PICTURE),
-			ZIndex = 3,
-			create("UIScale")({ Scale = punch }),
-		})
+	local shown = Components.Picture(receipt.Picture, {
+		Name = "Picture",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(center.X, center.Y),
+		Size = Components.PictureBox(Layout.PICTURE),
+		ZIndex = 3,
+		create("UIScale")({ Scale = punch }),
+	})
 
 	local face = Components.Card({
 		Accent = receipt.Accent,
@@ -620,9 +620,9 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 				TextSize = Layout.COUNT_TEXT,
 				TextTransparency = 1,
 				Text = countText(data, data.Count),
-				-- TextBounds is in screen px, under the root's UIScale; the width is in design px.
+				-- TextBounds is in screen px, under the root's UIScale and the stage's; the width is in the stage's px.
 				vide.changed("TextBounds", function(bounds: Vector2)
-					countWidth(math.ceil(bounds.X / math.max(vide.untrack(state.Scale), 0.01)))
+					countWidth(math.ceil(bounds.X / math.max(vide.untrack(state.Scale) * place.Scale, 0.01)))
 				end),
 			}),
 			create("Frame")({
@@ -909,29 +909,39 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			end,
 			Activated = actions.Press,
 		}),
-		back,
-		front,
-		create("ImageLabel")({
-			Name = "Shadow",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(center.X, center.Y + Layout.CARD.Y / 2 + Layout.SHADOW_DROP),
-			Size = function()
-				return UDim2.fromOffset(math.round(Layout.SHADOW.X * shadow().X), Layout.SHADOW.Y)
-			end,
+		-- Everything else, shrunk about the place's pivot when it is taller than the room.
+		create("Frame")({
+			Name = "Stage",
+			AnchorPoint = place.Pivot / Layout.DESIGN,
+			Position = UDim2.fromOffset(place.Pivot.X, place.Pivot.Y),
+			Size = UDim2.fromOffset(Layout.DESIGN.X, Layout.DESIGN.Y),
 			BackgroundTransparency = 1,
-			Image = "rbxasset://textures/whiteCircle.png",
-			ImageColor3 = Palette.Ink,
-			ImageTransparency = function()
-				return 1 - shadow().Y
-			end,
-			Visible = function()
-				return shadow().Y > 0.01
-			end,
-			ZIndex = 4,
+			ZIndex = 2,
+			create("UIScale")({ Scale = place.Scale }),
+			back,
+			front,
+			create("ImageLabel")({
+				Name = "Shadow",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(center.X, center.Y + Layout.CARD.Y / 2 + Layout.SHADOW_DROP),
+				Size = function()
+					return UDim2.fromOffset(math.round(Layout.SHADOW.X * shadow().X), Layout.SHADOW.Y)
+				end,
+				BackgroundTransparency = 1,
+				Image = "rbxasset://textures/whiteCircle.png",
+				ImageColor3 = Palette.Ink,
+				ImageTransparency = function()
+					return 1 - shadow().Y
+				end,
+				Visible = function()
+					return shadow().Y > 0.01
+				end,
+				ZIndex = 4,
+			}),
+			rows,
+			card(view),
+			continueButton(view, actions),
 		}),
-		rows,
-		card(view),
-		continueButton(view, actions),
 	}
 end
 

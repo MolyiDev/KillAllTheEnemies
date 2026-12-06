@@ -59,25 +59,36 @@ local Tune = table.freeze({
 	FLICKER = 0.07,
 	FLICKER_RATE = 47,
 	FLICKER_RATE_SLOW = 31,
-	-- What the slam throws, a layer (an emitter has no burst count).
+	-- What the slam throws, a layer (an emitter has no burst count). A third of its pixels are the red's dark (Shade).
 	SLAM_PILLAR = NumberRange.new(30, 36),
-	SLAM_PIXELS = NumberRange.new(34, 42),
+	SLAM_PIXELS = NumberRange.new(24, 29),
 	SLAM_FLECKS = NumberRange.new(16, 22),
 	SLAM_PUFFS = NumberRange.new(10, 13),
-	-- The slam's glow, by layer name.
+	-- The slam's other layers, by name; a layer missing from an older kit throws nothing. Its first frame (Slit,
+	-- DarkSlit), its dark ring (Under), its body (Molten) and its stain (Scorch) wait in the templates themselves
+	-- (VFX.md 68: staged beats).
 	SLAM_GLOW = table.freeze({
 		Afterglow = NumberRange.new(1, 1),
 		Rays = NumberRange.new(14, 18),
 		Streaks = NumberRange.new(20, 26),
 		Pops = NumberRange.new(6, 8),
 		Glints = NumberRange.new(16, 20),
+		Shade = NumberRange.new(11, 14),
+		Slit = NumberRange.new(5, 6),
+		DarkSlit = NumberRange.new(3, 4),
+		Under = NumberRange.new(1, 1),
+		Molten = NumberRange.new(7, 9),
+		Scorch = NumberRange.new(1, 1),
 	}),
 	SLAM_BRICKS = NumberRange.new(10, 14),
+	-- The floor's bricks come out a beat after the strike, not under its flash.
+	SLAM_BRICKS_AT = 0.07,
 	-- What the burn throws, a second: counted against the frame's length, so it is the same at any frame rate.
 	FLASH_RATE = 26,
-	SPARKS_RATE = 150,
+	SPARKS_RATE = 100,
 	RISE_RATE = 60,
 	FLECKS_RATE = 34,
+	SHADE_RATE = 50,
 	PUFFS_RATE = 9,
 	BRICKS_RATE = 12,
 	RING_SECONDS = 0.2,
@@ -92,7 +103,8 @@ local Tune = table.freeze({
 	-- Its end: thins to END_WIDTH of its size over this long, slowly then all at once.
 	END_SECONDS = 0.4,
 	END_WIDTH = 0.03,
-	END_MOTES = NumberRange.new(14, 18),
+	END_MOTES = NumberRange.new(10, 13),
+	END_MOTE_SHADES = NumberRange.new(4, 5),
 	END_PUFFS = NumberRange.new(5, 7),
 	-- The light it throws on the world, only when it is this near the camera: at its brightest as it lands.
 	LIGHT_COLOR = Color3.fromRGB(255, 120, 90),
@@ -141,6 +153,9 @@ type TBeam = {
 	CastAt: Vector3?,
 	-- What its light was last given.
 	Brightness: number,
+	-- The slam's bricks still to throw, and when.
+	SlamBricks: number,
+	SlamBricksAt: number,
 }
 
 local random = Random.new()
@@ -304,6 +319,8 @@ function orbitalFx.Call(key: number, position: Vector3, targetSeconds: number, b
 		EndsAt = now + targetSeconds + burnSeconds,
 		EndedAt = 0,
 		HasFired = false,
+		SlamBricks = 0,
+		SlamBricksAt = 0,
 		NextReticleAt = 0,
 		NextRingAt = 0,
 		NextEmberAt = 0,
@@ -350,6 +367,7 @@ function orbitalFx.End(key: number)
 	slot.End.Attachment.CFrame = CFrame.new(ground + Vector3.new(0, Tune.LIFT, 0))
 	emit(slot.End, "Frame", 1)
 	emit(slot.End, "Motes", roll(Tune.END_MOTES))
+	emit(slot.End, "MoteShade", roll(Tune.END_MOTE_SHADES))
 	emit(slot.End, "Puffs", roll(Tune.END_PUFFS))
 end
 
@@ -385,7 +403,7 @@ local function stepMark(beam: TBeam, slot: TSlot, ground: Vector3, now: number, 
 end
 
 -- The frame the beam lands: everything at its biggest and whitest, and the floor's bricks thrown out round it.
-local function slam(beam: TBeam, slot: TSlot, ground: Vector3, floor: BasePart?, distance: number)
+local function slam(beam: TBeam, slot: TSlot, ground: Vector3, now: number)
 	beam.HasFired = true
 	beam.LastEmber = ground
 	park(slot.Guide)
@@ -406,7 +424,8 @@ local function slam(beam: TBeam, slot: TSlot, ground: Vector3, floor: BasePart?,
 		emit(layers, name, roll(count))
 	end
 	emit(slot.Burn, "Ember", 1)
-	throwBricks(ground, floor, roll(Tune.SLAM_BRICKS), distance)
+	beam.SlamBricks = roll(Tune.SLAM_BRICKS)
+	beam.SlamBricksAt = now + Tune.SLAM_BRICKS_AT
 end
 
 -- The burn under the beam this frame: a lick of light, the fountain, pixels up the beam, the floor's bricks, a ring
@@ -425,6 +444,7 @@ local function burn(
 	emit(layers, "Sparks", owed(beam, "Sparks", Tune.SPARKS_RATE, dt))
 	emit(layers, "Rise", owed(beam, "Rise", Tune.RISE_RATE, dt))
 	emit(layers, "Flecks", owed(beam, "Flecks", Tune.FLECKS_RATE, dt))
+	emit(layers, "Shade", owed(beam, "Shade", Tune.SHADE_RATE, dt))
 	emit(layers, "Puffs", owed(beam, "Puffs", Tune.PUFFS_RATE, dt))
 	throwBricks(ground, floor, owed(beam, "Bricks", Tune.BRICKS_RATE, dt), distance)
 
@@ -459,8 +479,12 @@ local function stepBeam(key: number, beam: TBeam, now: number, dt: number, camer
 	local light = slot.Light
 	slot.Burn.Attachment.CFrame = CFrame.new(ground + Vector3.new(0, Tune.LIFT, 0))
 	if not beam.HasFired then
-		slam(beam, slot, ground, floor, distance)
+		slam(beam, slot, ground, now)
 		light.Enabled = distance <= Tune.LIGHT_REACH
+	end
+	if beam.SlamBricks > 0 and now >= beam.SlamBricksAt then
+		throwBricks(ground, floor, beam.SlamBricks, distance)
+		beam.SlamBricks = 0
 	end
 
 	-- Wide as it lands and down to size at once, shivering while it burns, thinning to a line as it ends.

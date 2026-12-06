@@ -140,6 +140,17 @@ local function dummy(): Model
 		part.BottomSurface = Enum.SurfaceType.Smooth
 		part.Parent = model
 		if spec[1] == "HumanoidRootPart" then model.PrimaryPart = part end
+		-- R6's own attachments for a class's marks (the Minotaur's horns and tail).
+		local attachment = if spec[1] == "Head"
+			then { "HatAttachment", Vector3.new(0, 0.6, 0) }
+			elseif spec[1] == "Torso" then { "WaistCenterAttachment", Vector3.new(0, -1, 0) }
+			else nil
+		if attachment then
+			local made = Instance.new("Attachment")
+			made.Name = attachment[1]
+			made.Position = attachment[2]
+			made.Parent = part
+		end
 	end
 	return model
 end

@@ -18,32 +18,42 @@ local RushTune = BullRushCore.Tune
 local UP = Vector3.yAxis
 
 local Tune = table.freeze({
+	-- A body taken every few frames: its pixels split between the hue and its deep third, never more of them.
 	GORE = {
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(3, 5),
 		Sparks = NumberRange.new(5, 8),
-		Pixels = NumberRange.new(3, 5),
+		Pixels = NumberRange.new(2, 3),
+		Shade = NumberRange.new(1, 2),
 	},
 	DUST = { Puffs = NumberRange.new(3, 5), Chips = NumberRange.new(4, 6), Heat = NumberRange.new(1, 1) },
 	SKID = { Puffs = NumberRange.new(3, 5), Chips = NumberRange.new(4, 7), Heat = NumberRange.new(1, 1) },
 	PLOUGH = { Dust = NumberRange.new(1, 2), Pixels = NumberRange.new(1, 2), Embers = NumberRange.new(0, 1) },
 	ROAR = {
 		Wave = NumberRange.new(3, 4),
-		Breath = NumberRange.new(14, 18),
+		Breath = NumberRange.new(11, 14),
+		Shade = NumberRange.new(4, 6),
 		Flecks = NumberRange.new(8, 12),
 		Steam = NumberRange.new(5, 7),
 	},
 	ROAR_KICK = {
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(3, 4),
+		DarkSlit = NumberRange.new(1, 2),
 		Puffs = NumberRange.new(7, 9),
 		Chips = NumberRange.new(6, 9),
 		Sparks = NumberRange.new(8, 12),
+		Shade = NumberRange.new(4, 6),
 		Scorch = NumberRange.new(1, 1),
 	},
 	WALL = {
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(1, 2),
 		Bars = NumberRange.new(10, 14),
 		Sparks = NumberRange.new(16, 22),
+		Pixels = NumberRange.new(8, 11),
+		Shade = NumberRange.new(4, 6),
 		Chips = NumberRange.new(10, 14),
 		Puffs = NumberRange.new(6, 8),
 	},
@@ -264,6 +274,22 @@ function bullRushFx.Brake(casterId: number)
 	if run and not run.EndedAt then run.IsBraking = true end
 end
 
+-- The blow of a heap of `held` dumped at `clump` (minotaurFx.TBlow): what End lands, and the floor it breaks for a
+-- scene drawing that alone (minotaurFx.BreakFloor).
+function bullRushFx.DumpBlow(clump: Vector3, held: number): minotaurFx.TBlow
+	local reach = BullRushCore.ClumpRadius(held) + RushTune.DUMP_REACH
+	return {
+		At = clump,
+		Radius = reach,
+		Crater = reach * Tune.CRATER,
+		CraterSize = Tune.CRATER_SIZE,
+		Hold = Tune.CRATER_HOLD,
+		Bricks = random:NextInteger(Tune.BRICKS.Min, Tune.BRICKS.Max),
+		Smoulder = Tune.SMOULDER,
+		Cracks = Tune.CRACKS,
+	}
+end
+
 -- The charge is over: its ribbons, embers and bow wave go out, and `after` seconds from now its end lands: the heap's
 -- blow at `clump` (its reach by how many it holds: `held`) and a shockwave `radius` out, the roar's round the charger
 -- or (`isSlam`: stopped by a wall or a boss) the slam's at `shockAt`, the charge having run along `way`.
@@ -305,17 +331,7 @@ function bullRushFx.End(
 			Cracks = Tune.SLAM_CRACKS,
 		}
 	elseif held > 0 then
-		local reach = BullRushCore.ClumpRadius(held) + RushTune.DUMP_REACH
-		blow = {
-			At = clump,
-			Radius = reach,
-			Crater = reach * Tune.CRATER,
-			CraterSize = Tune.CRATER_SIZE,
-			Hold = Tune.CRATER_HOLD,
-			Bricks = random:NextInteger(Tune.BRICKS.Min, Tune.BRICKS.Max),
-			Smoulder = Tune.SMOULDER,
-			Cracks = Tune.CRACKS,
-		}
+		blow = bullRushFx.DumpBlow(clump, held)
 	end
 	dumps[#dumps + 1] = {
 		CasterId = casterId,

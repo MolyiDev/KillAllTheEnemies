@@ -1,9 +1,10 @@
 --!nonstrict
--- The gun on the stage taken in the hand, or the pad's right stick. A drag turns it round its up and tips it toward or away (held in by a rubber
--- band), a quick one throws it spinning, and a press that barely moved flicks it a whole turn away from the side it
--- poked. Let go, it always comes home: a throw coasts on and lands on the whole turn nearest where it would have
--- stopped, a still release holds a beat and eases back. Angles are the gun's own, in degrees: a positive turn takes
--- its near side to the right, a positive tip brings its top toward the viewer.
+-- A thing on a stage taken in the hand, or the pad's right stick: the weapons screen's gun, the classes screen's
+-- avatar. A drag turns it round its up and tips it toward or away (held in by a rubber band), a quick one throws it
+-- spinning, and a press that barely moved flicks it a whole turn away from the side it poked. Let go, it always comes
+-- home: a throw coasts on and lands on the whole turn nearest where it would have stopped, a still release holds a
+-- beat and eases back. Angles are the thing's own, in degrees: a positive turn takes its near side to the right, a
+-- positive tip brings its top toward the viewer.
 --
 -- Stepped by the stage's clock, which runs only while the screen is drawn; its drag listens to the whole screen only
 -- while it holds.
@@ -79,7 +80,7 @@ type TCurve = { From: number, Slope: number, To: number }
 type TGlide = { At: number, Seconds: number, Turn: TCurve, Tip: TCurve }
 
 export type TTurntable = {
-	-- The gun's turn and tip from the hand, in degrees, and its lean in the picture's plane.
+	-- Its turn and tip from the hand, in degrees, and its lean in the picture's plane.
 	Turn: () -> number,
 	Tip: () -> number,
 	Lean: () -> number,
@@ -88,8 +89,22 @@ export type TTurntable = {
 	-- Seconds of the stage's clock that ran while it was left alone, eased in and out: what the idle sway reads, so
 	-- the sway stops under the hand and starts again from where it stood.
 	IdleClock: () -> number,
-	-- The button that takes the hand over the gun.
+	-- The button that takes the hand over it.
 	Grab: TextButton,
+	-- A flick from outside: a whole turn and home.
+	Flick: () -> (),
+}
+
+-- `Clock` is the stage's (UiClock time, ticking while it is drawn), `Scale` the screen's UIScale (pointer px to design
+-- px), `IsActive` whether the screen is open and `Reset` changes when another thing comes on: each lets go and puts it
+-- home at once. `CanTip` false keeps it upright (a body); `OnClick` runs on a click as well as its flick.
+export type TSpec = {
+	Clock: () -> number,
+	Scale: () -> number,
+	IsActive: () -> boolean,
+	Reset: () -> any,
+	CanTip: boolean?,
+	OnClick: (() -> ())?,
 }
 
 local Turntable = {}
@@ -102,16 +117,12 @@ local function along(curve: TCurve, s: number): (number, number)
 	return at, slope
 end
 
--- `clock` is the stage's (UiClock time, ticking while it is drawn), `scale` the screen's UIScale (pointer px to design
--- px), `isActive` whether the screen is open and `reset` changes when another gun comes on: each lets go and puts it
--- home at once. `props` place the grab button over the gun.
-function Turntable.Build(
-	clock: () -> number,
-	scale: () -> number,
-	isActive: () -> boolean,
-	reset: () -> any,
-	props: { [any]: any }
-): TTurntable
+-- `props` place the grab button over the thing.
+function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
+	local clock, scale, isActive, reset = spec.Clock, spec.Scale, spec.IsActive, spec.Reset
+	local tipPerPx = if spec.CanTip == false then 0 else Drag.TIP_PER_PX
+	local stickTip = if spec.CanTip == false then 0 else Stick.TIP
+	local onClick = spec.OnClick
 	local turn = source(0)
 	local tip = source(0)
 	local lean = source(0)
@@ -131,7 +142,7 @@ function Turntable.Build(
 	-- The idle clock's rate (0 under the hand, 1 left alone) and the stage clock's last tick.
 	local idleRate, idleAt, lastAt = 1, 0, clock()
 	-- The drag: the pointer's last place (design px) and when it moved, how far it moved in all, where it was taken
-	-- (px right of the gun's middle), and its listeners.
+	-- (px right of its middle), and its listeners.
 	local dragFrom: Vector2? = nil
 	local dragAt = 0
 	local dragMoved = 0
@@ -163,7 +174,7 @@ function Turntable.Build(
 	end
 
 	-- Sends it home from where it stands at its own speed, after `waitSeconds`. The turn lands on a whole turn, so the
-	-- gun faces the way it always does, and is wound back to 0 there.
+	-- thing faces the way it always does, and is wound back to 0 there.
 	local function sendHome(target: number, seconds: number, waitSeconds: number)
 		local tipSlope = math.clamp(tipSpeed * seconds, -Drag.TIP_LIMIT, Drag.TIP_LIMIT)
 		glide = {
@@ -221,6 +232,7 @@ function Turntable.Build(
 		release()
 		if wasClick then
 			flick()
+			if onClick then onClick() end
 		else
 			throw()
 		end
@@ -242,7 +254,7 @@ function Turntable.Build(
 
 		local turnBy = delta.X * Drag.TURN_PER_PX
 		turnDeg += turnBy
-		rawTip += delta.Y * Drag.TIP_PER_PX
+		rawTip += delta.Y * tipPerPx
 		local tipWas = tipDeg
 		tipDeg = Drag.TIP_LIMIT * math.tanh(rawTip / Drag.TIP_LIMIT)
 		-- Smoothed, so a throw is the pointer's last few moves and not its last frame.
@@ -268,7 +280,7 @@ function Turntable.Build(
 		grabX = fromMiddleX
 		isHeld(true)
 
-		-- The whole screen, not the gun: a drag may leave it.
+		-- The whole screen, not the button: a drag may leave it.
 		connections[1] = UserInputService.InputChanged:Connect(function(moved: InputObject)
 			drag(moved, input)
 		end)
@@ -277,7 +289,7 @@ function Turntable.Build(
 		end)
 	end
 
-	-- The right stick, read each step: held, it turns and tips the gun from where it stands; let go, it is thrown home.
+	-- The right stick, read each step: held, it turns and tips it from where it stands; let go, it is thrown home.
 	local function stepStick(now: number, dt: number)
 		local tilt = if dragFrom or not isActive() then Vector2.zero else Pad.RightStick()
 		if tilt == Vector2.zero then
@@ -296,7 +308,7 @@ function Turntable.Build(
 		turnSpeed = tilt.X * Stick.TURN
 		turnDeg += turnSpeed * dt
 		local tipWas = tipDeg
-		rawTip += tilt.Y * Stick.TIP * dt
+		rawTip += tilt.Y * stickTip * dt
 		tipDeg = Drag.TIP_LIMIT * math.tanh(rawTip / Drag.TIP_LIMIT)
 		tipSpeed = if dt > 0 then (tipDeg - tipWas) / dt else 0
 	end
@@ -383,6 +395,7 @@ function Turntable.Build(
 		end,
 		IdleClock = idleClock,
 		Grab = button,
+		Flick = flick,
 	}
 end
 

@@ -93,7 +93,8 @@ what is unsafe (file:line), a port plan onto this architecture and the assets it
   checks, "quest progress = stat now minus stat at roll", `LastMatch` kept until dismissed and settings stored only
   when not default are worth keeping. Port order (Review-Lobby 4.2): classes, loadout and weapon shop, match
   results, level, settings, tutorial, quests, daily rewards, spin, Robux shop, head tags, analytics. Dropped: Black
-  Market / crafting / materials / tokens / crystals, Workshop, the like pad, AFK World, the server browser.
+  Market / crafting / materials / tokens / crystals, Workshop, the like pad, the server browser. (AFK World came back on
+  2026-12-05 as a place of its own: CLAUDE.md, "The AFK world".)
 - **Game passes** (old universe, still on it): 2X SPINS 2037986450, 2X XP 2037002480, 2X CASH 2036078508, VIP
   2036606478. No developer products.
 
@@ -110,8 +111,7 @@ what is unsafe (file:line), a port plan onto this architecture and the assets it
 `PirateCove` and `GrassLands` are in the new Game place's `ServerStorage.Maps` (copied 2026-11-20): spawn parts
 removed (enemies drop in around the players), the barriers renamed `Blockers` (the nav grid is their footprint:
 ~400 x 400 and ~315 x 170 studs), PirateCove's `Sea` in `Backdrop`, a SpawnLocation at each map's old `PlayerSpawn`.
-Still to do in Studio: delete the Highlight on `PirateCove.Island.Model."Cube.004"` (Tripwire cannot address a name
-with a dot); decide whether the far scene `Island.Model` (1,700 studs west, its own water) stays as scenery or goes;
+The Highlight on `PirateCove.Island.Model."Cube.004"` was deleted on 2026-12-05. Still to do in Studio: decide whether the far scene `Island.Model` (1,700 studs west, its own water) stays as scenery or goes;
 run a perch check (Maps.md) on both.
 
 ## Performance to measure in Studio

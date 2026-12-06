@@ -30,7 +30,8 @@ local roll = burstLayers.Roll
 
 local Tune = table.freeze({
 	-- The ribbons' widths (studs) at full heat, inside to out, and the share of them a beam starts at as it warms.
-	WIDTHS = table.freeze({ Core = 0.55, Body = 1.5, Glow = 2.6, Stream = 1.8, Motes = 0.9 }),
+	-- Edge, a dark red rim under the body, is a little wider than it (VFX.md 68's value gap).
+	WIDTHS = table.freeze({ Core = 0.55, Body = 1.5, Edge = 2.05, Glow = 2.6, Stream = 1.8, Motes = 0.9 }),
 	COLD_SHARE = 0.8,
 	-- Seconds of steady fire to the hottest beam, and its core's brightness cold and how much more at the hottest.
 	HEAT_SECONDS = 1.4,
@@ -69,7 +70,17 @@ local Tune = table.freeze({
 	MUZZLE_RATES = table.freeze({ Glare = 32, Heart = 22, Spit = 22 }),
 	RING_RATE = 12,
 	SHED_RATE = 50,
-	IMPACT_RATES = table.freeze({ Wash = 26, Heart = 22, Spray = 60, Sparks = 60, Rise = 34, Embers = 20, Smoke = 9 }),
+	IMPACT_RATES = table.freeze({
+		Wash = 26,
+		Heart = 22,
+		Spray = 42,
+		SprayShade = 18,
+		Jet = 30,
+		Sparks = 50,
+		Rise = 34,
+		Embers = 20,
+		Smoke = 9,
+	}),
 	-- A square ring pulsed out over what it burns this often.
 	PULSE_SECONDS = 0.16,
 	AIR_RATES = table.freeze({ Fade = 24 }),
@@ -116,8 +127,12 @@ local Tune = table.freeze({
 	}),
 	LAND = table.freeze({
 		Heart = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(2, 3),
 		Shock = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(14, 20),
+		Pixels = NumberRange.new(10, 14),
+		Shell = NumberRange.new(8, 10),
+		Shade = NumberRange.new(3, 4),
 		Afterglow = NumberRange.new(1, 1),
 		Rays = NumberRange.new(8, 10),
 		Streaks = NumberRange.new(8, 12),
@@ -225,6 +240,8 @@ local random = Random.new()
 -- Turns an attachment's +Y out of a muzzle (its -Z).
 local OUT_OF_BARREL = CFrame.Angles(-math.pi / 2, 0, 0)
 local RIBBON_NAMES = table.freeze({ "Glow", "Body", "Core", "Stream", "Motes" })
+-- Ribbons drawn when the place's kit has them (the 2026-12-05 sweep's dark rim): an older kit draws without them.
+local EXTRA_RIBBON_NAMES = table.freeze({ "Edge" })
 local TEMPLATE_NAMES = table.freeze({
 	"Muzzle",
 	"Line",
@@ -308,6 +325,16 @@ local function newRig(folder: Instance): TRig
 		local isCore = name == "Core"
 		ribbon.Attachment0 = if isCore then c0 else a0
 		ribbon.Attachment1 = if isCore then c1 else a1
+		ribbon.Enabled = false
+		ribbon.Parent = Workspace.Terrain
+		ribbons[name] = ribbon
+	end
+	for _, name in EXTRA_RIBBON_NAMES do
+		local template = folder:FindFirstChild(name)
+		if not template or not template:IsA("Beam") then continue end
+		local ribbon = template:Clone()
+		ribbon.Attachment0 = a0
+		ribbon.Attachment1 = a1
 		ribbon.Enabled = false
 		ribbon.Parent = Workspace.Terrain
 		ribbons[name] = ribbon

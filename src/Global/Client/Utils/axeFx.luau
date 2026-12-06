@@ -14,6 +14,7 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
+local fxLater = require(script.Parent.fxLater)
 local heldRide = require(script.Parent.heldRide)
 local kitLayers = require(script.Parent.kitLayers)
 local motorParts = require(script.Parent.motorParts)
@@ -443,7 +444,7 @@ local spareSouls: { TSoul } = {}
 local random = Random.new()
 
 -- Bursts owed a beat after their blow (a slam's stages), run by Step when due.
-local laters: { { At: number, Run: () -> () } } = {}
+local laters: fxLater.TCalls = {}
 -- The view's dim, its own ColorCorrectionEffect, and how deep it is from when.
 local dim: ColorCorrectionEffect? = nil
 local dimFrom, dimDepth = 0, 0
@@ -453,7 +454,7 @@ local boxes: { TBox } = {}
 local gathers: { TGather } = {}
 
 local function later(delay: number, run: () -> ())
-	laters[#laters + 1] = { At = os.clock() + delay, Run = run }
+	fxLater.Add(laters, os.clock() + delay, run)
 end
 
 local function templates(): Instance?
@@ -670,21 +671,24 @@ end
 
 -- The floor a slam breaks: a crater round its holder left open ahead, both banks of its fissure and a cap across its
 -- end, each chunk rising as the shock or the crack's front reaches it; and the floor's bricks thrown out of the impact.
-local function breakFloor(blow: TBlow)
+-- In `into` (another world's pools on its flat floor: minotaurFx.TRubble, a shop show's) or the match's.
+function axeFx.BreakFloor(blow: TBlow, into: { Slabs: brokenFloor.TPool, Bricks: thrownPieces.TPool }?)
 	local at = blow.Points[1]
-	local distance = (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
+	local distance = if into then 0 else (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
 	local feet, way, color, params = blow.Feet, blow.Way, blow.Color, blow.Params
 	local side = Vector3.new(-way.Z, 0, way.X)
+	local slabPool = if into then into.Slabs else slabs
+	local brickPool = if into then into.Bricks else bricks
 
 	local thrown = partsOf("Debris", debris)
 	if #thrown > 0 then
-		bricks.FloorParams = params
+		if not into then brickPool.FloorParams = params end
 		local fan = math.rad(Tune.BRICK_FAN_DEG)
-		for _ = 1, thrownPieces.Allowed(bricks, roll(Tune.BRICKS_THROWN), distance) do
+		for _ = 1, thrownPieces.Allowed(brickPool, roll(Tune.BRICKS_THROWN), distance) do
 			local turn = random:NextNumber(-fan, fan)
 			local out = way * math.cos(turn) + side * math.sin(turn)
 			thrownPieces.Throw(
-				bricks,
+				brickPool,
 				thrown[random:NextInteger(1, #thrown)],
 				color,
 				at + out * random:NextNumber(0, 2) + Vector3.yAxis * 0.6,
@@ -697,8 +701,8 @@ local function breakFloor(blow: TBlow)
 
 	local chunks = partsOf("Rubble", rubble)
 	if #chunks == 0 or distance > Tune.SLAB_RANGE then return end
-	slabs.Params = params
-	brokenFloor.Crater(slabs, chunks, feet, color, Tune.CRATER, Tune.CRATER_HOLD, {
+	if not into then slabPool.Params = params end
+	brokenFloor.Crater(slabPool, chunks, feet, color, Tune.CRATER, Tune.CRATER_HOLD, {
 		OpenAt = feet + way * Tune.CRATER_OPEN_AT,
 		OpenRadius = Tune.CRATER_OPEN,
 		Size = Tune.CRATER_SIZE,
@@ -718,7 +722,7 @@ local function breakFloor(blow: TBlow)
 		local crack = feet + way * along
 		for sign = -1, 1, 2 do
 			brokenFloor.Push(
-				slabs,
+				slabPool,
 				chunks[math.min(first + random:NextInteger(1, shapes), #chunks)],
 				color,
 				crack + way * random:NextNumber(-0.7, 0.7) + side * (sign * (out + random:NextNumber(-0.2, 0.5))),
@@ -733,7 +737,7 @@ local function breakFloor(blow: TBlow)
 	local capDelay = math.max(length - AxeTune.SLAM_AHEAD, 0) / AxeTune.FISSURE_SPEED
 	for across = -1, 1 do
 		brokenFloor.Push(
-			slabs,
+			slabPool,
 			chunks[math.min(random:NextInteger(1, shapes), #chunks)],
 			color,
 			last + way * (Tune.CAP_OUT - math.abs(across) * 0.9) + side * (across * out * 0.62),
@@ -884,7 +888,7 @@ function axeFx.Slam(blow: TBlow)
 		burst("Ring", Tune.RING, at + Vector3.yAxis * Tune.FLOOR_HEIGHT, Vector3.yAxis, size)
 	end)
 	later(Tune.FLOOR_AT, function()
-		breakFloor(blow)
+		axeFx.BreakFloor(blow)
 	end)
 	later(Tune.DUST_AT, function()
 		for index = 1, Tune.DUST_PUFFS do
@@ -1501,17 +1505,6 @@ local function stepSlam(slam: TSlam, t: number): boolean
 	return t < doneAt + Tune.FISSURE_FADE
 end
 
--- Each beat owed by now, run. One that owes another adds it past the ones looked at.
-local function stepLaters(now: number)
-	for index = #laters, 1, -1 do
-		local due = laters[index]
-		if due.At > now then continue end
-		laters[index] = laters[#laters]
-		laters[#laters] = nil
-		due.Run()
-	end
-end
-
 -- The view's dim in fast, then out, then off.
 local function stepDim(now: number)
 	local made = dim
@@ -1530,7 +1523,7 @@ end
 -- time.
 function axeFx.Step(timeScale: number?)
 	local now = os.clock()
-	if #laters > 0 then stepLaters(now) end
+	if #laters > 0 then fxLater.Step(laters, now) end
 	if #boxes > 0 then stepBoxes(now) end
 	if #gathers > 0 then stepGathers(now) end
 	if dimDepth > 0 then stepDim(now) end

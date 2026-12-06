@@ -121,11 +121,17 @@ local Tune = table.freeze({
 	-- Pixels left by the outer bricks as they shrink away, at most.
 	POPS = 60,
 	-- Particles a burst throws (fxBudget thins them).
-	BREAK_PIXELS = 18,
+	BREAK_PIXELS = 13,
 	BREAK_FLECKS = 12,
 	ROW_SPIT = 4,
-	STAND_RISE = 16,
+	STAND_RISE = 11,
 	STAND_FLECKS = 16,
+	-- A third of a burst's pixels in the pink's wine, unlit (VFX.md 68), and the first frame's long bars, white-hot
+	-- and wine. A kit from before they were added has none of them.
+	BREAK_SHADE = 6,
+	STAND_SHADE = 6,
+	LINES = 5,
+	DARK_LINES = 3,
 })
 
 type TBrick = {
@@ -705,7 +711,14 @@ function reviveFx.Crumble(player: Player, character: Model)
 		Rebuild = nil,
 	}
 	burst("Break", Vector3.new(center.X, floorY + 0.05, center.Z), { Wash = 1, Shock = 1 })
-	burst("Break", center, { Core = 1, Pixels = Tune.BREAK_PIXELS, Flecks = Tune.BREAK_FLECKS })
+	burst("Break", center, {
+		Core = 1,
+		Pixels = Tune.BREAK_PIXELS,
+		Shade = Tune.BREAK_SHADE,
+		Flecks = Tune.BREAK_FLECKS,
+		Lines = Tune.LINES,
+		DarkLines = Tune.DARK_LINES,
+	})
 	SoundsCore.PlayWorldRandom("Revive", "Spill", center)
 end
 
@@ -1094,8 +1107,18 @@ local function stand(rebuild: TRebuild)
 		end
 	end
 	local feet = rebuild.Feet
-	burst("Feet", feet + UP * 0.05, { Wash = 1, Frame = 1, Shock = 1, Rise = Tune.STAND_RISE })
-	burst("Chest", feet + UP * 3, { Bloom = 1, Core = 1, Flecks = Tune.STAND_FLECKS })
+	burst(
+		"Feet",
+		feet + UP * 0.05,
+		{ Wash = 1, Frame = 1, Shock = 1, Rise = Tune.STAND_RISE, Shade = Tune.STAND_SHADE }
+	)
+	burst("Chest", feet + UP * 3, {
+		Bloom = 1,
+		Core = 1,
+		Flecks = Tune.STAND_FLECKS,
+		Lines = Tune.LINES,
+		DarkLines = Tune.DARK_LINES,
+	})
 	SoundsCore.PlayWorldRandom("Revive", "Merge", feet + UP * 3)
 	SoundsCore.PlayWorldNamed("Items", "Heal", feet + UP * 3)
 	local onStand = rebuild.OnStand

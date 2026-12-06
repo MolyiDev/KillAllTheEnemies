@@ -46,6 +46,8 @@ local HUED = table.freeze({
 	Bass = { "Ring", "Pixels" },
 	Struck = { "Notes", "Pixels" },
 })
+-- Layers drawn in the lamp's deep tone, unlit, among its bright ones (VFX.md 68), tinted per lamp as the rest are.
+local SHADED = table.freeze({ Thump = { "Shade" }, Speaker = { "Shade" } })
 -- A ring is drawn through this many points round its circle, each pair joined by a straight Beam: at the drop's 16
 -- studs a side is 0.08 studs off the true circle (24 drew its corners).
 local POINTS = 32
@@ -59,7 +61,13 @@ local HUED_COPIES = 8
 
 local Tune = table.freeze({
 	-- Counts a burst throws, by template and layer (a NumberRange each, so no two match).
-	THUMP = { Wash = NumberRange.new(1, 1), Frame = NumberRange.new(1, 1), Pixels = NumberRange.new(6, 9) },
+	-- A third of a beat's pixels in the lamp's deep tone: swapped, not added (a beat is every shot).
+	THUMP = {
+		Wash = NumberRange.new(1, 1),
+		Frame = NumberRange.new(1, 1),
+		Pixels = NumberRange.new(4, 6),
+		Shade = NumberRange.new(2, 3),
+	},
 	SPEAKER = {
 		RingA = NumberRange.new(1, 1),
 		RingB = NumberRange.new(1, 1),
@@ -69,7 +77,8 @@ local Tune = table.freeze({
 	SPEAKER_DROP = {
 		RingA = NumberRange.new(1, 1),
 		RingB = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(8, 12),
+		Pixels = NumberRange.new(6, 9),
+		Shade = NumberRange.new(3, 4),
 		Notes = NumberRange.new(3, 4),
 	},
 	BASS = { Ring = NumberRange.new(1, 1), Pixels = NumberRange.new(2, 3) },
@@ -77,12 +86,19 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Afterglow = NumberRange.new(1, 1),
 		Rays = NumberRange.new(14, 18),
+		DarkRays = NumberRange.new(7, 9),
 		Streaks = NumberRange.new(14, 20),
 		Glints = NumberRange.new(10, 14),
-		Disco = NumberRange.new(20, 26),
+		Disco = NumberRange.new(16, 20),
+		Shade = NumberRange.new(7, 9),
 		Notes = NumberRange.new(6, 8),
 	},
-	DROP_FLOOR = { Wash = NumberRange.new(1, 1), Frame = NumberRange.new(1, 1), Dust = NumberRange.new(6, 9) },
+	DROP_FLOOR = {
+		Wash = NumberRange.new(1, 1),
+		Frame = NumberRange.new(1, 1),
+		Dust = NumberRange.new(6, 9),
+		Stain = NumberRange.new(1, 1),
+	},
 	-- The drop bursts this high over the feet (its heart at the chest), and its speakers' rings grow this much.
 	DROP_HEIGHT = 1.5,
 	DROP_SPEAKER = 1.5,
@@ -186,13 +202,30 @@ function boomboxFx.Lamp(count: number): Color3
 	return LAMPS[(count - 1) % #LAMPS + 1]
 end
 
--- `color` from white-hot, cooling a little at the end.
+-- The deep tone of a lamp's colour (VFX.md 68, the kits' deep_of): its own hue, saturated, `value` as light; warm
+-- light cooling toward red.
+local function deepOf(color: Color3, value: number): Color3
+	local hue, saturation, brightness = color:ToHSV()
+	if saturation > 0.15 then saturation = math.clamp(saturation, 0.72, 0.88) end
+	if hue < 75 / 360 then
+		hue *= 0.65
+	end
+	return Color3.fromHSV(hue, saturation, brightness * value)
+end
+
+-- `color` from white-hot, ending in its own deep tone while still solid (VFX.md 68: a ramp ends dark, never pale).
 local function cooling(color: Color3): ColorSequence
 	return ColorSequence.new({
 		ColorSequenceKeypoint.new(0, HOT),
 		ColorSequenceKeypoint.new(0.12, color),
-		ColorSequenceKeypoint.new(1, color:Lerp(Color3.new(), 0.15)),
+		ColorSequenceKeypoint.new(0.55, color),
+		ColorSequenceKeypoint.new(1, deepOf(color, 0.6)),
 	})
+end
+
+-- A lamp's deep tone to its dark: an unlit Shade layer's colour.
+local function shaded(color: Color3): ColorSequence
+	return ColorSequence.new(deepOf(color, 0.6), deepOf(color, 0.37))
 end
 
 -- A copy of template `name` tinted to lamp `lamp` at `size` (1, or first person's CLOSE_SCALE), put at `at` with +Y
@@ -218,6 +251,11 @@ local function placeHued(name: string, lamp: number, at: Vector3, up: Vector3, s
 		for _, layer in HUED[name] or {} do
 			local emitter = layers.Emitters[layer]
 			if emitter then emitter.Color = sequence end
+		end
+		local deep = shaded(LAMPS[lamp])
+		for _, layer in SHADED[name] or {} do
+			local emitter = layers.Emitters[layer]
+			if emitter then emitter.Color = deep end
 		end
 		copies[slot] = layers
 	end

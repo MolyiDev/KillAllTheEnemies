@@ -148,7 +148,7 @@ local function vipRows(isRestricted: boolean): { Types.TReceiptRow }
 end
 
 -- What `offer` gave, a line each, in its card's order. A gift's Gems go to the receiver, so none fly here.
-local function contentRows(offer: ShopCore.TOffer, context: TContext, featuredGun: string): { Types.TReceiptRow }
+local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.TReceiptRow }
 	local paysGems = context.Receiver == nil
 	-- A pass or bundle given to a player who held it is paid whole as its Robux in Gems (ShopService's grant), which
 	-- no gun's price refunded beside a bundle's contents comes to.
@@ -166,8 +166,6 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext, featuredGu
 			table.insert(rows, gemsRow(content.Amount :: number, paysGems))
 		elseif content.Kind == "Gun" then
 			table.insert(rows, gunRow(content.Name :: string))
-		elseif content.Kind == "FeaturedGun" then
-			table.insert(rows, gunRow(featuredGun))
 		elseif content.Kind == "Class" then
 			local class = DataCore.Classes.ById[content.ClassId :: number]
 			table.insert(rows, {
@@ -217,8 +215,8 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext, featuredGu
 	return rows
 end
 
--- The receipt for `offer` (`featuredGun` is the gun on show when it was paid for).
-function Receipts.Build(offer: ShopCore.TOffer, context: TContext, featuredGun: string): Types.TReceipt
+-- The receipt for `offer`.
+function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TReceipt
 	local look = Parts.LOOKS[offer.Name]
 	local isPass = offer.Section == "Passes"
 	local tab = "THANK YOU!"
@@ -231,28 +229,17 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext, featuredGun: 
 	local receipt: Types.TReceipt = {
 		Offer = offer.Name,
 		Tab = tab,
-		Name = if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title,
+		Name = if offer.Section == "Gems"
+			then "GEM PACK"
+			elseif offer.Subtitle then `{offer.Title} {offer.Subtitle}`
+			else offer.Title,
 		Accent = if look then look.Accent else Palette.Pink,
 		Picture = if look then look.Picture else nil,
 		Art = if look then look.Art else "Orbit",
 		ArtAccent = if look then look.Accent else Palette.Pink,
-		Rows = contentRows(offer, context, featuredGun),
+		Rows = contentRows(offer, context),
 		Tier = tierOf(offer.Robux),
 	}
-
-	if offer.Section == "Gems" then
-		receipt.Name = "GEM PACK"
-	elseif offer.Rarity then
-		-- The featured gun: its own model on the card, in the weapons stage's look of its rarity.
-		local data = LoadoutCore.ByName[featuredGun]
-		receipt.Name = string.upper(featuredGun)
-		receipt.Gun = featuredGun
-		receipt.ArtAccent = Parts.RARITIES[if data then data.Rarity else offer.Rarity].Accent
-		-- Gold on the pink card, as the gold pass wears pink.
-		receipt.Ribbon = "NEW"
-		receipt.RibbonColor = Palette.Gold
-		receipt.RibbonIsInk = true
-	end
 
 	-- A pass is for good; the gold one wears a pink ribbon, so the ribbon never vanishes into its card's edge.
 	if isPass and context.Refund == 0 then

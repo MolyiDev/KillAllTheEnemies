@@ -1,4 +1,4 @@
--- The shop hero's 3D scenes alone (ShopController/Stage), for the bench: each class bundle and the featured gun in each
+-- The shop hero's 3D scenes alone (ShopController/Stage), for the bench: each class bundle in each
 -- look. The guns' and the equipment's meshes and maps are the group's, which offline delivery refuses, so each MeshPart
 -- is swapped for a Part with a SpecialMesh reading the local copies (Assets/models/Guns/meshes,
 -- Assets/models/Equipment/meshes, the BlockyPack's exports).
@@ -81,7 +81,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Look = { "Pose", "Turntable", "Move" },
+		Look = { "Pose", "Turntable", "Move", "Show" },
 	},
 	story = function(props)
 		swapAll()
@@ -104,28 +104,6 @@ return {
 				Position = UDim2.fromOffset(640, 0),
 				Size = UDim2.fromOffset(640, 540),
 			}),
-			Stage.Gun({
-				Model = function()
-					return "Heavy Sniper"
-				end,
-				Look = look,
-				IsActive = yes,
-				Shown = one,
-				Light = function()
-					return 0
-				end,
-			}, { Position = UDim2.fromOffset(1280, 0), Size = UDim2.fromOffset(640, 540) }),
-			Stage.Gun({
-				Model = function()
-					return "Laser Cannon"
-				end,
-				Look = look,
-				IsActive = yes,
-				Shown = one,
-				Light = function()
-					return 0
-				end,
-			}, { Position = UDim2.fromOffset(1280, 540), Size = UDim2.fromOffset(640, 540) }),
 		})
 	end,
 }

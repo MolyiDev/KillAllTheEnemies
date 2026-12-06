@@ -144,24 +144,36 @@ local Tune = table.freeze({
 		Wash = NumberRange.new(1, 1),
 		Core = NumberRange.new(1, 1),
 		Frame = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(7, 11),
+		Pixels = NumberRange.new(5, 8),
+		Shade = NumberRange.new(2, 3),
 		Sparks = NumberRange.new(5, 8),
 	},
 	BUZZ = { Pixels = NumberRange.new(1, 2) },
 	MARK = { Close = NumberRange.new(1, 1), Pool = NumberRange.new(1, 1), Rise = NumberRange.new(10, 14) },
 	THUNDER = {
 		Wash = NumberRange.new(1, 1),
+		Under = NumberRange.new(1, 1),
 		Frame = NumberRange.new(1, 1),
 		Echo = NumberRange.new(1, 1),
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 6),
+		DarkSlit = NumberRange.new(2, 3),
 		Afterglow = NumberRange.new(1, 1),
 		Rays = NumberRange.new(12, 16),
 		Streaks = NumberRange.new(12, 16),
 		Pops = NumberRange.new(4, 6),
-		Glints = NumberRange.new(10, 14),
-		Pixels = NumberRange.new(14, 18),
+		Glints = NumberRange.new(8, 11),
+		Pixels = NumberRange.new(9, 12),
+		Shell = NumberRange.new(10, 14),
+		ShellShade = NumberRange.new(4, 6),
+		Jump = NumberRange.new(8, 11),
+		Scorch = NumberRange.new(1, 1),
 		Puffs = NumberRange.new(4, 6),
 	},
+	-- The floor's dust thrown flat round the strike: this many puffs, each along its own way (an emitter's spread is
+	-- a cone, never a disc).
+	DUST_FLAT = { Dust = NumberRange.new(1, 1) },
+	DUST_THROWS = 9,
 	GATHER = { Pixels = NumberRange.new(10, 14) },
 	-- A strand's width and brightness are written when they have moved this much (a write re-renders the Beam).
 	WRITE_STEP = 0.02,
@@ -234,7 +246,15 @@ type TSky = { At: Vector3, Radius: number, LandAt: number, Next: number, Sound: 
 -- the whole stage's outline.
 type TPictures = { Core: { { string } }, Glow: { { string } }, Edge: { string } }
 
-local kit = kitLayers.New({ Wash = true, Frame = true, Echo = true, Close = true, Pool = true })
+local kit = kitLayers.New({
+	Wash = true,
+	Frame = true,
+	Echo = true,
+	Close = true,
+	Pool = true,
+	Under = true,
+	Scorch = true,
+})
 local pictures: { TPictures } = {}
 for index in Tune.SHAPES do
 	pictures[index] = { Core = { {}, {}, {} }, Glow = { {}, {}, {} }, Edge = {} }
@@ -928,6 +948,17 @@ local function stepSky(sky: TSky, now: number): boolean
 
 		local drawn = sky.Radius / Tune.THUNDER_DRAWN
 		burst("Thunder", Tune.THUNDER, at + Vector3.yAxis * 0.15, Vector3.yAxis, drawn)
+		local turn = random:NextNumber(0, 2 * math.pi)
+		for index = 1, Tune.DUST_THROWS do
+			local angle = turn + index / Tune.DUST_THROWS * 2 * math.pi
+			burst(
+				"DustFlat",
+				Tune.DUST_FLAT,
+				at + Vector3.yAxis * 0.4,
+				Vector3.new(math.cos(angle), 0, math.sin(angle)),
+				drawn
+			)
+		end
 		local from = at + Vector3.yAxis * 0.4
 		for _ = 1, roll(Tune.SKY_FORKS) do
 			local angle = random:NextNumber(0, 2 * math.pi)

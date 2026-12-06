@@ -76,7 +76,13 @@ export type TPool = {
 	Clock: number,
 	-- What its slabs stand on (sightCast's params): nil, the arena.
 	Params: RaycastParams?,
+	-- A flat floor at this height instead, looked for nowhere (a pool in another world: TPlace).
+	FlatFloor: number?,
 }
+
+-- Another world a pool's pieces are drawn in (a ViewportFrame's WorldModel) and the height of its flat floor, which
+-- nothing has to look for there.
+export type TPlace = { Parent: Instance, Floor: number }
 
 export type TCraterShape = { OpenAt: Vector3?, OpenRadius: number?, Size: number? }
 
@@ -90,17 +96,19 @@ local clumpTemplates: { BasePart } = {}
 local clumpShifts: { Vector3 } = {}
 
 -- A pool of at most `limit` slabs, their parts under a Folder `name` in Workspace, standing on what `params` finds
--- (sightCast's: nil for the arena).
-function brokenFloor.NewPool(name: string, limit: number, params: RaycastParams?): TPool
+-- (sightCast's: nil for the arena); or in `place`, standing on its flat floor, and not among what a scene's camera
+-- sees past (Standing).
+function brokenFloor.NewPool(name: string, limit: number, params: RaycastParams?, place: TPlace?): TPool
 	local pool = {
-		Parts = motorParts.NewPool(name, limit),
+		Parts = motorParts.NewPool(name, limit, if place then place.Parent else nil),
 		Slabs = {},
 		Limit = limit,
 		LastStep = os.clock(),
 		Clock = 0,
 		Params = params,
+		FlatFloor = if place then place.Floor else nil,
 	}
-	table.insert(pools, pool)
+	if not place then table.insert(pools, pool) end
 	return pool
 end
 
@@ -125,8 +133,11 @@ function brokenFloor.Standing(parts: { BasePart }, spots: { Vector3 }, reaches: 
 	return count
 end
 
--- The floor under `at`: where and its normal, or nil.
-local function floorAt(at: Vector3, params: RaycastParams?): (Vector3?, Vector3)
+-- The floor under `at` in `pool`'s world: where and its normal, or nil.
+local function floorAt(pool: TPool, at: Vector3): (Vector3?, Vector3)
+	local flat = pool.FlatFloor
+	if flat then return Vector3.new(at.X, flat, at.Z), Vector3.yAxis end
+	local params = pool.Params
 	local result = sightCast(
 		at + Vector3.yAxis * Tune.FLOOR_LOOK_UP,
 		-Vector3.yAxis * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH),
@@ -144,10 +155,10 @@ local function sizeOf(template: BasePart): Vector3
 	return size
 end
 
--- Where a piece of `size` rests on the floor under `at`, its studded top (+Y) turned to `facing` and its Z standing
--- up, and the floor's normal; nil over no floor.
-local function restOn(at: Vector3, facing: Vector3, size: Vector3, params: RaycastParams?): (CFrame?, Vector3)
-	local floor, normal = floorAt(at, params)
+-- Where a piece of `size` rests on `pool`'s floor under `at`, its studded top (+Y) turned to `facing` and its Z
+-- standing up, and the floor's normal; nil over no floor.
+local function restOn(pool: TPool, at: Vector3, facing: Vector3, size: Vector3): (CFrame?, Vector3)
+	local floor, normal = floorAt(pool, at)
 	if not floor or (facing - floor).Magnitude < 1e-3 then return nil, normal end
 	local jitter = math.rad(Tune.TURN_JITTER)
 	local turned = CFrame.lookAt(floor, facing)
@@ -199,7 +210,7 @@ function brokenFloor.Push(
 	hold: number
 )
 	local size = sizeOf(template)
-	local rest, normal = restOn(at, facing, size, pool.Params)
+	local rest, normal = restOn(pool, at, facing, size)
 	if not rest then return end
 
 	local startsAt = pool.Clock + delay
@@ -267,7 +278,7 @@ function brokenFloor.Crater(
 				+ Vector3.new(random:NextNumber(-irregular, irregular), 0, random:NextNumber(-irregular, irregular))
 			local template = nearest(templates, drawSize(Tune.WIDTH, Tune.DEPTH, Tune.HEIGHT, ringSize))
 			local templateSize = sizeOf(template)
-			local rest, normal = restOn(at, facing, templateSize, pool.Params)
+			local rest, normal = restOn(pool, at, facing, templateSize)
 			if not rest then continue end
 			local depth = depthOf(templateSize)
 

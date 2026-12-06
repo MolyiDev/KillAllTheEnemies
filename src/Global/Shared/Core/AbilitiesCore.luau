@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local CLASSES = DataCore.Classes.ById
@@ -14,6 +15,14 @@ local AbilitiesCore = {}
 -- The class every player has until they pick another.
 AbilitiesCore.DEFAULT_CLASS = EClassesIds.Human
 AbilitiesCore.MAX_LEVEL = 6
+
+-- Every class in the order a list shows them: by rarity, then by Id.
+AbilitiesCore.ClassesByRarity = table.clone(DataCore.Classes.All) :: { TData.TClass }
+table.sort(AbilitiesCore.ClassesByRarity, function(a: TData.TClass, b: TData.TClass): boolean
+	if a.Rarity ~= b.Rarity then return ERarities[a.Rarity] < ERarities[b.Rarity] end
+	return a.Id < b.Id
+end)
+table.freeze(AbilitiesCore.ClassesByRarity)
 
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}

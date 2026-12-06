@@ -160,6 +160,19 @@ RangeAbilitiesService.OnStart = function()
 
 		-- The range has a health of its own (RangeTricksService), which no ability raises.
 		AddMaxHealth = nothing,
+		Standing = function(out: { any }): { any }
+			table.clear(out)
+			for _, player in Players:GetPlayers() do
+				local characterEntity, root, instanceId = RangeTricksService.Standing(player)
+				if not characterEntity or not root or not instanceId then continue end
+				out[#out + 1] =
+					{ Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root }
+			end
+
+			return out
+		end,
+		HealthOf = RangeTricksService.HealthOf,
+		Heal = RangeTricksService.Heal,
 	})
 
 	RunService.Heartbeat:Connect(function(dt: number)

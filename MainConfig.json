@@ -7,5 +7,11 @@
             "Gems": 100,
             "Xp": 50
         }
+    },
+    "Afk": {
+        "IntervalSeconds": 60,
+        "Gems": 2,
+        "XpPercent": 0.5,
+        "PremiumGems": 2
     }
 }

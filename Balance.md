@@ -87,6 +87,13 @@ shotgun, and on 2026-11-28 the guns under their free gun on a boss took more dam
 A new paid gun goes between its tier's starter and the next tier's starter, at the place its price gives it, with
 room on both sides: about 5-15% over the gun priced just below it.
 
+**A shot that bursts aims itself (2026-12-05).** Every gun with a `SplashRadius` but the Boombox and the Eye Book (the
+Rocket Launcher, the Grenade Launcher, the Fireball, the Poison Flask) is sent where its burst reaches the most bodies
+near the crosshair (`AreaAimCore`, counted where the shot really bursts; CLAUDE.md, WeaponService). `tools/lune/guns.luau`
+does not aim that way yet: it counts these guns' crowds low until it does, so aim the tool through `AreaAimCore` before
+the next rebalance of them. The grenade's and the flask's lobs fly all but flat (an apex of a tenth of a stud over 25
+studs, `tools/lune/areaaim.luau`): a front row stops them, so they cannot be counted as landing past it.
+
 **A spell (the Eye Book, 2026-11-30)** is dealt in the tools as `WeaponService/Spells/Eye` deals it (`tools/lune/crowd.luau`): a
 small eye lands after its flight where the body it was aimed at now is (it homes: an eye at a spot lands 6 to 13 studs
 behind a walking body), gathers and bursts; every 12th shot the hole pulls its reach in and bursts. Aimed at one body
@@ -742,3 +749,16 @@ waves (6 a wave, 60 a boss wave).
   Gems for 99 Robux, a spin or a brew about 22 Robux) that is 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50:
   a player buying it near level 25 gets about their money's worth at once, and it pays on after.
 - Where paid random items are restricted, a premium spin or brew is 150 Gems each.
+
+## 13. The AFK world
+
+`AfkCore.DEFAULTS` (the live `Afk` config key overrides them), set on 2026-12-05. A player in the AFK world is paid
+every 60 s just for being there: 2 Gems (4 for a Roblox Premium member, as the old AFK place paid) and 0.5% of a level.
+
+- **Against playing**: `tools/lune/run.luau` gives 30 waves in about 20 minutes for one player, 288 Gems and 120% of a
+  level, so about 860 Gems and 3.6 levels an hour of waves. An hour in the AFK world is 120 Gems (a seventh) and 30% of
+  a level (a twelfth): worth leaving a client in, never worth more than playing.
+- **Nothing else scales it**: no Double Gems, no equipment, no streak. A session's totals ride a rejoin only to be
+  shown again (the client carries them), so no rate may ever be read from them.
+- A change goes in `MainConfig.json`'s `Afk` and `tools/configs/upload.py Afk`; the panel shows whatever the server
+  sends.

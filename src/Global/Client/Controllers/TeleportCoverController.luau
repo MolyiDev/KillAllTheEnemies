@@ -1,7 +1,7 @@
--- Covers the screen when this client is teleported (a pad's party into a run, a run back to the lobby): the loading
--- screen's squares close in over the game, its title deals in over where the player is going, and a still copy of it
--- becomes the teleport GUI that the next place's LoadingScreen.client picks up, so the place change reads as one
--- screen. Every teleport is started by the server, so the cover goes up on Player.OnTeleport.
+-- Covers the screen when this client is teleported (a pad's party into a run, a run back to the lobby, the AFK world
+-- and back): the loading screen's squares close in over the game, its title deals in over where the player is going,
+-- and a still copy of it becomes the teleport GUI that the next place's LoadingScreen.client picks up, so the place
+-- change reads as one screen. Every teleport is started by the server, so the cover goes up on Player.OnTeleport.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -74,7 +74,11 @@ function TeleportCoverController.Uncover()
 end
 
 local function wordsFor(placeId: number): string
-	return if placeId == EPlaceIds.Lobby then "RETURNING TO THE LOBBY" else "ENTERING THE RUN"
+	if placeId == EPlaceIds.Lobby then return "RETURNING TO THE LOBBY" end
+	-- The AFK world moving an idle player on to another of its servers.
+	if placeId == game.PlaceId then return "MOVING TO A NEW SERVER" end
+	if placeId == EPlaceIds.Afk then return "ENTERING THE AFK WORLD" end
+	return "ENTERING THE RUN"
 end
 
 TeleportCoverController.OnStart = function()

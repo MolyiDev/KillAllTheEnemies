@@ -219,8 +219,9 @@ LichCore.Doomsday = table.freeze({
 	GRACE = 1.2,
 	HEIGHT = 10,
 	DOOMED_WEIGHT = 3,
-	-- Its time over, the guards die END_STAGGER seconds apart, the left one first, each as LichCore.GuardEnd has it.
-	END_STAGGER = 0.2,
+	-- Its time over, the guards die END_STAGGER seconds apart, the left one first, each as LichCore.GuardEnd has it:
+	-- far enough apart that their death sounds do not land on each other. The meter waits for the last.
+	END_STAGGER = 1,
 	-- A guard's pile stands this long.
 	PILE_SECONDS = 16,
 })

@@ -44,9 +44,14 @@ local Tune = table.freeze({
 	-- Counts a burst throws, by template and layer (a NumberRange each, so no two match).
 	SHATTER = {
 		Core = NumberRange.new(1, 1),
+		-- The first frame, light and deep; a third of the crown in the murk; a body of globs (VFX.md 68).
+		Bars = NumberRange.new(4, 5),
+		DarkBars = NumberRange.new(3, 4),
 		Frame = NumberRange.new(1, 1),
 		Glass = NumberRange.new(10, 14),
-		Crown = NumberRange.new(14, 18),
+		Crown = NumberRange.new(10, 13),
+		CrownShade = NumberRange.new(5, 6),
+		Goo = NumberRange.new(6, 8),
 		Spray = NumberRange.new(10, 14),
 		Streaks = NumberRange.new(8, 10),
 		Mist = NumberRange.new(3, 4),

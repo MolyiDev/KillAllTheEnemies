@@ -16,5 +16,5 @@ return table.freeze({
 	StarterPack = 2093335657,
 	ArsenalBundle = 2092963531,
 	MinotaurBundle = 2108251656,
-	LichBundle = 0,
+	LichBundle = 2107970739,
 })

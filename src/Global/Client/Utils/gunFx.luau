@@ -32,6 +32,7 @@ local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thro
 local EnemyImpacts = require(script.Parent.Parent.Parent.GlobalClient.Utils.enemyImpacts)
 local blasts = require(script.Parent.blasts)
 local fxBudget = require(script.Parent.fxBudget)
+local fxLater = require(script.Parent.fxLater)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local Effects = ReplicatedStorage:WaitForChild("Effects")
@@ -45,9 +46,14 @@ gunFx.OnBlast = nil :: ((at: Vector3, radius: number) -> ())?
 
 -- Shown a frame ahead, so a point-blank shot still draws once before it lands.
 local LEAD = 1 / 60
--- The impact layers that take the hit surface's colour.
+-- The impact layers that take the hit surface's colour, and the one that takes it darkened (a wall's pixels in two
+-- values, VFX.md 68).
 local TINTED = table.freeze({ Puffs = true, Pixels = true })
+local DARKENED = "Chips"
+-- The layers a fast gun throws fewer of on every shot rather than all of them on some (Tune.PIXELS_SHARE_MIN).
+local THINNED = table.freeze({ Pixels = true, Shade = true, Chips = true })
 local WHITE = Color3.new(1, 1, 1)
+local BLACK = Color3.new(0, 0, 0)
 -- A hit that is neither a part nor terrain.
 local DEFAULT_SURFACE = Color3.new(0.7, 0.7, 0.7)
 local ONE = NumberRange.new(1)
@@ -55,8 +61,9 @@ local ONE = NumberRange.new(1)
 local ALWAYS = table.freeze({ Bloom = true, Core = true, Wash = true })
 -- Where a bullet goes on through a body (one a pierce) and a body a shot shoves: every kit's, thrown every time, since
 -- each stands for something that happened.
-local PASS_COUNTS = table.freeze({ Core = ONE, Frame = ONE, Pixels = NumberRange.new(3, 5) })
-local SHOVE_COUNTS = table.freeze({ RingA = ONE, RingB = ONE, Pixels = NumberRange.new(5, 7) })
+local PASS_COUNTS = table.freeze({ Core = ONE, Frame = ONE, Pixels = NumberRange.new(2, 4), Shade = ONE })
+local SHOVE_COUNTS =
+	table.freeze({ RingA = ONE, RingB = ONE, Pixels = NumberRange.new(3, 5), Shade = NumberRange.new(2, 3) })
 -- What a look that names none throws and where its casing leaves.
 local DEFAULT_DEBRIS = NumberRange.new(3)
 local DEFAULT_PORT = Vector3.new(0.1, 0.15, 0.7)
@@ -131,8 +138,10 @@ local Tune = table.freeze({
 	FLIGHT_PARTS = 256,
 	PIECE_PARTS = 48,
 	CASING_PARTS = 48,
-	-- How far toward white a hit surface's colour goes for the dust and pixels knocked off it.
+	-- How far toward white a hit surface's colour goes for the dust and pixels knocked off it, and toward black for
+	-- its chips.
 	PUFF_LIGHTEN = 0.2,
+	CHIP_DARKEN = 0.45,
 	DEBRIS_SPEED_MIN = 9,
 	DEBRIS_SPEED_MAX = 16,
 	DEBRIS_SCATTER = 8,
@@ -147,7 +156,12 @@ local Tune = table.freeze({
 	-- this many radii under it.
 	BLAST_RANGE = 400,
 	BLAST_LIGHT_NEAR = 180,
-	BLAST_LIGHT_HOLD = 4,
+	-- Its light goes out over this long, its reach growing by this share as it dies (VFX.md 68: a blink reads as a
+	-- muzzle's, a light that spreads as it fades as a blast's).
+	BLAST_LIGHT_SECONDS = 0.42,
+	BLAST_LIGHT_SPREAD = 0.45,
+	-- The floor's bricks leave this long after the flash, so they are seen coming out of it, not born under it.
+	BLAST_BRICKS_DELAY = 0.07,
 	BLAST_OFF_WALL = 0.8,
 	BLAST_FLOOR_REACH = 0.5,
 	-- The floor under a blast is looked for from this far over it, so one on the floor finds it.
@@ -223,17 +237,19 @@ local LOOKS: { [string]: TLook } = {
 			Core = ONE,
 			RingA = ONE,
 			RingB = ONE,
-			Pixels = NumberRange.new(6, 9),
+			Pixels = NumberRange.new(4, 6),
+			Shade = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(1, 2),
 		},
 		Impact = {
 			Wash = ONE,
 			Core = ONE,
 			Frame = ONE,
-			Pixels = NumberRange.new(7, 10),
+			Pixels = NumberRange.new(5, 7),
+			Chips = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(2, 3),
 		},
-		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(5, 7) },
+		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
 	},
 	-- A stream, red: three rings in a row down the shot, a tight spray, a ring and its echo on the wall.
 	RifleFx = {
@@ -250,7 +266,8 @@ local LOOKS: { [string]: TLook } = {
 			RingA = ONE,
 			RingB = ONE,
 			RingC = ONE,
-			Pixels = NumberRange.new(5, 7),
+			Pixels = NumberRange.new(4, 5),
+			Shade = NumberRange.new(1, 2),
 			Puffs = NumberRange.new(1, 2),
 		},
 		Impact = {
@@ -258,10 +275,11 @@ local LOOKS: { [string]: TLook } = {
 			Core = ONE,
 			Frame = ONE,
 			Echo = ONE,
-			Pixels = NumberRange.new(8, 11),
+			Pixels = NumberRange.new(6, 8),
+			Chips = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(2, 3),
 		},
-		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(5, 7) },
+		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
 	},
 	-- A line through the crowd, violet: gates left hanging along its line, the widest landing.
 	SniperFx = {
@@ -283,7 +301,8 @@ local LOOKS: { [string]: TLook } = {
 			GateB = ONE,
 			GateC = ONE,
 			GateD = ONE,
-			Pixels = NumberRange.new(12, 16),
+			Pixels = NumberRange.new(8, 11),
+			Shade = NumberRange.new(4, 5),
 			Puffs = NumberRange.new(3, 4),
 		},
 		Impact = {
@@ -292,10 +311,13 @@ local LOOKS: { [string]: TLook } = {
 			Frame = ONE,
 			Echo = ONE,
 			Slab = ONE,
-			Pixels = NumberRange.new(14, 18),
+			LongBars = NumberRange.new(4, 5),
+			DarkBars = NumberRange.new(2, 3),
+			Pixels = NumberRange.new(10, 12),
+			Chips = NumberRange.new(4, 6),
 			Puffs = NumberRange.new(4, 5),
 		},
-		Hit = { Core = ONE, Frame = ONE, Slab = ONE, Pixels = NumberRange.new(9, 12) },
+		Hit = { Core = ONE, Frame = ONE, Slab = ONE, Pixels = NumberRange.new(6, 8), Shade = NumberRange.new(3, 4) },
 	},
 	-- A spread, pink: everything at the muzzle; a pellet's landing is a small pop, because eight land together.
 	ShotgunFx = {
@@ -314,16 +336,18 @@ local LOOKS: { [string]: TLook } = {
 			Core = ONE,
 			RingA = ONE,
 			RingB = ONE,
-			Pixels = NumberRange.new(16, 22),
+			Pixels = NumberRange.new(11, 15),
+			Shade = NumberRange.new(5, 7),
 			Puffs = NumberRange.new(4, 6),
 		},
 		Impact = {
 			Core = ONE,
 			Frame = NumberRange.new(0, 1),
-			Pixels = NumberRange.new(2, 3),
+			Pixels = NumberRange.new(2, 2),
+			Chips = NumberRange.new(0, 1),
 			Puffs = NumberRange.new(0, 1),
 		},
-		Hit = { Core = ONE, Pixels = NumberRange.new(2, 3) },
+		Hit = { Core = ONE, Pixels = NumberRange.new(2, 2), Shade = NumberRange.new(0, 1) },
 	},
 	-- The Multi Pistol's, black powder: its lock's priming flashes and spits sparks, then three barrels go off in a
 	-- flat fan of embers and a white cloud that hangs over the gun; each lead ball's embers cool to ash.
@@ -343,7 +367,8 @@ local LOOKS: { [string]: TLook } = {
 			RingA = ONE,
 			Fan = NumberRange.new(14, 18),
 			Embers = NumberRange.new(6, 9),
-			Pixels = NumberRange.new(8, 11),
+			Pixels = NumberRange.new(6, 8),
+			Shade = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(5, 7),
 			PanCore = ONE,
 			PanSparks = NumberRange.new(5, 7),
@@ -353,10 +378,11 @@ local LOOKS: { [string]: TLook } = {
 			Wash = ONE,
 			Core = ONE,
 			Frame = ONE,
-			Pixels = NumberRange.new(6, 9),
+			Pixels = NumberRange.new(4, 6),
+			Chips = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(2, 3),
 		},
-		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(5, 7) },
+		Hit = { Core = ONE, Frame = ONE, Pixels = NumberRange.new(4, 5), Shade = NumberRange.new(1, 2) },
 	},
 	-- The Rocket Launcher's: a back blast out of the exhaust, the gun's own rocket flying on a flame with fire and smoke
 	-- behind it, spinning as a real one does, and a blast where it ends with a ring on the floor out to its reach.
@@ -376,7 +402,8 @@ local LOOKS: { [string]: TLook } = {
 			Bloom = ONE,
 			Core = ONE,
 			RingA = ONE,
-			Pixels = NumberRange.new(8, 11),
+			Pixels = NumberRange.new(6, 8),
+			Shade = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(2, 3),
 			BackCore = ONE,
 			BackRing = ONE,
@@ -388,22 +415,29 @@ local LOOKS: { [string]: TLook } = {
 		Blast = {
 			Core = ONE,
 			Bloom = ONE,
+			LongBars = NumberRange.new(5, 6),
+			DarkBars = NumberRange.new(3, 4),
 			Afterglow = ONE,
 			Rays = NumberRange.new(12, 16),
 			Streaks = NumberRange.new(18, 24),
 			Pops = NumberRange.new(6, 8),
 			Glints = NumberRange.new(14, 18),
-			Fireball = NumberRange.new(16, 22),
-			Sparks = NumberRange.new(22, 30),
+			Fireball = NumberRange.new(13, 17),
+			FireShade = NumberRange.new(6, 8),
+			Shell = NumberRange.new(12, 16),
+			ShellShade = NumberRange.new(5, 6),
+			Sparks = NumberRange.new(14, 20),
 			Embers = NumberRange.new(8, 12),
 			Smoke = NumberRange.new(8, 11),
 		},
 		Ground = {
+			Under = ONE,
 			Ring = ONE,
 			Echo = ONE,
 			Wash = ONE,
 			Scorch = ONE,
-			Pixels = NumberRange.new(20, 26),
+			Pixels = NumberRange.new(14, 18),
+			Chips = NumberRange.new(6, 8),
 			Puffs = NumberRange.new(8, 11),
 		},
 	},
@@ -426,7 +460,8 @@ local LOOKS: { [string]: TLook } = {
 			Bloom = ONE,
 			Core = ONE,
 			RingA = ONE,
-			Pixels = NumberRange.new(6, 9),
+			Pixels = NumberRange.new(4, 6),
+			Shade = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(4, 6),
 		},
 		Impact = {},
@@ -435,27 +470,34 @@ local LOOKS: { [string]: TLook } = {
 			Core = ONE,
 			Frame = ONE,
 			Sparks = NumberRange.new(14, 20),
-			Pixels = NumberRange.new(5, 7),
+			Pixels = NumberRange.new(4, 5),
+			Chips = NumberRange.new(2, 3),
 			Puffs = NumberRange.new(2, 3),
 		},
 		Blast = {
 			Core = ONE,
 			Bloom = ONE,
+			LongBars = NumberRange.new(4, 5),
+			DarkBars = NumberRange.new(2, 3),
 			Afterglow = ONE,
 			Rays = NumberRange.new(10, 13),
 			Pops = NumberRange.new(4, 6),
 			Glints = NumberRange.new(10, 13),
-			Fireball = NumberRange.new(18, 24),
+			Fireball = NumberRange.new(14, 18),
+			FireShade = NumberRange.new(6, 8),
 			Shrapnel = NumberRange.new(16, 22),
+			ShrapnelShade = NumberRange.new(6, 8),
 			Sparks = NumberRange.new(16, 22),
 			Smoke = NumberRange.new(5, 7),
 		},
 		Ground = {
+			Under = ONE,
 			Ring = ONE,
 			Echo = ONE,
 			Wash = ONE,
 			Scorch = ONE,
-			Pixels = NumberRange.new(14, 18),
+			Pixels = NumberRange.new(10, 13),
+			Chips = NumberRange.new(4, 6),
 			Puffs = NumberRange.new(14, 18),
 		},
 	},
@@ -479,7 +521,8 @@ local LOOKS: { [string]: TLook } = {
 			RingB = ONE,
 			JetL = NumberRange.new(6, 8),
 			JetR = NumberRange.new(6, 8),
-			Pixels = NumberRange.new(12, 16),
+			Pixels = NumberRange.new(8, 11),
+			Shade = NumberRange.new(4, 5),
 			Sparks = NumberRange.new(3, 5),
 			Puffs = NumberRange.new(3, 4),
 			PanPuffs = NumberRange.new(1, 2),
@@ -489,10 +532,11 @@ local LOOKS: { [string]: TLook } = {
 			Core = ONE,
 			Frame = NumberRange.new(0, 1),
 			Sparks = NumberRange.new(1, 2),
-			Pixels = NumberRange.new(2, 3),
+			Pixels = NumberRange.new(2, 2),
+			Chips = NumberRange.new(0, 1),
 			Puffs = NumberRange.new(0, 1),
 		},
-		Hit = { Core = ONE, Pixels = NumberRange.new(2, 3) },
+		Hit = { Core = ONE, Pixels = NumberRange.new(2, 2), Shade = NumberRange.new(0, 1) },
 	},
 }
 
@@ -526,6 +570,7 @@ type TBurst = {
 	Most: { number },
 	Chances: { number },
 	Tinted: { ParticleEmitter },
+	Darkened: { ParticleEmitter },
 	Light: PointLight?,
 }
 
@@ -691,7 +736,12 @@ local flights: { TFlight } = {}
 -- Attachment it plays on, which goes with it (a stopped Sound never ends).
 local fadingVoices: { [Sound]: { At: number, Volume: number, Holder: Attachment } } = {}
 local lightOffAt: { [PointLight]: number } = {}
+-- Blast lights going out: when, from what brightness and reach.
+local fadingLights: { [PointLight]: { From: number, Brightness: number, Range: number } } = {}
+-- Blasts' floor bricks waiting for their beat.
+local dueBricks: fxLater.TCalls = {}
 local tints: { [number]: ColorSequence } = {}
+local darkTints: { [number]: ColorSequence } = {}
 local burstsThisFrame = 0
 local warned: { [string]: boolean } = {}
 
@@ -1001,15 +1051,30 @@ end
 
 -- `surface`, lightened, as an emitter's Color. Kept by the colour's bytes: a Color3 used as a table key is its
 -- identity, so two equal colours would be two keys and nothing would ever be found again.
-local function tintOf(surface: Color3): ColorSequence
+local function tintOf(surface: Color3, isDark: boolean?): ColorSequence
 	local key = math.round(surface.R * 255) * 65536 + math.round(surface.G * 255) * 256 + math.round(surface.B * 255)
-	local sequence = tints[key]
+	local cache = if isDark then darkTints else tints
+	local sequence = cache[key]
 	if not sequence then
-		sequence = ColorSequence.new(surface:Lerp(WHITE, Tune.PUFF_LIGHTEN))
-		tints[key] = sequence
+		local color = if isDark then surface:Lerp(BLACK, Tune.CHIP_DARKEN) else surface:Lerp(WHITE, Tune.PUFF_LIGHTEN)
+		sequence = ColorSequence.new(color)
+		cache[key] = sequence
 	end
 
 	return sequence
+end
+
+-- A burst's layers that take the surface's colour, lightened and darkened.
+local function tintBurst(burst: TBurst, surface: Color3)
+	local tint = tintOf(surface)
+	for _, emitter in burst.Tinted do
+		emitter.Color = tint
+	end
+	if #burst.Darkened == 0 then return end
+	local dark = tintOf(surface, true)
+	for _, emitter in burst.Darkened do
+		emitter.Color = dark
+	end
 end
 
 -- Every emitter under `attachment` whose layer `counts` names, with the fewest and most it throws and the share of
@@ -1030,7 +1095,7 @@ local function collect(
 		if not count or not child:IsA("ParticleEmitter") then continue end
 		local at = #emitters + 1
 		emitters[at] = child
-		if name == "Pixels" then
+		if THINNED[name] then
 			least[at] = math.round(count.Min * pixelShare)
 			most[at] = math.max(math.round(count.Max * pixelShare), 1)
 			chances[at] = 1
@@ -1224,11 +1289,16 @@ local function newBurst(pool: TBurstPool, kit: TKit): TBurst
 		Most = {},
 		Chances = {},
 		Tinted = {},
+		Darkened = {},
 		Light = if pool.HasLight then newLight(kit.Look.Light, Tune.IMPACT_LIGHT_RANGE * kit.LightScale, copy) else nil,
 	}
 	collect(copy, pool.Counts, kit.Chance, pool.IsExempt, burst)
 	for _, emitter in burst.Emitters do
-		if TINTED[emitter.Name] then burst.Tinted[#burst.Tinted + 1] = emitter end
+		if TINTED[emitter.Name] then
+			burst.Tinted[#burst.Tinted + 1] = emitter
+		elseif emitter.Name == DARKENED then
+			burst.Darkened[#burst.Darkened + 1] = emitter
+		end
 	end
 
 	copy.Parent = Workspace.Terrain
@@ -1330,7 +1400,11 @@ local function landBlast(kit: TKit, at: Vector3, wall: RaycastResult?, floorPara
 	emit(blast.Emitters, blast.Least, blast.Most, blast.Chances)
 	local light = blast.Light
 	if light and distance <= Tune.BLAST_LIGHT_NEAR then
-		flashLight(light, Tune.IMPACT_LIGHT_BRIGHTNESS, now, Tune.BLAST_LIGHT_HOLD)
+		local fading = fadingLights[light]
+		local range = if fading then fading.Range else light.Range
+		lightOffAt[light] = nil
+		light.Enabled = true
+		fadingLights[light] = { From = now, Brightness = Tune.IMPACT_LIGHT_BRIGHTNESS, Range = range }
 	end
 
 	local reach = kit.BlastRadius * Tune.BLAST_FLOOR_REACH
@@ -1341,14 +1415,35 @@ local function landBlast(kit: TKit, at: Vector3, wall: RaycastResult?, floorPara
 	local surface = surfaceColor(floor)
 	local burst = takeBurst(ground, kit)
 	burst.Attachment.CFrame = facing(floor.Position, floor.Normal)
-	local tint = tintOf(surface)
-	for _, emitter in burst.Tinted do
-		emitter.Color = tint
-	end
+	tintBurst(burst, surface)
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 
 	local wanted = random:NextInteger(kit.BricksLeast, kit.BricksMost)
-	scatterUp(kit.Bricks, thrownPieces.Allowed(pieces, wanted, distance), surface, floor.Position, floor.Position.Y)
+	local count = thrownPieces.Allowed(pieces, wanted, distance)
+	if count > 0 then
+		local position = floor.Position
+		fxLater.Add(dueBricks, now + Tune.BLAST_BRICKS_DELAY, function()
+			scatterUp(kit.Bricks, count, surface, position, position.Y)
+		end)
+	end
+end
+
+-- Blast lights dimming and spreading, and blasts' bricks whose beat has come.
+local function stepBlasts(now: number)
+	for light, fading in fadingLights do
+		local share = (now - fading.From) / Tune.BLAST_LIGHT_SECONDS
+		if share >= 1 then
+			light.Enabled = false
+			light.Range = fading.Range
+			fadingLights[light] = nil
+			continue
+		end
+		local left = 1 - share
+		light.Brightness = fading.Brightness * left * left
+		light.Range = fading.Range * (1 + Tune.BLAST_LIGHT_SPREAD * share)
+	end
+
+	fxLater.Step(dueBricks, now)
 end
 
 local function land(flight: TFlight, now: number)
@@ -1380,12 +1475,7 @@ local function land(flight: TFlight, now: number)
 	burst.Attachment.CFrame = facing(at, out)
 	-- Read here, not when fired: only a burst that draws needs the wall's colour.
 	local surface = if wall then surfaceColor(wall) else nil
-	if surface then
-		local tint = tintOf(surface)
-		for _, emitter in burst.Tinted do
-			emitter.Color = tint
-		end
-	end
+	if surface then tintBurst(burst, surface) end
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 	local light = burst.Light
 	if light and distance <= Tune.IMPACT_LIGHT_NEAR then flashLight(light, Tune.IMPACT_LIGHT_BRIGHTNESS, now) end
@@ -1667,10 +1757,7 @@ local function bounceLob(flight: TFlight, kit: TKit, path: GunsCore.TLobPath, no
 	local burst = takeBurst(pool, kit)
 	burst.Attachment.CFrame = facing(at, surface.Normal)
 	local color = surfaceColor(surface)
-	local tint = tintOf(color)
-	for _, emitter in burst.Tinted do
-		emitter.Color = tint
-	end
+	tintBurst(burst, color)
 	emit(burst.Emitters, burst.Least, burst.Most, burst.Chances)
 	local light = burst.Light
 	if light and distance <= Tune.IMPACT_LIGHT_NEAR then flashLight(light, Tune.IMPACT_LIGHT_BRIGHTNESS, now) end
@@ -1873,6 +1960,7 @@ function gunFx.Step()
 	end
 
 	stepFlights(now)
+	stepBlasts(now)
 	fadeVoices(now)
 	ejectDueCasings(now)
 	stepWisps(now)

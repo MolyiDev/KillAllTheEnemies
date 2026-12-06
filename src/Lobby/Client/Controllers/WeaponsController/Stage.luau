@@ -15,8 +15,8 @@ local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Show
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Parts = require(script.Parent.Parts)
-local Turntable = require(script.Parent.Turntable)
 local skinStrip = require(script.Parent.Parent.Parent.Utils.skinStrip)
+local Turntable = require(script.Parent.Parent.Parent.Utils.turntable)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local Types = require(script.Parent.Types)
 
@@ -164,7 +164,12 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		return if isUpgrade() then Palette.Gold else Palette.Pink
 	end
 
-	local turntable = Turntable.Build(state.StageClock, state.Scale, state.IsOpen, state.Selected, {
+	local turntable = Turntable.Build({
+		Clock = state.StageClock,
+		Scale = state.Scale,
+		IsActive = state.IsOpen,
+		Reset = state.Selected,
+	}, {
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(Layout.GUN.X, Layout.GUN.Y),
 		Size = UDim2.fromOffset(Layout.GRAB.X, Layout.GRAB.Y),

@@ -10,6 +10,10 @@ Nothing here starts or stops a playtest.
     studio.call(tool, arguments)                 # any other tool, its text; studio_id is filled in
     lua_string(text)                             # text as a Luau long string, to embed data or a source in code
 
+From a shell, an effects snippet (`Assets/effects/*/*_effects.luau`) goes into a place's Studio and is saved with it:
+
+    python3 tools/studio_mcp.py run game|lobby|<place id> <snippet.luau> ... [--save]
+
 download_asset() and upload_asset() are Open Cloud with ROBLOX_OPEN_CLOUD_KEY from .env, the calls Tripwire's tools of
 those names made: the built-in server has no download tool, and its uploads ask Studio's per-game permissions."""
 import gzip
@@ -190,3 +194,34 @@ def download_asset(asset_id, out_path):
     with open(out_path, "wb") as handle:
         handle.write(content)
     return len(content)
+
+
+PLACES = {"game": 113327793187086, "lobby": 105859632802526, "afk": 74888852793140}
+
+
+def run_snippets(argv):
+    """Runs each snippet in the place's Edit DataModel, in order, then saves the place when asked."""
+    save = "--save" in argv
+    argv = [a for a in argv if a != "--save"]
+    if len(argv) < 2:
+        raise SystemExit("usage: studio_mcp.py run game|lobby|<place id> <snippet.luau> ... [--save]")
+    place, files = argv[0], argv[1:]
+    studio = Studio(PLACES.get(place.lower()) or int(place))
+    if studio.mode() != "Edit":
+        raise SystemExit("a playtest is running in that Studio: snippets go into the place in Edit")
+    for path in files:
+        with open(path) as handle:
+            studio.luau(handle.read(), "Edit")
+        print(f"ran {path}")
+    if save:
+        # Under Team Create a code edit is on the server at once and may already be in an autosave: "NotNeeded" is fine.
+        print(studio.call("save_place"))
+    studio.close()
+
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) < 2 or sys.argv[1] != "run":
+        raise SystemExit("usage: studio_mcp.py run game|lobby|<place id> <snippet.luau> ... [--save]")
+    run_snippets(sys.argv[2:])

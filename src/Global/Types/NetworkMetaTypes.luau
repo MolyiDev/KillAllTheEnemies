@@ -218,6 +218,8 @@ return {
 		},
 		LevelRewards = {
 		},
+		Afk = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -255,6 +257,8 @@ return {
 		Invites = {
 		},
 		LevelRewards = {
+		},
+		Afk = {
 		},
 	},
 

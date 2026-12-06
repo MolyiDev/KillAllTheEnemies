@@ -61,10 +61,12 @@ local Tune = table.freeze({
 	SWELL_PING_SECONDS = 0.16,
 	-- Nothing but the doll is drawn further than this from the camera.
 	RANGE = 220,
-	LAND_PIXELS = NumberRange.new(8, 11),
+	LAND_PIXELS = NumberRange.new(6, 8),
+	LAND_SHADES = NumberRange.new(3, 4),
 	LAND_PUFFS = NumberRange.new(5, 7),
-	SQUEAK_PIXELS = NumberRange.new(3, 5),
-	POP_PIXELS = NumberRange.new(18, 24),
+	SQUEAK_PIXELS = NumberRange.new(2, 4),
+	SQUEAK_SHADES = NumberRange.new(1, 2),
+	POP_PIXELS = NumberRange.new(13, 17),
 	POP_FLECKS = NumberRange.new(8, 12),
 	POP_PUFFS = NumberRange.new(5, 7),
 	-- The pop's glow, by layer name.
@@ -74,11 +76,18 @@ local Tune = table.freeze({
 		Streaks = NumberRange.new(12, 16),
 		Pops = NumberRange.new(4, 6),
 		Glints = NumberRange.new(10, 12),
+		-- The 2026-12-05 layers (VFX.md 68), missing from an older kit, where they throw nothing: a third of the
+		-- pixels in the wine, its first frame's long bars light and dark, a body that comes a beat later.
+		Shade = NumberRange.new(6, 8),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(3, 3),
+		Molten = NumberRange.new(5, 7),
 	}),
 	-- The blast under a standing doll's pop (DecoyBlast, on the floor): its rings are drawn as wide as the Decoy's
 	-- BlastRadius in Data/Classes/Human, so what is seen is what is struck.
 	BLAST_PILLAR = NumberRange.new(10, 14),
-	BLAST_PIXELS = NumberRange.new(26, 34),
+	BLAST_PIXELS = NumberRange.new(18, 23),
+	BLAST_SHADES = NumberRange.new(8, 11),
 	BLAST_FLECKS = NumberRange.new(14, 20),
 	BLAST_PUFFS = NumberRange.new(10, 14),
 	-- The scraps it pops into: this many, thrown this fast across the floor and up.
@@ -358,6 +367,7 @@ function decoyFx.Squeak(key: number)
 	squeak.Attachment.CFrame = CFrame.new(chest)
 	emit(squeak, "Frame", 1)
 	emit(squeak, "Pixels", roll(Tune.SQUEAK_PIXELS))
+	emit(squeak, "Shade", roll(Tune.SQUEAK_SHADES))
 end
 
 -- It goes: a burst where its chest was and scraps in its own colours. One that was standing blasts the floor round
@@ -395,6 +405,9 @@ function decoyFx.Pop(key: number): Vector3?
 		emit(blast, "Echo", 1)
 		emit(blast, "Pillar", roll(Tune.BLAST_PILLAR))
 		emit(blast, "Pixels", roll(Tune.BLAST_PIXELS))
+		emit(blast, "Shade", roll(Tune.BLAST_SHADES))
+		emit(blast, "Under", 1)
+		emit(blast, "Scorch", 1)
 		emit(blast, "Flecks", roll(Tune.BLAST_FLECKS))
 		emit(blast, "Puffs", roll(Tune.BLAST_PUFFS))
 	end
@@ -443,6 +456,7 @@ local function land(decoy: TDecoy)
 	emit(layers, "Wash", 1)
 	emit(layers, "Frame", 1)
 	emit(layers, "Pixels", roll(Tune.LAND_PIXELS))
+	emit(layers, "Shade", roll(Tune.LAND_SHADES))
 	emit(layers, "Puffs", roll(Tune.LAND_PUFFS))
 end
 

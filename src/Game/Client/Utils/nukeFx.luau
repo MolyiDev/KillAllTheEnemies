@@ -22,9 +22,19 @@ local Tune = table.freeze({
 	FLOOR_SEARCH = 30,
 	-- What the blast throws, a layer (an emitter has no burst count).
 	PILLAR = NumberRange.new(44, 52),
-	PIXELS = NumberRange.new(38, 46),
+	PIXELS = NumberRange.new(28, 33),
 	FLECKS = NumberRange.new(18, 24),
 	PUFFS = NumberRange.new(12, 15),
+	-- Its first frame (long bars, white-hot and deep ember), its body, its unlit third and the scorch it leaves
+	-- (VFX.md 68). A template from before they were added has none of them, and the nuke draws as it did.
+	FIRST = table.freeze({
+		Slit = NumberRange.new(6, 7),
+		DarkSlit = NumberRange.new(3, 4),
+		DarkRays = NumberRange.new(8, 10),
+		Molten = NumberRange.new(8, 9),
+		Shade = NumberRange.new(14, 17),
+		Scorch = NumberRange.new(1, 1),
+	}),
 	-- The blast's glow, by layer name.
 	GLOW = table.freeze({
 		Afterglow = NumberRange.new(1, 1),
@@ -36,13 +46,15 @@ local Tune = table.freeze({
 	-- The head of the mushroom: this far over the blast (where the pillar's fastest pixels stop), this long after it.
 	CAP_HEIGHT = 30,
 	CAP_SECONDS = 0.24,
-	CAP_PIXELS = NumberRange.new(44, 52),
+	CAP_PIXELS = NumberRange.new(40, 46),
 	CAP_PUFFS = NumberRange.new(11, 14),
-	-- The light the blast throws on the world, a blink; only near the camera, where it is seen to land.
+	-- The light the blast throws on the world; only near the camera, where it is seen to land. It spreads as it dies
+	-- (its range grows by LIGHT_SPREAD while it goes out), not a blink.
 	LIGHT_COLOR = Color3.fromRGB(255, 214, 120),
 	LIGHT_RANGE = 60,
 	LIGHT_BRIGHTNESS = 8,
-	LIGHT_SECONDS = 0.14,
+	LIGHT_SECONDS = 0.45,
+	LIGHT_SPREAD = 0.45,
 	LIGHT_REACH = 160,
 	-- The front, a frame: a point every FRONT_SPACING studs round it (between the two counts), each looked for on the
 	-- floor from this far over the blast to this far down, none further than this from the camera.
@@ -53,6 +65,8 @@ local Tune = table.freeze({
 	FRONT_SEARCH = 44,
 	FRONT_RANGE = 190,
 	FRONT_FENCE = NumberRange.new(1, 2),
+	-- A point throws one unlit ember pixel this often: the front's dark under its light.
+	FRONT_SHADE_CHANCE = 0.2,
 	FRONT_PUFF_CHANCE = 0.4,
 	-- A point throws one of the floor's bricks this often, out along the front's way and up, studs a second.
 	BRICK_CHANCE = 0.3,
@@ -81,9 +95,9 @@ local frontStartedAt = 0
 local frontSpeed = 0
 local frontSeconds = 0
 local frontReach = 0
--- os.clock the mushroom's head goes off at and the light goes out at, or 0.
+-- os.clock the mushroom's head goes off at and the light came on at, or 0.
 local capAt = 0
-local lightOffAt = 0
+local lightOnAt = 0
 
 local function layersOf(template: Instance?): TLayers?
 	if not template or not template:IsA("Attachment") then return nil end
@@ -178,10 +192,16 @@ function nukeFx.Blast(origin: Vector3, speed: number, seconds: number)
 	for name, count in Tune.GLOW do
 		emit(blast, name, roll(count))
 	end
+	for name, count in Tune.FIRST do
+		emit(blast, name, roll(count))
+	end
 
 	if (Workspace.CurrentCamera.CFrame.Position - ground).Magnitude <= Tune.LIGHT_REACH then
-		found.Light.Enabled = true
-		lightOffAt = now + Tune.LIGHT_SECONDS
+		local light = found.Light
+		light.Brightness = Tune.LIGHT_BRIGHTNESS
+		light.Range = Tune.LIGHT_RANGE
+		light.Enabled = true
+		lightOnAt = now
 	end
 
 	found.Cap.Attachment.CFrame = CFrame.new(ground + Vector3.new(0, Tune.CAP_HEIGHT, 0))
@@ -212,7 +232,7 @@ local function stepFront(found: TKit, origin: Vector3, now: number)
 	local attachment = front.Attachment
 	-- Each is thrown at every point: found once a frame, not once a point.
 	local emitters = front.Emitters
-	local flash, fence, puffs = emitters.Flash, emitters.Fence, emitters.Puffs
+	local flash, fence, puffs, shade = emitters.Flash, emitters.Fence, emitters.Puffs, emitters.Shade
 	local fenceLeast, fenceMost = Tune.FRONT_FENCE.Min, Tune.FRONT_FENCE.Max
 	local brickOut, brickLift = Tune.BRICK_OUT, Tune.BRICK_LIFT
 	local outLeast, outMost, liftLeast, liftMost = brickOut.Min, brickOut.Max, brickLift.Min, brickLift.Max
@@ -237,6 +257,7 @@ local function stepFront(found: TKit, origin: Vector3, now: number)
 		if flash then fxBudget.Emit(flash, 1, ground) end
 		if fence then fxBudget.Emit(fence, random:NextInteger(fenceLeast, fenceMost), ground) end
 		if puffs and random:NextNumber() < Tune.FRONT_PUFF_CHANCE then fxBudget.Emit(puffs, 1, ground) end
+		if shade and random:NextNumber() < Tune.FRONT_SHADE_CHANCE then fxBudget.Emit(shade, 1, ground) end
 
 		if #bricks == 0 or random:NextNumber() > Tune.BRICK_CHANCE then continue end
 		if thrownPieces.Allowed(pieces, 1, distance) == 0 then continue end
@@ -263,9 +284,16 @@ function nukeFx.Step()
 		emit(cap, "Puffs", roll(Tune.CAP_PUFFS))
 	end
 
-	if lightOffAt > 0 and now >= lightOffAt then
-		lightOffAt = 0
-		found.Light.Enabled = false
+	if lightOnAt > 0 then
+		local share = (now - lightOnAt) / Tune.LIGHT_SECONDS
+		local light = found.Light
+		if share >= 1 then
+			lightOnAt = 0
+			light.Enabled = false
+		else
+			light.Brightness = Tune.LIGHT_BRIGHTNESS * (1 - share) * (1 - share)
+			light.Range = Tune.LIGHT_RANGE * (1 + Tune.LIGHT_SPREAD * share)
+		end
 	end
 
 	local origin = frontOrigin

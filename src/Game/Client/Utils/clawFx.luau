@@ -95,6 +95,8 @@ local Tune = table.freeze({
 	-- The body's pixels are its colour BODY_PALE of the way to white, born BODY_HOT of the way further.
 	BODY_PALE = 0.15,
 	BODY_HOT = 0.6,
+	-- How far toward black they cool by the end of their life.
+	BODY_DEEP = 0.45,
 })
 
 -- What each kind of scrape leaves. Its point is the limb's far end (AtEnd) or its middle. GROOVES strokes APART apart
@@ -296,7 +298,8 @@ local function tintBody(found: TLayers, color: Color3)
 		sequence = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, shade:Lerp(WHITE, Tune.BODY_HOT)),
 			ColorSequenceKeypoint.new(0.2, shade),
-			ColorSequenceKeypoint.new(1, shade),
+			-- Ending in the body's own dark while still solid, never fading out pale (VFX.md 68).
+			ColorSequenceKeypoint.new(1, color:Lerp(BLACK, Tune.BODY_DEEP)),
 		})
 		sequences[key] = sequence
 	end

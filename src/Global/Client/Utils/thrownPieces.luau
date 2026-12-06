@@ -82,21 +82,25 @@ export type TPool = {
 	Clock: number,
 	-- What a piece coming down looks for its floor in; nil is Workspace.Arena. A bench sets its own while it stands.
 	FloorParams: RaycastParams?,
+	-- A flat floor at this height instead, looked for nowhere (a pool in another world: brokenFloor.TPlace).
+	FlatFloor: number?,
 	-- Called where a piece bounces on its floor, with how many times it has (1 the first time).
 	Landed: ((position: Vector3, bounces: number) -> ())?,
 }
 
 local random = Random.new()
 
--- A pool of at most `limit` pieces, their parts under a Folder `name` in Workspace.
-function thrownPieces.NewPool(name: string, limit: number): TPool
+-- A pool of at most `limit` pieces, their parts under a Folder `name` in Workspace, or in `place` (another world, on
+-- its flat floor: brokenFloor.TPlace's).
+function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Instance, Floor: number }?): TPool
 	return {
-		Parts = motorParts.NewPool(name, limit),
+		Parts = motorParts.NewPool(name, limit, if place then place.Parent else nil),
 		Pieces = {},
 		Limit = limit,
 		LastStep = os.clock(),
 		Clock = 0,
 		FloorParams = nil,
+		FlatFloor = if place then place.Floor else nil,
 		Landed = nil,
 	}
 end
@@ -194,21 +198,16 @@ local function remove(pool: TPool, index: number)
 end
 
 -- The floor right under a piece, looked for again from just over it.
-local function lookDown(piece: TPiece, position: Vector3, params: RaycastParams?): number
+local function lookDown(pool: TPool, piece: TPiece, position: Vector3): number
 	local lookFrom = position + Vector3.new(0, Tune.FLOOR_LOOK_UP, 0)
 	piece.SearchedTo = lookFrom.Y - Tune.FLOOR_SEARCH
-	return thrownPieces.FloorUnder(lookFrom, params)
+	return pool.FlatFloor or thrownPieces.FloorUnder(lookFrom, pool.FloorParams)
 end
 
 -- A piece has come down to its floor: look again right under it (the floor it was thrown over may be a slope's other
 -- height), and bounce only when that is where it is. True when it bounced.
-local function touchDown(
-	piece: TPiece,
-	position: Vector3,
-	velocity: Vector3,
-	params: RaycastParams?
-): (Vector3, Vector3, boolean)
-	local floor = lookDown(piece, position, params)
+local function touchDown(pool: TPool, piece: TPiece, position: Vector3, velocity: Vector3): (Vector3, Vector3, boolean)
+	local floor = lookDown(pool, piece, position)
 	local isLower = floor < piece.Floor - 0.05
 	piece.Floor = floor
 	if isLower then return position, velocity, false end
@@ -234,7 +233,6 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 	local pieces = pool.Pieces
 	if #pieces == 0 then return end
 
-	local params = pool.FloorParams
 	local landed = pool.Landed
 	local fall = Vector3.new(0, Tune.GRAVITY * dt, 0)
 	local sink = Vector3.new(0, Tune.SINK_SPEED * dt, 0)
@@ -263,13 +261,13 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 					continue
 				end
 				if position.Y < piece.SearchedTo + Tune.FLOOR_LOOK_UP then
-					piece.Floor = lookDown(piece, position, params)
+					piece.Floor = lookDown(pool, piece, position)
 				end
 			end
 
 			if velocity.Y < 0 and position.Y - piece.Half <= piece.Floor then
 				local isBounce
-				position, velocity, isBounce = touchDown(piece, position, velocity, params)
+				position, velocity, isBounce = touchDown(pool, piece, position, velocity)
 				local isLast = if hero
 					then piece.Bounces >= hero.Bounces
 					else piece.Bounces >= Tune.BOUNCES or now - piece.Born >= Tune.LIFE

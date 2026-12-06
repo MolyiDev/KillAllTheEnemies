@@ -4605,3 +4605,264 @@ on the user's word by group 34796361. `Assets/models/Abilities/Lich/README.md` i
   uploaded again on the user's word: rig 87294072465555 (mesh 117235611419741), in `lich_models.rbxm` by `build.sh`.
   The clips went up once: they key bones, not faces. ror draws one side as Roblox does, so the two meshes Roblox
   made, downloaded and drawn, show it (`GiantSkeleton/preview/inside_out_fix.png`).
+
+## 49. A heart of glass in the pack's kit (the Witch's Healing Potion, 2026-12-05): not uploaded, not in the game
+
+The bottle Potion Toss lobs (PlanAbilities.md, Witch): `Assets/models/Abilities/HealingPotion/make_healingpotion.py`
+(its docstring has the shape and the paint), on the Poison Flask's kit (section 27) and the Double Axe's bevelled
+plate (section 38). Loaded in the user's Blockbench as its own tab; two rounds (below).
+
+```sh
+cd Assets/models/Abilities/HealingPotion
+python3 make_healingpotion.py preview   # HealingPotion.bbmodel (+ texture), the checks, preview/*.png
+```
+
+- **What heals carries a heart, not our skull** (the user's: "differ from the usual skull in the weapons to something
+  like a heart"). `HEART` is the mark, seven by six, for the Witch's other things. Here the belly itself is the
+  heart, so it says "health" by its outline in the hand, in the air and on a card; the mark is pressed into the wax
+  on the cork's top, its lobes toward -Z, stamped in red on the tag, set as a ruby in each side of the ring, and a
+  bubble in the potion is a small heart.
+- **Nine parts, 176 triangles, 39 colours, a 128 x 64 texture**: the `heart`, the `cork` and the tag's `string` are
+  meshes; the `ring` (gold round the mouth), the `twine`, its `knot` and loose end, the `tag` and the `neck` are
+  cubes. 8.75 units long, 7.25 across, 3.4 through with the tag; meant to be 2 studs, the Poison Flask's length.
+  Three groups: `Body`, `Cork` about its foot's middle (what pops off as it breaks) and `Tag` about its hole.
+- **It wears what its sister wears** (round 2, the user: "look more the potion flask, it has wax on the cork, it also
+  has a tag. More details in general"): red wax over the cork run down in drips (the Poison Flask's own `DRIPS`), a
+  paper tag on a string from the knot. Round 1 had a bare cork and no tag, left off so nothing covered the heart: a
+  new member of a family keeps the family's parts, and its own shape is what differs.
+- **A tag on a face that carries the shape** hangs to one side, askew, its top under the potion's surface so the lobe
+  over it still shows, the glint and the heart bubble on the other side (the build prints which marks it covers). It
+  hangs plumb while the glass slopes away under it. Its string is a mesh from inside the knot to inside the tag
+  (`ribbon`): it runs in three directions at once, which a turned cube cannot.
+- **A flat outline is never a slab**: the heart thins from its lobes to its point (13 pixels through to 5, `thick`)
+  and a bevel runs round both faces (`gem`), so it is a heart from the side too. Thickness runs straight from one
+  end to the other, which keeps every face flat: each face's flat is one tilted plane, each bevel and wall a plane.
+- **The point of a centred outline is a pixel wide.** With the middle line down the middle of a pixel column (29
+  across), a single corner at the point puts every corner of the two slants half a pixel off the grid; a flat a pixel
+  wide puts them all on it. The bevel closes that short edge up (`cut_in`: its two corners become one where its
+  neighbours' lines meet, and the bevel there is a triangle).
+- **The potion is one picture carried round** (`potion`, asked for where a pixel is on the heart): its surface, bands
+  and thread meet at every corner and run on over the walls. A wall has its own picture, as long as its edge and as
+  deep as its deeper end, the face fitted to it; a bevel is a strip of one tone a row by how its edge is lit.
+- **Paint that was sent back by my own eye**: a rippling surface, a wide light swirl and two tones of empty glass read
+  as noise and washed the heart pink; three tones a bevel read as icing. It is a straight surface, four bands, a
+  thread a pixel thick, a bevel of a line and one tone. The lobes' tops are empty rose glass, so the heart stays one
+  hue whole.
+- **The ring's look is a table** (`RINGS`: gold, iron, rose glass; `preview/rings.png`): gold is the one in the file,
+  three rows tall so the mark at its smallest (three by three) fits each side as a ruby.
+- What the bake would read is in the generator (`MUZZLE` the cork's top, `GRIP` the heart's middle, `KEEP_WINDING`,
+  the `SHINE` mask: the potion alight by its painted tone, `preview/glow.png`). It has no `guns.py` entry: how an
+  ability's prop goes into the game (a gun's bake, or the Lich's rigid pieces) is still to pick.
+
+### Checked, and not
+
+- The generator's checks (no z-fight, nothing left out that shows, every mesh closed, flat and covered, the neck in
+  the cleft's floor alone, the twine's end and the tag clear of the heart, the string from inside the knot, the
+  pressed heart and the tag's whole and centred, every mark on the flat).
+- Offline renders from every side, close on the cleft and the point, alight, on an R6 arm's end and beside the Poison
+  Flask at the game's sizes. The Blockbench tab the same as the file (cubes, meshes with their corners' order and UVs,
+  the texture to the pixel), all 66 mesh faces looking outward there, the joins seen up close from an offscreen view.
+- Not done: any hold (it is thrown by an ability, not carried as a weapon), the bake, the upload, the throw's effects.
+
+## 50. A broom in the pack's kit, its branch one bent mesh (the Witch's Broom, 2026-12-05): not uploaded, not in the game
+
+What every Witch carries on the back and mounts for Midnight Ride (PlanAbilities.md, Witch):
+`Assets/models/Abilities/Broom/make_broom.py` (its docstring has the shape and the paint) on the Healing Potion's kit
+(section 49), `broom_preview.py` beside it for the pictures. Loaded in the user's Blockbench as its own tab; two
+rounds (the saddle, below).
+
+```sh
+cd Assets/models/Abilities/Broom
+python3 make_broom.py preview   # Broom.bbmodel (+ texture), the checks, preview/*.png
+```
+
+- **What it is, tip to tail**, from the user's five pictures: a branch that kinks, its tip turned up and flared to a
+  cut end that shows its rings; a glass heart hung under the tip on a cord (the charm); a linen grip; bare wood
+  through the branch's dip; a ruff of short straw ends; a red collar between gold rims with a gold heart on each
+  side; a plump brush pinched by twine; a flared tail ending in nine tufts. 7 cubes and 21 meshes, 370 triangles,
+  41 colours, a 128 x 256 texture (151 rows used). 37.5 units long,
+  meant to be 7.5 studs (a pixel 0.05 studs, the rifles'): the branch 0.35 studs thick, the brush 1.05 across.
+- **No saddle** (round 2, the user: "Remove the little seat on the broom, I think a normal broom is better").
+  Round 1 had one in the dip, from the one picture of the five that had it: a quilted red cushion piped in gold on
+  a blanket, two buckled straps. A thing of the world a player knows keeps to what that thing has; the charm, the
+  collar and the paint are where it is ours.
+- **The heart is the mark** (section 49): the charm is the potion's own gem cut small (`make_healingpotion.gem`,
+  cut lying so its thickness runs straight down it, then its corners turned a quarter to hang), the one thing that
+  glows (`SHINE`), in its own group `Charm` about where its cord leaves the tie, so the game can let it swing.
+- **A crooked branch is one mesh** (`handle_mesh`): a square section carried down a line of joints (`HANDLE`), each
+  kink mitred and its four corners shared by the two stretches that meet there, never two boxes crossed. Its grain
+  is one picture from tip to butt (`wood_pixel`, by pixels down the branch). A stretch that flares between a square
+  end and a mitred one has sides that are not flat: they are two triangles each.
+- **The branch is level under everything wound round it** (the tie, the grip), so those are plain boxes on the
+  pixel grid; `check_shape` holds each on a level stretch and clear of the kinks.
+- **Straw ends are pyramids** (`tuft_mesh`): the ruff's eight stand in the collar's front in the ring round the
+  branch, splayed out and forward; the tail's nine fill its end. A foot is sunk an eighth of a unit: sunk a quarter,
+  the face it stands in showed between the tufts as a dark grid from straight behind, the camera's side on the
+  ride. That face is painted the straw's shade.
+- **What my own eye sent back before it was shown**: a ruff built as a flared box with a dark mouth (a funnel); a
+  brush that swelled
+  and narrowed in two stretches (a kite: it has a short shoulder, a long belly and a taper); straw with a nick every
+  few pixels on every row (brickwork: one row in three, fourteen pixels apart); the mark at three pixels in the cut
+  end (two eyes: it shows its rings); and a branch 5 pixels thick, thinner than the Lightning Staff's shaft at the
+  game's sizes (7 now).
+- **The collar's hearts**: upright on its two sides as the broom flies, pointing at the tip on top and underneath
+  (upright to a camera behind the rider). Our other marks point at the tip because those weapons are held upright;
+  the broom flies level and is carried at a slant, where a side heart leans but is never upside down whichever end
+  is up. `COLLARS` holds the looks it could wear (red with a gold heart is in the file; gold and iron with a ruby
+  heart in `preview/collars.png`): gold disappears beside the straw.
+- What the bake would read is in the generator (`MUZZLE` the tip, `GRIP` the linen, `SEAT` the branch's top in
+  the middle of its dip,
+  `TRAIL` the tail's end, `CHARM_PIVOT`, `KEEP_WINDING`, the `SHINE` mask). No `guns.py` entry: how a class's prop
+  goes into the game is still to pick, as the potion's is.
+
+### Checked, and not
+
+- The generator's checks (no z-fight, every mesh closed, flat and covered, the wound parts on level stretches, the
+  branch ending inside the collar, each rim proud of the straw it binds, no tuft leaning over the branch or its
+  neighbour, the cord in the heart's cleft alone, every heart whole and on its middle).
+- Offline renders from every side, standing, close on each join, the charm alight, on an R6 body of plain blocks
+  (ridden, and across the back with the brush over the right shoulder) and beside the potion and the long weapons at
+  the game's sizes. The Blockbench tab the same as the file (cubes, meshes with their corners' order and UVs, the
+  texture to the pixel), all 189 mesh faces wound as the file has them, two joins seen close from an offscreen view.
+- Not done: a pose for the ride or the carry (the body in `preview/body.png` is for size only), which end is up on
+  the back, the bake, the upload, the ride's effects.
+
+## 51. A hollow pot that stands in the world, in the pack's kit (the Witch's Cauldron, 2026-12-05): not uploaded, not in the game
+
+What the Witch plants (PlanAbilities.md, Cauldron): `Assets/models/Abilities/Cauldron/make_cauldron.py` (its docstring
+has the shape and the paint), on the Dice Cup's rings and bands (section 31) with the Healing Potion's brew, gold and
+heart (section 49). Loaded in the user's Blockbench as its own tab. Made from four reference pictures of cauldrons
+and "how you think it would best for the style of the game"; one round sent back (below).
+
+```sh
+cd Assets/models/Abilities/Cauldron
+python3 make_cauldron.py preview   # Cauldron.bbmodel (+ texture), the checks, preview/*.png
+```
+
+### What it is
+
+- **A fat pot of cast iron full of the Healing Potion's red brew, boiling over**, on four long splayed legs over a
+  campfire of eight fat logs. Red, not the references' green: green is poison here (the Poison Flask, the Zombie),
+  and the brew is what her bottle holds. Iron with a violet cast, so it is dark without being the Dice Cup's black.
+- **The heart is the belt's buckle, front and back** (the user again: "differ from the usual skull in the weapons to
+  something like a heart"): a ruby cut like the potion's glass, standing in a heart of gold that reaches over and
+  under the belt. The belt is the potion's ring grown to a pot: studs and the same three-pixel ruby hearts by turns.
+  Small hearts elsewhere: a heart of foam on the brew, the ladle's end.
+- **It stands UPRIGHT in the file (Y up)**, as it stands in the world: it is planted, never held, so it does not go
+  through a gun's bake and has no reason to lie with its mouth toward -X as the cup and the bottle do.
+- **12 cubes and 18 meshes, 792 triangles, 54 colours, a 128 x 256 texture** (188 rows used). 13.7 units across the
+  handles, 13.3 through the hearts, 10.25 to the rim, 15.9 to the ladle's top. Drawn at 2.75 units a stud (a pixel a
+  stud's eleventh): 3.9 studs across the belt, the rim 3.7 up, the ladle's heart over a head's height. Its size in a
+  match is still to pick. One stands a Witch, so its triangles are paid once, not 255 times.
+- **Pieces (groups, each with its pivot)**: `Body` (pot, belt, rim, legs, the hearts, the handles), `Fire` (the bed
+  of coals and eight logs: it can be left off, `preview/pieces.png`), `Brew` (the surface), `Bubble1` to `Bubble3`
+  (what pops), `Ladle` (about the pot's middle line: it stirs). With the "ring" handles, `HandleL` and `HandleR` too.
+
+### What the user sent back (round 1)
+
+1. **"The cauldron rings should be connected to the actual cauldron"**, with two pictures: a thick handle grown out
+   of the pot's rim, and a ring hung from a lug on the pot and lying on its side. Mine were rings hung in forks six
+   pixels long off the rim's sides, a pixel clear of the pot: a handle held out on a bracket reads as a thing beside
+   the pot, not part of it. Both of the user's are in the generator (`HANDLE_LOOK`, `preview/handles.png`): **"ear"**
+   (in the file) is a bar three pixels square out of the rim's side, down and back into the shoulder, one bent mesh
+   (`plate`), both ends inside the pot; **"ring"** hangs in a clasp on the rim (a plate over its top bar and one in
+   front of it, so nothing crosses) and lies a hair off the pot's side, a piece that swings. Every build checks both.
+2. **"The campfire should be more logs"**, with a picture of five fat logs piled in a star, their sawn ends out.
+   Mine was four logs four pixels thick laid in a plus round a block of coals. Now eight logs six pixels square in a
+   star, each leant on the edge of a low eight-sided bed of coals, sawn ends with their rings looking out all round.
+   - **The legs had to move for it.** Under the pot's flat bottom they stood in the fire's way (one log a gap, and
+     thin). They now come out of the lower belly's four cut corners (each leg turned to face its corner, leaving the
+     pot through that face alone: checked), four units long and splayed, and the pot stands three pixels higher, so
+     the whole floor under it is the fire's. No log points within 22 degrees of a leg.
+   - **A log's tip is worked out, not set** (`settled`): the least pitch that lifts it clear of the bed, so it rests
+     on the bed's edge (11.5 to 13.9 degrees). `check_shape` fails a log that floats, is under the floor, crosses
+     another log (a separating-axis test), is in a leg or reaches the pot.
+   - **A log is built along Z and turned** (`rot=(pitch, yaw, 0)` about its outer end's foot): Blockbench turns about
+     X first, so the pitch is about the log's own cross axis whichever way it then points.
+
+### What its rounds taught (three of my own before it was shown)
+
+- **A pot is rounder than a cup.** With the Dice Cup's proportions (sides 27 pixels, corners 10) it read as a square
+  tray from above. Corners two thirds of a side (21 and 14 at the belt) read round; still never a regular octagon.
+  The first build was also a casserole: the lower belly and the shoulder each got half a unit of height.
+- **Eight even drips read as straps.** A drip on every face, each a red band straight across the rim's top, was a
+  pattern round the rim, and thin ones with a white bead each were claw marks. Five tongues, no two alike and
+  unevenly spaced, two or three pixels wide, each column ending rounded and only the longest in a bead; on the rim's
+  top a tongue is a puddle, a pixel wider where it leaves the pot. The big ones are on two cut corners, which every
+  three-quarter view sees; the front has none (it is the heart's). Two tongues on faces next to each other fan out
+  into a V: keep them a face apart.
+- **A pale bubble is a marshmallow.** Bubbles in the potion's palest tones on a salmon brew read as sweets in milk.
+  The brew is the potion's mid red, the bubbles its lighter red with a pale cap and one glint, and the heart of foam
+  is the one pale thing on the surface. Rings of foam round every bubble and specks all over were noise: a ring is one
+  tone lighter than the brew, with plain brew under the bubble for when it pops.
+- **A mark on a surface seen from above is turned a quarter off the marks on the sides** (the Dice Cup's rule): the
+  foam's heart points at a handle, so each of the four sides sees a heart upright.
+- **What is on top is what says what it is from afar**: the ladle's end is a red heart, the highest thing on the
+  model, over a crowd's heads.
+
+### Generator facts this added
+
+- **`Shape`**: the cup's `ring`, `band` and `cap` as a class with a frame (where it starts, its up, its a and b), so a
+  ring can lie in any plane (a handle's ring is one about Z) and a ring can be off the middle line (a bubble, a leg).
+  A ring with no cut has no corner faces and its cap is one face. A painter gets one `info` (kind, side, sizes,
+  where the face looks in the world), so paint lit from above is asked the face's own normal.
+- **`plate`**: an outline stood out along a frame's third way (the hearts): a flat of triangles sharing one picture,
+  a wall a picture an edge, a bevel through the potion's `cut_in`, a back that is a tone or the front's own picture
+  seen from behind (the ladle's heart reads the same both ways).
+- **A slant through pixel corners runs through pixel middles**, so "is the middle inside" is a coin toss along every
+  45 degree edge and came out different on the heart's two sides. `within` asks a hair toward the outline's middle.
+- **A box is painted by each pixel's place on it** (`cube_rows`, from `bbrender.box_quads`): a log knows how far a
+  pixel is from its end in the fire whichever way the log lies, with no table of which way each face's picture runs.
+- **`check_shape`**: the ladle leaves the pot through its mouth alone and leans within a fifth of a unit of the rim;
+  bubbles inside the opening, a pixel from each other and the ladle; a handle joined to the pot (an ear's two ends
+  inside it, a ring a hair off its side); a leg's top inside the pot and out through its corner's face; the logs as
+  above; a heart between the bottom and the neck. `check_marks` prints a heart and the brew as characters.
+- What a bake would read is in the generator (`PIVOTS`, `KEEP_WINDING`, `shines`: the brew, its bubbles and tongues
+  and the rubies alight in the potion's red, the coals and the logs' ends in orange; `preview/glow.png`).
+
+### Blockbench facts this added (5.0.5, through the MCP)
+
+- Another session's `Broom` tab was the active one: the Cauldron was loaded and the Broom put back in the same call,
+  and every later call selected `Cauldron` by name and put back what was active.
+- `delete_offscreen_view` answered "onContextMenu is not defined" and the view was gone all the same (`list_views`).
+
+### Checked, and not
+
+- The generator's checks (every mesh face flat, in order, inside its own picture and not stretched; no z-fight; the
+  two faces left out wholly covered; `check_shape`; `check_marks`).
+- Offline renders from every side, from above and below, close on its joins, alight, its pieces off, beside an
+  avatar and beside the Healing Potion and the Poison Flask at the game's sizes (`preview/`).
+- In Blockbench (after round 1's changes): all 386 mesh faces look where the file winds them, the texture the same to
+  the pixel, the fire with a leg and an ear's two joins seen close from an offscreen view; the rim's corner and a
+  heart on the belt were seen close on the first build, no crack.
+- Not done: its size in a match, how it goes into the game (the Lich's rigid pieces posed by code are the nearest
+  way: Animations.md 36), the bake, the upload, any motion (the stir, the bubbles, a ring handle's swing), the fire's
+  flames and the brew's steam (effects), its ring on the floor.
+
+## 52. The Witch's models into the game (sections 49 to 51, 2026-12-05): uploaded, in the Lobby place
+
+The Healing Potion, the Broom and the Cauldron, from their Blockbench files to the game's layout by the Lich's chain
+(section 48): `Assets/models/Abilities/Witch/` (its README has the layout, the axes and the commands). One MeshPart a
+group, each with a `Pivot` at its group's origin; the potion's `Muzzle` and `Grip`, the broom's `Tip`, `Grip`, `Seat`
+and `Trail`, the cauldron's `Rim`, `Floor` and the brew's `Surface`. Each keeps its file's axes in studs: the potion's
+cork toward -X with its heart's faces on +-Z (2 studs long), the broom's tip toward -X (7.5 studs), the cauldron +Y up
+on y = 0 (4.98 across, 5.79 tall at the file's 2.75 units a stud).
+
+- **Checked by the export** (it fails otherwise): every triangle, corner and UV the same as Blockbench's; winding
+  (cube faces outward, mesh faces in the file's order, every shared edge walked once each way); a software draw from 60
+  directions finds no face seen from behind (the cauldron's open meshes have no inside to measure); the textures
+  repainted by the generators to the pixel; every pivot the generator's.
+- **The maps**: the colour map is the file's texture with its clear gutters filled from the nearest painted texel (the
+  first render had light seams along every box edge from them); the glow mask is each texel the generators light, at
+  the level of the SHINE table that lights it; each part's tint the table's (the cauldron's fire orange, the rest the
+  potion's red). The game sets the maps Pixelated as it clones (`witchFx.Model`), never the file.
+- **Drawn in a match** (VFX.md 70): the potion at 1.25 times, the cauldron at 1.35 (6.7 studs across, its ladle's heart
+  over a head), the broom at 0.8 (6 studs) on the back and ridden.
+- **Uploaded on the user's word** (group 34796361): Models 112607852740209 (HealingPotion), 128146740116475 (Broom),
+  77574010123824 (Cauldron) and their maps (`Witch/asset_ids.json`); `witch_models.rbxm` is mapped as
+  `ReplicatedStorage.Models.Witch` in both project files.
+- **Rojo's live sync made all 12 MeshParts blank** when the mapping was added to a running `rojo serve`, a file with
+  no property written by hand (the same properties as the Lich's, compared). Writing an empty `Witch` Folder to the
+  file, waiting for Studio to empty it, and putting the real file back brought all 12 in with their meshes and maps
+  (section 22's trick). Do the same in the Game place if its first sync comes in blank.
+- Not done: the Game place, and a look at the models in Studio (sizes, the glow, the cauldron's flat brew).

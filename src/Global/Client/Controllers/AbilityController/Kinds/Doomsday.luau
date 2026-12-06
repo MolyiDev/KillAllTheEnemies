@@ -228,7 +228,7 @@ doomsdayFx.OnRoar = function(_: number, at: Vector3)
 end
 
 doomRayFx.OnNotch = function(casterId: number, at: Vector3, level: number)
-	Cues.Play("DoomsdayCharge", at)
+	Cues.Play("DoomsdayCharge" .. level, at)
 	Cues.ShakeBy(at, Tune.NOTCH_SHAKE * level, Tune.NOTCH_SHAKE_SECONDS, 0, Tune.NOTCH_REACH)
 	if casterId == Local.Id then GamepadController.Rumble(Tune.NOTCH_BUZZ * level, Tune.NOTCH_BUZZ_SECONDS) end
 end

@@ -40,16 +40,30 @@ local SIDES = table.freeze({ 1, -1 })
 
 local Tune = table.freeze({
 	-- Counts a burst throws, by template and layer (a NumberRange each, so no two match).
-	SMACK = { Core = NumberRange.new(1, 1), Frame = NumberRange.new(1, 1), Pixels = NumberRange.new(8, 12) },
+	-- A third of a blow's pixels in the gold's deep bronze (VFX.md 68): swapped on a swing, not added.
+	SMACK = {
+		Core = NumberRange.new(1, 1),
+		Frame = NumberRange.new(1, 1),
+		Pixels = NumberRange.new(6, 8),
+		Shade = NumberRange.new(3, 4),
+	},
 	WAVE = { Sweep = NumberRange.new(12, 16), Glints = NumberRange.new(4, 6) },
 	FLIP = {
 		Core = NumberRange.new(1, 1),
 		Frame = NumberRange.new(1, 1),
 		Rays = NumberRange.new(12, 16),
+		DarkBars = NumberRange.new(5, 6),
+		Pixels = NumberRange.new(10, 12),
+		Shade = NumberRange.new(5, 6),
 		Streaks = NumberRange.new(14, 18),
 		Glints = NumberRange.new(10, 14),
 	},
-	BAT = { Core = NumberRange.new(1, 1), Frame = NumberRange.new(1, 1), Pixels = NumberRange.new(5, 8) },
+	BAT = {
+		Core = NumberRange.new(1, 1),
+		Frame = NumberRange.new(1, 1),
+		Pixels = NumberRange.new(4, 5),
+		Shade = NumberRange.new(2, 3),
+	},
 	LAND = {
 		Wash = NumberRange.new(1, 1),
 		Frame = NumberRange.new(1, 1),
@@ -58,8 +72,13 @@ local Tune = table.freeze({
 		Rays = NumberRange.new(10, 14),
 		Pops = NumberRange.new(4, 6),
 		Glints = NumberRange.new(8, 12),
-		Pixels = NumberRange.new(10, 14),
+		Bars = NumberRange.new(4, 5),
+		DarkBars = NumberRange.new(4, 5),
+		Pixels = NumberRange.new(8, 10),
+		Shade = NumberRange.new(4, 5),
+		Shell = NumberRange.new(10, 13),
 		Puffs = NumberRange.new(3, 5),
+		Scuff = NumberRange.new(1, 1),
 	},
 	DUST = { Puffs = NumberRange.new(1, 2), Pixels = NumberRange.new(2, 3) },
 	-- The burst a flip's body lands in is drawn this wide (make_spatula_effects_rbxmx.py's LAND_RADIUS).
@@ -129,7 +148,7 @@ type TAir = {
 	HasDust: boolean,
 }
 
-local kit = kitLayers.New({ Wash = true, Frame = true })
+local kit = kitLayers.New({ Wash = true, Frame = true, Scuff = true })
 local slashes: { [any]: TSlash } = {}
 local sparks: { [any]: TSparks } = {}
 local flyers: { TFlyer } = {}

@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
+local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -35,18 +36,47 @@ minotaurFx.FLAME = Color3.fromRGB(244, 86, 40)
 minotaurFx.RED = Color3.fromRGB(214, 40, 30)
 
 local Tune = table.freeze({
-	-- A blow's burst (the `Slam` template, drawn SLAM_DRAWN studs out at a size of 1), thrown at the nearest of SIZES.
-	SLAM = {
-		Core = NumberRange.new(1, 1),
-		Afterglow = NumberRange.new(1, 1),
-		Rays = NumberRange.new(14, 18),
-		Streaks = NumberRange.new(16, 22),
-		Pops = NumberRange.new(5, 7),
-		Glints = NumberRange.new(12, 16),
-		Chips = NumberRange.new(20, 28),
-		Puffs = NumberRange.new(8, 11),
-		Geyser = NumberRange.new(10, 14),
-		Scorch = NumberRange.new(1, 1),
+	-- A blow's burst (the `Slam` template, the Double Axe's, drawn SLAM_DRAWN studs out at a size of 1), thrown at the
+	-- nearest of SIZES in the axe's beats (VFX.md 68): its first frame's long bars light and dark and its rays; the
+	-- glow, streaks that jump and hang, a geyser and a body; the shell, chips and pops; glints, dust and the scorch that
+	-- stays. Thrown all on one frame, the bricks were born under the flash and nothing followed it.
+	SLAM_STAGES = {
+		{
+			At = 0,
+			Layers = {
+				Core = NumberRange.new(1, 1),
+				Slit = NumberRange.new(4, 5),
+				DarkSlit = NumberRange.new(1, 2),
+				Rays = NumberRange.new(12, 15),
+				DarkRays = NumberRange.new(4, 5),
+			},
+		},
+		{
+			At = 0.05,
+			Layers = {
+				Afterglow = NumberRange.new(1, 1),
+				Streaks = NumberRange.new(16, 22),
+				Geyser = NumberRange.new(10, 14),
+				Molten = NumberRange.new(7, 9),
+			},
+		},
+		{
+			At = 0.07,
+			Layers = {
+				Shell = NumberRange.new(14, 18),
+				ShellShade = NumberRange.new(6, 8),
+				Chips = NumberRange.new(20, 28),
+				Pops = NumberRange.new(5, 7),
+			},
+		},
+		{
+			At = 0.1,
+			Layers = {
+				Glints = NumberRange.new(12, 16),
+				Puffs = NumberRange.new(8, 11),
+				Scorch = NumberRange.new(1, 1),
+			},
+		},
 	},
 	SLAM_DRAWN = 11,
 	SIZES = { 0.35, 0.5, 0.75, 1, 1.5, 2, 3 },
@@ -55,7 +85,21 @@ local Tune = table.freeze({
 	RING_DRAWN = 11,
 	RING_STEPS = 8,
 	RING_OUT = 0.11,
-	RING = { Wash = NumberRange.new(1, 1), Shock = NumberRange.new(1, 1), Echo = NumberRange.new(1, 1) },
+	RING = {
+		Under = NumberRange.new(1, 1),
+		Wash = NumberRange.new(1, 1),
+		Shock = NumberRange.new(1, 1),
+		Echo = NumberRange.new(1, 1),
+	},
+	-- The ring leaves RING_AT after the flash, the floor breaks and its bricks leave at FLOOR_AT, DUST_PUFFS puffs of
+	-- dust are thrown flat along the floor at DUST_AT, and the ring ends as pixels on its edge at CRUMBS_AT.
+	RING_AT = 0.04,
+	FLOOR_AT = 0.07,
+	DUST_AT = 0.08,
+	DUST_PUFFS = 10,
+	DUST_FLAT = { Dust = NumberRange.new(1, 1) },
+	CRUMBS_AT = 0.36,
+	RING_CRUMBS = { Pixels = NumberRange.new(1, 2), Shade = NumberRange.new(0, 1) },
 	FLOOR_HEIGHT = 0.12,
 	-- The floor it breaks: at most SLABS chunks out at once, none for a blow over SLAB_RANGE studs from the camera;
 	-- its bricks thrown BRICK_OUT out and BRICK_LIFT up, BRICKS in the air at once at most.
@@ -64,11 +108,13 @@ local Tune = table.freeze({
 	BRICKS = 48,
 	BRICK_OUT = NumberRange.new(12, 32),
 	BRICK_LIFT = NumberRange.new(24, 46),
-	-- Its light: this bright (times the blow's strength), this far, gone in LIGHT_SECONDS, LIGHT_UP over the floor;
-	-- none for a blow over LIGHT_REACH studs from the camera.
+	-- Its light: this bright (times the blow's strength), this far, gone in LIGHT_SECONDS, its range growing
+	-- LIGHT_SPREAD more as it goes out (a blink read as a cut), LIGHT_UP over the floor; none for a blow over
+	-- LIGHT_REACH studs from the camera.
 	LIGHT_BRIGHTNESS = 3,
 	LIGHT_RANGE = 34,
-	LIGHT_SECONDS = 0.3,
+	LIGHT_SECONDS = 0.42,
+	LIGHT_SPREAD = 0.45,
 	LIGHT_UP = 3,
 	LIGHT_REACH = 120,
 	-- A row of glowing squares on the floor (Prints): the kit's `Print`, one every square's width, RISE of its pixels
@@ -125,6 +171,10 @@ export type TBlow = {
 	Cracks: number?,
 }
 
+-- The floor's pieces the class's blows break and throw, in another world (a ViewportFrame's WorldModel) on its flat
+-- floor: the shop's live shows lay the match's own rubble there (NewRubble; BreakFloor, PushSlab and Bricks take it).
+export type TRubble = { Slabs: brokenFloor.TPool, Bricks: thrownPieces.TPool }
+
 -- A box of emitters riding a part: the emitters by name, and what each is owed (a rate over frames of any length).
 -- Each emitter's own Size, so a rider on a body that grew can draw its particles that much bigger (Refit).
 export type TRider = {
@@ -147,6 +197,7 @@ type TSmoulder = { At: Vector3, Radius: number, From: number, Until: number, Nex
 
 -- The layers lying on the floor, grown with a burst's size (the rest thrown faster).
 local kit = kitLayers.New({
+	Under = true,
 	Pool = true,
 	Scorch = true,
 	Heat = true,
@@ -165,6 +216,8 @@ local rubble: { BasePart } = {}
 local debris: { BasePart } = {}
 local spareRows: { [string]: { TRow } } = {}
 local laters: { TLater } = {}
+-- Calls still to run, at an os.clock: a blow's floor and bricks, after its flash.
+local calls: fxLater.TCalls = {}
 local smoulders: { TSmoulder } = {}
 local light: PointLight? = nil
 local lightHolder: Attachment? = nil
@@ -256,26 +309,54 @@ function minotaurFx.Chunks(): { BasePart }
 	return partsOf("Rubble", rubble)
 end
 
--- One chunk of the floor (in `color`) pushed up at `at` after `delay`, its studs turned to `facing`, standing `hold`.
-function minotaurFx.PushSlab(chunk: BasePart, color: Color3, at: Vector3, facing: Vector3, delay: number, hold: number)
+-- Pools for the class's rubble in `place` (TRubble), stepped by StepRubble.
+function minotaurFx.NewRubble(place: brokenFloor.TPlace): TRubble
+	return {
+		Slabs = brokenFloor.NewPool("ShowSlabs", Tune.SLABS, nil, place),
+		Bricks = thrownPieces.NewPool("ShowBricks", Tune.BRICKS, place),
+	}
+end
+
+-- `into`'s pieces on by a frame, `timeScale` slower (0 holds them).
+function minotaurFx.StepRubble(into: TRubble, timeScale: number?)
+	brokenFloor.Step(into.Slabs, timeScale)
+	thrownPieces.Step(into.Bricks, timeScale)
+end
+
+-- One chunk of the floor (in `color`) pushed up at `at` after `delay`, its studs turned to `facing`, standing `hold`;
+-- in `into` (another world's pools: TRubble) or the match's.
+function minotaurFx.PushSlab(
+	chunk: BasePart,
+	color: Color3,
+	at: Vector3,
+	facing: Vector3,
+	delay: number,
+	hold: number,
+	into: TRubble?
+)
+	if into then
+		brokenFloor.Push(into.Slabs, chunk, color, at, facing, delay, hold)
+		return
+	end
 	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
 	brokenFloor.Push(slabs, chunk, color, at, facing, delay, hold)
 end
 
 -- `count` of the floor's bricks (in `color`) thrown out of `at`: all round it, or within `fanDeg` either side of the
--- flat unit `way`.
-function minotaurFx.Bricks(at: Vector3, color: Color3, count: number, way: Vector3?, fanDeg: number?)
+-- flat unit `way`; in `into` (another world's pools: TRubble) or the match's.
+function minotaurFx.Bricks(at: Vector3, color: Color3, count: number, way: Vector3?, fanDeg: number?, into: TRubble?)
 	local thrown = partsOf("Debris", debris)
 	if #thrown == 0 then return end
-	local distance = (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
+	local pool = if into then into.Bricks else bricks
+	local distance = if into then 0 else (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
 	local ahead = way or Vector3.zAxis
 	local side = Vector3.new(-ahead.Z, 0, ahead.X)
 	local fan = if way then math.rad(fanDeg or 180) else math.pi
-	for _ = 1, thrownPieces.Allowed(bricks, count, distance) do
+	for _ = 1, thrownPieces.Allowed(pool, count, distance) do
 		local turn = random:NextNumber(-fan, fan)
 		local out = ahead * math.cos(turn) + side * math.sin(turn)
 		thrownPieces.Throw(
-			bricks,
+			pool,
 			thrown[random:NextInteger(1, #thrown)],
 			color,
 			at + out * random:NextNumber(0, 2) + UP * 0.6,
@@ -305,6 +386,11 @@ function minotaurFx.Flash(at: Vector3, strength: number)
 	made.Brightness = Tune.LIGHT_BRIGHTNESS * strength
 	made.Enabled = true
 	lightFrom, lightPeak = os.clock(), Tune.LIGHT_BRIGHTNESS * strength
+end
+
+-- `run` called `delay` seconds from now (os.clock), from the frame's Step.
+local function later(delay: number, run: () -> ())
+	fxLater.Add(calls, os.clock() + delay, run)
 end
 
 -- ================================================================ Rows of Beams
@@ -425,14 +511,48 @@ local function layCracks(floor: Vector3, reach: number, radius: number, width: n
 	end
 end
 
+-- The blow's dust thrown flat along the floor all round it, and its ring ending as pixels on its square's edge.
+local function settle(floor: Vector3, radius: number, size: number)
+	for index = 1, Tune.DUST_PUFFS do
+		local angle = (index + random:NextNumber()) / Tune.DUST_PUFFS * 2 * math.pi
+		local way = Vector3.new(math.cos(angle), 0.05, math.sin(angle))
+		minotaurFx.Later("DustFlat", Tune.DUST_FLAT, floor + UP * 0.9, way, size, Tune.DUST_AT)
+	end
+	local half = radius * 0.7071
+	for edge = 0, 3 do
+		for step = -1, 1 do
+			local along = step * half * 0.62 + random:NextNumber(-0.6, 0.6)
+			local offset = if edge == 0
+				then Vector3.new(along, 0, half)
+				elseif edge == 1 then Vector3.new(along, 0, -half)
+				elseif edge == 2 then Vector3.new(half, 0, along)
+				else Vector3.new(-half, 0, along)
+			minotaurFx.Later("RingCrumbs", Tune.RING_CRUMBS, floor + offset + UP * 0.3, UP, 1, Tune.CRUMBS_AT)
+		end
+	end
+end
+
 function minotaurFx.Blow(blow: TBlow)
 	local at, radius = blow.At, blow.Radius
 	local scale = if blow.IsClose then 0.45 else 1
 	local floor, color = minotaurFx.Floor(at)
-	minotaurFx.Burst("Slam", Tune.SLAM, floor, UP, minotaurFx.Sized(radius / Tune.SLAM_DRAWN * scale))
-	minotaurFx.Shock(floor, radius)
+	local size = minotaurFx.Sized(radius / Tune.SLAM_DRAWN * scale)
+	for _, stage in Tune.SLAM_STAGES do
+		if stage.At == 0 then
+			minotaurFx.Burst("Slam", stage.Layers, floor, UP, size)
+		else
+			minotaurFx.Later("Slam", stage.Layers, floor, UP, size, stage.At)
+		end
+	end
+	local ringShare = math.floor(radius / Tune.RING_DRAWN * Tune.RING_STEPS) / Tune.RING_STEPS
+	if ringShare > 0 then minotaurFx.Later("Ring", Tune.RING, floor, UP, ringShare, Tune.RING_AT) end
 	minotaurFx.Flash(floor, scale * math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.5))
-	if blow.Bricks then minotaurFx.Bricks(floor, color, blow.Bricks) end
+	if ringShare > 0 then settle(floor, Tune.RING_DRAWN * ringShare, size) end
+	if blow.Bricks or blow.Crater then
+		later(Tune.FLOOR_AT, function()
+			minotaurFx.BreakFloor(blow, floor, color)
+		end)
+	end
 
 	local burning = blow.Smoulder
 	if burning and burning > 0 then
@@ -451,13 +571,20 @@ function minotaurFx.Blow(blow: TBlow)
 		local width = scale * math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.5) * Tune.CRACK_WIDTH
 		layCracks(floor, (blow.Crater or radius) * scale, radius, width, cracks)
 	end
+end
+
+-- The floor `blow` breaks where it lands (`floor`, in `color`): its Bricks thrown and its Crater of rock pushed up;
+-- in `into` (another world's pools: TRubble) or the match's.
+function minotaurFx.BreakFloor(blow: TBlow, floor: Vector3, color: Color3, into: TRubble?)
+	local brickCount = blow.Bricks
+	if brickCount then minotaurFx.Bricks(floor, color, brickCount, nil, nil, into) end
 
 	local crater = blow.Crater
 	local chunks = minotaurFx.Chunks()
 	if not crater or #chunks == 0 then return end
-	if (floor - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
+	if not into and (floor - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
 	brokenFloor.Crater(
-		slabs,
+		if into then into.Slabs else slabs,
 		chunks,
 		floor,
 		color,
@@ -580,18 +707,20 @@ function minotaurFx.Step(timeScale: number)
 			made.Enabled = false
 		else
 			made.Brightness = lightPeak * left * left
+			made.Range = Tune.LIGHT_RANGE * (1 + Tune.LIGHT_SPREAD * (1 - left))
 		end
 	end
+	fxLater.Step(calls, now)
 	-- Bursts laid for later, a few a frame (a template has so many copies a frame).
 	local thrown = 0
 	for index = #laters, 1, -1 do
-		local later = laters[index]
-		if now < later.ThrowAt then continue end
+		local due = laters[index]
+		if now < due.ThrowAt then continue end
 		if thrown >= Tune.LATER_A_FRAME then break end
 		thrown += 1
 		laters[index] = laters[#laters]
 		laters[#laters] = nil
-		minotaurFx.Burst(later.Name, later.Counts, later.At, later.Up, later.Size)
+		minotaurFx.Burst(due.Name, due.Counts, due.At, due.Up, due.Size)
 	end
 
 	-- A burning crater throws less and less toward its end, at points spread over it.

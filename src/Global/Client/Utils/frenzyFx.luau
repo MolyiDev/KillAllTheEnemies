@@ -20,9 +20,12 @@ local Look = floorWarning.Look
 local Tune = table.freeze({
 	KICK = {
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(1, 2),
 		Puffs = NumberRange.new(7, 10),
 		Chips = NumberRange.new(10, 14),
 		Sparks = NumberRange.new(10, 14),
+		Shade = NumberRange.new(5, 7),
 		Scorch = NumberRange.new(1, 1),
 	},
 	FOOTFALL = {
@@ -32,7 +35,12 @@ local Tune = table.freeze({
 		Heat = NumberRange.new(1, 1),
 		Embers = NumberRange.new(3, 5),
 	},
-	VENT = { Pixels = NumberRange.new(12, 16), Embers = NumberRange.new(10, 14), Puffs = NumberRange.new(5, 7) },
+	VENT = {
+		Pixels = NumberRange.new(9, 12),
+		Shade = NumberRange.new(4, 5),
+		Embers = NumberRange.new(10, 14),
+		Puffs = NumberRange.new(5, 7),
+	},
 	-- Through the leap: embers and flames a second off the body, in a box TRAIL_BOX times its torso.
 	TRAIL_EMBERS = 80,
 	TRAIL_FLAMES = 110,
@@ -170,10 +178,10 @@ function frenzyFx.Leap(casterId: number, root: BasePart, head: BasePart?, torso:
 	bodies[casterId] = body
 end
 
--- The leap lands `at` (on the floor), reaching `radius`: the blow, and the frenzy's aura on the body from here.
--- `isClose`: its caster's own first person.
-function frenzyFx.Land(casterId: number, at: Vector3, radius: number, isClose: boolean)
-	minotaurFx.Blow({
+-- The landing's blow at `at` reaching `radius` (minotaurFx.TBlow): what Land draws, and the floor it breaks for a
+-- scene drawing that alone (minotaurFx.BreakFloor).
+function frenzyFx.LandBlow(at: Vector3, radius: number, isClose: boolean): minotaurFx.TBlow
+	return {
 		At = at,
 		Radius = radius,
 		Crater = radius * Tune.CRATER,
@@ -183,7 +191,13 @@ function frenzyFx.Land(casterId: number, at: Vector3, radius: number, isClose: b
 		IsClose = isClose,
 		Smoulder = Tune.SMOULDER,
 		Cracks = Tune.CRACKS,
-	})
+	}
+end
+
+-- The leap lands `at` (on the floor), reaching `radius`: the blow, and the frenzy's aura on the body from here.
+-- `isClose`: its caster's own first person.
+function frenzyFx.Land(casterId: number, at: Vector3, radius: number, isClose: boolean)
+	minotaurFx.Blow(frenzyFx.LandBlow(at, radius, isClose))
 	local body = bodies[casterId]
 	if not body or body.IsFrenzied then return end
 	unleap(body)

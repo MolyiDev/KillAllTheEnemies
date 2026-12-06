@@ -97,7 +97,13 @@ local Tune = table.freeze({
 	BURST_VOICES = 4,
 	-- Past this from the camera nothing is thrown off the floor; the hole itself is always drawn.
 	RANGE = 260,
-	BURST_PIXELS = NumberRange.new(36, 44),
+	-- The hole's burst in beats (VFX.md 68): a first frame of long bars, light and deep; paint pixels with a deep
+	-- third among them; flecks that hang on its edge; a body of big slow pixels; the void's smoke a moment after.
+	BURST_BARS = NumberRange.new(5, 6),
+	BURST_DARK_BARS = NumberRange.new(5, 6),
+	BURST_PIXELS = NumberRange.new(26, 32),
+	BURST_SHADE = NumberRange.new(12, 14),
+	BURST_MOLTEN = NumberRange.new(7, 9),
 	BURST_FLECKS = NumberRange.new(20, 26),
 	BURST_PUFFS = NumberRange.new(10, 13),
 	BLAST_DUST = NumberRange.new(14, 18),
@@ -298,8 +304,17 @@ export type TEye = {
 }
 
 local random = Random.new()
-local kit =
-	kitLayers.New({ Mark = true, Close = true, Pool = true, Wash = true, Shock = true, Echo = true, Ring = true })
+local kit = kitLayers.New({
+	Mark = true,
+	Close = true,
+	Pool = true,
+	Wash = true,
+	Shock = true,
+	Echo = true,
+	Ring = true,
+	Under = true,
+	Scorch = true,
+})
 local parts = motorParts.NewPool("EyeBookParts", Tune.PARTS)
 local pieces = thrownPieces.NewPool("EyeBookPieces", Tune.PIECES)
 pieces.Landed = thrownPieces.BrickLanded
@@ -718,7 +733,8 @@ function eyeBookFx.Shot(
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
 	emit(found, "Runes", roll(NumberRange.new(3, 5)))
-	emit(found, "Pixels", roll(NumberRange.new(4, 6)))
+	emit(found, "Pixels", roll(NumberRange.new(3, 4)))
+	emit(found, "Shade", roll(NumberRange.new(1, 2)))
 	local trail = hold("EyeTrail")
 	if trail then trail.Attachment.CFrame = CFrame.new(from) end
 	local gather, eyeBurst = EyeBookCore.EyeRadii(gun)
@@ -812,12 +828,16 @@ local function stepEye(eye: TEye, dt: number): boolean
 		emit(found, "Bloom", 1)
 		emit(found, "Core", 1)
 		emit(found, "Ring", 1)
-		emit(found, "Nova", roll(NumberRange.new(9, 12)))
+		emit(found, "Bars", 2)
+		emit(found, "DarkBars", 2)
+		emit(found, "Nova", roll(NumberRange.new(6, 8)))
+		emit(found, "Shade", roll(NumberRange.new(3, 4)))
 		emit(found, "Flecks", roll(NumberRange.new(5, 7)))
 		emit(found, "Puffs", roll(NumberRange.new(2, 3)))
 		if isNear(eye.Floor, Tune.RANGE) then
 			local blast = kitLayers.PlaceSized(kit, "Blast", burstGrow, eye.Floor + UP * 0.08, UP)
 			emit(blast, "Shock", 1)
+			emit(blast, "Scorch", 1)
 			emit(blast, "Dust", roll(NumberRange.new(3, 4)))
 		end
 		throwBricks(blackBricks, nil, eye.To, eye.Floor.Y, 3, NumberRange.new(8, 16), NumberRange.new(8, 16))
@@ -1439,7 +1459,9 @@ function eyeBookFx.Release(id: any, to: Vector3, gun: TData.TGun?): TShot?
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Seal", 1)
-	emit(found, "Pixels", roll(NumberRange.new(8, 11)))
+	emit(found, "Bars", roll(NumberRange.new(3, 4)))
+	emit(found, "Pixels", roll(NumberRange.new(6, 8)))
+	emit(found, "Shade", roll(NumberRange.new(3, 4)))
 	shot.State.Trail = heldBy(shot, "Trail")
 	shots[#shots + 1] = shot
 	return shot
@@ -1467,7 +1489,10 @@ local function open(shot: TShot)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
-	emit(found, "Pixels", roll(NumberRange.new(16, 20)))
+	emit(found, "Bars", roll(NumberRange.new(5, 6)))
+	emit(found, "DarkBars", roll(NumberRange.new(3, 4)))
+	emit(found, "Pixels", roll(NumberRange.new(11, 14)))
+	emit(found, "Shade", roll(NumberRange.new(5, 7)))
 	emit(found, "Smoke", roll(NumberRange.new(5, 7)))
 	local floor = kitLayers.PlaceSized(kit, "Floor", shot.Grow, shot.Floor + UP * 0.06, UP)
 	emit(floor, "Mark", 1)
@@ -1661,13 +1686,19 @@ local function burst(shot: TShot)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
+	emit(found, "Bars", math.ceil(roll(Tune.BURST_BARS) * grow))
+	emit(found, "DarkBars", math.ceil(roll(Tune.BURST_DARK_BARS) * grow))
 	emit(found, "Nova", math.ceil(roll(Tune.BURST_PIXELS) * grow))
+	emit(found, "Shade", math.ceil(roll(Tune.BURST_SHADE) * grow))
 	emit(found, "Flecks", math.ceil(roll(Tune.BURST_FLECKS) * grow))
+	emit(found, "Molten", math.ceil(roll(Tune.BURST_MOLTEN) * grow))
 	emit(found, "Puffs", math.ceil(roll(Tune.BURST_PUFFS) * grow))
 	if isNear(shot.Floor, Tune.RANGE) then
 		local blast = kitLayers.PlaceSized(kit, "Blast", grow, shot.Floor + UP * 0.08, UP)
 		emit(blast, "Wash", 1)
+		emit(blast, "Under", 1)
 		emit(blast, "Shock", 1)
+		emit(blast, "Scorch", 1)
 		emit(blast, "Echo", 1)
 		emit(blast, "Dust", roll(Tune.BLAST_DUST))
 	end

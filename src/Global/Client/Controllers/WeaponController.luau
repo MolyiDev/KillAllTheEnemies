@@ -36,6 +36,7 @@ local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local AreaAimCore = require(ReplicatedStorage.GlobalShared.Core.AreaAimCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -212,6 +213,9 @@ WeaponController.UpgradedAt = -math.huge
 -- This frame: a gun is in living hands, and the crosshair's ray is on a body (not the assist's pick).
 WeaponController.IsArmed = false
 WeaponController.IsOnEnemy = false
+-- This frame, while IsOnEnemy: where the crosshair's ray goes into that body (the aim point stops at the arena behind
+-- it: a ray goes through bodies). Nil otherwise.
+WeaponController.AimOnBody = nil :: Vector3?
 -- os.clock of the local player's last shot.
 WeaponController.FiredAt = -math.huge
 -- The touch fire button (TouchFireController): held down, and locked on, when the gun aims at the best body on screen
@@ -246,6 +250,10 @@ WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter
 local LocalPlayer = Players.LocalPlayer
 
 local selfCharacter: Model? = nil
+-- This frame's crosshair point and the head shots leave from, while a gun is in living hands (nil otherwise): what an
+-- ability's smart aim starts from (AreaAim).
+local frameAim: Vector3? = nil
+local frameHead: Vector3? = nil
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 local isTriggerDown = false
@@ -588,6 +596,7 @@ local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: 
 	local eye, direction = gatherAim(camera, pointer, head, gun.Range, isAuto)
 	local target, _, body = castLine(eye, direction, Tune.AIM_RANGE, 0)
 	WeaponController.IsOnEnemy = body > 0
+	WeaponController.AimOnBody = if body > 0 then target else nil
 	aimBody = body
 	if body > 0 then
 		heldEntity = bodyEntities[body]
@@ -645,6 +654,63 @@ local function isTaken(point: Vector3, now: number): boolean
 		if dx * dx + dz * dz <= eye.Radius * eye.Radius then return true end
 	end
 	return false
+end
+
+-- The shot that AreaAimCore weighs, filled for each ask.
+local areaShot: AreaAimCore.TAreaShot = {
+	Bodies = bodies,
+	Origin = Vector3.zero,
+	Range = 0,
+	Aim = Vector3.zero,
+	Aimed = 0,
+	Radius = 0,
+	IsStraight = false,
+	Lob = nil,
+	CastLob = nil,
+	CastWall = lineUpShot.CastWall,
+}
+
+-- Where a shot bursting `radius` round where it lands does most, from `head` toward `aim` within `range`
+-- (AreaAimCore): the middle of the body to send it at, or nil with none near the aim. The body under the crosshair stays
+-- in the burst. `isStraight`: it bursts on the first body in its way; `lob`: a lobbed gun, its flight traced.
+local function areaPoint(
+	head: Vector3,
+	aim: Vector3,
+	radius: number,
+	range: number,
+	isStraight: boolean,
+	lob: TData.TGun?
+): Vector3?
+	local way = aim - head
+	if way.Magnitude < 1e-3 then return nil end
+	gatherDrawnBodies(head, way.Unit, range)
+	local aimed = 0
+	if WeaponController.IsOnEnemy and heldEntity ~= nil then
+		for index = 1, bodies.Count do
+			if bodyEntities[index] ~= heldEntity then continue end
+			aimed = index
+			break
+		end
+	end
+	areaShot.Origin = head
+	areaShot.Range = range
+	areaShot.Aim = WeaponController.AimOnBody or aim
+	areaShot.Aimed = aimed
+	areaShot.Radius = radius
+	areaShot.IsStraight = isStraight
+	areaShot.Lob = lob
+	areaShot.CastLob = if lob then lobCast else nil
+	local index = AreaAimCore.Best(areaShot)
+	return if index > 0 then AreaAimCore.Point(bodies, index) else nil
+end
+
+-- Where an ability bursting `radius` round where it lands does most, toward the crosshair within `range` of the head
+-- (lobbed onto its spot unless `isStraight`): the middle of the body to send it at, or nil with no gun in hand or none
+-- near the aim (Potion Toss).
+function WeaponController.AreaAim(radius: number, range: number, isStraight: boolean): Vector3?
+	local aim, head = frameAim, frameHead
+	if not aim or not head then return nil end
+	return areaPoint(head, aim, radius, range, isStraight)
 end
 
 -- Where a spell's shot goes: the aim, unless an eye up will already burst there; then the aim assist's best body in
@@ -1191,6 +1257,8 @@ local function step(dt: number)
 	lightningFx.Hold(if isStaff then ViewmodelController.GetMuzzle() or staffTip else nil)
 	if not isArmed then
 		WeaponController.IsOnEnemy = false
+		WeaponController.AimOnBody = nil
+		frameAim, frameHead = nil, nil
 		WeaponController.AutoTarget = nil
 		BodyPoseController.Target = nil
 		ViewmodelController.Target = nil
@@ -1215,6 +1283,7 @@ local function step(dt: number)
 
 	local isAuto = WeaponController.IsAutoFire
 	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
+	frameAim, frameHead = aimPoint, head
 	local swept, pose = stepAim(head, aimPoint, dt)
 	sweptPoint, posePoint = swept, pose
 	BodyPoseController.Target = pose
@@ -1235,8 +1304,24 @@ local function step(dt: number)
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
 		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at. Mid sweep a shot
 		-- goes where the sweep is: lined up, it would go into the body it is sweeping onto before it gets there.
-		local shotPoint = if (gun :: TData.TGun).Spell == "Eye"
-			then spellPoint(head, swept, now, wornEquipment.Shape(gun :: TData.TGun, LocalPlayer))
+		-- A shot that bursts where it lands goes where its burst does most (AreaAimCore), its radius as its holder's
+		-- passives grow it.
+		local shaped = wornEquipment.Shape(gun :: TData.TGun, LocalPlayer)
+		local splash = shaped.SplashRadius
+		local bursts = splash ~= nil and shaped.Spell ~= "Beat" and shaped.Spell ~= "Eye"
+		local area = if bursts
+			then areaPoint(
+				head,
+				aimPoint,
+				splash :: number,
+				shaped.Range,
+				shaped.Lob == nil,
+				if shaped.Lob then shaped else nil
+			)
+			else nil
+		local shotPoint = if area
+			then area
+			elseif (gun :: TData.TGun).Spell == "Eye" then spellPoint(head, swept, now, shaped)
 			elseif (gun :: TData.TGun).Spell then swept
 			elseif (gun :: TData.TGun).Lob then swept
 			elseif isSweeping() then swept

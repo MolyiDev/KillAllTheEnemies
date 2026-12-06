@@ -19,4 +19,5 @@ wally.lock
 # Built places (rojo build ... -o game.rbxl / lobby.rbxl)
 /game.rbxl
 /lobby.rbxl
+/afk.rbxl
 /research/

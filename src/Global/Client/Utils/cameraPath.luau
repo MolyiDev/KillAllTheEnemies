@@ -4,9 +4,6 @@
 -- damped spring, read a little ahead so the spring's delay is taken back. A cut puts the spring on the new shot at
 -- once, at that shot's own speed. Eased key to key, the camera stopped on every key or changed speed there, which read
 -- as rough (Assets/models/Bosses/Spider/anim/camera_curves.py is the same path, for the offline renders).
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
-
 local cameraPath = {}
 
 -- The spring's stiffness (radians a second: it settles in about half a second) and how far it trails a steady move.
@@ -15,6 +12,9 @@ local LAG = 2 / OMEGA
 -- The step a shot's speed is read over where a cut joins it.
 local SPEED_STEP = 1e-3
 
+-- A key the camera passes through: when (seconds), where the eye is, what it looks at, its field of view and roll.
+-- (BossesCore.TShotKey is one, with more.)
+export type TKey = { Time: number, Eye: Vector3, Look: Vector3, Fov: number, Roll: number }
 -- A value on the path: a Vector3 or a number (the arithmetic below is the same for both).
 type TValue = any
 type TCurve = { Values: { TValue }, Bends: { TValue } }
@@ -109,7 +109,7 @@ end
 
 -- The path through `shots` (runs of keys; each starts where the last ends, with a cut). The keys' eases are not
 -- used: a key is somewhere the camera passes, not somewhere it arrives.
-function cameraPath.new(shots: { { BossesCore.TShotKey } }): TPath
+function cameraPath.new(shots: { { TKey } }): TPath
 	local built = table.create(#shots)
 	for index, keys in shots do
 		local count = #keys

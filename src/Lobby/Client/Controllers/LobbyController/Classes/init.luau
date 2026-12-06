@@ -586,6 +586,8 @@ local function classCard(
 	local delay = ScreenMotion.Deal(Timing.LIST, index)
 	-- Operate: a Take card this wide grew 12 px a side under the hand and its ring reached the panel's edge.
 	local hand = Hand.React("Operate")
+	-- A double press puts the class on, as the EQUIP slab does.
+	local isDoubled = Hand.Doubled()
 	local dealIn = arrival(state, delay, Timing.DEAL)
 	local landed = landing(state, delay, true)
 	local tag = arrival(state, delay + Timing.TAG_DELAY, Timing.TAG)
@@ -632,6 +634,7 @@ local function classCard(
 			hand.Commit()
 			actions.PickClass(class.Id)
 			celebrate()
+			if isDoubled() then actions.EquipClass(class.Id) end
 		end,
 		-- The pad picks what it walks onto, as the equipment grid does.
 		SelectionGained = function()
@@ -789,7 +792,7 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local shown = panelShown(state, Timing.LIST)
 	local drop = panelDrop(state, Timing.LIST)
 	local landed = landing(state, Timing.LIST)
-	local all = DataCore.Classes.All
+	local all = AbilitiesCore.ClassesByRarity
 	local room = source(1)
 	local cards = table.create(#all)
 	for index, class in all do
@@ -1003,6 +1006,7 @@ local STAT_ICONS: { [TData.TAbilityStat]: string } = table.freeze({
 	Damage = EIcons.UpgradeDamage,
 	DamageTaken = EIcons.UpgradeDamage,
 	BossShare = EIcons.BossSigil,
+	Heal = EIcons.UpgradeRegeneration,
 })
 -- Where a stat's label says more than its kind: the Decoy's pop is a blast, the cannon's beam its charge.
 local LABEL_ICONS: { [string]: string } = table.freeze({
@@ -1642,6 +1646,7 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		NameShown = nameShown,
 		Tag = classPresence(state, Timing.STAGE_TAG, Timing.PICK_TAG),
 		Body = pagePresence(state, Timing.AVATAR),
+		Drawn = isDrawn,
 	}, function(): boolean
 		return isPageShown(state)
 	end, {

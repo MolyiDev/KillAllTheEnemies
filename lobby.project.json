@@ -163,6 +163,11 @@
             "GlobalShared": {
                 "$path": "src/Global/Shared"
             },
+            // The server's gun-to-Tool builder, for the shop's live scenes to hold a weapon exactly as a character
+            // does (ShopController/Stage/Show). The same file the server requires; it reads only shared modules.
+            "buildGunTool": {
+                "$path": "src/Global/Server/Utils/buildGunTool.luau"
+            },
             "Data": {
                 "$path": "src/Global/Data"
             },
@@ -184,6 +189,11 @@
                 // bones, the Doom skull and the giant skeleton (Assets/models/Abilities/Lich/build.sh, its README). Rojo's too.
                 "Lich": {
                     "$path": "Assets/models/Abilities/lich_models.rbxm"
+                },
+                // The Witch's models, drawn in the world by her abilities: the Healing Potion, the Cauldron and the Broom
+                // (Assets/models/Abilities/Witch/build.sh, its README). Rojo's too.
+                "Witch": {
+                    "$path": "Assets/models/Abilities/witch_models.rbxm"
                 },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.

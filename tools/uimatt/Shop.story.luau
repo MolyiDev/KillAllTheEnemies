@@ -4,14 +4,14 @@
 --     --story tools/uimatt/Shop.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (the top of the scroll), Enter (opening 0.2 s in), Bundles / Gems / Passes (opened on that section, as
--- the game opens it), Granted (the class bundle bought 0.4 s in: the cheer and OWNED), Owned (it and the featured gun
+-- the game opens it), Granted (the class bundle bought 0.4 s in: the cheer and OWNED), Owned (it
 -- held),
 -- Gift (the gift list up over the shop), Restricted (Passes with paid random items restricted), Leave (shutting from
 -- 0.2 s: render at --time 0.3 for 0.1 s into it), Mega (the biggest Gem pack), Bottom (the end of the scroll), Page2
 -- (the hero on its second page), Turn (the hero turning to it 0.2 s in: film it with `rur-native sequence`), Pick
 -- (BUNDLES's tab pressed 0.2 s in: the slab's glide, the glyph's hop, the light down its section's rule; the scroll's
--- glide is the controller's and is not played here). The group-owned images
--- 403 offline, so they are swapped for the local PNGs they were made from. The gun models live in the places, so their
+-- glide is the controller's and is not played here), Spin (the Extra Daily Spin's and Double Luck's row). The
+-- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The gun models live in the places, so their
 -- pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -19,7 +19,6 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Screen)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
@@ -44,15 +43,22 @@ local MOMENT_AT = 0.2
 -- The bench's backdrops, not uploaded yet (Assets/ui/shop/backdrops/make.py).
 local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"
 local BACKDROP_FILES = {
-	Stud = "stud_tile.png",
 	Glow = "glow_soft.png",
-	Minotaur = "scene_minotaur.png",
-	Lich = "scene_lich.png",
-	Showroom = "scene_showroom.png",
-	Starter = "scene_starter.png",
-	Arsenal = "scene_arsenal.png",
-	Crystals = "scene_crystals.png",
-	Halftone = "scene_halftone.png",
+	Rays = "rays.png",
+	Sight = "sight.png",
+	Bolted = "tex_bolted.png",
+	Bricks = "tex_bricks.png",
+	Tread = "tex_tread.png",
+	Dots = "dots.png",
+	Glint = "glint.png",
+	BrewSmoke = "brew_smoke.png",
+	BrewSwirl = "brew_swirl.png",
+	Quilt = "pass_quilt.png",
+	QuiltShine = "pass_quilt_shine.png",
+	Chevrons = "pass_chevrons.png",
+	Clovers = "pass_clovers.png",
+	Wedges = "pass_wedges.png",
+	Shafts = "pass_shafts.png",
 }
 for key, file in BACKDROP_FILES do
 	Backdrop.IMAGES[key] = BACKDROPS .. file
@@ -127,8 +133,8 @@ end)
 -- The section each moment opens on, and a scroll past it for the moments about the class bundle.
 local SECTIONS = { Bundles = "Bundles", Gems = "Gems", Passes = "Passes", Restricted = "Passes", Mega = "Gems" }
 -- The hero's page each moment opens on.
-local PAGES = { Page2 = 2, Turn = 2, Granted = 2, Page3 = 3 }
-local SCROLLS = { Mega = 1500, Bottom = 99999 }
+local PAGES = { Page2 = 2, Turn = 2, Granted = 1 }
+local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 2538 }
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -165,20 +171,25 @@ return {
 			"Page2",
 			"Turn",
 			"Pick",
-			"Page3",
+			"Spin",
 		},
 		-- The bench (Parts.Looks): the shipped look first in each.
-		Art = { "Showcase", "Studs", "Scenes" },
-		Hero = { "Picture", "Pose", "Turntable", "Move" },
-		Sticker = { "Ribbon", "Slap", "Plaque" },
-		Exclusive = { "None", "Tag", "Foil" },
+		Art = {
+			"Themes",
+			"Showcase",
+			"Bolted",
+			"Rays",
+			"BoltedRays",
+			"Tread",
+			"Bricks",
+			"Sparkle",
+		},
+		Hero = { "Show", "Film", "Picture", "Pose", "Turntable", "Move" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		Parts.Looks.Art = props.controls.Art()
 		Parts.Looks.Hero = props.controls.Hero()
-		Parts.Looks.Sticker = props.controls.Sticker()
-		Parts.Looks.Exclusive = props.controls.Exclusive()
 		-- The Lich bundle is not made on Roblox yet: the bench shows it anyway.
 		Parts.Looks.Unmade = true
 		Parts.FillHero()
@@ -195,9 +206,6 @@ return {
 			ToggledAt = source(if moment == "Enter" or moment == "Leave" then at else -math.huge),
 			Owned = source(owned),
 			IsRestricted = source(moment == "Restricted"),
-			HasFeatured = source(moment == "Owned"),
-			FeaturedEndsAt = source(os.time() + ShopCore.FeaturedSecondsLeft(os.time())),
-			Clock = source(os.time()),
 			Page = source(PAGES[moment] or 1),
 			PagePrev = source(1),
 			PageStep = source(1),

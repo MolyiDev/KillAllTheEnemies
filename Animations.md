@@ -2755,9 +2755,9 @@ person (picked over popping out to third person at the payoff).
   130412869254592, VictimEscape 140005044089486 (old ids and `_v1` files kept, `fbx/ids.json`, `Assets/README.md`).
   Recipe: bake the clips into a COPY of `TRex.blend` (`trex_clips.py` run as `bake`), `export.py -- <out> ExecuteKill
   ExecuteEscape`, `victim.py r6` then `r6_rbxm.luau`, `python3 victim.py bomb` against `DYNAMITE` (unchanged this
-  time), Tripwire `upload_asset` as Animation. **Still to do: set the four ids on the Game place's
+  time), Tripwire `upload_asset` as Animation. The four ids were set on the Game place's
   `ReplicatedStorage.Animations.Enemies.TRex` (ExecuteKill, ExecuteEscape) and `Animations.Executions.TRex` (Kill,
-  Escape) in Studio**, and fetch the new uploads into `Assets/effects/trex/preview/rig/anims`.
+  Escape) and saved on 2026-12-05 (it had played the `V1` takes until then); still to do: fetch the new uploads into `Assets/effects/trex/preview/rig/anims`.
 
 ## 22. A swing in code: keys and a spring (the Spatula, 2026-12-02)
 
@@ -3813,3 +3813,113 @@ cage; the left bracer 0.8 into its own pauldron for about a quarter of a second 
 (routes for the wrist were swept: 0.8 was the least); the death is 6.4 s, the bosses' are 4 and 5.3; the right
 upper arm 0.5 into the collar bone and shoulder blade during the reach (the swing's known fault); pieces pass through
 each other on the floor.
+
+## 39. The Witch's moves, posed by code on the avatar (2026-12-05, seen in ror on a stand-in only, unplayed)
+
+The Witch plays no clip: every move is a pose laid on the avatar's own walk by BodyPoseController, as the Minotaur's
+and the Lich's are, so it plays on any avatar at any size with nothing uploaded.
+
+- **The throw** (Potion Toss): `Stance` thrown back (chest 0.22, nod 0.12) for 0.09 s, then forward (-0.2, -0.06) with
+  a `Kick` of 1.4 up the arms, given back 0.22 s later. The bottle leaves the right hand, the second of an empowered
+  throw the left.
+- **The call** (Cauldron): the chest back 0.24 and the head up 0.32 with a `Kick` of 2.2, given back after 0.45 s,
+  as the pot appears over its spot.
+- **Seated astride** (Midnight Ride): `BodyPoseController.Seat(model, isSeated)`, new for it. Each thigh is lifted
+  1.2 rad forward and splayed 0.2 rad out about its own hip (in the torso's frame, on the hip's C0 after the lean), eased
+  there at a rate of 9; and the Animator's walk and fall clips are taken off the legs by as much, in PreSimulation after
+  the Animator has written them (the hips' `Transform` blended to rest). With it a `Stance` leaning the chest 0.3 into
+  the flight and the head up 0.25; landing, the body sunk 0.45 and leaned 0.2 for 0.35 s. The arms stay the aim's: she
+  holds her gun and shoots as she flies.
+- **The broom** is the Witch's own model welded to her torso on her back and to her root ridden (`rideFx`): the swoop
+  between the two is eased out over the mount's 0.55 s (0.45 s back), arcing 1.6 studs out and twirling once about its
+  length; its glass heart is a second piece on its own weld, swung about its cord's pivot by a spring (2.6 a second,
+  damped 0.25) that the broom's way along its length throws.
+
+Not seen on a real avatar: the seat's angles are judged on the stand-in's rigid legs in the films
+(`Assets/effects/witch/preview/ride_*`); look at an R6 avatar on the broom in the first playtest, from behind and the
+side, before changing them.
+
+**Riding all the time** (2026-12-05, the user's: "the witch should always fly on its broom and the ultimate raises
+it"; seen in ror on a stand-in only). Every Witch is seated whenever her body is up and shown, and the broom's hover
+is a frame the whole seated body is carried in (`BodyPoseController.SeatOf`, set to `rideFx.SeatPose` by the
+MidnightRide kind), in the root's space, about the seat 1.15 studs under the root:
+
+- **Round 2 (the user's, the same evening).** Holding nothing, an R6 body on a broom left its arms on the walk clip;
+  now both hands rest on the stick by its knob (`Aim.Grip`: each arm turned by Aim's own `reach` so its hand sits 0.3
+  over its point, the right 2.5 studs ahead along the stick, the left 2.05, sliding out of the shoulder as a gun's
+  hold lets it; measured in a Lobby playtest, each hand's end 0.27 studs from its point, a hand's half), the chest
+  leaned forward over it and the head 0.34 up to keep the eyes ahead, eased in and out at 8 a second as a tool
+  comes and goes. Her body idles on its own: breathing (0.035 rad at 0.27 a second), a look round every 2.5 to 5
+  seconds (up to 0.6 rad, held 0.9 to 1.8 s, then back ahead) and a shift in the seat every 6 to 11 (the lift and roll
+  thrown); all of it fades as she goes (none at 22 studs a second) but the breath.
+- **Round 3 (the user's: "the legs go too much in a walk position").** The idle swung each leg at its own rate, out
+  of step, and going swept both back 0.45 until they hung near straight down: from behind, a stride. Now both legs
+  swing together, 0.07 rad at 0.45 a second, the left 0.35 rad behind, sweep back only 0.18, and the seat holds them
+  sitting: thighs 1.1 rad forward and 0.38 out (0.75 forward hung them like standing; 1.2 and 0.2 out put the hands
+  among the feet), the hands moved out to the knob (2.75 and 2.35 studs along the stick, past the feet) and the chest
+  leaned 0.5. **The charm hangs as a pendulum** (it "makes strange movements"): it was thrown by the change of the
+  broom's speed between two frames, so every start, stop and jitter of a replicated root flung it; now it is sprung
+  (2.4 a second, damped 0.22) toward the world's down less the broom's push (smoothed over 0.06 s, counted up to 0.6
+  of gravity), along the stick and across it, at most 0.7 rad, so it hangs straight as the broom tilts. Measured in a
+  Lobby playtest walking, strafing, jumping and backing: straight down standing, 46 degrees off it at the most, never
+  more than 11 degrees in a frame. The seated legs keep the walk's turn (`LegYaw`) and the broom turns with them, handed through `SeatOf`: an
+  unarmed body's root turns gradually toward its walk (the Humanoid's AutoRotate) and on foot the legs lead it at
+  once; locked to the root, the seated body read as turning slower. The gun's aim frame (`Aim.Hold`) now takes back
+  the seat's tilt and none of the walk's lean, which a seated body does not draw.
+- **One owner of the lean.** Seated, the body's own lean from the feet (the walk's accel and speed springs) is scaled
+  out by the seat and the hover is its only lean: a lean from the feet tipped the body off what it sits on. The legs
+  keep none of the walk's turn (LegYaw) or a swing's pivot while seated, so they stay along the broom; the head's
+  levelling scales out with them.
+- **One frame for body and broom.** `SeatPose` is worked out once a frame (keyed on `time()`) by whichever asks
+  first, the body's PreRender pose or the broom's step, so the two never disagree by a frame whatever order
+  RunService fires them in. It reads the root's own motion (its position's change, smoothed over 0.05 s; its yaw's),
+  which every client has for every body, never the Humanoid's state, which only the local body has.
+- **Its springs** (rad/s and damping): tilt 8 and 0.5 (overshoots once, settles), lift 11 and 0.38 (bounces). A jump
+  is a climb faster than 20 studs a second (a stair's step is slower); a landing throws the lift down 0.09 a stud a
+  second of the fall (1.5 to 6) and the nose with 0.4 of it. The take-off of Midnight Ride throws the lift down 5 and
+  the nose up 3.5 as the body climbs: a crouch, then the broom noses up its climb. Catching her, it is thrown down
+  4.5.
+- **The fall off it** is the broom's, not the body's: a downed body bursts into its bricks at once on every client
+  (`reviveFx.Crumble`), so the moment reads as her blown off the broom while the broom is flung on. It tumbles by its
+  own integration (gravity 62, an angular velocity about her right and its length, two bounces off its lower end,
+  each giving back 0.36 of the fall and 0.6 of the way, the end that hits stopped so the rest goes over it), then is
+  laid on its side (its length along the floor, its Z up, so its heart lies flat beside it) over 0.24 s while it skids
+  to a stop. Coming back it follows a cubic curve from where it lay, up 3.6 studs, over to 3.5 studs above her seat
+  and onto it, its turn eased onto her seat's by 70% of the way and twirled once about its length.
+
+## 40. A body that glides instead of walking, in code (the Lich, 2026-12-05, seen in ror on a stand-in only, unplayed)
+
+Every Lich floats over the floor instead of walking (PlanAbilities.md, "The Lich's own look"): `BodyPoseController/
+Glide`, its numbers in its `Tune`, switched on with the aura by the Doom passive's client. A pose only: the root, the
+Humanoid, the hitbox and the speed are anybody's.
+
+- **One frame for the body, like the broom's seat.** `Glide.Frame` (the lift, then the tilt about a point 0.4 over the
+  root's middle, the chest) goes into `Motion.Pose`'s `lean` after `SeatFrame`; the walk's own lean from the feet,
+  its legs' turn and their clips are scaled out by the glide's share (`standing`), and Aim undoes the glide's tilt
+  as it undoes the lean, so the gun stays on the aim line while the body tips under it.
+- **Limbs hang as pendulums in the world's terms.** Each leg's angle is sprung toward a target in the world (hang, drag
+  with speed, more under a push, a drift, a slow wave at speed) and drawn off the body as that less the body's tilt:
+  so a body that tips forward leaves its legs behind for a moment, and a stop swings them on past the hang with no
+  extra rule. The two legs share their sideways swing (rolled apart, R6's touching legs cross) and pitch on two
+  springs a little apart (5.2 and 5.8 rad/s, damping 0.3), so they never move as one block. An empty-handed body's arms
+  do the same, lighter, written over the clips in PreSimulation as the seat writes the legs.
+- **Read off the root's own motion**, so it plays the same for every body on every client: its position's change
+  smoothed over 0.05 s for the tilt, and the engine's vertical velocity for hops and landings. Smoothed, a landing
+  was told six frames late; and **a jump's top is not the floor**: the climb is under 6 studs a second for a moment
+  there, so the floor is only "under it" after a tenth of a second of being level. Before that rule the fall was taken
+  up as a stair's step and the body rose 0.75 over the root all the way down.
+- **The lift is a spring off the root, not a follower of its height.** A world-space follower of the root's height
+  lagged under it the whole climb of a jump and popped 0.7 studs over it at the top (14 studs a second up while the
+  root had turned). Now near the floor (within 0.15 s of it) the spring takes up the root's change of climb, all of it
+  under 18 studs a second and none past 30 (a jump launches at 50), so a stair is floated up and a step off a ledge
+  floated down; a hop throws it down 2.5 (spring speed), a landing 0.12 a stud a second of the fall (1.5 to 6). A
+  stair's climb (20 studs a second) once counted as a hop: a hop is past 35.
+- **Kicks are small.** A landing that swung the legs 0.7 of its dip and nodded 0.4 pinned them at their limit for a
+  fifth of a second and flung them back 36 degrees: now 0.25 / 0.2 and 0.15.
+- **Measured** (`lune run tools/lune/glide.luau "$PWD" [beat]`, a beat's name to trace it frame by frame): a start
+  tips 21 degrees with the legs 28 off the body, a stop 11 back with the legs swung 6 past, a strafe banks 16, a jump
+  dips the chest back 13 and lands with a 13 nod, stairs give 0.3 to 0.45 studs and catch up, and the feet are never
+  under 0.47 studs from the floor. **Filmed**: `Assets/effects/lich/preview_glide.sh` poses a stand-in from the real
+  module as Motion.Pose composes it, with the real aura and glide effects; `glide_camera.py` turns an earlier run's
+  record into a camera that trails the root (ror's camera does not follow by itself), for `follow_back`,
+  `follow_side` and `follow_armed`.

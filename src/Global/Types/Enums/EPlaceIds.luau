@@ -9,14 +9,17 @@
 local PROD = {
 	Lobby = 105859632802526,
 	Game = 113327793187086,
+	Afk = 74888852793140,
 }
 
 local TEST = {
 	Lobby = 0,
 	Game = 0,
+	Afk = 0,
 }
 
-local isTest = game.PlaceId ~= 0 and (game.PlaceId == TEST.Lobby or game.PlaceId == TEST.Game)
+local isTest = game.PlaceId ~= 0
+	and (game.PlaceId == TEST.Lobby or game.PlaceId == TEST.Game or game.PlaceId == TEST.Afk)
 
 local exported = if isTest then table.clone(TEST) else table.clone(PROD)
 exported.IsTest = isTest

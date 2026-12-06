@@ -38,7 +38,6 @@ export type TReceipt = {
 	Name: string,
 	Accent: Color3,
 	Picture: string?,
-	Gun: string?,
 	Art: string,
 	ArtAccent: Color3,
 	Rows: { TReceiptRow },
@@ -80,12 +79,6 @@ export type TShopState = {
 	-- The passes and bundles this player holds, by offer Name (Shop.State).
 	Owned: Source<{ [string]: boolean }>,
 	IsRestricted: Source<boolean>,
-	-- Whether this player owns the featured gun of the moment.
-	HasFeatured: Source<boolean>,
-	-- os.time of the next featured gun, and the whole seconds the screen's countdown reads (ticked once a second while
-	-- the screen is up).
-	FeaturedEndsAt: Source<number>,
-	Clock: Source<number>,
 	-- The hero card's page (an index in Parts.HERO), the one it turned from and which way (1 on, -1 back), when it
 	-- turned (UiClock time), and the seconds it has been on show, which stand still while the hand is on the card
 	-- (IsHeroHeld) or anything is over the shop. That count is the shop's idle clock: the calls run off it too.

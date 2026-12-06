@@ -57,16 +57,23 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Bloom = NumberRange.new(1, 1),
 		Afterglow = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(2, 3),
 		Rays = NumberRange.new(9, 12),
+		DarkRays = NumberRange.new(4, 6),
 		Streaks = NumberRange.new(12, 16),
 		Pops = NumberRange.new(5, 7),
-		Glints = NumberRange.new(10, 14),
-		Fireball = NumberRange.new(12, 16),
+		Glints = NumberRange.new(8, 10),
+		Shell = NumberRange.new(10, 14),
+		ShellShade = NumberRange.new(4, 6),
+		Fireball = NumberRange.new(9, 12),
+		FireShade = NumberRange.new(3, 5),
 		Sparks = NumberRange.new(10, 14),
 		Embers = NumberRange.new(8, 12),
 		Smoke = NumberRange.new(3, 4),
 	},
 	GROUND = {
+		Under = NumberRange.new(1, 1),
 		Ring = NumberRange.new(1, 1),
 		Echo = NumberRange.new(1, 1),
 		Wash = NumberRange.new(1, 1),
@@ -77,11 +84,16 @@ local Tune = table.freeze({
 	RELEASE = {
 		Core = NumberRange.new(1, 1),
 		Ring = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(8, 11),
+		Pixels = NumberRange.new(6, 8),
+		Shade = NumberRange.new(2, 3),
 		Puff = NumberRange.new(1, 2),
 	},
 	IGNITE = { Core = NumberRange.new(1, 1), Whoosh = NumberRange.new(5, 7), Pixels = NumberRange.new(6, 9) },
 	BURN = { Flames = NumberRange.new(1, 2), Smoke = NumberRange.new(0, 1) },
+	-- The floor's dust thrown flat round a burst on the floor: this many puffs, each along its own way (an emitter's
+	-- spread is a cone, never a disc), the first turned at random.
+	DUST_FLAT = table.freeze({ Dust = NumberRange.new(1, 1) }),
+	DUST_THROWS = 8,
 	-- The radius the Burst and Ground are drawn for (make_fireball_effects_rbxmx.py's DRAWN_RADIUS).
 	DRAWN_RADIUS = 6,
 	-- First person draws the palm's flash a quarter of the size (VFX.md 46) and the held fire half.
@@ -134,6 +146,8 @@ local Tune = table.freeze({
 	BURST_LIGHT = 5,
 	BURST_LIGHT_RANGE = 4,
 	BURST_LIGHT_SECONDS = 0.55,
+	-- ...its reach growing this share as it goes out: a light that spreads as it dies, never a blink (VFX.md 68).
+	BURST_LIGHT_SPREAD = 0.45,
 	-- The scorch keeps burning this long (Burning's emitters on, their Rate times the graphics Scale), its box this
 	-- share of the reach across; the box goes BURNING_AFTER later, when the last flames are gone.
 	BURNING_SECONDS = 1.1,
@@ -206,7 +220,7 @@ type TBall = {
 }
 
 -- A light fading where a ball burst: its part and how old (BURST_LIGHT_SECONDS long).
-type TFlash = { Part: BasePart, Light: PointLight, Age: number }
+type TFlash = { Part: BasePart, Light: PointLight, Range: number, Age: number }
 
 -- A scorch burning a moment: its box, how old, and whether its flames are off.
 type TBurning = { Box: BasePart, Age: number, IsOut: boolean }
@@ -215,7 +229,7 @@ type TBurning = { Box: BasePart, Age: number, IsOut: boolean }
 type TBurningBody = { Body: any, Age: number, NextAt: number }
 
 -- The layers lying flat grow with the burst's radius; the rest are thrown further.
-local kit = kitLayers.New({ Ring = true, Echo = true, Wash = true, Scorch = true })
+local kit = kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true })
 local helds: { [any]: THeld } = {}
 local balls: { TBall } = {}
 local flashes: { TFlash } = {}
@@ -620,9 +634,10 @@ local function flashAt(at: Vector3, radius: number)
 	part.Size = Vector3.one * 0.2
 	part.CFrame = CFrame.new(at)
 	part.Parent = Workspace
-	local light = newLight(part, radius * Tune.BURST_LIGHT_RANGE)
+	local range = radius * Tune.BURST_LIGHT_RANGE
+	local light = newLight(part, range)
 	light.Brightness = Tune.BURST_LIGHT
-	flashes[#flashes + 1] = { Part = part, Light = light, Age = 0 }
+	flashes[#flashes + 1] = { Part = part, Light = light, Range = range, Age = 0 }
 end
 
 -- The floor burns a moment in a flat box over the scorch: its Rate thinned by the graphics Scale, read as it is laid
@@ -647,6 +662,18 @@ local function burnFloor(floor: Vector3, normal: Vector3, radius: number)
 	burnings[#burnings + 1] = { Box = box, Age = 0, IsOut = false }
 end
 
+-- The floor's dust thrown flat round a burst: DUST_THROWS puffs, each along the floor its own way.
+local function dustFlat(floor: Vector3, normal: Vector3, size: number)
+	local frame = kitLayers.Aimed(floor + normal * 0.4, normal)
+	local turn = random:NextNumber(0, math.pi * 2)
+	local throws = Tune.DUST_THROWS
+	for index = 1, throws do
+		local angle = turn + index / throws * math.pi * 2
+		local way = frame:VectorToWorldSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)))
+		burst("DustFlat", Tune.DUST_FLAT, frame.Position, way, size)
+	end
+end
+
 local function burstAt(ball: TBall)
 	local at = ball.Stop
 	local surface = ball.Surface
@@ -664,6 +691,7 @@ local function burstAt(ball: TBall)
 	local burnsAt: Vector3? = nil
 	if floor and floor.Normal.Y >= Tune.FLOOR_NORMAL_Y then
 		burst("Ground", Tune.GROUND, floor.Position, floor.Normal, size)
+		dustFlat(floor.Position, floor.Normal, size)
 		burnFloor(floor.Position, floor.Normal, radius)
 		burnsAt = floor.Position
 	end
@@ -737,6 +765,7 @@ local function stepFlash(flash: TFlash, dt: number): boolean
 		return false
 	end
 	flash.Light.Brightness = Tune.BURST_LIGHT * share * share
+	flash.Light.Range = flash.Range * (1 + Tune.BURST_LIGHT_SPREAD * (1 - share))
 	return true
 end
 

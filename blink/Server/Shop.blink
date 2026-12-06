@@ -1,11 +1,10 @@
 -- To one player: what the shop shows them, as their profile loads and when it changes. (the offers they hold for good,
--- by index in ShopCore.OFFERS; whether paid random items are restricted for them; seconds until the featured gun
--- changes; whether they own the featured gun)
+-- by index in ShopCore.OFFERS; whether paid random items are restricted for them)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8[], boolean, u32, boolean)
+	data: (u8[], boolean)
 }
 
 -- To one player, once an offer is theirs: bought by them, or given (the giver's display name, "" when bought), and the

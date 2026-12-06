@@ -112,6 +112,20 @@ local function isLiving(enemyEntity: any): boolean
 	return (EnemyWorld:get(enemyEntity, Components.CurrentHealth) or 0) > 0
 end
 
+-- Every standing player's character as a caster (a player picking an upgrade too: a heal can still reach them).
+local function standing(out: { any }): { any }
+	table.clear(out)
+	for _, player in Players:GetPlayers() do
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		local root = if characterEntity then standingRoot(characterEntity) else nil
+		local instanceId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+		if not characterEntity or not root or not instanceId then continue end
+		out[#out + 1] = { Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root }
+	end
+
+	return out
+end
+
 function abilitiesArena.Install()
 	AbilityService.SetField({
 		Clock = function(): number
@@ -198,6 +212,17 @@ function abilitiesArena.Install()
 		ClearLure = EnemyMovementService.ClearLure,
 
 		AddMaxHealth = CharacterService.AddMaxHealth,
+		Standing = standing,
+		HealthOf = function(player: Player): (number, number)
+			local characterEntity = getCharacterEntityFromPlayer(player)
+			if not characterEntity or not World:contains(characterEntity) then return 0, 0 end
+			return World:get(characterEntity, Components.CurrentHealth) or 0,
+				World:get(characterEntity, Components.MaxHealth) or 0
+		end,
+		Heal = function(player: Player, amount: number)
+			local characterEntity = getCharacterEntityFromPlayer(player)
+			if characterEntity then CharacterService.Heal(characterEntity, amount) end
+		end,
 	})
 
 	EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: number)

@@ -245,7 +245,8 @@ export type TLobbyState = {
 	UpgradeRefusedAt: Source<number>,
 	-- The Gems counter's glyph (Hud.BuildTop), where a level's Gems fly from.
 	GemsGlyph: Source<GuiObject?>,
-	-- A copy of the player's avatar for its stage, and one in the doll's pose for the Decoy's card
+	-- A copy of the player's avatar for its stage, at an avatar's own size and without its class's marks (the stage
+	-- dresses a copy of it as the class on show), and one in the doll's pose for the Decoy's card
 	-- (AbilityPicture.Doll), taken each time it opens.
 	Avatar: Source<Model?>,
 	Doll: Source<Model?>,

@@ -21,6 +21,18 @@ local VIEWS = table.freeze({
 	Decoy = { Yaw = 28, Pitch = 13, Lean = 0 },
 	FoamCannon = { Yaw = 26, Pitch = 14, Lean = 14 },
 	OrbitalCannon = { Yaw = 28, Pitch = 10, Lean = -12 },
+	-- The Witch's, from her own models: the bottle with its heart's point down, the pot, the broom flying tip up.
+	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90 },
+	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0 },
+	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25 },
+})
+
+-- A kind whose card is a class's own model (ReplicatedStorage.Models.<folder>.<name>) rather than one of the
+-- Abilities folder's.
+local CLASS_MODELS = table.freeze({
+	PotionToss = { "Witch", "HealingPotion" },
+	Cauldron = { "Witch", "Cauldron" },
+	MidnightRide = { "Witch", "Broom" },
 })
 
 local AbilityPicture = {}
@@ -44,8 +56,9 @@ local function pictureOf(kind: string): GunPicture.TPicture?
 	if cached ~= nil then return cached or nil end
 
 	local models = ReplicatedStorage:FindFirstChild("Models")
-	local folder = if models then models:FindFirstChild("Abilities") else nil
-	local model = if folder then folder:FindFirstChild(kind) else nil
+	local owned = CLASS_MODELS[kind]
+	local folder = if models then models:FindFirstChild(if owned then owned[1] else "Abilities") else nil
+	local model = if folder then folder:FindFirstChild(if owned then owned[2] else kind) else nil
 	local view = VIEWS[kind]
 	local picture: GunPicture.TPicture | false = false
 	if model and model:IsA("Model") and view then picture = GunPicture.FromModel(model, view.Yaw, view.Pitch) end

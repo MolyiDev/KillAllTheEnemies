@@ -88,6 +88,15 @@ local Tune = table.freeze({
 	SHIVER_HZ = 21,
 	-- Fired, it settles to MOUTH of its full size.
 	MOUTH = 0.65,
+	-- Over the HUSH seconds before it fires it holds its breath (VFX.md 68: anticipation, then a gap): it draws in
+	-- HUSH_SHRINK of its size, its heart and shell go dark (HUSH_HEART, HUSH_SHELL) and its light falls HUSH_DIM; the
+	-- frame it fires its heart is white-hot for SHOT_WHITE seconds, then its own.
+	HUSH = 0.12,
+	HUSH_SHRINK = 0.35,
+	HUSH_DIM = 0.8,
+	HUSH_HEART = Color3.fromRGB(52, 22, 120),
+	HUSH_SHELL = Color3.fromRGB(30, 12, 70),
+	SHOT_WHITE = 0.06,
 	-- Its light: up to LIGHT bright and LIGHT_RANGE studs by the end of the charge, LIGHT_FIRED the frame it fires.
 	LIGHT = 3.5,
 	LIGHT_RANGE = 26,
@@ -158,22 +167,33 @@ local Tune = table.freeze({
 	-- its width and opens to all of it over NECK_REACH studs: a ribbon at full width beside its own Lich's camera
 	-- was a pane of light over half the screen.
 	WIDTH_AT = 5,
+	-- RayEdge is its dark edge (VFX.md 68): an unlit band of its night a little wider than the body, so the violet
+	-- reads over a pale floor or the sky as paint with a rim, not a bar of light.
 	WIDTHS = table.freeze(
-		{ RayGlow = 6, RayBody = 4.4, RayCore = 1.5, RayStream = 5, RayMotes = 2.6 } :: { [string]: number }
+		{ RayGlow = 6, RayEdge = 5.3, RayBody = 4.4, RayCore = 1.5, RayStream = 5, RayMotes = 2.6 } :: {
+			[string]: number,
+		}
 	),
 	CLEARS = table.freeze(
-		{ RayGlow = 0.8, RayBody = 0.03, RayCore = 0, RayStream = 0.2, RayMotes = 0.35 } :: { [string]: number }
+		{ RayGlow = 0.8, RayEdge = 0.12, RayBody = 0.03, RayCore = 0, RayStream = 0.2, RayMotes = 0.35 } :: {
+			[string]: number,
+		}
 	),
 	NECK = 0.3,
 	NECK_REACH = 16,
 	-- How late in its collapse each goes: the band of light first, the core a hairline to the end.
 	GOES = table.freeze(
-		{ RayGlow = 2.2, RayBody = 1.3, RayCore = 0.6, RayStream = 2, RayMotes = 1.2 } :: { [string]: number }
+		{ RayGlow = 2.2, RayEdge = 1.5, RayBody = 1.3, RayCore = 0.6, RayStream = 2, RayMotes = 1.2 } :: {
+			[string]: number,
+		}
 	),
 	-- Two ribbons on the same ends draw in no reliable order (VFX.md 55): the core and the pixel rows have their own
 	-- ends, this far toward the eye.
+	-- The edge stands a little behind the body, away from the eye.
 	LIFTS = table.freeze(
-		{ RayGlow = 0, RayBody = 0, RayCore = 0.7, RayStream = 0.9, RayMotes = 1.1 } :: { [string]: number }
+		{ RayGlow = 0, RayEdge = -0.35, RayBody = 0, RayCore = 0.7, RayStream = 0.9, RayMotes = 1.1 } :: {
+			[string]: number,
+		}
 	),
 	-- It shoots out of the ball over SHOOT seconds, OVERSHOOT of its width too fat and settling, throbs at two rates,
 	-- and collapses over the last COLLAPSE of its time. Its pixel rows race at these studs a second.
@@ -228,8 +248,11 @@ local Tune = table.freeze({
 		Shade = 6,
 		Pool = 18,
 		Heart = 16,
-		Spray = 70,
+		Spray = 52,
+		Shade2 = 22,
 		Sparks = 50,
+		Jet = 26,
+		DarkJet = 10,
 		Rise = 30,
 		Flames = 18,
 		Embers = 22,
@@ -245,6 +268,10 @@ local Tune = table.freeze({
 	FLICKER = 0.25,
 	LAND = {
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(5, 6),
+		DarkSlit = NumberRange.new(2, 3),
+		Shell = NumberRange.new(14, 18),
+		ShellShade = NumberRange.new(6, 8),
 		Shock = NumberRange.new(1, 1),
 		Bars = NumberRange.new(9, 12),
 		Pixels = NumberRange.new(18, 26),
@@ -358,7 +385,7 @@ local charges: { [number]: TCharge } = {}
 local SWEEPS = table.freeze(
 	{ Prints = Tune.SWEEP_PRINTS, Erupts = Tune.SWEEP_ERUPTS, Slabs = Tune.SWEEP_SLABS } :: { [string]: number }
 )
-local RIBBONS = { "RayGlow", "RayBody", "RayCore", "RayStream", "RayMotes" }
+local RIBBONS = { "RayGlow", "RayEdge", "RayBody", "RayCore", "RayStream", "RayMotes" }
 
 local function smooth(share: number): number
 	local t = math.clamp(share, 0, 1)
@@ -852,6 +879,12 @@ local function drawBall(charge: TCharge, size: number, brightness: number, range
 	charge.Light.Range = range
 end
 
+-- The ball's heart and shell in these colours, written only when they change.
+local function tintBall(charge: TCharge, heart: Color3, shell: Color3)
+	if charge.Heart.Color ~= heart then charge.Heart.Color = heart end
+	if charge.Shell.Color ~= shell then charge.Shell.Color = shell end
+end
+
 -- Where the circles stand now: under the Lich, and across the aim ahead of the ball.
 local function stepSeals(charge: TCharge, speed: number, dt: number, since: number?)
 	local age = charge.Age
@@ -894,10 +927,21 @@ local function stepCharge(charge: TCharge, dt: number): boolean
 	local pop = Tune.POP * math.exp(-math.max(age - charge.NotchedAt, 0) / Tune.POP_SECONDS * 3)
 	local shiver = Tune.SHIVER * progress * math.sin(age * Tune.SHIVER_HZ * 2 * math.pi)
 	charge.Sip *= math.exp(-dt / Tune.SIP_SECONDS)
+	-- Holding its breath before it fires.
+	local hush = if cancelledAt then 0 else smooth((age - (DoomTune.RAY_AT - Tune.HUSH)) / Tune.HUSH)
 	local size = if age < Tune.SEED_AT
 		then 0
-		else (Tune.SEED + (Tune.FULL - Tune.SEED) * smooth(progress)) * (1 + pop + shiver + charge.Sip) * left
-	drawBall(charge, size, Tune.LIGHT * smooth(progress) * left, 8 + (Tune.LIGHT_RANGE - 8) * progress)
+		else (Tune.SEED + (Tune.FULL - Tune.SEED) * smooth(progress))
+			* (1 + pop + shiver + charge.Sip)
+			* left
+			* (1 - Tune.HUSH_SHRINK * hush)
+	tintBall(charge, lichFx.PALE:Lerp(Tune.HUSH_HEART, hush), lichFx.DEEP:Lerp(Tune.HUSH_SHELL, hush))
+	drawBall(
+		charge,
+		size,
+		Tune.LIGHT * smooth(progress) * left * (1 - Tune.HUSH_DIM * hush),
+		8 + (Tune.LIGHT_RANGE - 8) * progress
+	)
 	stepSeals(
 		charge,
 		1 + (Tune.SPIN_MORE - 1) * progress * progress,
@@ -1176,8 +1220,9 @@ local function stepRay(charge: TCharge, since: number, dt: number, eye: Vector3,
 	dress(charge, math.min(since * Tune.FRONT_SPEED, charge.Length, Tune.DRESS_REACH))
 	if since >= Tune.SHOOT and left >= 1 then sweep(charge, near, far, dt) end
 	stepSeals(charge, Tune.SPIN_MORE, dt, since)
-	-- The ball is the ray's mouth: blown fat the frame it fires, then smaller than it was (it stands between its
-	-- Lich's eye and where the ray lands), burning down with it.
+	-- The ball is the ray's mouth: blown fat and white-hot the frame it fires, then smaller than it was (it stands
+	-- between its Lich's eye and where the ray lands), burning down with it.
+	tintBall(charge, lichFx.HOT:Lerp(lichFx.PALE, math.clamp(since / Tune.SHOT_WHITE, 0, 1)), lichFx.DEEP)
 	drawBall(
 		charge,
 		Tune.FULL * (Tune.MOUTH + (1.5 - Tune.MOUTH) * math.exp(-since * Tune.SETTLE)) * left,

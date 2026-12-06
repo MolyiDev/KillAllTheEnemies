@@ -16,9 +16,10 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from studio_mcp import Studio, download_asset
 
-LOBBY_PLACE_ID = 105859632802526
+# The AFK world runs on a copy of the lobby's map: PREVIEW_PLACE=74888852793140 dumps its playtest instead.
+LOBBY_PLACE_ID = int(os.environ.get("PREVIEW_PLACE", "105859632802526"))
 ASSETS = os.path.abspath("research/LobbyAssets")
-SLICE = 150000
+SLICE = 60000
 CONTENT_KEYS = (
     "MeshId", "TextureID", "Texture", "TextureId", "SkyboxBk", "SkyboxDn", "SkyboxFt", "SkyboxLf", "SkyboxRt",
     "SkyboxUp", "SunTextureId", "MoonTextureId",

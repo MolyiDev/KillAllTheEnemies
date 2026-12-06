@@ -34,6 +34,7 @@ local Parts = require(script.Parts)
 local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
+local Stage = require(script.Stage)
 local Types = require(script.Types)
 
 local ServerNetworkShop = NetworkMeta.Server.Shop
@@ -92,9 +93,6 @@ local state: Types.TShopState = {
 	ToggledAt = source(-math.huge),
 	Owned = source({} :: { [string]: boolean }),
 	IsRestricted = source(true),
-	HasFeatured = source(false),
-	FeaturedEndsAt = source(os.time() + ShopCore.FeaturedSecondsLeft(os.time())),
-	Clock = source(0),
 	Page = source(1),
 	PagePrev = source(1),
 	PageStep = source(1),
@@ -134,6 +132,8 @@ local glide: { From: number, To: number, At: number }? = nil
 local gemsTarget: GuiObject? = nil
 local payout: GemPayout.TPayout? = nil
 local receiptRoot: GuiObject? = nil
+-- The player's body, copied for the class bundles' 3D scenes (Stage.Avatar).
+local selfCharacter: Model? = nil
 -- Gems granted and not landed yet.
 local heldGems = source(0)
 local isLandingGems = source(false)
@@ -242,7 +242,6 @@ function ShopController.Open(section: ShopCore.TSection?)
 		state.IsOpen(true)
 		state.ToggledAt(UiClock.Now())
 		state.Section(section or "Featured")
-		state.Clock(os.time())
 		state.Page(1)
 		state.PagePrev(1)
 		state.PageAt(-math.huge)
@@ -410,7 +409,7 @@ local function receiptOf(offer: ShopCore.TOffer, giver: string, receiver: string
 		Receiver = receiver,
 		Refund = refund,
 		IsRestricted = state.IsRestricted(),
-	}, ShopCore.FeaturedGun(os.time()))
+	})
 end
 
 local function showReceipt(receipt: Types.TReceipt, now: number)
@@ -608,18 +607,13 @@ local function step(now: number)
 	end
 	if state.IsPrompting() and now - state.PromptToggledAt() > Tune.PROMPT_TIMEOUT then setPrompting(false) end
 
-	if state.IsOpen() then
-		local second = os.time()
-		if second ~= state.Clock() then state.Clock(second) end
-	end
-
 	-- The hero's page counts on while it is looked at and nothing is over the shop, and turns on by itself.
 	local dt = now - lastStep
 	lastStep = now
 	local isPaused = state.IsHeroHeld() or state.IsPrompting() or state.GiftOffer() ~= nil or state.Receipt() ~= nil
 	if state.IsOpen() and not isPaused then
 		local shown = state.PageShown() + dt
-		if shown >= Parts.PAGE_SECONDS then
+		if shown >= Parts.PageSeconds(Parts.HERO[state.Page()]) then
 			turnTo(state.Page() + 1, 1)
 		else
 			state.PageShown(shown)
@@ -676,7 +670,24 @@ local function turnHero(way: number)
 	end)
 end
 
+-- The player's own body for the class bundles' scenes: a copy of their character as the lobby dresses it, less what
+-- the equipment screen puts on it (EquipmentWearController's "Equipment" folder: the scene dresses it in the bundle's
+-- set) and what it holds.
+local function avatarCopy(): Model?
+	local character = selfCharacter
+	if not character then return nil end
+	local wasArchivable = character.Archivable
+	character.Archivable = true
+	local copy = character:Clone()
+	character.Archivable = wasArchivable
+	for _, child in copy:GetChildren() do
+		if child:IsA("Tool") or child:IsA("BaseScript") or child.Name == "Equipment" then child:Destroy() end
+	end
+	return copy
+end
+
 ShopController.OnStart = function()
+	Stage.Avatar = avatarCopy
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its sections. Over it, the gift
 	-- list (B shuts the list first) and the receipt (its own keys continue it).
 	GamepadController.Screen({
@@ -872,7 +883,7 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Playe
 	if offer and not isPurchased then clearOffer(state.PressedAt, offer.Name) end
 end)
 
-ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, secondsLeft: number, hasFeatured: boolean)
+ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean)
 	local byName = {}
 	for _, index in owned do
 		local offer = ShopCore.OFFERS[index]
@@ -882,8 +893,6 @@ ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, se
 	vide.batch(function()
 		state.Owned(byName)
 		state.IsRestricted(isRestricted)
-		state.FeaturedEndsAt(os.time() + secondsLeft)
-		state.HasFeatured(hasFeatured)
 	end)
 end)
 
@@ -918,5 +927,13 @@ end)
 ServerNetworkInvites.Rewarded.On(function(name: string, gems: number, friends: number, most: number, isGift: boolean)
 	enqueue(Receipts.Invite(name, gems, friends, most, isGift))
 end)
+
+ShopController.OnSelfCharacterAdded = function(character)
+	selfCharacter = character
+end
+
+ShopController.OnSelfCharacterRemoving = function()
+	selfCharacter = nil
+end
 
 return Ignis.Register(ShopController)

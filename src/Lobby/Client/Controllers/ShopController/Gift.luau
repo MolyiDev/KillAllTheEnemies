@@ -165,7 +165,6 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 		local offer = ShopCore.ByName[shownOffer()]
 		if not offer then return "" end
 		if offer.Section == "Gems" then return offer.Title end
-		if offer.Rarity then return string.upper(ShopCore.FeaturedGun(os.time())) end
 		return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
 	end
 

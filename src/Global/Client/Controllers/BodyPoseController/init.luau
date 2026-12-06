@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local Aim = require(script.Aim)
+local Glide = require(script.Glide)
 local Motion = require(script.Motion)
 local Tune = require(script.Tune)
 local Types = require(script.Types)
@@ -41,6 +42,9 @@ BodyPoseController.Target = nil :: Vector3?
 BodyPoseController.IsFirstPerson = false
 
 local rigs: { [Model]: Types.TRig } = {}
+-- The bodies asked to glide (Glide): kept apart from the rigs, since one can be asked before its rig is built.
+local gliders: { [Model]: true } = {}
+local random = Random.new()
 -- The local body's playing walk clip (the default Animate's), to turn backwards while backpedalling.
 local walkTrack: AnimationTrack? = nil
 local walkConnection: RBXScriptConnection? = nil
@@ -69,6 +73,28 @@ BodyPoseController.SwingOf = nil :: ((model: Model) -> (number, number, number))
 -- frame, a point the head turns toward (nil: none) and how much (0 to 1), and a nod (radians, + up). The turn is held to
 -- a little on top of the aim (Tune.HEAD_TOWARD_TURN, HEAD_TOWARD_TILT).
 BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number))?
+
+-- A broom the body rides (rideFx.SeatPose): what its seated body is drawn with this frame (the frame it is carried in,
+-- the hover's lift, bank and pitch about the seat, which is then its only lean; its chest, head, legs and empty
+-- hands), or nil for none. Handed the legs' turn under it (+ to its left), which the broom takes too, and whether its
+-- hands hold a tool.
+BodyPoseController.SeatOf = nil :: ((model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?)?
+
+-- Called as a gliding body hops off the floor, lands or pushes off from a stand (Glide's cues): its model, which, and
+-- how hard (0 to 1).
+BodyPoseController.OnGlideCue = nil :: ((model: Model, cue: Glide.TCue, strength: number) -> ())?
+
+-- `model` glides instead of walking (a Lich: lifted off the floor, its legs hanging), eased there, until given back
+-- with false.
+function BodyPoseController.Glide(model: Model?, isGliding: boolean)
+	if not model then return end
+	gliders[model] = if isGliding then true else nil
+	local rig = rigs[model]
+	if not rig then return end
+	if isGliding and not rig.Glide then rig.Glide = Glide.New(random:NextNumber(0, 100)) end
+	local glide = rig.Glide
+	if glide then glide.Want = if isGliding then 1 else 0 end
+end
 
 -- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
 -- empty-handed copy.
@@ -214,15 +240,34 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		WantChest = 0,
 		WantDrop = 0,
 		WantNod = 0,
+		Seat = 0,
+		WantSeat = 0,
+		SeatFrame = CFrame.identity,
+		SeatPose = nil,
 		IsBackpedalling = false,
+		Glide = nil,
+		HasTool = false,
 	}
 	resize(rig, scale)
 	return rig
 end
 
+-- Poses `model`, a body that is no player's (a stage's copy of an avatar), as every character is until it is
+-- destroyed: asked to glide or sit, it shows it. A copy carries no wanted aim, so it looks level and ahead.
+function BodyPoseController.Adopt(model: Model)
+	if rigs[model] then return end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local rig = if humanoid then buildRig(model, humanoid) else nil
+	if not rig then return end
+	rigs[model] = rig
+	model.Destroying:Once(function()
+		rigs[model] = nil
+		gliders[model] = nil
+	end)
+end
+
 -- A held gun's handle: a Tool with a Muzzle under its Handle (buildGunTool's shape).
-local function findHandle(model: Model): BasePart?
-	local tool = model:FindFirstChildOfClass("Tool")
+local function findHandle(tool: Tool?): BasePart?
 	local handle = if tool then tool:FindFirstChild("Handle") else nil
 	if not handle or not handle:IsA("BasePart") or not handle:FindFirstChild("Muzzle") then return nil end
 	return handle
@@ -258,6 +303,13 @@ function BodyPoseController.Ahead(model: Model?, isAhead: boolean)
 	if rig then rig.IsAhead = isAhead end
 end
 
+-- `model` sits astride (a broom ridden: its thighs lifted forward and apart, the walk clip off its legs), eased there,
+-- until given back with false.
+function BodyPoseController.Seat(model: Model?, isSeated: boolean)
+	local rig = if model then rigs[model] else nil
+	if rig then rig.WantSeat = if isSeated then 1 else 0 end
+end
+
 -- The walk clip runs backwards while the local body backpedals. The default Animate re-sets its speed (always
 -- forward) whenever the walking speed changes, so this re-asserts the sign every frame rather than once.
 local function steerWalkClip(rig: Types.TRig?)
@@ -281,7 +333,8 @@ local function render(dt: number)
 		if rig.Humanoid.Health <= 0 then continue end
 		local scale = bodyFit.Of(rig.Root)
 		if math.abs(scale - rig.Scale) > Tune.SCALE_STEP then resize(rig, scale) end
-		rig.Handle = findHandle(model)
+		local held = model:FindFirstChildOfClass("Tool")
+		rig.Handle = findHandle(held)
 		equip(rig, rig.Handle)
 		local tool = rig.Tool
 		if tool then gunSpin.Hold(tool) end
@@ -289,6 +342,10 @@ local function render(dt: number)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
 		Motion.Stance(rig, dt)
+		if rig.Seat ~= rig.WantSeat then
+			local seat = rig.Seat + (rig.WantSeat - rig.Seat) * (1 - math.exp(-Tune.SEAT_RATE * dt))
+			rig.Seat = if math.abs(seat - rig.WantSeat) < 1e-3 then rig.WantSeat else seat
+		end
 		rig.RoarChest, rig.RoarRear, rig.RoarYaw, rig.RoarRoll = roarPose.Body(now - rig.RoarAt, rig.RoarSeconds)
 		local swingOf = BodyPoseController.SwingOf
 		if swingOf then
@@ -298,10 +355,30 @@ local function render(dt: number)
 		if headOf then
 			rig.HeadPoint, rig.HeadWeight, rig.HeadNod = headOf(model)
 		end
+		local seatOf = BodyPoseController.SeatOf
+		local seatPose = if seatOf then seatOf(model, -rig.LegYaw, held ~= nil) else nil
+		rig.SeatPose = seatPose
+		rig.SeatFrame = if seatPose then seatPose.Frame else CFrame.identity
+		local glide = rig.Glide
+		if glide then
+			local cue, strength = Glide.Step(glide, rig.Root, scale, dt, now)
+			rig.HasTool = held ~= nil
+			local onCue = BodyPoseController.OnGlideCue
+			if cue and onCue then onCue(model, cue, strength) end
+		end
 		Motion.Pose(rig)
 	end
 
 	steerWalkClip(if localCharacter then rigs[localCharacter] else nil)
+end
+
+-- A gliding body's empty hands: each arm hung about its shoulder as the glide swings it (+ pitch its hand back, +
+-- roll its hand to the right), written over the clips by `share`. The turn is laid in the torso's frame about the
+-- joint, so the Transform is that turn seen from the joint's own (rest) frame.
+local function hangArm(rig: Types.TRig, joint: Motor6D, glide: Glide.TGlide, index: number, share: number)
+	local rotation = rig.Bases[joint].Rotation
+	local turn = CFrame.Angles(0, 0, glide.ArmRolls[index]) * CFrame.Angles(-glide.ArmPitch[index], 0, 0)
+	joint.Transform = joint.Transform:Lerp(rotation:Inverse() * turn * rotation, share)
 end
 
 local function animate()
@@ -309,6 +386,24 @@ local function animate()
 	local target = BodyPoseController.Target
 	local isFirstPerson = BodyPoseController.IsFirstPerson
 	for model, rig in rigs do
+		-- Seated or gliding, the walk and fall clips are taken off the legs, after the Animator has written them.
+		local glide = rig.Glide
+		local gliding = if glide then glide.Share else 0
+		local offLegs = math.max(rig.Seat, gliding)
+		if offLegs > 0 then
+			for _, hip in rig.Hips do
+				hip.Transform = hip.Transform:Lerp(CFrame.identity, offLegs)
+			end
+		end
+		if glide and gliding > 0 and not rig.HasTool and rig.Humanoid.Health > 0 then
+			hangArm(rig, rig.Right, glide, 1, gliding)
+			hangArm(rig, rig.Left, glide, 2, gliding)
+		end
+		-- Seated with empty hands, they hold the stick (its seat says how far: a gun in them is Aim.Hold's).
+		local seatPose = rig.SeatPose
+		if seatPose and seatPose.Hands > 0 and not rig.Handle and rig.Humanoid.Health > 0 then
+			Aim.Grip(rig, seatPose.RightHand, seatPose.LeftHand, seatPose.HandUp, seatPose.Hands * rig.Seat)
+		end
 		local handle = rig.Handle
 		if not handle or not handle.Parent or rig.Humanoid.Health <= 0 then continue end
 		local isLocal = model == localCharacter
@@ -330,11 +425,14 @@ end)
 
 BodyPoseController.OnCharacterAdded = function(character)
 	local rig = buildRig(character, character.Humanoid)
-	if rig then rigs[character] = rig end
+	if not rig then return end
+	rigs[character] = rig
+	if gliders[character] then BodyPoseController.Glide(character, true) end
 end :: TCharacterEvents.OnCharacterAdded
 
 BodyPoseController.OnCharacterRemoving = function(character)
 	rigs[character] = nil
+	gliders[character] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 BodyPoseController.OnSelfCharacterAdded = function(character)

@@ -35,8 +35,9 @@ bodies per mesh, tint vs Highlight flash) are why the enemy flash is a Highlight
 | --- | --- | --- |
 | Lobby (`lobby.project.json`) | 105859632802526 (the start place) | none: published over (`LobbyOld.rbxl`) |
 | Game (`game.project.json`) | 113327793187086 | 104435679031452 |
+| AFK (`afk.project.json`) | 74888852793140 | none |
 
-All four are in universe **10768635421**, owned by group **34796361**. Audio and animations play only in games their
+All five are in universe **10768635421**, owned by group **34796361**. Audio and animations play only in games their
 owner owns: anything uploaded by the earlier games' group (35115431) or a user needs this universe granted use of it
 (Open Cloud's asset permissions, through the Studio MCP's `open_cloud_invoke`) or a re-upload by 34796361. The old Game
 place holds an earlier version of this game: read its code and instances through the Studio MCP to see what to keep or
@@ -56,6 +57,10 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `src/Global/Types/NetworkTypes.luau` / `NetworkMetaTypes.luau`, strips `--!native` from the server files (it blows
   the native code budget) and prints each network's highest reliable event index.
 - **Packages:** `wally install` (into `Packages/`, gitignored).
+- **Studio without Rojo:** `tools/studio_push.py <project> <place> [roots]` builds a project's script trees in a place's
+  Studio from the sourcemap (Rojo pairs them by name once it connects; never run it while Rojo is connected), and
+  `tools/studio_copy.py <from> <to> <path> <parent> ...` copies instances between two places' Studios
+  (SerializationService, base64 through the script). Places by name in `tools/studio_mcp.py`'s `PLACES`.
 - **Configs:** `python3 tools/configs/upload.py [Key ...]` publishes `MainConfig.json` to the universe's Experience
   Configs (no test universe yet; add it first in `UNIVERSES` when there is one). Key from `ROBLOX_CONFIGS_API_KEY_PROD`
   (or `ROBLOX_CONFIGS_API_KEY`) in `.env`, with `universe:read` and `universe:write`. A new config key also needs an
@@ -100,9 +105,10 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `tools/oldplaces/assets.luau`). Grep them instead of reading scripts one at a time through the Studio MCP; regenerate
   with `tools/oldplaces/dump.luau` (command in its header). `research/Review-*.md` review what to port.
 - **Assets:** the source of every sound, image, animation, effect and model the game uses lives under `Assets/`
-  (listed in `Assets/README.md`), to be uploaded by group 34796361. Anything new or ported goes there too. **An
-  upload waits for the user's word**: it makes a permanent asset (Open Cloud cannot delete one), and a model, a
-  sound or an image is reviewed in rounds first. "Make" or "remake" ends at the source file and its previews.
+  (listed in `Assets/README.md`), to be uploaded by group 34796361. Anything new or ported goes there too. **Upload
+  without asking** when the work needs the asset in the game (the user's, 2026-12-05); ask first only for what costs
+  Robux (a video: 2,000 Robux). An upload is permanent (Open Cloud cannot delete one), so a take still being reviewed
+  is judged from its offline renders, not uploaded to be looked at.
 - **Enemy rigs:** `tools/rig/` builds R6 enemy rigs into `Assets/models/Enemies/` (gitignored); Models.md sections
   7-8 for the contract and the upload. The scripts still paint the anime zombie: the stud look is a new paint pass.
 - **A creature in the bosses' flat style, generated into Blockbench** (`Assets/models/Abilities/GiantSkeleton/`,
@@ -127,15 +133,16 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **Seeing effects and UI offline:** `ror` (model or effect to PNGs and MP4), `ree` (Luau against an emulated engine)
   and `rur-native` (Roblox UI), in `~/.local/bin`, docs in `~/.local/share/roblox-tools/`. Point `ROR_ROBLOX_CONTENT`
   (ror, ree) **and** `RUR_ROBLOX_CONTENT` (rur) at Vinegar's Studio `content` folder, or built-in fonts and textures
-  silently draw nothing. Group-owned images 403: swap ids for local PNG paths, or set
-  `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY` cookie or `ROR_STUDIO_COOKIE=1`. Workflow: VFX.md
-  section 25. ror does not draw `ResampleMode = Pixelated` (pixel art guns come out blurred or untextured): judge
-  those in Blender and in Studio. ror draws a MeshPart's mesh at `Size / InitialSize` of its bounds: a MeshPart built
-  in lune sets both, or every piece comes out its own size squared. A round not yet uploaded is drawn from its `.obj`
-  files written as Roblox meshes (`Assets/effects/tyrant/obj_mesh.py`). A kit's burst templates are `Enabled = false`:
-  a copy run on its `Rate` sets it. **Whatever a reach is drawn as (a ring, a shock), film it from straight above with
-  the dealt reach drawn on and count the lit pixels along the axes** (VFX.md 62): a template's own numbers were off by a
-  third, and a square ring round a round reach puts its corners on the reach.
+  silently draw nothing (rur's ViewportFrames read the first: without it a viewport draws nothing at all). Group-owned
+  images 403: swap ids for local PNG paths, or set `ROBLOX_ASSET_DELIVERY_API_KEY`. Never hand them a `.ROBLOSECURITY`
+  cookie or `ROR_STUDIO_COOKIE=1`. Workflow: VFX.md section 25. ror does not draw `ResampleMode = Pixelated` (pixel art
+  guns come out blurred or untextured): judge those in Blender and in Studio. ror draws a MeshPart's mesh at
+  `Size / InitialSize` of its bounds: a MeshPart built in lune sets both, or every piece comes out its own size squared.
+  A round not yet uploaded is drawn from its `.obj` files written as Roblox meshes
+  (`Assets/effects/tyrant/obj_mesh.py`). A kit's burst templates are `Enabled = false`: a copy run on its `Rate` sets
+  it. **Whatever a reach is drawn as (a ring, a shock), film it from straight above with the dealt reach drawn on and
+  count the lit pixels along the axes** (VFX.md 62): a template's own numbers were off by a third, and a square ring
+  round a round reach puts its corners on the reach.
 - **Blockbench models offline:** `Assets/models/GunSources/StarterMinigun/bbrender.py` draws any `.bbmodel` or Java
   item `.json` with no Blockbench; `Assets/models/GunSources/study/` measures a pack (boxes, sizes, a face as pixel
   values, contact sheets). The Blockbench MCP edits the user's open tab (`blockbench_load.js` beside the minigun
@@ -216,6 +223,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 | `ServerScriptService.Server` | `src/Lobby/Server` | `src/Game/Server` |
 | `StarterPlayerScripts.GlobalClient` | `src/Global/Client` | same |
 | `StarterPlayerScripts.Client` | `src/Lobby/Client` | `src/Game/Client` |
+
+The AFK place (`afk.project.json`) maps exactly the lobby's trees (`src/Lobby`) and lighting: it is the lobby running
+as the AFK world on a copy of the lobby's map. Change the two project files together.
 
 Each entry script (`init.server.luau` / `init.client.luau`) loads its place's Services or Controllers, the global
 ones, `GlobalShared.Core`, `GlobalShared.Modding` and `Shared.Core` through `Ignis.LoadDescendants`, then ignites.
@@ -365,6 +375,12 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   will burst on (`WeaponController`'s `spellPoint`; the balance tool aims the same, Balance.md section 3), and a
   tool that poses itself (the book, the Spatula) is drawn in first person by `ViewmodelController` through its hold's
   Poser (`Posers`), never a view of its own (Viewmodel.md sections 4 and 11).
+  **A shot that bursts where it lands goes where its burst does most** (`AreaAimCore`, the user's, 2026-12-05: "the
+  most smart aim it can be"): every gun with a `SplashRadius` but the Boombox and the Eye Book, and Potion Toss, is
+  sent at the body near the crosshair whose burst reaches the most bodies, counted where the shot really bursts: a
+  straight one on the first body in its way, a lobbed gun's along its own flight (`GunsCore.Lob`: the grenade's and the
+  flask's are all but straight, so one sent over the front row burst on it and reached 6 of the 9 it was counted for), the body under the crosshair kept in the burst, a spot nearer the aim winning
+  a tie (`tools/lune/areaaim.luau`). A heal never moves off a teammate the crosshair is on.
   A gun whose shot flies (`TGun.ProjectileSpeed`, the Rocket Launcher) is dealt where it stops when it gets there,
   on the beat its clients' `gunFx` lands it; a kit with a `Blast` throws what it kills out of it (`Client/Utils/blasts`).
   A bolt that sticks (`TGun.Stick`, the Hand Crossbow) is a shot that flies and joins its shooter's stack in the body
@@ -398,7 +414,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   nearest boss in its reach or the thickest crowd at a capped speed, and overkills what it touches. Client:
   `AbilityController` and its kinds over `Utils/decoyFx`, `foamFx`, `orbitalFx`. Console: `ult` fills the meter.
   **Every ability aims at what is under the crosshair** (`Local.AimPoint`, the guns' rule), a charge's steering too
-  (Bull Rush steered by the camera's forward until 2026-12-05). **A move that carries the body or grows toward its
+  (Bull Rush steered by the camera's forward until 2026-12-05). The aim point is where the crosshair's ray meets the arena, never a body (it goes
+  through them): a kind that picks a body aimed at sends the point on the body the crosshair is on instead
+  (`WeaponController.AimOnBody`, through the kind's `AimAt`), never the first body along the head's line (a camera above
+  sees past the one in front: Potion Toss). **A move that carries the body or grows toward its
   blow holds the lens wider through it and closes it on the blow** (`fovPunch.Hold(key, degrees, seconds)`, let go
   with 0: Bull Rush's charge, the Ghost Axe's jumps, Frenzy's leap), never a punch that widens on the landing.
   **The Minotaur's** (PlanAbilities.md, VFX.md 66; numbers in `Shared/Core/BullRushCore`, `GhostAxeCore`,
@@ -420,7 +439,9 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   both sides). A kind that runs the local body writes `AbilityController/Steer`, and **the body faces where it is
   run, never the aim** (`Steer.Face`, read by CameraController before the crosshair; `BodyPoseController.Ahead` for
   the torso, head and gun on every client).
-  **The Lich's** (PlanAbilities.md, VFX.md 67; numbers in `Shared/Core/LichCore`): the Doom passive holds a curse on
+  **The Lich's** (PlanAbilities.md, VFX.md 67; numbers in `Shared/Core/LichCore`): every Lich glides instead of
+  walking (`BodyPoseController/Glide`, switched on with the aura by the Doom passive's client: a pose only, read off the
+  root's motion; Animations.md 40); the Doom passive holds a curse on
   the toughest body near its Lich (`DebuffsService.HoldCurse`: set, never stacked) and the Doomed are a leaf
   (`AbilityService/Doomed`); Corpse Lance's spikes come up out of a crater in the floor over the crowd's heads and
   dive through their bodies into the floor (another crater); it fires from piles of bones only (`AbilityService/
@@ -442,7 +463,25 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   (`Client/Utils/doomRayFx`: magic circles, a ball filling with streaks, then the Laser Cannon's ribbons), and it
   empowers one kind only (`TEmpower.Kinds`). Drawn by `Client/Utils/lichFx` and the modules over it; **its models are rigs of rigid pieces posed by code** (`lichFx.NewRig`, `lichRigs`: Animations.md
   36) but the giant skeleton, one skinned mesh on clips (`LichCore.GUARD_CLIPS`); all of them are
-  `Models.Lich` (`Assets/models/Abilities/Lich/build.sh`). **A player ability's reach is drawn on the floor only
+  `Models.Lich` (`Assets/models/Abilities/Lich/build.sh`).
+  **The Witch's** (PlanAbilities.md, VFX.md 70; numbers in `Shared/Core/WitchCore`): **heals reach players only
+  through the field** (`TField.Standing`, `HealthOf`, `Heal`: the match's CharacterService, the range's own health),
+  never a downed one. Potion Toss lobs the Healing Potion onto a teammate's chest (or, with none near the crosshair, a monster near it: players first), following them, its splash burning the monsters round them (its ribbon rides a
+  carrier that does not tumble); the Cauldron falls, boils, heals its ring and spits monsters out past it. **Every
+  Witch rides her Broom all the time, drawn only** (the user's, 2026-12-05: a broom on the back fought the guns
+  carried there): her body walks, jumps and is hit as any other, and every client seats it astride
+  (`BodyPoseController.Seat`: the thighs lifted on the hips' C0, the walk taken off the legs' Transform) and carries
+  it in the broom's hover (`BodyPoseController.SeatOf` = `rideFx.SeatPose`: a lift, a bob, a bank into turns and a
+  pitch into climbs about the seat, worked out once a frame for the body and the broom alike, the seated body's only
+  lean; with it an idle of the body's own and, holding nothing, both hands on the stick through `Aim.Grip`), its legs
+  and the broom still turned toward the walk as legs on foot are (a turn reads exactly as on foot), its steps hushed
+  (`FootstepsController.Hush`); a jump is a hop of the broom. Her body going down throws the
+  broom (`rideFx.Throw`: it tumbles, clatters and lies there) and her next body, once shown, calls it back
+  (`rideFx.Wear` with the player as its owner, from her class's ultimate kind). Midnight Ride is that broom climbing,
+  flown by its caster's client (`Steer` and the root's climb, steered toward the camera's look by
+  `WitchCore.Steer`), and empowers Potion Toss alone; a heal pops the potion's heart over the head (`witchFx.Heart`, a
+  BillboardGui of squares). Drawn by `Client/Utils/witchFx` and `potionFx`, `cauldronFx`, `rideFx`; its models are
+  `Models.Witch` (`Assets/models/Abilities/Witch`, its README). **A player ability's reach is drawn on the floor only
   where its player cannot tell where it will land** (the Ghost Axe's fixed reach, Frenzy's steered leap: the user's,
   2026-12-05), as an enemy's warning is, through the one warning code (`Client/Utils/floorWarning`), never for what
   finds its own target in plain sight (the Lich's hand, the guards' blows), and **a blow's ring and marks are the house look's squares** (a `Ring` and `Print`
@@ -578,7 +617,11 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   its emitters sit in a box that stands by itself (`lichFx.Stand`), never welded to a far part.
 - **The sweep over every kit** (a deep tone among the bright, ramps that end dark, staged beats, sparks that jump and
   hang, something left after): PlanVfx.md is the order of work and what the user has already said, VFX.md 68 the study
-  behind it. Each kit is filmed before and after first (`Assets/effects/vfxpacks/film` is the Double Axe's).
+  behind it. Each kit is filmed before and after first (`Assets/effects/vfxpacks/film` is the Double Axe's,
+  `vfxpacks/sweep/pair.sh` any kit's). A beat that waits is `delay=` in the template, or a call on
+  `Client/Utils/fxLater` stepped by the kit's frame, never `task.delay`. **A streak (VelocityParallel) flies thick and
+  glowing and is gone before it settles or turns to point down** (the generator's `emitter()` fits every one; what
+  hangs is square pixels): VFX.md 69.
 - A new boss's effects: VFX.md section 44 is the order of work and what the user expects (the last boss's weight,
   nothing appearing in one frame, no Neon lines on the floor), section 43 the Spider Queen's kit to start from.
 - An explosion carries the shared glow (`kit.afterglow`, `rays`, `streaks`, `pops`, `glints` in
@@ -611,6 +654,23 @@ their feet's frame, turned half round, and a fall starts from the frame last pla
 The lobby's screens (classes, weapons, index, quests, daily, settings, codes, shop) are one up at a time: opening one
 from over another goes through `LobbyController`'s `swapTo` (the screen up leaves, then the new one comes in), and a
 new screen joins `isPlayerScreenUp` and `closeScreens`. UI.md, "A screen's life", has the rest.
+
+### The AFK world (AFK place)
+
+The lobby's code in a place of its own (`AfkCore.IsAfkWorld`), so everything the lobby has works there: the range's
+guns, abilities and dummies, every screen, the pads, the player list and head tags. On top, only there: `AfkService`
+pays every player with a loaded profile Gems and XP each interval (`AfkCore.DEFAULTS`, the live `Afk` config key;
+Premium doubles the Gems), and `AfkController` draws the AFK panel under the HUD's top row (`Panel`: the session's clock
+and totals, a bar to the next payout, LOBBY) and flies each payout into the HUD's Gems counter and level plate as a
+code's do (held back by `HeldGems` / `HeldXp`, which `LobbyController` adds in). A client with no input for
+`AfkCore.REJOIN_IDLE_SECONDS` (19 minutes: Roblox kicks at 20) asks `Afk.Rejoin`, and the server moves it to another
+server of the AFK world with the session's time and totals in its teleport data (display only, capped). The plaza's
+AFK keeper (`Workspace.Lobby.Map.Extra.AFKWorld`, its Custom-style prompt `Travel`, its words set in each place) takes
+a player there from the lobby and back; `AfkController/Prompt` draws the prompt in the house look. Results are never
+shown there (no elevator: `ResultsService` leaves the run for the lobby). Its map is its own (Maps.md section 10):
+made by `tools/afk/layout.py` from a copy of the lobby's kept in `ServerStorage.AfkWorldSource`, the pads standing
+round the plaza with their ships, invisible walls round it all; lit as the lobby is. The panel's story is
+`tools/uimatt/Afk.story.luau`, its renders `Assets/ui/afk/preview/`.
 
 ### UI and the top bar
 
@@ -683,6 +743,12 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
   `AutoLocalize = false`, and a ScreenGui with nothing showing is switched off. Check a UI change's cost with the
   census probe (`performance/optimization-2026-11-26/harness/studio-hud-census.client.luau`) and its look with rur
   pixel diffs of `tools/uimatt` stories.
+- **A class bundle's show on the shop's hero card** (`ShopController/Stage/Show`) is one scene run live in a
+  ViewportFrame (the game's look, free: of the effects only their parts, the broken floor, bricks and warnings, laid by
+  each kind's own exported code into the viewport's world) and filmed offline with the effects for a video (2,000 Robux
+  an upload: not the default). UI.md, "the shop's bundle shows", has the order of work, the user's rules from six rounds
+  (the game's own pieces, measured frame by frame before showing, subjects on the picture's side, an animated ending)
+  and the engine facts; `Assets/ui/shop/show/README.md` the tools.
 - `GlobalShared.TopbarPlus` is a vendored TopbarPlus v3 with local changes (Butler instead of Janitor, a `PixelSkin`
   feature that is Ballarc's look, its own pad feature off): update it by hand, never from Wally.
 - **The controller** (UI.md, "Kill All The Monsters: controller support"): `GamepadController` owns the pad's
@@ -743,6 +809,9 @@ Read it before changing a rule here.
 - `table.create(n)` or `table.clear(t)` reuse both beat a fresh `{}` by 1.3-1.9x and equal each other; prefer reuse
   when a table is at hand (no garbage at all).
 - Use early returns to minimize nesting.
+- Never loop over a table literal that may hold a nil (`for _, x in { a, b, c } do`): a nil in an array cuts it short,
+  so the entries after it can be skipped (the Cauldron's fire and steam were never let go once its fall's rider was
+  nil). Test each one.
 
 ### Calls
 
@@ -998,7 +1067,16 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   `.luau(code, "Edit" | "Server" | "Client")`) and, for asset downloads and uploads, its Open Cloud calls with
   `ROBLOX_OPEN_CLOUD_KEY` from `.env`. Several Studios can be connected at once (this game's Lobby and Game, the old
   places), all possibly titled "Place1": `list_roblox_studios` names each with its `(placeId: N)`, and every call takes
-  that Studio's `studio_id` (Places table). Never edit an old place.
+  that Studio's `studio_id` (Places table). Never edit an old place. **An effects snippet**
+  (`Assets/effects/*/*_effects.luau`, which builds templates under `ReplicatedStorage.Effects`) goes in through it,
+  never pasted into the command bar by the user: `python3 tools/studio_mcp.py run game|lobby <snippet> ... --save`
+  runs each in that place's Edit DataModel and saves the place.
+- **Nothing per frame happens on the client at all** (no ability step, a class's look never drawn, no error each
+  frame) = the client never ignited: one module of `script.Controllers` failed to load, `Ignis.LoadDescendants` threw
+  and `Ignis.Ignite()` was never reached, so no controller's `OnStart` ran. Read the output's first lines for "already
+  registered" (2026-12-05: a lobby screen required GlobalClient Utils by the `StarterPlayer` path, which pulled in
+  GraphicsQualityController a second time). Client code requires a controller, or a Util that requires one, by the
+  `PlayerScripts` path only.
 - A pad that reaches the scripts but never moves or jumps the body = `StarterPlayer.CreateDefaultPlayerModule` left on
   in the saved place (Roblox injects its own PlayerModule beside ours; Rojo did not apply the project's false). Only a
   client probe can read it; the user turns it off and saves.
@@ -1046,9 +1124,10 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   no cursor, so tag a probe's lines and keep only the new ones, and stop the playtest at the first such error instead of
   waiting out the scene. A probe wraps its read in `pcall` and stops at its first failure: one that read
   `SurfaceAppearance.ColorMap` ("lacking capability Plugin") threw 543 times in a few seconds (2026-11-29).
-- What the Studio MCP creates or sets in a place (an Animation and its id, a model) lives in the open Studio until the
-  user saves: say so when handing over, and keep it re-creatable by a script (`place_build.py clips` for the
-  executions' clips). The Studio connected at the end of a task may not be the one it started on: `list_roblox_studios`
+- What the Studio MCP creates or sets in a place (an Animation and its id, a model, effect templates) is saved by me,
+  without asking (`save_place`: a new place version, never a publish), once the change is in; Studio refuses during a
+  playtest (`Busy`), so stop the one I started first. Keep it re-creatable by a script (`place_build.py clips` for
+  the executions' clips) and say which places were saved. The Studio connected at the end of a task may not be the one it started on: `list_roblox_studios`
   again before a last playtest.
 - A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole output read. A server
   call made in the first seconds of a playtest can quietly do nothing (a boss that would not arrive): read its result
@@ -1056,6 +1135,10 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   (`task.wait()`) in long work. `studio-shot` needs the Studio window on a visible desktop; when it is not, render the
   clip and the camera offline and say it was not seen. The MCP's `screen_capture` of a running playtest has drawn the
   UI over a black world (2026-12-03): judge the look offline then.
+- **The test profile is shared too**: another session's playtest can leave its class picked (`SelectedClass` is saved
+  as the playtest closes). Before measuring a class's look, read `EquipmentWearController.ClassOf` in the probe
+  (2026-12-05: a Witch's legs measured as the Lich's glide); to switch it, a server Script in the playtest sets it
+  through `DatabaseService.Update` and `ClassesService.SyncEquipped`, and the sessions are told.
 - **Other sessions use the same Studio.** Before a playtest or a live probe, `get_studio_state`: a playtest already
   running is somebody else's run, so wait for it. A `_G` value gone or a small `time()` between two calls means the
   server was restarted under you: stop, do not install the probe again over their run. Tell the busy sessions on this

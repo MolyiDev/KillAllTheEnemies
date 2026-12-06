@@ -1,7 +1,10 @@
 --!nonstrict
 -- The classes screen's stage (UIMatt.md, Classes › Stage Container), on his drawn rects at 1080 with x from the
 -- screen's middle: the class's name and rarity tag, the art behind the avatar (his two rings, or a Showcase look), the
--- floor, and the player's own avatar standing on it, turning slowly (avatarTurntable).
+-- floor, and the player's own avatar standing on it as the class would draw it (its size, its marks: the Minotaur's
+-- horns and tail, and how it carries itself: the Lich's glide, the Witch's broom), still until the player turns it
+-- (avatarTurntable).
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -10,6 +13,9 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
 local avatarTurntable = require(script.Parent.Parent.Parent.Parent.Utils.avatarTurntable)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
@@ -54,19 +60,57 @@ local Arrive = table.freeze({
 })
 
 -- How far in each piece is, 0 to 1: the rings and floor, the name (its slide, decelerated, and its fade, on its own
--- clock), the tag, the avatar.
+-- clock), the tag, the avatar; and whether the screen is drawn at all (open or leaving).
 export type TShown = {
 	Rings: () -> number,
 	Name: () -> number,
 	NameShown: () -> number,
 	Tag: () -> number,
 	Body: () -> number,
+	Drawn: () -> boolean,
 }
 
 local Stage = {}
 
 -- A class rarity's colour, word, and whether its tag is lettered in ink (Theme's).
 Stage.RARITIES = Theme.Rarities
+
+-- The folder `copy`'s worn pieces hang in, which the stage leaves out when it measures the body (avatarTurntable).
+local function wornFolder(copy: Model): Instance
+	local folder = copy:FindFirstChild(avatarTurntable.WORN_FOLDER)
+	if folder then return folder end
+	local made = Instance.new("Folder")
+	made.Name = avatarTurntable.WORN_FOLDER
+	made.Parent = copy
+	return made
+end
+
+-- A copy of `base` (the avatar at its own size, without marks) as `class` draws it: grown to its BodySize, wearing its
+-- marks, and gliding or seated on a broom as its players' bodies are. Those follow what the match keys them on (the
+-- Doom passive's client glides a Lich, the Midnight Ride kind's seats a Witch), so a class gets them by its abilities.
+local function dressed(base: Model, class: TData.TClass): Model
+	local copy = base:Clone()
+	local size = class.BodySize or 1
+	if math.abs(copy:GetScale() - size) > 1e-3 then copy:ScaleTo(size) end
+
+	if class.Marks then
+		local folder = wornFolder(copy)
+		for _, modelName in class.Marks do
+			for _, accessory in equipmentPieces.CloneModel(modelName) do
+				if not equipmentPieces.Attach(copy, accessory, folder) then accessory:Destroy() end
+			end
+		end
+	end
+
+	local isGliding = class.Passive ~= nil and class.Passive.Kind == "Doom"
+	local isRiding = class.Ultimate.Kind == "MidnightRide"
+	if not isGliding and not isRiding then return copy end
+	BodyPoseController.Adopt(copy)
+	if isGliding then BodyPoseController.Glide(copy, true) end
+	if isRiding then rideFx.Stage(copy, wornFolder(copy)) end
+
+	return copy
+end
 
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -80,9 +124,9 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- The stage for the class `classOf` gives (the one picked), its pieces as far in as `shown` says, its avatar turning
--- while `isActive` (its page is on show), `pieces` laid on it (the class's passive). Returns the stage and the avatar's
--- cheer, which the class's card calls too.
+-- The stage for the class `classOf` gives (the one picked), its pieces as far in as `shown` says, its avatar taking the
+-- hand while `isActive` (its page is on show), `pieces` laid on it (the class's passive). Returns the stage and the
+-- avatar's cheer, which the class's card calls too.
 function Stage.Build(
 	state: Types.TLobbyState,
 	classOf: () -> TData.TClass,
@@ -95,8 +139,26 @@ function Stage.Build(
 	local rarity = vide.derive(function()
 		return Stage.RARITIES[classOf().Rarity]
 	end)
+	-- The class on show's copy, made again as the class or the avatar changes; the last one is destroyed, and so is the
+	-- copy once the screen is no longer drawn: a gliding or seated one is posed every frame (BodyPoseController,
+	-- rideFx), and the screen takes a fresh avatar each time it opens.
+	local avatar = source(nil :: Model?)
+	vide.effect(function()
+		local base = if shown.Drawn() then state.Avatar() else nil
+		local class = classOf()
+		vide.untrack(function()
+			local old = avatar()
+			avatar(if base then dressed(base, class) else nil)
+			if old then old:Destroy() end
+		end)
+	end)
+	vide.cleanup(function()
+		local last = avatar()
+		if last then last:Destroy() end
+	end)
+
 	local view, celebrateAvatar = avatarTurntable.Build({
-		Avatar = state.Avatar,
+		Avatar = avatar,
 		IsActive = isActive,
 		Shown = shown.Body,
 		Frame = {

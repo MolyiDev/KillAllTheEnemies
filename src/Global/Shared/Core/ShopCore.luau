@@ -1,6 +1,6 @@
 -- The shop's catalog and its rules, the same on both sides (ShopService grants, ShopController shows): every offer,
--- what it holds and costs, the featured gun of the moment, and what the passes add. A pass or a bundle is kept in the
--- profile by its Name (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
+-- what it holds and costs, and what the passes add. A pass or a bundle is kept in the profile by its Name
+-- (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -9,10 +9,9 @@ local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- One thing an offer gives. "FeaturedGun" is the gun on show when it is paid for (ShopCore.FeaturedGun); "Equipment" a
--- piece by its Name.
+-- One thing an offer gives. "Equipment" is a piece by its Name.
 export type TContent = {
-	Kind: "Gems" | "Gun" | "Class" | "FeaturedGun" | "Equipment",
+	Kind: "Gems" | "Gun" | "Class" | "Equipment",
 	Amount: number?,
 	Name: string?,
 	ClassId: number?,
@@ -23,7 +22,7 @@ export type TSection = "Featured" | "Bundles" | "Gems" | "Passes"
 export type TOffer = {
 	Name: string,
 	Section: TSection,
-	-- The words on its card, his two lines for a featured one (the second in the accent).
+	-- The words on its card, his two lines for a class bundle (the second in the accent).
 	Title: string,
 	Subtitle: string?,
 	-- What the store page and the pass's row say.
@@ -38,18 +37,9 @@ export type TOffer = {
 	Contents: { TContent },
 	-- A paid random item (the daily spins): never offered where PolicyService restricts them.
 	IsRandomItem: boolean?,
-	-- The featured gun's rarity this product sells.
-	Rarity: string?,
 }
 
 local ShopCore = {}
-
--- The featured gun changes every three days, through the guns at the top of the ladder.
-ShopCore.FEATURED_SECONDS = 3 * 86400
-ShopCore.FEATURED_GUNS = table.freeze({
-	"Heavy Sniper",
-	"Machine Gun",
-})
 
 -- What VIP adds to the Gems a run pays.
 ShopCore.VIP_GEMS = 0.1
@@ -111,30 +101,6 @@ end
 
 -- In the order the screen shows them, section by section.
 ShopCore.OFFERS = table.freeze({
-	{
-		Name = "FeaturedLegendary",
-		Section = "Featured",
-		Title = "FEATURED",
-		Description = "The featured gun (it changes every 3 days), yours for good, plus 2,500 Gems.",
-		Robux = 449,
-		ProductId = EProducts.FeaturedLegendary,
-		GamePassId = 0,
-		GiftProductId = EProducts.GiftFeaturedLegendary,
-		Contents = { { Kind = "FeaturedGun" }, gems(2500) },
-		Rarity = "Legendary",
-	},
-	{
-		Name = "FeaturedMythic",
-		Section = "Featured",
-		Title = "FEATURED",
-		Description = "The featured Mythic gun (it changes every 3 days), yours for good, plus 5,000 Gems.",
-		Robux = 899,
-		ProductId = EProducts.FeaturedMythic,
-		GamePassId = 0,
-		GiftProductId = EProducts.GiftFeaturedMythic,
-		Contents = { { Kind = "FeaturedGun" }, gems(5000) },
-		Rarity = "Mythic",
-	},
 	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems.
 	{
 		Name = "MinotaurBundle",
@@ -174,12 +140,12 @@ ShopCore.OFFERS = table.freeze({
 		Name = "StarterPack",
 		Section = "Bundles",
 		Title = "STARTER PACK",
-		Description = "Grants the following, once:\n- Revolver\n- 5,000 Gems",
+		Description = "Grants the following, once:\n- Witch class\n- Revolver\n- 5,000 Gems",
 		Robux = 99,
 		ProductId = 0,
 		GamePassId = EGamePasses.StarterPack,
 		GiftProductId = EProducts.GiftStarterPack,
-		Contents = { gun("Revolver"), gems(5000) },
+		Contents = { { Kind = "Class", ClassId = EClassesIds.Witch }, gun("Revolver"), gems(5000) },
 	},
 	{
 		Name = "ArsenalBundle",
@@ -243,61 +209,28 @@ table.freeze(ShopCore.ByName)
 table.freeze(ShopCore.ByProduct)
 table.freeze(ShopCore.ByPass)
 
--- A gun kept for a bundle (TGun.Bundle) or the daily rewards (TGun.IsDailyPrize) is never the featured one.
-for _, name in ShopCore.FEATURED_GUNS do
-	local featured = LoadoutCore.ByName[name]
-	if featured and featured.Bundle then
-		warn(`[ShopCore] featured gun {name} is kept for the {featured.Bundle} bundle`)
-	elseif featured and featured.IsDailyPrize then
-		warn(`[ShopCore] featured gun {name} is kept for the daily rewards`)
-	end
-end
-
 -- Gems a Robux buys in the smallest pack: what a bundle's saving and a pack's bonus are measured against.
 local BASE_GEMS_PER_ROBUX = (ShopCore.ByName.GemsSmall.Contents[1].Amount :: number) / ShopCore.ByName.GemsSmall.Robux
-
--- The gun on show at `now` (os.time), and the seconds until the next one.
-function ShopCore.FeaturedGun(now: number): string
-	local turn = math.floor(now / ShopCore.FEATURED_SECONDS)
-	return ShopCore.FEATURED_GUNS[turn % #ShopCore.FEATURED_GUNS + 1]
-end
-
-function ShopCore.FeaturedSecondsLeft(now: number): number
-	return ShopCore.FEATURED_SECONDS - now % ShopCore.FEATURED_SECONDS
-end
-
--- The product that sells the gun on show at `now`: the one of its rarity.
-function ShopCore.FeaturedOffer(now: number): TOffer
-	local gunData = LoadoutCore.ByName[ShopCore.FeaturedGun(now)]
-	for _, offer in ShopCore.OFFERS do
-		if offer.Rarity == gunData.Rarity then return offer end
-	end
-
-	return ShopCore.ByName.FeaturedLegendary
-end
 
 -- Whether a game pass or a one-time bundle is in the profile.
 function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean
 	return profile.Entitlements[name] == true
 end
 
--- Whether `offer` cannot be bought again by this profile: a pass held, or the featured gun owned.
-function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer, now: number): boolean
+-- Whether `offer` cannot be bought again by this profile: a pass held.
+function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
 	if offer.GamePassId ~= 0 then return ShopCore.HasPass(profile, offer.Name) end
-	if offer.Rarity then return profile.Loadout.Owned[ShopCore.FeaturedGun(now)] ~= nil end
 	return false
 end
 
 -- Everything an offer gives, counted in Gems (a gun at its price). A class and a piece of equipment have no price.
-function ShopCore.GemsWorth(offer: TOffer, now: number): number
+function ShopCore.GemsWorth(offer: TOffer): number
 	local worth = 0
 	for _, content in offer.Contents do
 		if content.Kind == "Gems" then
 			worth += content.Amount :: number
 		elseif content.Kind == "Gun" then
 			worth += LoadoutCore.ByName[content.Name :: string].Price
-		elseif content.Kind == "FeaturedGun" then
-			worth += LoadoutCore.ByName[ShopCore.FeaturedGun(now)].Price
 		end
 	end
 
@@ -305,14 +238,14 @@ function ShopCore.GemsWorth(offer: TOffer, now: number): number
 end
 
 -- What an offer's worth would cost in the smallest Gem pack, in Robux.
-function ShopCore.WorthRobux(offer: TOffer, now: number): number
-	return ShopCore.GemsWorth(offer, now) / BASE_GEMS_PER_ROBUX
+function ShopCore.WorthRobux(offer: TOffer): number
+	return ShopCore.GemsWorth(offer) / BASE_GEMS_PER_ROBUX
 end
 
 -- How much cheaper an offer is than its worth in the smallest Gem pack, 0 to 1. A Gem pack's is its bonus over that
 -- pack instead (negative here, so the screen words it as a bonus).
-function ShopCore.Saving(offer: TOffer, now: number): number
-	local worthRobux = ShopCore.WorthRobux(offer, now)
+function ShopCore.Saving(offer: TOffer): number
+	local worthRobux = ShopCore.WorthRobux(offer)
 	if worthRobux <= 0 then return 0 end
 	return 1 - offer.Robux / worthRobux
 end

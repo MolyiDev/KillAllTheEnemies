@@ -155,6 +155,24 @@ local function pull(
 	return shift + span * ((within - distance) / distance)
 end
 
+-- Both empty hands on a bar (a broom ridden): each arm turned so its hand rests on top of its point (`up` the bar's
+-- up), sliding out of the shoulder as far as a gun's hold lets it, laid over the clip by `share` (0 to 1).
+function Aim.Grip(rig: Types.TRig, rightAt: Vector3, leftAt: Vector3, up: Vector3, share: number)
+	local torsoCFrame = rig.Torso.CFrame
+	local scale = rig.Scale
+	local slideIn, slideOut = Tune.ARM_SLIDE_IN * scale, Tune.ARM_SLIDE_OUT * scale
+	local inset, drop = Tune.HAND_INSET * scale, -Tune.GRIP_DROP * scale
+	for index = 1, 2 do
+		local joint = if index == 1 then rig.Right else rig.Left
+		local shoulder = if index == 1 then rig.RightShoulder else rig.LeftShoulder
+		local at = if index == 1 then rightAt else leftAt
+		local frame = torsoCFrame * shoulder.C0
+		local before = joint.Transform
+		reach(joint, shoulder, frame, handPoint(at, frame.Position, up, drop, inset), up, slideIn, slideOut)
+		if share < 1 then joint.Transform = before:Lerp(joint.Transform, share) end
+	end
+end
+
 -- The gun placed by its hold and aimed at `target` (the local body's, or along the smoothed aim when nil), then both
 -- arms on its grips. The grip weld's C0 is rewritten every frame, so the gun is where the solve put it whatever hand
 -- frame it was welded at. Every distance of the hold is the body's own size times (rig.Scale): the gun grows with it.
@@ -168,15 +186,23 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 		then target
 		else from + (rig.Root.CFrame * CFrame.Angles(0, rig.Yaw, 0) * CFrame.Angles(rig.Pitch, 0, 0)).LookVector * 100
 
-	-- The aim frame off the root, written from the torso: its twist and lean undone (in reverse of Motion.Pose's
-	-- order), then the aim's yaw and pitch. So the gun stays on the aim line while the body tips under it.
+	-- The aim frame off the root, written from the torso: its twist, lean and glide undone (in reverse of
+	-- Motion.Pose's order), then the aim's yaw and pitch. So the gun stays on the aim line while the body tips under
+	-- it.
 	local scale = rig.Scale
 	local torsoCFrame = rig.Torso.CFrame
+	-- Seated, the walk's lean is not drawn (Motion.Pose) and the seat's tilt is, so that is what is taken back.
+	local glide = rig.Glide
+	local walking = (if glide then 1 - glide.Share else 1) * (1 - rig.Seat)
 	local frame = torsoCFrame
 		* rig.PivotCFrame
 		* CFrame.Angles(0, -rig.Twist, 0)
-		* CFrame.Angles(0, 0, rig.LeanRoll)
-		* CFrame.Angles(rig.LeanPitch, 0, 0)
+		* CFrame.Angles(0, 0, rig.LeanRoll * walking)
+		* CFrame.Angles(rig.LeanPitch * walking, 0, 0)
+		* (if glide
+			then CFrame.Angles(0, 0, glide.DrawnRoll) * CFrame.Angles(glide.DrawnPitch, 0, 0)
+			else CFrame.identity)
+		* rig.SeatFrame.Rotation:Inverse()
 		* CFrame.Angles(0, rig.Yaw, 0)
 		* CFrame.Angles(rig.Pitch + rig.Kick, 0, 0)
 		* rig.UnpivotCFrame

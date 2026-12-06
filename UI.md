@@ -106,6 +106,14 @@ Notice's first round was sent back as "too childish when the UI is modern-lookin
   No story caught it: a story writes its sources by hand, never in the controller's order.
 - **A UDim's Offset is a whole number** (Position, Size, UICorner, UIPadding, a stroke's BorderOffset): 1.29 written
   there is 1. Only a Scale, a stroke's Thickness and a UIScale keep a fraction.
+- **So anything that moves slowly rides its Position's Scale, never `fromOffset(math.round(...))`** (2026-12-05: the
+  shop cards' drifting textures, the Heavy Sniper's chevrons and the Gems' dots, stood still and jumped a pixel every
+  few frames). A drift of 6-34 px a second is a tenth to half a px a frame; in an Offset it waits and snaps, under a
+  UIScale above 1 by more than a screen px. Work the move out in px as before and divide it by the parent's size in
+  the same units: `UDim2.fromScale(x / size.X, y / size.Y)` (`ShopController/Backdrop`'s `tile` and `smoke`, as
+  Ballarc's skill tree sky does). Rounding to whole px stays right for what must sit on the grid (an edge, a line, a
+  bob written only when it reaches another px to save the layout) and for sizes; a moving layer's write each frame
+  lays its ScreenGui out each frame, so keep it to the few layers that drift.
 
 ### Lines and borders in whole pixels (2026-11-30)
 
@@ -1309,7 +1317,8 @@ Round 4 (2026-11-24), after the reference shop (*Survive a Million Monkeys*) was
   Sandan's model leaning on it and the Starter crate with a Desert Eagle in front read as two pictures fighting. The
   bundle's gun is a line of what it gives; the Arsenal shows its four guns and no case.
 - **The featured offers are one hero card that turns** (`Cards.Hero`, `Parts.HERO`): the reference's carousel in his
-  FEATURED card. Both pages slide on one decelerating curve (parked off the card, never hidden), the title a beat
+  FEATURED card. Since 2026-12-05 it turns through the class bundles only: the featured gun's page, its countdown and
+  its products were taken out (the user's). Both pages slide on one decelerating curve (parked off the card, never hidden), the title a beat
   behind, the edge warming from one accent to the next, the coming page's chips punched, worth counted and strike
   drawn again, its ribbon slapping on as the last one is pulled. Arrows either side of pips under the thing on show;
   the lit pip fills over `PAGE_SECONDS` (7) and the page turns by itself, paused while the hand is on the card or
@@ -1333,9 +1342,9 @@ Round 5 (2026-11-24):
 - **No count-up on amounts.** The Gems and the bundle's WORTH rolling up from 0 were sent back: a number on a card is
   read, not watched.
 - **Anything that animates is anchored at its middle, or its left middle for a left-aligned piece**, never the top
-  left ("the top left gives the AI look"): the chips and VIP's perks punch from their left middle, the title lines
-  slide from it, the hero's pages and the arsenal's cells from their centres, a gift row grows inside its list slot
-  from the centre (a list places the slot; the row is a child anchored in it).
+  left ("the top left gives the AI look"): VIP's perks punch from their left middle (the chips are lit: Round 15),
+  the title lines slide from it, the hero's pages and the arsenal's cells from their centres, a gift row grows inside
+  its list slot from the centre (a list places the slot; the row is a child anchored in it).
 - **`GunPicture` fits the model to its box's HEIGHT** (the span times 1.2 over the vertical field of view), so a gun in
   a wide, short box comes out as long as the box is tall: the arsenal's cells drew 60 px guns in 330 x 74 boxes. A gun
   drawn big gets a tall box (312 px for about 260 px of gun) standing past its cell, transparent and unclipped.
@@ -1345,6 +1354,85 @@ Round 5 (2026-11-24):
   DOUBLE XP / EXTRA DAILY SPIN; the Black Market product is Featured Mythic Gun. The products' and passes' names,
   prices and icons on Roblox are set from `ShopCore` and `Assets/ui/store/make.py` with Tripwire's
   `update_developer_product` / `update_game_pass` (`imagePath`): a change to an offer is a change there too.
+
+Rounds 6 to 11 (2026-12-05), the cards' faces, after the user set ours beside *Survive a Million Monkeys*' again
+("underwhelming"): textures, gradients, colours and scenes first, the 3D models on the panels after.
+
+- **The bench** is `Parts.Looks` (written by `tools/uimatt/Shop.story.luau`'s controls before it builds; the game draws
+  `Parts.GAME_LOOKS`, still Showcase): Art Showcase / Themes / Bolted / Rays / BoltedRays / Tread / Bricks / Sparkle,
+  Hero Picture / Pose / Turntable / Move (`Stage.luau`, the class bundles in 3D). A painted look is
+  `ShopController/Backdrop.luau`: sets of pieces (`TSet`) over a gradient of the card's colour in three layers, behind
+  the picture (ZIndex 2), over it (3), and over the Arsenal's gun cells but under the words (4). Its pictures are
+  `Assets/ui/shop/backdrops/make.py` and `brew.py`, white or light-and-shade so the card's colour tints them, not
+  uploaded (the story points `Backdrop.IMAGES` at the files). Previews `Assets/ui/shop/preview/round6` to `round11`.
+- **Picked so far**: the saving as a red SAVE label over the price's right end, tilted left end up and right end down
+  (struck-through worth, ribbon and plaque deleted); EXCLUSIVE as red tags after a bundle's exclusive items and an
+  "N BUNDLE-ONLY" tag; no inner stroke on the price and gift; the Deep gradient (the accent full at the top, dark at the
+  foot), Duo (dark on the words' side, the accent on the picture's) under rays and spirals; **drop shadows under every
+  word on a painted face** (`Cards.faceWords`: a black copy 4 px down at 0.15: VIP's gold name was lost on gold rays);
+  Sparkle (a field of dots of every size almost at random, glints popping) for the Gem packs, Sparkle with the Duo
+  rays for the biggest pack; the Arsenal's bolted wall, turning sight and the scanner's line passing down; the
+  Starter Pack's sunburst over the whole card, turning as the old Showcase Rays did; the brewing passes' smoke over a
+  whirlpool turning in strokes (Themes' `BREWING`), with no bubbles.
+- **Never copy the reference's motifs**: the Arsenal's yellow-and-black warning stripes were "straight out copied" and
+  went. Its own scenes went the same way: a brick fire and torches for the Minotaur, a graveyard with fog and
+  lightning for the Lich, searchlights for the featured gun "went too much with what you saw on samm". Take the
+  principle (a backdrop that fits what is sold, moving), never the picture.
+- **Patterns alone are boring**: bolts, treads and bricks tiled flat were "just boring patterns"; what was liked moves
+  (rays turning, dots glinting, smoke rising, a spiral stirring, a line scanning).
+- **Themes are redone one offer at a time**, each from variants filmed on its own cards: brewing first (round 9 to 11).
+- **Bubbles were sent back twice.** Toy bubbles (thick rims, big white crescents, rainbow colours, squash-and-stretch,
+  dash bursts and droplets on the pop) were "too cartoonish / silly"; refined glass ones (hairline rim, soft highlight,
+  near white, a soft flash on the pop) were then left out for the smoke and spiral alone. A rising piece on a card 240
+  px tall has little room: it rises behind the picture, or round it, never over the words.
+- **Measure what a piece can be seen against before tuning it**: smoke at 0.4 and a glow at 0.55 vanished on the
+  card's own gradient, a spiral at 0.26 vanished on Duo's dark side; puffs and steam born at the picture's middle were
+  hidden behind it (the picture's top is near the card's).
+
+Offline, in rur (the cards' 3D stages and gun pictures):
+
+- **A ViewportFrame in rur needs `ROR_ROBLOX_CONTENT` as well as `RUR_ROBLOX_CONTENT`**: without it the Plastic
+  material's textures are missing and the whole viewport draws nothing, with no error.
+- **Group-owned meshes refuse offline delivery**: the story swaps every MeshPart under `Models.Guns` and
+  `Models.Equipment` for a Part with a SpecialMesh reading the local copies (`Assets/models/Guns/meshes/<id>`,
+  `Assets/models/Equipment/meshes/<id>(.png)`, the colour maps from `GunSources/BlockyPack/out/<gun>/color.png`), and
+  renders at `--time` 1 or later so they load.
+- **Film with `rur-native sequence --no-png --crop x,y,w,h`** (a 6 s film of two cards takes seconds), and read the
+  frames with ffmpeg into a sheet; a pop or a burst is judged 40 ms a frame.
+
+Rounds 12 to 14 (2026-12-05), the passes' own faces, then shipped:
+
+- **A piece that is SAMM's own motif goes, however small**: the Arsenal's ammo belt along the card's top "gives too
+  much the look samm already has".
+- **Each pass's face comes from what the pass is about**, as the brewing passes' smoke and stirring do, offered as
+  three looks per pass filmed side by side. Picked: VIP a quilted, stud-buttoned wall with a gold shine passing over it
+  ("pretty premium"), Double XP chevrons climbing with a wave of light up them, Double Luck drifting clovers with a gold
+  shimmer, Premium Rewards slanted shafts of light with gold motes, Extra Daily Spin the wheel's face spun up, coasting
+  to a stop and flashing as it lands. Sent back: a banknote rosette, satin, speed streaks, a honeycomb, an aurora, a
+  four-leaf vortex, a holo foil, a brick staircase, motion arcs.
+- **Motion that pulls the eye must be worth looking at**: a game show's chasing bulbs round Extra Daily Spin, even tied
+  to the wheel's beat, were "a lot in a thing that doesn't really give the player that much". The busiest motion
+  belongs to the offers that matter most.
+- **A light running through a pattern's own lines** is the tile drawn twice, the second copy under a UIGradient whose
+  Transparency band is moved by its Offset (`Backdrop`'s `Wave`): the band lights only the picture's pixels. A spin
+  that coasts starts its coast at the speed the spin-up ended (`spun`): a square's last slope is 2, Decelerate's
+  first is 3. A wheel of wedges turning more than half a wedge a frame reads as turning backwards: its spin was cut
+  from 540 to 360 degrees a cycle for that (worked out, not filmed).
+- Shipped as `Parts.GAME_LOOKS.Art = "Themes"`; the pictures it draws were uploaded by
+  `Assets/ui/shop/backdrops/upload.py`, which writes their ids into `Backdrop.IMAGES` and keeps an unchanged
+  picture's upload.
+
+Round 15 (2026-12-05), the chips "not smooth, reads as little snaps" on opening and on a hero page's turn:
+
+- **Words are never scaled to arrive or punch.** A word is drawn at `floor(TextSize x UIScale)` (rur's
+  `docs/layout.md`, measured in Studio) and a tag is as wide as its word, so a scaled piece of words moves in whole
+  sizes. The chips' 10% punch grew them 166 -> 171 -> 173 -> 180 -> 182 px in jumps with still frames between; the
+  card's deal grow from 0.94 held every word on it a size small, under any scale below 1, until all of them jumped
+  together on the frame it landed (the TIER tag 190 -> 199 px and 6 px across). The card now only drops and fades,
+  and a chip is lit as it arrives (the light swells and dies, `Bump` squared: a bare sine starts and stops at full
+  speed). Measured off 60 fps rur films (`compare.py film ... Enter|Turn 0 1 60 1`) by the width of one tag a frame;
+  films in `Assets/ui/shop/preview/round15-smooth-labels`. Still scaled with words, and so still stepping: the
+  arsenal's cells (5%, a step at the peak only), VIP's perks and the card's 1.2% punch on a grant.
 
 ### A Robux purchase's receipt (2026-11-23, rendered in rur, not playtested)
 
@@ -1361,7 +1449,7 @@ Play / Hurry / Done / Leave, Offline); previews in `Assets/ui/shop/preview/recei
 | Slam | Its reveal sound by price (Epic under 300 R$, Legendary under 800, else Mythic), one flash, one ring, a 6% sink and a 14 px dip, the light all out and cheering (Showcase Rays, 1300 px), its own art cheering | 0.46 |
 | Tab, name | THANK YOU! (his flat tag in the accent) grows in over the top edge; the name stamps down into the band from 1.6x | +0.1, +0.2 |
 | Lines | Each slides out from under the card and the lines above it, grows from 0.6, lands (Deal), rolls its count (8 Ticks), stamps (one flash, one ring, the count punched; a gun or class line PickLegendary, else PickRare); the Gems line's Gems burst into the pill | first +0.62, gaps 0.4 closing x0.9 to 0.2 |
-| Ribbon | FOREVER on a pass, NEW on the featured gun (Ribbon's own slap, Index Unlock) | +0.22 after the last line |
+| Ribbon | FOREVER on a pass (Ribbon's own slap, Index Unlock) | +0.22 after the last line |
 | Finale | The light and the art cheer again, the card thumps and the light crosses it | +0.25 |
 | AWESOME! | His green slab grows in from 0.6; idle, the light crosses the card every 2.6 s, nothing bobs | +0.35 |
 
@@ -14275,3 +14363,152 @@ The `Screen` spec grew, each field from a correction:
 - Keys taken: lobby cursor's HUD keys still work while it is up (`PushCursor` keys); the surprise gift's INVITE is L2
   (its picture sized to the slab, 20); a breathing HUD item (HEAL / NUKE ALL) wears Select and Select goes to it first.
   An upgrade card held by the pad keeps open thick corners over his white frame (closed, they read as the frame).
+
+## Kill All The Monsters: the shop's bundle shows (`ShopController/Stage/Show`, 2026-12-05, filmed in ror, live scene not playtested)
+
+A class bundle's hero page plays a scene of the class in action: its moves against the match's zombies, the lens
+moving as a boss scene's does, ending on a pose that plays on until the page turns. Seven rounds with the user went into
+the Minotaur's; this is what they settled, so the next bundle's (the Lich's) is one pass. The pipeline's own README is
+`Assets/ui/shop/show/README.md`.
+
+### One scene, two ways of showing it
+
+- The scene is game code: `Stage/Show/Director` runs it (beats, zombies, hero, lens), `Moves` (one function a move,
+  each drawing through the game's own effects modules on the game's own numbers), `Hero`, `Zombies`, `Keys` (keyed
+  motion joined on a cubic), and the bundle's scene data (`Minotaur.luau`: hero, floor, zombies, beats, lens keys, the
+  closing loop, what the class wears). `Parts.SHOWS` lists the bundles with one.
+- **Live in the card** (the game's look, `Parts.GAME_LOOKS.Hero = "Show"`): a ViewportFrame over the card's face, the
+  player's own avatar wearing the class's pieces, the lobby's zombie rigs and clips, and of the effects only what a
+  viewport draws (`Silent` answers every effects call and keeps the timing the moves wait on; a ViewportFrame draws no
+  particles, Beams or lights, but it does draw parts: the Ghost Axe's ghost as the weapon's mesh, its rectangle through
+  the game's `floorWarning`, and every blow's broken floor and thrown bricks, laid by the game's own code into pools in
+  the viewport's WorldModel). Free.
+- **Filmed** (`Assets/ui/shop/show/render.sh`): the same `Director` in ree with the real effects, a designed character,
+  for a VideoFrame (the "Film" look, `Parts.FILMS`, `Film.luau`). A video has no alpha, so the film carries the card's
+  face (`face.sh` renders it from the game's own `Backdrop`) and covers it. **Each video upload costs 2,000 Robux**, needs
+  an ID-verified creator and is not refunded if moderation refuses it: the user chose the live scene for that; never
+  plan a film as the default.
+
+### Order of work for a new bundle's show
+
+1. The scene module beside `Minotaur.luau` (and its `Parts.SHOWS` line, its `Worn` sets). Positions are studs on the
+   floor, the lens looks from +Z toward -Z; times are the scene's seconds.
+2. Any move it needs in `Moves`, through the class's own effects modules and Cores, and a `Silent` stand-in for every
+   effects function it calls (timing the same callbacks: an effect that calls `OnLanded` must still call it). **Every
+   piece of an effect that is a part goes into the live scene too** (the user: "those are parts so they can be in the
+   viewportframe"): the kind's floor breaking is one exported function taking where to put it (`minotaurFx.BreakFloor`,
+   `axeFx.BreakFloor`, `ghostAxeFx.BreakFloor`, the blow a kind lands as `frenzyFx.LandBlow`, `bullRushFx.DumpBlow`),
+   called from `Silent` with pools made in the WorldModel on its flat floor (`minotaurFx.NewRubble`: `brokenFloor` and
+   `thrownPieces` pools take a `TPlace`, `motorParts` a parent); a floor warning is `floorWarning.NewFlat` in the
+   world's folder with the kind's own draw calls. A new class exports its own the same way, never copies the numbers.
+3. `PROBE=1 sh render.sh <bundle>` and read every line of `out/probe.txt` before anything else (below).
+4. `LIVE=1 sh render.sh <bundle>`: the film of what the card plays. Show that; the full film only if a video is wanted.
+5. Lint, compile, `tools/uimatt/sweep.py Shop ShopStage`.
+
+### What the user asked for, round by round (the rules)
+
+- **The game's own pieces, never a look of our own**: its effects modules and kits, the match's zombie rigs and clips,
+  its ragdoll with its blasts and corpse numbers (fall, lie, sink, ash), Bull Rush's catch and throw numbers, the boss
+  scenes' camera path and the executions' shake, kick and drift. Every time a piece was written fresh it came back.
+- **Measure frame by frame before showing** ("it's like you didn't even measure"): the probe logs each zombie's root,
+  state and flash, the hero's parts, the axe against the head, torso, arms past the fist and horns, and the floor
+  warning. What it may still print is listed in the show's README (the game's own fast swings, blast throws).
+- **Zombies**: face their own +Z (placed backwards otherwise); arrive as match spawns do (dropped in, fading in); never
+  stand still for the whole scene (idle ones chase the hero, a crowd meant for a blow waits `Near` short of him, inside
+  its reach); are thrown and tumble about their middle, never about their feet; every one dies to some move.
+- **Camera**: smooth as the boss intros (keys on `cameraPath`, never eased key to key); never pulled wide: the card's
+  words cover its left 45%, so a beat's subjects stand together on the picture's side (`FocusX` 0.563), and a move's
+  direction is mirrored to put its crowd there rather than the lens pulling back; no orbit that reverses within a
+  second (the spline bows through the hero); the ending is close, from mid-thigh up as the shop's cards show their
+  characters (SAMM's Gunslinger is the user's reference), three-quarters on where a held thing's slope must read, low
+  and tilted a little for the hero shot.
+- **Motion**: as the R6 reference clips move (Animations.md 20: the torso leads, beats in order, sides never mirrored,
+  arms off the body, the head against the torso), every pose angle on a spring (`Hero` FOLLOW) so moves hand the body
+  over without a jump; a move that takes the weapon over starts from what the hero holds this frame (`Hero.Holding`),
+  never a blend toward a pose ("the axe just slides where it should be"); a hold is searched numerically against both
+  rigid arms, the torso, the round head, the class's pieces and the face as the lens sees it
+  (`Assets/ui/shop/show/plan/shoulder_plan.py`); "resting" on a shoulder means lying on it, sloping back.
+- **The ending is animated, not a still pose** (SAMM's cards always move): the Minotaur's is a trick (the axe tossed,
+  flipping, planted head first by his foot) and a lean on the planted axe, breathing, weight shifting, a snort. For a
+  film the idle is periodic (`Hero.TAIL_RATE` sets the loop: two tail swings, 5.712 s) and the lens still, so the game
+  jumps back seamlessly; measure the seam against an ordinary frame step.
+- Pixel-art pieces must read crisp (ror smooths them: below).
+- **Round 7** (the Minotaur's, after the live scene went in): the floor is Roblox's own square stud (light top and left
+  bevel, dark bottom and right, a soft shadow: `Assets/ui/shop/backdrops/show.py`), never round discs; a move into a
+  blow starts the blow on its way up (the axe raised from Frenzy's crouch and towering at the top of the leap: a move
+  can play the weapon's swing slower, `show.MotionRate`, so the game's own slam keys span the flight); a throw has a
+  wind-up the size of the flight it starts (a dip on bent knees with the fist low by the hip, the whip up to full
+  reach, the body rising and arching through it, the spin the way the arm turned it); nothing left over from the fight
+  in the ending (below); the film's background moves as the live card's does; "the most satisfying and juicier it can
+  be": the live scene draws every part an effect has.
+
+### Engine and tool facts this cost
+
+- ree, as the engine, gives an animated rig's bones back their clip's pose every frame: every body is written every
+  frame, and where it was placed is kept (`Zombies` `Placed`), never read back off the bone (a kill read the clip's
+  root and threw the body 14 studs).
+- A hit-stop leaves frames of a sliver of a second: a step that divides by the frame's time (the ragdoll's) runs on its
+  own fixed clock, or it goes NaN, and the recording freezes the body where it was.
+- `sightCast` looks through Transparency 1: a floor drawn only by its Decal is 0.999, or the effects find no floor
+  (the Ghost Axe's rectangle stood at the hips until it fell). A floor that is only a picture shows what sinks under it:
+  a sinking corpse fades.
+- ror ignores `ResampleMode = Pixelated` (also in upstream v0.12): `crisp.luau` swaps each colour map for an 8x nearest
+  copy in the filmed models only.
+- `KeyframeSequenceProvider` clips are offline only; in the game the clips are `ReplicatedStorage.Animations.Enemies`'
+  sets and the rigs `Models.Enemies`, which the lobby holds for the range.
+- **Nothing in the shop may parent a Highlight** (the match's bodies have the 255): a show's zombies keep theirs
+  unparented (`TKit.IsFlashed = false`).
+- **Require GlobalClient Utils by `Players.LocalPlayer.PlayerScripts`**, never by the StarterPlayer path: `bullRushFx`
+  reaches `GraphicsQualityController` through `fxBudget`, a second copy registered it twice and the whole Lobby client
+  stopped starting.
+- **An emitter whose part is out of view stops ageing its particles** (Roblox's, and ror copies it: its playback
+  masks an emitter's clock by its viewer key). A pooled emitter moved off to lay a print elsewhere left the Frenzy
+  landing's prints by the lens frozen through the whole closing loop. A scene names a moment after the fight, the lens
+  close on the hero (`Clear`), when the Director clears every emitter's particles. `CENSUS=<seconds> CENSUS_FROM=<s>
+  sh render.sh <bundle>` lists what is still drawn then and every burst since; ror's `playback.json` holds each
+  emitter's bursts and TimeScale changes for the film.
+- **A rigid arm's fist goes round the shoulder, never across it**: keys straight from the hip to over the head cut
+  through the shoulder, the arm slid into the body and the haft 0.6 into it. Put a key every quarter turn of the arm,
+  each at its reach (`axeMotion` `ARM_REACH` less `HAND_INSET`, 1.31 to 2.36 studs from the joint), and lean a held
+  weapon out from the arm along its swing.
+- **An effect's points are where the game puts them**: `axeFx.Slam`'s are world points on the floor from the feet
+  (AxeController's); the show built them from the origin and every slam was drawn 3.6 studs off.
+- The film's background is the card's face on show, moving (`face.sh <bundle> <Offer> <seconds> <fps> <dir>`: rur's
+  benchmark on a fixed clock with every frame saved); `compose.py` crossfades it over the loop's last half second into
+  the face at the loop's start, so a Roblox video jumping back meets the same background.
+- Shared for it: `GlobalClient/Utils/cameraPath` (moved from the Game place), `blasts.List()` (a scene's own blasts:
+  the shop's kills never throw the range's dummies), `ReplicatedStorage.buildGunTool` (the lobby project maps the
+  server's file there, so the shop holds a weapon exactly as a character does).
+
+- **What the card shows differs from the live film in two ways only**: the player's own avatar for the designed
+  character, and the ViewportFrame's lighting (its own `Ambient` and one `LightColor` from `LightDirection`, set in
+  `Show/init`; no sky, shadows or tone mapping), which ror cannot film from a recording (VFX.md 25): tune those three
+  numbers in a playtest beside `live_v2.mp4`. "Add it to the game" means the code in `Stage/Show`, which Rojo already
+  serves to the Lobby place; the film is never uploaded unless asked (2,000 Robux).
+
+Not yet: the live scene has not been playtested (its lighting and a phone's cost with ~25 animated
+bodies in a ViewportFrame); the game's own `axeMotion` puts the pommel 0.65 into the chest after a slam (reported, not
+fixed).
+
+## Kill All The Monsters: the AFK world's panel and the keeper's prompt (`AfkController`, 2026-12-05, rendered in rur, played in the AFK place's Studio)
+
+The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from the shared parts only.
+
+- **The panel** (`AfkController/Panel`): his glass `Panel` centred under the top row (`Hud.TOP_ROW_BOTTOM`, handed in
+  by `LobbyController` with its `Away` and `Landing`, so it slides with the HUD and steps aside under a screen). AFK
+  WORLD as a Panel title, the session's clock as gold `Heading.Info`, the Gems and XP chips (rendered pictures, Display
+  figures, a lavender word), a bar to the next payout with its countdown beside it, LOBBY as a `DarkPlate` with no
+  brackets of its own (inside the panel they stood on the panel's). The bar's fill is written only as it reaches a new
+  whole px, so the gui is not laid out every frame.
+- **A payout** (each interval): the bar flashes, a sheen crosses the panel, the gem rings once, `+2` and `+0.5%` lift
+  just past each chip's word (first placed over the title, where they read as clutter), and the Gems burst into the
+  HUD's counter and the XP into the level plate through `GemPayout`, held back from both until each piece lands, the
+  chip's figure counting up and its picture pulsing on each landing. Sound: Deal on the payout, Tick on each landing.
+- **The line under the panel**: gold for the idle move coming (the last minute before 19), pink for a move refused.
+- **The keeper's prompt** (`AfkController/Prompt`): Roblox draws nothing for a Custom prompt, so its key (`KeyBadge`,
+  the pad's glyph on a pad) and the prompt's own ActionText and ObjectText stand on a `DarkPlate` billboard over the
+  keeper's disc, growing in from 0.6. A tap presses it (`InputHoldBegin`). Studio's `screen_capture` does not draw a
+  BillboardGui made by client code (a plain red one did not show either), so it was judged in rur only.
+
+Story: `tools/uimatt/Afk.story.luau` (Rest, Enter, Payout, Idle, Failed, Covered, Prompt); renders in
+`Assets/ui/afk/preview/`.

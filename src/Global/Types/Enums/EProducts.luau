@@ -28,27 +28,22 @@ return table.freeze({
 	-- The HUD's buy-all items: heal and revive the whole squad, kill every enemy alive.
 	HealAll = 3734121481,
 	NukeAll = 3734121479,
-	-- The lobby's shop (ShopCore.OFFERS): Gem packs, the featured gun by its rarity, and a gift copy of every offer
+	-- The lobby's shop (ShopCore.OFFERS): Gem packs, and a gift copy of every offer
 	-- (the same price, granted to the player picked in the gift list; a game pass cannot be bought for somebody else).
 	GemsSmall = 3735378619,
 	GemsMedium = 3735378711,
 	GemsLarge = 3735378727,
 	GemsHuge = 3735378746,
 	GemsMega = 3735378761,
-	FeaturedLegendary = 3735378778,
-	FeaturedMythic = 3735378796,
 	GiftGemsSmall = 3735378878,
 	GiftGemsMedium = 3735378902,
 	GiftGemsLarge = 3735378923,
 	GiftGemsHuge = 3735378944,
 	GiftGemsMega = 3735378953,
-	GiftFeaturedLegendary = 3735379037,
-	GiftFeaturedMythic = 3735379054,
 	GiftStarterPack = 3735379100,
 	GiftArsenalBundle = 3735379120,
 	GiftMinotaurBundle = 3739919416,
-	-- 0 until it is made on Roblox: no gift button is drawn for it.
-	GiftLichBundle = 0,
+	GiftLichBundle = 3740362909,
 	GiftDoubleGems = 3735379234,
 	GiftDoubleXp = 3735379262,
 	GiftExtraSpin = 3735379280,

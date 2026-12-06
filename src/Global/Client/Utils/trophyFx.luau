@@ -20,7 +20,12 @@ local UP = Vector3.yAxis
 
 local Tune = table.freeze({
 	-- Counts a burst throws, by template and layer.
-	RIP = { Core = NumberRange.new(1, 1), Pixels = NumberRange.new(6, 9), Puffs = NumberRange.new(2, 3) },
+	RIP = {
+		Core = NumberRange.new(1, 1),
+		Pixels = NumberRange.new(4, 6),
+		Shade = NumberRange.new(2, 3),
+		Puffs = NumberRange.new(2, 3),
+	},
 	HANG = {
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(3, 5),
@@ -31,17 +36,29 @@ local Tune = table.freeze({
 		Glow = NumberRange.new(1, 1),
 		Ring = NumberRange.new(1, 1),
 		Bars = NumberRange.new(6, 8),
-		Bone = NumberRange.new(12, 16),
+		Bone = NumberRange.new(8, 11),
+		Shade = NumberRange.new(4, 5),
+		Slit = NumberRange.new(2, 3),
 		Embers = NumberRange.new(6, 9),
 		Puffs = NumberRange.new(3, 4),
 	},
-	FULL = { Core = NumberRange.new(1, 1), Ring = NumberRange.new(1, 1), Embers = NumberRange.new(14, 20) },
+	FULL = {
+		Core = NumberRange.new(1, 1),
+		Ring = NumberRange.new(1, 1),
+		Embers = NumberRange.new(10, 14),
+		Shade = NumberRange.new(4, 6),
+	},
 	QUAKE = {
 		Core = NumberRange.new(1, 1),
 		Glow = NumberRange.new(1, 1),
 		Shock = NumberRange.new(1, 1),
 		Echo = NumberRange.new(1, 1),
-		Shards = NumberRange.new(14, 18),
+		Shards = NumberRange.new(10, 13),
+		Shade = NumberRange.new(5, 6),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(3, 3),
+		Under = NumberRange.new(1, 1),
+		Scorch = NumberRange.new(1, 1),
 		Dust = NumberRange.new(10, 14),
 		Embers = NumberRange.new(8, 12),
 	},

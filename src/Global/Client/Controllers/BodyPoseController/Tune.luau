@@ -55,6 +55,13 @@ local Tune = {
 	STANCE_FREQUENCY = 17,
 	STANCE_DAMPING = 0.55,
 	STANCE_REST = 1e-3,
+	-- Seated astride (Seat): each thigh lifted SEAT_THIGH radians forward and splayed SEAT_SPLAY out about its hip,
+	-- eased there at SEAT_RATE.
+	SEAT_THIGH = 1.1,
+	SEAT_SPLAY = 0.38,
+	SEAT_RATE = 9,
+	-- Holding a bar seated (Aim.Grip), the hand rests this far over it.
+	GRIP_DROP = 0.3,
 	-- Head nearer the target than this, or the aim is taken along the look instead.
 	MIN_TARGET_DISTANCE = 2,
 	-- Lean: at full walk speed, and at full acceleration (studs/s/s), forward and sideways. The sum is held to

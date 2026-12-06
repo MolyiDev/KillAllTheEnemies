@@ -31,13 +31,26 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Afterglow = NumberRange.new(1, 1),
 		Rays = NumberRange.new(12, 16),
+		-- A crack is every shot: the deep tones are swapped in, not added (VFX.md 68).
+		DarkRays = NumberRange.new(5, 6),
 		Streaks = NumberRange.new(10, 14),
 		Pops = NumberRange.new(4, 6),
-		Pixels = NumberRange.new(8, 12),
-		Glints = NumberRange.new(6, 9),
+		Pixels = NumberRange.new(6, 8),
+		Shade = NumberRange.new(3, 4),
+		Glints = NumberRange.new(5, 7),
 	},
-	MARK = { Wash = NumberRange.new(1, 1), Puffs = NumberRange.new(4, 6), Grit = NumberRange.new(6, 9) },
-	SNAP = { Core = NumberRange.new(1, 1), Rays = NumberRange.new(5, 7), Pixels = NumberRange.new(7, 10) },
+	MARK = {
+		Wash = NumberRange.new(1, 1),
+		Puffs = NumberRange.new(4, 6),
+		Grit = NumberRange.new(6, 9),
+		Scuff = NumberRange.new(1, 1),
+	},
+	SNAP = {
+		Core = NumberRange.new(1, 1),
+		Rays = NumberRange.new(5, 7),
+		Pixels = NumberRange.new(5, 7),
+		Shade = NumberRange.new(2, 3),
+	},
 	WELT = { Pixels = NumberRange.new(3, 5), Core = NumberRange.new(1, 1) },
 	GLINT = { Glint = NumberRange.new(1, 1), Pixels = NumberRange.new(1, 2) },
 	-- First person draws a quarter of the size near the eye (VFX.md 46); the crack itself is far down the line, so it
@@ -59,7 +72,7 @@ type TRibbon = { Carrier: Weld, Root: Attachment, Tip: Attachment, Trail: Trail,
 -- A crack's light along the lash: a Beam between two attachments, fading.
 type TFlash = { Beam: Beam, From: Attachment, To: Attachment, BornAt: number, Width: number }
 
-local kit = kitLayers.New({ Wash = true })
+local kit = kitLayers.New({ Wash = true, Scuff = true })
 local ribbons: { [any]: TRibbon } = {}
 local flashes: { TFlash } = {}
 local spareFlashes: { TFlash } = {}

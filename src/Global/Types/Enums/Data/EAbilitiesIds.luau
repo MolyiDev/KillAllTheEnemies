@@ -10,4 +10,7 @@ return table.freeze({
 	CorpseLance = 7,
 	GraveGrasp = 8,
 	Doomsday = 9,
+	PotionToss = 10,
+	Cauldron = 11,
+	MidnightRide = 12,
 })

@@ -43,6 +43,10 @@ local IS_DEATH = END.Left == "DeathLeft"
 local Tune = table.freeze({
 	RISE = {
 		Core = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 6),
+		DarkSlit = NumberRange.new(2, 3),
+		Shell = NumberRange.new(14, 18),
+		Shade = NumberRange.new(6, 8),
 		Puffs = NumberRange.new(10, 14),
 		Chips = NumberRange.new(22, 30),
 		Geyser = NumberRange.new(12, 18),
@@ -51,8 +55,10 @@ local Tune = table.freeze({
 	},
 	RAKE = {
 		Core = NumberRange.new(1, 1),
-		Bars = NumberRange.new(4, 6),
+		Slit = NumberRange.new(1, 2),
+		Bars = NumberRange.new(3, 5),
 		Sparks = NumberRange.new(5, 8),
+		Shade = NumberRange.new(2, 3),
 		Chips = NumberRange.new(5, 8),
 		Puffs = NumberRange.new(2, 3),
 	},

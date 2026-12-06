@@ -52,7 +52,9 @@ local OFFERS = {
 	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
 	{ Label = "Arsenal bundle", Offer = "ArsenalBundle", Giver = "", Refund = 0 },
 	{ Label = "Starter pack, gun owned", Offer = "StarterPack", Giver = "", Refund = 1500 },
-	{ Label = "Featured gun", Offer = "FeaturedLegendary", Giver = "", Refund = 0 },
+	{ Label = "Lich bundle", Offer = "LichBundle", Giver = "", Refund = 0 },
+	-- Five lines: the tallest receipt, shrunk to fit under the Gems counter.
+	{ Label = "Lich bundle, guns owned", Offer = "LichBundle", Giver = "", Refund = 26000 },
 	{ Label = "VIP", Offer = "Vip", Giver = "", Refund = 0 },
 	{ Label = "Double Gems, gift received", Offer = "DoubleGems", Giver = "Builderman", Refund = 0 },
 	{ Label = "Double Luck", Offer = "Luck", Giver = "", Refund = 0 },
@@ -110,7 +112,7 @@ local function bench(target: Frame, label: string, moment: string, isOffline: bo
 			Receiver = pick.Receiver,
 			Refund = pick.Refund,
 			IsRestricted = false,
-		}, ShopCore.FeaturedGun(os.time()))
+		})
 
 	local start = os.clock() + MOMENT_AT
 	local plan = Receipts.Plan(receipt, start)

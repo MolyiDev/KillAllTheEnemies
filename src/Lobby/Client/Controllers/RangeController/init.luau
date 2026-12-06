@@ -40,6 +40,7 @@ local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fo
 local lichFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lichFx)
 local minotaurFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.minotaurFx)
 local orbitalFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.orbitalFx)
+local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
 local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
@@ -363,6 +364,7 @@ local function gather()
 	lichFx.SetFloorParams(params)
 	minotaurFx.SetFloorParams(params)
 	orbitalFx.SetFloorParams(params)
+	witchFx.SetFloorParams(params)
 end
 
 -- How far over a dummy a trick's shove knocked down is (0 standing, 1 flat on its back, a little under 0 as it rocks

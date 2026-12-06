@@ -86,6 +86,12 @@ export type TField = {
 
 	-- The character's max health raised by `amount` (lowered with a negative one).
 	AddMaxHealth: (characterEntity: jecs.Entity<any>, amount: number) -> (),
+	-- Every player standing where abilities play, the caster too, as casters, into `out` (cleared), which is returned:
+	-- who a heal can reach. Each record is new, never reused: a kind may keep one (a bottle in the air its teammate).
+	Standing: (out: { TCaster }) -> { TCaster },
+	-- `player`'s health and max health as the place keeps them (the range's own), and `amount` of it given back.
+	HealthOf: (player: Player) -> (number, number),
+	Heal: (player: Player, amount: number) -> (),
 }
 
 export type TCaster = {

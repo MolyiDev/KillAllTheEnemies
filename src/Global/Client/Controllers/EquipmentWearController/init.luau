@@ -107,6 +107,21 @@ function EquipmentWearController.ClassOf(player: Player): number
 	return drawnClasses[player] or 0
 end
 
+-- The accessories of the class's marks drawn on `character` (TClass.Marks): the classes screen copies the body
+-- without them and puts on the marks of the class on show.
+function EquipmentWearController.MarksOn(character: Model): { Accessory }
+	local found = {}
+	local wearer = wearers[character]
+	if not wearer then return found end
+	for _, worn in wearer.Marks do
+		for _, part in worn.Parts do
+			table.insert(found, part.Accessory)
+		end
+	end
+
+	return found
+end
+
 -- The SurfaceAppearances of the pieces drawn on `character` whose trick is `trick` (TEquipment.Trick), for their glow
 -- (EquipmentTricksController); empty when none is drawn (a slot drawn bare, or as a cosmetic of another piece).
 function EquipmentWearController.SurfacesOf(character: Model, trick: TData.TEquipmentTrick): { SurfaceAppearance }

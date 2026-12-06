@@ -188,6 +188,8 @@ local clipGaits: { [string]: string } = {}
 -- plays forward, and a backpedal plays the walk backwards (BodyPoseController), so stepBackwards steps on these.
 local markerTimes: { [string]: { number } } = {}
 local footsteps: { [Model]: TFootsteps } = {}
+-- Bodies whose feet are off the floor for show (a Witch on her broom): their steps are neither heard nor seen.
+local hushed: { [Model]: true } = {}
 -- Every floor's gaits, resolved once in OnStart, so a step reads two tables instead of walking the tree by name.
 local gaitsByMaterial: { [Enum.Material]: TGaits } = {}
 local defaultGaits: TGaits = {}
@@ -201,8 +203,15 @@ for _, animation in AnimationsFolder:GetDescendants() do
 	clipGaits[animation.AnimationId] = if isRun then "Run" else "Walk"
 end
 
--- The floor under the root, or nil in the air.
+-- `model`'s steps, jumps and landings go quiet and leave no dust (its feet are drawn off the floor), or (false) come
+-- back.
+function FootstepsController.Hush(model: Model, isHushed: boolean)
+	hushed[model] = if isHushed then true else nil
+end
+
+-- The floor under the root, or nil in the air (or for a hushed body: every step, jump and landing asks this first).
 local function floorUnder(state: TFootsteps, isLanding: boolean?): RaycastResult?
+	if hushed[state.Root.Parent :: Model] then return nil end
 	local reach = state.ProbeReach + (if isLanding then Tune.PROBE_LANDING else 0)
 	local probe = Vector3.new(0, -reach, 0)
 	local origin, params = state.Root.Position, state.RayParams
@@ -591,6 +600,7 @@ FootstepsController.OnCharacterAdded = function(character: TCharacter.TCharacter
 end :: TCharacterEvents.OnCharacterAdded
 
 FootstepsController.OnCharacterRemoving = function(character: TCharacter.TCharacter)
+	hushed[character] = nil
 	local state = footsteps[character]
 	if not state then return end
 	footsteps[character] = nil

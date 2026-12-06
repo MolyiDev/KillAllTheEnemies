@@ -15,9 +15,9 @@ local KIT = "StepFx"
 -- Which of a floor's colours each layer is drawn in; a layer not named keeps its template's.
 local RECOLORED: { [string]: { [string]: string } } = table.freeze({
 	Step = { Puffs = "Dust", Pixels = "Tint" },
-	Skid = { Puffs = "Dust", Pixels = "Tint" },
-	Jump = { Frame = "Hot", Puffs = "Dust", Pixels = "Tint" },
-	Land = { Shock = "Hot", Echo = "Tint", Puffs = "Dust", Pixels = "Hot" },
+	Skid = { Puffs = "Dust", Pixels = "Paint", Shade = "Shade" },
+	Jump = { Frame = "Hot", Puffs = "Dust", Pixels = "Paint" },
+	Land = { Shock = "Hot", Echo = "Tint", Puffs = "Dust", Pixels = "Paint", Shade = "Shade" },
 })
 
 local Tune = table.freeze({
@@ -43,7 +43,8 @@ local Tune = table.freeze({
 	-- A hard turn at its sharpest (straight back); a gentler one throws SKID_LEAST of it. The dust leaves in a fan
 	-- this wide (radians) about the way the body was going, from this far ahead of the feet.
 	SKID_PUFFS = NumberRange.new(6, 8),
-	SKID_PIXELS = NumberRange.new(6, 9),
+	SKID_PIXELS = NumberRange.new(4, 6),
+	SKID_SHADES = NumberRange.new(2, 3),
 	SKID_LEAST = 0.6,
 	SKID_ARC = 1.3,
 	SKID_AHEAD = 0.5,
@@ -52,7 +53,8 @@ local Tune = table.freeze({
 	JUMP_PIXELS = NumberRange.new(4, 6),
 	-- A touchdown at strength 0 (a jump on the flat); at 1 everything is this many times as large and as many.
 	LAND_PUFFS = NumberRange.new(8, 10),
-	LAND_PIXELS = NumberRange.new(9, 13),
+	LAND_PIXELS = NumberRange.new(6, 9),
+	LAND_SHADES = NumberRange.new(3, 4),
 	LAND_BRICKS = NumberRange.new(2, 3),
 	LAND_HEAVY_SCALE = 1.5,
 	LAND_HEAVY_BRICKS = 2.2,
@@ -73,6 +75,9 @@ local Tune = table.freeze({
 	-- What glows is the floor's colour this far toward white, and its dust further: paint, not light.
 	TINT_LIGHTEN = 0.2,
 	DUST_LIGHTEN = 0.35,
+	-- The floor's deep tone (its colour times this): what a thrown pixel cools to while still solid, and the unlit
+	-- third of a burst (VFX.md 68: a deep tone among the bright).
+	DEEP_SHARE = 0.55,
 })
 
 -- One copy of a template under Workspace.Terrain, where an attachment's CFrame is its world CFrame: its emitters by
@@ -181,6 +186,7 @@ local function colorFor(pool: TPool, copy: TCopy, color: Color3)
 	if not colors then
 		local white = Color3.new(1, 1, 1)
 		local tint = color:Lerp(white, Tune.TINT_LIGHTEN)
+		local deep = Color3.new(color.R * Tune.DEEP_SHARE, color.G * Tune.DEEP_SHARE, color.B * Tune.DEEP_SHARE)
 		colors = {
 			Dust = ColorSequence.new(color:Lerp(white, Tune.DUST_LIGHTEN)),
 			Tint = ColorSequence.new(tint),
@@ -189,6 +195,13 @@ local function colorFor(pool: TPool, copy: TCopy, color: Color3)
 				ColorSequenceKeypoint.new(Tune.HOT_SHARE, tint),
 				ColorSequenceKeypoint.new(1, tint),
 			}),
+			Paint = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Tune.HOT),
+				ColorSequenceKeypoint.new(Tune.HOT_SHARE, tint),
+				ColorSequenceKeypoint.new(0.6, color),
+				ColorSequenceKeypoint.new(1, deep),
+			}),
+			Shade = ColorSequence.new(deep),
 		}
 		floorColors[key] = colors
 	end
@@ -343,6 +356,7 @@ function stepFx.Skid(position: Vector3, normal: Vector3, color: Color3, along: V
 	)
 	copy.Attachment.CFrame = facing(center, (ahead + normal * Tune.SKID_KICK_UP).Unit)
 	emit(copy, "Pixels", roll(Tune.SKID_PIXELS, amount))
+	emit(copy, "Shade", roll(Tune.SKID_SHADES, amount))
 end
 
 -- A body leaves the floor at `position`: a square ring snapping open under it, dust pushed out all round, and pixels
@@ -384,6 +398,7 @@ function stepFx.Land(position: Vector3, normal: Vector3, color: Color3, strength
 	emit(copy, "Shock", 1)
 	emit(copy, "Echo", 1)
 	emit(copy, "Pixels", roll(Tune.LAND_PIXELS, scale))
+	emit(copy, "Shade", roll(Tune.LAND_SHADES, scale))
 
 	local bricks = found.Bricks
 	local wanted = roll(Tune.LAND_BRICKS, 1 + (Tune.LAND_HEAVY_BRICKS - 1) * strength)

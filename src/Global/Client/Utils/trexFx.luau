@@ -15,6 +15,7 @@ local burstLayers = require(script.Parent.burstLayers)
 local kitLayers = require(script.Parent.kitLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local fxBudget = require(script.Parent.fxBudget)
+local fxLater = require(script.Parent.fxLater)
 
 local trexFx = {}
 
@@ -90,6 +91,8 @@ local FLOOR_LAYERS = {
 	Dust = { To = EARTH, Share = 0.35 },
 	FloorPixels = { To = WHITE, Share = 0.2 },
 	Pixels = { To = WHITE, Share = 0.2 },
+	-- The floor's pixels in its deep tone (VFX.md 68): the floor darkened, so they read on sand.
+	FloorShade = { To = Color3.fromRGB(34, 28, 22), Share = 0.55 },
 }
 -- Of those, the ones a template has whose `Pixels` is its own green, not the floor's.
 local OWN_PIXELS = { Stomp = true, Launch = true, Bite = true, Rise = true, Rattle = true, Fall = true, Snap = true }
@@ -97,7 +100,18 @@ local OWN_PIXELS = { Stomp = true, Launch = true, Bite = true, Rise = true, Ratt
 -- The layers lying on the floor (rings and light), grown by a copy's size itself; the rest are thrown that much faster.
 -- A ring round a body (Ring) or thrown ahead (the roar's Wave) is a ring too: sized whole, it keeps its speed, so a
 -- worn piece's roar still carries as far.
-local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true, Ring = true, Wave = true }
+local FLOOR_SIZED = {
+	Wash = true,
+	Bloom = true,
+	Core = true,
+	Shock = true,
+	Echo = true,
+	Ring = true,
+	Wave = true,
+	Under = true,
+	Scorch = true,
+}
+local ONE = NumberRange.new(1, 1)
 
 local Tune = table.freeze({
 	-- Past this from the camera nothing is thrown; the body itself is still drawn.
@@ -110,7 +124,8 @@ local Tune = table.freeze({
 	LIFT = 0.1,
 	-- A footfall: walking, and at a run (strength 1.5). Everything scales with strength.
 	STEP_DUST = NumberRange.new(7, 9),
-	STEP_PIXELS = NumberRange.new(3, 5),
+	STEP_PIXELS = NumberRange.new(2, 4),
+	STEP_FLOOR_SHADE = NumberRange.new(1, 2),
 	STEP_BRICKS = NumberRange.new(0, 2),
 	-- A stamp at size 1 (the Stomp); bigger or smaller (a Quake's beats) throws that many times as much.
 	STOMP_PILLAR = NumberRange.new(14, 18),
@@ -119,6 +134,25 @@ local Tune = table.freeze({
 	STOMP_DUST = NumberRange.new(12, 15),
 	STOMP_FLOOR_PIXELS = NumberRange.new(12, 16),
 	STOMP_BRICKS = NumberRange.new(8, 11),
+	-- What the sweep added to each burst (VFX.md 68, PlanVfx.md): its first frame's long bars light and dark (Slit,
+	-- DarkSlit), a deep ring under the shock (Under), a deep third of its pixels (Shade), a body (Molten), glints, the
+	-- floor's pixels in its deep tone (FloorShade) and the floor charred for seconds (Scorch). A layer of one is thrown
+	-- once at any size. A kit pasted before them has none of these layers and draws as it did.
+	STOMP_ADDED = table.freeze({
+		Slit = NumberRange.new(5, 6),
+		DarkSlit = NumberRange.new(3, 4),
+		Under = ONE,
+		Scorch = ONE,
+		Shade = NumberRange.new(12, 15),
+		Molten = NumberRange.new(7, 9),
+		Glints = NumberRange.new(6, 8),
+		FloorShade = NumberRange.new(5, 7),
+	}),
+	-- Beats of a blow on the floor: the stud bricks it throws this long after the flash (not born under it), its dust
+	-- thrown flat round it this long after, so many puffs at size 1.
+	BRICKS_AT = 0.06,
+	DUST_AT = 0.07,
+	STOMP_DUST_RING = 10,
 	-- The reach its template is baked to (the Stomp's circle), its crater out to this share of it, standing this long;
 	-- a stamp this big or more blinks the screen.
 	STOMP_RADIUS = 13.75,
@@ -133,14 +167,21 @@ local Tune = table.freeze({
 	FRONT_RAYS = 14,
 	FRONT_BRICK_CHANCE = 0.3,
 	FRONT_DUST_CHANCE = 0.6,
+	FRONT_SHADE_CHANCE = 0.5,
 	-- A slab of floor lifted where it passes, at this chance a point (times its strength), facing its middle.
 	FRONT_SLAB_CHANCE = 0.3,
 	FRONT_SLAB_HOLD = 0.3,
 	-- The bite and what it throws.
-	BITE_SPRAY = NumberRange.new(18, 24),
+	BITE_SPRAY = NumberRange.new(14, 18),
 	BITE_FLECKS = NumberRange.new(10, 14),
 	BITE_DUST = NumberRange.new(9, 12),
 	BITE_BRICKS = NumberRange.new(4, 6),
+	BITE_ADDED = table.freeze({
+		Slit = NumberRange.new(3, 4),
+		DarkSlit = NumberRange.new(2, 2),
+		Shade = NumberRange.new(6, 8),
+	}),
+	BITE_FLOOR_SHADE = NumberRange.new(3, 4),
 	BITE_CRATER = 5,
 	-- The maw: its jaws hinged this far behind where it bites (half the template's MAW_LENGTH, so the bite is the
 	-- middle of the U), this far apart at the hinge. It fades in over IN, opens to ANGLE (the lower jaw LOWER of
@@ -163,19 +204,26 @@ local Tune = table.freeze({
 	MAW_GREEN = Color3.fromRGB(60, 230, 100),
 	MAW_HOT = Color3.fromRGB(240, 255, 232),
 	-- The tail: thrown a second while it sweeps, and dust under the tip when it is this near the floor.
-	TAIL_TRAIL_RATE = 140,
+	TAIL_TRAIL_RATE = 100,
+	TAIL_SHADE_RATE = 40,
 	TAIL_FLECKS_RATE = 40,
 	TAIL_DUST_RATE = 34,
 	TAIL_FLOOR = 7,
 	-- A scrape, and a snort.
 	SCRAPE_DUST = NumberRange.new(4, 6),
-	SCRAPE_PIXELS = NumberRange.new(4, 7),
+	SCRAPE_PIXELS = NumberRange.new(3, 5),
+	SCRAPE_FLOOR_SHADE = NumberRange.new(1, 2),
 	SCRAPE_SPARKS = NumberRange.new(3, 5),
 	SCRAPE_BRICKS = NumberRange.new(0, 2),
 	SNORT_BREATH = NumberRange.new(5, 7),
 	SNORT_PIXELS = NumberRange.new(5, 8),
 	-- A volley's launch off its back, and a spine.
-	LAUNCH_PIXELS = NumberRange.new(14, 18),
+	LAUNCH_PIXELS = NumberRange.new(11, 14),
+	LAUNCH_ADDED = table.freeze({
+		Slit = NumberRange.new(3, 3),
+		DarkSlit = NumberRange.new(2, 2),
+		Shade = NumberRange.new(4, 5),
+	}),
 	LAUNCH_BONE = NumberRange.new(6, 9),
 	SPINES = 24,
 	SPINE_ARC = 14,
@@ -190,7 +238,18 @@ local Tune = table.freeze({
 	SPINE_LET_GO = 0.3,
 	SPINE_CRATER = 3.4,
 	SPINE_CRATER_HOLD = 1.2,
-	SPINE_PIXELS = NumberRange.new(12, 16),
+	SPINE_PIXELS = NumberRange.new(10, 13),
+	SPINE_ADDED = table.freeze({
+		Slit = NumberRange.new(3, 3),
+		DarkSlit = NumberRange.new(2, 2),
+		Under = ONE,
+		Scorch = ONE,
+		Shade = NumberRange.new(4, 6),
+		Flecks = NumberRange.new(5, 7),
+		FloorShade = NumberRange.new(2, 3),
+	}),
+	SPINE_DUST_RING = 6,
+	SPINE_DUST_SIZE = 0.45,
 	SPINE_DUST = NumberRange.new(6, 8),
 	SPINE_FLOOR_PIXELS = NumberRange.new(6, 9),
 	SPINE_BRICKS = NumberRange.new(2, 3),
@@ -199,6 +258,7 @@ local Tune = table.freeze({
 	SINK_DUST = NumberRange.new(10, 13),
 	SINK_FLOOR_PIXELS = NumberRange.new(10, 14),
 	SINK_BRICKS = NumberRange.new(6, 9),
+	SINK_FLOOR_SHADE = NumberRange.new(3, 5),
 	CRACK_RISE = NumberRange.new(2, 4),
 	CRACK_BRICK_CHANCE = 0.35,
 	-- Each step of the crack pushes a slab up either side of it (at this chance), this far out, facing it.
@@ -235,8 +295,21 @@ local Tune = table.freeze({
 	RISE_FLOOR_PIXELS = NumberRange.new(18, 24),
 	RISE_BRICKS = NumberRange.new(16, 20),
 	RISE_BONES = NumberRange.new(6, 8),
+	RISE_ADDED = table.freeze({
+		Slit = NumberRange.new(6, 7),
+		DarkSlit = NumberRange.new(4, 4),
+		Under = ONE,
+		Scorch = ONE,
+		Shade = NumberRange.new(12, 15),
+		Molten = NumberRange.new(8, 10),
+		Glints = NumberRange.new(8, 10),
+		FloorShade = NumberRange.new(7, 9),
+	}),
+	RISE_DUST_RING = 12,
+	RISE_DUST_SIZE = 1.1,
 	RATTLE_BONE = NumberRange.new(10, 14),
 	RATTLE_PIXELS = NumberRange.new(8, 12),
+	RATTLE_SHADE = NumberRange.new(3, 4),
 	-- The roar: a ring of its sound every this often, breath and steam a second.
 	ROAR_WAVE_SECONDS = 0.13,
 	ROAR_BREATH_RATE = 120,
@@ -251,6 +324,11 @@ local Tune = table.freeze({
 	BREAK_PIXELS = NumberRange.new(44, 52),
 	BREAK_FLECKS = NumberRange.new(20, 26),
 	BREAK_SHARDS = NumberRange.new(22, 28),
+	BREAK_ADDED = table.freeze({
+		Slit = NumberRange.new(6, 7),
+		DarkSlit = NumberRange.new(4, 4),
+		Shade = NumberRange.new(15, 18),
+	}),
 	-- A shield in another colour (a spider's red) turns each of the kit's greens to its hue, this much more saturated:
 	-- the kit's deepest green (0.71) comes out the spider's red (0.84), its whites stay white.
 	SHIELD_SATURATION = 1.18,
@@ -260,6 +338,11 @@ local Tune = table.freeze({
 	SNAP_PIXELS = NumberRange.new(14, 18),
 	SNAP_BONE = NumberRange.new(8, 10),
 	SNAP_BONES = NumberRange.new(3, 4),
+	SNAP_ADDED = table.freeze({
+		Slit = NumberRange.new(3, 3),
+		DarkSlit = NumberRange.new(2, 2),
+		Shade = NumberRange.new(5, 6),
+	}),
 	-- The fall.
 	FALL_PILLAR = NumberRange.new(36, 44),
 	FALL_PIXELS = NumberRange.new(36, 44),
@@ -269,6 +352,18 @@ local Tune = table.freeze({
 	FALL_FLOOR_PIXELS = NumberRange.new(20, 26),
 	FALL_BRICKS = NumberRange.new(16, 20),
 	FALL_BONES = NumberRange.new(18, 22),
+	FALL_ADDED = table.freeze({
+		Slit = NumberRange.new(7, 8),
+		DarkSlit = NumberRange.new(5, 5),
+		Under = ONE,
+		Scorch = ONE,
+		Shade = NumberRange.new(12, 15),
+		Molten = NumberRange.new(9, 11),
+		Glints = NumberRange.new(10, 12),
+		FloorShade = NumberRange.new(8, 10),
+	}),
+	FALL_DUST_RING = 14,
+	FALL_DUST_SIZE = 1.5,
 	SOUL_RATE = 22,
 	SOUL_GLINT_SECONDS = 0.5,
 	-- The hunt. A socket's light and pupil at a glare of 1 (their Brightness), easing out over GLARE_OUT once let go;
@@ -317,10 +412,17 @@ local Tune = table.freeze({
 	-- The light it throws on the world, flashed at a big moment and gone in its seconds, eased out.
 	LIGHT_COLOR = Color3.fromRGB(140, 255, 120),
 	LIGHT_REACH = 200,
+	-- It spreads as it dies (VFX.md 68): its range this much wider by the time it is out.
+	LIGHT_SPREAD = 0.45,
 	-- The view washed green-white for a blink at its biggest moments, in full this near, nothing past FAR.
 	SCREEN_TINT = Color3.fromRGB(225, 255, 215),
 	SCREEN_NEAR = 30,
 	SCREEN_FAR = 120,
+	-- Under the blink the world dims and drains while the effect keeps its colour (VFX.md 68), in over DIM_IN and out
+	-- DIM_OUT past the blink, at a strength of 1: Brightness, Saturation, Contrast. The axe's at the T-Rex's 0.4.
+	SCREEN_DIM_IN = 0.04,
+	SCREEN_DIM_OUT = 0.4,
+	SCREEN_DIM = table.freeze({ -0.35, -0.75, 0.3 }),
 	-- Its drool (the hungry wait). Strings hang off its lower jaw at HANG (the Jaw bone's frame, the played size: the
 	-- top rim of its sides and its chin, beside the teeth, and the lower edge under each, read off the jaw mesh's own side faces (the long slab under the teeth, not the upright at its back): the spit spills over the rim, runs down the jaw's face and hangs off its edge) and span its teeth at SPANS (an upper fang in the Head bone's frame,
 	-- a lower one in the Jaw's).
@@ -439,6 +541,12 @@ local Tune = table.freeze({
 	BLAST_BONE = NumberRange.new(20, 26),
 	BLAST_SMOKE = NumberRange.new(16, 20),
 	BLAST_BONES = NumberRange.new(12, 15),
+	BLAST_ADDED = table.freeze({
+		Slit = NumberRange.new(5, 5),
+		DarkSlit = NumberRange.new(3, 3),
+		FireShade = NumberRange.new(14, 18),
+	}),
+	BLAST_FLOOR_SHADE = NumberRange.new(4, 5),
 	FLAME_RATES = table.freeze({ Fire = 110, Lick = 34, Smoke = 12 }),
 	COUGH_FIRE = NumberRange.new(5, 8),
 	BLAST_DUST = NumberRange.new(12, 15),
@@ -649,9 +757,14 @@ local authoredColors: { [ParticleEmitter]: ColorSequence } = {}
 local turnedHue: { [ParticleEmitter]: number } = {}
 local light: PointLight? = nil
 local lightHolder: Attachment? = nil
-local lightPeak, lightFrom, lightSeconds = 0, 0, 1
+local lightPeak, lightFrom, lightSeconds, lightRange = 0, 0, 1, 0
 local screen: ColorCorrectionEffect? = nil
 local screenPeak, screenFrom, screenSeconds = 0, 0, 1
+local screenWash = WHITE
+-- Throws held back a beat (the bricks are not born under the flash), run once the kit's clock reaches At.
+local laters: fxLater.TCalls = {}
+-- The kit has DustFlat (pasted after the sweep, VFX.md 68).
+local hasDustFlat = false
 local rimOwed, nextRimGlint = 0, 0
 local clock = 0
 local cameraPosition = Vector3.zero
@@ -687,6 +800,7 @@ local function ready(): boolean
 	for _, name in HUNT_LAYERS do
 		hasHunt[name] = found:FindFirstChild(name) ~= nil
 	end
+	hasDustFlat = found:FindFirstChild("DustFlat") ~= nil
 	hasMeal = true
 	for _, name in MEAL_LAYERS do
 		if not found:FindFirstChild(name) then hasMeal = false end
@@ -817,6 +931,31 @@ local function near(at: Vector3, reach: number): boolean
 	return (at - cameraPosition).Magnitude <= reach
 end
 
+-- Each of `counts`' layers, that many times `more`; a layer of one is thrown once at any size.
+local function emitAll(found: TLayers, counts: { [string]: NumberRange }, more: number)
+	for layer, range in counts do
+		emit(found, layer, if range.Max <= 1 then 1 else math.round(roll(range) * more))
+	end
+end
+
+local function later(delay: number, run: () -> ())
+	fxLater.Add(laters, clock + delay, run)
+end
+
+-- The floor's dust thrown flat round a blow at `floor`, `count` puffs each along the floor its own way (an emitter's
+-- spread is a cone, never a disc), so they stand as a hollow ring and hang; `size` grows how far they go.
+local function dustRing(floor: Vector3, normal: Vector3, color: Color3, size: number, count: number)
+	if not hasDustFlat or not near(floor, Tune.SLAB_RANGE) then return end
+	local at = floor + normal * 0.6
+	local start = random:NextNumber(0, math.pi * 2)
+	for i = 1, count do
+		local turn = start + (i + random:NextNumber(-0.3, 0.3)) / count * math.pi * 2
+		local found = placeSized("DustFlat", size, at, Vector3.new(math.cos(turn), 0.06, math.sin(turn)))
+		tint("DustFlat", found, color)
+		emit(found, "Dust", 1)
+	end
+end
+
 -- Throws `count` of `from` out of `at` over a floor at `floorY`, in `color` (or their own).
 local function throw(
 	from: { BasePart },
@@ -858,7 +997,7 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
-	lightPeak, lightFrom, lightSeconds = brightness, clock, seconds
+	lightPeak, lightFrom, lightSeconds, lightRange = brightness, clock, seconds, range
 end
 
 local function flashScreen(at: Vector3, strength: number, seconds: number, wash: Color3?)
@@ -875,7 +1014,7 @@ local function flashScreen(at: Vector3, strength: number, seconds: number, wash:
 		screen = made
 		effect = made
 	end
-	(effect :: ColorCorrectionEffect).TintColor = wash or Tune.SCREEN_TINT
+	screenWash = wash or Tune.SCREEN_TINT
 	screenPeak, screenFrom, screenSeconds = strength * share, clock, seconds
 end
 
@@ -902,6 +1041,7 @@ function trexFx.Footfall(floor: Vector3, normal: Vector3, color: Color3, strengt
 	emit(found, "Ring", 1)
 	emit(found, "Dust", math.round(roll(Tune.STEP_DUST) * strength))
 	emit(found, "Pixels", math.round(roll(Tune.STEP_PIXELS) * strength))
+	emit(found, "FloorShade", math.round(roll(Tune.STEP_FLOOR_SHADE) * strength))
 	throw(
 		bricks,
 		color,
@@ -931,7 +1071,14 @@ function trexFx.Stomp(floor: Vector3, normal: Vector3, color: Color3, size: numb
 	emit(found, "Flecks", math.round(roll(Tune.STOMP_FLECKS) * more))
 	emit(found, "Dust", math.round(roll(Tune.STOMP_DUST) * more))
 	emit(found, "FloorPixels", math.round(roll(Tune.STOMP_FLOOR_PIXELS) * more))
-	throw(bricks, color, floor, floor.Y, math.round(roll(Tune.STOMP_BRICKS) * more), Tune.BRICK_OUT, Tune.BRICK_LIFT, 5)
+	emitAll(found, Tune.STOMP_ADDED, more)
+	local brickCount = math.round(roll(Tune.STOMP_BRICKS) * more)
+	later(Tune.BRICKS_AT, function()
+		throw(bricks, color, floor, floor.Y, brickCount, Tune.BRICK_OUT, Tune.BRICK_LIFT, 5)
+	end)
+	later(Tune.DUST_AT, function()
+		dustRing(floor, normal, color, size, Tune.STOMP_DUST_RING)
+	end)
 	crater(floor, color, Tune.STOMP_RADIUS * Tune.STOMP_CRATER * size, Tune.STOMP_CRATER_HOLD)
 	flashLight(floor, 6 * size, 40 * size, 0.3)
 	if size >= Tune.STOMP_BLINK then flashScreen(floor, 0.25, 0.3) end
@@ -983,6 +1130,7 @@ function trexFx.Scrape(floor: Vector3, normal: Vector3, color: Color3, along: Ve
 	tint("Scrape", found, color)
 	emit(found, "Dust", roll(Tune.SCRAPE_DUST))
 	emit(found, "Pixels", roll(Tune.SCRAPE_PIXELS))
+	emit(found, "FloorShade", roll(Tune.SCRAPE_FLOOR_SHADE))
 	emit(found, "Sparks", roll(Tune.SCRAPE_SPARKS))
 	throw(bricks, color, floor, floor.Y, roll(Tune.SCRAPE_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
 end
@@ -997,6 +1145,7 @@ function trexFx.Bite(jaw: Vector3, forward: Vector3)
 	local found = place("Bite", jaw, forward)
 	emit(found, "Spray", roll(Tune.BITE_SPRAY))
 	emit(found, "Flecks", roll(Tune.BITE_FLECKS))
+	emitAll(found, Tune.BITE_ADDED, 1)
 	local level = place("Bite", jaw)
 	emit(level, "Bloom", 1)
 	emit(level, "Core", 1)
@@ -1011,7 +1160,11 @@ function trexFx.Bite(jaw: Vector3, forward: Vector3)
 	emit(under, "Ring", 1)
 	emit(under, "Dust", roll(Tune.BITE_DUST))
 	emit(under, "FloorPixels", roll(Tune.BITE_DUST))
-	throw(bricks, color, floor, floor.Y, roll(Tune.BITE_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 3)
+	emit(under, "FloorShade", roll(Tune.BITE_FLOOR_SHADE))
+	local brickCount = roll(Tune.BITE_BRICKS)
+	later(Tune.BRICKS_AT, function()
+		throw(bricks, color, floor, floor.Y, brickCount, Tune.BRICK_OUT, Tune.BRICK_LIFT, 3)
+	end)
 	crater(floor, color, Tune.BITE_CRATER, Tune.CATCH_CRATER_HOLD)
 end
 
@@ -1067,9 +1220,20 @@ end
 -- The tail tip sweeping for `seconds`: its arc drawn in hanging pixels, the floor torn up under it where it is low.
 function trexFx.Sweep(tip: () -> Vector3?, seconds: number)
 	if not ready() then return end
-	ride("Tail", function()
-		return tip(), nil
-	end, seconds, { Trail = Tune.TAIL_TRAIL_RATE, Flecks = Tune.TAIL_FLECKS_RATE }, "TailFloor", Tune.TAIL_DUST_RATE)
+	ride(
+		"Tail",
+		function()
+			return tip(), nil
+		end,
+		seconds,
+		{
+			Trail = Tune.TAIL_TRAIL_RATE,
+			Shade = Tune.TAIL_SHADE_RATE,
+			Flecks = Tune.TAIL_FLECKS_RATE,
+		},
+		"TailFloor",
+		Tune.TAIL_DUST_RATE
+	)
 end
 
 -- Breath snorted out of `nose`, `forward` the way it blows.
@@ -1092,6 +1256,7 @@ function trexFx.Launch(back: Vector3, size: number?)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", math.round(roll(Tune.LAUNCH_PIXELS) * many))
 	emit(found, "Bone", math.round(roll(Tune.LAUNCH_BONE) * many))
+	emitAll(found, Tune.LAUNCH_ADDED, many)
 	flashLight(back, 4 * more, 30 * more, 0.18)
 end
 
@@ -1132,6 +1297,7 @@ function trexFx.Sink(floor: Vector3, normal: Vector3, color: Color3, size: numbe
 	emit(found, "Well", roll(Tune.SINK_WELL))
 	emit(found, "Dust", roll(Tune.SINK_DUST))
 	emit(found, "FloorPixels", roll(Tune.SINK_FLOOR_PIXELS))
+	emit(found, "FloorShade", roll(Tune.SINK_FLOOR_SHADE))
 	throw(bricks, color, floor, floor.Y, roll(Tune.SINK_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 6)
 	crater(floor, color, Tune.SINK_CRATER * size, Tune.SINK_CRATER_HOLD)
 end
@@ -1221,8 +1387,15 @@ function trexFx.Rise(floor: Vector3, normal: Vector3, color: Color3)
 	emit(found, "Bone", roll(Tune.RISE_BONE))
 	emit(found, "Dust", roll(Tune.RISE_DUST))
 	emit(found, "FloorPixels", roll(Tune.RISE_FLOOR_PIXELS))
-	throw(bricks, color, floor, floor.Y, roll(Tune.RISE_BRICKS), Tune.BRICK_OUT, Tune.BONE_LIFT, 7)
-	throw(boneBricks, nil, floor, floor.Y, roll(Tune.RISE_BONES), Tune.BONE_OUT, Tune.BONE_LIFT, 4)
+	emitAll(found, Tune.RISE_ADDED, 1)
+	local brickCount, boneCount = roll(Tune.RISE_BRICKS), roll(Tune.RISE_BONES)
+	later(Tune.BRICKS_AT, function()
+		throw(bricks, color, floor, floor.Y, brickCount, Tune.BRICK_OUT, Tune.BONE_LIFT, 7)
+		throw(boneBricks, nil, floor, floor.Y, boneCount, Tune.BONE_OUT, Tune.BONE_LIFT, 4)
+	end)
+	later(Tune.DUST_AT, function()
+		dustRing(floor, normal, color, Tune.RISE_DUST_SIZE, Tune.RISE_DUST_RING)
+	end)
 	crater(floor, color, Tune.RISE_CRATER, Tune.RISE_CRATER_HOLD)
 	flashLight(floor, 7, 50, 0.4)
 	flashScreen(floor, 0.3, 0.35)
@@ -1239,6 +1412,7 @@ function trexFx.Rattle(chest: Vector3, size: number?)
 	emit(found, "Ring", 1)
 	emit(found, "Bone", math.round(roll(Tune.RATTLE_BONE) * many))
 	emit(found, "Pixels", math.round(roll(Tune.RATTLE_PIXELS) * many))
+	emit(found, "Shade", math.round(roll(Tune.RATTLE_SHADE) * many))
 end
 
 -- The roar for `seconds`: rings of its sound and breath out of the jaws (`mouth` says where they are and which way
@@ -1279,6 +1453,7 @@ function trexFx.Roar(
 	local found = placeSized("RoarFloor", ground, floor + UP * Tune.LIFT)
 	tint("RoarFloor", found, color or WHITE)
 	emit(found, "Wash", 1)
+	emit(found, "Under", 1)
 	emit(found, "Shock", 1)
 	-- Worn (a `size`), its echo ends where its shock stands, as the worn stomp's: the boss's runs on past its reach.
 	local echo = if size then placeSized("RoarFloor", echoSize(ground), floor + UP * Tune.LIFT) else found
@@ -1460,6 +1635,7 @@ function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?, siz
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", math.round(roll(Tune.BREAK_PIXELS) * many))
 	emit(found, "Flecks", math.round(roll(Tune.BREAK_FLECKS) * many))
+	emitAll(found, Tune.BREAK_ADDED, many)
 	local floorY = thrownPieces.FloorUnder(center, floorParams)
 	local shards = math.round(roll(Tune.BREAK_SHARDS) * many)
 	for _ = 1, thrownPieces.Allowed(pieces, shards, (center - cameraPosition).Magnitude) do
@@ -1551,6 +1727,7 @@ function trexFx.Snap(at: Vector3)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", roll(Tune.SNAP_PIXELS))
 	emit(found, "Bone", roll(Tune.SNAP_BONE))
+	emitAll(found, Tune.SNAP_ADDED, 1)
 	throw(
 		boneBricks,
 		nil,
@@ -1776,6 +1953,7 @@ function trexFx.Blast(chest: Vector3, vents: { TVent })
 	emit(found, "Green", roll(Tune.BLAST_GREEN))
 	emit(found, "Bone", roll(Tune.BLAST_BONE))
 	emit(found, "Smoke", roll(Tune.BLAST_SMOKE))
+	emitAll(found, Tune.BLAST_ADDED, 1)
 	-- A small light and no screen blink: with its fire and its bloom, a bigger one whited the whole view out, twice.
 	flashLight(chest, 2.6, 34, 0.45, Tune.FIRE_LIGHT)
 
@@ -1797,6 +1975,7 @@ function trexFx.Blast(chest: Vector3, vents: { TVent })
 		emit(under, "Scorch", 1)
 		emit(under, "Dust", roll(Tune.BLAST_DUST))
 		emit(under, "FloorPixels", roll(Tune.BLAST_FLOOR_PIXELS))
+		emit(under, "FloorShade", roll(Tune.BLAST_FLOOR_SHADE))
 	end
 
 	for _, vent in vents do
@@ -1879,8 +2058,15 @@ function trexFx.Fall(floor: Vector3, normal: Vector3, color: Color3, body: CFram
 	emit(found, "Bone", roll(Tune.FALL_BONE))
 	emit(found, "Dust", roll(Tune.FALL_DUST))
 	emit(found, "FloorPixels", roll(Tune.FALL_FLOOR_PIXELS))
-	throw(bricks, color, floor, floor.Y, roll(Tune.FALL_BRICKS), Tune.BRICK_OUT, Tune.BONE_LIFT, 10)
-	throw(boneBricks, nil, floor + UP * 2, floor.Y, roll(Tune.FALL_BONES), Tune.BONE_OUT, Tune.BONE_LIFT, 10)
+	emitAll(found, Tune.FALL_ADDED, 1)
+	local brickCount, boneCount = roll(Tune.FALL_BRICKS), roll(Tune.FALL_BONES)
+	later(Tune.BRICKS_AT, function()
+		throw(bricks, color, floor, floor.Y, brickCount, Tune.BRICK_OUT, Tune.BONE_LIFT, 10)
+		throw(boneBricks, nil, floor + UP * 2, floor.Y, boneCount, Tune.BONE_OUT, Tune.BONE_LIFT, 10)
+	end)
+	later(Tune.DUST_AT, function()
+		dustRing(floor, normal, color, Tune.FALL_DUST_SIZE, Tune.FALL_DUST_RING)
+	end)
 	flashLight(floor, 12, 70, 0.7)
 	flashScreen(floor, 0.4, 0.5)
 	trexFx.Wave(floor, 44, 50, 1.3)
@@ -1932,6 +2118,7 @@ local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
 			emit(found, "Stand", random:NextInteger(1, 2))
 			emit(found, "FloorPixels", 1)
 			if random:NextNumber() < Tune.FRONT_DUST_CHANCE then emit(found, "Dust", 1) end
+			if random:NextNumber() < Tune.FRONT_SHADE_CHANCE then emit(found, "FloorShade", 1) end
 			if random:NextNumber() < Tune.FRONT_BRICK_CHANCE * wave.Strength then
 				throw(bricks, color, floor, floor.Y, 1, Tune.BRICK_OUT, Tune.BRICK_LIFT, 0.5)
 			end
@@ -1985,6 +2172,7 @@ local function stepRides(dt: number)
 					tint(floorName, floorLayers, color)
 					emit(floorLayers, "Dust", count)
 					emit(floorLayers, "FloorPixels", count)
+					emit(floorLayers, "FloorShade", math.floor(count / 2))
 				end
 			end
 			continue
@@ -2050,7 +2238,15 @@ local function stepSpines(now: number)
 				emit(found, "Pixels", roll(Tune.SPINE_PIXELS))
 				emit(found, "Dust", roll(Tune.SPINE_DUST))
 				emit(found, "FloorPixels", roll(Tune.SPINE_FLOOR_PIXELS))
-				throw(bricks, color, floor, floor.Y, roll(Tune.SPINE_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
+				emitAll(found, Tune.SPINE_ADDED, 1)
+				local landed, landedNormal, landedColor = floor, normal, color
+				local brickCount = roll(Tune.SPINE_BRICKS)
+				later(Tune.BRICKS_AT, function()
+					throw(bricks, landedColor, landed, landed.Y, brickCount, Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
+				end)
+				later(Tune.DUST_AT, function()
+					dustRing(landed, landedNormal, landedColor, Tune.SPINE_DUST_SIZE, Tune.SPINE_DUST_RING)
+				end)
 				crater(floor, color, Tune.SPINE_CRATER, Tune.SPINE_CRATER_HOLD)
 			end
 			continue
@@ -2637,16 +2833,24 @@ local function stepFlashes()
 			made.Enabled = false
 		else
 			made.Brightness = lightPeak * (1 - u) * (1 - u)
+			made.Range = lightRange * (1 + Tune.LIGHT_SPREAD * u)
 		end
 	end
 
 	local effect = screen
 	if not effect then return end
-	local u = math.min((clock - screenFrom) / screenSeconds, 1)
+	local age = clock - screenFrom
+	local u = math.min(age / screenSeconds, 1)
 	local strength = screenPeak * (1 - u) * (1 - u)
-	effect.Brightness = strength * 0.2
-	effect.Contrast = strength * 0.25
-	effect.Enabled = strength > 0.005
+	local dim = screenPeak
+		* math.min(age / Tune.SCREEN_DIM_IN, 1)
+		* math.max(1 - age / (screenSeconds + Tune.SCREEN_DIM_OUT), 0)
+	local tune = Tune.SCREEN_DIM
+	effect.TintColor = WHITE:Lerp(screenWash, if screenPeak > 0 then strength / screenPeak else 0)
+	effect.Brightness = strength * 0.2 + dim * tune[1]
+	effect.Saturation = dim * tune[2]
+	effect.Contrast = strength * 0.25 + dim * tune[3]
+	effect.Enabled = strength + dim > 0.005
 end
 
 -- One frame of every layer, on the clock the caller keeps.
@@ -2667,6 +2871,7 @@ local function update(dt: number, now: number, scale: number, body: Vector3?): (
 	stepTrails(dt)
 	stepSwallows(dt)
 	stepFlashes()
+	if #laters > 0 then fxLater.Step(laters, clock) end
 	kitLayers.EndFrame(kit)
 
 	return passedAt, passedStrength

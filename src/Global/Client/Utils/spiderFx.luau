@@ -17,6 +17,7 @@ local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
 local kitLayers = require(script.Parent.kitLayers)
+local fxLater = require(script.Parent.fxLater)
 local trexFx = require(script.Parent.trexFx)
 
 local spiderFx = {}
@@ -86,10 +87,21 @@ local CAST_LAYERS = { "Wind", "Cast", "Bind" }
 -- midtone, so it reads on sand and on grass; pixels a little paler than the floor).
 local FLOOR_LAYERS = {
 	Dust = { To = Color3.fromRGB(150, 135, 115), Share = 0.35 },
+	DustFlat = { To = Color3.fromRGB(150, 135, 115), Share = 0.35 },
 	FloorPixels = { To = WHITE, Share = 0.2 },
 }
 -- The layers lying on the floor, grown by a copy's size itself; the rest are thrown that much faster.
-local FLOOR_SIZED = { Wash = true, Bloom = true, Core = true, Shock = true, Echo = true, Web = true, Sheen = true }
+local FLOOR_SIZED = {
+	Wash = true,
+	Bloom = true,
+	Core = true,
+	Shock = true,
+	Echo = true,
+	Web = true,
+	Sheen = true,
+	Scorch = true,
+	Under = true,
+}
 
 local Tune = table.freeze({
 	-- Past this from the camera nothing is thrown; chunks of floor and its light nearer still.
@@ -132,8 +144,15 @@ local Tune = table.freeze({
 	FRONT_SLAB_HOLD = 0.3,
 	-- A blade's cut: raked over CUT seconds.
 	CUT_SECONDS = 0.1,
-	CUT_SPARKS = NumberRange.new(22, 30),
-	CUT_PIXELS = NumberRange.new(10, 14),
+	-- A blow in beats (VFX.md 68): the first frame's long bars light and dark (`SLIT`), a third of the red swapped into
+	-- its deep tone (`SHADE`), a body of big slow pixels; the layers that wait are timed on their templates, and the
+	-- floor's bricks and chunks, which are code's, wait FLOOR_AT so they are not born under the flash.
+	CUT_SPARKS = NumberRange.new(16, 22),
+	CUT_PIXELS = NumberRange.new(7, 10),
+	CUT_SHADE = NumberRange.new(3, 5),
+	CUT_SLIT = NumberRange.new(3, 4),
+	CUT_DARK_SLIT = NumberRange.new(2, 3),
+	CUT_FLOOR_AT = 0.05,
 	CUT_DUST = NumberRange.new(7, 9),
 	CUT_FLOOR_PIXELS = NumberRange.new(7, 10),
 	CUT_BRICKS = NumberRange.new(5, 8),
@@ -145,7 +164,10 @@ local Tune = table.freeze({
 	STAB_CUTS = 3,
 	STAB_CUT = NumberRange.new(2.4, 3.8),
 	STAB_PILLAR = NumberRange.new(7, 10),
-	STAB_PIXELS = NumberRange.new(9, 12),
+	STAB_PIXELS = NumberRange.new(6, 8),
+	STAB_SHADE = NumberRange.new(3, 4),
+	STAB_SLIT = NumberRange.new(2, 3),
+	STAB_DARK_SLIT = NumberRange.new(1, 2),
 	STAB_FLECKS = NumberRange.new(6, 9),
 	STAB_DUST = NumberRange.new(5, 7),
 	STAB_FLOOR_PIXELS = NumberRange.new(5, 8),
@@ -164,8 +186,12 @@ local Tune = table.freeze({
 	-- Its crater out to CRATER of its circle; a cut thrown out of each foot; one this big or more blinks the screen.
 	SLAM_RADIUS = 13,
 	SLAM_PILLAR = NumberRange.new(12, 16),
-	SLAM_PIXELS = NumberRange.new(20, 26),
-	SLAM_FLECKS = NumberRange.new(10, 14),
+	SLAM_PIXELS = NumberRange.new(14, 18),
+	SLAM_SHADE = NumberRange.new(7, 9),
+	SLAM_SLIT = NumberRange.new(5, 6),
+	SLAM_DARK_SLIT = NumberRange.new(3, 4),
+	SLAM_MOLTEN = NumberRange.new(7, 9),
+	SLAM_FLECKS = NumberRange.new(12, 16),
 	SLAM_DUST = NumberRange.new(12, 15),
 	SLAM_FLOOR_PIXELS = NumberRange.new(12, 16),
 	SLAM_BRICKS = NumberRange.new(7, 10),
@@ -173,13 +199,21 @@ local Tune = table.freeze({
 	SLAM_CRATER_HOLD = 2.2,
 	SLAM_FOOT_CUT = NumberRange.new(2.5, 4.5),
 	SLAM_BLINK = 1.2,
+	-- Its bricks and crater a beat after the flash, then the floor's dust thrown flat along it in a ring of this many
+	-- (each its own throw of `Front`'s DustFlat: an emitter's spread is a cone, never a disc).
+	SLAM_FLOOR_AT = 0.07,
+	SLAM_DUST_AT = 0.08,
+	SLAM_DUST_FLAT = 8,
+	-- A light dies spreading: its range grows by this share as it goes out.
+	LIGHT_SPREAD = 0.45,
 	-- Its wave rolls out to this many times its circle, this fast.
 	SLAM_WAVE = 1.7,
 	SLAM_WAVE_SPEED = 46,
 	FALL_WAVE = 40,
 	KICK_DUST = NumberRange.new(9, 12),
 	KICK_FLOOR_PIXELS = NumberRange.new(7, 10),
-	KICK_PIXELS = NumberRange.new(5, 8),
+	KICK_PIXELS = NumberRange.new(4, 6),
+	KICK_SHADE = NumberRange.new(2, 3),
 	KICK_BRICKS = NumberRange.new(2, 4),
 	GATHER_WELL = NumberRange.new(8, 11),
 	GATHER_DUST = NumberRange.new(5, 7),
@@ -381,7 +415,8 @@ local Tune = table.freeze({
 	CORD_HUMP = 0.16,
 	LINE_RING_PIXELS = NumberRange.new(5, 8),
 	-- Its sacs.
-	POP_GOO = NumberRange.new(16, 22),
+	POP_GOO = NumberRange.new(11, 15),
+	POP_SHADE = NumberRange.new(5, 7),
 	POP_SILK = NumberRange.new(10, 14),
 	POP_SHREDS = NumberRange.new(7, 10),
 	POP_PUFF = NumberRange.new(4, 6),
@@ -433,7 +468,10 @@ local Tune = table.freeze({
 	SAC_GONE_SLUMP = 0.35,
 	SAC_GONE_FLING = 0.6,
 	SAC_GONE_SINK = 0.8,
-	HATCH_GOO = NumberRange.new(22, 28),
+	HATCH_GOO = NumberRange.new(15, 19),
+	HATCH_SHADE = NumberRange.new(7, 9),
+	HATCH_SLIT = NumberRange.new(4, 5),
+	HATCH_DARK_SLIT = NumberRange.new(2, 3),
 	HATCH_SILK = NumberRange.new(12, 16),
 	HATCH_SHREDS = NumberRange.new(9, 12),
 	HATCH_DUST = NumberRange.new(8, 10),
@@ -451,7 +489,10 @@ local Tune = table.freeze({
 	DAZE_IN = 0.25,
 	DAZE_OUT = 0.4,
 	-- Its hurt and its fall.
-	SHATTER_PIXELS = NumberRange.new(18, 24),
+	SHATTER_PIXELS = NumberRange.new(12, 16),
+	SHATTER_SHADE = NumberRange.new(6, 8),
+	SHATTER_SLIT = NumberRange.new(4, 5),
+	SHATTER_DARK_SLIT = NumberRange.new(2, 3),
 	SHATTER_BONE = NumberRange.new(10, 14),
 	SHATTER_SPARKS = NumberRange.new(8, 12),
 	SHATTER_BONES = NumberRange.new(8, 12),
@@ -459,8 +500,13 @@ local Tune = table.freeze({
 	BLEED_MOTE_RATE = 30,
 	BLEED_SPARKS_RATE = 12,
 	FALL_PILLAR = NumberRange.new(36, 44),
-	FALL_PIXELS = NumberRange.new(36, 44),
-	FALL_FLECKS = NumberRange.new(18, 24),
+	FALL_PIXELS = NumberRange.new(24, 30),
+	FALL_SHADE = NumberRange.new(12, 15),
+	FALL_SLIT = NumberRange.new(6, 7),
+	FALL_DARK_SLIT = NumberRange.new(4, 5),
+	FALL_MOLTEN = NumberRange.new(9, 11),
+	FALL_FLECKS = NumberRange.new(20, 26),
+	FALL_DUST_FLAT = 10,
 	FALL_BONE = NumberRange.new(18, 24),
 	FALL_DUST = NumberRange.new(18, 22),
 	FALL_FLOOR_PIXELS = NumberRange.new(18, 24),
@@ -937,7 +983,9 @@ local tinted: { [ParticleEmitter]: number } = {}
 local sequences: { [number]: ColorSequence } = {}
 local light: PointLight? = nil
 local lightHolder: Attachment? = nil
-local lightPeak, lightFrom, lightSeconds = 0, 0, 1
+local lightPeak, lightFrom, lightSeconds, lightRange = 0, 0, 1, 0
+-- A blow's later beats, run on the kit's clock as each comes due (never task.delay: a stopped clock holds them).
+local laters: fxLater.TCalls = {}
 local screen: ColorCorrectionEffect? = nil
 local screenPeak, screenFrom, screenSeconds = 0, 0, 1
 local clock = 0
@@ -1336,7 +1384,7 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
-	lightPeak, lightFrom, lightSeconds = brightness, clock, seconds
+	lightPeak, lightFrom, lightSeconds, lightRange = brightness, clock, seconds, range
 end
 
 local function flashScreen(at: Vector3, strength: number, seconds: number)
@@ -1394,6 +1442,23 @@ end
 -- A wave rolling out along the floor from `center` to `radius` at `speed`, tearing it up as it goes.
 local function wave(center: Vector3, radius: number, speed: number)
 	waves[#waves + 1] = { Center = center, Radius = 2, Max = radius, Speed = speed, Owed = 0 }
+end
+
+-- `run` once `delay` seconds of the kit's clock have passed: a blow's beats that are code's (pieces, chunks).
+local function later(delay: number, run: () -> ())
+	fxLater.Add(laters, clock + delay, run)
+end
+
+-- The floor's dust thrown flat along it from `floor`, `count` puffs round it, each its own throw.
+local function dustRing(floor: Vector3, normal: Vector3, color: Color3, count: number, size: number)
+	local turn = random:NextNumber(0, math.pi * 2)
+	for i = 1, count do
+		local angle = turn + (i + random:NextNumber(-0.25, 0.25)) / count * math.pi * 2
+		local along = Vector3.new(math.cos(angle), 0.08, math.sin(angle))
+		local found = placeSized("Front", size, floor + normal * 0.6, along)
+		tint(found, color)
+		emit(found, "DustFlat", 1)
+	end
 end
 
 local function ride(
@@ -1570,15 +1635,31 @@ function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: num
 	emit(found, "Wash", 1)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
+	emit(found, "Under", 1)
 	emit(found, "Shock", 1)
 	emit(placeSized("Slam", size / WORN.ECHO, floor + normal * Tune.LIFT, normal), "Echo", 1)
+	emit(found, "Slit", roll(Tune.SLAM_SLIT))
+	emit(found, "DarkSlit", roll(Tune.SLAM_DARK_SLIT))
 	emit(found, "Pillar", math.round(roll(Tune.SLAM_PILLAR) * size))
 	emit(found, "Pixels", math.round(roll(Tune.SLAM_PIXELS) * size))
+	emit(found, "Shade", math.round(roll(Tune.SLAM_SHADE) * size))
+	emit(found, "Molten", roll(Tune.SLAM_MOLTEN))
 	emit(found, "Flecks", math.round(roll(Tune.SLAM_FLECKS) * size))
 	emit(found, "Dust", math.round(roll(Tune.SLAM_DUST) * size))
 	emit(found, "FloorPixels", math.round(roll(Tune.SLAM_FLOOR_PIXELS) * size))
-	throw(bricks, color, floor, floor.Y, math.round(roll(Tune.SLAM_BRICKS) * size), Tune.BRICK_OUT, Tune.BRICK_LIFT, 5)
-	if near(floor, Tune.SLAB_RANGE) then
+	emit(found, "Scorch", 1)
+	later(Tune.SLAM_FLOOR_AT, function()
+		throw(
+			bricks,
+			color,
+			floor,
+			floor.Y,
+			math.round(roll(Tune.SLAM_BRICKS) * size),
+			Tune.BRICK_OUT,
+			Tune.BRICK_LIFT,
+			5
+		)
+		if not near(floor, Tune.SLAB_RANGE) then return end
 		brokenFloor.Crater(
 			slabs,
 			rubble,
@@ -1587,8 +1668,11 @@ function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: num
 			Tune.SLAM_RADIUS * Tune.SLAM_CRATER * size,
 			Tune.SLAM_CRATER_HOLD
 		)
-	end
-	flashLight(floor, 4 * size, 34 * size, 0.3)
+	end)
+	later(Tune.SLAM_DUST_AT, function()
+		dustRing(floor, normal, color, math.round(Tune.SLAM_DUST_FLAT * math.sqrt(size)), size)
+	end)
+	flashLight(floor, 4 * size, 34 * size, 0.42)
 	if size >= Tune.SLAM_BLINK then flashScreen(floor, 0.25, 0.3) end
 	wave(floor, Tune.SLAM_RADIUS * size * Tune.SLAM_WAVE, Tune.SLAM_WAVE_SPEED)
 	if not feet then return end
@@ -1610,6 +1694,7 @@ function spiderFx.Kick(floor: Vector3, normal: Vector3, color: Color3)
 	emit(found, "Dust", roll(Tune.KICK_DUST))
 	emit(found, "FloorPixels", roll(Tune.KICK_FLOOR_PIXELS))
 	emit(found, "Pixels", roll(Tune.KICK_PIXELS))
+	emit(found, "Shade", roll(Tune.KICK_SHADE))
 	throw(bricks, color, floor, floor.Y, roll(Tune.KICK_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 4)
 end
 
@@ -1652,12 +1737,18 @@ function spiderFx.Cut(from: Vector3, to: Vector3, normal: Vector3, color: Color3
 	emit(found, "Wash", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
+	emit(found, "Slit", roll(Tune.CUT_SLIT))
+	emit(found, "DarkSlit", roll(Tune.CUT_DARK_SLIT))
 	emit(found, "Sparks", roll(Tune.CUT_SPARKS))
 	emit(found, "Pixels", roll(Tune.CUT_PIXELS))
+	emit(found, "Shade", roll(Tune.CUT_SHADE))
 	emit(found, "Dust", roll(Tune.CUT_DUST))
 	emit(found, "FloorPixels", roll(Tune.CUT_FLOOR_PIXELS))
-	throw(bricks, color, from, from.Y, roll(Tune.CUT_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
-	flashLight(from, 3.5, 26, 0.25)
+	emit(found, "Scorch", 1)
+	later(Tune.CUT_FLOOR_AT, function()
+		throw(bricks, color, from, from.Y, roll(Tune.CUT_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
+	end)
+	flashLight(from, 3.5, 26, 0.32)
 
 	local along = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	if along.Magnitude < 0.5 then return end
@@ -1678,8 +1769,11 @@ function spiderFx.Stab(floor: Vector3, normal: Vector3, color: Color3)
 	emit(found, "Wash", 1)
 	emit(found, "Core", 1)
 	emit(found, "Shock", 1)
+	emit(found, "Slit", roll(Tune.STAB_SLIT))
+	emit(found, "DarkSlit", roll(Tune.STAB_DARK_SLIT))
 	emit(found, "Pillar", roll(Tune.STAB_PILLAR))
 	emit(found, "Pixels", roll(Tune.STAB_PIXELS))
+	emit(found, "Shade", roll(Tune.STAB_SHADE))
 	emit(found, "Flecks", roll(Tune.STAB_FLECKS))
 	emit(found, "Dust", roll(Tune.STAB_DUST))
 	emit(found, "FloorPixels", roll(Tune.STAB_FLOOR_PIXELS))
@@ -1955,6 +2049,7 @@ function spiderFx.Pop(at: Vector3)
 	emit(found, "Core", 1)
 	emit(found, "Pillar", roll(Tune.POP_PILLAR))
 	emit(found, "Goo", roll(Tune.POP_GOO))
+	emit(found, "Shade", roll(Tune.POP_SHADE))
 	emit(found, "Silk", roll(Tune.POP_SILK))
 	emit(found, "Shreds", roll(Tune.POP_SHREDS))
 	emit(found, "Puff", roll(Tune.POP_PUFF))
@@ -1983,8 +2078,11 @@ function spiderFx.Hatch(at: Vector3, isPopped: boolean?)
 		emit(found, "Bloom", 1)
 		emit(found, "Core", 1)
 		emit(found, "Shock", 1)
+		emit(found, "Slit", roll(Tune.HATCH_SLIT))
+		emit(found, "DarkSlit", roll(Tune.HATCH_DARK_SLIT))
 	end
 	emit(found, "Goo", roll(Tune.HATCH_GOO))
+	emit(found, "Shade", roll(Tune.HATCH_SHADE))
 	emit(found, "Silk", roll(Tune.HATCH_SILK))
 	emit(found, "Shreds", roll(Tune.HATCH_SHREDS))
 	emit(found, "Dust", roll(Tune.HATCH_DUST))
@@ -2017,7 +2115,10 @@ function spiderFx.Shatter(at: Vector3)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
+	emit(found, "Slit", roll(Tune.SHATTER_SLIT))
+	emit(found, "DarkSlit", roll(Tune.SHATTER_DARK_SLIT))
 	emit(found, "Pixels", roll(Tune.SHATTER_PIXELS))
+	emit(found, "Shade", roll(Tune.SHATTER_SHADE))
 	emit(found, "Bone", roll(Tune.SHATTER_BONE))
 	emit(found, "Sparks", roll(Tune.SHATTER_SPARKS))
 	local floorY = thrownPieces.FloorUnder(at)
@@ -2043,18 +2144,29 @@ function spiderFx.Fall(floor: Vector3, normal: Vector3, color: Color3, body: CFr
 	emit(found, "Wash", 1)
 	emit(found, "Bloom", 1)
 	emit(found, "Core", 1)
+	emit(found, "Under", 1)
 	emit(found, "Shock", 1)
 	emit(found, "Echo", 1)
+	emit(found, "Slit", roll(Tune.FALL_SLIT))
+	emit(found, "DarkSlit", roll(Tune.FALL_DARK_SLIT))
 	emit(found, "Pillar", roll(Tune.FALL_PILLAR))
 	emit(found, "Pixels", roll(Tune.FALL_PIXELS))
+	emit(found, "Shade", roll(Tune.FALL_SHADE))
+	emit(found, "Molten", roll(Tune.FALL_MOLTEN))
 	emit(found, "Flecks", roll(Tune.FALL_FLECKS))
 	emit(found, "Bone", roll(Tune.FALL_BONE))
 	emit(found, "Dust", roll(Tune.FALL_DUST))
 	emit(found, "FloorPixels", roll(Tune.FALL_FLOOR_PIXELS))
-	throw(bricks, color, floor, floor.Y, roll(Tune.FALL_BRICKS), Tune.BRICK_OUT, Tune.BODY_LIFT, 8)
-	throw(boneBricks, nil, floor + UP * 2, floor.Y, roll(Tune.FALL_BONES), Tune.BODY_OUT, Tune.BODY_LIFT, 8)
-	throw(steelBricks, nil, floor + UP * 2, floor.Y, roll(Tune.FALL_STEEL), Tune.BODY_OUT, Tune.BODY_LIFT, 8)
-	flashLight(floor, 3, 40, 0.7)
+	emit(found, "Scorch", 1)
+	later(Tune.SLAM_FLOOR_AT, function()
+		throw(bricks, color, floor, floor.Y, roll(Tune.FALL_BRICKS), Tune.BRICK_OUT, Tune.BODY_LIFT, 8)
+		throw(boneBricks, nil, floor + UP * 2, floor.Y, roll(Tune.FALL_BONES), Tune.BODY_OUT, Tune.BODY_LIFT, 8)
+		throw(steelBricks, nil, floor + UP * 2, floor.Y, roll(Tune.FALL_STEEL), Tune.BODY_OUT, Tune.BODY_LIFT, 8)
+	end)
+	later(Tune.SLAM_DUST_AT, function()
+		dustRing(floor, normal, color, Tune.FALL_DUST_FLAT, 1.8)
+	end)
+	flashLight(floor, 3, 40, 0.9)
 	flashScreen(floor, 0.4, 0.5)
 	wave(floor, Tune.FALL_WAVE, Tune.SLAM_WAVE_SPEED)
 
@@ -3997,6 +4109,7 @@ local function stepTethers()
 		layToes(movers, lengths, split, sac, side, Tune.TETHER_THICK * 0.6 * thin)
 	end
 end
+
 local function stepFlashes()
 	local made = light
 	if made and made.Enabled then
@@ -4005,6 +4118,7 @@ local function stepFlashes()
 			made.Enabled = false
 		else
 			made.Brightness = lightPeak * (1 - u) * (1 - u)
+			made.Range = lightRange * (1 + Tune.LIGHT_SPREAD * u)
 		end
 	end
 
@@ -4052,6 +4166,7 @@ function spiderFx.Step(dt: number, now: number, scale: number)
 	stepLaces(dt)
 	stepLines(dt)
 	stepTethers()
+	if #laters > 0 then fxLater.Step(laters, clock) end
 	stepFlashes()
 	kitLayers.EndFrame(kit)
 end

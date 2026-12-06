@@ -2075,6 +2075,15 @@ that chase the player come toward the camera.
   that reads the camera while the scene runs (a size from the distance to the eye, a cull behind it) sees that one
   and is wrong in the film with no warning: a first-person flash sized by its distance came out ten times too big.
   Set the camera in the script to where `--camera` puts it.
+- **An emitter out of view stops ageing what it emitted** (2026-12-05, the shop's Minotaur show), in Roblox and in
+  ror, which masks each emitter's clock by its view: a pooled copy moved off-screen to lay its next burst leaves its
+  last particles hanging where they were, for good. The Frenzy landing's glowing prints hung by the lens through a
+  film's whole closing loop. A scene's ending clears what the fight left (`ParticleEmitter:Clear()` once nothing of the
+  fight is in view); `playback.json` lists each emitter's bursts and TimeScale changes, the way to find which.
+- **ror does not draw a ViewportFrame from a ree recording** (2026-12-05): the recording keeps neither the frame's
+  Camera nor its `CurrentCamera`, and with both put back by lune (and `CameraCFrame`) ror still drew nothing, where a
+  plain Frame in the same ScreenGui drew. A ViewportFrame's look (its flat `Ambient` and one `LightColor`, no sky, no
+  shadows, no tone mapping) is judged in a playtest, not filmed.
 
 ### What 27 open-source anime VFX packs do (4,778 emitters measured)
 
@@ -2454,9 +2463,11 @@ Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Ut
    Budget it before it is seen: a cap on parts that never grows (48 pieces), nothing past 120 studs, fewer pieces as
    the cap fills, at most 8 bursts a frame. The pistol at 60 shots a second costs 2.5 ms of engine calls a second
    in ree.
-6. **Make it, look at it, hand it over**: `make_pistol_effects_rbxmx.py`, `make_pistol_effects_luau.py`, the user
-   pastes the `.luau` into the Game place's command bar and saves (nothing else gets templates in: Open Cloud takes no
-   `.rbxmx` as a Model, and Tripwire's `run_luau` runs in the cloud's copy of the place). `preview.sh` renders the real
+6. **Make it, look at it, put it in**: `make_pistol_effects_rbxmx.py`, `make_pistol_effects_luau.py`, then
+   `python3 tools/studio_mcp.py run game <the .luau> --save` runs it in the Game place's Edit DataModel through
+   Studio's MCP server and saves the place (and `lobby` for what the range draws). Nobody pastes it into the command
+   bar any more: that was the Tripwire days, whose `run_luau` ran in the cloud's copy of the place; Open Cloud still
+   takes no `.rbxmx` as a Model. `preview.sh` renders the real
    module in ror; read the quarter-speed video frame by frame before reporting.
 
 ### Rules that each cost a render or a round
@@ -5637,3 +5648,168 @@ combo on sand). PlanVfx.md section 3 has every piece with its numbers and what f
 Not yet done from PlanVfx.md's Step 0: the helpers (`shade`, `paint_pixels`, `long_bars`, `hang_sparks`) live in the
 axe's generator, not the pistol's; `later` is the axe's own list, not a shared staged burst; the cost is not measured
 in ree. Not seen: Studio's lighting, the real first person, a match.
+
+## 69. The sweep over every kit to section 68's lessons (2026-12-05, filmed before and after in ror, in both places, unplayed)
+
+The user's go: "Change all the vfx to meet the criteria of the new study of vfx ... Make sure it's the most
+satisfying and juicier it can be." Every kit but the telegraphs (a warning is the hitbox) and the bench looks was
+held to PlanVfx.md's checklist, eight kits' groups side by side, each filmed before and after from the same cameras.
+
+**Shared forms, once** (in `Assets/effects/pistol/make_pistol_effects_rbxmx.py`, above `kit()`; the pistol's own
+output is unchanged by them): `deep_of` / `dark_of` (a hue's deep and dark tones: its own hue, saturated, warm hues
+turned toward red so gold cools to bronze and never to olive; the flame's come out at the axe's (146, 42, 24) /
+(90, 26, 15)), `paint_ramp`, `hang_speed` (radius x drag x 0.693), `shade`, `paint_pixels`, `long_bars`,
+`hang_sparks`, `molten`, `scorch`, `dust_flat`, and **`emitter(..., delay=s)`: a staged beat with no code**, the
+particle hidden for `delay` and its look squeezed into the rest of a life grown by it. It flies while hidden, so a
+delayed layer is a slow or dragged one (dust, glints, puffs, a body); sparks stay on the hit frame.
+
+**What every kit got**: ramps that end in the hue's dark while solid; a third of each burst's pixels in the deep tone,
+unlit; on frequent things (a bullet hit, a step, a strum, a plain enemy hit) counts swapped, never added; on big
+moments long bars light and dark on the first frame, sparks or a shell thrown to hang on the burst's edge, a body,
+later beats by `delay`, a stain that stays, flat dust, and the light spreading as it dies. Every new layer is looked
+up nil-safe, so the code draws the old templates in the places until the snippets are pasted.
+
+**Rounds inside the sweep that failed first** (do not repeat): a dark tone on a dark skin came out near black (it
+has a brightness floor now, `enemyImpacts`); dark ember bars 8 studs long read as planks (5 now, the nuke); a dark
+third in a mushroom cap hung off its side from far away, and on a rolling front read as specks on the horizon; dark
+sparks over the sky read as flies (revive's end in the deep pink); the Eye Book's first-frame bars came out as a white
+lens star (a look sent back before): thin crimson and dark lines; bars longer than the splash crossed the crowd (the
+flask); the guitar's dark column pixels stood above the flames as blocks; gold's computed deep brown read as dirt
+(the guns' gold cools to amber, `GOLD_DUSK`, `GOLD_DARK`); a flat dust ring from one emitter's SpreadAngle is not
+usable (a cone, never a disc). Close to the camera, a fire's big deep-red squares can read as flat blocks (the nuke
+and rocket films): the thing to look at first in Studio.
+
+**Biggest visible changes** (each kit's note scores them): NUKE ALL, the Spider Queen's and T-Rex's death falls, the
+Rocket Launcher's blast, the Ghost Axe's jumps (no longer pure white: 3 white frames a jump), enemy crits and
+overkills, the Eye Book's burst, the T-Rex's stomp. Least: footsteps, worn tricks (Tyrant and Brood throw the bosses'
+kits), the Boombox's beats. Silk, warnings, the Boombox's unbroken ring, the axe's crack and blades, the Minotaur's
+square Ring and Print and every look the kits' sections say was asked for are kept. One look changed that was not
+named: the Lich's square ring is now sized to its reach (it was drawn at 0.71 of a half reach past what it hits).
+
+**Cost** (by count, not measured in ree): big bursts +17 to 60% (rocket 33%, fireball 85 to 111, a giant die 105 to
+169, T-Rex stomp 85 to 141, overkill 41 to 58), frequent ones the same. The guns' snippet is six files now (one had
+grown past the command bar's 67 KB).
+
+**Where it is**: generators, `.rbxmx` and `.luau` snippets regenerated (checked: each snippet is what its generator
+writes), 34 client modules changed, stylua / selene / compile clean. Run into both places and saved the same evening
+(`tools/studio_mcp.py run`), not seen in Studio
+or under its bloom, not in first person, the cost not measured in ree. Preview harnesses that had fallen behind the
+code (fireball, dice, eye book, boombox, flask, spatula, abilities, steps, enemy, upgrade, health, Bull Rush, guns)
+were fixed without changing a look. Films: `Assets/effects/vfxpacks/sweep/out/` (`REEL_biggest_changes.mp4` joins the
+biggest), notes a kit in `sweep/notes/`, `pair.sh` films any shot again, `before/` is the tree before the sweep.
+
+**A streak is drawn only while it travels** (the user, 2026-12-05, on the sweep's upgrade and crits: "pointing
+outwards and then pointing downwards but all in the same space ... the sweet spot of the squashed lines are when they
+are traveling from an explosion but not when they are falling straight down or settling"). A sprite along its
+flight (`VelocityParallel`, squashed long) slowed by Drag stands as a still bar, and pulled by Acceleration it turns
+to point straight down and falls where it stopped. Of the 45 packs' 1,422 moving streaks only 79 are still drawn
+after they turn (`Assets/effects/vfxpacks/tools/streaks.py packs|rbxmx`): a streak in heavy drag gets no gravity,
+and half of them shorten as they slow (Squash keyed toward square over the life, a motion blur). BeACastleLord's
+are the same: Drag 1 to 2, lives 0.2 to 0.55 s, shrinking to nothing in flight.
+
+So the pistol generator's `emitter()` fits every `VelocityParallel` emitter with a stretch (`_while_travelling`):
+its life ends before it has turned 35 degrees and points 50 degrees down its pull (thrown level, 45 or 80 degrees
+up, at its slowest speed; one thrown along its pull never turns) and before it falls under 0.15 of its launch speed
+(the packs' heavy-drag streaks end at a median 0.15), a delayed layer's hidden flight counted in; where gravity would
+end it before 0.85 of its given life, **the gravity is eased instead** (it arcs less and flies on); its squash follows
+its speed, never under 0.4 of the stretch. A drip thrown at next to nothing is left alone; `keep_life=True` opts out.
+
+**Round two, the same day: thick, glowing and seen beats thin and correct.** The first fit cut at 35 degrees of
+turn and 0.3 of the speed, and the sweep had already swapped the explosion glow's thick hot shrapnel (`streaks`:
+60 to 110 studs a second into drag 2.5, 0.3 to 0.5 s, LightEmission 1) for thin "jump and hang" sparks in drag 9 to
+11: together they lived 0.1 to 0.17 s, only inside the flash ("you replaced them for lines that are not as thick,
+they don't have as much seconds for lifetime so they are not even seen and they are not as glowy ... the glow made
+them better for the explosion"; the T-Rex stomp's "only live enough to be inside of other effects"). Every swapped
+streak went back to its pre-sweep definition (rocket and grenade, Decoy, Orbital, the Trophy Belt's quake, crossbow,
+dice, fireball, flask, whip, the Lich's and Minotaur's sparks, the T-Rex's escape blast, the grenade's bounce), and
+`hang_sparks` is gone: **`fly_sparks`** is the explosion glow's streaks for any kit (thrown at 3.4 to 6.3 radii a
+second into drag 2.5, 0.3 to 0.55 s, thick, brightness 2), the T-Rex's drawn 1.4 times thicker to read past its body,
+and the Double Axe's slam throws them too. **What hangs is square pixels, never a streak.** The Upgrade's Flecks and
+Sparks went back to the old glowing pixels (the user prefers them there even fixed); Health-up's keep the fitted
+streaks.
+
+**A kit's later beats are one shared list**: `Client/Utils/fxLater` (`Add(calls, at, run)`, `Step(calls, now)`), run
+from the kit's own frame step on the clock it keeps, never `task.delay` (which runs outside the step: a burst it threw
+would miss the frame's copies and ignore a slowed or held kit clock). The axe, the T-Rex, the Spider Queen, the Lich,
+the Minotaur and `gunFx`'s blast bricks each carried a copy of the same loop; a layer that only waits is `delay=` in
+its template instead and needs no code.
+
+**Tools the sweep left** (`Assets/effects/vfxpacks/`): `sweep/pair.sh` (BEFORE | AFTER of any preview shot from the
+tree as it was), `sweep/again.sh` (a new render beside a kept half), `sweep/reel.sh` (films behind title cards),
+`tools/streaks.py` (every streak's turn and settle, ours or a pack's). Several preview harnesses had fallen behind
+the code and drew nothing with no complaint but a `script error` in their log: read the log of any film before
+judging it. A kit's notes (`sweep/notes/`) were written before the streaks' second round.
+
+- **The glide's effects** (2026-12-05, PlanAbilities.md "The Lich's own look", Animations.md 40; filmed in ror on a
+  stand-in, `Assets/effects/lich/preview/glide/`): `GlideToes` at each toe (soul fire locked to the leg and a slow
+  drip let go), `GlideWake` beside it fed with the speed (wisps and soul motes left hanging, never locked: the one part
+  of the Lich's look that trails, since it is the motion), the feet's mist thicker with speed, and `GlideLand` for a
+  landing, a hop and a push off from a stand: the mist blown out low, wisps, motes. No ring and no flash: a body
+  settling is no blow. All through `doomFx.GlideCue`, on the frame the pose's cue fires.
+
+## 70. Kill All The Monsters: the Witch's abilities, a bottle of healing, a cauldron that boils the crowd out and a broom ride over the team (built 2026-12-05, seen in ror, cast in a Lobby playtest by probe)
+
+Potion Toss, the Cauldron, Midnight Ride and the class's look (PlanAbilities.md): kit `WitchFx`
+(`Assets/effects/witch`, its README), drawn by `src/Global/Client/Utils/witchFx.luau` under `potionFx`, `cauldronFx`
+and `rideFx`. Asked for as "the most satisfying and juicier it can be". Its colours are the Healing Potion's (its
+brew from white-hot through rose to wine, gold for sparkles), the campfire's orange and a midnight violet; what heals
+is rose and gold, the poison's and the weapons' green kept out. The models are the Healing Potion, the Cauldron and
+the Broom (Models.md 49 to 52), cloned with their pixel art drawn crisp.
+
+| Moment | What it draws |
+| --- | --- |
+| The class's look | every Witch riding her Broom all the time (from the same evening, below), its glass heart hanging on its cord as a pendulum (toward the world's down less the broom's push); `Hands`: a few rose and gold sparkles drifting off each hand, all match |
+| Potion Toss, the throw | the chest wound back and thrown forward with a jolt up the arm (the second bottle of an empowered throw from the other hand); the Healing Potion's model 1.25 times its size lobbed on WitchCore's arc onto the teammate's chest, following them, tumbling end over end, a rose ribbon and gold sparkles behind it on a carrier that never turns |
+| Potion Toss, the smash | `PotionSmash` on their chest: a white-hot heart, a rose bloom, a square frame snapping open, shards of rose glass thrown out to fall and tumble, the brew splashed in paint with its deep third, gold sparkles that jump, hang and twinkle, a few sparks flung on; the cork popping off the way it flew, spinning; `Healed` riding their body (a square ring opening at the feet, a pool, rose pixels thrown up the body, a bloom, gold glints); the potion's heart over their head (below); a rose light; its splash's reach as the kit's square `Ring` on the floor, and `Burn` on each monster it burns (a white-hot blink, gold sparks sizzling straight up off it, rose pixels, pale smoke) as it is shoved back |
+| The Cauldron, called | the arm thrown up and the head back; `Poof` 34 studs over the spot (plum smoke, sparkles, a pale frame, a flash), the pot falling as a thing falls (slow at the top, fastest as it lands), tumbled and spinning and righting itself, pale smoke and sparkles streaming off it (`FallTrail`), its own `Shadow` growing on the floor under it (not a warning: it lands where it is aimed) |
+| The Cauldron, landing | the house look's blow at 7 studs in beats (`witchFx.Blow`, the Double Axe's slam as section 68 built it in rose, with a fountain of brew thrown up out of the pot and a wine stain that stays), a square ring, the floor broken 6.5 studs round it and 16 bricks; the pot pops 16% past its size and rocks itself still over 0.9 s; views shake by distance, its caster's pad buzzes |
+| The Cauldron, boiling | `Fire` under it (flames licking off the logs, embers, smoke) and a flickering orange light; `Steam` off the brew (pink steam, popping brew pixels, gold sparkles lifting); its ladle stirring once in 2.6 s, its three bubbles swelling and popping out of step, its brew bobbing; a ring of glowing rose squares where its heal reaches (`RingGlow`, one every 3.2 studs, each a square lying on the floor and motes lifting off it); every second `Gush` (the brew spat up out of the pot, steam) and a square ring pulsed out to the ring's reach |
+| The Cauldron, spitting and healing | a monster boiled and thrown out past the ring: `Boil` over its chest (brew splashed, pink steam); a teammate healed: `HealSmall` on their body, the heart over them at most every 1.4 s |
+| The Cauldron, boiled dry | `Sink`: steam, smoke, its last brew pixels, dust, as it sinks into the floor over 0.7 s |
+| Midnight Ride, the take-off | the broom she sits on crouches (its lift spring thrown down) and climbs nose up, she leans into the flight with her head up; `Mount` at her feet (a square ring, sparkles spiralling up, pink smoke, rose pixels); her lens opens 9 degrees |
+| Midnight Ride, the first pass | `Wave`: a thin square frame racing out from where she took off at the heal's own 120 studs a second (baked to 58 studs: a particle no bigger than the kits' biggest), a deep frame under it and a pale echo; each teammate it reaches gets `HealBig` (the heal landing at 1.5 times) and the heart at 1.7 |
+| Midnight Ride, flying | `Rain` off the brush (gold sparkles falling to the team below and twinkling, rose motes, midnight motes hanging), `RideTrail` (a ribbon rose into midnight), a rose light riding the broom, and a midnight grade on every eye within 70 studs of a rider (none past 160): its own ColorCorrectionEffect (`WitchNight`), never the place's; a teammate under her sparks gets `HealSmall` |
+| Midnight Ride, landing | `Dismount` (a small square ring, pink smoke, dust, sparkles), she sits up a moment and the broom bounces under her |
+
+**The potion's heart** (`witchFx.Heart`) is the potion's mark, seven by six (make_healingpotion.py's `HEART`), drawn
+as squares in a BillboardGui over a healed head: wine outline, rose body, a white glint. It pops in 35% past its size,
+settles, rises 2.2 studs and shrinks away in 0.95 s; at most 16 at once, none past 160 studs. A heart says "health"
+from any side and is the class's mark (Models.md 49: what heals carries a heart). Not seen offline: ror draws no GUI
+in the world.
+
+What to keep:
+
+- **A ribbon on a thing that tumbles rides a carrier that does not** (README: it swept a fan as wide as the bottle).
+- **The cauldron's ring is glowing squares on the floor, never a line**, and its beat (one square ring a second) is
+  the boil's: a teammate sees where to stand, a monster sees why it was thrown.
+- **A falling thing casts its shadow**; that is not a warning, which a player ability draws only where its player
+  cannot tell where it lands (CLAUDE.md).
+- **The midnight grade is an effect of our own in Lighting**, as the Lich's storm is.
+
+Seen in ror (`Assets/effects/witch/preview/`, contact sheets beside the films), on stand-in bodies, with the models'
+local file. Not seen: in Studio, under the place's bloom, the heart, a real avatar seated, first person, any sound.
+The models are uploaded and both they and the snippet are in the Lobby place (saved); the Game place has neither yet.
+
+### The broom she always rides (2026-12-05, the user's: "the witch should always fly on its broom and the ultimate raises it")
+
+The broom on her back fought the guns carried there, so every Witch rides it all the time. It is drawn only: her
+body walks, jumps and is hit as any other, the broom and the seat are a pose over it (`rideFx`, its `Tune`; the
+pose, Animations.md 39). Asked for as "the most satisfying and juicier it can be". Six templates joined the kit
+(`Hover`, `Hop`, `Buck`, `Sputter`, `Clatter`, `Wake`), all in its colours plus the brush's straw (pale gold to
+dry brown).
+
+| Moment | What it draws |
+| --- | --- |
+| Riding | the broom welded under her in the hover's frame: lifted, bobbing, banked into turns and pitched into climbs on springs that overshoot once; its own shadow on the floor (its parts cast one, the kit's other models do not); `Hover` off its brush (gold sparkles and rose motes, more the faster she goes); her steps silent and dustless |
+| A jump, a landing | `Hop` (a small blink, a puff of pink smoke, sparkles, dust) thrown down off the brush as its nose throws up; landing, `Hop` on the floor and the broom bounced down on its lift spring by how hard she came down |
+| Her first body | `Poof` (at 0.35) beside her, the broom appearing in it and swooping under her on an arc, twirling once; she sits as it arrives, it bounces, a small heart over her head |
+| Her body going down | her body bursts into its bricks as any does; `Buck` at her seat (a white-hot heart, a pale frame, straws torn out of the brush and tumbling, sparkles, pink smoke) and a rose flash; the broom flung up and on, flipping end over end and rolling, `Sputter` spat out of its brush in spurts nine times a second for 1.1 s (sparks thick while they fly, a straw now and then, grey smoke) |
+| It lands | `Clatter` where its lower end hits (a small blink, straws and sparkles thrown up, dust; the second smaller), its glass heart knocked swinging; twice at most, then laid on its side over 0.24 s with a little hop, skidding on with `DustFlat` off its brush, its heart flopped over its cord; lying, a mote now and then off the heart |
+| Her next body shows | `Wake` at the heart (a rose bloom, a white-hot blink, a frame, sparkles and pixels lifting) and a flash; it rises, rights itself and flies to her on an arc, twirling once, sparkles streaming off its brush, she sits 0.18 s before it arrives, it bounces under her, the small heart over her head |
+| Class changed away | `Poof` where it is, and it is gone |
+
+No square ring on its small moments (a hop, a clatter): a small hit's square ring read as a weapon's (the Whip,
+2026-12-03). Seen in ror on a stand-in (`preview/hover`, `hover_close`, `down`, `down_slow`, `wake_slow`, `ride*`),
+the bricks through the real `reviveFx`. Not seen: a real avatar on it, first person (the broom under the camera when
+looking down), in Studio, any sound. The six templates are in the Lobby place (put in through `tools/studio_mcp.py`,
+not saved by me); the Game place still lacks the whole kit.

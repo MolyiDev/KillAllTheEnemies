@@ -1,7 +1,8 @@
 -- The local character's own walk and idle clips (ReplicatedStorage.Animations), played on the local Animator so they
 -- replicate. The places hold no Idle or Walking clips today, so Roblox's default Animate animates the R6 body, with its
 -- walk swapped for Animations.Walk. Before adding clips, put an empty Animate back in StarterCharacterScripts (the
--- project files), or both play at once.
+-- project files), or both play at once. It also switches off the states the body never takes: a Humanoid's states run
+-- on the client that owns it, where a server's SetStateEnabled never reaches.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -23,6 +24,16 @@ local STANDING = 0
 local FRONT = 1
 -- The default Animate's walk and run Animations (R6 plays the same clip for both).
 local ANIMATE_WALK_CLIPS = table.freeze({ WalkAnim = true, RunAnim = true })
+-- The states the engine enters on its own that the body never takes: a wall's studs would be climbed and a bump trips
+-- it over; nothing in either place is swum or sat on.
+local UNUSED_STATES = table.freeze({
+	Enum.HumanoidStateType.Climbing,
+	Enum.HumanoidStateType.Swimming,
+	Enum.HumanoidStateType.Seated,
+	Enum.HumanoidStateType.FallingDown,
+	Enum.HumanoidStateType.Ragdoll,
+	Enum.HumanoidStateType.GettingUp,
+})
 
 local MovementController = {}
 
@@ -178,6 +189,10 @@ MovementController.OnSelfCharacterAdded = function(character: TCharacter.TCharac
 	animateWalk = nil
 	lastIsFacingAim = CameraController.IsFacingAim
 	useMarkedWalk(character)
+
+	for _, state in UNUSED_STATES do
+		body:SetStateEnabled(state, false)
+	end
 
 	idleTrack = load(animator, { "Idle" })
 	if idleTrack then

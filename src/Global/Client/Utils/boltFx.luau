@@ -76,7 +76,8 @@ local Tune = table.freeze({
 	THUNK = {
 		Core = NumberRange.new(1, 1),
 		Frame = NumberRange.new(1, 1),
-		Pixels = NumberRange.new(7, 10),
+		Pixels = NumberRange.new(5, 7),
+		Shade = NumberRange.new(2, 3),
 		Splinters = NumberRange.new(3, 5),
 	},
 	TICK = { Core = NumberRange.new(1, 1), Ring = NumberRange.new(1, 1) },
@@ -93,12 +94,18 @@ local Tune = table.freeze({
 		Core = NumberRange.new(1, 1),
 		Bloom = NumberRange.new(1, 1),
 		Afterglow = NumberRange.new(1, 1),
+		Slit = NumberRange.new(4, 5),
+		DarkSlit = NumberRange.new(2, 3),
 		Rays = NumberRange.new(8, 11),
+		DarkRays = NumberRange.new(3, 5),
 		Streaks = NumberRange.new(10, 14),
 		Pops = NumberRange.new(4, 6),
-		Glints = NumberRange.new(8, 12),
-		Molten = NumberRange.new(10, 14),
-		Pixels = NumberRange.new(10, 14),
+		Glints = NumberRange.new(6, 9),
+		Shell = NumberRange.new(9, 12),
+		ShellShade = NumberRange.new(4, 5),
+		Molten = NumberRange.new(8, 11),
+		MoltenShade = NumberRange.new(3, 4),
+		Pixels = NumberRange.new(7, 10),
 		Sparks = NumberRange.new(8, 12),
 		Fountain = NumberRange.new(8, 11),
 		Flakes = NumberRange.new(10, 14),
@@ -107,6 +114,7 @@ local Tune = table.freeze({
 		Smoke = NumberRange.new(3, 4),
 	},
 	GROUND = {
+		Under = NumberRange.new(1, 1),
 		Ring = NumberRange.new(1, 1),
 		Echo = NumberRange.new(1, 1),
 		Wash = NumberRange.new(1, 1),
@@ -119,12 +127,21 @@ local Tune = table.freeze({
 		Core = true,
 		Bloom = true,
 		Afterglow = true,
+		Slit = true,
+		DarkSlit = true,
+		Under = true,
 		Ring = true,
 		Echo = true,
 		Wash = true,
 		Scorch = true,
 	}),
 	BLOW_GROWTH = 0.3,
+	-- The floor's dust thrown flat round a blow on the floor: this many puffs, each along its own way (an emitter's
+	-- spread is a cone, never a disc), the first turned at random.
+	DUST_FLAT = table.freeze({ Dust = NumberRange.new(1, 1) }),
+	DUST_THROWS = 7,
+	-- A light's reach grows this share as it goes out: it spreads as it dies, never a blink (VFX.md 68).
+	LIGHT_SPREAD = 0.45,
 	-- A thrown body's gold glitter: a puff of the Thunk's pixels off it every GLITTER_EVERY for GLITTER_SECONDS.
 	GLITTER = { Pixels = NumberRange.new(2, 3) },
 	GLITTER_EVERY = 0.035,
@@ -256,7 +273,7 @@ type TStack = {
 	IsDue: boolean,
 }
 
-type TFlash = { Light: PointLight, Part: BasePart, Age: number, Seconds: number, Brightness: number }
+type TFlash = { Light: PointLight, Part: BasePart, Age: number, Seconds: number, Brightness: number, Range: number }
 -- A gun's next bolt drawn coming home: the Load's emitters on a carrier riding the Handle its muzzle is on (`Host`),
 -- and which of its beats (landed on the rail, home in the string) have been drawn.
 type TLoad = {
@@ -273,7 +290,7 @@ type TLoad = {
 type TGlitter = { Body: any, Age: number, NextAt: number }
 
 -- The layers lying flat grow with the blow's radius; the rest are thrown further.
-local kit = kitLayers.New({ Ring = true, Echo = true, Wash = true, Scorch = true })
+local kit = kitLayers.New({ Under = true, Ring = true, Echo = true, Wash = true, Scorch = true })
 local flying: { TBolt } = {}
 local stuck: { TBolt } = {}
 local stacks: { TStack } = {}
@@ -361,13 +378,13 @@ local function flash(at: Vector3, brightness: number, range: number, seconds: nu
 		part.Transparency = 1
 		part.Size = Vector3.one * 0.2
 		part.Parent = parentFolder()
-		lit = { Light = newLight(part), Part = part, Age = 0, Seconds = 0, Brightness = 0 }
+		lit = { Light = newLight(part), Part = part, Age = 0, Seconds = 0, Brightness = 0, Range = 0 }
 	end
 	local found = lit :: TFlash
 	found.Part.CFrame = CFrame.new(at)
 	found.Light.Range = range
 	found.Light.Brightness = brightness
-	found.Age, found.Seconds, found.Brightness = 0, seconds, brightness
+	found.Age, found.Seconds, found.Brightness, found.Range = 0, seconds, brightness, range
 	flashes[#flashes + 1] = found
 end
 
@@ -806,6 +823,18 @@ local function blowDue(stack: TStack, at: Vector3)
 	if onDue then onDue(at, #stack.Bolts) end
 end
 
+-- The floor's dust thrown flat round a blow: DUST_THROWS puffs, each along the floor its own way.
+local function dustFlat(floor: Vector3, normal: Vector3, size: number)
+	local frame = kitLayers.Aimed(floor + normal * 0.4, normal)
+	local turn = random:NextNumber(0, math.pi * 2)
+	local throws = Tune.DUST_THROWS
+	for index = 1, throws do
+		local angle = turn + index / throws * math.pi * 2
+		local way = frame:VectorToWorldSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)))
+		burst("DustFlat", Tune.DUST_FLAT, frame.Position, way, size)
+	end
+end
+
 local function blowStack(stack: TStack)
 	local stick = stack.Gun.Stick :: TData.TGunStick
 	local count = #stack.Bolts
@@ -818,7 +847,10 @@ local function blowStack(stack: TStack)
 	burst("Blow", Tune.BLOW, at, UP, size, more)
 	flash(at, Tune.BLOW_LIGHT, radius * Tune.BLOW_LIGHT_REACH, Tune.BLOW_LIGHT_SECONDS)
 	local floor = sightCast(at + UP * 0.5, -UP * (Tune.FLOOR_REACH + 0.5), boltFx.FloorParams)
-	if floor and floor.Normal.Y > 0.6 then burst("Ground", Tune.GROUND, floor.Position, floor.Normal, size, more) end
+	if floor and floor.Normal.Y > 0.6 then
+		burst("Ground", Tune.GROUND, floor.Position, floor.Normal, size, more)
+		dustFlat(floor.Position, floor.Normal, size)
+	end
 	endGather(stack)
 
 	for _, bolt in stack.Bolts do
@@ -997,6 +1029,7 @@ function boltFx.Step()
 		if lit.Age < lit.Seconds then
 			local left = 1 - lit.Age / lit.Seconds
 			lit.Light.Brightness = lit.Brightness * left * left
+			lit.Light.Range = lit.Range * (1 + Tune.LIGHT_SPREAD * (1 - left))
 			continue
 		end
 		lit.Light.Brightness = 0

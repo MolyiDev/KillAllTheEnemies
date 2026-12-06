@@ -1,0 +1,15 @@
+-- The AFK world's client, idle for AfkCore.REJOIN_IDLE_SECONDS: move me to another server of it before Roblox's idle
+-- kick. Whether it is the AFK world and how often a player may ask are the server's.
+event Rejoin {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+-- The AFK panel's LOBBY: take me back to the lobby. The keeper's prompt does the same on the server.
+event Leave {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

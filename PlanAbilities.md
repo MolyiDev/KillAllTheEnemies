@@ -6,7 +6,8 @@ class: `Data/Classes/Human.luau` listing `Data/Abilities/`, each ability's code 
 (free, filled by kills; the console's `ult` fills it). The defenses are hidden from the HUD and their keys unbound.
 **The Minotaur is built too** (2026-12-04, seen in ror only, unplayed: its section below has what was built and what
 is not checked). **The Lich is built** (2026-12-05, seen in ror only, unplayed, its models and clips uploaded: its
-section below). The other classes are design only.
+section below). **The Witch is built** (2026-12-05, seen in ror, cast in a Lobby playtest by probe, its models uploaded; riding her
+broom all the time from the same evening, seen in ror only: its section below). The other classes are design only.
 
 ## The old Game place
 
@@ -36,12 +37,28 @@ Monsters hunting monsters: everybody starts Human, and unlocking a class reads a
 - **The ultimate arrives with a big moment, pays off right away, and doubles one of the class's abilities while it
   lasts** (the model: a medic whose Rescue van heals everyone to full, crashes through enemies and doubles Adrenaline).
 - Each class leans one way: it kills crowds, or it carries the team.
-- No grenade or turret abilities: turrets are already DefenseService's, and a grenade is planned as an upgrade card.
+- No grenade abilities: a grenade is planned as an upgrade card. **Turrets are one class's** (the Bog Monster's
+  Spitter Pod, on DefenseService's turrets: the user's, 2026-12-05), never a HUD button of everybody's.
+- **Support classes make the team want them** (the user's, 2026-12-05, after Survive a Million Monkeys' Medic and
+  Engineer): what they make is used by the others (the Witch's heals, the Bog Monster's Bloom mending anybody's
+  placements), so a player alone with a placing class wishes for a Bog Monster to duo with.
 - An ultimate's meter fills from kills, not a timer.
+- **Aimed at means the body the crosshair is on** (the user's, 2026-12-05, two rounds on Potion Toss): the crosshair's
+  ray goes through bodies and lands on the floor or wall behind them, so a kind that picks a body sends the point on
+  the body under the crosshair (`WeaponController.AimOnBody` through its `AimAt`), never the first body along the
+  head's line (a camera above sees past the one in front).
+- **A blow that bursts where it lands goes where it does most** (the user's: "the most smart aim it can be"): through
+  `AreaAimCore`, as the bursting guns are, counted where the shot really bursts (a straight one on the first body in
+  its way, a gun's lob along its own flight), the body under the crosshair kept in the burst.
+  `tools/lune/areaaim.luau` measures a new one before it ships.
+- **A heal goes to players first and is never wasted** (the user's): a teammate under the crosshair before any monster,
+  a heal with nobody hurt goes at the monsters instead (Midnight Ride's two bottles), and a healing blow can hurt too
+  (Potion Toss's splash burns monsters as healing burns the undead).
 - **A class above Rare (Epic, Legendary, Mythic) also has a passive** (the user's, 2026-12-04), one that shows on
   screen every time it acts, never only a number going up. The Minotaur is Legendary and the Lich Mythic (the
   user's, 2026-12-05: the Lich's passive helps the whole team, it is the stronger against bosses, and its fantasy and
-  effects are bigger); whether the Zombie, Ghost, Vampire and Werewolf get one follows the rarity they end up at.
+  effects are bigger); whether the Zombie, Ghost, Vampire, Werewolf, Witch and Bog Monster get one follows the
+  rarity they end up at.
 
 ## Human (crowd killer, plus one utility)
 
@@ -104,6 +121,176 @@ Combo: Decoy clumps the crowd, Foam Cannon locks it, Orbital Cannon deletes it.
   get). Every claw swipe mows an arc out of the crowd, **each kill resets Lunge**, and **Howl's buff is doubled**.
   It reads like the Minotaur's Frenzy (huge for 10 s, brawling): the Werewolf is not built and gets another ultimate
   (the user's, 2026-12-04).
+
+## Witch (carries the team by healing it)
+
+Designed 2026-12-05, the team's medic (Survive a Million Monkeys' Medic is Medkit, Healing Pod and Code Blue: these
+take the job, never the names). **Every player of the class rides her broom all the time** (the user's, 2026-12-05:
+a broom on the back fought the guns carried there, and riding it is the class's look), and a few sparks drift round
+the hands; no hat, which would fight the head pieces. The ride is drawn only: her body walks, jumps, climbs stairs
+and is hit exactly as any other, so no player stands where enemies cannot reach and no warning misses her for it.
+
+- **Q: Potion Toss.** Lob a bottle on an arc at the teammate under the crosshair, else the monster under it, else the
+  most hurt teammate in reach (players first: the user's, 2026-12-05). It
+  smashes over them in sparkles and heals them, and its splash burns the monsters round them as healing burns the
+  undead (the user's, 2026-12-05); teammates see it coming, which reads as help sent. With nobody near
+  it heals the Witch, so a press always acts.
+- **E: Cauldron.** Plant a bubbling cauldron. Teammates inside its ring heal over time; monsters that wander in are
+  boiled and spat back out. It pulls the team round one spot, and **it has health**, so the Bog Monster's Bloom mends
+  it.
+- **Ult: Midnight Ride.** The broom she rides climbs into the air and flies a wide circle over the team for 8 s, steered. Her first pass
+  heals everyone to full at once, and her trail rains healing sparks. **Potion Toss has no cooldown and throws two
+  bottles** during it.
+
+**The bottle is modelled** (2026-12-05, source file and previews only: not uploaded, not in the game;
+`Assets/models/Abilities/HealingPotion/`, Models.md section 49): a heart of glass full of red potion, a gold ring, twine,
+a tag with a heart on it and a cork sealed in red wax, the Poison Flask's sister. What heals carries a heart where the weapons carry the skull (the user's).
+
+**The broom is modelled** (2026-12-05; `Assets/models/Abilities/Broom/`, Models.md section 50, uploaded with the
+class's other models below): a crooked branch with a knobbed tip, a glass heart hung under it on a cord (its charm,
+the one thing that glows, on a joint of its own), a linen grip, a red collar with a gold heart on each side, and a
+plump straw brush with a ragged tail; no saddle (the user's: "a normal broom is better"). 7.5 studs long, drawn at
+0.8.
+
+**The cauldron is modelled** (2026-12-05, source file and previews only: not uploaded, not in the game;
+`Assets/models/Abilities/Cauldron/`, Models.md section 51): a fat pot of violet cast iron on four long legs over a
+campfire (eight fat logs piled in a star on a bed of coals), full of the Healing Potion's red brew, a gold belt round
+it with a ruby heart for a buckle front and back (the mark, and what glows), a handle joined to each side (an ear, or
+a ring hung in a clasp: the user's two pictures, the ear in the file), bubbles heaped over the rim, the brew run down
+it in tongues, a heart of foam on the brew and a wooden ladle whose end is a red heart. Its bubbles, its ladle (which
+stirs), its brew and its fire are pieces of their own. Drawn 3.9 studs across the belt and 3.7 to the rim: its size
+in a match, how it arrives and what its ring on the floor looks like are still to pick.
+
+**Not a revive.** Revives are sold (`EProducts.Revive`) and free at a wave's end, and the Ghost's Witching Hour
+already gets everybody up: a potion never raises a downed teammate. Not the Vampire either: that one heals by draining
+monsters, the Witch heals straight.
+
+**As built** (2026-12-05; numbers in `Shared/Core/WitchCore` and `Data/Abilities`; drawn by `Client/Utils/witchFx` and
+`potionFx`, `cauldronFx`, `rideFx` over it; VFX.md 70):
+
+- **Uncommon, no passive, the Starter Pack's class** (the user's, 2026-12-05): the 99 R$ pack gives it with the
+  Revolver and 5,000 Gems (`ShopCore`), and its card on the classes screen reads STARTER PACK while locked
+  (`TClass.Bundle`). Its emblem is Human's until its icons are drawn; its ability cards are its own models
+  (`AbilityPicture`'s `CLASS_MODELS`). The console's `class pick witch` still puts it on for a test.
+- **Healing reaches players through the field** (`TField.Standing`, `HealthOf`, `Heal`): the match's CharacterService,
+  the range's own health (`RangeTricksService.Heal`). Nothing heals a downed player.
+- **Potion Toss** (Q, $35, 6 s), **players first** (the user's, 2026-12-05): the teammate aimed at within 70 studs of
+  the Witch (Range), else the monster aimed at (a bottle at a monster heals nobody and splashes on it, wherever it has
+  got to). **What is aimed at is the body the crosshair is on**: the client sends the point where the crosshair's
+  ray goes into it (`WeaponController.AimOnBody`, the body that turns the crosshair's corners pink, through the
+  kind's `AimAt`), and a body that point is on comes first; then the first whose middle the line from her head to the
+  aim point passes within 2 studs of (plus its half width); then one within 7 studs (Radius) of the aim point. The
+  crosshair's own ray goes through bodies and meets only the arena, so without that point the aim lands behind what
+  is aimed at (23 to 34 studs past a range dummy, measured). Two builds the user sent back: looking only round the
+  aim point threw at the Witch herself; taking the first body along the head's line took the one in front of the
+  aimed one, which a camera above her sees past. With no gun in hand there is no point on a body, and the line
+  decides. **And it goes where its splash does most** (the user's: "it should still throw it in the best spot to kill
+  the most enemies"): with no teammate under the crosshair, the client sends the middle of the monster near the
+  crosshair whose splash reaches the most monsters (`AreaAimCore`, as the bursting guns aim), the monster under the
+  crosshair kept in the splash. Else the most hurt teammate by share of health (a
+  teammate before the Witch on a tie), else the nearest teammate to the crosshair,
+  else the Witch: a press always throws. 35 health back (70 at level 6), and **its splash burns every monster within 8
+  studs of the teammate** for 40 (55 from level 3, 80 and 10 studs at level 6) and shoves it 4 studs back, as a
+  healing potion burns the undead (the user's, 2026-12-05). It splashes where the teammate was if they went down. The bottle flies 0.4 s and 1/110 s a stud
+  more (at most 0.85) on an arc 2.5 studs and 0.14 of the way high, following the teammate, and heals as it smashes on
+  them. **Empowered** (a Midnight Ride): free, back every 0.4 s, two bottles a throw 0.12 s apart, the second to the
+  next most hurt, from her other hand; **with nobody in reach hurt, both go at the monsters** (the user's,
+  2026-12-05: healing nobody needs is wasted): the first at the monster under the crosshair or where its splash burns
+  the most, the second where its own splash burns the most of the monsters the first's does not reach.
+- **Cauldron** (E, $60, 18 s): called down where she aims (40 studs at most, onto floor bodies can reach), it falls
+  34 studs in 0.55 s and lands on what is within 7 studs (BlastRadius): 45 damage and thrown 9 studs out past it. Then
+  for 10 s every hurt teammate whose feet are in its 14-stud ring heals 10 a second (every 0.5 s), and every second
+  each monster in the ring takes 30 and is tossed up and thrown out to 4 studs past the ring (a boss is boiled where
+  it stands). One a Witch: the next replaces it. **It has no health yet**: monsters attack no placement but barricades,
+  and nothing mends (the Bog Monster is not built).
+- **The broom she always rides** (2026-12-05, after the user's "the witch should always fly on its broom and the
+  ultimate raises it"; `Client/Utils/rideFx`, numbers in its `Tune`; seen in ror on a stand-in, not yet played): every
+  client seats a Witch astride (`BodyPoseController.Seat`: thighs 1.1 rad forward and 0.38 out, sitting either side
+  of it) and carries her body in the broom's hover (`BodyPoseController.SeatOf`, `rideFx.SeatPose`):
+  lifted 0.5 studs, bobbing 0.12 studs 0.62 times a second, banked
+  into her turns (0.2 radians a radian a second of turn, toward a sideways push and drift, at most 0.55, 1.35 times
+  that flying) and pitched up a climb and down into a push forward, on springs that overshoot once, swaying a little
+  standing. The broom is welded to her root in that same frame, turned with her legs toward the walk as legs on foot
+  are, so a turn reads exactly as it does without it (the user's, 2026-12-05: the seat had locked the legs to the
+  root, which an unarmed body turns gradually, and it felt slower). **Holding nothing, her hands are on the stick by
+  its knob and she leans over it** (chest 0.5 rad forward, head 0.34 up; `Aim.Grip`), eased in and out as a tool
+  comes and goes. **Her body idles** (the user's: not only the broom moving): she breathes, her legs swing slowly
+  together (out of step they read as a walk: the user's), every few seconds she looks round and back, and now and then
+  shifts in the seat; going, her legs sweep back a little, a hop swings them back and a landing on. Its glass heart
+  hangs as a pendulum, straight down however the broom tilts, swinging out as she starts, stops and turns. Her brush sheds sparkles by how fast she goes
+  (`Hover`), her steps are hushed (`FootstepsController.Hush`), a jump throws its nose up with a puff and sparkles
+  (`Hop`, cue BroomHop) and a landing bounces it on its lift spring by how hard she came down (`Hop`, BroomLand). Her
+  first body summons it in a puff beside her (`Poof`, BroomSummon) and it swoops under her; a class changed away puffs
+  it out (BroomGone).
+- **Going down throws it** (the user's, 2026-12-05: "we can try an animation"): her body bursts into its bricks as
+  every body does (`reviveFx`), and the broom is kicked out from under her (`Buck`: a white-hot heart, a pale frame,
+  straws torn out, cue BroomBuck), flung 10 studs on and 21 up, flipping end over end, rolling, sputtering sparks and
+  grey smoke out of its brush in spurts (`Sputter`), falls at 62, clatters on the floor (`Clatter`, BroomClatter,
+  twice at most), settles on its side and skids with dust, its glass heart flopped over, and lies there breathing a
+  mote now and then. Her next body, once it shows (a revive is built from the pile first), calls it back: the charm
+  flares (`Wake`, BroomWake), it rises, rights itself and flies to her on an arc, twirling once about its length, she
+  sits as it arrives (0.18 s before), and it bounces under her with a small heart over her head (BroomCatch). Further
+  than 60 studs off it is summoned again instead. A body gone with no down leaves it waiting where it was, bobbing.
+- **Midnight Ride** (G, 90 kills): the broom crouches and climbs over 0.55 s (`Mount`, cue RideRise), then 8 s riding at 34 studs a second, held 11 studs over the floor
+  under her, steered toward where her camera looks (`WitchCore.Steer`: at most 150 degrees a second, eased onto the
+  aim, a turning circle of about 13 studs) and brought down over its last 0.6 s; her own client flies the body
+  (`Steer`, the root's climb), and the hover banks the broom harder through her turns and noses it up her climb.
+  Landing, she sits up a moment and the broom bounces (`Dismount`, RideLand). Her hands keep her gun:
+  she shoots as she flies. **The first pass** leaves as the mount ends: a wave at 120 studs a second from where she
+  took off, healing every standing teammate to full as it reaches them (the Witch too), however far. **Her sparks** heal
+  every hurt teammate but her within 12 studs of the floor under her 12 a second. Potion Toss is empowered meanwhile
+  (above); kills do not fill the meter while she rides.
+- **Not built**: sounds (every cue is named under `Sounds.Abilities` and silent until its listening round: PotionThrow,
+  PotionSmash, PotionHeal, PotionBurn, CauldronCall, CauldronFall, CauldronSlam, CauldronBoil, CauldronSpit, RideRise,
+  RideWave, RideHeal, RideLand, BroomHop, BroomLand, BroomSummon, BroomGone, BroomBuck, BroomClatter, BroomWake,
+  BroomCatch), the class's icons, the cauldron's health, the numbers' balance, and the classes screen's copy of the
+  body (drawn standing, with no broom).
+- **Uploaded 2026-12-05** (the user's word), by group 34796361: the Healing Potion, the Broom and the Cauldron (3
+  Models holding 12 meshes, 6 maps: `Assets/models/Abilities/Witch/asset_ids.json`), built into
+  `Assets/models/Abilities/witch_models.rbxm` and mapped by Rojo to `ReplicatedStorage.Models.Witch` in both places.
+  The Lobby place has them (0 of 12 MeshParts blank, after Rojo's live sync first made all 12 blank: the empty-root
+  trick, Models.md 22) and the effects (`witch_effects.luau`), saved. The Game place has both since 2026-12-05 (effects run in
+  and saved; Rojo's models read back id for id, 0 blank MeshParts in the edit DataModel). Cast in a Lobby playtest through the network (not
+  a key press): all three drew and dealt with no error; the flight itself (the caster's own press) was not tried.
+
+## Bog Monster (carries the team by growing a garden)
+
+Designed 2026-12-05, the team's builder. Survive a Million Monkeys' Engineer places as many turrets as he can pay
+for, ranged and with health, and his hammer mends anybody's placements, so a team always wants one; this takes that
+job in its own fantasy and names (a goblin with a Repair hammer and an Overdrive was "too much like the engineer",
+the user's). **Every player of the class wears moss over the shoulders** and vines wound round the arms, a drip of
+swamp water at the feet.
+
+- **Q: Bloom.** Stamp the ground and roots ripple out in a ring. Vines crawl over every structure inside it,
+  whoever placed it (Spitter Pods, barricades, the Witch's Cauldron, any later class's placements), and mend it,
+  flowering as it heals. An area, not a hammer: where the player stands is the skill, one Bloom in a defended spot
+  mends it all. With nothing to mend, the roots trip the monsters in the ring and slow them a moment, so a press
+  always acts.
+- **E: Spitter Pod.** Toss a seed and a snapping carnivorous plant bursts out of the floor, spitting thorns at the
+  monsters in range. Ranged (the user's: distance gives the better fantasy). It costs Gold on a cooldown of about a
+  second, so Gold is the only real limit: a Bog Monster with money turns the arena into a garden. It has health that
+  monsters chew through, and levels with Gold as DefenseService's turrets do.
+- **Ult: Overgrowth.** The floor round the team bursts into jungle and every structure on the map is mended to full
+  at once. For 10 s every plant grows to twice its size and spits twice as fast, and **Spitter Pods cost nothing and
+  sprout at once**.
+
+Combo with the Witch: her Cauldron heals the players, his Bloom heals what they built.
+
+**For it to be wanted:**
+
+- **Monsters must attack turrets.** Today melee bodies bite only barricades (`EnemyMovementService`, the barricade
+  field); a turret is hurt only by blasts, slams and boss rams (`EnemyAttacksService`, `BossService` through
+  `DefenseService.GetInRadius`), so Bloom would rarely have anything to mend. Turrets become targets as barricades
+  are.
+- **Other classes need placements with health** to mend: the Witch's Cauldron has it. Nobody places barricades now
+  (Human has none; Survive a Million Monkeys gives them to its starting class): a melee placing class (a Gargoyle's
+  statues was proposed) is still to design.
+- **"Almost infinite" still has a limit** a player and a match for the frame's sake (`TDefense.MaxPerPlayer` is 4
+  today): measure how many a match holds beside 255 bodies before picking it.
+- Repairing another player's placement could pay the Bog Monster a little Gold (proposed, not decided).
+
+Rarity is still to pick for both (Survive a Million Monkeys has the Medic Uncommon, the Engineer Rare); above Rare
+either needs a passive.
 
 ## Minotaur (carries the team by moving the crowd; the Minotaur bundle's)
 
@@ -336,8 +523,69 @@ the Doomed one, and Doomsday dooms a whole line, guards the Lich and leaves its 
   Models holding 55 meshes, and the Bone and DoomSkull maps: `Assets/models/Abilities/Lich/asset_ids.json`), the giant
   skeleton's rig and its eleven clips (`GiantSkeleton/fbx/ids.json`, the Death and Hits the same day; the clips' ids are `LichCore.GUARD_CLIPS`). All of
   it is `Assets/models/Abilities/lich_models.rbxm`, mapped by Rojo to `ReplicatedStorage.Models.Lich` in both places.
-  **Still to do in Studio**: paste `Assets/effects/lich/lich_effects.luau` into both places and save (until then the
-  models are drawn and every burst is skipped), and count blank MeshParts in a first playtest.
+  `Assets/effects/lich/lich_effects.luau` is in both places, saved (2026-12-05), and Models holds 0 blank MeshParts
+  in either place's edit DataModel (not yet counted in a playtest).
+- **The Lich bundle** (`ShopCore`, 899 R$: the class, the Eye Book, the Phylactery, 2,000 Gems; the Skull Staff in the
+  Eye Book's place from 2026-12-05, PlanWeapons.md section 3) is game pass
+  2107970739 and its gift developer product 3740362909, created 2026-12-05 through Open Cloud **off sale**, as the
+  Minotaur's are, until the classes are released. Their icons are the emblem over the Eye Book (`Assets/ui/store/
+  make.py`: `pass_lich_bundle.png`, `gift_lich_bundle.png`; the book drawn crisp from the pack's model by `bbrender`).
+
+### The Lich's own look: the glide and the bone crown (picked 2026-12-05)
+
+The user: the Lich "feels super underwhelming compared to the witch and minotaur" (a broom; horns and a tail) with only
+an aura. Flying was ruled out (enemies must reach every player, and flight is the Witch's Midnight Ride); of the ideas
+offered (a glide, a floating crown, skeleton hands, a tattered mantle) the user picked **the glide and the crown**.
+The aura stays as it is.
+
+**The glide** (built 2026-12-05, rendered in ror, not playtested): every Lich floats instead of walking, on every
+client, with the same floor, hitbox and speed as anybody (the body is lifted in the pose only).
+
+- `BodyPoseController/Glide` (numbers in its `Tune`), switched on by the Doom passive's client (`Passives/Doom`,
+  with the aura) through `BodyPoseController.Glide`; the steps are hushed (`FootstepsController.Hush`). Read off the
+  root's own motion, which every client has for every body.
+- The feet float 1.1 studs over the floor on a slow bob (0.14 at 0.5 Hz, under half of it at full speed), the chest
+  swaying. The whole body tilts about the chest into its speed and its push (21 degrees on a start, back 11 on a stop,
+  16 into a strafe), banks into a turn, and leans back as it climbs, on springs that overshoot and drift back (6.5
+  rad/s, damping 0.42): a floating thing, not a walker.
+- The legs hang as pendulums in the world's terms (the body's tilt taken back off them): one a little ahead of the
+  other, trailing up to 28 degrees off the body on a start, swinging on past the hang on a stop, a slow wave down them
+  at speed, out the other way of a drift, and their turn lags the body's. The walk and fall clips are taken off them.
+  Holding nothing (the lobby), the arms hang a little ahead and out and trail the same way, lighter. In a match the
+  arms are the gun's.
+- A lift spring under it: near the floor it takes up the root's jolts (a stair floated up, a step off a ledge floated
+  down), a hop throws it down a little with the chest back and the legs trailing, a landing dips it by the fall with
+  a nod forward and the legs swung on. Hops and landings are read off the engine's velocity on the frame they happen
+  (a smoothed one told a landing six frames late), and a jump's top is not the floor (it is slow for a moment).
+- What it leaves (doomFx, the kit's `GlideToes`, `GlideWake`, `GlideLand`): soul fire and a drip at each toe, a wake
+  of wisps and soul motes behind the legs as it moves, the feet's mist thicker with speed, and the mist under it blown
+  out low as it lands, hops or pushes off from a stand. No ring, no flash, no sound yet.
+- Checked: `lune run tools/lune/glide.luau "$PWD" [beat]` (a start, a stop, a strafe, jumps standing and running,
+  stairs, a turn on the spot, a 10-stud drop: every peak, and the feet never under 0.47 studs from the floor);
+  `Assets/effects/lich/preview_glide.sh` films it on a stand-in with the real module and effects, a camera following
+  (`preview/glide/follow_back`, `follow_side`, `follow_armed`).
+- **Still to do**: a playtest on a real avatar (the legs' and arms' angles were judged on the stand-in only); a sound
+  round for the glide (it is silent: a soft hover, its landing and its push off).
+
+**The bone crown** (designed 2026-12-05, not built): a jagged circlet of bone floating over every Lich's head, turning
+slowly, a cold violet soul flame on each point. It is the lich's sign and reads from behind and above, where the third
+person camera sits all match.
+
+- **Shape**: a band of bone just wider than the round head, square with its corners cut (Models.md 31 and 41: a wide
+  round thing), five to seven points round it, uneven, the front one tallest, a violet crystal set in the band at the
+  front (the Doom skull's crystal, never a skull: the Doom mark, the Trophy Belt and the Phylactery have those). Built
+  in the bosses' flat style with the giant skeleton's bone and the class's violet (Models.md 42: one mesh a piece,
+  colour from one map), its points stood IN the band, their corners meeting it.
+- **Where**: floating about a third of a stud over the top of the head, a little tilted back, in one place whatever
+  head piece is worn (it floats over them, as the horns overlap them). It follows the head's place and turn on springs,
+  its lag eased and never clamped, and bobs out of step with the glide; it rides nothing rigid (a piece welded to the
+  head shakes with every clip). In first person it is not drawn.
+- **Effects**: lichFx soul fire licking up off each point (the aura's `Flames`, smaller), a mote now and then, its
+  crystal glowing with the aura's breath. Thinned by the tier like every effect.
+- **Order of work**: three or more looks of it from one table of numbers, rendered side by side on an R6 head from
+  the floor's eye and from the third-person camera, the user picks; then the generator, its previews beside the
+  glide's, and only on the user's word the upload by group 34796361. A worn piece (a helmet, the Rex Skull's hood)
+  under it is checked from the side.
 
 ## What it costs to build
 

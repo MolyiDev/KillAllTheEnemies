@@ -12,8 +12,8 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
-local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
+local MinotaurShow = require(script.Parent.Stage.Show.Minotaur)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -42,25 +42,23 @@ Parts.Timing = table.freeze({
 Parts.STAMP_SECONDS = 1.2
 
 -- The bench's switches, one an element still being picked (the user picks off the shop story, which writes them
--- before it builds the screen); the game draws GAME_LOOKS. Art: what a card's face is painted with. Hero: what a class
--- bundle's page shows and how the featured gun is held. Sticker: the saving on an offer. Exclusive: how a thing only a
--- bundle gives is marked. Unmade: the bench shows offers not created on Roblox yet.
+-- before it builds the screen); the game draws GAME_LOOKS. Art: what a card's face is painted with (Backdrop). Hero:
+-- what a class bundle's page shows (Show: its scene played live, without its effects; Film: its film where it has
+-- one, else its Picture). Unmade: the bench shows offers not created on Roblox yet.
 Parts.GAME_LOOKS = table.freeze({
-	Art = "Showcase",
-	Hero = "Picture",
-	Sticker = "Ribbon",
-	Exclusive = "None",
+	Art = "Themes",
+	Hero = "Show",
 	Unmade = false,
 })
 Parts.Looks = table.clone(Parts.GAME_LOOKS)
 
--- The featured offers the hero card turns through ("Featured" is the featured gun's product of the moment), and how long
--- each is on show before it turns on by itself (paused while the hand is on the card). A bundle not created on Roblox
--- yet (EGamePasses at 0) has nothing to sell it with, so it is left out (but on the bench, Looks.Unmade).
+-- The class bundles the hero card turns through, and how long each is on show before it turns on by itself (paused while
+-- the hand is on the card). A bundle not created on Roblox yet (EGamePasses at 0) has nothing to sell it with, so it is
+-- left out (but on the bench, Looks.Unmade).
 Parts.HERO = {} :: { string }
 function Parts.FillHero()
 	table.clear(Parts.HERO)
-	for _, key in { "Featured", "MinotaurBundle", "LichBundle" } do
+	for _, key in { "MinotaurBundle", "LichBundle" } do
 		local offer = ShopCore.ByName[key]
 		local isUnmade = offer and offer.GamePassId == 0 and offer.ProductId == 0
 		if isUnmade and not Parts.Looks.Unmade then continue end
@@ -69,6 +67,40 @@ function Parts.FillHero()
 end
 Parts.FillHero()
 Parts.PAGE_SECONDS = 7
+
+-- A class bundle's film on its page (Film), made offline (Assets/ui/shop/show: render.sh <bundle>, its out/video.json):
+-- the video's id, and the seconds of its closing loop, which plays on from its end back to its start until the page
+-- turns. A page with a film is on show until the film has come to its loop and FILM_IDLE seconds more. An empty id:
+-- the page shows its Picture.
+export type TFilm = { Video: string, LoopFrom: number, LoopTo: number }
+Parts.FILMS = table.freeze({
+	MinotaurBundle = table.freeze({ Video = "", LoopFrom = 14.8167, LoopTo = 20.5287 }),
+}) :: { [string]: TFilm }
+Parts.FILM_IDLE = 4
+
+-- The class bundles with a live show (the Show look, Stage/Show): each its scene. Its closing pose starts at its
+-- Loop.From on the scene's clock, which its blows' hit-stops hold about SHOW_HELD seconds behind real time.
+Parts.SHOWS = table.freeze({
+	MinotaurBundle = MinotaurShow,
+}) :: { [string]: any }
+Parts.SHOW_HELD = 1
+
+-- The film `offer`'s page plays on the hero card, or nil.
+function Parts.FilmOf(offer: string): TFilm?
+	if Parts.Looks.Hero ~= "Film" then return nil end
+	local film = Parts.FILMS[offer]
+	return if film and film.Video ~= "" then film else nil
+end
+
+-- Seconds the hero card stays on `offer`'s page before it turns on by itself: a show or a film is let come to its
+-- closing pose and play it FILM_IDLE seconds.
+function Parts.PageSeconds(offer: string?): number
+	if not offer then return Parts.PAGE_SECONDS end
+	local scene = if Parts.Looks.Hero == "Show" then Parts.SHOWS[offer] else nil
+	if scene then return scene.Loop.From + Parts.SHOW_HELD + Parts.FILM_IDLE end
+	local film = Parts.FilmOf(offer)
+	return if film then film.LoopFrom + Parts.FILM_IDLE else Parts.PAGE_SECONDS
+end
 
 -- A tab's glide through the scroll to its section. The section picked stays lit through it (Screen).
 Parts.GLIDE_SECONDS = 0.45
@@ -160,16 +192,10 @@ function Parts.Since(
 	end)
 end
 
--- Whether `offer` is the player's for good: a pass held, or the featured gun owned.
+-- Whether `offer` is the player's for good: a pass held.
 function Parts.IsOwned(state: Types.TShopState, offer: ShopCore.TOffer): boolean
 	if offer.GamePassId ~= 0 then return state.Owned()[offer.Name] == true end
-	if offer.Rarity then return state.HasFeatured() end
 	return false
-end
-
--- Time left, as every timer in the UI is written (formatCountdown).
-function Parts.Countdown(seconds: number): string
-	return formatCountdown(seconds)
 end
 
 -- A section's header, his FEATURED / GEMS rows: its glyph, its word, `info` on the right in gold, and his rule under.
@@ -284,14 +310,15 @@ function Parts.Chip(text: string, color: Color3, pop: () -> number, props: { [an
 end
 
 -- What an offer gives as one tag of two words (Components.TagPair): "+ SANDAN GUN" strong in `color` (in ink on a bright
--- one), then what it is ("LEGENDARY") quiet, under one edge. `pop` (0 to 1 and back) punches it and whitens the first
--- word's face. `height` as a Tag's.
+-- one), then what it is ("LEGENDARY") quiet, under one edge. `light` (0 to 1 and back) whitens the first word's face.
+-- It is never scaled: a word under a UIScale is drawn at whole text sizes and its tag is as wide as its word, so a 10%
+-- punch grew the chip in jumps of 5 to 7 px (the user, 2026-12-05: "reads as little snaps"). `height` as a Tag's.
 function Parts.Pair(
 	text: string,
 	kind: string,
 	color: Color3,
 	isInk: boolean,
-	pop: () -> number,
+	light: () -> number,
 	props: { [any]: any }?,
 	height: number?
 ): Frame
@@ -304,68 +331,8 @@ function Parts.Pair(
 		Height = tall,
 		TextSize = math.round(tall / 2),
 		Pad = math.round(tall * 0.42),
-		Flash = pop,
-	}, {
-		create("UIScale")({
-			Scale = function()
-				return 1 + 0.1 * pop()
-			end,
-		}),
-		props or {},
-	})
-end
-
--- A price struck through: what the offer would cost in the smallest Gem pack. The Robux glyph and the amount in
--- lavender, and a pink line drawn across them from the left as `strike` goes 0 to 1.
-function Parts.Was(robux: number, size: number, strike: () -> number, props: { [any]: any }): Frame
-	return create("Frame")({
-		Name = "Was",
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, size),
-		BackgroundTransparency = 1,
-		ZIndex = 5,
-		create("Frame")({
-			Name = "Amount",
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, size),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, math.round(size * 0.25)),
-			}),
-			Components.Icon("Robux", {
-				LayoutOrder = 1,
-				Size = Components.GlyphBox(math.round(size * 0.9)),
-				ImageColor3 = Palette.Lavender,
-				ZIndex = 5,
-			}),
-			Parts.Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, size),
-				TextSize = size,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = Palette.Lavender,
-				Text = Components.Commas(robux),
-				ZIndex = 5,
-			}),
-		}),
-		create("Frame")({
-			Name = "Strike",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.new(0, -4, 0.5, 0),
-			Size = function()
-				local t = strike()
-				return UDim2.new(t, 8 * t, 0, 3)
-			end,
-			BackgroundColor3 = Palette.Pink,
-			BorderSizePixel = 0,
-			ZIndex = 6,
-		}),
-		props,
-	})
+		Flash = light,
+	}, props)
 end
 
 -- A card's cheer, 0 to 1 as each part of it runs off the offer's granted stamp (the latest of several offers'): Flash

@@ -683,6 +683,8 @@ failed, and change the rule/selection at its owner so the next session does not 
   `ContentProvider:PreloadAsync` over the bag's Sounds, its callback giving each id's status (`Success` = playable; the
   Dice Cup's 39 passed minutes after upload). An uploaded audio asset cannot take a new
   version (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new file name.
+- **Before a round is offered and before an upload**, `python3 tools/sounds/late_swell.py <folder>` lists every take
+  that comes back after dying away (a cut layer's next event: the Lich class's section).
 - **Reviews** live in `Assets/sounds/Review/<Name>/`: `make_roundN.py`, `roundN/`, a README with the user's words
   and picks, and a `ship_picks.py` that copies the picks to `Assets/sounds/<Group>/`, writes `shipped.json` and the
   bank lines. The levels and shared gain come from `Review/Pistol/levels.py` (the body metric of section 3). This
@@ -1659,7 +1661,7 @@ plays it, so another session's effect preview is never edited). What it added to
 - **A recording of a throw hits late.** The monster-against-a-wall takes throw the body for 0.3 s first; a cue played
   on the crash plays them from their hit (`from_peak`), or the crash lands a third of a second after the picture.
 
-### The Lich class (2026-12-05, `Assets/sounds/Review/Lich/`, round 1 out)
+### The Lich class (2026-12-05, `Assets/sounds/Review/Lich/`, six rounds, 30 cues and 107 files shipped)
 
 Thirty moments (every `Sounds.Abilities` cue the class's kinds play, all silent), four candidates each, judged on the
 class's own effect films (`film.sh`: `film/scene.luau` runs `Assets/effects/lich/preview_abilities.luau` unchanged and
@@ -1670,9 +1672,49 @@ prints each cue where its kind plays it), the Minotaur's round machinery loaded 
   `zapsplat_` and by its number (`_86039`).
 - **A film shot from `--start` logs its events from the scene's start.** A round laying cues on it moves them into film
   time (`make_round1.py`'s `STARTS`), or every cue lands `--start` seconds late.
-- **Bones without bone recordings**: celery (snaps, joints creaking when slowed), dead branches thrown onto a stone pile
-  (big bones on rubble) and a wooden box of small things set down or slid (a skeleton's rattle). The library's bone
-  breaks are almost all shipped.
+- **Round 1 was "bad" for most moments: recorded foley as the base.** Celery bones, a box of small things, bricks, a
+  gas stove, real thunder and church bells were the Lightning Staff's "too realistic" again, and cutting the low end
+  for phones made the giants thin. The user named the references: the Minotaur's blows for terrain and explosions,
+  the Laser and Orbital Cannons for lasers, the bosses for anything giant. **A new class or creature starts from the
+  shipped cues of its kind**: measure them (attack, bands, length: Frenzy's landing is 90% under 150 Hz, the T-Rex's
+  fall 96%) and build on their recipes and families.
+- **A reference opens its family, not its files.** Refusing every file any review names (`fresh_check.py`) left only
+  what nobody used. Round 2's rule (`Review/Lich/shipped_check.py`): refuse a file a shipped cue is built from
+  (`used_sources.json`, built 2026-12-02, and the names in reviews shipped since), take its siblings, and name the
+  shared families in the README.
+- **A bag's takes are one sound.** "You make the takes differ too much from each other" (round 3): takes rolled from
+  different files of a family (three explosions, three roars) changed the move's feel each play. Build one take and
+  copy it 3% slower and faster, lined up on its peak (`Review/Lich/make_round4.py` `copies`); render the takes in a row
+  (`round4/bags/`).
+- **A take's last 40% is its fade** (`ends`): a wind-up whose peak is near its end (a swing swelling into the blow)
+  loses the peak and reads as rising ("seems like a raise instead of a fall"). Give a lead-in cue tail past its peak
+  (`P(s, before, after)` with `after` at least 0.6 of `before`), ringing on under the blow.
+- **The pattern check over-refuses and the exact check under-refuses.** A round's `sky(name)` or `fuse(kind, n)` hides
+  its exact names (round 2 shipped two layers another cue ships); its `science_fiction_{}` pattern refuses a whole
+  family. `shipped_check.py` refuses both and keeps an `ALLOW` list of pattern-only matches checked by hand against what
+  the other round shipped.
+- **"Like the Minotaur's slam" is a shape: a blow that lands at once.** Its slam and crash come within 3 dB of their
+  peak in 5-10 ms, peak 0.06-0.10 s in and stay within 20 dB 0.4-0.6 s; GraspSlam h swelled 265 ms and held a second.
+  A rumble or a boom is a plateau, and its loudest 10 ms (or its sample peak, a spike before the body) can sit anywhere
+  in it: cut each layer from where it first comes within 3 dB of its top and give it a hit's decay
+  (`Review/Lich/make_round5.py` `epk`, `fe`), then measure attack, peak and hold beside the reference's shipped file.
+- **A reference family can be wholly shipped.** The T-Rex neck's grind (Fusehive's STONE CRUMBLING BODY MOVEMENT) is
+  four files and every one ships somewhere. When the user points at it, use the sibling that ships in the least related
+  cue, name it, and offer an open alternative beside it (`make_round5.pointed`).
+- **A giant's slam took the deep end of the ladder.** Asked "deeper and slower with a little of reverb", the slams
+  were offered at 0.85 and 0.75 with a 1.4 s space 18 dB under or a 1.8 s one 15 dB under; picked: 0.75 with the 1.8 s
+  space (`make_round6.py` x), slowed only, never low-passed. A player's giant (a guard, a hand the size of a house)
+  sits deeper and roomier than the Minotaur's own blows.
+- **A layer cut from a longer recording ends where it first dies away, never at a fixed length.** Shipped and
+  uploaded, GuardThud had "a sound at the final when all the sound was already silent": its rumble and boom were cut
+  by `fp` / `decayed` at 1.6 and 2.4 s, whose fade reaches only 42 dB under at the cut, and each recording's next
+  event sat just inside it, so every take fell to 56 dB under its hit and came back to 14 dB under at 1.7 s.
+  GuardRake, GuardFall and GuardRise had the same (their booms, 23-43 dB under), and the user heard those too. Cut
+  such a layer with `Review/Lich/make_round2.py`'s `quiet_end(s, after)` (its quietest 20 ms past `after`, a 20 ms
+  fade), and before offering a round run `python3 tools/sounds/late_swell.py <round folder>`: it flags a take that
+  climbs 15 dB or more over its own quietest moment after its peak, back within 50 dB of it. A flag that is the
+  sound's own (a storm's next roll) is said in the README, not left for the user to find. A cue already uploaded is
+  fixed under new file names (`ship_picks.py`'s `STEMS`) with only its lines swapped in `Sounds.txt`.
 
 ### Sources
 

@@ -22,11 +22,19 @@ export type TMover = {
 	Width: number,
 	Template: BasePart,
 }
-export type TPool = { Folder: Folder?, Name: string, Free: { [BasePart]: { TMover } }, Count: number, Limit: number }
+export type TPool = {
+	Folder: Folder?,
+	Name: string,
+	Free: { [BasePart]: { TMover } },
+	Count: number,
+	Limit: number,
+	Parent: Instance?,
+}
 
--- A pool of at most `limit` parts, built on first use under a Folder `name` in Workspace.
-function motorParts.NewPool(name: string, limit: number): TPool
-	return { Folder = nil, Name = name, Free = {}, Count = 0, Limit = limit }
+-- A pool of at most `limit` parts, built on first use under a Folder `name` in `parent` (Workspace when nil: another
+-- is a ViewportFrame's WorldModel).
+function motorParts.NewPool(name: string, limit: number, parent: Instance?): TPool
+	return { Folder = nil, Name = name, Free = {}, Count = 0, Limit = limit, Parent = parent }
 end
 
 local function build(pool: TPool, template: BasePart): TMover
@@ -34,7 +42,7 @@ local function build(pool: TPool, template: BasePart): TMover
 	if not folder then
 		local made = Instance.new("Folder")
 		made.Name = pool.Name
-		made.Parent = Workspace
+		made.Parent = pool.Parent or Workspace
 		pool.Folder = made
 		folder = made
 	end

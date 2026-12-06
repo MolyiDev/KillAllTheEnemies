@@ -21,6 +21,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local CodesController = require(script.Parent.CodesController)
+local AfkController = require(script.Parent.AfkController)
 local CrosshairController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CrosshairController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -28,6 +29,8 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -559,11 +562,22 @@ local function replaceCopy(slot: vide.Source<Model?>, copy: Model?)
 	if old then old:Destroy() end
 end
 
--- Fresh copies of the avatar for the classes screen, as it looks now: on its stage, and as the Decoy's doll.
+-- Fresh copies of the avatar for the classes screen, as it looks now: on its stage, and as the Decoy's doll. The
+-- stage's is taken without its class's marks (an Archivable false is left out of a clone) and dressed as the class on
+-- show (Classes/Stage).
 local function takeAvatar()
 	local character = LocalPlayer.Character
 	if not character then return end
-	replaceCopy(state.Avatar, copyCharacter(character))
+	local marks = EquipmentWearController.MarksOn(character)
+	for _, mark in marks do
+		mark.Archivable = false
+	end
+	local copy = copyCharacter(character)
+	for _, mark in marks do
+		mark.Archivable = true
+	end
+
+	replaceCopy(state.Avatar, copy)
 	replaceCopy(state.Doll, AbilityPicture.Doll(character))
 end
 
@@ -1243,10 +1257,12 @@ local actions: Types.TLobbyActions = {
 		CodesController.SetGemsTarget(glyph)
 		ShopController.SetGemsTarget(glyph)
 		WeaponsController.SetGemsTarget(glyph)
+		AfkController.SetGemsTarget(glyph)
 	end,
 	MarkXpBar = function(bar: GuiObject)
 		SpinsController.SetXpTarget(bar)
 		CodesController.SetXpTarget(bar)
+		AfkController.SetXpTarget(bar)
 	end,
 	CloseClasses = function()
 		setClassesOpen(false)
@@ -1906,6 +1922,13 @@ LobbyController.OnStart = function()
 	updateScale()
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	GuiService:GetPropertyChangedSignal("TopbarInset"):Connect(updateScale)
+	-- The AFK world's panel hangs under the HUD's top row and comes and goes with it (nothing in the lobby).
+	AfkController.Mount({
+		IsCovered = LobbyController.IsCovered,
+		Away = LobbyController.Away,
+		Landing = LobbyController.Landing,
+		TopRowBottom = Hud.TOP_ROW_BOTTOM,
+	})
 	update()
 	updateChoosing()
 	tintPads()
@@ -2037,8 +2060,8 @@ LobbyController.OnStart = function()
 		return Enum.ContextActionResult.Sink
 	end, false, table.unpack(padKeys))
 
-	local classNames = table.create(#DataCore.Classes.All + 1)
-	for index, class in DataCore.Classes.All do
+	local classNames = table.create(#AbilitiesCore.ClassesByRarity + 1)
+	for index, class in AbilitiesCore.ClassesByRarity do
 		classNames[index] = class.Name
 	end
 	table.insert(classNames, "Exit")
@@ -2317,19 +2340,21 @@ LobbyController.OnStart = function()
 				+ LevelRewardsController.HeldGems()
 				+ CodesController.HeldGems()
 				+ ShopController.HeldGems()
+				+ AfkController.HeldGems()
 			local isFed = DailyRewardsController.IsLandingGems()
 				or SpinsController.IsLandingGems()
 				or QuestsController.IsLandingGems()
 				or LevelRewardsController.IsLandingGems()
 				or CodesController.IsLandingGems()
 				or ShopController.IsLandingGems()
+				or AfkController.IsLandingGems()
 			vide.untrack(function()
 				holdGems(held, isFed)
 			end)
 		end)
-		-- A spin's or a code's XP rolls into the plate a slice at a time as it lands.
+		-- A spin's, a code's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
 		vide.effect(function()
-			local held = SpinsController.HeldXp() + CodesController.HeldXp()
+			local held = SpinsController.HeldXp() + CodesController.HeldXp() + AfkController.HeldXp()
 			vide.untrack(function()
 				if held == state.XpHeld() then return end
 				state.XpHeld(held)

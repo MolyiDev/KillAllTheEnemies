@@ -103,6 +103,20 @@ local function healthOf(player: Player): THealth
 	return health
 end
 
+-- `player`'s range health and its most.
+function RangeTricksService.HealthOf(player: Player): (number, number)
+	local health = healthOf(player)
+	return health.Current, health.Max
+end
+
+-- `amount` of `player`'s range health given back (a Witch's heal), their client told as a blow of 0 tells it.
+function RangeTricksService.Heal(player: Player, amount: number)
+	local health = healthOf(player)
+	if health.Current >= health.Max then return end
+	health.Current = math.min(health.Current + amount, health.Max)
+	ServerNetworkRange.Struck.Fire(player, 0, math.round(health.Current), math.round(health.Max))
+end
+
 -- Whether `root` is within `reach` of `biter`'s feet across the floor, and not over or under it.
 local function isInReach(biter: TBiter, root: BasePart, reach: number): boolean
 	local offset = root.Position - biter.Feet
@@ -212,10 +226,7 @@ RangeTricksService.OnStart = function()
 		end,
 		-- The dummies stand on their spots: nothing to slow.
 		Slow = function() end,
-		Heal = function(player: Player, amount: number)
-			local health = healthOf(player)
-			health.Current = math.min(health.Current + amount, health.Max)
-		end,
+		Heal = RangeTricksService.Heal,
 		-- A range shot's damage is the gun's alone (RangeService.ShotDamage): the bite's stack is the match's.
 		Boost = function() end,
 	})

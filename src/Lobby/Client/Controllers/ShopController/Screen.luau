@@ -108,16 +108,13 @@ local function tabs(state: Types.TShopState, actions: Types.TShopActions, elapse
 	})
 end
 
--- The offers on show, by section, in the catalog's order: one featured product (the gun's rarity's), and no paid
--- random items where they are restricted.
+-- The offers on show, by section, in the catalog's order, and no paid random items where they are restricted.
 local function offersOf(state: Types.TShopState, section: ShopCore.TSection): { ShopCore.TOffer }
-	local featured = ShopCore.FeaturedOffer(os.time())
 	local list = {}
 	for _, offer in ShopCore.OFFERS do
 		if offer.Section ~= section then continue end
 		-- Not created on Roblox yet (EGamePasses / EProducts at 0): nothing to sell it with.
 		if offer.GamePassId == 0 and offer.ProductId == 0 then continue end
-		if offer.Rarity and offer ~= featured then continue end
 		if offer.IsRandomItem and state.IsRestricted() then continue end
 		table.insert(list, offer)
 	end
@@ -148,11 +145,8 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		table.insert(placed, { Build = build, X = x, Top = top, Size = size, Extra = extra })
 	end
 
-	-- FEATURED: one card across the row turning through the gun of these three days and the class bundle.
-	header(1, function(): string
-		state.Clock()
-		return `ENDS IN {Parts.Countdown(state.FeaturedEndsAt() - os.time())}`
-	end)
+	-- FEATURED: one card across the row turning through the class bundles.
+	header(1)
 	place(function(spec)
 		return Cards.Hero(state, actions, spec)
 	end, 0, y, CardLayout.FEATURED)
@@ -161,7 +155,7 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	-- BUNDLES.
 	local bestSaving = 0
 	for _, offer in offersOf(state, "Bundles") do
-		bestSaving = math.max(bestSaving, ShopCore.Saving(offer, os.time()))
+		bestSaving = math.max(bestSaving, ShopCore.Saving(offer))
 	end
 	header(2, function(): string
 		return `SAVE UP TO {math.floor(bestSaving * 100)}%`

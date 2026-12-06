@@ -1,4 +1,5 @@
 -- One R6 body as the pose drives it: its joints, their rest C0s, and the pose's running state.
+local Glide = require(script.Parent.Glide)
 local gunGrips = require(script.Parent.Parent.Parent.Utils.gunGrips)
 
 -- A hold's third-person stance (Tune.HOLDS).
@@ -14,6 +15,22 @@ export type TShoulder = {
 	C1Inverse: CFrame,
 	Hand: Vector3,
 	Length: number,
+}
+
+-- What a seated body is drawn with this frame (BodyPoseController.SeatOf, a broom's rideFx.SeatPose): the frame it is
+-- carried in (in the root's space), its chest's lean (+ back), its head's nod (+ up) and turn (+ to its left), each
+-- thigh's lift on top of the seat's (1 the right, 2 the left), and how far its empty hands are on the stick (0 to 1),
+-- where (the world's) and the stick's up.
+export type TSeatPose = {
+	Frame: CFrame,
+	Chest: number,
+	Nod: number,
+	Look: number,
+	Kicks: { number },
+	Hands: number,
+	RightHand: Vector3,
+	LeftHand: Vector3,
+	HandUp: Vector3,
 }
 
 export type TRig = {
@@ -110,6 +127,18 @@ export type TRig = {
 	WantChest: number,
 	WantDrop: number,
 	WantNod: number,
+	-- How far the legs are seated astride (BodyPoseController.Seat: a broom ridden), 0 to 1, eased toward Want; the
+	-- walk clip is taken off the legs by as much.
+	Seat: number,
+	WantSeat: number,
+	-- The frame the seated body is carried in (BodyPoseController.SeatOf: a broom's hover), in the root's space, and the
+	-- rest of what its seat has it do this frame (nil: no seat).
+	SeatFrame: CFrame,
+	SeatPose: TSeatPose?,
+	-- Its glide (BodyPoseController.Glide: a Lich's), made the first time one is asked for, and whether it holds a
+	-- Tool this frame (looked at only while it glides: an empty-handed glider's arms hang).
+	Glide: Glide.TGlide?,
+	HasTool: boolean,
 }
 
 return nil

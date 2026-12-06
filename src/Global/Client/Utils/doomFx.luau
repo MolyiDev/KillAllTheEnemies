@@ -4,7 +4,8 @@
 -- arrives; when its body is killed it swells, gapes and bursts, its pieces flung apart. A Doomsday's line is the same
 -- skull, smaller, over each body of the line. And the aura every Lich wears:
 -- soul fire and wisps off the body over a dark smoke of the hue, locked to it and drawn behind it, fire off both hands,
--- a low dark mist at the feet, and a violet light breathing on the torso.
+-- a low dark mist at the feet, and a violet light breathing on the torso; and what its glide leaves (fire and a drip at
+-- the toes, a wake behind them as it moves, the mist blown out as it settles, hops or pushes off: GlideCue).
 -- Never a Highlight: the mark is a model over the body. A skull is five pieces moved in one call a frame.
 local Workspace = game:GetService("Workspace")
 local lichFx = require(script.Parent.lichFx)
@@ -25,12 +26,20 @@ local UP = Vector3.yAxis
 local Skull = lichRigs.Skull
 
 local Tune = table.freeze({
-	LAND = { Core = NumberRange.new(1, 1), Bars = NumberRange.new(5, 7), Pixels = NumberRange.new(5, 8) },
+	LAND = {
+		Core = NumberRange.new(1, 1),
+		Bars = NumberRange.new(5, 7),
+		Pixels = NumberRange.new(3, 5),
+		Shade = NumberRange.new(2, 3),
+	},
 	POP = {
 		Core = NumberRange.new(1, 1),
 		Bars = NumberRange.new(8, 11),
 		Shards = NumberRange.new(14, 20),
-		Pixels = NumberRange.new(10, 14),
+		Slit = NumberRange.new(3, 4),
+		DarkSlit = NumberRange.new(1, 2),
+		Pixels = NumberRange.new(7, 10),
+		Shade = NumberRange.new(3, 5),
 		Soul = NumberRange.new(5, 7),
 		Motes = NumberRange.new(8, 12),
 		Afterglow = NumberRange.new(1, 1),
@@ -94,6 +103,36 @@ local Tune = table.freeze({
 	HAND_SIZE = Vector3.new(0.8, 0.5, 0.8),
 	HAND_DOWN = 1.05,
 	HAND = table.freeze({ Flames = 14, Motes = 3 } :: { [string]: number }),
+	-- The glide: a box at each leg's end, TOE_DOWN under the leg's middle, and what it throws a second, standing
+	-- (TOES) and on top of that at full speed (WAKE, SPEED studs a second; its mist at the feet FEET_MOVING more). Its
+	-- cues' bursts (GLIDE_LAND, GLIDE_HOP, GLIDE_PUSH): a landing at LAND_SIZE to LAND_SIZE_MOST (by how hard), a hop
+	-- and a push at SMALL_SIZE, the push PUSH_BACK behind the feet and thrown back up along PUSH_UP.
+	TOE_SIZE = Vector3.new(0.7, 0.3, 0.7),
+	TOE_DOWN = 0.85,
+	TOES = table.freeze({ Flames = 7, Drip = 3 } :: { [string]: number }),
+	WAKE = table.freeze({ Wisps = 14, Motes = 6 } :: { [string]: number }),
+	SPEED = 22,
+	FEET_MOVING = 3,
+	GLIDE_LAND = table.freeze({
+		Mist = NumberRange.new(5, 7),
+		Wisps = NumberRange.new(6, 9),
+		Motes = NumberRange.new(4, 6),
+	}),
+	GLIDE_HOP = table.freeze({
+		Mist = NumberRange.new(3, 4),
+		Wisps = NumberRange.new(3, 5),
+		Motes = NumberRange.new(2, 3),
+	}),
+	GLIDE_PUSH = table.freeze({
+		Mist = NumberRange.new(2, 3),
+		Wisps = NumberRange.new(4, 6),
+		Motes = NumberRange.new(1, 2),
+	}),
+	LAND_SIZE = 0.75,
+	LAND_SIZE_MOST = 1.5,
+	SMALL_SIZE = 0.5,
+	PUSH_BACK = 0.8,
+	PUSH_UP = 0.6,
 	AURA_LIGHT = 1.2,
 	AURA_BREATH = 0.25,
 	AURA_BREATH_HZ = 0.6,
@@ -129,10 +168,14 @@ type TAura = {
 	Torso: BasePart,
 	Root: BasePart?,
 	Arms: { BasePart },
+	Legs: { BasePart },
 	Scale: number,
 	Rider: lichFx.TRider?,
 	Feet: lichFx.TRider?,
 	Hands: { lichFx.TRider },
+	-- At each leg's end: the toes' fire and drip, and the wake (the same spot, another template).
+	Toes: { lichFx.TRider },
+	Wakes: { lichFx.TRider },
 	Light: PointLight,
 	Seed: number,
 }
@@ -423,12 +466,28 @@ local function dress(aura: TAura)
 			if rider then aura.Hands[#aura.Hands + 1] = rider end
 		end
 	end
+	-- The toes' two templates come in one kit: both are in the place or neither is.
+	if #aura.Toes == 0 then
+		local toe = CFrame.new(0, -Tune.TOE_DOWN * scale, 0)
+		for _, leg in aura.Legs do
+			local toes = lichFx.Ride("GlideToes", leg, Tune.TOE_SIZE * scale, toe)
+			if toes then aura.Toes[#aura.Toes + 1] = toes end
+			local wake = lichFx.Ride("GlideWake", leg, Tune.TOE_SIZE * scale, toe)
+			if wake then aura.Wakes[#aura.Wakes + 1] = wake end
+		end
+	end
 end
 
 local function undress(aura: TAura)
 	if aura.Rider then lichFx.Unride(aura.Rider, 1.8) end
 	if aura.Feet then lichFx.Unride(aura.Feet, 2.2) end
 	for _, rider in aura.Hands do
+		lichFx.Unride(rider, 1)
+	end
+	for _, rider in aura.Toes do
+		lichFx.Unride(rider, 1)
+	end
+	for _, rider in aura.Wakes do
 		lichFx.Unride(rider, 1)
 	end
 	aura.Light:Destroy()
@@ -452,6 +511,11 @@ function doomFx.Aura(character: Model, isOn: boolean)
 		local arm = character:FindFirstChild(name)
 		if arm and arm:IsA("BasePart") then arms[#arms + 1] = arm end
 	end
+	local legs = {}
+	for _, name in { "Left Leg", "Right Leg" } do
+		local leg = character:FindFirstChild(name)
+		if leg and leg:IsA("BasePart") then legs[#legs + 1] = leg end
+	end
 	local scale = torso.Size.Y / 2
 	local light = Instance.new("PointLight")
 	light.Name = "LichAura"
@@ -464,15 +528,48 @@ function doomFx.Aura(character: Model, isOn: boolean)
 		Torso = torso,
 		Root = if root and root:IsA("BasePart") then root else nil,
 		Arms = arms,
+		Legs = legs,
 		Scale = scale,
 		Rider = nil,
 		Feet = nil,
 		Hands = {},
+		Toes = {},
+		Wakes = {},
 		Light = light,
 		Seed = random:NextNumber(0, 10),
 	}
 	dress(made)
 	auras[character] = made
+end
+
+-- What a Lich's glide does as it hops off the floor, lands or pushes off from a stand (BodyPoseController's
+-- OnGlideCue): the mist under it blown out, at a size by how hard (0 to 1).
+function doomFx.GlideCue(character: Model, cue: string, strength: number)
+	local aura = auras[character]
+	local root = if aura then aura.Root else nil
+	if not aura or not root then return end
+	local scale = aura.Scale
+	local floor = lichFx.Floor(root.Position - UP * (Tune.FEET_DOWN * scale))
+	if cue == "Land" then
+		local size = Tune.LAND_SIZE + (Tune.LAND_SIZE_MOST - Tune.LAND_SIZE) * strength
+		lichFx.Burst("GlideLand", Tune.GLIDE_LAND, floor, UP, lichFx.Sized(size * scale))
+	elseif cue == "Hop" then
+		lichFx.Burst("GlideLand", Tune.GLIDE_HOP, floor, UP, lichFx.Sized(Tune.SMALL_SIZE * scale))
+	elseif cue == "Push" then
+		-- Behind its way, which a body facing its aim need not face.
+		local velocity = root.AssemblyLinearVelocity
+		local back = Vector3.new(-velocity.X, 0, -velocity.Z)
+		if back.Magnitude < 1e-3 then return end
+		back = back.Unit
+		local at = floor + back * (Tune.PUSH_BACK * scale)
+		lichFx.Burst(
+			"GlideLand",
+			Tune.GLIDE_PUSH,
+			at,
+			(back + UP * Tune.PUSH_UP).Unit,
+			lichFx.Sized(Tune.SMALL_SIZE * scale)
+		)
+	end
 end
 
 function doomFx.Step(dt: number, timeScale: number)
@@ -503,7 +600,10 @@ function doomFx.Step(dt: number, timeScale: number)
 			continue
 		end
 		-- The kit came into the place after the aura was put on.
-		if not aura.Rider or not aura.Feet or #aura.Hands == 0 then dress(aura) end
+		if not aura.Rider or not aura.Feet or #aura.Hands == 0 or #aura.Toes == 0 then dress(aura) end
+		local root = aura.Root
+		local velocity = if root then root.AssemblyLinearVelocity else Vector3.zero
+		local moving = math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / (Tune.SPEED * aura.Scale), 0, 1)
 		local rider = aura.Rider
 		if rider then
 			for layer, rate in Tune.AURA do
@@ -513,7 +613,19 @@ function doomFx.Step(dt: number, timeScale: number)
 		local feet = aura.Feet
 		if feet then
 			for layer, rate in Tune.FEET do
-				lichFx.Feed(feet, layer, rate, dt)
+				lichFx.Feed(feet, layer, rate + Tune.FEET_MOVING * moving, dt)
+			end
+		end
+		for _, toes in aura.Toes do
+			for layer, rate in Tune.TOES do
+				lichFx.Feed(toes, layer, rate, dt)
+			end
+		end
+		if moving > 0 then
+			for _, wake in aura.Wakes do
+				for layer, rate in Tune.WAKE do
+					lichFx.Feed(wake, layer, rate * moving, dt)
+				end
 			end
 		end
 		for _, hand in aura.Hands do

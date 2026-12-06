@@ -28,7 +28,9 @@ local Tune = table.freeze({
 	NOZZLE_AHEAD = 2.2,
 	NOZZLE_UP = 0.4,
 	BLOBS = NumberRange.new(8, 11),
-	PIXELS = NumberRange.new(5, 8),
+	PIXELS = NumberRange.new(4, 5),
+	-- A third of the pixels in the set foam's tan (missing from an older kit: it throws nothing).
+	SHADES = NumberRange.new(2, 3),
 	FLECKS = NumberRange.new(2, 4),
 	-- Nothing is drawn on a body further than this from the camera.
 	RANGE = 220,
@@ -50,7 +52,8 @@ local Tune = table.freeze({
 	BLOCK_PARTS = 160,
 	SET_PUFFS = NumberRange.new(3, 5),
 	-- A body that dies throws its blocks hard, with a burst; foam that lets go drops them, with dust.
-	BREAK_PIXELS = NumberRange.new(9, 13),
+	BREAK_PIXELS = NumberRange.new(6, 9),
+	BREAK_SHADES = NumberRange.new(3, 4),
 	BREAK_PUFFS = NumberRange.new(4, 6),
 	SHATTER_OUT = NumberRange.new(9, 18),
 	SHATTER_LIFT = NumberRange.new(10, 22),
@@ -220,6 +223,7 @@ function foamFx.Shatter(key: number)
 	emit(broken, "Core", 1)
 	emit(broken, "Frame", 1)
 	emit(broken, "Pixels", roll(Tune.BREAK_PIXELS))
+	emit(broken, "Shade", roll(Tune.BREAK_SHADES))
 	emit(broken, "Puffs", roll(Tune.BREAK_PUFFS))
 end
 
@@ -243,6 +247,7 @@ local function pulse(found: TKit, spray: TSpray)
 	if spray.Left == Tune.PULSES then emit(layers, "Core", 1) end
 	emit(layers, "Blobs", roll(Tune.BLOBS))
 	emit(layers, "Pixels", roll(Tune.PIXELS))
+	emit(layers, "Shade", roll(Tune.SHADES))
 	emit(layers, "Flecks", roll(Tune.FLECKS))
 end
 

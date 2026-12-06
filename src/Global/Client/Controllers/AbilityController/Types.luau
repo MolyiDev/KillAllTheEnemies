@@ -11,6 +11,9 @@ export type TKind = {
 	-- of the server's word. True when the press is one to send (the Ghost Axe brought down early), false when it is
 	-- not (too soon), nil when nothing of theirs is out and the press is a cast like any.
 	Recast: ((ability: TData.TAbility, root: BasePart, aim: Vector3) -> boolean?)?,
+	-- Where a press of `ability` aims instead of the crosshair's point on the arena (`aim`): a kind that picks a body
+	-- aimed at sends the point on that body, or where its burst does most (Potion Toss).
+	AimAt: ((ability: TData.TAbility, aim: Vector3) -> Vector3)?,
 	-- True on the frame the kind wants the local player's slot pressed for them (the Ghost Axe at full size, coming
 	-- down by itself along their aim): AbilityController presses it.
 	Wants: (() -> boolean)?,
