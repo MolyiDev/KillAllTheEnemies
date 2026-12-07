@@ -66,7 +66,7 @@ to its economy. Port the logic, restyle the view:
 - `Client/Controllers`: `SettingsController` (+ `UI/SettingsUI`), `InputTypeController`, `GamepadFocusController`,
   `HapticsController`, `MusicController`, `TeleportCoverController`, `CameraZoomController`.
 - `Server/Services`: `AnalyticsEventsService` (funnels, economy events; `../Ballarc/Analytics.md`), `BadgesService`,
-  `LeaderboardService`, `LoginStreakService`, `ShopService`.
+  `LoginStreakService`, `ShopService`. (The leaderboards are this game's own: `LeaderboardService`, not Ballarc's.)
 - `FirstShared/LoadingScreen.client.luau` (both places) and `Client/Utils/loadingGate`.
 
 ## The old places

@@ -1,11 +1,11 @@
 -- The AFK world on this client (AfkCore): its panel (Panel), the payouts flying into the lobby HUD's Gems counter and
 -- level plate, and the watch on this player's input that asks to be moved to another server before Roblox's idle kick.
--- In the lobby and in the AFK world alike, it draws the keeper's prompt (Prompt).
+-- In the lobby and in the AFK world alike, it has the keeper's prompt drawn (PromptController). In the AFK world it
+-- also holds up its floating beds (Levitation).
 --
 -- A payout's Gems and XP are the profile's in the same frame as Afk.Paid: they are held back from the HUD (HeldGems,
 -- HeldXp) and let through a slice per piece as they land (GemPayout), as a code's are.
 local Players = game:GetService("Players")
-local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -16,13 +16,16 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local Levitation = require(script.Levitation)
 local Panel = require(script.Panel)
-local Prompt = require(script.Prompt)
 local Types = require(script.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -95,7 +98,9 @@ local reportedIdle = 0
 local reportedAt = -math.huge
 local nextAskAt = 0
 local failUntil = -math.huge
-local hidePrompt: (() -> ())? = nil
+-- The AFK world's floating beds, by their Model, and the client folder their force's parts stand in.
+local floaters: { [Model]: Levitation.TFloater } = {}
+local liftFolder: Folder? = nil
 
 -- The Gems a payout put in the profile that have not flown into the HUD's pill yet: the HUD shows the profile's less
 -- these. Reads a vide source.
@@ -222,7 +227,7 @@ local function touched()
 end
 
 -- Once a second, on real time: the panel's clock and countdown, the idle line, and the ask to move.
-local function tick()
+local function everySecond()
 	local now = os.clock()
 	state.Clock(now)
 
@@ -261,6 +266,36 @@ local function step(now: number)
 	end
 end
 
+-- Holds up a floating bed once its parts are all in (they stream in whole: the server makes them Persistent).
+local function float(model: Instance)
+	if not model:IsA("Model") or floaters[model] or not liftFolder then return end
+	floaters[model] = Levitation.Build(model, liftFolder, GraphicsQualityController.Scale())
+end
+
+local function watchFloating()
+	local folder = Instance.new("Folder")
+	folder.Name = "Levitation"
+	folder.Parent = Workspace
+	liftFolder = folder
+	task.spawn(function()
+		local lobby = Workspace:WaitForChild("Lobby", 30)
+		local map = lobby and lobby:WaitForChild("Map", 30)
+		local world = map and map:WaitForChild("AfkWorld", 30)
+		local floating = world and world:WaitForChild("Floating", 30)
+		if not floating then return end
+		for _, model in floating:GetChildren() do
+			float(model)
+		end
+		floating.ChildAdded:Connect(float)
+	end)
+	GraphicsQualityController.OnChanged:Connect(function()
+		local scale = GraphicsQualityController.Scale()
+		for _, floater in floaters do
+			Levitation.SetScale(floater, scale)
+		end
+	end)
+end
+
 local function updateScale()
 	state.Scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 end
@@ -281,26 +316,19 @@ local function watchInput()
 end
 
 AfkController.OnStart = function()
-	ProximityPromptService.PromptShown:Connect(function(prompt: ProximityPrompt)
-		if prompt.Name ~= AfkCore.PROMPT then return end
-		if hidePrompt then hidePrompt() end
-		hidePrompt = Prompt.Show(prompt)
-	end)
-	ProximityPromptService.PromptHidden:Connect(function(prompt: ProximityPrompt)
-		if prompt.Name ~= AfkCore.PROMPT or not hidePrompt then return end
-		hidePrompt()
-		hidePrompt = nil
-	end)
+	-- The keeper's plate shows the Gems the AFK world pays.
+	PromptController.Draw(AfkCore.PROMPT, EIcons.Gem)
 	if not isAfkWorld then return end
 
 	watchInput()
+	watchFloating()
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	updateScale()
 
 	task.spawn(function()
 		while true do
-			tick()
+			everySecond()
 			task.wait(1)
 		end
 	end)
@@ -314,6 +342,12 @@ AfkController.OnStart = function()
 		local isXpBusy = xpPayout ~= nil and xpPayout.Step(now)
 		if not isGemsBusy and isLandingGems() then isLandingGems(false) end
 		if isGemsBusy or isXpBusy then stir(now + 0.1) end
+
+		local time = Workspace:GetServerTimeNow()
+		local eye = camera.CFrame.Position
+		for _, floater in floaters do
+			Levitation.Step(floater, time, eye)
+		end
 	end)
 end
 

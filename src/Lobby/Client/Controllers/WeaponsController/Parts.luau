@@ -119,16 +119,30 @@ function Parts.Lift(state: Types.TWeaponsState, elapsed: () -> number): () -> nu
 	end)
 end
 
--- Whether the Gems held buy one of `guns` not owned yet or raise one that is: the up arrow (Notice) on the WEAPONS
--- slab, on a tier's tab. Reads vide sources.
+-- How a gun not owned is got, on its bottom slab: bought with Gems, given on a day of the daily rewards, in a shop
+-- bundle (its Robux card), claimed by a Roblox Plus member, or the free rewards' prize for doing every step.
+export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free"
+
+function Parts.WayOf(gun: TData.TGun): TWay
+	if gun.IsDailyPrize then return "Daily" end
+	if gun.IsFreeReward then return "Free" end
+	if gun.Bundle then return "Bundle" end
+	if gun.IsPlus then return "Plus" end
+	return "Gems"
+end
+
+-- Whether the Gems held buy one of `guns` not owned yet or raise one that is, or a Plus member has one to claim: the
+-- up arrow (Notice) on the WEAPONS slab, on a tier's tab. Reads vide sources.
 function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boolean
 	local gems, levels = state.Gems(), state.Levels()
 	for _, gun in guns do
 		local level = levels[gun.Id]
 		-- A starter is always owned; before the first Sync it is only not listed yet.
 		if not level and gun.Price == 0 then continue end
-		-- A daily reward's prize is never sold.
-		if not level and gun.IsDailyPrize then continue end
+		local way = Parts.WayOf(gun)
+		if not level and way == "Plus" and state.IsPlusMember() then return true end
+		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards'.
+		if not level and way ~= "Gems" then continue end
 		local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
 		if cost and cost <= gems then return true end
 	end

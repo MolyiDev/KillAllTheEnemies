@@ -1,0 +1,261 @@
+-- The offer card over another screen (ShopController/Popup) with a fixed state, for rur:
+--   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
+--     --story tools/uimatt/Offer.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
+--     --controls '{"Moment": "Plus"}' --dir <out>
+-- Moment: Minotaur / Lich (a class bundle's card, landed), Starter (the Starter Pack's), Plus (the Flare Gun's Plus
+-- card to a player who is no member), Member (to one who is), Joined (no member, becoming one 0.4 s in: the cheer and
+-- the button turning), Prompting (GET PLUS pressed: Roblox's prompt up over it), Enter (the Plus card opening 0.2 s in),
+-- Leave (shutting 0.2 s in), Gift (the gift list over the Minotaur's card), Colors (the COLORS pass's card, as the
+-- painting's unlock opens it). The group-owned images and meshes are
+-- swapped for the local files they were made from, as the shop's story does.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Popup = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Popup)
+local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
+local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
+
+local source = vide.source
+local create = vide.create
+
+local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
+local SWAPS = {
+	[Icons.Pictures.Gem.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures1.png",
+	[Icons.Pictures.Potion.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures2.png",
+	[Icons.Pictures.Pointer.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures3.png",
+	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
+	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
+	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
+	[Icons.IMAGE] = ROOT .. "Icons.png",
+	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
+	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
+	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
+}
+local MOMENT_AT = 0.2
+-- The bench's backdrops, not uploaded yet (Assets/ui/shop/backdrops/make.py).
+local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"
+local BACKDROP_FILES = {
+	Glow = "glow_soft.png",
+	Rays = "rays.png",
+	Sight = "sight.png",
+	Bolted = "tex_bolted.png",
+	Bricks = "tex_bricks.png",
+	Tread = "tex_tread.png",
+	Dots = "dots.png",
+	Glint = "glint.png",
+	BrewSmoke = "brew_smoke.png",
+	BrewSwirl = "brew_swirl.png",
+	Quilt = "pass_quilt.png",
+	QuiltShine = "pass_quilt_shine.png",
+	Chevrons = "pass_chevrons.png",
+	Clovers = "pass_clovers.png",
+	Wedges = "pass_wedges.png",
+	Shafts = "pass_shafts.png",
+}
+for key, file in BACKDROP_FILES do
+	Backdrop.IMAGES[key] = BACKDROPS .. file
+end
+
+-- The guns' and the equipment's meshes and maps are the group's, which offline delivery refuses: each MeshPart is
+-- swapped for a Part with a SpecialMesh reading the local copies (Assets/models/Guns/meshes, Assets/models/Equipment/
+-- meshes, the BlockyPack's exports), so the gun pictures and the hero's 3D scenes draw here. The renderer also needs
+-- ROR_ROBLOX_CONTENT set for its 3D viewports, or a plain part fails the whole scene.
+local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
+local GUN_MAPS = {
+	["89804734248401"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/FlareGun/color.png",
+	["100036537405007"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ak47/color.png",
+	["123122571772995"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/AutoShotgun/color.png",
+	["79352291224943"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Boombox/color.png",
+	["82417911516670"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DiceCup/color.png",
+	["77315466553164"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DoubleAxe/color.png",
+	["108285453674022"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/DoubleBarrel/color.png",
+	["109360408598305"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Dragunov/color.png",
+	["88845710480669"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/ElectricGuitar/color.png",
+	["129402492315711"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/EyeBook/color.png",
+	["84155453037912"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Fireball/color.png",
+	["122200788575353"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Glock19/color.png",
+	["121005174255654"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/GrenadeLauncher/color.png",
+	["89575622716420"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/HandCrossbow/color.png",
+	["118413824462244"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/LaserCannon/color.png",
+	["103772031026569"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/LightningStaff/color.png",
+	["84528452383930"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M107/color.png",
+	["97882098715787"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M16/color.png",
+	["133912397940449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/M249/color.png",
+	["118799712711918"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/MultiPistol/color.png",
+	["107605531020006"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/PoisonFlask/color.png",
+	["135043427823637"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Revolver/color.png",
+	["125342013851444"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/RocketLauncher/color.png",
+	["94039838974705"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Scar/color.png",
+	["111427357403165"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Spas12/color.png",
+	["127440308453564"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Spatula/color.png",
+	["123853532110115"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ump45/color.png",
+	["128290269736946"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Uzi/color.png",
+	["80436560515607"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Whip/color.png",
+}
+
+local function swapMeshes(folder: Instance, meshRoot: string, mapOf: (string) -> string)
+	for _, handle in folder:GetDescendants() do
+		if not handle:IsA("MeshPart") then continue end
+		local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+		local stand = Instance.new("Part")
+		stand.Name = handle.Name
+		stand.Size = handle.Size
+		stand.CFrame = handle.CFrame
+		stand.CanCollide = false
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = meshRoot .. string.match(handle.MeshId, "%d+")
+		local map = if surface then surface.ColorMapContent.Uri else handle.TextureID
+		mesh.TextureId = if map and map ~= "" then mapOf(string.match(map, "%d+")) else ""
+		mesh.Parent = stand
+		for _, child in handle:GetChildren() do
+			if not child:IsA("SurfaceAppearance") then child.Parent = stand end
+		end
+		stand.Parent = handle.Parent
+		local model = handle.Parent
+		if model:IsA("Model") and model.PrimaryPart == nil then model.PrimaryPart = stand end
+		handle:Destroy()
+	end
+end
+swapMeshes(ReplicatedStorage.Models.Guns, MODELS .. "Guns/meshes/", function(id)
+	return GUN_MAPS[id] or ""
+end)
+swapMeshes(ReplicatedStorage.Models.Equipment, MODELS .. "Equipment/meshes/", function(id)
+	return MODELS .. "Equipment/meshes/" .. id .. ".png"
+end)
+
+local KEYS = {
+	Minotaur = "MinotaurBundle",
+	Lich = "LichBundle",
+	Starter = "StarterPack",
+	Gift = "MinotaurBundle",
+	Colors = "Colors",
+}
+
+local function swapImages(root: Instance)
+	local function swap(instance: Instance)
+		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
+			local path = SWAPS[instance.Image]
+			if path then instance.Image = path end
+		end
+	end
+
+	for _, instance in root:GetDescendants() do
+		swap(instance)
+	end
+	root.DescendantAdded:Connect(swap)
+end
+
+local function noop() end
+
+return {
+	vide = vide,
+	controls = {
+		Moment = {
+			"Plus",
+			"Member",
+			"Joined",
+			"Prompting",
+			"Enter",
+			"Leave",
+			"Minotaur",
+			"Lich",
+			"Starter",
+			"Gift",
+			"Colors",
+		},
+	},
+	story = function(props)
+		local moment = props.controls.Moment()
+		Parts.Looks.Unmade = true
+		Parts.FillHero()
+		local now = os.clock()
+		local at = now + MOMENT_AT
+		local key = KEYS[moment] or Popup.PlusKey(EGunsIds.FlareGun)
+		local isLeaving = moment == "Leave"
+		local openedAt = if moment == "Enter" then at elseif isLeaving then now - 3 else now - 3
+
+		local state = {
+			Scale = source(1),
+			Now = source(now),
+			IsOpen = source(false),
+			ToggledAt = source(-math.huge),
+			Owned = source({}),
+			IsRestricted = source(false),
+			Page = source(1),
+			PagePrev = source(1),
+			PageStep = source(1),
+			PageAt = source(-math.huge),
+			PageShown = source(0),
+			IsHeroHeld = source(false),
+			Section = source("Featured"),
+			SectionAt = source(-math.huge),
+			PressedAt = source(if moment == "Prompting" then { [Parts.PLUS] = now - 1 } else {}),
+			GrantedAt = source({}),
+			RefusedAt = source({}),
+			IsPrompting = source(moment == "Prompting"),
+			PromptToggledAt = source(-math.huge),
+			GiftOffer = source(if moment == "Gift" then "MinotaurBundle" else nil),
+			GiftToggledAt = source(if moment == "Gift" then at else -math.huge),
+			GiftPlayers = source({
+				{ UserId = 1, Name = "Roblox", DisplayName = "Roblox" },
+				{ UserId = 156, Name = "builderman", DisplayName = "Builderman" },
+			}),
+			Message = source(""),
+			MessageColor = source(Theme.Palette.Green),
+			MessageAt = source(-math.huge),
+			Popup = source(key),
+			IsPopupUp = source(true),
+			PopupAt = source(openedAt),
+			PopupOpenedAt = source(openedAt),
+			PopupClock = source(now),
+			IsPlusMember = source(moment == "Member"),
+		}
+
+		local joinAt = if moment == "Joined" then now + 0.4 else math.huge
+		local leaveAt = if isLeaving then at else math.huge
+		RunService.Heartbeat:Connect(function()
+			local clock = os.clock()
+			state.Now(clock)
+			state.PopupClock(clock)
+			if clock >= leaveAt then
+				leaveAt = math.huge
+				state.IsPopupUp(false)
+				state.PopupAt(clock)
+			end
+			if clock < joinAt then return end
+			joinAt = math.huge
+			state.IsPlusMember(true)
+			state.GrantedAt({ [Parts.PLUS] = clock })
+		end)
+
+		local root = create("Frame")({
+			Name = "Root",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromOffset(1920, 1080),
+			Popup.Build(state, {
+				Close = noop,
+				PickSection = noop,
+				TurnPage = noop,
+				PickPage = noop,
+				Buy = noop,
+				OpenGift = noop,
+				CloseGift = noop,
+				SendGift = noop,
+				MarkScroll = noop,
+				Stir = noop,
+				ClosePopup = noop,
+				GetPlus = noop,
+				ClaimPlus = noop,
+			}, function()
+				return if moment == "Prompting" then 1 else 0
+			end, { key }),
+		})
+		swapImages(root)
+		return root
+	end,
+}

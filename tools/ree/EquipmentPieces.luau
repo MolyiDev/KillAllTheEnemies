@@ -1,5 +1,5 @@
 --!nocheck
--- What the game's own code makes of the equipment's model file: for every piece and each of its looks, clones its
+-- What the game's own code makes of the equipment's model file: for every look (each piece's own and each cosmetic), clones its
 -- accessories with equipmentPieces.Clone and welds them to an R6 stand-in, and prints each SurfaceAppearance's
 -- ResampleMode as the file carries it and as the copy has it, and any accessory the body has no attachment for. Run
 -- it after Assets/models/Equipment/build.sh (Models.md section 22), from the repo root:
@@ -56,25 +56,22 @@ return function(Context)
 
 	local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 	local equipmentPieces = require(ReplicatedStorage.GlobalClient.Utils.equipmentPieces)
-	for _, item in EquipmentCore.All do
-		for look = 0, #(item.Skins or {}) do
-			local worn = EquipmentCore.Look(item, look)
-			local parts, modes = {}, {}
-			for _, accessory in equipmentPieces.Clone(worn) do
-				local piece = equipmentPieces.Attach(body, accessory, body)
-				if not piece then
-					print(`  {worn.ModelName}.{accessory.Name}: NOT WORN (no attachment on the body)`)
-					continue
-				end
-				local surface = piece.Handle:FindFirstChildOfClass("SurfaceAppearance")
-				table.insert(parts, `{accessory.Name} on {piece.BodyAttachment.Parent.Name}`)
-				modes[if surface then surface.ResampleMode.Name else "no SurfaceAppearance"] = true
+	for _, look in EquipmentCore.Looks do
+		local parts, modes = {}, {}
+		for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
+			local piece = equipmentPieces.Attach(body, accessory, body)
+			if not piece then
+				print(`  {look.ModelName}.{accessory.Name}: NOT WORN (no attachment on the body)`)
+				continue
 			end
-			local seen = {}
-			for mode in modes do
-				table.insert(seen, mode)
-			end
-			print(`{item.Name} ({worn.Skin or "its own look"}), {worn.ModelName}: {table.concat(parts, ", ")}: {table.concat(seen, " / ")}`)
+			local surface = piece.Handle:FindFirstChildOfClass("SurfaceAppearance")
+			table.insert(parts, `{accessory.Name} on {piece.BodyAttachment.Parent.Name}`)
+			modes[if surface then surface.ResampleMode.Name else "no SurfaceAppearance"] = true
 		end
+		local seen = {}
+		for mode in modes do
+			table.insert(seen, mode)
+		end
+		print(`{look.Name}, {look.ModelName}: {table.concat(parts, ", ")}: {table.concat(seen, " / ")}`)
 	end
 end

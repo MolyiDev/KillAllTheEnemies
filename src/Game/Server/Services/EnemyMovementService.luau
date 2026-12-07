@@ -100,7 +100,7 @@ local tick: enemiesUpdate.TTick = {
 		if not EnemyWorld:contains(enemy) then return end
 		local damage = (EnemyWorld:get(enemy, Components.Damage) or 0) * damageScale
 		if targetId < 0 then
-			DefenseService.Damage(-targetId, damage)
+			DefenseService.Damage(-targetId, damage, enemy)
 			return
 		end
 
@@ -121,8 +121,9 @@ local tick: enemiesUpdate.TTick = {
 -- walk at: a carry holds its walk at nothing meanwhile and gives the share back.
 local slowedUntil: { [any]: number } = {}
 local slowShares: { [any]: number } = {}
--- Where each carried body is being taken (Carry).
+-- Where each carried body is being taken (Carry); the tick reads it to let them move faster than a walk.
 local carries: { [any]: vector } = {}
+tick.Carries = carries
 -- Reset to 0 after each step rather than carrying the remainder: carrying it raises the effective rate ~17% and
 -- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
 local accumulator = 0

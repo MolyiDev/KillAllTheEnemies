@@ -41,7 +41,10 @@ local function send(player: Player, profile: TProfile.TProfile)
 		if saved.ShouldShowDamageNumbers == nil
 			then TOGGLES[ESettings.ShouldShowDamageNumbers].Default
 			else saved.ShouldShowDamageNumbers,
-		saved.ShouldShowDebugInfo or false
+		saved.ShouldShowDebugInfo or false,
+		if saved.ShouldShowHeadTags == nil
+			then TOGGLES[ESettings.ShouldShowHeadTags].Default
+			else saved.ShouldShowHeadTags
 	)
 	local keybinds = saved.Keybinds or {}
 	ServerNetworkSettings.SyncKeybinds.Fire(

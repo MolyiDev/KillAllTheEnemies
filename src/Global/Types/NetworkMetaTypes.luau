@@ -154,7 +154,7 @@ export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number }
-export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, Kills: number, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }
+export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }
 export type Server_Quests_QuestBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
@@ -220,6 +220,10 @@ return {
 		},
 		Afk = {
 		},
+		FreeRewards = {
+		},
+		Leaderboards = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -259,6 +263,8 @@ return {
 		LevelRewards = {
 		},
 		Afk = {
+		},
+		FreeRewards = {
 		},
 	},
 

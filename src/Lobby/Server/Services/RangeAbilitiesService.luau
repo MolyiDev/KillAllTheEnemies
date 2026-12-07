@@ -2,7 +2,8 @@
 -- the hall's floor), so every kind plays there as it does in a match. A cast there is free and counts toward no
 -- quest, and every slot, the ultimate's too, comes back a moment after its cast is done. A dummy is held to its stand:
 -- what a match's body is tossed or shoved by knocks a dummy flat (RangeService.StrikeSome), foam keeps a biter from
--- striking (RangeTricksService.Calm), and nothing carries, slows or lures one. Whoever walks in is told their class
+-- striking (RangeTricksService.Calm), and nothing carries, slows or lures one. A wall (a Gargoyle's statue) is
+-- RangeTricksService's, which its biters bite. Whoever walks in is told their class
 -- as it stands (AbilityService.Sync).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -97,6 +98,9 @@ RangeAbilitiesService.OnStart = function()
 		BossScale = function(): number
 			return 1
 		end,
+		WaveScale = function(): number
+			return 1
+		end,
 		OverkillRatio = RangeCore.OVERKILL_RATIO,
 
 		FloorY = floorY,
@@ -157,6 +161,14 @@ RangeAbilitiesService.OnStart = function()
 		end,
 		SetLure = nothing,
 		ClearLure = nothing,
+		-- A wall stands anywhere in the hall and blocks nothing (the dummies keep to their stands); the biters near it
+		-- bite it.
+		PlaceWard = RangeTricksService.PlaceWard,
+		RemoveWard = RangeTricksService.RemoveWard,
+		RestoreWard = RangeTricksService.RestoreWard,
+		WardSpot = function(at: Vector3): Vector3
+			return at
+		end,
 
 		-- The range has a health of its own (RangeTricksService), which no ability raises.
 		AddMaxHealth = nothing,

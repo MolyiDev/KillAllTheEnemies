@@ -12,7 +12,9 @@
 -- A boss's whole set worn (worn.luau: Tyrant, Brood) plays in every wave, and on a boss adds its damage a second at the
 -- guns' distance (the boss table) and within its tricks' reach (near); its last table is what the set did all run.
 -- Run from the repo root:
---   lune run tools/lune/run.luau "$PWD" [players] [last wave] [set]
+-- A class (classes.luau) plays its abilities in every wave instead of a set; its spend comes off the run's Gold
+-- (GOLD=free: none), and its boss fights are the gun's alone.
+--   lune run tools/lune/run.luau "$PWD" [players] [last wave] [set|none] [class] [level] [pro|normal|noob]
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 
@@ -26,10 +28,17 @@ local ERarities = H.require("ReplicatedStorage/Types/Enums/ERarities")
 local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
 local Crowd = require("./crowd")(H)
 local Worn = require("./worn")(H)
+local Classes = require("./classes")(H)
 
 local PLAYERS = tonumber(process.args[2]) or 1
 local LAST_WAVE = tonumber(process.args[3]) or 45
-local SET = process.args[4]
+local SET = if process.args[4] == "none" then nil else process.args[4]
+local CLASS = process.args[5]
+local CLASS_LEVEL = tonumber(process.args[6]) or 1
+local SKILL = process.args[7] or "normal"
+-- The share of each wave's Gold a class's abilities may spend (SHARE=0.3 in the environment) while a gun step is left to
+-- buy; the rest climbs the ladder. Once the last step is bought every coin is theirs.
+local SHARE = tonumber(process.env.SHARE) or 0.3
 assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
 local MAP = "Baseplate"
 local SEEDS = 3
@@ -146,7 +155,8 @@ local AVERAGE = HANDS[2]
 local ladder = GunsCore.STARTER_LADDER
 local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 
-local worn = Worn.New(SET)
+local worn = if CLASS then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(SET)
+local isClass = CLASS ~= nil
 
 print(
 	string.format(
@@ -164,6 +174,8 @@ print(
 )
 
 local gold, tier, seconds = 0, 1, 0
+-- What the class's abilities may still spend of it (SHARE).
+local purse = 0
 local sinceBoss = 0
 local bossRows = {}
 for round = 1, LAST_WAVE do
@@ -177,17 +189,30 @@ for round = 1, LAST_WAVE do
 	local own = math.max(math.floor(count / PLAYERS + 0.5), 1)
 
 	local waveSeconds, reach, hurt = 0, 0, 0
+	local spent = 0
+	local saved = if isClass then worn.Save() else nil
+	local purseNow = if ladder[tier + 1] then math.min(purse, gold) else gold
 	for seed = 1, SEEDS do
+		if isClass then
+			worn.Restore(saved)
+			worn.Round, worn.DamageBonus, worn.Gold = round, damage, purseNow
+		end
 		local ran, reached, taken = Crowd.Wave(gun, round, own, seed, worn)
 		waveSeconds += ran / SEEDS
 		reach += reached / SEEDS
 		hurt += taken / SEEDS
+		if isClass then
+			spent += (purseNow - worn.Gold) / SEEDS
+		end
 	end
+	gold -= spent
+	purse -= spent
 
 	local killGold, bodyHealth = mixOf(round)
 	local clearGold = RoundCore.GetClearRewards(round)
 	local earned = killGold * own + clearGold
 	gold += earned
+	purse += earned * SHARE
 
 	local healthScale = RoundCore.GetScales(round)
 	local basicHealth = basic.BaseMaxHealth * healthScale
@@ -289,26 +314,44 @@ for _, row in bossRows do
 	)
 end
 
--- The set's run: every wave's seeds summed, so each total is over SEEDS.
+-- The set's (or class's) run: every wave's seeds summed, so each total is over SEEDS.
 print(
 	string.format(
-		"\nthe run with %s worn: %s in all, a player of %d health who never moves takes %.0f from blows, gets %.0f back from bites and %.0f from regeneration, and goes down %.1f times. Its tricks dealt %.0f.",
+		"\nthe run with %s%s: %s in all, a player of %d health who never moves takes %.0f from blows, gets %.0f back from bites and heals and %.0f from regeneration, and goes down %.1f times.",
 		worn.Name,
+		if isClass then "" else " worn",
 		clock(seconds),
 		worn.MaxHealth,
 		worn.Hurt / SEEDS,
 		worn.Healed / SEEDS,
 		worn.Regen / SEEDS,
-		worn.Downs / SEEDS,
-		worn.Dealt / SEEDS
+		worn.Downs / SEEDS
 	)
 )
-local firedNames = {}
-for name, times in worn.Fired do
-	firedNames[#firedNames + 1] = string.format("%s %.0f", name, times / SEEDS)
+if isClass then
+	-- Its abilities over the run: casts, what each dealt (to what the bodies had left), the Gold paid.
+	local lines = {}
+	for name, dealt in worn.Dealt do
+		local casts = worn.Casts[name]
+		lines[#lines + 1] = if casts
+			then string.format("%s: %.0f casts, %.0f dealt", name, casts / SEEDS, dealt / SEEDS)
+			else string.format("%s: %.0f dealt", name, dealt / SEEDS)
+	end
+	for name, casts in worn.Casts do
+		if not worn.Dealt[name] then lines[#lines + 1] = string.format("%s: %.0f casts", name, casts / SEEDS) end
+	end
+	table.sort(lines)
+	print("the class: " .. table.concat(lines, "; "))
+	print(string.format("Gold on abilities: %.0f", worn.Spent / SEEDS))
+else
+	print(string.format("Its tricks dealt %.0f.", worn.Dealt / SEEDS))
+	local firedNames = {}
+	for name, times in worn.Fired do
+		firedNames[#firedNames + 1] = string.format("%s %.0f", name, times / SEEDS)
+	end
+	table.sort(firedNames)
+	if #firedNames > 0 then print("went off: " .. table.concat(firedNames, ", ")) end
 end
-table.sort(firedNames)
-if #firedNames > 0 then print("went off: " .. table.concat(firedNames, ", ")) end
 
 print("\nblows to down a player (bare: base health, no armor | built: every health level, the average hand's armor)")
 print("wave  " .. (function()

@@ -498,6 +498,8 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- (Client/Utils/whipMotion); a `Tip` as "Melee", where the lash leaves the handle.
 -- "Axe": a great axe carried at the ready in both hands and chopped across the front, posed by its own code
 -- (Client/Utils/axeMotion); a `Tip` as "Melee", at its spike.
+-- "Skull": a long staff carried upright in one hand and planted by its foot, its skull's jaws at the crowd, posed by its
+-- own code (Client/Utils/skullStaffMotion); a `Tip` as "Melee", between its fangs.
 export type TGunHold =
 	"Rifle"
 	| "Pistol"
@@ -514,6 +516,7 @@ export type TGunHold =
 	| "Guitar"
 	| "Whip"
 	| "Axe"
+	| "Skull"
 
 -- Another look for a gun: its own model, with its own grips and effect kit; every number stays the gun's. A player
 -- picks one of those owned per gun on the weapons screen (TProfile.Loadout.Skins, SkinsOwned) and holds the gun's
@@ -544,7 +547,18 @@ export type TGunLob = {
 }
 
 -- A gun that shoots no bullet: its shots are dealt by WeaponService/Spells/<name>.
-export type TGunSpell = "Eye" | "Smack" | "Flask" | "Fireball" | "Dice" | "Beat" | "Strum" | "Crack" | "Chop"
+export type TGunSpell =
+	"Eye"
+	| "Smack"
+	| "Flask"
+	| "Fireball"
+	| "Dice"
+	| "Beat"
+	| "Strum"
+	| "Crack"
+	| "Chop"
+	| "Harpoon"
+	| "Skulls"
 
 -- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
 -- lay a debuff on that kind's hits (TEquipmentMark).
@@ -613,6 +627,12 @@ export type TDebuffMark = {
 	Strength: number,
 	-- How long it lasts with no hit to keep it up: DebuffsCore's own when nil.
 	Seconds: number?,
+	-- A Burn that travels (the Flare Gun's), in studs between feet, its fire always the same fire with the time it has
+	-- left, so it ends when the first one would: it catches every body this close to a burning one on each tick
+	-- (`Catch`), and a body that dies burning, or to the blow that lit it, passes it to the nearest body this close that
+	-- is not burning (`Spread`).
+	Catch: number?,
+	Spread: number?,
 }
 
 -- A thunder strike called down from the sky (TGun.Strike) every `Every`-th shot, where the shot stops (on the floor
@@ -664,6 +684,22 @@ export type TGunPuddle = {
 	Damage: number,
 }
 
+-- A harpoon that carries what it skewers (TGun.Spell "Harpoon", the Harpoon Gun's, HarpoonCore): every body on its line
+-- takes the shot's Damage as the harpoon reaches it, and the first `Most` that live ride the shaft to where it stops (the
+-- first wall or floor on its line, a boss, or its Range). There it slams: every body within `Radius` studs of the stop,
+-- `RadiusPerBody` more for each it carried, takes `Slam` times Damage and `PerBody` more for each it carried, and each
+-- survivor is shoved `Knockback` studs out of it (TGun.Knockback). It flies `Speed` studs a second until it meets a body,
+-- then drags its load at HarpoonCore's DRAG_SPEED. One is out at a time: the next shot waits for it to be reeled home
+-- (HarpoonCore.HomeAfter), the gun's FireInterval being the least between two.
+export type TGunHarpoon = {
+	Speed: number,
+	Most: number,
+	Slam: number,
+	PerBody: number,
+	Radius: number,
+	RadiusPerBody: number,
+}
+
 export type TGun = {
 	Id: number,
 	-- What players read: plain words a kid knows (CLAUDE.md, "Data"). Also the key saved in the profile
@@ -683,6 +719,12 @@ export type TGun = {
 	Bundle: string?,
 	-- A daily reward's prize (DailyRewardsCore) and the only way to get it: never sold for Gems, featured or in a bundle.
 	IsDailyPrize: boolean?,
+	-- Free to Roblox Plus members, who claim it on the weapons screen (Loadout.Claim) and keep it: the only way to get
+	-- it, never sold for Gems, a day's prize, featured or in a bundle. Its Price is only its worth (its levels' costs).
+	IsPlus: boolean?,
+	-- The free rewards' prize for doing every step (FreeRewardsCore) and the only way to get it: never sold for Gems, a
+	-- day's prize, featured or in a bundle. Its Price is only its worth (its levels' costs).
+	IsFreeReward: boolean?,
 	-- A shot's damage, split between its pellets.
 	Damage: number,
 	FireInterval: number,
@@ -797,9 +839,12 @@ export type TGun = {
 	-- and everything else within SplashRadius the splash's share, the survivors shoved out by Knockback; drawn by
 	-- FireballController. "Dice" is the Dice Cup's (DiceCore): two dice tossed out of the cup roll along the floor,
 	-- hitting what they roll through, and each blows where it stops by the face it shows; doubles fuse into one giant
-	-- die that drops on the spot; drawn by DiceController.
+	-- die that drops on the spot; drawn by DiceController. "Harpoon" is the Harpoon Gun's (HarpoonCore, TGunHarpoon):
+	-- a harpoon that carries what it skewers to where it stops and slams it there; drawn by HarpoonController.
 	Spell: TGunSpell?,
 	Puddle: TGunPuddle?,
+	-- "Harpoon"'s numbers (TGunHarpoon).
+	Harpoon: TGunHarpoon?,
 	HoleDamage: number?,
 	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
 	Skins: { TGunSkin }?,
@@ -829,6 +874,7 @@ export type TGun = {
 --   BullRush, GhostAxe, Frenzy           the Minotaur's.
 --   CorpseLance, GraveGrasp, Doomsday    the Lich's.
 --   PotionToss, Cauldron, MidnightRide   the Witch's.
+--   StoneWard, Shatter, Awakening        the Gargoyle's: statues dropped as walls, their shards, and their waking.
 export type TAbilityKind =
 	"Decoy"
 	| "FoamCannon"
@@ -842,6 +888,9 @@ export type TAbilityKind =
 	| "PotionToss"
 	| "Cauldron"
 	| "MidnightRide"
+	| "StoneWard"
+	| "Shatter"
+	| "Awakening"
 
 -- The fields of TAbility a level can raise.
 export type TAbilityStat =
@@ -857,6 +906,8 @@ export type TAbilityStat =
 	| "DamageTaken"
 	| "BossShare"
 	| "Heal"
+	| "Health"
+	| "Shards"
 
 -- One stat a level sets: its new value, and what the classes screen calls it.
 export type TAbilityLevelStat = {
@@ -945,12 +996,24 @@ export type TAbility = {
 	-- every teammate to full.
 	Heal: number?,
 
+	-- StoneWard: a statue dropped where it is aimed (Range), its landing hurting and shoving out every body within
+	-- BlastRadius by Damage; it then stands as a wall of Health that monsters bite (GargoyleCore.LIMIT a player),
+	-- dropping in FlightSeconds (EmpoweredDrop while Awakening empowers it).
+	-- Shatter: every statue of its caster's (or, with none, the caster) throws Shards shards at the bodies within
+	-- Range of it, Damage each.
+	-- Awakening: every statue of its caster's wakes for Duration, swooping onto the thickest crowds within Range of
+	-- where it stood, each landing hurting every body within Radius by Damage; Stone Ward is free meanwhile and back
+	-- every EmpoweredCooldown.
+	Health: number?,
+	Shards: number?,
+	EmpoweredDrop: number?,
+
 	-- Bought with Gems in the lobby (AbilitiesCore.MAX_LEVEL - 1 entries): entry n is what level n + 1 sets, and holds
 	-- for every level above it.
 	Levels: { { TAbilityLevelStat } },
 }
 
-export type TPassiveKind = "Horns" | "Doom"
+export type TPassiveKind = "Horns" | "Doom" | "StoneHeart"
 
 -- A class's passive (PlanAbilities.md: a class above Rare has one): always on, never cast, bought or levelled. Shown on
 -- the classes screen's stage, its Description one short line.
@@ -981,6 +1044,10 @@ export type TClass = {
 	Marks: { string }?,
 	-- How big its players' bodies are, times any avatar's (the Minotaur a little bigger): nil for 1.
 	BodySize: number?,
+	-- The aura it comes with (a Data/Cosmetics Name, Slot "Aura"): put on as a player who owns it picks the class with
+	-- no aura on, and taken off as they pick another while it is still on (EquipmentService.ChangeClassAura). Nil for
+	-- none.
+	Aura: string?,
 }
 
 -- A run upgrade, picked one of three after a cleared wave (UpgradesService). It lasts the run and is never saved.
@@ -1017,6 +1084,14 @@ export type TPotion = {
 -- the back or the waist, never the head, and counts for no set (EquipmentCore.SET_SLOTS).
 export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 
+-- Where a look is drawn (EquipmentCore.LOOK_SLOTS): a piece's slot, or the Aura, which only cosmetics fill (an aura is
+-- effects on the body, never a piece).
+export type TLookSlot = TEquipmentSlot | "Aura"
+
+-- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
+-- board (championAura).
+export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both"
+
 -- What a piece adds in a match: a passive (PassivesCore.PASSIVES says what each is and how it is written).
 export type TEquipmentStat = TPassive
 
@@ -1038,14 +1113,32 @@ export type TEquipmentDrop = {
 	Chance: number,
 }
 
--- Another look for a piece: its own accessories, every number the piece's. A player picks one of those owned per
--- piece on the equipment screen (TProfile.Equipment.Skins, SkinsOwned) and wears the piece's own record in that look
--- (EquipmentCore.Look).
-export type TEquipmentSkin = {
-	-- Shown on the piece, and the key saved in the profile: changing it renames it in every save.
+-- A look a slot can be drawn as that is no piece of equipment: drawn over whatever the slot holds, adding nothing. A
+-- player owns it for good (TProfile.Equipment.CosmeticsOwned) and picks it on the classes screen's COSMETICS tab
+-- (EquipmentCore's looks, beside every owned piece's own).
+export type TCosmetic = {
+	Id: number,
+	-- Shown on its card, and the key saved in the profile: changing it renames it in every save. Never a piece's Name.
 	Name: string,
-	-- Its accessories under ReplicatedStorage.Models.Equipment, as the piece's.
-	ModelName: string,
+	Slot: TLookSlot,
+	Rarity: TRarity,
+	Description: string,
+	-- Its accessories under ReplicatedStorage.Models.Equipment, as a piece's. Nil for an aura, which has no model.
+	ModelName: string?,
+	-- An aura's (Slot "Aura"): what it draws on its wearer, and its card's picture (an EIcons id) in its model's place.
+	Aura: TAuraKind?,
+	Picture: string?,
+	-- A paintable aura's picture in white (an EIcons id), drawn tinted with the swatch its first colour slot is painted
+	-- in place of Picture (whose colours are its own).
+	PaintPicture: string?,
+	-- A champion's prize (LeaderboardService, LeaderboardsCore.TCrown), its crown or its aura: owned only by whoever is
+	-- #1 on a board of this stat ("Both": on a board of each at once), and for LeaderboardsCore.CROWN_HOLD_SECONDS after
+	-- a lobby last saw them there, then taken back.
+	Leaderboard: ("Kills" | "Wave" | "Both")?,
+	-- Its colour slots for the COLORS pass (ColorsCore), what each is called on the screen, in its paint map's order
+	-- (GlobalClient/Utils/paintMaps/<ModelName>, generated with its upload). Nil for one that cannot be repainted. A
+	-- slot's place is its saved key's: never reorder them.
+	Colors: { string }?,
 }
 
 -- Pieces made to be worn together (EquipmentCore.SETS): with one of them in every slot, the set adds its own Stats
@@ -1077,9 +1170,12 @@ export type TEquipment = {
 	Drop: TEquipmentDrop?,
 	-- The set it belongs to: a key of EquipmentCore.SETS.
 	Set: string?,
-	Skins: { TEquipmentSkin }?,
-	-- Only on a look's record (EquipmentCore.Look): the skin it is drawn in.
-	Skin: string?,
+	-- Its own look's colour slots for the COLORS pass, as TCosmetic.Colors: the names, in its paint map's order, main
+	-- first. Saved by the piece's Name (its look's), so a slot's place is its saved key: never reorder them.
+	Colors: { string }?,
+	-- The colour slot its glow is (one of Colors): painted, its trick's effects are thrown in that colour instead of
+	-- the boss's (EquipmentWearController.GlowOf).
+	Glow: string?,
 }
 
 return nil

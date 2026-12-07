@@ -1,9 +1,10 @@
 -- The equipment's tricks in the shooting range: the range is their field (EquipmentTricksService.SetField: its
 -- dummies, real time, the hall's floor), and its biters (RangeCore.BITERS: dummies past the counter) strike at whoever
 -- comes up to them, so a shield can take a blow and a roar can be earned. Their blows take a range health of their own
--- (never saved, never downing anybody), which is all a lobby body has; it regrows once the blows stop. A biter is a
--- dummy like the rest (RangeService shoots it, kills it, knocks it flat); this times its blows, and every client draws
--- them on Range.Swing (RangeController/Biters).
+-- (never saved, never downing anybody), which is all a lobby body has; it regrows once the blows stop. They bite the
+-- range's walls too (a Gargoyle's statues: PlaceWard), whichever is nearest, as a match's monsters bite a barricade. A
+-- biter is a dummy like the rest (RangeService shoots it, kills it, knocks it flat); this times its blows, and every
+-- client draws them on Range.Swing (RangeController/Biters).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -22,6 +23,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkRange = Network.Server.Range
@@ -43,6 +45,19 @@ local Tune = table.freeze({
 
 type THealth = { Current: number, Max: number, HurtAt: number }
 
+-- A wall an ability stands in the hall (PlaceWard): its foot on the floor, its half width and height, and what its
+-- ability is told of a bite and of its health running out.
+type TWard = {
+	Id: number,
+	At: Vector3,
+	Half: number,
+	Height: number,
+	Health: number,
+	MaxHealth: number,
+	OnBitten: (biter: any, damage: number) -> number,
+	OnBroken: () -> (),
+}
+
 type TBiter = {
 	Index: number,
 	Feet: Vector3,
@@ -50,7 +65,9 @@ type TBiter = {
 	-- os.clock: its wind-up started (0: none), and it may wind up again.
 	SwingAt: number,
 	ReadyAt: number,
+	-- What it winds up at: a body, or a wall.
 	Target: Player?,
+	Ward: TWard?,
 }
 
 local RangeTricksService = {}
@@ -58,6 +75,8 @@ local RangeTricksService = {}
 local healths: { [Player]: THealth } = {}
 local biters: { TBiter } = {}
 local nextGatherAt = 0
+local wards: { [number]: TWard } = {}
+local lastWardId = 0
 
 -- The biter the dummy of `index` is, if it is one, starts no blow for `seconds` and drops one it is winding up (an
 -- ability holding it: foam).
@@ -68,6 +87,46 @@ function RangeTricksService.Calm(index: number, seconds: number)
 		biter.SwingAt = 0
 		biter.ReadyAt = math.max(biter.ReadyAt, now + seconds)
 	end
+end
+
+-- A wall of an ability's (TField.PlaceWard: a Gargoyle's statue) standing at `at` (its foot on the floor), `half`
+-- studs each way and `height` tall, with `health`: the biters bite it as they bite a body, each bite told to
+-- `onBitten` (which answers what of it lands), and `onBroken` once its health is gone. It blocks nothing: the dummies
+-- keep to their stands.
+function RangeTricksService.PlaceWard(
+	_: Player,
+	at: Vector3,
+	half: number,
+	height: number,
+	health: number,
+	onBitten: (biter: any, damage: number) -> number,
+	onBroken: () -> ()
+): number?
+	repeat
+		lastWardId = lastWardId % 65535 + 1
+	until not wards[lastWardId]
+	wards[lastWardId] = {
+		Id = lastWardId,
+		At = at,
+		Half = half,
+		Height = height,
+		Health = health,
+		MaxHealth = health,
+		OnBitten = onBitten,
+		OnBroken = onBroken,
+	}
+	return lastWardId
+end
+
+-- A wall taken down by its ability (nothing is told).
+function RangeTricksService.RemoveWard(id: number)
+	wards[id] = nil
+end
+
+-- A wall's health back to what it stood with.
+function RangeTricksService.RestoreWard(id: number)
+	local ward = wards[id]
+	if ward then ward.Health = ward.MaxHealth end
 end
 
 -- The root of the character while it stands in the range (alive, not held on a pad), or nil: where the range's
@@ -123,6 +182,15 @@ local function isInReach(biter: TBiter, root: BasePart, reach: number): boolean
 	return (offset * FLAT_XZ).Magnitude <= reach and math.abs(offset.Y) <= BITE.HEIGHT
 end
 
+-- How far `ward`'s footprint is from `biter`'s feet across the floor, or nil when its foot is over or under them.
+local function wardDistance(biter: TBiter, ward: TWard): number?
+	local feet, at = biter.Feet, ward.At
+	if feet.Y < at.Y - BITE.HEIGHT or feet.Y > at.Y + ward.Height + BITE.HEIGHT then return nil end
+	local dx = math.max(math.abs(feet.X - at.X) - ward.Half, 0)
+	local dz = math.max(math.abs(feet.Z - at.Z) - ward.Half, 0)
+	return math.sqrt(dx * dx + dz * dz)
+end
+
 local function gatherBiters()
 	for index, dummy in RangeCore.GatherDummies() do
 		if not dummy.IsBiter then continue end
@@ -134,14 +202,17 @@ local function gatherBiters()
 			SwingAt = 0,
 			ReadyAt = 0,
 			Target = nil,
+			Ward = nil,
 		})
 	end
 end
 
--- A biter's blow lands on `player`: what their casts do to blows first (AbilityService.Guard, a Frenzy's), their
--- tricks next (EquipmentTricksService.Guard, from its chest), then their armour, and what is left comes off their
--- range health; a body left low lets the tricks know (Hurt).
+-- A biter's blow lands on `player`: their passive answers the bite (AbilityService.Struck, a Gargoyle's stone), what
+-- their casts do to blows first (AbilityService.Guard, a Frenzy's), their tricks next (EquipmentTricksService.Guard,
+-- from its chest), then their armour, and what is left comes off their range health; a body left low lets the tricks
+-- know (Hurt).
 local function land(biter: TBiter, player: Player, characterEntity: jecs.Entity<any>, now: number)
+	AbilityService.Struck(player, biter.Index)
 	local blow = AbilityService.Guard(player, Tune.BLOW)
 	local amount = EquipmentTricksService.Guard(player, characterEntity, blow, biter.Chest)
 	local health = healthOf(player)
@@ -154,8 +225,16 @@ local function land(biter: TBiter, player: Player, characterEntity: jecs.Entity<
 	if amount > 0 then EquipmentTricksService.Hurt(player, characterEntity, health.Current / health.Max) end
 end
 
+-- A biter's blow lands on `ward`: what its ability lets land comes off its health, and it breaks once that is gone.
+local function bite(biter: TBiter, ward: TWard)
+	ward.Health -= ward.OnBitten(biter.Index, Tune.BLOW)
+	if ward.Health > 0 or wards[ward.Id] ~= ward then return end
+	wards[ward.Id] = nil
+	ward.OnBroken()
+end
+
 -- One frame of a biter: its blow lands once wound up (on its target if still in reach), and a standing biter that is
--- ready winds up at the nearest body in reach. Knocked flat or killed, its blow is lost.
+-- ready winds up at the nearest body or wall in reach. Knocked flat or killed, its blow is lost.
 local function stepBiter(biter: TBiter, now: number)
 	if not RangeService.IsDummyStanding(biter.Index) then
 		biter.SwingAt = 0
@@ -166,6 +245,12 @@ local function stepBiter(biter: TBiter, now: number)
 		if now - biter.SwingAt < BITE.WINDUP then return end
 		biter.SwingAt = 0
 		biter.ReadyAt = now + BITE.COOLDOWN
+		-- A wall stays in reach: neither it nor a biter moves.
+		local ward = biter.Ward
+		if ward then
+			if wards[ward.Id] == ward then bite(biter, ward) end
+			return
+		end
 		local target = biter.Target
 		if not target then return end
 		local characterEntity, root = RangeTricksService.Standing(target)
@@ -185,11 +270,24 @@ local function stepBiter(biter: TBiter, now: number)
 			nearest, nearestId, best = player, instanceId, distance
 		end
 	end
-	if not nearest then return end
 
+	local nearestWard: TWard? = nil
+	for _, ward in wards do
+		local distance = wardDistance(biter, ward)
+		if not distance or distance > BITE.REACH or distance >= best then continue end
+		nearestWard, best = ward, distance
+	end
+
+	if not nearest and not nearestWard then return end
 	biter.SwingAt = now
-	biter.Target = nearest
-	ServerNetworkRange.Swing.FireAll(biter.Index, nearestId)
+	biter.Target = if nearestWard then nil else nearest
+	biter.Ward = nearestWard
+	-- A body is told by its id (0 for a wall), a wall by its foot.
+	if nearestWard then
+		ServerNetworkRange.Swing.FireAll(biter.Index, 0, nearestWard.At)
+	else
+		ServerNetworkRange.Swing.FireAll(biter.Index, nearestId, Vector3.zero)
+	end
 end
 
 -- Range health comes back once the blows stop.
@@ -220,9 +318,8 @@ RangeTricksService.OnStart = function()
 			return (sightCast(origin, direction, params))
 		end,
 		Nearest = RangeService.NearestDummy,
-		-- A dummy takes no debuff: the mark is the match's.
-		StrikeOne = function(wearer, target: any, damage: number)
-			RangeService.StrikeDummy(wearer.InstanceId, target, damage)
+		StrikeOne = function(wearer, target: any, damage: number, mark: TData.TDebuffMark?)
+			RangeService.StrikeDummy(wearer.InstanceId, target, damage, mark)
 		end,
 		-- The dummies stand on their spots: nothing to slow.
 		Slow = function() end,

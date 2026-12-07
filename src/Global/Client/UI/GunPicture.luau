@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -14,7 +15,6 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local create = vide.create
 local Palette = Theme.Palette
 local GUNS = DataCore.Guns.ById
-local PIECES = DataCore.Equipment.ById
 -- A piece of equipment is seen from its front-left a little above, as it would be worn: a body's front is -Z, so the
 -- camera swings half a turn and a little more round it.
 local EQUIPMENT_YAW_DEG = 205
@@ -108,18 +108,20 @@ function GunPicture.FromModel(model: Model, yawDeg: number, pitchDeg: number, ro
 	return { Model = model, Origin = model:GetBoundingBox().Position, Barrel = frame.XVector, Up = frame.YVector }
 end
 
--- By piece Id and look, as Id * LOOKS + look.
+-- By look Id.
 local fromEquipmentCache: { [number]: TPicture | false } = {}
 
--- The picture of a piece of equipment in its look number `look` (EquipmentCore.Look; its own without one), its
--- accessories laid out as worn (equipmentPieces.Arrange), or nil when the place has no model for it.
-function GunPicture.FromEquipment(itemId: number, look: number?): TPicture?
-	local key = itemId * LOOKS + (look or 0)
+-- The picture of an equipment look by its Id (EquipmentCore.TLook: a piece's Id is its own look's, so a piece's Id
+-- draws the piece), its accessories laid out as worn (equipmentPieces.Arrange), or nil when the place has no model for
+-- it.
+function GunPicture.FromEquipment(lookId: number): TPicture?
+	local key = lookId
 	local cached = fromEquipmentCache[key]
 	if cached ~= nil then return cached or nil end
 
-	local item = PIECES[itemId]
-	local accessories = if item then equipmentPieces.Clone(EquipmentCore.Look(item, look or 0)) else {}
+	local look = EquipmentCore.LookById[lookId]
+	-- An aura has no model (TCosmetic.Picture is drawn in its place).
+	local accessories = if look and look.ModelName ~= "" then equipmentPieces.CloneModel(look.ModelName) else {}
 	local picture: TPicture | false = false
 	if #accessories > 0 then
 		picture = GunPicture.FromModel(
@@ -197,7 +199,9 @@ end
 -- the gun's colours, white by default: grey for one not yet owned), Yaw (the camera swung this many degrees round the
 -- gun's up, for a gun turning on a stand) and Pitch (the camera swung this many degrees over it first, round the
 -- picture's own across, so a tip is toward the viewer whatever the turn). `spec.Ambient` and `spec.Light` replace the
--- light the picture is drawn under. They go to the two frames rather than the box: the shadow turns about its own
+-- light the picture is drawn under. `spec.Paint` (a source) repaints an equipment look's copy in its swatches
+-- (lookPaint): { Model = its model's name, Picks = a swatch a colour slot }, or nil for its own colours. They go to the
+-- two frames rather than the box: the shadow turns about its own
 -- middle, so it falls straight down whatever the turn, and it fades with the gun. `props` are the box's own; scaling
 -- the box moves the shadow out with the gun.
 function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props: { [any]: any }): Frame
@@ -249,6 +253,18 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		end
 		table.clear(copies)
 	end
+	-- The drawn copy painted as `spec.Paint` says; the shadow is black whatever its colours.
+	local paint = spec.Paint
+	local function painted()
+		local drawn = copies[2]
+		local wanted = if paint and drawn then paint() else nil
+		if not wanted then return end
+		local parts = {}
+		for _, part in drawn:GetDescendants() do
+			if part:IsA("BasePart") then table.insert(parts, part) end
+		end
+		lookPaint.Paint(parts, wanted.Model, wanted.Picks)
+	end
 
 	vide.effect(function()
 		local current = picture()
@@ -265,9 +281,16 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 				copy.Parent = viewport
 				copies[index] = copy
 			end
+			painted()
 		end)
 	end)
 	vide.cleanup(clear)
+	local function repaint()
+		if not paint then return end
+		paint()
+		vide.untrack(painted)
+	end
+	if paint then vide.effect(repaint) end
 	-- The camera follows the turn on its own, without copying the gun again.
 	local function follow()
 		if yaw then yaw() end

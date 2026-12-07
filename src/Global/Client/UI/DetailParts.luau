@@ -4,12 +4,10 @@
 -- his cost block, SHOW / HIDE for what is worn on the avatar, and a slab's glyph and spaced-out word. The weapons
 -- screen's are the model; a panel places them and drives their entrance.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
-local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -76,6 +74,9 @@ local Timing = table.freeze({
 	GLINT = 0.4,
 })
 
+-- Roblox's Plus mark (Icons.Cells), drawn flat where a slab's glyph names it.
+local PLUS = "Plus"
+
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
@@ -127,33 +128,6 @@ function DetailParts.Help(onPress: () -> (), grown: () -> number, props: { [any]
 	}) :: TextButton
 end
 
--- Each text measured at `size` px in `font`, wrapped to `width`: its size in whole px, by the key it came under,
--- empty until measured, and measured again each time `texts` hands out another table (a measure still running for an
--- older one is dropped). Not a label's TextBounds: that comes back under the screen's UIScale.
-local function measured<K>(texts: () -> { [K]: string }, font: Font, size: number, width: number): () -> { [K]: Vector2 }
-	local bounds = vide.source({})
-	local latest = nil
-	vide.effect(function()
-		local current = texts()
-		latest = current
-		task.spawn(function()
-			local params = Instance.new("GetTextBoundsParams")
-			params.Font = font
-			params.Size = math.max(1, size - TextSizeBoost())
-			params.Width = width
-			local result = {}
-			for key, text in current do
-				params.Text = text
-				local isMeasured, measure = pcall(TextService.GetTextBoundsAsync, TextService, params)
-				if isMeasured then result[key] = Vector2.new(math.ceil(measure.X), math.ceil(measure.Y)) end
-			end
-			params:Destroy()
-			if latest == current then bounds(result) end
-		end)
-	end)
-	return bounds
-end
-
 -- What the ? opens: a green panel `Width` wide, as tall as the words of the thing picked (`Texts` by `Key`; a source
 -- for words that change, measured again with them), grown on `Opened` (0 to 1) from the middle of its top edge.
 -- `props` places it (by that middle).
@@ -173,44 +147,93 @@ function DetailParts.Explain(
 		else function()
 			return given
 		end
-	local bounds = measured(texts, Font.DisplayBold, Look.EXPLAIN_TEXT, spec.Width - 2 * Look.EXPLAIN_PAD)
+	local textWidth = spec.Width - 2 * Look.EXPLAIN_PAD
 	local text = derive(function(): string?
 		return texts()[spec.Key()]
 	end)
+	-- The words' height as drawn, in design px by text, read off a hidden copy outside the panel's opening UIScale:
+	-- the box is shut until the ? is pressed, so the copy has been drawn by then. A measure (GetTextBoundsAsync) wraps
+	-- at 1080's px, and a screen drawn smaller can fit the words in a line fewer (the Grand Crown's: 4 lines measured,
+	-- 3 drawn at 0.8), which left the box a blank line tall under them.
+	local drawnHeights = vide.source({})
+	local function readCopy(copy: TextLabel, isRescaled: boolean)
+		local words = copy.Text
+		local width = copy.AbsoluteSize.X
+		local bounds = copy.TextBounds.Y
+		if words == "" or width <= 0 or bounds <= 0 then return end
+		local height = math.ceil(bounds * textWidth / width)
+		local heights = vide.untrack(drawnHeights)
+		if heights[words] == height and not isRescaled then return end
+		heights = if isRescaled then {} else table.clone(heights)
+		heights[words] = height
+		drawnHeights(heights)
+	end
 
-	return Components.Panel(
-		{ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green, HasInsetLine = false },
-		{
-			Name = "Explain",
-			AnchorPoint = Vector2.new(0.5, 0),
-			Size = function()
-				local size = bounds()[spec.Key()]
-				local textHeight = if size then size.Y else Look.EXPLAIN_TEXT
-				return UDim2.fromOffset(spec.Width, textHeight + 2 * Look.EXPLAIN_PAD)
-			end,
-			Visible = function()
-				return opened() > 0.01 and text() ~= nil
-			end,
-			ZIndex = 6,
-			create("UIScale")({ Scale = opened }),
-			label({
-				Position = UDim2.fromOffset(Look.EXPLAIN_PAD, Look.EXPLAIN_PAD),
-				Size = UDim2.new(1, -2 * Look.EXPLAIN_PAD, 1, -2 * Look.EXPLAIN_PAD),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Look.EXPLAIN_TEXT,
-				TextWrapped = true,
-				TextTransparency = function()
-					return 1 - opened()
+	return create("Frame")({
+		Name = "Explain",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(0, 0),
+		ZIndex = 6,
+		Components.Panel(
+			{ Glow = Palette.Green, GlowTransparency = 0.6, Stroke = Palette.Green, HasInsetLine = false },
+			{
+				Name = "Panel",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Size = function()
+					local words = text()
+					local textHeight = if words then drawnHeights()[words] else nil
+					return UDim2.fromOffset(spec.Width, (textHeight or Look.EXPLAIN_TEXT) + 2 * Look.EXPLAIN_PAD)
 				end,
-				Text = function()
-					return text() or ""
+				Visible = function()
+					return opened() > 0.01 and text() ~= nil
 				end,
-				ZIndex = 2,
-			}),
-			props,
-		}
-	)
+				ZIndex = 6,
+				create("UIScale")({ Scale = opened }),
+				label({
+					Position = UDim2.fromOffset(Look.EXPLAIN_PAD, Look.EXPLAIN_PAD),
+					Size = UDim2.new(1, -2 * Look.EXPLAIN_PAD, 1, -2 * Look.EXPLAIN_PAD),
+					TextXAlignment = Enum.TextXAlignment.Center,
+					FontFace = Font.DisplayBold,
+					TextSize = Look.EXPLAIN_TEXT,
+					TextWrapped = true,
+					TextTransparency = function()
+						return 1 - opened()
+					end,
+					Text = function()
+						return text() or ""
+					end,
+					ZIndex = 2,
+				}),
+			}
+		),
+		-- Never seen: tall enough for any of the words, so TextBounds is the whole wrapped block.
+		label({
+			Name = "Measure",
+			Position = UDim2.fromOffset(-textWidth / 2, 0),
+			Size = UDim2.fromOffset(textWidth, 16 * Look.EXPLAIN_TEXT),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			FontFace = Font.DisplayBold,
+			TextSize = Look.EXPLAIN_TEXT,
+			TextWrapped = true,
+			TextTransparency = 1,
+			Text = function()
+				return text() or ""
+			end,
+			vide.action(function(instance: Instance)
+				local copy = instance :: TextLabel
+				copy:GetPropertyChangedSignal("TextBounds"):Connect(function()
+					readCopy(copy, false)
+				end)
+				copy:GetPropertyChangedSignal("Text"):Connect(function()
+					readCopy(copy, false)
+				end)
+				copy:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+					readCopy(copy, true)
+				end)
+			end),
+		}),
+		props,
+	}) :: Frame
 end
 
 -- The cost block, `width` wide (the Plates look with the Wells' floor, picked 2026-12-01; the candidates in
@@ -352,9 +375,10 @@ function DetailParts.Cost(
 	})
 end
 
--- A slab's words: its glyph (nil for none) and the spaced-out word, centred in the slab. `word` may change: a word's
--- letters are laid out once, so the row is laid out again with it. `glyph` may change too (a function), and answer
--- nil to leave the glyph out. `pop` swells the glyph, `transparency` fades both.
+-- A slab's words: its glyph (an EIcons name, "Plus" for Roblox's flat Plus mark, nil for none) and the spaced-out
+-- word, centred in the slab. `word` may change: a word's letters are laid out once, so the row is laid out again with
+-- it. `glyph` may change too (a function), and answer nil to leave the glyph out. `pop` swells the glyph,
+-- `transparency` fades both.
 function DetailParts.SlabWords(
 	glyph: any?,
 	word: string | () -> string,
@@ -371,6 +395,10 @@ function DetailParts.SlabWords(
 	local current = derive(function(): string
 		return text()
 	end)
+	local isLive = type(glyph) == "function"
+	local function glyphOf(): string?
+		return if isLive then glyph() else glyph
+	end
 
 	return create("Frame")({
 		Name = "Words",
@@ -396,24 +424,46 @@ function DetailParts.SlabWords(
 					end
 					else nil,
 				ZIndex = 4,
-				Components.Picture(
-					if type(glyph) == "function"
-						then function()
-							return glyph() or EIcons.Rank
-						end
-						else glyph,
-					{
+				create("UIScale")({
+					Scale = function()
+						return 1 + (if pop then pop() else 0)
+					end,
+				}),
+				-- A fixed glyph is drawn as it is; one that changes (a function) follows it, and hides for a flat mark.
+				if isLive
+					then Components.Picture(function()
+						local name = glyphOf()
+						return if name and not Components.IsFlatMark(name) then name else EIcons.Rank
+					end, {
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
 						Size = UDim2.fromScale(1, 1),
 						ImageTransparency = transparency,
-						create("UIScale")({
-							Scale = function()
-								return 1 + (if pop then pop() else 0)
-							end,
-						}),
-					}
-				),
+						Visible = function(): boolean
+							local name = glyphOf()
+							return name ~= nil and not Components.IsFlatMark(name)
+						end,
+					})
+					elseif glyph ~= PLUS then Components.Picture(glyph, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = UDim2.fromScale(1, 1),
+						ImageTransparency = transparency,
+					})
+					else nil,
+				-- Roblox's Plus mark, the one flat mark a slab wears (GET ROBLOX PLUS), white as a slab's words are. Only
+				-- on a slab whose glyph can name it: the rest build no image for it.
+				if isLive or glyph == PLUS
+					then Components.Icon(PLUS, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Components.GlyphBox(Look.SLAB_GLYPH),
+						ImageTransparency = transparency,
+						Visible = function(): boolean
+							return glyphOf() == PLUS
+						end,
+					})
+					else nil,
 			})
 			else nil,
 		-- vide unparents the old row itself, and it holds no connections, so it is not destroyed here (a row destroyed

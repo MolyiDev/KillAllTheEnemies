@@ -2,9 +2,10 @@
 -- on their own: each floats to the thickest crowd near its Lich that no other guard has and strikes it, a swing left,
 -- a swing right, a slam, for the ability's time, never floating into another guard. The Lich fires a wide ray out to
 -- the first wall and steers it while it burns (its client says where they aim): its far part bends after its near
--- part, and it hurts and Dooms everything it crosses (the Doomed leaf). At the end each guard falls into a pile of
--- bones (the Corpses leaf). Corpse Lance is free and all but without a cooldown meanwhile (the Empower leaf, for that
--- kind alone). Its times, the blows' reaches and the guards' size are LichCore's.
+-- part, and it hurts and Dooms everything it crosses (the Doomed leaf). At the end the guards fall into piles of bones
+-- one after another, the others hunting and striking on until their turn (the Corpses leaf). Corpse Lance is free
+-- and all but without a cooldown meanwhile (the Empower leaf, for that kind alone). Its times, the blows' reaches and
+-- the guards' size are LichCore's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
@@ -96,6 +97,11 @@ type TGuard = {
 	ChainAt: number,
 	Spot: Vector3,
 	IsDealt: boolean,
+	-- The field's clock it starts to die once free of its blow (the end for the first, unknown for the others until
+	-- the one before has started), when it did (nil: alive), and whether its pile is laid.
+	DiesAt: number,
+	DiedAt: number?,
+	IsLaid: boolean,
 }
 
 type TDoom = {
@@ -119,10 +125,9 @@ type TDoom = {
 	RayStruck: { [Types.TBody]: true },
 	RayDealtAt: number,
 	RaySentAt: number,
-	-- The guards strike until this, then die: the first one's pile is laid at DownAt and the others' after it
-	-- (LichCore.GuardDies), `Laid` of them so far.
+	-- The guards strike until this, then die one after another (TGuard.DiesAt), `Laid` of their piles so far.
 	EndsAt: number,
-	DownAt: number?,
+	IsEnding: boolean,
 	Laid: number,
 	Feet: Vector3,
 	MovedAt: number,
@@ -169,24 +174,19 @@ local function standing(): number
 	return count
 end
 
--- Over: the guards die one after another where they float, each a pile of bones as its own fall ends
--- (`isCollapse`), or they only go.
-local function finish(doom: TDoom, isCollapse: boolean, now: number)
+-- Its time is over: the guards die one after another (TGuard.DiesAt), the others striking on meanwhile, and it is
+-- gone once every pile is laid (layPiles).
+local function finish(doom: TDoom)
+	doom.IsEnding = true
 	Empower.Set(doom.Player, nil)
-	ServerNetworkAbilities.DoomsdayEnded.FireAll(doom.InstanceId, isCollapse)
-	if not isCollapse or #doom.Guards == 0 then
-		dooms[doom.Player] = nil
-		return
-	end
+	ServerNetworkAbilities.DoomsdayEnded.FireAll(doom.InstanceId, true)
+end
 
-	-- Where each one's bones will lie is settled now: every client holds its guards where they float from here.
-	for index, guard in doom.Guards do
-		local isStriking = guard.Blow ~= nil
-		local spot = if isStriking then guard.Spot else guard.At
-		guard.Spot = onFloor(LichCore.GuardPile(index, spot, guard.Way) + Vector3.yAxis * 2)
-		guard.Blow = nil
-	end
-	doom.DownAt = now + LichCore.GuardEnd().Down
+-- Gone at once, the guards with no piles: their Lich down, or a new run.
+local function drop(doom: TDoom)
+	Empower.Set(doom.Player, nil)
+	ServerNetworkAbilities.DoomsdayEnded.FireAll(doom.InstanceId, false)
+	dooms[doom.Player] = nil
 end
 
 -- ================================================================ The ray
@@ -395,7 +395,8 @@ local function thickest(doom: TDoom, centre: Vector3, reach: number, guard: TGua
 		local dx, dz = here.x - from.X, here.z - from.Z
 		local distance = math.sqrt(dx * dx + dz * dz)
 		for _, other in everyGuard do
-			if other == guard then continue end
+			-- A dying guard shares no crowd: what stands round its fall is the living one's.
+			if other == guard or other.DiedAt then continue end
 			local otherHunt = other.Hunt
 			if
 				(otherHunt and isNear(here, otherHunt, Tune.SHARED_REACH)) or isNear(here, other.At, Tune.SHARED_REACH)
@@ -468,12 +469,6 @@ end
 local function startBlow(doom: TDoom, guard: TGuard, target: vector, now: number)
 	local blowId = guard.Turn % #BLOWS + 1
 	local blow = BLOWS[blowId]
-	-- No blow that would land after the guards have fallen.
-	if now + blow.Impact >= doom.EndsAt then
-		guard.ReadyAt = math.huge
-		return
-	end
-
 	local spot, way = placeBlow(doom, guard, target, blow, now)
 	guard.Turn += 1
 	guard.Blow = blow
@@ -548,10 +543,22 @@ local function hunt(doom: TDoom, guard: TGuard, now: number, dt: number)
 	guard.At = onFloor(nextAt + Vector3.yAxis * 2)
 end
 
--- Each guard from the moment its body is up (LichCore.GuardGoes): its blow in hand, or the hunt.
+-- `guard` starts to die where it floats: where its bones will lie is settled now, and the next guard's turn comes
+-- END_STAGGER after it.
+local function die(doom: TDoom, guard: TGuard, now: number)
+	guard.DiedAt = now
+	guard.Hunt = nil
+	guard.Spot = onFloor(LichCore.GuardPile(guard.Index, guard.At, guard.Way) + Vector3.yAxis * 2)
+	local after = doom.Guards[guard.Index + 1]
+	if after then after.DiesAt = now + DoomTune.END_STAGGER end
+	ServerNetworkAbilities.DoomsdayGuardDied.FireAll(doom.InstanceId, guard.Index, guard.At, guard.Way)
+end
+
+-- Each living guard from the moment its body is up (LichCore.GuardGoes): its blow in hand, or its death once that
+-- blow is done and its turn has come, or the hunt. In order, so a death sets the next guard's turn the same step.
 local function stepGuards(doom: TDoom, now: number, dt: number)
 	for _, guard in doom.Guards do
-		if now < guard.GoesAt then continue end
+		if guard.DiedAt then continue end
 		local blow = guard.Blow
 		if blow then
 			if not guard.IsDealt and now >= guard.LandsAt then
@@ -562,8 +569,29 @@ local function stepGuards(doom: TDoom, now: number, dt: number)
 			guard.Blow = nil
 			guard.ReadyAt = now + DoomTune.REST
 		end
+		if now >= guard.DiesAt then
+			die(doom, guard, now)
+			continue
+		end
+		if now < guard.GoesAt then continue end
 		hunt(doom, guard, now, dt)
 	end
+end
+
+-- Each dead guard's pile of bones, as its own fall's bones come down; the Doomsday gone with the last.
+local function layPiles(doom: TDoom, now: number)
+	local down = LichCore.GuardEnd().Down
+	for _, guard in doom.Guards do
+		local diedAt = guard.DiedAt
+		if guard.IsLaid or not diedAt or now < diedAt + down then continue end
+		guard.IsLaid = true
+		doom.Laid += 1
+		local spot = guard.Spot
+		table.clear(places)
+		places[1] = vector.create(spot.X, spot.Y, spot.Z)
+		Corpses.Lay(places, Corpses.GUARD, LichCore.Lance.GUARD_PILE_SPIKES, DoomTune.PILE_SECONDS, now)
+	end
+	if doom.Laid >= #doom.Guards then dooms[doom.Player] = nil end
 end
 
 local function sendGuards(doom: TDoom, now: number)
@@ -584,6 +612,7 @@ function Doomsday.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector
 	local feet = feetOf(caster.CharacterEntity, caster.Root)
 	local way = flat(caster.Root.CFrame.LookVector, Vector3.zAxis)
 	local count = math.clamp(DoomTune.GUARDS_MOST - standing(), 0, DoomTune.GUARDS)
+	local endsAt = now + DoomTune.GUARD_AT + ability.Duration
 	local guards = table.create(count)
 	for index = 1, count do
 		local post = LichCore.PostWay(index, way)
@@ -604,10 +633,12 @@ function Doomsday.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector
 			ChainAt = 0,
 			Spot = feet,
 			IsDealt = false,
+			DiesAt = if index == 1 then endsAt else math.huge,
+			DiedAt = nil,
+			IsLaid = false,
 		}
 	end
 
-	local endsAt = now + DoomTune.GUARD_AT + ability.Duration
 	dooms[caster.Player] = {
 		Player = caster.Player,
 		CharacterEntity = caster.CharacterEntity,
@@ -627,7 +658,7 @@ function Doomsday.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector
 		RayDealtAt = 0,
 		RaySentAt = 0,
 		EndsAt = endsAt,
-		DownAt = nil,
+		IsEnding = false,
 		Laid = 0,
 		Feet = feet,
 		MovedAt = 0,
@@ -646,7 +677,7 @@ end
 -- toward it.
 function Doomsday.Recast(caster: Types.TCaster, _: TData.TAbility, aimPoint: Vector3)
 	local doom = dooms[caster.Player]
-	if not doom or doom.DownAt then return end
+	if not doom or doom.IsEnding then return end
 	local now = Field.Get().Clock()
 	local rayAt = doom.RayAt
 	if rayAt then
@@ -662,47 +693,35 @@ end
 function Doomsday.Step(now: number, dt: number, _: number)
 	local field = Field.Get()
 	table.clear(everyGuard)
+	-- A dying guard too: the one striking on never floats into its fall.
 	for _, doom in dooms do
-		if doom.DownAt then continue end
 		for _, guard in doom.Guards do
 			everyGuard[#everyGuard + 1] = guard
 		end
 	end
 
 	for _, doom in dooms do
-		local downAt = doom.DownAt
-		if downAt then
-			local guards = doom.Guards
-			while doom.Laid < #guards and now >= downAt + LichCore.GuardDies(doom.Laid + 1) do
-				doom.Laid += 1
-				local spot = guards[doom.Laid].Spot
-				table.clear(places)
-				places[1] = vector.create(spot.X, spot.Y, spot.Z)
-				Corpses.Lay(places, Corpses.GUARD, LichCore.Lance.GUARD_PILE_SPIKES, DoomTune.PILE_SECONDS, now)
+		-- Its Lich down while the guards still strike: they only go. Once it is over they die out their turns, Lich or
+		-- not.
+		if not doom.IsEnding then
+			local root = field.Root(doom.CharacterEntity)
+			if not root then
+				drop(doom)
+				continue
 			end
-			if doom.Laid >= #guards then dooms[doom.Player] = nil end
-			continue
+
+			doom.Feet = feetOf(doom.CharacterEntity, root)
+			local rayAt = doom.RayAt
+			if not rayAt and now >= doom.CastAt + DoomTune.RAY_AT + DoomTune.RAY_LATE then
+				fireRay(doom, root, nil, now)
+			elseif rayAt and now <= rayAt + DoomTune.RAY_SECONDS then
+				stepRay(doom, root, now, dt)
+			end
+			if now >= doom.EndsAt then finish(doom) end
 		end
 
-		local root = field.Root(doom.CharacterEntity)
-		if not root then
-			finish(doom, false, now)
-			continue
-		end
-
-		doom.Feet = feetOf(doom.CharacterEntity, root)
-		local rayAt = doom.RayAt
-		if not rayAt and now >= doom.CastAt + DoomTune.RAY_AT + DoomTune.RAY_LATE then
-			fireRay(doom, root, nil, now)
-		elseif rayAt and now <= rayAt + DoomTune.RAY_SECONDS then
-			stepRay(doom, root, now, dt)
-		end
-
-		if now >= doom.EndsAt then
-			finish(doom, true, now)
-			continue
-		end
 		stepGuards(doom, now, dt)
+		if doom.IsEnding then layPiles(doom, now) end
 		if now - doom.MovedAt >= 1 / Tune.MOVES_PER_SECOND then sendGuards(doom, now) end
 	end
 end
@@ -713,13 +732,13 @@ end
 
 function Doomsday.Clear()
 	for _, doom in dooms do
-		finish(doom, false, 0)
+		drop(doom)
 	end
 end
 
 function Doomsday.PlayerLeft(player: Player)
 	local doom = dooms[player]
-	if doom then finish(doom, false, 0) end
+	if doom then drop(doom) end
 end
 
 return Doomsday :: Types.TKind

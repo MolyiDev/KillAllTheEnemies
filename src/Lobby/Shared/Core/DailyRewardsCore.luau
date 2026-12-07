@@ -89,6 +89,8 @@ for day, reward in DailyRewardsCore.REWARDS do
 		warn(`[DailyRewardsCore] day {day} names no gun: {reward.Gun}`)
 	elseif gun and gun.Bundle then
 		warn(`[DailyRewardsCore] day {day} gives {reward.Gun}, kept for the {gun.Bundle} bundle`)
+	elseif gun and gun.IsFreeReward then
+		warn(`[DailyRewardsCore] day {day} gives {reward.Gun}, kept for the free rewards`)
 	elseif gun then
 		isGiven[gun.Name] = true
 	end

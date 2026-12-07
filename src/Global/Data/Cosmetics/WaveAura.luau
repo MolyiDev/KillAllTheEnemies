@@ -1,0 +1,20 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- The aura of whoever is #1 on a HIGHEST WAVE board, given with its crown (LeaderboardService).
+local data: TData.TCosmetic = {
+	Id = ECosmeticsIds.WaveAura,
+	Name = "Wave Aura",
+	Slot = "Aura",
+	Rarity = "Mythic",
+	Description = "A rising tide round the body, with rings spreading at the feet. Only the player who reached the highest wave wears it.",
+	Aura = "Wave",
+	Picture = EIcons.WaveFlag,
+	Leaderboard = "Wave",
+	-- auraPaint's Wave families: the spray and foam, then the deep sea and its smoke.
+	Colors = { "Spray", "Sea" },
+}
+
+return table.freeze(data)

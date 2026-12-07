@@ -32,3 +32,12 @@ event Vips {
 	call: SingleAsync,
 	data: f64[]
 }
+
+-- To one player: whether they are a Roblox Plus member (Player.HasRobloxSubscription), as their profile loads, when it
+-- changes, and when the Plus prompt they asked for has closed (so the screen under it lifts its dim either way).
+event Plus {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

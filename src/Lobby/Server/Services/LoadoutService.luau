@@ -1,6 +1,7 @@
--- The weapons screen's purchases (TProfile.Loadout, LoadoutCore): buying a gun with Gems, putting an owned one in its
--- tier in one of its owned looks, raising one a level, and wearing one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout (Loadout.Sync), a refused
--- one too, so the screen waiting on it always hears back.
+-- The weapons screen's purchases (TProfile.Loadout, LoadoutCore): buying a gun with Gems, claiming one Roblox Plus
+-- members get for free, putting an owned one in its tier in one of its owned looks, raising one a level, and wearing
+-- one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout
+-- (Loadout.Sync), a refused one too, so the screen waiting on it always hears back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -8,6 +9,7 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local BackGunService = require(script.Parent.BackGunService)
 local RangeService = require(script.Parent.RangeService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -88,10 +90,13 @@ end :: TPlayerEvents.OnDataLoaded
 -- Each check is made again inside the write, on the profile as it is then.
 ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 	local gun = DataCore.Guns.ById[gunId]
-	-- A gun kept for a shop bundle (TGun.Bundle) or the daily rewards (TGun.IsDailyPrize) is never sold for Gems.
+	-- A gun kept for a shop bundle (TGun.Bundle), the daily rewards (TGun.IsDailyPrize), Plus members (TGun.IsPlus) or
+	-- the free rewards (TGun.IsFreeReward) is never sold for Gems.
 	local hasBought = gun ~= nil
 		and gun.Bundle == nil
 		and not gun.IsDailyPrize
+		and not gun.IsPlus
+		and not gun.IsFreeReward
 		and DatabaseService.Update(player, function(profile)
 			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 			if profile.Gems < gun.Price then return false end
@@ -102,6 +107,23 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 		end)
 
 	if hasBought then RangeService.LoadoutChanged(player) end
+	LoadoutService.Sync(player)
+end)
+
+-- A gun Roblox Plus members get for free, claimed by a member: kept for good once claimed, as a gun bought is.
+ClientNetworkLoadout.Claim.On(function(player: Player, gunId: number)
+	local gun = DataCore.Guns.ById[gunId]
+	local hasClaimed = gun ~= nil
+		and gun.IsPlus == true
+		and ShopService.IsPlusMember(player)
+		and DatabaseService.Update(player, function(profile)
+			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
+			profile.Loadout.Owned[gun.Name] = 1
+			profile.Loadout.Equipped[tostring(gun.Tier)] = gun.Name
+			return true
+		end)
+
+	if hasClaimed then RangeService.LoadoutChanged(player) end
 	LoadoutService.Sync(player)
 end)
 

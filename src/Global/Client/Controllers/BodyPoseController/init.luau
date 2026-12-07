@@ -8,12 +8,14 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local Aim = require(script.Aim)
 local Glide = require(script.Glide)
 local Motion = require(script.Motion)
 local Tune = require(script.Tune)
 local Types = require(script.Types)
+local Wingbeat = require(script.Wingbeat)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
@@ -42,8 +44,12 @@ BodyPoseController.Target = nil :: Vector3?
 BodyPoseController.IsFirstPerson = false
 
 local rigs: { [Model]: Types.TRig } = {}
--- The bodies asked to glide (Glide): kept apart from the rigs, since one can be asked before its rig is built.
-local gliders: { [Model]: true } = {}
+-- The bodies asked to glide (Glide), and whether on wings: kept apart from the rigs, since one can be asked before its
+-- rig is built.
+local gliders: { [Model]: boolean } = {}
+-- Stage copies (Adopt): drawn as they already are, so a glide asked of one is fully in from its first frame (a stage
+-- stands it where its hover puts it, HoverOf).
+local copies: { [Model]: true } = {}
 local random = Random.new()
 -- The local body's playing walk clip (the default Animate's), to turn backwards while backpedalling.
 local walkTrack: AnimationTrack? = nil
@@ -80,20 +86,43 @@ BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number)
 -- hands hold a tool.
 BodyPoseController.SeatOf = nil :: ((model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?)?
 
--- Called as a gliding body hops off the floor, lands or pushes off from a stand (Glide's cues): its model, which, and
--- how hard (0 to 1).
-BodyPoseController.OnGlideCue = nil :: ((model: Model, cue: Glide.TCue, strength: number) -> ())?
+-- Fired as a gliding body hops off the floor, lands or pushes off from a stand, and as a winged one beats its wings
+-- down or brakes (Glide's cues, Wingbeat's): its model, which, and how hard (0 to 1, a hard stroke past it).
+BodyPoseController.GlideCued = Signal.new() :: Signal.Signal<Model, Glide.TCue, number>
 
--- `model` glides instead of walking (a Lich: lifted off the floor, its legs hanging), eased there, until given back
--- with false.
-function BodyPoseController.Glide(model: Model?, isGliding: boolean)
+-- `model` glides instead of walking (a Lich: lifted off the floor, its legs hanging; `isWinged`, a Gargoyle: flying on
+-- its wings' beat), eased there, until given back with false.
+function BodyPoseController.Glide(model: Model?, isGliding: boolean, isWinged: boolean?)
 	if not model then return end
-	gliders[model] = if isGliding then true else nil
+	local winged = isWinged == true
+	gliders[model] = if isGliding then winged else nil
 	local rig = rigs[model]
 	if not rig then return end
-	if isGliding and not rig.Glide then rig.Glide = Glide.New(random:NextNumber(0, 100)) end
 	local glide = rig.Glide
+	if isGliding and (not glide or (glide.Wings ~= nil) ~= winged) then
+		glide = Glide.New(random:NextNumber(0, 100), winged)
+		if copies[model] then glide.Share = 1 end
+		rig.Glide = glide
+	end
 	if glide then glide.Want = if isGliding then 1 else 0 end
+end
+
+-- How high `model`'s glide at rest holds its feet over its floor at the lowest of its bob (studs), 0 for a body that
+-- walks.
+function BodyPoseController.HoverOf(model: Model): number
+	local winged = gliders[model]
+	local rig = rigs[model]
+	if winged == nil or not rig then return 0 end
+	return Glide.Hover(winged) * bodyFit.Of(rig.Root)
+end
+
+-- The wingbeat `model` flies on and how far it glides (0 to 1), or nil for a body that has none (EquipmentWearController
+-- poses its worn wings by it).
+function BodyPoseController.WingbeatOf(model: Model): (Wingbeat.TWingbeat?, number)
+	local rig = rigs[model]
+	local glide = if rig then rig.Glide else nil
+	if not glide then return nil, 0 end
+	return glide.Wings, glide.Share
 end
 
 -- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
@@ -260,9 +289,11 @@ function BodyPoseController.Adopt(model: Model)
 	local rig = if humanoid then buildRig(model, humanoid) else nil
 	if not rig then return end
 	rigs[model] = rig
+	copies[model] = true
 	model.Destroying:Once(function()
 		rigs[model] = nil
 		gliders[model] = nil
+		copies[model] = nil
 	end)
 end
 
@@ -363,8 +394,13 @@ local function render(dt: number)
 		if glide then
 			local cue, strength = Glide.Step(glide, rig.Root, scale, dt, now)
 			rig.HasTool = held ~= nil
-			local onCue = BodyPoseController.OnGlideCue
-			if cue and onCue then onCue(model, cue, strength) end
+			if cue then BodyPoseController.GlideCued:Fire(model, cue, strength) end
+			local wings = glide.Wings
+			if wings then
+				for index, told in wings.Cues do
+					BodyPoseController.GlideCued:Fire(model, told, wings.Strengths[index])
+				end
+			end
 		end
 		Motion.Pose(rig)
 	end
@@ -427,7 +463,8 @@ BodyPoseController.OnCharacterAdded = function(character)
 	local rig = buildRig(character, character.Humanoid)
 	if not rig then return end
 	rigs[character] = rig
-	if gliders[character] then BodyPoseController.Glide(character, true) end
+	local winged = gliders[character]
+	if winged ~= nil then BodyPoseController.Glide(character, true, winged) end
 end :: TCharacterEvents.OnCharacterAdded
 
 BodyPoseController.OnCharacterRemoving = function(character)

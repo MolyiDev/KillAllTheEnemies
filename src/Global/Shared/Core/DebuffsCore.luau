@@ -1,7 +1,7 @@
 -- The debuffs' numbers, the same on both sides (TData.TDebuff says what each does): how long each lasts when its mark
 -- names no time, their caps, the shock's strike and the chill's shatter, each one's number on the wire and its tint.
--- DebuffsService deals them; DebuffsController tints the bodies. The lobby range's dummies take a curse too
--- (RangeService.HoldCurse).
+-- DebuffsService deals them; DebuffsController tints the bodies. The lobby range's dummies take every one of them too
+-- (RangeService; RangeController tints them).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TData = require(ReplicatedStorage.Types.TData)
 

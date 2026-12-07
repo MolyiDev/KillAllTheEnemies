@@ -6,9 +6,11 @@
 -- it lands (its picture thumps and a ring goes out of its box), as the passive will each time it goes off in a match.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -18,13 +20,14 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 
--- In the stage's px at 1080, x from the screen's middle: the plate's middle and size (its top just over the floor's
--- front edge, its bottom clear of EXIT's brackets), and inside it the picture's box, the PASSIVE tag, the name and the
--- line.
+-- In the stage's px at 1080, x from the screen's middle: the plate's bottom and its size with a line of one row (its
+-- top just over the floor's front edge, its bottom clear of EXIT's brackets), and inside it the picture's box, the
+-- PASSIVE tag, the name and the line. A line too long for one row wraps, and the plate grows up by the rows it adds:
+-- down, it would meet EXIT.
 local Layout = table.freeze({
-	MIDDLE_Y = 898,
+	BOTTOM_Y = 936,
 	SIZE = Vector2.new(600, 76),
-	BOX = Vector2.new(10, 9),
+	BOX_X = 10,
 	BOX_SIZE = 58,
 	GLYPH = 44,
 	TEXT_X = 84,
@@ -69,6 +72,13 @@ local Gesture = table.freeze({
 
 local Passive = {}
 
+-- The line's width: the plate's past TEXT_X, less a pad on the right.
+local LINE_WIDTH = Layout.SIZE.X - Layout.TEXT_X - 12
+
+-- The px a line's rows past its first add, by its words: the plate is built again on each pick, and measured once it
+-- is drawn at its height from the first frame.
+local extraByLine: { [string]: number } = {}
+
 local function shade(color: Color3, share: number): Color3
 	return Color3.new(color.R * share, color.G * share, color.B * share)
 end
@@ -85,13 +95,33 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
+-- Measures how many px `line`'s rows past its first add, into the cache and `into`. Measured, not read off the label:
+-- a label's TextBounds come back under the UIScale.
+local function measureExtra(line: string, into: (number) -> ())
+	local params = Instance.new("GetTextBoundsParams")
+	params.Font = Font.DisplayBold
+	params.Size = math.max(1, Layout.LINE_TEXT - TextSizeBoost())
+	params.Width = LINE_WIDTH
+	params.Text = "A"
+	local isRowMeasured, row = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	params.Text = line
+	local isLineMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	params:Destroy()
+	if not (isRowMeasured and isLineMeasured) then return end
+
+	extraByLine[line] = math.max(0, math.ceil(bounds.Y - row.Y))
+	into(extraByLine[line])
+end
+
 export type TSpec = {
 	Class: TData.TClass,
 	-- The clock, and when the plate starts in (the page coming up or this class picked, its own delay laid on).
 	Now: () -> number,
 	At: () -> number,
-	-- Whether its page is on show: off it, it stands as it is and leaves with the page.
+	-- Whether its page is on show: off it, it stands as it is and leaves with the page, fading as `Leaving` says (1
+	-- solid to 0 gone, the stage's own leave).
 	IsShown: () -> boolean,
+	Leaving: () -> number,
 }
 
 -- The plate for `spec.Class`'s passive, or nil for a class with none.
@@ -120,15 +150,19 @@ function Passive.Build(spec: TSpec): Frame?
 	end)
 	local size = Layout.SIZE
 	local box = Layout.BOX_SIZE
+	local extra = vide.source(extraByLine[passive.Description] or 0)
+	if not extraByLine[passive.Description] then task.spawn(measureExtra, passive.Description, extra) end
 
 	return create("Frame")({
 		Name = "Passive",
-		AnchorPoint = Vector2.new(0.5, 0.5),
+		AnchorPoint = Vector2.new(0.5, 1),
 		Position = function()
 			local rise = Gesture.RISE * (1 - Motion.Decelerate(arrived()))
-			return UDim2.new(0.5, 0, 0, Layout.MIDDLE_Y + math.round(rise))
+			return UDim2.new(0.5, 0, 0, Layout.BOTTOM_Y + math.round(rise))
 		end,
-		Size = UDim2.fromOffset(size.X, size.Y),
+		Size = function()
+			return UDim2.fromOffset(size.X, size.Y + extra())
+		end,
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		create("UIScale")({
@@ -137,6 +171,7 @@ function Passive.Build(spec: TSpec): Frame?
 			end,
 		}),
 		Components.FadeGroup("Plate", function(): number
+			if not spec.IsShown() then return spec.Leaving() end
 			return Motion.Out(arrived())
 		end, { Size = UDim2.fromScale(1, 1) }, {
 			Components.Card({
@@ -154,7 +189,8 @@ function Passive.Build(spec: TSpec): Frame?
 				Components.Sheen(arrived, 3),
 				create("Frame")({
 					Name = "GlyphBox",
-					Position = UDim2.fromOffset(Layout.BOX.X, Layout.BOX.Y),
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = UDim2.new(0, Layout.BOX_X, 0.5, 0),
 					Size = UDim2.fromOffset(box, box),
 					BackgroundColor3 = Colors.BOX_FACE,
 					BorderSizePixel = 0,
@@ -238,7 +274,10 @@ function Passive.Build(spec: TSpec): Frame?
 				label({
 					Name = "Line",
 					Position = UDim2.fromOffset(Layout.TEXT_X, Layout.LINE_Y),
-					Size = UDim2.fromOffset(size.X - Layout.TEXT_X - 12, Layout.LINE_TEXT + 4),
+					Size = function()
+						return UDim2.fromOffset(LINE_WIDTH, Layout.LINE_TEXT + 4 + extra())
+					end,
+					TextWrapped = true,
 					FontFace = Font.DisplayBold,
 					TextSize = Layout.LINE_TEXT,
 					TextColor3 = Palette.Lavender,

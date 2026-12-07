@@ -1,10 +1,11 @@
 --!nonstrict
--- The info panel (his right panel): the picked gun's rarity, name, level as stars and three numbers, and what the next
--- step costs. Its big slab buys the gun or raises it; the bottom one equips it. TRY takes the gun to the shooting
--- range; SHOW wears it on the back, and reads HIDE on the gun worn.
+-- The info panel (his right panel): the picked gun's rarity, name, level as stars and three numbers, and what its next
+-- level costs. Its big slab raises the gun; the bottom one gets it (its price in Gems, its bundle, Roblox Plus, the day
+-- that gives it) and then equips it. TRY takes the gun to the shooting range; SHOW wears it on the back, and reads HIDE
+-- on the gun worn.
 --
--- One set of pieces for every state: a gun not owned prices its purchase where an owned one prices its next level,
--- and the slabs change colour and word rather than being swapped.
+-- One set of pieces for every state: the upgrade's header, cost and slab are hidden until the gun is owned, and the
+-- slabs change colour and word rather than being swapped.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -20,6 +21,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local Specials = require(script.Parent.Specials)
@@ -114,7 +116,8 @@ local Timing = table.freeze({
 	JOLT = 7,
 	JOLT_SECONDS = 0.16,
 	REFUSED = 0.5,
-	-- An EQUIP refused: the LOCKED slab shakes (the equipment page's slab, in px and seconds).
+	-- A press on the bottom slab refused (an EQUIP, a purchase): it shakes (the equipment page's slab, in px and
+	-- seconds).
 	LOCKED_JOLT = 8,
 	LOCKED_JOLT_SECONDS = 0.3,
 	-- The equip slab turning green: its tick grows in.
@@ -371,25 +374,28 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		end
 		return sum
 	end)
+	-- The upgrade's header, cost and slab are drawn for a gun owned only.
+	local isOwned = derive(function(): boolean
+		return level() ~= nil
+	end)
+	-- A gun not owned prices its first level: what raising it will cost once it is got.
 	local cost = derive(function(): number?
-		local current = asked()
-		if not current then return gun().Price end
-		return LoadoutCore.UpgradeCost(gun(), current)
+		return LoadoutCore.UpgradeCost(gun(), asked() or 1)
 	end)
-	-- A daily reward's prize not owned yet (TGun.IsDailyPrize): no Gems buy it, so it says the day that gives it.
-	local giftDay = derive(function(): number?
-		local current = gun()
-		if not current.IsDailyPrize or level() then return nil end
-		return DailyRewardsCore.DayOf(current.Name)
-	end)
-	-- A purchase waits for every answer (its Sync is held while its Gems fly); a level only for a purchase's.
+	-- A level waits for a purchase's answer.
 	local canPay = derive(function(): boolean
-		if giftDay() then return false end
 		local price = cost()
-		if not price or state.Gems() - owed() < price then return false end
-		-- BoughtAt is where a purchase's Gems land, in the future while they fly.
-		if not level() then return state.Pending() == nil and owed() == 0 and state.Now() >= state.BoughtAt() end
-		return state.Pending() ~= "Buy"
+		if not level() or not price or state.Gems() - owed() < price then return false end
+		return state.Pending() ~= "Buy" and state.Pending() ~= "Claim"
+	end)
+	local way = derive(function(): Parts.TWay
+		return Parts.WayOf(gun())
+	end)
+	-- A purchase waits for every answer (its Sync is held while its Gems fly). BoughtAt is where a purchase's Gems
+	-- land, in the future while they fly.
+	local canBuy = derive(function(): boolean
+		if level() or way() ~= "Gems" or state.Gems() - owed() < gun().Price then return false end
+		return state.Pending() == nil and owed() == 0 and state.Now() >= state.BoughtAt()
 	end)
 	-- Loadout.Sync names every tier's gun, a starter too. A gun is equipped as it is shown only in the look it is
 	-- held in: with another look of it on show, EQUIP is the way to hold it in that one.
@@ -514,18 +520,48 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	local actionHand = Hand.React("Operate", canPay)
 	local actionLook = derive(function()
 		local current = level()
-		local day = giftDay()
-		if day then return { Kind = "Off", Picture = EIcons.GiftBox, Word = `DAY {day}` } end
-		if not current then return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Gem, Word = "BUY" } end
+		-- Hidden while the gun is not owned (isOwned): only its look while it leaves.
+		if not current then return { Kind = "Off", Picture = EIcons.Lock, Word = "UPGRADE" } end
 		-- In the batch that makes a gun owned, `asked` can still be nil from before it was: this reruns as it updates.
 		if (asked() or current) >= LoadoutCore.MAX_LEVEL then return { Kind = "Off", Word = "MAXED" } end
 		return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Rank, Word = "UPGRADE" }
 	end)
 	local equipHand = Hand.React("Operate", function()
-		return level() ~= nil and ownsLook() and not isEquipped() and state.Pending() == nil
+		if state.Pending() ~= nil then return false end
+		if level() then return ownsLook() and not isEquipped() end
+		local kind = way()
+		return if kind == "Gems" then canBuy() else true
 	end)
+	-- A gun not owned: how it is got (Parts.WayOf). A bundle's slab is its offer's name, Plus's what a press does.
 	local equipLook = derive(function()
-		if not level() or not ownsLook() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
+		local current = gun()
+		if not level() then
+			local kind = way()
+			if kind == "Daily" then
+				-- In the daily rewards' pink (the card's DAY chip), live: a press shows that day's card.
+				return { Kind = "Pink", Picture = EIcons.GiftBox, Word = `DAY {DailyRewardsCore.DayOf(current.Name)}` }
+			elseif kind == "Bundle" then
+				local offer = ShopCore.BundleOf(current.Name)
+				-- The shop's bag, never the gift box: a bundle is bought, and the box reads as free.
+				return {
+					Kind = "Go",
+					Picture = EIcons.ShoppingBag,
+					Word = if offer then ShopCore.FullTitle(offer) else "BUNDLE",
+				}
+			elseif kind == "Free" then
+				-- A press opens the free rewards, whose last step gives it.
+				return { Kind = "Go", Picture = EIcons.GiftBox, Word = "FREE REWARD" }
+			elseif kind == "Plus" then
+				if state.IsPlusMember() then return { Kind = "Go", Picture = EIcons.GiftBox, Word = "CLAIM FREE" } end
+				return { Kind = "Violet", Picture = "Plus", Word = "GET ROBLOX PLUS" }
+			end
+			return {
+				Kind = if canBuy() then "Gold" else "Off",
+				Picture = EIcons.Gem,
+				Word = Components.Commas(current.Price),
+			}
+		end
+		if not ownsLook() then return { Kind = "Off", Picture = EIcons.Lock, Word = "LOCKED" } end
 		if isEquipped() then return { Kind = "Go", Picture = EIcons.Check, Word = "EQUIPPED" } end
 		return { Kind = "Violet", Word = "EQUIP" }
 	end)
@@ -780,53 +816,55 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 						Gun = gun,
 					}),
 				}, 3),
-				titleRow("HeaderRow", Timing.ROWS.HEADER, false, function(ruled)
-					return {
-						Heading.Title("Panel", {
-							Glyph = EIcons.Rank,
-							Text = function()
-								return if level() then "UPGRADE" else "UNLOCK"
+				-- Only for a gun owned: one not got yet has nothing to raise, and its bottom slab is how it is got.
+				create("Frame")({
+					Name = "UpgradeSection",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					Visible = isOwned,
+					titleRow("HeaderRow", Timing.ROWS.HEADER, false, function(ruled)
+						return {
+							Heading.Title("Panel", {
+								Glyph = EIcons.Rank,
+								Text = "UPGRADE",
+							}, {
+								Name = "Header",
+								Position = UDim2.fromOffset(Layout.HEADER_ROW.X, Layout.HEADER_ROW.Y),
+							}),
+							Heading.Info({
+								-- The level the upgrade reaches in green, the colour of what it adds above.
+								RichText = true,
+								Text = function()
+									local current = asked()
+									if not current then return "LOCKED" end
+									if current >= LoadoutCore.MAX_LEVEL then return `LV {current} MAX` end
+									return `LV {current} <font color="#{NEXT_LEVEL}">→ {current + 1}</font>`
+								end,
+							}, {
+								Name = "Level",
+								Position = UDim2.fromOffset(Layout.HEADER_RIGHT, Layout.HEADER_ROW.Y),
+							}),
+							Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
+								Position = UDim2.fromOffset(Layout.HEADER_RULE.X, Layout.HEADER_RULE.Y),
+								ZIndex = 4,
+							}),
+						}
+					end),
+					row("CostRow", Timing.ROWS.COST, false, {
+						DetailParts.Cost({
+							Width = Layout.COST_WIDTH,
+							Cost = cost,
+							Gems = state.Gems,
+							Maxed = function(): string
+								return `LEVEL {LoadoutCore.MAX_LEVEL} OF {LoadoutCore.MAX_LEVEL}`
 							end,
+							Refused = refused,
 						}, {
-							Name = "Header",
-							Position = UDim2.fromOffset(Layout.HEADER_ROW.X, Layout.HEADER_ROW.Y),
-						}),
-						Heading.Info({
-							-- The level the upgrade reaches in green, the colour of what it adds above.
-							RichText = true,
-							Text = function()
-								local current = asked()
-								if not current then return "LOCKED" end
-								if current >= LoadoutCore.MAX_LEVEL then return `LV {current} MAX` end
-								return `LV {current} <font color="#{NEXT_LEVEL}">→ {current + 1}</font>`
+							Position = function()
+								return UDim2.fromOffset(Layout.COST.X + math.round(jolt()), Layout.COST.Y)
 							end,
-						}, {
-							Name = "Level",
-							Position = UDim2.fromOffset(Layout.HEADER_RIGHT, Layout.HEADER_ROW.Y),
 						}),
-						Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = ruled }, {
-							Position = UDim2.fromOffset(Layout.HEADER_RULE.X, Layout.HEADER_RULE.Y),
-							ZIndex = 4,
-						}),
-					}
-				end),
-				row("CostRow", Timing.ROWS.COST, false, {
-					DetailParts.Cost({
-						Width = Layout.COST_WIDTH,
-						Cost = cost,
-						Gems = state.Gems,
-						Maxed = function(): string
-							return `LEVEL {LoadoutCore.MAX_LEVEL} OF {LoadoutCore.MAX_LEVEL}`
-						end,
-						Gift = function(): string?
-							local day = giftDay()
-							return if day then `FREE ON DAY {day}` else nil
-						end,
-						Refused = refused,
-					}, {
-						Position = function()
-							return UDim2.fromOffset(Layout.COST.X + math.round(jolt()), Layout.COST.Y)
-						end,
 					}),
 				}),
 			}),
@@ -846,6 +884,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				BackgroundTransparency = 1,
 				slab(actionLook, actionHand, nil, {
 					Name = "Action",
+					Visible = isOwned,
 					grown(Timing.ROWS.ACTION),
 					-- Under the cost it pays, so it rides up with what is written on the panel.
 					Position = function()
@@ -856,11 +895,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 					end,
 					Activated = function()
 						actionHand.Commit()
-						if level() then
-							actions.Upgrade()
-						else
-							actions.Buy()
-						end
+						actions.Upgrade()
 					end,
 				}),
 				-- The ? and what it opens ride up with the name, as the button under the cost does.
@@ -898,7 +933,11 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 					end,
 					Activated = function()
 						equipHand.Commit()
-						actions.Equip()
+						if level() then
+							actions.Equip()
+						else
+							actions.Get()
+						end
 					end,
 				}),
 			}),

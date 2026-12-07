@@ -3,7 +3,8 @@
 -- from embers to its full height and its glow with it; near full it rattles, trembles and leaks motes. Full, it is
 -- thrown open in a column of soul fire, the skull rising in it, and its rays fly from the skull's eyes, the skull
 -- turning to each body they strike; then the lid is slammed shut in a puff of the iron's dark. Out of play (the lobby
--- past the range) it floats full and calm.
+-- past the range) it floats full and calm. Souls, fire and rays are in the colour its soul fire is painted
+-- (Local.GlowOf), the soul's blue for its own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EquipmentWearController = require(script.Parent.Parent.Parent.EquipmentWearController)
 local soulJarFx = require(script.Parent.Parent.Parent.Parent.Utils.soulJarFx)
@@ -156,7 +157,7 @@ local function ray(character: Model, at: Vector3, isSelf: boolean)
 	play("Ray", eyes.Position)
 end
 
-function SoulJar.Fired(what: number, character: Model, _root: BasePart, at: Vector3, isSelf: boolean)
+local function fired(what: number, character: Model, at: Vector3, isSelf: boolean)
 	if what == FIRED.Soul then
 		soul(character, at, isSelf)
 	elseif what == FIRED.SoulTwice then
@@ -175,6 +176,12 @@ function SoulJar.Fired(what: number, character: Model, _root: BasePart, at: Vect
 	end
 end
 
+function SoulJar.Fired(what: number, character: Model, _root: BasePart, at: Vector3, isSelf: boolean)
+	soulJarFx.Painted(Local.GlowOf(character, "SoulJar"), function()
+		fired(what, character, at, isSelf)
+	end)
+end
+
 function SoulJar.Step(_dt: number, _now: number)
 	for character, jar in jars do
 		if not character.Parent then
@@ -190,7 +197,8 @@ function SoulJar.Step(_dt: number, _now: number)
 		soulJarFx.Leak(
 			character,
 			if share > 0 and not Local.IsFirstPerson(character) then middleOf(character) else nil,
-			share
+			share,
+			Local.GlowOf(character, "SoulJar")
 		)
 	end
 	soulJarFx.Step()

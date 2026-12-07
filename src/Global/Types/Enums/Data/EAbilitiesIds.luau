@@ -13,4 +13,7 @@ return table.freeze({
 	PotionToss = 10,
 	Cauldron = 11,
 	MidnightRide = 12,
+	StoneWard = 16,
+	Shatter = 17,
+	Awakening = 18,
 })

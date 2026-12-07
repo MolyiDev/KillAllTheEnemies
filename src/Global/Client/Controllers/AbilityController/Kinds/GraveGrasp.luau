@@ -7,6 +7,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local fovPunch = require(script.Parent.Parent.Parent.Parent.Utils.fovPunch)
@@ -122,6 +124,7 @@ end
 
 ServerNetworkAbilities.GraspBurst.On(function(casterId: number, at: Vector3, way: Vector3, size: number)
 	graspFx.Burst(casterId, at, way, size)
+	EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Cast")
 	if casterId == Local.Id then return end
 	local model = Cues.ModelOf(casterId)
 	local root = if model then model:FindFirstChild("HumanoidRootPart") else nil

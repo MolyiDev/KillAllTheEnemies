@@ -1,5 +1,6 @@
 -- The shop's purchases (ShopCore), in both places: every Gem pack, bundle and pass bought for oneself or as a gift,
--- which passes each player holds (bought here, on the game's page, or given), and who is VIP.
+-- which passes each player holds (bought here, on the game's page, or given), who is VIP, and who is a Roblox Plus
+-- member (the guns members claim for free, TGun.IsPlus, are LoadoutService's).
 --
 -- A GIFT GOES THROUGH THE RECEIVER'S INBOX, a DataStore key of their own that any server may write: the receipt moves
 -- the buyer's pick (PendingGift) into their GiftsOut in the write that claims it, the inbox is written from there, and
@@ -15,6 +16,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local PurchasesService = require(script.Parent.PurchasesService)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -57,6 +59,32 @@ function ShopService.IsRandomRestricted(player: Player): boolean
 	return restricted[player] ~= false
 end
 
+-- Whether `player` is a Roblox Plus member. HasRobloxSubscription is the property Roblox gives for Plus; MembershipType
+-- still says Premium for a Plus member, for old code, and is deprecated. Read through pcall: an engine without the
+-- property counts nobody.
+function ShopService.IsPlusMember(player: Player): boolean
+	local ok, isMember = pcall(function()
+		return (player :: any).HasRobloxSubscription
+	end)
+	return ok and isMember == true
+end
+
+-- Puts cosmetic `name` into `profile`'s equipment. An aura is put on too while the Aura slot draws none: every Lich
+-- wore its soul fire before auras were picked, and a new aura is what its buyer came for.
+local function giveCosmetic(profile: TProfile.TProfile, name: string)
+	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
+	local owned = save.CosmeticsOwned or {}
+	owned[name] = true
+	save.CosmeticsOwned = owned
+	local look = EquipmentCore.LookByName[name]
+	local cosmetics = save.Cosmetics or {}
+	if look and look.Slot == "Aura" and cosmetics.Aura == nil then
+		cosmetics.Aura = name
+		save.Cosmetics = cosmetics
+	end
+	profile.Equipment = save
+end
+
 -- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun already owned is paid as
 -- its price in Gems. `isGift`: a pass the receiver got meanwhile is paid as its Robux in Gems, so a gift is never
 -- wasted. Returns the Gems paid in place of what was held already, for the receipt to say.
@@ -84,6 +112,8 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift:
 			local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
 			save.Owned[content.Name :: string] = true
 			profile.Equipment = save
+		elseif content.Kind == "Cosmetic" then
+			giveCosmetic(profile, content.Name :: string)
 		else
 			local name = content.Name :: string
 			local gun = LoadoutCore.ByName[name]
@@ -147,6 +177,32 @@ local function grantPass(player: Player, offer: ShopCore.TOffer)
 	if not isNew then return end
 
 	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
+end
+
+-- The cosmetics of the bundles `player` holds that their profile lacks: one added to a bundle after they got it (the
+-- Lich Aura, 2026-12-07) reaches them as they load. A bundle's cosmetic is never taken back, so one missing was never
+-- given.
+local function keepBundles(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	local owned = EquipmentCore.SaveOf(profile.Equipment).CosmeticsOwned or {}
+	local missing = {}
+	for _, offer in ShopCore.OFFERS do
+		if offer.GamePassId == 0 or not ShopCore.HasPass(profile, offer.Name) then continue end
+		for _, content in offer.Contents do
+			if content.Kind == "Cosmetic" and not owned[content.Name :: string] then
+				table.insert(missing, content.Name :: string)
+			end
+		end
+	end
+	if #missing == 0 then return end
+
+	DatabaseService.Update(player, function(draft)
+		for _, name in missing do
+			giveCosmetic(draft, name)
+		end
+		return true
+	end)
 end
 
 -- Passes bought where this server could not see: on the website, or in another server.
@@ -291,11 +347,23 @@ local function registerProducts()
 	end
 end
 
+-- Tells `player` whether they are a Plus member: the weapons screen's Plus gun and its card read it.
+local function sendPlus(player: Player)
+	ServerNetworkShop.Plus.Fire(player, ShopService.IsPlusMember(player))
+end
+
 ShopService.OnStart = function()
 	registerProducts()
 end
 
 ShopService.OnPlayerConnected = function(player: Player)
+	-- A member mid-session (subscribed from the Plus card, or on the website) hears at once.
+	pcall(function()
+		player:GetPropertyChangedSignal("HasRobloxSubscription"):Connect(function()
+			sendPlus(player)
+		end)
+	end)
+
 	local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
 	if not player.Parent then return end
 	restricted[player] = not ok or policy.ArePaidRandomItemsRestricted == true
@@ -311,7 +379,9 @@ ShopService.OnDataLoaded = function(player: Player)
 	if not profile then return end
 	send(player, profile, true)
 	ServerNetworkShop.Vips.Fire(player, vipIds())
+	sendPlus(player)
 
+	keepBundles(player)
 	syncPasses(player)
 	deliver(player)
 	claim(player)
@@ -335,6 +405,30 @@ end)
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, isPurchased: boolean)
 	local offer = ShopCore.ByPass[passId]
 	if isPurchased and offer then grantPass(player, offer) end
+end)
+
+-- The Plus prompt closed: answered whatever happened, so the card that asked lifts its dim. A subscription that went
+-- through is told again by the property's change when Roblox sets it.
+pcall(function()
+	(MarketplaceService :: any).PromptRobloxSubscriptionPurchaseFinished:Connect(function(player: Player)
+		sendPlus(player)
+	end)
+end)
+
+-- Roblox's Plus prompt, asked from the card of a gun members claim for free (TGun.IsPlus): only such a gun asks, and a
+-- member is only told so. Prompted from the server, as Roblox's own examples do.
+ClientNetworkShop.GetPlus.On(function(player: Player, gunId: number)
+	local gun = DataCore.Guns.ById[gunId]
+	if not gun or not gun.IsPlus then return end
+	if ShopService.IsPlusMember(player) then
+		sendPlus(player)
+		return
+	end
+
+	local ok = pcall(function()
+		(MarketplaceService :: any):PromptRobloxSubscriptionPurchase(player)
+	end)
+	if not ok then sendPlus(player) end
 end)
 
 -- A gift pick: the giver's and the receiver's profiles loaded, the receiver here and not the giver, able to hold it

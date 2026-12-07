@@ -2,6 +2,7 @@
     "name": "Game",
     // Rojo serves only into the new Game place. The OLD Game place is 104435679031452: kept only to read its
     // code and instances through the Studio MCP (pick it by placeId in list_roblox_studios), never to serve into.
+    "servePort": 34873,
     "servePlaceIds": [
         113327793187086
     ],
@@ -208,6 +209,10 @@
                 // (Assets/models/Abilities/Witch/build.sh, its README). Rojo's too.
                 "Witch": {
                     "$path": "Assets/models/Abilities/witch_models.rbxm"
+                },
+                // The Gargoyle class's statue (Assets/models/Abilities/Gargoyle, build_model.luau).
+                "Gargoyle": {
+                    "$path": "Assets/models/Abilities/gargoyle_models.rbxm"
                 },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.

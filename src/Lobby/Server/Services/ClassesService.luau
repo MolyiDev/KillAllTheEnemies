@@ -8,6 +8,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -41,9 +42,24 @@ function ClassesService.SyncEquipped(player: Player)
 	ServerNetworkClasses.Equipped.Fire(player, profile.SelectedClass)
 end
 
+-- Sends the classes whose marks the player draws off (Classes.MarksHidden).
+function ClassesService.SyncMarks(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+
+	local hiddenMarks = profile.HiddenMarks or {}
+	local hidden = {}
+	for _, class in DataCore.Classes.All do
+		if hiddenMarks[class.Name] then table.insert(hidden, class.Id) end
+	end
+
+	ServerNetworkClasses.MarksHidden.Fire(player, hidden)
+end
+
 ClassesService.OnDataLoaded = function(player: Player)
 	ClassesService.Sync(player)
 	ClassesService.SyncEquipped(player)
+	ClassesService.SyncMarks(player)
 end :: TPlayerEvents.OnDataLoaded
 
 -- No character needed: the levels are the player's own, changed from the menu whatever their body is doing. Each check
@@ -71,20 +87,41 @@ ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: 
 end)
 
 -- No character needed, as for Upgrade: the body there is takes the class as the profile changes (EquipmentService sizes
--- it and tells every client its marks, HeadTagService its tag).
+-- it and tells every client its marks, HeadTagService its tag). A class's aura comes and goes with it.
 ClientNetworkClasses.Equip.On(function(player: Player, classId: number)
 	local class = DataCore.Classes.ById[classId]
 	if class then
-		DatabaseService.Update(player, function(profile)
+		local oldId = 0
+		local hasChanged = DatabaseService.Update(player, function(profile)
 			if profile.SelectedClass == class.Id or not table.find(profile.OwnedClasses, class.Id) then return false end
+			oldId = profile.SelectedClass
 			profile.SelectedClass = class.Id
 			return true
 		end)
+		if hasChanged then EquipmentService.ChangeClassAura(player, DataCore.Classes.ById[oldId], class) end
 	end
 
 	ClassesService.SyncEquipped(player)
 	-- The shooting range's abilities are the new class's (AbilityService.Sync).
 	AbilityService.Sync(player)
+end)
+
+-- No character needed, as for Equip: every client hears the marks drawn or not as the profile changes
+-- (EquipmentService's Worn).
+ClientNetworkClasses.ShowMarks.On(function(player: Player, classId: number, isShown: boolean)
+	local class = DataCore.Classes.ById[classId]
+	if class and AbilitiesCore.HasMarks(class) then
+		DatabaseService.Update(player, function(profile)
+			if not table.find(profile.OwnedClasses, class.Id) then return false end
+			local hidden = profile.HiddenMarks or {}
+			if (hidden[class.Name] ~= true) == isShown then return false end
+			hidden[class.Name] = if isShown then nil else true
+			profile.HiddenMarks = hidden
+			return true
+		end)
+	end
+
+	ClassesService.SyncMarks(player)
 end)
 
 return Ignis.Register(ClassesService)

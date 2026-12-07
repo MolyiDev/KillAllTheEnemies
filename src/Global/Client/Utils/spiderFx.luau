@@ -17,6 +17,7 @@ local motorParts = require(script.Parent.motorParts)
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
 local kitLayers = require(script.Parent.kitLayers)
+local fxPaint = require(script.Parent.fxPaint)
 local fxLater = require(script.Parent.fxLater)
 local trexFx = require(script.Parent.trexFx)
 
@@ -30,6 +31,8 @@ local between = burstLayers.Between
 local floorUnder = trexFx.FloorUnder
 
 local KIT = "SpiderFx"
+-- Its neon's own colour: what a painted neon's (or fangs') colour takes the place of (Painted).
+local KEY = Color3.fromHex("ff3a2a")
 local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
 -- Either side of a line.
@@ -697,11 +700,20 @@ local SILK = table.freeze({
 
 -- A crack being laid: its squares' places, how many are down, and what it owes of its rising pixels.
 -- Size: a player's crack's squares and embers at that size (a worn stab's), nil for hers.
-type TCrack = { Points: { Vector3 }, Laid: number, Age: number, Cut: number, EmberOwed: number, Size: number? }
+-- `Paint`: the kit's paint as each was set going (Painted), here and on a wave and a worn feed.
+type TCrack = {
+	Points: { Vector3 },
+	Laid: number,
+	Age: number,
+	Cut: number,
+	EmberOwed: number,
+	Size: number?,
+	Paint: fxPaint.TPaint?,
+}
 -- A blade whose swing is drawn: where its edge was last frame.
 type TSwing = { Edge: () -> (Vector3?, Vector3?), EndsAt: number, Root: Vector3?, Tip: Vector3? }
 type TSlash = { Mover: motorParts.TMover, Age: number, IsCooled: boolean }
-type TWave = { Center: Vector3, Radius: number, Max: number, Speed: number, Owed: number }
+type TWave = { Center: Vector3, Radius: number, Max: number, Speed: number, Owed: number, Paint: fxPaint.TPaint? }
 -- Strings tying a sac to the floor: each from the sac (`From`) to the floor (`Out`, where it pins), when it is shot
 -- out, and since when the whole set twangs or is gone, one string every Stagger. IsStill: pinned and rung out, so
 -- nothing of it is written. A string is lengths
@@ -969,7 +981,7 @@ local tethers: { TTether } = {}
 local globs: { TGlob } = {}
 local patches: { TPatch } = {}
 -- A player's meals running down (WornFeed).
-type TWornFeed = { Along: (share: number) -> Vector3?, Seconds: number, Age: number }
+type TWornFeed = { Along: (share: number) -> Vector3?, Seconds: number, Age: number, Paint: fxPaint.TPaint? }
 local wornFeeds: { TWornFeed } = {}
 -- os.clock when something last stepped the kit (Update): in the lobby nothing does, and the tricks step it.
 local updatedAt = -math.huge
@@ -1381,6 +1393,7 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	local made, holder = light, lightHolder
 	if not made or not holder or not near(at, Tune.LIGHT_REACH) then return end
 	holder.WorldPosition = at + UP * 3
+	made.Color = fxPaint.Color(Tune.RED, kit.Paint)
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
@@ -1436,17 +1449,26 @@ local function crack(from: Vector3, to: Vector3, cut: number, color: Color3?, si
 		end
 	end
 
-	cracks[#cracks + 1] = { Points = points, Laid = 0, Age = 0, Cut = math.max(cut, 0.01), EmberOwed = 0, Size = size }
+	cracks[#cracks + 1] = {
+		Points = points,
+		Laid = 0,
+		Age = 0,
+		Cut = math.max(cut, 0.01),
+		EmberOwed = 0,
+		Size = size,
+		Paint = kit.Paint,
+	}
 end
 
 -- A wave rolling out along the floor from `center` to `radius` at `speed`, tearing it up as it goes.
 local function wave(center: Vector3, radius: number, speed: number)
-	waves[#waves + 1] = { Center = center, Radius = 2, Max = radius, Speed = speed, Owed = 0 }
+	waves[#waves + 1] = { Center = center, Radius = 2, Max = radius, Speed = speed, Owed = 0, Paint = kit.Paint }
 end
 
--- `run` once `delay` seconds of the kit's clock have passed: a blow's beats that are code's (pieces, chunks).
+-- `run` once `delay` seconds of the kit's clock have passed: a blow's beats that are code's (pieces, chunks), under the
+-- paint the kit has now (Painted).
 local function later(delay: number, run: () -> ())
-	fxLater.Add(laters, clock + delay, run)
+	fxLater.Add(laters, clock + delay, kitLayers.Carried(kit, run))
 end
 
 -- The floor's dust thrown flat along it from `floor`, `count` puffs round it, each its own throw.
@@ -2839,7 +2861,7 @@ end
 -- and one small bloom where it ends; none of her motes rising off a whole body (round a player they were a cloud).
 function spiderFx.WornFeed(along: (share: number) -> Vector3?, seconds: number)
 	if not ready() then return end
-	wornFeeds[#wornFeeds + 1] = { Along = along, Seconds = math.max(seconds, 0.01), Age = 0 }
+	wornFeeds[#wornFeeds + 1] = { Along = along, Seconds = math.max(seconds, 0.01), Age = 0, Paint = kit.Paint }
 end
 
 -- What a player's fangs hold at `at` (`color`), facing `forward`, before they shut: bits of it coming off.
@@ -2849,6 +2871,12 @@ function spiderFx.WornNip(at: Vector3, forward: Vector3, color: Color3)
 	tintBody(found, color)
 	emit(found, "BodyPixels", 2)
 	emit(found, "Sparks", 1)
+end
+
+-- Runs `run` (calls of this kit's, for a worn piece's trick) with its effects in `color`'s family instead of her neon
+-- red (nil: as authored), what runs on after it (a crack's embers, a wave, a feed, a beat) too. Hers never are.
+function spiderFx.Painted(color: Color3?, run: () -> ())
+	kitLayers.Painted(kit, fxPaint.Of(KEY, color), run)
 end
 
 -- One frame in real time, unless something else steps the kit (Update: BossController in a match). The Brood set's
@@ -2861,8 +2889,10 @@ end
 -- ============================== Each frame ==============================
 
 local function stepCracks(dt: number)
+	local was = kit.Paint
 	for i = #cracks, 1, -1 do
 		local found = cracks[i]
+		kit.Paint = found.Paint
 		found.Age += dt
 		local points = found.Points
 		local count = #points
@@ -2890,6 +2920,7 @@ local function stepCracks(dt: number)
 			emit(if size then placeSized("Crack", size, at, UP) else place("Crack", at, UP), "Rise", 1)
 		end
 	end
+	kit.Paint = was
 end
 
 -- Each chopping blade's slash: a strip laid over what its edge swept since last frame.
@@ -2952,8 +2983,10 @@ end
 
 local function stepWaves(dt: number)
 	local rays = Tune.FRONT_RAYS
+	local was = kit.Paint
 	for i = #waves, 1, -1 do
 		local rolling = waves[i]
+		kit.Paint = rolling.Paint
 		rolling.Radius = math.min(rolling.Radius + rolling.Speed * dt, rolling.Max)
 		rolling.Owed += Tune.FRONT_RATE * (rolling.Radius / rolling.Max + 0.3) * dt
 		local count = math.min(math.floor(rolling.Owed), rays)
@@ -2989,6 +3022,7 @@ local function stepWaves(dt: number)
 		waves[i] = waves[#waves]
 		waves[#waves] = nil
 	end
+	kit.Paint = was
 end
 
 -- A sac's lace and the chords between its threads (`strings`, a ring of them), `swell` its ring and `gone` how far
@@ -3236,8 +3270,10 @@ local function stepPatches(dt: number)
 end
 
 local function stepWornFeeds(dt: number)
+	local was = kit.Paint
 	for i = #wornFeeds, 1, -1 do
 		local feed = wornFeeds[i]
+		kit.Paint = feed.Paint
 		feed.Age += dt
 		local share = feed.Age / feed.Seconds
 		local at = feed.Along(math.min(share, 1))
@@ -3252,6 +3288,7 @@ local function stepWornFeeds(dt: number)
 		emit(found, "Bead", 1)
 		emit(found, "Trail", WORN.FEED_TRAIL)
 	end
+	kit.Paint = was
 end
 
 -- Its line in the fine thread, from `body` (where it leaves its spinnerets) up to `sky`: bowed `bow` studs aside at

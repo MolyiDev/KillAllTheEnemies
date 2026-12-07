@@ -32,3 +32,11 @@ event Show {
 	call: SingleAsync,
 	data: u8
 }
+
+-- Claim a gun Roblox Plus members get for free (TGun.IsPlus). It goes straight into its tier.
+event Claim {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

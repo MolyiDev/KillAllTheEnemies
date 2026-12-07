@@ -40,6 +40,7 @@ local GUN_MAPS = {
 	["123853532110115"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ump45/color.png",
 	["128290269736946"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Uzi/color.png",
 	["80436560515607"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Whip/color.png",
+	["114729910420742"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SkullStaff/color.png",
 }
 
 local function swapMeshes(folder: Instance, meshRoot: string, mapOf: (string) -> string)

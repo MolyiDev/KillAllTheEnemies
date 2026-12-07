@@ -48,16 +48,19 @@ local BUNDLES = table.freeze({
 	},
 	LichBundle = {
 		Worn = { "Phylactery" },
-		Weapon = "Eye Book",
-		Hand = "Left Arm",
-		-- Open on the palm, its cover to the lens.
-		Base = CFrame.identity,
-		Point = Vector3.new(0, -0.6, 0.35),
-		UseAxes = false,
+		Weapon = "Skull Staff",
+		Hand = "Right Arm",
+		-- Carried upright on its grip as the axe is, but turned the other way round: its skull's face to the lens (the
+		-- axe's turn showed its back, the cracked side its holder sees). The grip 2.11 studs from its middle toward its
+		-- foot (BlockyPack's GRIP_AT on a 9 stud staff).
+		Base = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, -Vector3.xAxis, Vector3.zAxis),
+		Point = Vector3.new(-2.11, 0, 0),
+		UseAxes = true,
 		Light = Color3.fromRGB(220, 255, 232),
 		Ambient = Color3.fromRGB(86, 96, 120),
-		Frame = 9.4,
-		LookAt = Vector3.new(0, 0, 0),
+		-- The height framed: the staff's horns stand 3.75 studs over the head.
+		Frame = 13.5,
+		LookAt = Vector3.new(0, 1.9, 0),
 	},
 })
 
@@ -148,26 +151,26 @@ local function poseAt(look: string, bundle: string, t: number): ({ [string]: { a
 		local float = 0.3 + 0.15 * math.sin(t * 1.4)
 		if look == "Move" then
 			local p = t % Lens.MOVE_PERIOD
-			-- The free hand thrown forward as the eyes go, the book lifted toward it.
-			local cast = Motion.Out(math.clamp((p - 0.9) / 0.35, 0, 1))
-				* (1 - smooth(math.clamp((p - 2.4) / 0.6, 0, 1)))
-			limbs["Left Arm"] = { Vector3.new(68 + 14 * cast, 0, -8), Vector3.new(0.25, 0, 0) }
-			limbs["Right Arm"] = { Vector3.new(30 + 68 * cast, 0, 26 - 20 * cast), nil }
+			-- The staff lunged at the lens as its skulls burst out of the jaws, the free hand thrown out after them.
+			local cast = Motion.Out(math.clamp((p - 0.9) / 0.3, 0, 1)) * (1 - smooth(math.clamp((p - 2.4) / 0.6, 0, 1)))
+			limbs["Right Arm"] = { Vector3.new(22 + 40 * cast, 0, 12 - 6 * cast), nil }
+			limbs["Left Arm"] = { Vector3.new(20 + 52 * cast, 0, -26 + 12 * cast), nil }
 			limbs["Left Leg"] = { Vector3.new(4, 0, -6), nil }
 			limbs["Right Leg"] = { Vector3.new(-6, 0, 6), nil }
 			limbs.Head = { Vector3.new(-4 + 6 * cast, 0, 0), nil }
-			body = body * CFrame.new(0, float + 0.25 * cast, 0)
-			tilt = Vector3.new(-24 - 30 * cast, 0, 0)
-			impact = if p >= 1.05 then p - 1.05 else -1
+			body = body * CFrame.new(0, float + 0.2 * cast, 0)
+			tilt = Vector3.new(-4 - 26 * cast, 0, -4)
+			impact = if p >= 1.0 then p - 1.0 else -1
 		else
-			-- The book open on the left palm, the right hand lifted out to the side, floating a little off the floor.
-			limbs["Left Arm"] = { Vector3.new(68 + 2 * breath, 0, -8), Vector3.new(0.25, 0, 0) }
-			limbs["Right Arm"] = { Vector3.new(24, 0, 38 + 4 * breath), nil }
+			-- The staff planted upright at the side, its skull over the head, the free hand raised out to the side,
+			-- floating a little off the floor.
+			limbs["Right Arm"] = { Vector3.new(22 + 2 * breath, 0, 12), nil }
+			limbs["Left Arm"] = { Vector3.new(26, 0, -34 - 3 * breath), nil }
 			limbs["Left Leg"] = { Vector3.new(4, 0, -6), nil }
 			limbs["Right Leg"] = { Vector3.new(-6, 0, 6), nil }
 			limbs.Head = { Vector3.new(4, -8, 0), nil }
 			body = body * CFrame.new(0, float, 0)
-			tilt = Vector3.new(-24, 0, 0)
+			tilt = Vector3.new(-4, 0, -5 + 1.2 * breath)
 		end
 	end
 
@@ -247,7 +250,8 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): GuiObject
 		end
 	end
 
-	-- The Move look's burst: bricks thrown off the floor where the axe's head lands, or the book's eyes flying out of it.
+	-- The Move look's burst: bricks thrown off the floor where the axe's head lands, or the staff's skulls flying out of
+	-- its jaws (bone blocks, a violet ember for their eyes).
 	local bursts = {}
 	local isAxe = spec.Bundle == "MinotaurBundle"
 	if spec.Look == "Move" then
@@ -262,14 +266,12 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): GuiObject
 				part.Size = Vector3.new(0.9, 0.36, 0.45) * (0.7 + (index % 3) * 0.2)
 				part.Color = if index % 2 == 0 then Color3.fromRGB(150, 58, 44) else Color3.fromRGB(96, 34, 30)
 			else
-				part.Shape = Enum.PartType.Ball
-				part.Size = Vector3.one * 0.62
-				part.Color = Color3.fromRGB(240, 240, 230)
+				part.Size = Vector3.new(0.5, 0.44, 0.48)
+				part.Color = Color3.fromRGB(222, 206, 172)
 				iris = Instance.new("Part")
-				iris.Shape = Enum.PartType.Ball
-				iris.Size = Vector3.one * 0.34
+				iris.Size = Vector3.new(0.34, 0.1, 0.08)
 				iris.Material = Enum.Material.Neon
-				iris.Color = Color3.fromRGB(90, 255, 140)
+				iris.Color = Color3.fromRGB(196, 150, 255)
 				iris.Anchored = true
 				iris.Transparency = 1
 				iris.Parent = world
@@ -338,7 +340,7 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): GuiObject
 			local weaponAt = held.At or CFrame.identity
 			burstFrom = if isAxe
 				then (weaponAt * Vector3.new(2.6, 0, 0)) * Vector3.new(1, 0, 1) + Vector3.new(0, -3, 0)
-				else weaponAt.Position
+				else weaponAt * Vector3.new(1.67, 0, 0.6)
 		end
 		for _, burst in bursts do
 			local alive = burstFrom ~= nil and impact < 0.9

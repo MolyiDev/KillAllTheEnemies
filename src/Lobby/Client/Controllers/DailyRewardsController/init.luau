@@ -33,6 +33,8 @@ local Tune = table.freeze({
 	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.4,
+	-- A card the page was sent to pings again this long after its first, and the clock runs to here.
+	FOCUS_SECONDS = 3,
 	-- While today's reward waits on the screen, the light crosses its card this often.
 	CALL_EVERY = 2.6,
 	-- A claim has been shown this long after its card has settled, its Gems landed: the beat to take it in.
@@ -69,6 +71,7 @@ local state: Types.TDailyState = {
 	ClaimedGems = source(0),
 	ClaimedGun = source(0),
 	ReadyAt = source(-math.huge),
+	FocusDay = source(0),
 	Refused = source(0),
 	RefusedAt = source(-math.huge),
 }
@@ -155,8 +158,14 @@ local function showWeek(week: number)
 	end)
 end
 
+-- The next time the page is shown, it opens on `day`'s week and points at its card (a gun's day, from the weapons
+-- screen).
+function DailyRewardsController.Focus(day: number)
+	state.FocusDay(day)
+end
+
 -- Puts the page on show or takes it off. Shown, it comes in `delay` seconds from now (a stamp in the future: the
--- other page clears first), on the week of the next reward.
+-- other page clears first), on the week of the day it was sent to (Focus) or of the next reward.
 function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 	if state.IsOpen() == isShown then return end
 	if not isShown then
@@ -165,19 +174,23 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 		-- again as the page faded).
 		vide.batch(function()
 			state.IsOpen(false)
+			state.FocusDay(0)
 			-- Taken off before it came in: it stays out, rather than showing up to fade.
 			stamp(state.ToggledAt, if now < state.ToggledAt() then -math.huge else now)
 		end)
 		return
 	end
 
-	local week = nextWeek()
+	local focus = state.FocusDay()
+	local week = if focus > 0 then DailyRewardsCore.WeekOf(focus) else nextWeek()
 	local at = UiClock.Now() + (delay or 0)
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, at)
 		-- Today's card pings once it has been dealt in, and is called once the page has settled.
 		stamp(state.ReadyAt, at)
+		-- The focused card's second ping comes later than any stamp's motion: the clock is kept going for it.
+		if focus > 0 then stir(at + Tune.FOCUS_SECONDS) end
 		nextCall = at + Tune.CALL_EVERY
 		state.Week(week)
 		state.WeekFrom(week)

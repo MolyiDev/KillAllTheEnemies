@@ -36,6 +36,8 @@ local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
+local HarpoonCore = require(ReplicatedStorage.GlobalShared.Core.HarpoonCore)
+local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -53,6 +55,7 @@ local ClientNetworkRange = Network.Client.Range
 
 local GUNS = DataCore.Guns.ById
 local GunsTune = GunsCore.Tune
+local DebuffTune = DebuffsCore.Tune
 local SpatulaTune = SpatulaCore.Tune
 -- A flight is swept in steps of at most this many studs (the match's Smack's), so no dummy is jumped.
 local SWEEP_STEP = 1.5
@@ -172,6 +175,78 @@ local brittle: { [number]: number } = {}
 -- Dummies held cursed (Curse: the Lich's Doom): their stacks, and the os.clock they last until.
 local curses: { [number]: number } = {}
 local curseUntil: { [number]: number } = {}
+-- The rest of the debuffs on each dummy (TData.TDebuff, DebuffsCore), as the match's DebuffsService keeps them on a
+-- body, on os.clock, each credited to the character (by id) who laid it last. A dummy stands on its stand, so a chill
+-- slows nothing: it only builds to brittle.
+type TDummyDebuffs = {
+	BurnDps: number,
+	BurnUntil: number,
+	BurnCaster: number,
+	-- The burning fire's reach (TDebuffMark.Catch, Spread), 0 for a fire that stays on its dummy.
+	BurnCatch: number,
+	BurnSpread: number,
+	PoisonStacks: number,
+	PoisonShare: number,
+	PoisonUntil: number,
+	PoisonCaster: number,
+	Chill: number,
+	ChillUntil: number,
+	BrittleUntil: number,
+	RespiteUntil: number,
+	ChillCaster: number,
+	Shock: number,
+	ShockStored: number,
+	ShockUntil: number,
+}
+local DEBUFFS_STUB: TDummyDebuffs = table.freeze({
+	BurnDps = 0,
+	BurnUntil = 0,
+	BurnCaster = 0,
+	BurnCatch = 0,
+	BurnSpread = 0,
+	PoisonStacks = 0,
+	PoisonShare = 0,
+	PoisonUntil = 0,
+	PoisonCaster = 0,
+	Chill = 0,
+	ChillUntil = 0,
+	BrittleUntil = 0,
+	RespiteUntil = 0,
+	ChillCaster = 0,
+	Shock = 0,
+	ShockStored = 0,
+	ShockUntil = 0,
+}) :: any
+local debuffsOf: { [number]: TDummyDebuffs } = {}
+-- A full shock, a shatter or a fire passed on, dealt on the next step (never inside the blow or the kill that set it
+-- off), as the match's: who laid it, the dummy it went from and where, its blow, reach and how many it reaches. A fire
+-- passed on carries the debuffs of the dummy that died burning (its fire, caster, reach and time left).
+type TDummyBurst = {
+	Debuff: TData.TDebuff,
+	Caster: number,
+	From: number,
+	At: Vector3,
+	Damage: number,
+	Radius: number,
+	Most: number,
+	Fire: TDummyDebuffs?,
+}
+local dummyBursts: { TDummyBurst } = {}
+-- The list bursts are dealt from while new ones queue on the other (swapped each step that has any).
+local burstsDealing: { TDummyBurst } = {}
+local nextDebuffTickAt = 0
+-- Scratch: the blow each dummy of a volley took before its marks are laid, the dummies a mark was laid on, those an
+-- Execute left (paid by the payOut that laid it), a tick's blows by caster then dummy, a tick's catches (from, then the
+-- caught: laid after the look, since laying adds to `debuffsOf`), and a burst's dummies nearest first with their
+-- distances.
+local markedBlows: { [number]: number } = {}
+local laidDummies: { number } = {}
+local executes: { [number]: true } = {}
+local tickBlows: { [number]: { [number]: number } } = {}
+local catchFrom: { number } = {}
+local catchTo: { number } = {}
+local burstDummies: { number } = {}
+local burstDistances: { [number]: number } = {}
 local sightParams: RaycastParams? = nil
 local armed: { [Player]: TArmed } = {}
 -- The guns each player in the range is offered, and the one of them they hold.
@@ -194,6 +269,9 @@ local bodyDummies: { number } = {}
 local standingFeet: { [number]: Vector3 } = {}
 local pelletDirections: { Vector3 } = {}
 local hitDamage: { [number]: number } = {}
+-- A harpoon's line: the bodies it meets and how far out, nearest first (GunsCore.CastBodiesAll).
+local castIndices: { number } = {}
+local castDistances: { number } = {}
 -- Shots in flight: where each stops, the dummy it stopped in (0 for none), and the os.clock it gets there.
 local projectiles: { TProjectile } = {}
 local rangeStuck: { TRangeStuck } = {}
@@ -204,15 +282,27 @@ local rangePuddles: { TRangePuddle } = {}
 local nextPuddleTickAt = 0
 -- Scratch: the dummies a beat has dealt.
 local puddleDealt: { [number]: true } = {}
--- A bolt's jumps (TGun.Chain) still to strike: the dummy, its blow, the shooter's id and the os.clock it lands.
-local chainHops: { { Dummy: number, Damage: number, InstanceId: number, At: number, IsCrit: boolean } } = {}
+-- A bolt's jumps (TGun.Chain) still to strike: the dummy, its blow, the shooter's id, the os.clock it lands and the
+-- gun as they held it.
+local chainHops: { { Dummy: number, Damage: number, InstanceId: number, At: number, IsCrit: boolean, Gun: TData.TGun } } =
+	{}
 -- Scratch for picking a chain: the standing dummies' feet and their indices by the same index, and the order.
 local chainPositions: { Vector3 } = {}
 local chainDummies: { number } = {}
 local chainOrder: { number } = {}
--- Thunder strikes called down (TGun.Strike): where each lands on the floor, its blow, the shooter's id, and the os.clock
--- it lands.
-local strikes: { { At: Vector3, Radius: number, Damage: number, InstanceId: number, LandAt: number, IsCrit: boolean } } =
+-- Thunder strikes called down (TGun.Strike): where each lands on the floor, its blow, the shooter's id, the os.clock it
+-- lands and the gun as they held it.
+local strikes: {
+	{
+		At: Vector3,
+		Radius: number,
+		Damage: number,
+		InstanceId: number,
+		LandAt: number,
+		IsCrit: boolean,
+		Gun: TData.TGun,
+	}
+} =
 	{}
 -- The Spatula's dummies in flight (SpatulaCore): batted by a swing, a flying dummy or a flip's landing, each bowling the
 -- standing dummies near its line, on os.clock.
@@ -231,11 +321,12 @@ type TRangeThrow = {
 }
 local rangeThrows: { TRangeThrow } = {}
 -- The Boombox's beats running out over the floor (BoomboxCore), as the match's Beat deals them: the shooter's id, the
--- feet it left from, its reach and blow, the os.clock it was asked and the dummies it has passed. Nothing on a stand is
+-- box as they hold it, the feet it left from, its reach and blow, the os.clock it was asked and the dummies it has passed. Nothing on a stand is
 -- slowed or shoved.
 local rangeRings: {
 	{
 		InstanceId: number,
+		Gun: TData.TGun,
 		At: Vector3,
 		Radius: number,
 		Damage: number,
@@ -297,6 +388,56 @@ local rangeChops: {
 	}
 } =
 	{}
+-- The Harpoon Gun's harpoons out (HarpoonCore), as the match's Harpoon deals them: the shooter's id, the gun as they
+-- hold it, the line it was fired on (the head, its way, how far out it stops), the os.clock it was fired, the dummies on
+-- its line and how far out each is met (the next yet to be reached), the first one's distance (it drags from there), its
+-- blow and how many it would carry. A dummy is held to its stand, so none rides the shaft: the ones it would carry count
+-- toward the slam, and the slam knocks flat every one it leaves standing.
+-- When each shooter's last harpoon is home (os.clock), by their character's id.
+local harpoonHomeAt: { [number]: number } = {}
+local rangeHarpoons: {
+	{
+		InstanceId: number,
+		Gun: TData.TGun,
+		Origin: Vector3,
+		Way: Vector3,
+		Stop: number,
+		CastAt: number,
+		Dummies: { number },
+		Alongs: { number },
+		Next: number,
+		First: number?,
+		Damage: number,
+		IsCrit: boolean,
+		Carried: number,
+	}
+} =
+	{}
+-- The Skull Staff's bites to come (SkullStaffCore), as the match's Skulls deals them: the shooter's id, the staff as they
+-- hold it, the dummy, its blow, whether a crit, and the os.clock it lands.
+local rangeSkullBites: { { InstanceId: number, Gun: TData.TGun, Dummy: number, Damage: number, IsCrit: boolean, At: number } } =
+	{}
+-- Its Death's Heads out: the shooter's id, the staff as they hold it, its cast count, its line, the os.clock it was
+-- cast, its blow, and every dummy it has chomped.
+local rangeHeads: {
+	{
+		InstanceId: number,
+		Gun: TData.TGun,
+		Count: number,
+		Start: Vector3,
+		Way: Vector3,
+		Reach: number,
+		CastAt: number,
+		Damage: number,
+		IsCrit: boolean,
+		Chomped: { [number]: true },
+	}
+} =
+	{}
+-- Scratch for a hunt: the standing dummies as prey, and the hunts as planned and as sent.
+local skullPrey: { SkullStaffCore.TPrey } = {}
+local skullHunts: { SkullStaffCore.THunt } = {}
+local skullChomped: { number } = {}
 -- Scratch: the feet of each dummy a blow is about to empty, to bat it from there.
 local battedFeet: { [number]: Vector3 } = {}
 -- Rolls each shot's crit (GunsCore.CritChance), as the match's WeaponService does.
@@ -456,17 +597,184 @@ local function addSplash(at: Vector3, radius: number, damage: number, directHit:
 	end
 end
 
--- Each dummy's share of the volley as one blow (only standing ones were hit), foam's share (SetBrittle) and a curse
--- (HoldCurse) laid on: down it goes when that empties it.
-local function payOut(instanceId: number, now: number, isCrit: boolean)
+-- ============================== Debuffs ==============================
+
+local function debuffsFor(index: number): TDummyDebuffs
+	local state = debuffsOf[index]
+	if not state then
+		state = table.clone(DEBUFFS_STUB)
+		debuffsOf[index] = state
+	end
+	return state
+end
+
+-- The curse's stacks on the dummy of `index` now, 0 once it has run out.
+local function curseOf(index: number, now: number): number
+	local stacks = curses[index]
+	return if stacks and now < curseUntil[index] then stacks else 0
+end
+
+local function isBurning(index: number, now: number): boolean
+	local state = debuffsOf[index]
+	return state ~= nil and now < state.BurnUntil
+end
+
+-- Where the dummy of `index` has its feet now (standing or not).
+local function feetNow(index: number): Vector3
+	return RangeCore.Feet(dummies[index], Workspace:GetServerTimeNow()).Position
+end
+
+-- Lays `mark` from the character of id `caster` on the dummy of `index` hit for `blow`, as the match's DebuffsService
+-- lays it on a body. Returns whether it was laid.
+local function lay(
+	caster: number,
+	mark: TData.TDebuffMark,
+	index: number,
+	blow: number,
+	seconds: number,
+	now: number
+): boolean
+	local debuff = mark.Debuff
+	if debuff == "Execute" then
+		if healths[index] > RangeCore.HEALTH * mark.Strength then return false end
+		executes[index] = true
+		return true
+	end
+	if debuff == "Curse" then
+		local added = math.max(math.floor(mark.Strength + 0.5), 1)
+		curses[index] = math.min(curseOf(index, now) + added, DebuffTune.CURSE_MAX_STACKS)
+		curseUntil[index] = now + seconds
+		return true
+	end
+
+	local state = debuffsFor(index)
+	if debuff == "Burn" then
+		local dps = blow * mark.Strength
+		local isOut = now >= state.BurnUntil
+		if isOut or dps >= state.BurnDps then
+			state.BurnDps = dps
+			state.BurnCaster = caster
+		end
+		state.BurnCatch = math.max(if isOut then 0 else state.BurnCatch, mark.Catch or 0)
+		state.BurnSpread = math.max(if isOut then 0 else state.BurnSpread, mark.Spread or 0)
+		state.BurnUntil = math.max(state.BurnUntil, now + seconds)
+	elseif debuff == "Poison" then
+		if now >= state.PoisonUntil then state.PoisonStacks = 0 end
+		state.PoisonStacks = math.min(state.PoisonStacks + 1, DebuffTune.POISON_MAX_STACKS)
+		state.PoisonShare = math.max(if now >= state.PoisonUntil then 0 else state.PoisonShare, mark.Strength)
+		state.PoisonUntil = now + seconds
+		state.PoisonCaster = caster
+	elseif debuff == "Chill" then
+		if now < state.RespiteUntil then return false end
+		state.Chill = (if now >= state.ChillUntil then 0 else state.Chill) + mark.Strength
+		state.ChillUntil = now + seconds
+		state.ChillCaster = caster
+		if state.Chill < 1 then return true end
+		state.Chill = 0
+		state.ChillUntil = 0
+		state.BrittleUntil = now + DebuffTune.BRITTLE_SECONDS
+		state.RespiteUntil = state.BrittleUntil + DebuffTune.CHILL_RESPITE
+	elseif debuff == "Shock" then
+		if now >= state.ShockUntil then
+			state.Shock = 0
+			state.ShockStored = 0
+		end
+		state.Shock += mark.Strength
+		state.ShockStored += blow
+		state.ShockUntil = now + seconds
+		if state.Shock >= 1 then
+			table.insert(dummyBursts, {
+				Debuff = "Shock",
+				Caster = caster,
+				From = index,
+				At = feetNow(index),
+				Damage = state.ShockStored * DebuffTune.SHOCK_SHARE,
+				Radius = DebuffTune.SHOCK_RADIUS,
+				Most = DebuffTune.SHOCK_MOST,
+				Fire = nil,
+			})
+			state.Shock = 0
+			state.ShockStored = 0
+		end
+	end
+
+	return true
+end
+
+-- Lays `marks` from the character of id `caster` on the dummies of `markedBlows`, each hit for its blow and lasting
+-- `duration` times their time, and tells every client; what an Execute left under its share is left in `executes`.
+local function layMarks(caster: number, marks: { TData.TDebuffMark }, duration: number, now: number)
+	for _, mark in marks do
+		local seconds = DebuffsCore.Seconds(mark) * duration
+		table.clear(laidDummies)
+		for index, blow in markedBlows do
+			if lay(caster, mark, index, blow, seconds, now) then laidDummies[#laidDummies + 1] = index end
+		end
+		if #laidDummies > 0 and mark.Debuff ~= "Execute" then
+			ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS[mark.Debuff], seconds)
+		end
+	end
+
+	table.clear(markedBlows)
+end
+
+-- A dummy killed: its debuffs go with it, and, as the match's body, one dying burning with a Spread passes its fire on
+-- and one chilled through shatters, on the next step.
+local function dummyKilled(index: number, now: number)
+	local state = debuffsOf[index]
+	if not state then return end
+	debuffsOf[index] = nil
+	local at = feetNow(index)
+	if state.BurnSpread > 0 and now < state.BurnUntil then
+		table.insert(dummyBursts, {
+			Debuff = "Burn",
+			Caster = state.BurnCaster,
+			From = index,
+			At = at,
+			Damage = state.BurnDps,
+			Radius = state.BurnSpread,
+			Most = 1,
+			Fire = state,
+		})
+	end
+	if now >= state.BrittleUntil then return end
+	table.insert(dummyBursts, {
+		Debuff = "Chill",
+		Caster = state.ChillCaster,
+		From = index,
+		At = at,
+		Damage = RangeCore.HEALTH * DebuffTune.SHATTER_SHARE,
+		Radius = DebuffTune.SHATTER_RADIUS,
+		Most = DebuffTune.SHATTER_MOST,
+		Fire = nil,
+	})
+end
+
+-- Each dummy's share of the volley as one blow (only standing ones were hit), foam's share (SetBrittle), a curse
+-- (HoldCurse, a Curse mark) and a chill's brittle laid on: down it goes when that empties it. `gun`, as its holder holds
+-- it (PassivesCore.Shape), lays its marks as the match's Hit does: a fire that travels lit unseen before the blow, so
+-- a dummy it kills dies burning and passes it on, then every mark on the dummies left standing, each told to every
+-- client. What a blow sets off (a tick, a burst, a bowl, a puddle's beat) is paid with no gun: no debuff lays another.
+local function payOut(instanceId: number, now: number, isCrit: boolean, gun: TData.TGun?)
+	local marks = if gun then gun.Marks else nil
+	local duration = PassivesCore.Duration(gun)
 	for index, damage in hitDamage do
+		local blow = damage
+		if marks then
+			for _, mark in marks do
+				if mark.Debuff ~= "Burn" or not mark.Spread then continue end
+				lay(instanceId, mark, index, blow, DebuffsCore.Seconds(mark) * duration, now)
+			end
+		end
 		local share = brittle[index]
 		if share then
 			damage *= share
 		end
-		local stacks = curses[index]
-		if stacks and now < curseUntil[index] then
-			damage *= DebuffsCore.Vulnerable(stacks, false)
+		local stacks = curseOf(index, now)
+		local debuffs = debuffsOf[index]
+		local isBrittle = debuffs ~= nil and now < debuffs.BrittleUntil
+		if stacks > 0 or isBrittle then
+			damage *= DebuffsCore.Vulnerable(stacks, isBrittle)
 		end
 		local left = healths[index] - damage
 		local outcome = EOutcome.Hit
@@ -476,7 +784,10 @@ local function payOut(instanceId: number, now: number, isCrit: boolean)
 			downUntil[index] = now + RangeCore.DOWN_SECONDS
 			curses[index] = nil
 			curseUntil[index] = nil
+			dummyKilled(index, now)
 			outcome = if damage >= RangeCore.HEALTH * RangeCore.OVERKILL_RATIO then EOutcome.Overkill else EOutcome.Kill
+		elseif marks then
+			markedBlows[index] = blow
 		end
 		healths[index] = left
 		ServerNetworkRange.Hit.FireAll(index, instanceId, damage, outcome, isCrit)
@@ -485,6 +796,15 @@ local function payOut(instanceId: number, now: number, isCrit: boolean)
 	end
 
 	table.clear(hitDamage)
+	if marks and next(markedBlows) then layMarks(instanceId, marks, duration, now) end
+	if not next(executes) then return end
+
+	-- What an Execute left under its share (this volley's, or a trick's laid since: StrikeDummy) dies to it.
+	for index in executes do
+		hitDamage[index] = healths[index]
+	end
+	table.clear(executes)
+	payOut(instanceId, now, false, nil)
 end
 
 -- Every standing dummy within `radius` of `at` across the floor takes `damage` from the character of id `instanceId`,
@@ -496,7 +816,7 @@ function RangeService.StrikeDummies(instanceId: number, at: Vector3, radius: num
 	gatherBodies(Workspace:GetServerTimeNow(), now)
 	if damage > 0 then
 		addSplash(at, radius, damage)
-		payOut(instanceId, now, false)
+		payOut(instanceId, now, false, nil)
 	end
 	if shove <= 0 then return end
 
@@ -521,13 +841,19 @@ function RangeService.NearestDummy(at: Vector3, radius: number): (number?, Vecto
 	return found, foundFeet, if found then dummies[found].Aim else nil
 end
 
--- The dummy of `index` takes `damage` from the character of id `instanceId` as one blow, if it stands.
-function RangeService.StrikeDummy(instanceId: number, index: number, damage: number)
+-- The dummy of `index` takes `damage` from the character of id `instanceId` as one blow, if it stands, and `mark` on it
+-- when given and it is left standing (a piece's trick, as the match's DebuffsService.Lay).
+function RangeService.StrikeDummy(instanceId: number, index: number, damage: number, mark: TData.TDebuffMark?)
 	local now = os.clock()
 	gatherBodies(Workspace:GetServerTimeNow(), now)
 	if damage <= 0 or not standingFeet[index] then return end
 	hitDamage[index] = damage
-	payOut(instanceId, now, false)
+	payOut(instanceId, now, false, nil)
+	if not mark or downUntil[index] ~= 0 then return end
+
+	markedBlows[index] = damage
+	layMarks(instanceId, { mark }, 1, now)
+	if next(executes) then payOut(instanceId, now, false, nil) end
 end
 
 -- The standing dummies' feet by index, as shots find them now: the range's own table, read before the next call.
@@ -560,7 +886,7 @@ function RangeService.StrikeSome(instanceId: number, indices: { number }, damage
 		for _, index in indices do
 			if standingFeet[index] then hitDamage[index] = damage end
 		end
-		payOut(instanceId, now, false)
+		payOut(instanceId, now, false, nil)
 	end
 	if not isKnock then return end
 
@@ -582,12 +908,15 @@ end
 function RangeService.HoldCurse(indices: { number }, stacks: number, seconds: number)
 	local now = os.clock()
 	local most = DebuffsCore.Tune.CURSE_MAX_STACKS
+	table.clear(laidDummies)
 	for _, index in indices do
 		if not dummies[index] then continue end
-		local held = if curses[index] and now < curseUntil[index] then curses[index] else 0
-		curses[index] = math.max(held, math.min(stacks, most))
+		curses[index] = math.max(curseOf(index, now), math.min(stacks, most))
 		curseUntil[index] = math.max(curseUntil[index] or 0, now + seconds)
+		laidDummies[#laidDummies + 1] = index
 	end
+
+	if #laidDummies > 0 then ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS.Curse, seconds) end
 end
 
 -- Whether the dummy of `index` stands (not down from a kill or a knock), as shots find it.
@@ -615,7 +944,8 @@ local function batDummies(cause: TBatCause, now: number, isCrit: boolean)
 	for index, damage in hitDamage do
 		if healths[index] - damage <= 0 then battedFeet[index] = standingFeet[index] end
 	end
-	payOut(cause.InstanceId, now, isCrit)
+	-- The swing's own blow lays its gun's marks; what a batted dummy deals after it lays none.
+	payOut(cause.InstanceId, now, isCrit, if cause.Generation == 1 then cause.Swing else nil)
 	if cause.Generation > SpatulaTune.BOWL_GENERATIONS then return end
 
 	local from, way = cause.From, cause.Way
@@ -765,11 +1095,13 @@ local function lobCast(from: Vector3, offset: Vector3): (number?, RaycastResult?
 	return nil, nil, 0
 end
 
--- The bolt that stopped in dummy `struck` jumps on through the standing dummies (TGun.Chain), as the match's
--- WeaponService picks and times it; every client is told the order (Weapons.Chained, the dummies' indices as ids).
-local function startChain(chain: TData.TGunChain, struck: number, damage: number, instanceId: number, isCrit: boolean)
+-- The bolt of `gun` (as its holder holds it) that stopped in dummy `struck` jumps on through the standing dummies
+-- (TGun.Chain), as the match's WeaponService picks and times it; every client is told the order (Weapons.Chained, the
+-- dummies' indices as ids).
+local function startChain(gun: TData.TGun, struck: number, damage: number, instanceId: number, isCrit: boolean)
 	local start = standingFeet[struck]
-	if not start then return end
+	local chain = gun.Chain
+	if not start or not chain then return end
 
 	table.clear(chainPositions)
 	table.clear(chainDummies)
@@ -796,6 +1128,7 @@ local function startChain(chain: TData.TGunChain, struck: number, damage: number
 			InstanceId = instanceId,
 			At = now + hop * GunsTune.CHAIN_HOP_SECONDS,
 			IsCrit = isCrit,
+			Gun = gun,
 		}
 	end
 	ServerNetworkWeapons.Chained.FireAll(instanceId, ids)
@@ -810,7 +1143,7 @@ local function stepStrikes(now: number)
 		strikes[#strikes] = nil
 		gatherBodies(Workspace:GetServerTimeNow(), now)
 		addSplash(struck.At, struck.Radius, struck.Damage, nil)
-		payOut(struck.InstanceId, now, struck.IsCrit)
+		payOut(struck.InstanceId, now, struck.IsCrit, struck.Gun)
 	end
 end
 
@@ -823,7 +1156,101 @@ local function stepChains(now: number)
 		chainHops[#chainHops] = nil
 		if not isStanding(hop.Dummy, now) then continue end
 		hitDamage[hop.Dummy] = hop.Damage
-		payOut(hop.InstanceId, now, hop.IsCrit)
+		payOut(hop.InstanceId, now, hop.IsCrit, hop.Gun)
+	end
+end
+
+-- Plans `skulls` from `from` round `aim` over the standing dummies (gatherBodies first), lays their bites from `now`,
+-- and tells every client, as the match's Skulls does.
+local function huntDummies(
+	instanceId: number,
+	gun: TData.TGun,
+	count: number,
+	from: Vector3,
+	aim: Vector3,
+	skulls: number,
+	lead: number,
+	now: number,
+	damage: number,
+	isCrit: boolean,
+	isSwarm: boolean
+)
+	table.clear(skullPrey)
+	local coming: { [number]: number } = {}
+	for _, bite in rangeSkullBites do
+		coming[bite.Dummy] = (coming[bite.Dummy] or 0) + bite.Damage
+	end
+	for index, feet in standingFeet do
+		skullPrey[#skullPrey + 1] = {
+			Id = index,
+			At = feet + Vector3.yAxis * dummies[index].Aim.x,
+			IsBoss = false,
+			Left = healths[index] - (coming[index] or 0),
+		}
+	end
+	SkullStaffCore.Plan(skullPrey, from, aim, skulls, lead, damage, gun, skullHunts)
+	for _, hunt in skullHunts do
+		for bite, dummy in hunt.Ids do
+			local beat = hunt.Beats[bite]
+			rangeSkullBites[#rangeSkullBites + 1] =
+				{ InstanceId = instanceId, Gun = gun, Dummy = dummy, Damage = damage, IsCrit = isCrit, At = now + beat }
+			-- Sent as the match sends it: thousandths of a second (Weapons.Skulled).
+			hunt.Beats[bite] = math.clamp(math.round(beat * 1000), 0, 65535)
+		end
+	end
+	ServerNetworkWeapons.Skulled.FireAll(instanceId, count, from, isSwarm, skullHunts)
+end
+
+-- The Skull Staff's bites that are due, each on its dummy if it stands, and each Death's Head's frame: the dummies it
+-- closes its jaws on are chomped, and where it stops it bursts into its swarm.
+local function stepSkulls(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeHeads, 1, -1 do
+		local head = rangeHeads[index]
+		local age = now - head.CastAt
+		local at, along = SkullStaffCore.HeadAt(head.Start, head.Way, head.Reach, age)
+		if age >= SkullStaffCore.Tune.HEAD_RELEASE then
+			table.clear(skullChomped)
+			for dummy, feet in standingFeet do
+				if head.Chomped[dummy] then continue end
+				if not SkullStaffCore.InJaws(at, feet, dummies[dummy].Aim.z, head.Gun) then continue end
+				head.Chomped[dummy] = true
+				skullChomped[#skullChomped + 1] = dummy
+				hitDamage[dummy] = head.Damage * SkullStaffCore.Tune.HEAD_SHARE
+			end
+			if #skullChomped > 0 then
+				ServerNetworkWeapons.Chomped.FireAll(head.InstanceId, head.Count, skullChomped)
+				payOut(head.InstanceId, now, head.IsCrit, head.Gun)
+			end
+		end
+		if along < head.Reach then continue end
+		rangeHeads[index] = rangeHeads[#rangeHeads]
+		rangeHeads[#rangeHeads] = nil
+		gatherBodies(Workspace:GetServerTimeNow(), now)
+		huntDummies(
+			head.InstanceId,
+			head.Gun,
+			head.Count,
+			at,
+			at,
+			SkullStaffCore.Tune.SWARM,
+			SkullStaffCore.Tune.FAN_SECONDS,
+			now,
+			head.Damage,
+			head.IsCrit,
+			true
+		)
+	end
+
+	for index = #rangeSkullBites, 1, -1 do
+		local bite = rangeSkullBites[index]
+		if now < bite.At then continue end
+		rangeSkullBites[index] = rangeSkullBites[#rangeSkullBites]
+		rangeSkullBites[#rangeSkullBites] = nil
+		-- Asked now, not off the step's gathered list: a bite before it this frame may have downed it.
+		if not isStanding(bite.Dummy, now) then continue end
+		hitDamage[bite.Dummy] = bite.Damage
+		payOut(bite.InstanceId, now, bite.IsCrit, bite.Gun)
 	end
 end
 
@@ -862,6 +1289,7 @@ local function shoot(
 		if not humanoid or not root then return end
 		rangeRings[#rangeRings + 1] = {
 			InstanceId = instanceId,
+			Gun = gun,
 			At = root.Position - Vector3.yAxis * (root.Size.Y / 2 + humanoid.HipHeight),
 			Radius = radius,
 			Damage = damage * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
@@ -891,6 +1319,90 @@ local function shoot(
 			IsPyro = GuitarCore.IsPyro(entry.ShotCount, gun),
 			Burnt = {},
 		}
+		return
+	end
+	if gun.Spell == "Harpoon" then
+		-- One out at a time, as the match's (HarpoonCore.HomeAfter).
+		if now < (harpoonHomeAt[instanceId] or 0) - HarpoonCore.Tune.EARLY then return end
+		local way, stop = HarpoonCore.Line(origin, origin + direction * aimDistance, gun.Range, guitarCast)
+		local hitCount = GunsCore.CastBodiesAll(
+			bodies,
+			origin,
+			way,
+			stop,
+			gun.HitRadius + HarpoonCore.Tune.PAD,
+			castIndices,
+			castDistances
+		)
+		local onLine, alongs = table.create(hitCount), table.create(hitCount)
+		for hit = 1, hitCount do
+			local dummy = bodyDummies[castIndices[hit]]
+			if table.find(onLine, dummy) then continue end
+			onLine[#onLine + 1] = dummy
+			alongs[#alongs + 1] = castDistances[hit]
+		end
+		rangeHarpoons[#rangeHarpoons + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			Origin = origin,
+			Way = way,
+			Stop = stop,
+			CastAt = now,
+			Dummies = onLine,
+			Alongs = alongs,
+			Next = 1,
+			First = alongs[1],
+			Damage = LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
+			IsCrit = isCrit,
+			Carried = 0,
+		}
+		harpoonHomeAt[instanceId] = now + HarpoonCore.HomeAfter(stop, alongs[1], HarpoonCore.Speed(gun))
+		ServerNetworkWeapons.Harpooned.FireAll(instanceId, entry.ShotCount, origin, way, stop, onLine, alongs)
+		return
+	end
+	if gun.Spell == "Skulls" then
+		local damage = LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1)
+		local aimPoint = origin + direction * aimDistance
+		local tune = SkullStaffCore.Tune
+		if not SkullStaffCore.IsHead(entry.ShotCount, gun) then
+			huntDummies(
+				instanceId,
+				gun,
+				entry.ShotCount,
+				origin,
+				aimPoint,
+				tune.SKULLS,
+				tune.RELEASE + tune.FAN_SECONDS,
+				now,
+				damage,
+				isCrit,
+				false
+			)
+			return
+		end
+		local root = World:get(entry.CharacterEntity, Components.HumanoidRootPart)
+		local start, way, reach = SkullStaffCore.HeadLine(
+			origin,
+			aimPoint,
+			if root then root.CFrame.LookVector else -Vector3.zAxis,
+			function(from: Vector3, toward: Vector3): number
+				local _, distance = guitarCast(from, toward)
+				return distance
+			end
+		)
+		rangeHeads[#rangeHeads + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			Count = entry.ShotCount,
+			Start = start,
+			Way = way,
+			Reach = reach,
+			CastAt = now,
+			Damage = damage,
+			IsCrit = isCrit,
+			Chomped = {},
+		}
+		ServerNetworkWeapons.DeathsHead.FireAll(instanceId, entry.ShotCount, start, way, reach)
 		return
 	end
 	if gun.Spell == "Crack" then
@@ -1047,7 +1559,7 @@ local function shoot(
 
 	if projectileSpeed then return end
 	local chain = gun.Chain
-	if chain and lastStop then startChain(chain, lastStop, pelletDamage * chain.Share, instanceId, isCrit) end
+	if chain and lastStop then startChain(gun, lastStop, pelletDamage * chain.Share, instanceId, isCrit) end
 	local strike = gun.Strike
 	if strike and GunsCore.IsStrike(gun, entry.ShotCount) then
 		local floor = sightCast(lastEnd + Vector3.yAxis * 6, -Vector3.yAxis * 46, sightParams)
@@ -1058,9 +1570,10 @@ local function shoot(
 			InstanceId = instanceId,
 			LandAt = now + strike.Delay,
 			IsCrit = isCrit,
+			Gun = gun,
 		}
 	end
-	payOut(instanceId, now, isCrit)
+	payOut(instanceId, now, isCrit, gun)
 end
 
 -- A Poison Flask breaks (WeaponService's Spells/Flask): every dummy standing round the floor under it takes its
@@ -1072,7 +1585,7 @@ local function breakFlask(projectile: TProjectile, now: number)
 	for index, feet in standingFeet do
 		if FlaskCore.Stands(center, radius, feet) then hitDamage[index] = projectile.Damage end
 	end
-	payOut(projectile.InstanceId, now, projectile.IsCrit)
+	payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
 
 	local floor = projectile.Floor
 	if not gun.Puddle or not floor then return end
@@ -1102,7 +1615,7 @@ local function stickBolt(projectile: TProjectile, stick: TData.TGunStick, now: n
 	end
 
 	hitDamage[dummy] = projectile.Damage
-	payOut(projectile.InstanceId, now, projectile.IsCrit)
+	payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
 	local stacks = stacksOf[projectile.InstanceId]
 	if not stacks then
 		stacks = {}
@@ -1155,7 +1668,7 @@ local function stepStuck(now: number)
 		local radius = CrossbowCore.Radius(stack.Gun.Stick :: TData.TGunStick, stack.Bolts)
 		if feet then hitDamage[stack.Dummy] = stack.Blow end
 		addSplash(stack.At, radius, stack.Blow * GunsTune.SPLASH_SHARE, stack.Dummy)
-		payOut(stack.InstanceId, now, stack.IsCrit)
+		payOut(stack.InstanceId, now, stack.IsCrit, stack.Gun)
 	end
 end
 
@@ -1178,14 +1691,20 @@ local function stepProjectiles(now: number)
 			stickBolt(projectile, stick, now)
 			continue
 		end
-		local radius = projectile.Gun.SplashRadius or 0
 		local struck = projectile.Body
 		local struckFeet = standingFeet[struck]
+		-- No blast (the Flare Gun's): the dummy it stopped in takes it, stuck in it, and its burn (payOut).
+		if not projectile.Gun.SplashRadius then
+			if struckFeet then hitDamage[struck] = projectile.Damage end
+			payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
+			continue
+		end
+		local radius = projectile.Gun.SplashRadius or 0
 		if struckFeet and ((projectile.At - struckFeet) * FLAT_XZ).Magnitude <= radius then
 			hitDamage[struck] = projectile.Damage
 		end
 		addSplash(projectile.At, radius, projectile.Damage * GunsTune.SPLASH_SHARE, struck)
-		payOut(projectile.InstanceId, now, projectile.IsCrit)
+		payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
 	end
 end
 
@@ -1255,7 +1774,7 @@ local function stepThrows(now: number)
 		for dieIndex in throw.Dice do
 			if not throw.IsFused[dieIndex] and not thrown.Blown[dieIndex] then isDone = false end
 		end
-		if next(hitDamage) then payOut(thrown.InstanceId, now, thrown.IsCrit) end
+		if next(hitDamage) then payOut(thrown.InstanceId, now, thrown.IsCrit, thrown.Throw.Gun) end
 		if not isDone then continue end
 		rangeThrows[index] = rangeThrows[#rangeThrows]
 		rangeThrows[#rangeThrows] = nil
@@ -1274,7 +1793,7 @@ local function stepRings(now: number)
 			ring.Struck[dummy] = true
 			hitDamage[dummy] = ring.Damage
 		end
-		if next(hitDamage) then payOut(ring.InstanceId, now, ring.IsCrit) end
+		if next(hitDamage) then payOut(ring.InstanceId, now, ring.IsCrit, ring.Gun) end
 		if front < ring.Radius + BoomboxCore.Tune.GRACE then continue end
 		rangeRings[index] = rangeRings[#rangeRings]
 		rangeRings[#rangeRings] = nil
@@ -1310,7 +1829,7 @@ local function stepWaves(now: number)
 				hitDamage[dummy] = (hitDamage[dummy] or 0) + wave.Damage * GuitarCore.Tune.FIRE_SCALE
 			end
 		end
-		if next(hitDamage) then payOut(wave.InstanceId, now, wave.IsCrit) end
+		if next(hitDamage) then payOut(wave.InstanceId, now, wave.IsCrit, wave.Gun) end
 		if front < reach or (wave.IsPyro and fire < reach) then continue end
 		rangeWaves[index] = rangeWaves[#rangeWaves]
 		rangeWaves[#rangeWaves] = nil
@@ -1332,7 +1851,57 @@ local function stepCracks(now: number)
 			local place = WhipCore.Place(offset.X, offset.Z, dummies[dummy].Aim.z, way.X, way.Z, crack.Reach, crack.Gun)
 			if place ~= "None" then hitDamage[dummy] = crack.Damage * WhipCore.Share(place, crack.Reach) end
 		end
-		if next(hitDamage) then payOut(crack.InstanceId, now, crack.IsCrit) end
+		if next(hitDamage) then payOut(crack.InstanceId, now, crack.IsCrit, crack.Gun) end
+	end
+end
+
+-- Each harpoon's flight: the standing dummies its tip has reached take its blow (the first Most of them it would carry,
+-- were they not on stands, counted), and at its stop the slam lands on every standing dummy round the floor under it,
+-- knocking flat the ones it leaves standing.
+local function stepHarpoons(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeHarpoons, 1, -1 do
+		local harpoon = rangeHarpoons[index]
+		local gun = harpoon.Gun
+		local tip = HarpoonCore.TipAt(now - harpoon.CastAt, harpoon.First, HarpoonCore.Speed(gun), harpoon.Stop)
+		local most = HarpoonCore.Most(gun)
+		while harpoon.Next <= #harpoon.Dummies and harpoon.Alongs[harpoon.Next] <= tip do
+			local dummy = harpoon.Dummies[harpoon.Next]
+			harpoon.Next += 1
+			if not standingFeet[dummy] then continue end
+			hitDamage[dummy] = harpoon.Damage
+			if healths[dummy] > harpoon.Damage and harpoon.Carried < most then
+				harpoon.Carried += 1
+			end
+		end
+		if next(hitDamage) then payOut(harpoon.InstanceId, now, harpoon.IsCrit, harpoon.Gun) end
+		if tip < harpoon.Stop then continue end
+
+		rangeHarpoons[index] = rangeHarpoons[#rangeHarpoons]
+		rangeHarpoons[#rangeHarpoons] = nil
+		local at = harpoon.Origin + harpoon.Way * harpoon.Stop
+		local floorHit, floorDistance = guitarCast(at + Vector3.yAxis, Vector3.new(0, -(HarpoonCore.Tune.DROP + 1), 0))
+		local floor = if floorHit then Vector3.new(at.X, at.Y + 1 - floorDistance, at.Z) else at
+		local radius, slamDamage = HarpoonCore.Slam(gun, harpoon.Carried)
+		local level = harpoon.Damage / gun.Damage
+		local reachOut = radius + HarpoonCore.Tune.GRACE
+		for dummy, feet in standingFeet do
+			if math.abs(feet.Y - floor.Y) > HarpoonCore.Tune.HEIGHT then continue end
+			if ((feet - floor) * FLAT_XZ).Magnitude > reachOut + dummies[dummy].Aim.z then continue end
+			hitDamage[dummy] = slamDamage * level
+		end
+		if not next(hitDamage) then continue end
+		local struck = {}
+		for dummy in hitDamage do
+			struck[#struck + 1] = dummy
+		end
+		payOut(harpoon.InstanceId, now, harpoon.IsCrit, harpoon.Gun)
+		-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
+		for _, dummy in struck do
+			if downUntil[dummy] ~= 0 then continue end
+			downUntil[dummy] = now + RangeCore.DOWN_SECONDS
+			ServerNetworkRange.Hit.FireAll(dummy, harpoon.InstanceId, 0, EOutcome.Knock, false)
+		end
 	end
 end
 
@@ -1363,11 +1932,167 @@ local function stepChops(now: number)
 			chop.Struck[dummy] = true
 			hitDamage[dummy] = chop.Damage
 		end
-		if next(hitDamage) then payOut(chop.InstanceId, now, chop.IsCrit) end
+		if next(hitDamage) then payOut(chop.InstanceId, now, chop.IsCrit, chop.Gun) end
 		local ends = if isSlam then AxeCore.SlamEnd(chop.Gun) else AxeCore.SweepEnd(chop.Gun)
 		if age < ends then continue end
 		rangeChops[index] = rangeChops[#rangeChops]
 		rangeChops[#rangeChops] = nil
+	end
+end
+
+-- The dummy of `index` catches the fire burning in `fire` (a burning dummy's debuffs, or a dead one's its burst kept):
+-- the same fire, its damage, caster, reach and the time it has left.
+local function catchFire(index: number, fire: TDummyDebuffs)
+	local state = debuffsFor(index)
+	state.BurnDps = fire.BurnDps
+	state.BurnCaster = fire.BurnCaster
+	state.BurnUntil = fire.BurnUntil
+	state.BurnCatch = fire.BurnCatch
+	state.BurnSpread = fire.BurnSpread
+end
+
+-- Tells every client the fire of the dummy `from` caught or passed on to `caught`: the leap drawn, and their tint.
+local function tellFire(from: number, caught: { number }, untilAt: number, now: number)
+	local burnId = DebuffsCore.IDS.Burn
+	ServerNetworkRange.DebuffBurst.FireAll(burnId, from, caught)
+	ServerNetworkRange.Debuffed.FireAll(caught, burnId, untilAt - now)
+end
+
+-- Each burning dummy with a Catch sets alight the standing dummies that close to it that are not burning (gathered
+-- first, laid a burning dummy at a time).
+local function catchFires(now: number)
+	table.clear(catchFrom)
+	table.clear(catchTo)
+	for index, state in debuffsOf do
+		local feet = standingFeet[index]
+		if state.BurnCatch <= 0 or now >= state.BurnUntil or not feet then continue end
+		local reach = state.BurnCatch
+		for other, otherFeet in standingFeet do
+			if other == index or isBurning(other, now) or ((otherFeet - feet) * FLAT_XZ).Magnitude > reach then
+				continue
+			end
+			catchFrom[#catchFrom + 1] = index
+			catchTo[#catchTo + 1] = other
+		end
+	end
+	if #catchTo == 0 then return end
+
+	-- Each burning dummy's catches are side by side in the lists.
+	local at = 1
+	while at <= #catchTo do
+		local from = catchFrom[at]
+		local fire = debuffsOf[from]
+		table.clear(laidDummies)
+		while at <= #catchTo and catchFrom[at] == from do
+			local other = catchTo[at]
+			-- Caught by an earlier dummy this tick: one fire a dummy.
+			if not isBurning(other, now) then
+				catchFire(other, fire)
+				laidDummies[#laidDummies + 1] = other
+			end
+			at += 1
+		end
+		if #laidDummies > 0 then tellFire(from, laidDummies, fire.BurnUntil, now) end
+	end
+end
+
+-- A fire passed on, a full shock or a shatter, as the match's: a fire goes to the nearest standing dummy within its
+-- Spread that is not burning; a shock or a shatter strikes the nearest Most standing dummies round where it went off
+-- (never the one it went from), told before the damage.
+local function dealBurst(burst: TDummyBurst, now: number)
+	local at = burst.At
+	local radius = burst.Radius
+	if burst.Debuff == "Burn" then
+		local fire = burst.Fire
+		if not fire or now >= fire.BurnUntil then return end
+		local nearest, best = nil, radius
+		for index, feet in standingFeet do
+			if index == burst.From or isBurning(index, now) then continue end
+			local distance = ((feet - at) * FLAT_XZ).Magnitude
+			if distance > best then continue end
+			nearest, best = index, distance
+		end
+		if not nearest then return end
+		catchFire(nearest, fire)
+		table.clear(laidDummies)
+		laidDummies[1] = nearest
+		tellFire(burst.From, laidDummies, fire.BurnUntil, now)
+		return
+	end
+
+	table.clear(burstDummies)
+	for index, feet in standingFeet do
+		if index == burst.From then continue end
+		local distance = ((feet - at) * FLAT_XZ).Magnitude
+		if distance > radius then continue end
+		burstDistances[index] = distance
+		burstDummies[#burstDummies + 1] = index
+	end
+	table.sort(burstDummies, function(a: number, b: number): boolean
+		return burstDistances[a] < burstDistances[b]
+	end)
+	for index = #burstDummies, burst.Most + 1, -1 do
+		burstDummies[index] = nil
+	end
+	table.clear(burstDistances)
+	if #burstDummies == 0 then return end
+
+	ServerNetworkRange.DebuffBurst.FireAll(DebuffsCore.IDS[burst.Debuff], burst.From, burstDummies)
+	for _, index in burstDummies do
+		hitDamage[index] = burst.Damage
+	end
+	payOut(burst.Caster, now, false, nil)
+end
+
+-- The bursts queued since the last step, then on DebuffsCore's beat each burning and poisoned standing dummy's damage
+-- (one blow a caster, plain: a tick lays nothing) and every debuff run out let go. A dummy knocked flat takes no tick:
+-- it gets up whole.
+local function stepDebuffs(now: number)
+	if #dummyBursts > 0 then
+		gatherBodies(Workspace:GetServerTimeNow(), now)
+		-- Taken off the list first: a burst's kills can queue a shatter of their own for the next step.
+		dummyBursts, burstsDealing = burstsDealing, dummyBursts
+		for _, burst in burstsDealing do
+			dealBurst(burst, now)
+		end
+		table.clear(burstsDealing)
+	end
+	if now < nextDebuffTickAt or not next(debuffsOf) then return end
+
+	nextDebuffTickAt = now + DebuffTune.TICK
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	catchFires(now)
+	for index, state in debuffsOf do
+		-- A brittle chill runs out before its respite.
+		local isOver = now >= state.BurnUntil
+			and now >= state.PoisonUntil
+			and now >= state.ChillUntil
+			and now >= state.RespiteUntil
+			and now >= state.ShockUntil
+		if isOver then
+			debuffsOf[index] = nil
+			continue
+		end
+		if not standingFeet[index] then continue end
+		if now < state.BurnUntil then
+			local blows = tickBlows[state.BurnCaster] or {}
+			tickBlows[state.BurnCaster] = blows
+			blows[index] = (blows[index] or 0) + state.BurnDps * DebuffTune.TICK
+		end
+		if now < state.PoisonUntil then
+			local blows = tickBlows[state.PoisonCaster] or {}
+			tickBlows[state.PoisonCaster] = blows
+			local figure = state.PoisonShare * state.PoisonStacks * RangeCore.HEALTH * DebuffTune.TICK
+			blows[index] = (blows[index] or 0) + figure
+		end
+	end
+
+	for caster, blows in tickBlows do
+		for index, figure in blows do
+			if figure > 0 then hitDamage[index] = figure end
+		end
+		tickBlows[caster] = nil
+		if next(hitDamage) then payOut(caster, now, false, nil) end
 	end
 end
 
@@ -1509,6 +2234,9 @@ RangeService.OnStart = function()
 		if #rangeWaves > 0 then stepWaves(os.clock()) end
 		if #rangeCracks > 0 then stepCracks(os.clock()) end
 		if #rangeChops > 0 then stepChops(os.clock()) end
+		if #rangeHarpoons > 0 then stepHarpoons(os.clock()) end
+		if #rangeSkullBites > 0 or #rangeHeads > 0 then stepSkulls(os.clock()) end
+		if #dummyBursts > 0 or next(debuffsOf) then stepDebuffs(os.clock()) end
 
 		checkAccumulator += dt
 		if checkAccumulator >= Tune.CHECK_SECONDS then

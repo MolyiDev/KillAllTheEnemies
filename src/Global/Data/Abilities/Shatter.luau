@@ -1,0 +1,30 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+local data: TData.TAbility = {
+	Id = EAbilitiesIds.Shatter,
+	Kind = "Shatter",
+	Name = "Shatter",
+	Description = "Every statue of yours rears up and blasts stone shards into the monsters around it.",
+	Cost = 40,
+	CostStep = 10,
+	Cooldown = 8,
+	Range = 30,
+	Radius = 0,
+	Duration = 0,
+	Damage = 70,
+	Shards = 5,
+	Levels = {
+		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 85 } },
+		{ { Stat = "Shards", Label = "SHARDS", Value = 7 } },
+		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 100 } },
+		{
+			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 6 },
+			{ Stat = "Shards", Label = "SHARDS", Value = 9 },
+		},
+		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 105 } },
+	},
+}
+
+return table.freeze(data)

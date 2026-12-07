@@ -9,9 +9,11 @@ local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -97,6 +99,21 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			`Every {ordinal(DiceCore.MegaEvery(gun))} throw is MEGA LUCKY: THREE golden dice with triple the luck. Double sixes hit like a JACKPOT.`
+	elseif gun.Spell == "Harpoon" and gun.Harpoon then
+		count += 1
+		lines[count] =
+			"Fires a harpoon to where you aim: it goes through every monster on its way and drags them along with it."
+		count += 1
+		lines[count] =
+			`Where it lands it SLAMS them down, hitting everything around: the more monsters it drags (up to {gun.Harpoon.Most}), the bigger the slam.`
+	elseif gun.Spell == "Skulls" then
+		local tune = SkullStaffCore.Tune
+		count += 1
+		lines[count] =
+			`Every cast, {tune.SKULLS} flaming skulls burst out of its jaws and HUNT: each one bites {tune.BITES} different monsters near your aim, one after another.`
+		count += 1
+		lines[count] =
+			`Every {ordinal(SkullStaffCore.HeadEvery(gun))} cast is the DEATH'S HEAD: a giant skull that chomps its way through the crowd, swallowing what it kills, then bursts into {tune.SWARM} more skulls.`
 	elseif gun.Spell == "Flask" and gun.Puddle then
 		count += 1
 		lines[count] =
@@ -106,6 +123,17 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			`Bolts stick in what they hit and EXPLODE a moment later. Up to {gun.Stick.MaxBolts} bolts in the same monster make one GIANT blast.`
+	end
+	-- A fire that travels (TDebuffMark Catch and Spread: the Flare Gun's).
+	for _, mark in gun.Marks or {} do
+		if mark.Debuff ~= "Burn" or not (mark.Catch or mark.Spread) then continue end
+		count += 1
+		lines[count] = `Flares stick in what they hit and set it BURNING for {seconds(
+			DebuffsCore.Seconds(mark) * (gun.DurationScale or 1)
+		)} seconds.`
+		count += 1
+		lines[count] =
+			"The fire CATCHES every monster pressed against a burning one, and LEAPS to the next monster when a burning one dies."
 	end
 	if gun.Chain then
 		count += 1

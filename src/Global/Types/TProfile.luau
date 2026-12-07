@@ -7,6 +7,10 @@ export type TRecord = {
 	HighestCompleted: number,
 	-- The longest run, in seconds of the match clock. Nil until a run on it ended.
 	BestSeconds: number?,
+	-- The most kills of this player's own, and the most Gems (a doubling bought on the results included), in one run.
+	-- Nil until a run on it ended.
+	BestKills: number?,
+	BestGems: number?,
 }
 
 -- One of the squad in the last run, as the lobby stands them over its results.
@@ -28,7 +32,10 @@ export type TMatchRecord = {
 	Seconds: number,
 	BestSecondsBefore: number,
 	Gems: number,
+	-- Nil in a run saved before they were added: the screen shows this run as the best and stamps no NEW BEST.
+	BestGemsBefore: number?,
 	Kills: number,
+	BestKillsBefore: number?,
 	SquadKills: number,
 	LevelBefore: number,
 	XpBefore: number,
@@ -80,16 +87,24 @@ export type TSpins = {
 -- The equipment (EquipmentCore), by data Name. Owned: each piece got, true (an EarlyUnlock piece is everybody's and
 -- never in it). Equipped: slot ("Head", "Torso", "Legs") -> Name, or "" for a slot emptied by hand; a slot never picked
 -- holds its EarlyUnlock piece. Hidden: the slots drawn bare on the avatar, slot -> true (their pieces still count).
--- Cosmetics: slot -> the look drawn there over what it holds, a piece's Name or "<piece Name>/<skin Name>"
--- (EquipmentCore.CosmeticKey); a slot without one draws the piece it holds. SkinsOwned: piece Name -> skin Name ->
--- true. The optional ones are nil until first written, so adding them needed no store wipe; a save from before slots
--- were hidden holds piece Names in Hidden, which name no slot.
+-- Cosmetics: slot -> the look drawn there over what it holds (whether it holds anything), an owned piece's Name or an
+-- owned cosmetic's (EquipmentCore's looks); a slot without one draws the piece it holds. CosmeticsOwned: cosmetic Name
+-- -> true. CosmeticsHeldUntil: a cosmetic owned only for a while (a champion's crown or aura, TCosmetic.Leaderboard) ->
+-- the os.time() it is kept until. Overlaid: look Name (a cosmetic's or a piece's) -> true for one drawn over what its
+-- slot holds while it is the slot's look, both shown (the piece's own look under it). The optional ones are nil until
+-- first written, so adding them needed no store wipe; a save from before slots were hidden holds piece Names in Hidden,
+-- which name no slot.
 export type TEquipmentSave = {
 	Owned: { [string]: boolean },
 	Equipped: { [string]: string },
 	Hidden: { [string]: boolean },
 	Cosmetics: { [string]: string }?,
-	SkinsOwned: { [string]: { [string]: boolean } }?,
+	CosmeticsOwned: { [string]: boolean }?,
+	CosmeticsHeldUntil: { [string]: number }?,
+	Overlaid: { [string]: boolean }?,
+	-- What each repainted cosmetic's colour slots are painted (TCosmetic.Colors), by its Name: a swatch's Name a slot in
+	-- order (ColorsCore.SWATCHES), "" for the slot's own colour. Nil until the first.
+	Colors: { [string]: { string } }?,
 }
 
 -- One potion brewed and not used up (PotionsCore): its recipe by data Name, its rarity by ERarities key, and the
@@ -150,6 +165,9 @@ export type TProfile = {
 	-- The class abilities' levels (AbilitiesCore), by "Class.Ability" Name (2 to AbilitiesCore.MAX_LEVEL); an ability
 	-- is only in it once upgraded. Nil until the first upgrade, so adding it needed no store wipe.
 	AbilityLevels: { [string]: number }?,
+	-- The classes whose own parts (AbilitiesCore.HasMarks: the Minotaur's horns and tail, the Witch's broom on foot)
+	-- are drawn off, by class Name -> true; nil until the first is hidden, so adding it needed no store wipe.
+	HiddenMarks: { [string]: boolean }?,
 	-- Nil until the first piece is got, equipped or hidden, so adding it needed no store wipe.
 	Equipment: TEquipmentSave?,
 	-- The daily and weekly quest boards (QuestsCore). Each is nil until its first write, and a board from a past period
@@ -186,6 +204,9 @@ export type TProfile = {
 	-- The lobby's surprise gift (InvitesService): whether a friend's join by an invite from its toast has paid it, and
 	-- how many times its toast was turned down. Nil until either.
 	InviteGift: TInviteGift?,
+	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
+	-- Nil until the first, so adding it needed no store wipe.
+	FreeRewards: { [string]: boolean }?,
 	Achievements: { [string]: number },
 	Records: { [string]: TRecord },
 	-- How many times this player was in the run as a boss fell, by map Name: what opens the map after it (MapsCore).
@@ -223,6 +244,7 @@ export type TProfile = {
 		IsDragFireToAim: boolean?,
 		ShouldShowDamageNumbers: boolean?,
 		ShouldShowDebugInfo: boolean?,
+		ShouldShowHeadTags: boolean?,
 		-- The player's key bindings (KeybindsCore), by list ("PC", "Gamepad") then EKeybinds name: only the actions
 		-- that differ from the defaults (0 is a slot left empty). Nil until the first, so adding it needed no store wipe.
 		Keybinds: { [string]: { [string]: TKeybind } }?,

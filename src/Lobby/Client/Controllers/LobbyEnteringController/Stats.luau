@@ -1,7 +1,8 @@
 --!nonstrict
 -- The right of the results (UIMatt.md, Lobby Entering › Match Stats Container and Lobby Button), on his drawn rects at
 -- 1080 with x from the screen's right edge: MATCH STATS over four cards (the Gems earned, the squad's kills, the wave
--- reached, the time survived), and LOBBY under them.
+-- reached, the time survived, the first two with the player's best on the map at the right of their line), and LOBBY
+-- under them.
 --
 -- The cards slide in from the right one after another, each number counting up and landing with a swell as a light
 -- crosses its card; a new best is stamped on after its number lands. LOBBY drops in last and catches the light now and
@@ -42,6 +43,8 @@ local Layout = table.freeze({
 	VALUE_TEXT = 46,
 	SUB = Vector2.new(21, 100),
 	SUB_TEXT = 20,
+	-- A second figure on the line under the number, ending where the line's start is in from the left.
+	SUB_RIGHT = 21,
 	GLYPH = Vector2.new(345, 66),
 	GLYPH_SIZE = 62,
 	BEST = Vector2.new(279, -12),
@@ -87,8 +90,8 @@ local Colors = table.freeze({
 	GLYPH_TRANSPARENCY = 0.45,
 })
 
--- One card: its accent, word, picture, the number it counts to and how that is written, its line under it, and
--- whether a new best is stamped on.
+-- One card: its accent, word, picture, the number it counts to and how that is written, its line under it (and a
+-- second figure at that line's right), and whether a new best is stamped on.
 type TCard = {
 	Name: string,
 	Accent: Color3,
@@ -97,6 +100,7 @@ type TCard = {
 	Value: (state: Types.TState) -> number,
 	Format: (value: number) -> string,
 	Sub: (state: Types.TState) -> string,
+	SubRight: ((state: Types.TState) -> string)?,
 	IsNewBest: (state: Types.TState) -> boolean,
 }
 
@@ -105,8 +109,14 @@ local function clockText(seconds: number): string
 	return `{whole // 60}:{string.format("%02d", whole % 60)}`
 end
 
-local function never(): boolean
-	return false
+-- The best on the map with this run counted. A run saved before the profile kept this best (`before` nil) is its own
+-- best, and no new one.
+local function bestOf(value: number, before: number?): number
+	return math.max(value, before or 0)
+end
+
+local function isNewBest(value: number, before: number?): boolean
+	return before ~= nil and value > before
 end
 
 local CARDS: { TCard } = {
@@ -125,7 +135,14 @@ local CARDS: { TCard } = {
 		Sub = function(state)
 			return `TOTAL: {Components.Commas(state.TotalGems())}`
 		end,
-		IsNewBest = never,
+		SubRight = function(state)
+			local record = state.Record()
+			return `BEST: {Components.Commas(if record then bestOf(record.Gems, record.BestGemsBefore) else 0)}`
+		end,
+		IsNewBest = function(state)
+			local record = state.Record()
+			return record ~= nil and isNewBest(record.Gems, record.BestGemsBefore)
+		end,
 	},
 	{
 		Name = "Kills",
@@ -141,7 +158,15 @@ local CARDS: { TCard } = {
 			local record = state.Record()
 			return `YOU: {Components.Commas(if record then record.Kills else 0)}`
 		end,
-		IsNewBest = never,
+		SubRight = function(state)
+			local record = state.Record()
+			return `BEST: {Components.Commas(if record then bestOf(record.Kills, record.BestKillsBefore) else 0)}`
+		end,
+		-- Measured on the player's own kills, which the line under it shows beside the best.
+		IsNewBest = function(state)
+			local record = state.Record()
+			return record ~= nil and isNewBest(record.Kills, record.BestKillsBefore)
+		end,
 	},
 	{
 		Name = "Wave",
@@ -303,6 +328,7 @@ end
 local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay: number): Frame
 	local countAt = delay + Timing.COUNT_DELAY
 	local landsAt = countAt + Timing.COUNT
+	local subRight = spec.SubRight
 	local counted = function(): number
 		return Motion.Out(clock.Since(countAt, Timing.COUNT))
 	end
@@ -360,6 +386,21 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 				return spec.Sub(state)
 			end,
 		}),
+		if subRight
+			then label({
+				Name = "SubRight",
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -Layout.SUB_RIGHT, 0, Layout.SUB.Y),
+				Size = UDim2.fromOffset(200, Layout.SUB_TEXT),
+				FontFace = Font.DisplayBold,
+				TextSize = Layout.SUB_TEXT,
+				TextColor3 = Palette.Lavender,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Text = function()
+					return subRight(state)
+				end,
+			})
+			else nil,
 		Components.Picture(spec.Picture, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),

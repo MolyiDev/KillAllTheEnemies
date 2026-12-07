@@ -118,6 +118,8 @@ export type TSpec = {
 	Width: number,
 	-- Centre the tabs over Width (the shop, the classes page) rather than start them at the left.
 	Centered: boolean?,
+	-- Widen the tabs alike to span Width, TAB_X in from each end (a leaderboard's bar, which has no words at its right).
+	Fill: boolean?,
 	-- The tabs' size against every other bar's (the classes page's stand alone over the page, bigger); the brackets
 	-- keep their one distance.
 	Scale: number?,
@@ -499,6 +501,12 @@ function TabBar.Build(spec: TSpec): { Instance }
 		return 0
 	end
 	local metrics = TabBar.Metrics(spec.Tabs, spec.Scale)
+	if spec.Fill then
+		local count = #spec.Tabs
+		local width = math.floor((spec.Width - 2 * Layout.TAB_X - (count - 1) * Layout.TAB_SPACE) / count)
+		metrics.Size = Vector2.new(math.max(width, metrics.Size.X), metrics.Size.Y)
+		metrics.Step = metrics.Size.X + Layout.TAB_SPACE
+	end
 	local pieces = {}
 	local scales = {}
 	for index in spec.Tabs do

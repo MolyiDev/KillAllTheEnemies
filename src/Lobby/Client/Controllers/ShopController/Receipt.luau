@@ -18,6 +18,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Parts = require(script.Parent.Parts)
 local Receipts = require(script.Parent.Receipts)
@@ -62,13 +63,15 @@ local Layout = table.freeze({
 	SHADOW = Vector2.new(460, 34),
 	SHADOW_DROP = 18,
 	-- The lines under the card: their size, the gap between them and from the card; the icon's middle from a line's
-	-- left and its longest side (a gun's box instead); where the words start; the tag's height and inset.
+	-- left and its longest side (a gun's box, or a look's model's, instead); where the words start; the tag's height
+	-- and inset.
 	ROW = Vector2.new(720, 76),
 	ROW_GAP = 14,
 	ROWS_GAP = 32,
 	ICON_X = 54,
 	ICON = 52,
 	ROW_GUN = Vector2.new(100, 58),
+	ROW_LOOK = 64,
 	TEXT_LEFT = 106,
 	COUNT_TEXT = 40,
 	WORD_TEXT = 24,
@@ -308,7 +311,10 @@ end
 
 -- The tab of thanks over the card's top edge: his flat tag in the card's accent, growing in.
 local function tab(receipt: Types.TReceipt, shown: () -> number, zIndex: number): Frame
-	local isInk = receipt.Accent == Palette.Gold or receipt.Accent == Palette.Green or receipt.Accent == Palette.Steel
+	local isInk = receipt.Accent == Palette.Gold
+		or receipt.Accent == Palette.Green
+		or receipt.Accent == Palette.Steel
+		or receipt.Accent == LeaderboardsCore.ACCENTS.Wave
 	local tall = Layout.TAB
 	return create("Frame")({
 		Name = "Tab",
@@ -449,14 +455,26 @@ local function card(view: TView): Frame
 		})
 	end
 
-	local shown = Components.Picture(receipt.Picture, {
-		Name = "Picture",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(center.X, center.Y),
-		Size = Components.PictureBox(Layout.PICTURE),
-		ZIndex = 3,
-		create("UIScale")({ Scale = punch }),
-	})
+	local lookId = receipt.Look
+	local shown = if lookId
+		then GunPicture.Build(function()
+			return GunPicture.FromEquipment(lookId)
+		end, {}, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(center.X, center.Y),
+			Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
+			ZIndex = 3,
+			create("UIScale")({ Scale = punch }),
+		})
+		else Components.Picture(receipt.Picture, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(center.X, center.Y),
+			Size = Components.PictureBox(Layout.PICTURE),
+			ZIndex = 3,
+			create("UIScale")({ Scale = punch }),
+		})
 
 	local face = Components.Card({
 		Accent = receipt.Accent,
@@ -591,10 +609,24 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 	end)
 	local countWidth = source(0)
 
+	local function iconScale(): number
+		return 1 + Look.ICON_POP * pop()
+	end
+	local lookId = data.Look
 	local icon = if data.Gun
 		then gunOf(data.Gun, noTurn, Layout.ROW_GUN, {
 			Position = UDim2.fromOffset(Layout.ICON_X, size.Y / 2),
 			ZIndex = 4,
+		})
+		elseif lookId then GunPicture.Build(function()
+			return GunPicture.FromEquipment(lookId)
+		end, {}, {
+			Name = "Icon",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.ICON_X, size.Y / 2),
+			Size = UDim2.fromOffset(Layout.ROW_LOOK, Layout.ROW_LOOK),
+			ZIndex = 4,
+			create("UIScale")({ Scale = iconScale }),
 		})
 		else Components.Picture(data.Picture, {
 			Name = "Icon",
@@ -603,11 +635,7 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 			Size = Components.PictureBox(Layout.ICON),
 			ImageColor3 = if data.IsTinted then data.Accent else Palette.White,
 			ZIndex = 4,
-			create("UIScale")({
-				Scale = function()
-					return 1 + Look.ICON_POP * pop()
-				end,
-			}),
+			create("UIScale")({ Scale = iconScale }),
 		})
 
 	local words

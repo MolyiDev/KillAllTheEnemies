@@ -1,6 +1,8 @@
 {
     "name": "Lobby",
     // The universe's start place (its id cannot change), so the lobby was published over the old one there.
+    // Each place serves on its own port, so all three can run at once.
+    "servePort": 34872,
     "servePlaceIds": [
         105859632802526
     ],
@@ -194,6 +196,10 @@
                 // (Assets/models/Abilities/Witch/build.sh, its README). Rojo's too.
                 "Witch": {
                     "$path": "Assets/models/Abilities/witch_models.rbxm"
+                },
+                // The Gargoyle class's statue (Assets/models/Abilities/Gargoyle, build_model.luau).
+                "Gargoyle": {
+                    "$path": "Assets/models/Abilities/gargoyle_models.rbxm"
                 },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.

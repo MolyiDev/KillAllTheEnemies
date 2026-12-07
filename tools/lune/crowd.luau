@@ -48,6 +48,16 @@
 -- The Dice Cup (TGun.Spell "Dice") is dealt as WeaponService/Spells/Dice deals it on DiceCore's numbers: thrown at the
 -- nearest body's feet on a flat floor, each die rolls through the bodies near its way (its ROLL_SHARE once a body) and
 -- blows where it stops by its face; doubles fuse into the giant die's one crush. The survivors of a blow are shoved out.
+-- The Harpoon Gun (TGun.Spell "Harpoon") is dealt as WeaponService/Spells/Harpoon deals it on HarpoonCore's numbers:
+-- fired at the nearest body, at the floor AIM_PAST studs behind it (where the crosshair over a body meets the floor), each
+-- body on its line takes Damage as the tip reaches it, the first Most that live ride the shaft (carried, walking no
+-- more), and where it stops (the floor, or its Range) the slam lands on everything round it, harder and wider for each
+-- body carried, the survivors shoved out of it.
+-- The Skull Staff (TGun.Spell "Skulls") is dealt as WeaponService/Spells/Skulls deals it on SkullStaffCore's numbers:
+-- cast at the nearest body, its skulls' hunt is planned from the bodies where they stand (SkullStaffCore.Plan) and each
+-- bite lands on its beat if its body still stands (a boss BOSS_SCALE of it); every HEAD_EVERY-th cast is the Death's
+-- Head, flown down the line to the nearest body on a flat floor, chomping each body it closes on, its swarm planned
+-- where it stops.
 -- A trigger pull is a crit as WeaponService rolls it (GunsCore.Tune.CRIT_*: every pellet, a rocket or a lob's blast
 -- doubled; a spell's bursts never), and a pellet that pulverizes a body spends no pierce on it and goes on at
 -- OVERKILL_PIERCE_KEEP. Jackpots are Gold, run.luau's.
@@ -64,6 +74,8 @@ local KNOCKBACK_MIN_SHARE = 0.25
 local BLAST_SHOVE_EDGE = 0.5
 local OVERKILL_RATIO = 4
 local HURT_WINDOW = 0.35
+-- The Harpoon Gun is aimed this far past the body nearest: the crosshair on a body meets the floor behind it.
+local AIM_PAST = 4
 -- An R6 body's root over its feet: the shot leaves EYE_HEIGHT above it.
 local ROOT_HEIGHT = 3
 -- RoundService's spawn ring.
@@ -97,6 +109,11 @@ return function(H)
 	local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 	local Whip = WhipCore.Tune
 	local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
+	local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
+	local HarpoonTune = HarpoonCore.Tune
+	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
+	local Skull = SkullStaffCore.Tune
+	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local Axe = AxeCore.Tune
 	local Spatula = SpatulaCore.Tune
 
@@ -285,6 +302,39 @@ return function(H)
 		local nextTickAt = 0
 		local stepNow = 0
 		local trick = nil
+		-- The gun's own burn (TGun.Marks), laid as DebuffsService lays it: lit on each body its shots hit before the
+		-- blow (Prime), the blow's Strength a second, the hotter fire and the longer time kept, dealt every DebuffsCore
+		-- TICK. A fire that travels is the same fire with the time it has left: each tick it catches the bodies within
+		-- the mark's Catch of a burning one (gathered first: one body a tick, as the server's), and a body that dies
+		-- burning passes it to the nearest body within its Spread that is not burning.
+		local burnMark = nil
+		for _, mark in gun.Marks or {} do
+			if mark.Debuff == "Burn" then burnMark = mark end
+		end
+		local burning = {}
+		local nextBurnAt = 0
+		local function ignite(body, dps, untilAt)
+			if (body.burnUntil or 0) <= stepNow or dps >= body.burnDps then body.burnDps = dps end
+			if not body.isBurning then
+				body.isBurning = true
+				burning[#burning + 1] = body
+			end
+			body.burnUntil = math.max(body.burnUntil or 0, untilAt)
+		end
+		local function pass(from)
+			local spread = burnMark and burnMark.Spread
+			if not spread or (from.burnUntil or 0) <= stepNow then return end
+			local nearest, best = nil, spread * spread
+			for _, body in crowd do
+				if body == from or body.hp <= 0 or (body.burnUntil or 0) > stepNow then continue end
+				local dx, dz = body.x - from.x, body.z - from.z
+				local distanceSq = dx * dx + dz * dz
+				if distanceSq <= best then
+					nearest, best = body, distanceSq
+				end
+			end
+			if nearest then ignite(nearest, from.burnDps, from.burnUntil) end
+		end
 
 		-- The damage a shot or a spell dealt, taken off the bodies: a kill counted (and replaced while holding a
 		-- count), a survivor shoved by a shoving gun. `isTrick`: a worn set's own blow, which lays no gun marks.
@@ -293,9 +343,17 @@ return function(H)
 				local body = crowd[index]
 				local taken = damage[body]
 				if not taken then continue end
+				-- A class's Brittle and curse (classes.luau): every blow on the body, the gun's too.
+				if body.takenScale then
+					taken *= body.takenScale
+				end
+				if burnMark and not isTrick then
+					ignite(body, taken * burnMark.Strength, stepNow + DebuffsCore.Seconds(burnMark))
+				end
 				body.hp -= taken
 				if trick and not isTrick and body.hp > 0 then trick.Hit(body, stepNow) end
 				if body.hp <= 0 then
+					if body.isBurning then pass(body) end
 					kills += 1
 					if trick then trick.Kill(body, stepNow) end
 					if body.reached then
@@ -425,6 +483,74 @@ return function(H)
 			end
 		end
 
+		-- The Harpoon Gun's harpoons out: { CastAt, Way, Stop, Bodies, Alongs, Next, First, Pile, Damage }.
+		local harpoons = {}
+		local harpoonHomeAt = 0
+
+		-- Each harpoon's flight a step on: the bodies its tip has reached take the shot (the first Most that live ride
+		-- the shaft, carried to their places on it), and at its stop the slam.
+		local function stepHarpoons(now)
+			local speed = HarpoonCore.Speed(gun)
+			local most = HarpoonCore.Most(gun)
+			for index = #harpoons, 1, -1 do
+				local shot = harpoons[index]
+				local tip = HarpoonCore.TipAt(now - shot.CastAt, shot.First, speed, shot.Stop)
+				local damage = {}
+				local reached = {}
+				while shot.Next <= #shot.Bodies and shot.Alongs[shot.Next] <= tip do
+					local body = shot.Bodies[shot.Next]
+					shot.Next += 1
+					if body.hp <= 0 then continue end
+					damage[body] = shot.Damage
+					reached[#reached + 1] = body
+				end
+				if next(damage) then land(damage, nil) end
+				for _, body in reached do
+					if #shot.Pile >= most then break end
+					if body.hp <= 0 or body.data.IsBoss then continue end
+					body.carried = true
+					shot.Pile[#shot.Pile + 1] = body
+				end
+				-- Carried to its place on the shaft (a dead one let go).
+				local kept = 0
+				for _, body in shot.Pile do
+					if body.hp <= 0 then continue end
+					kept += 1
+					shot.Pile[kept] = body
+					local along = math.max(tip - HarpoonCore.SlotBack(kept), 0)
+					local spot = EYE + shot.Way * along
+					body.x, body.z = spot.X, spot.Z
+				end
+				for drop = kept + 1, #shot.Pile do
+					shot.Pile[drop] = nil
+				end
+				if tip < shot.Stop then continue end
+
+				table.remove(harpoons, index)
+				local at = EYE + shot.Way * shot.Stop
+				local radius, blow = HarpoonCore.Slam(gun, #shot.Pile)
+				blow *= shot.Crit
+				local reachOut = radius + HarpoonTune.GRACE
+				local slammed = {}
+				for _, body in shot.Pile do
+					slammed[body] = blow
+					body.carried = nil
+				end
+				for _, body in crowd do
+					if slammed[body] then continue end
+					local dx, dz = body.x - at.X, body.z - at.Z
+					local edge = reachOut + body.aim.z
+					if dx * dx + dz * dz <= edge * edge then slammed[body] = blow end
+				end
+				if next(slammed) then
+					land(slammed, nil)
+					shoveOff(slammed, at.X, at.Z, function(distance)
+						return HarpoonCore.Shove(gun, distance, radius)
+					end)
+				end
+			end
+		end
+
 		-- The Double Axe's swings on their way: { CastAt, Kind, Way, Damage, Struck }.
 		local chops = {}
 
@@ -466,6 +592,78 @@ return function(H)
 				local ends = if isSlam then AxeCore.SlamEnd() else AxeCore.SweepEnd()
 				if age >= ends then table.remove(chops, index) end
 			end
+		end
+
+		-- The Skull Staff's bites to come ({ At, Body, Damage }) and its Death's Heads out ({ CastAt, Start, Way,
+		-- Reach, Damage, Chomped }).
+		local skullBites = {}
+		local skullHeads = {}
+		local skullPrey, skullBodies, skullHunts = {}, {}, {}
+
+		-- Plans `skulls` from `from` round `aim` over the living bodies, their bites from `startAt`.
+		local function skullHunt(from, aim, skulls, lead, startAt, damage)
+			table.clear(skullPrey)
+			table.clear(skullBodies)
+			local coming = {}
+			for _, bite in skullBites do
+				coming[bite.Body] = (coming[bite.Body] or 0) + bite.Damage
+			end
+			for _, body in crowd do
+				if body.hp <= 0 then continue end
+				local index = #skullPrey + 1
+				skullPrey[index] = {
+					Id = index,
+					At = Crowd.ChestOf(body),
+					IsBoss = body.data.IsBoss == true,
+					Left = body.hp - (coming[body] or 0),
+				}
+				skullBodies[index] = body
+			end
+			SkullStaffCore.Plan(skullPrey, from, aim, skulls, lead, damage, gun, skullHunts)
+			for _, hunt in skullHunts do
+				for bite, id in hunt.Ids do
+					local body = skullBodies[id]
+					skullBites[#skullBites + 1] = {
+						At = startAt + hunt.Beats[bite],
+						Body = body,
+						Damage = damage * (if body.data.IsBoss then Skull.BOSS_SCALE else 1),
+					}
+				end
+			end
+		end
+
+		-- Each Death's Head's step (its chomps; where it stops, its swarm), then the bites due, as one blow a body.
+		local function stepSkulls(now)
+			local damage = {}
+			for index = #skullHeads, 1, -1 do
+				local head = skullHeads[index]
+				local at, along = SkullStaffCore.HeadAt(head.Start, head.Way, head.Reach, now - head.CastAt)
+				if now - head.CastAt >= Skull.HEAD_RELEASE then
+					for _, body in crowd do
+						if head.Chomped[body] or body.hp <= 0 then continue end
+						if not SkullStaffCore.InJaws(at, Vector3.new(body.x, 0, body.z), body.aim.z, gun) then
+							continue
+						end
+						head.Chomped[body] = true
+						local chomp = head.Damage
+							* Skull.HEAD_SHARE
+							* (if body.data.IsBoss then Skull.BOSS_SCALE else 1)
+						damage[body] = (damage[body] or 0) + chomp
+					end
+				end
+				if along >= head.Reach then
+					table.remove(skullHeads, index)
+					skullHunt(at, at, Skull.SWARM, Skull.FAN_SECONDS, now, head.Damage)
+				end
+			end
+			for index = #skullBites, 1, -1 do
+				local bite = skullBites[index]
+				if now < bite.At then continue end
+				table.remove(skullBites, index)
+				if bite.Body.hp <= 0 then continue end
+				damage[bite.Body] = (damage[bite.Body] or 0) + bite.Damage
+			end
+			if next(damage) then land(damage, nil) end
 		end
 
 		-- The Dice Cup's throws out: { Throw, At, Damage, Struck (a set a die), Blown }.
@@ -798,6 +996,11 @@ return function(H)
 					puddles[#puddles + 1] = { X = spell.X, Z = spell.Z, EndAt = now + gun.Puddle.Seconds }
 					continue
 				end
+				if spell.Kind == "Rocket" and not gun.SplashRadius then
+					-- No blast (the Flare Gun's): the body it stopped in takes it where it has walked to, stuck in it.
+					if spell.Body and spell.Body.hp > 0 then land({ [spell.Body] = spell.Damage }, nil) end
+					continue
+				end
 				if spell.Kind == "Rocket" then
 					local radius = gun.SplashRadius or 0
 					local damage = {}
@@ -860,6 +1063,7 @@ return function(H)
 			-- Walk in, queueing behind whoever is already in the way.
 			local blow = 0
 			for _, body in crowd do
+				if body.carried then continue end
 				local distance = math.sqrt(body.x * body.x + body.z * body.z)
 				if distance <= REACH then
 					if not body.reached then
@@ -925,12 +1129,46 @@ return function(H)
 				end
 				land(damage, nil)
 			end
+			-- Every burning body's tick, one beat for all (DebuffsService's tick): a tick lays no marks.
+			if #burning > 0 and now >= nextBurnAt then
+				nextBurnAt = math.max(nextBurnAt + DebuffsCore.Tune.TICK, now)
+				local damage = {}
+				for index = #burning, 1, -1 do
+					local body = burning[index]
+					if body.hp <= 0 or body.burnUntil <= now then
+						body.isBurning = false
+						table.remove(burning, index)
+						continue
+					end
+					damage[body] = body.burnDps * DebuffsCore.Tune.TICK
+				end
+				-- A catching fire (the mark's Catch) sets alight the bodies pressed against a burning one, with the time
+				-- it has left.
+				local catch = burnMark and burnMark.Catch
+				if catch then
+					local caught = {}
+					for _, from in burning do
+						if from.hp <= 0 or from.burnUntil <= now then continue end
+						for _, body in crowd do
+							if caught[body] or body.hp <= 0 or (body.burnUntil or 0) > now then continue end
+							local dx, dz = body.x - from.x, body.z - from.z
+							if dx * dx + dz * dz <= catch * catch then caught[body] = from end
+						end
+					end
+					for body, from in caught do
+						ignite(body, from.burnDps, from.burnUntil)
+					end
+				end
+				land(damage, nil, true)
+			end
 			if #flights > 0 then stepFlights(now) end
 			if #rings > 0 then stepRings(now) end
 			if #throws > 0 then stepThrows(now) end
 			if #waves > 0 then stepWaves(now) end
 			if #cracks > 0 then stepCracks(now) end
 			if #chops > 0 then stepChops(now) end
+			if #harpoons > 0 then stepHarpoons(now) end
+			if #skullBites > 0 or #skullHeads > 0 then stepSkulls(now) end
 
 			if #crowd == 0 then
 				if
@@ -942,6 +1180,9 @@ return function(H)
 					and #waves == 0
 					and #cracks == 0
 					and #chops == 0
+					and #harpoons == 0
+					and #skullBites == 0
+					and #skullHeads == 0
 				then
 					ran = now
 					break
@@ -950,6 +1191,8 @@ return function(H)
 			end
 
 			if now < nextShotAt then continue end
+			-- One harpoon out at a time: the next waits until the last is home (HarpoonCore.HomeAfter).
+			if now < harpoonHomeAt then continue end
 			-- A swing waits for a body in its reach: swung at the air it would only be spent.
 			if gun.Spell == "Smack" then
 				local reach = SpatulaCore.Sector(shots + 1)
@@ -1088,6 +1331,59 @@ return function(H)
 					Reach = WhipCore.Reach(Vector3.zero, way, feet),
 					Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
 				}
+				continue
+			end
+
+			if gun.Spell == "Harpoon" then
+				-- Fired at the floor just behind the nearest body, as the crosshair on it meets the floor.
+				local flat = Vector3.new(target.x, 0, target.z)
+				local aimAt = flat + flat.Unit * AIM_PAST
+				local way, stop = HarpoonCore.Line(EYE, aimAt, gun.Range, nil)
+				bodies.Count = 0
+				for _, body in crowd do
+					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+				end
+				local indices, alongs = {}, {}
+				local met =
+					GunsCore.CastBodiesAll(bodies, EYE, way, stop, gun.HitRadius + HarpoonTune.PAD, indices, alongs)
+				local onLine, distances = {}, {}
+				for hit = 1, math.min(met, HarpoonTune.LINE_MOST) do
+					local body = crowd[indices[hit]]
+					onLine[hit] = body
+					distances[hit] = alongs[hit]
+					if body.data.IsBoss then
+						stop = alongs[hit]
+						break
+					end
+				end
+				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+				harpoonHomeAt = now + HarpoonCore.HomeAfter(stop, distances[1], HarpoonCore.Speed(gun))
+				harpoons[#harpoons + 1] = {
+					CastAt = now,
+					Way = way,
+					Stop = stop,
+					Bodies = onLine,
+					Alongs = distances,
+					Next = 1,
+					First = distances[1],
+					Pile = {},
+					Damage = gun.Damage * crit,
+					Crit = crit,
+				}
+				continue
+			end
+
+			if gun.Spell == "Skulls" then
+				-- Cast at the nearest body's chest, as the aim assist aims.
+				local damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				local aim = Crowd.ChestOf(target)
+				if SkullStaffCore.IsHead(shots, gun) then
+					local start, way, reach = SkullStaffCore.HeadLine(EYE, aim, Vector3.new(0, 0, -1), nil)
+					skullHeads[#skullHeads + 1] =
+						{ CastAt = now, Start = start, Way = way, Reach = reach, Damage = damage, Chomped = {} }
+				else
+					skullHunt(EYE, aim, Skull.SKULLS, Skull.RELEASE + Skull.FAN_SECONDS, now, damage)
+				end
 				continue
 			end
 

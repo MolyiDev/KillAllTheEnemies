@@ -1,4 +1,4 @@
--- The AFK world's panel (AfkController/Panel) and the keeper's prompt plate (AfkController/Prompt) with a fixed state,
+-- The AFK world's panel (AfkController/Panel) and the keeper's prompt plate (UI/WorldPrompt) with a fixed state,
 -- for rur:
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Afk.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
@@ -6,7 +6,8 @@
 -- Moment: Rest (12 minutes in, 24 Gems and 6% paid), Enter (the HUD sliding in at 0.2 s), Payout (an interval paying
 -- at 0.2 s: the bar's flash, the sweep, the ring, the lifted figures, the Gems flying to a stand-in of the HUD's
 -- counter, each landing ticking the chip), Idle (the line under the panel: the move coming), Failed (a move refused),
--- Covered (a lobby screen opening at 0.2 s: the panel steps aside), Prompt (the keeper's plate growing in at 0.2 s).
+-- Covered (a lobby screen opening at 0.2 s: the panel steps aside), Prompt (the keeper's plate growing in at 0.2 s),
+-- Hold (the plate held from 0.2 s, full 0.8 s later).
 -- For `rur-native sequence`. The rendered pictures swap to their local PNGs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -16,7 +17,8 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Panel = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.AfkController.Panel)
-local Prompt = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.AfkController.Prompt)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local source = vide.source
 local create = vide.create
@@ -59,7 +61,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Payout", "Idle", "Failed", "Covered", "Prompt" },
+		Moment = { "Rest", "Enter", "Payout", "Idle", "Failed", "Covered", "Prompt", "Hold" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -148,25 +150,22 @@ return {
 		end)
 		payout.Layer.Parent = root
 
-		local promptShownAt = if moment == "Prompt" then at else start - 5
-		if moment == "Prompt" or moment == "Rest" then
-			create("Frame")({
-				Name = "PromptStage",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(960, 620),
-				Size = UDim2.fromOffset(500, 104),
-				BackgroundTransparency = 1,
-				Parent = root,
-				Prompt.Plate({
-					Title = "AFK WORLD",
-					Sub = "EARN GEMS AND XP JUST BY BEING THERE",
-					Key = Enum.KeyCode.E,
-					PadKey = Enum.KeyCode.ButtonX,
-					Press = function() end,
-				}, function()
-					return Motion.Decelerate(Motion.Progress(clock(), promptShownAt, 0.22))
-				end),
-			})
+		-- The keeper's plate, on a timeline of its own: in at the moment (Prompt), long up (Rest), or held from the
+		-- moment to full 0.8 s later (Hold).
+		local promptTimeline = WorldPrompt.Timeline(clock)
+		promptTimeline.Arrive(if moment == "Prompt" then at else start - 5)
+		if moment == "Prompt" or moment == "Rest" or moment == "Hold" then
+			local plate = WorldPrompt.Plate({
+				Title = "AFK WORLD",
+				Sub = "EARN GEMS AND XP JUST BY BEING THERE",
+				Key = Enum.KeyCode.E,
+				PadKey = Enum.KeyCode.ButtonX,
+				Picture = EIcons.Gem,
+				WordsWidth = WorldPrompt.Measure("AFK WORLD", "EARN GEMS AND XP JUST BY BEING THERE"),
+				Hold = function() end,
+			}, promptTimeline)
+			plate.Position = UDim2.fromOffset(960, 620)
+			plate.Parent = root
 		end
 
 		local isStepped = moment == "Rest" or moment == "Enter" or moment == "Prompt"
@@ -188,7 +187,9 @@ return {
 			if fill ~= state.Fill() then state.Fill(fill) end
 			if not isStepped and now >= at then
 				isStepped = true
-				if moment == "Payout" then
+				if moment == "Hold" then
+					promptTimeline.Hold(now, 0.8)
+				elseif moment == "Payout" then
 					state.PaidAt(now)
 					state.PaidGems(2)
 					state.PaidXp(0.5)
@@ -201,6 +202,13 @@ return {
 					isCovered(true)
 					coveredAt(now)
 				end
+			end
+			if
+				promptTimeline.HeldAt() < math.huge
+				and promptTimeline.DoneAt() == math.huge
+				and now >= promptTimeline.HeldAt() + 0.8
+			then
+				promptTimeline.Trigger(promptTimeline.HeldAt() + 0.8)
 			end
 			if now >= burstAt then
 				burstAt = math.huge

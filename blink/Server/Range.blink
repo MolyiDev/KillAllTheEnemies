@@ -1,4 +1,5 @@
 import "../Types/CharacterInstanceId.blink"
+import "../Types/Vec.blink"
 
 -- To one player: the guns the range offers them, in the strip's order. Walked in, their loadout (one gun a tier);
 -- brought by TRY, only the gun they are trying. Empty once they leave. (gun Ids)
@@ -31,10 +32,31 @@ event Struck {
 }
 
 -- To everybody: one of the range's biters (RangeCore.BITERS, by its index as in Hit) winds up a blow at the character
--- of this id; its arms come down RangeCore.BITE.WINDUP later.
+-- of this id, or with id 0 at a Gargoyle's statue standing on this spot; its arms come down RangeCore.BITE.WINDUP
+-- later.
 event Swing {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, CharacterInstanceId.Type)
+	data: (u8, CharacterInstanceId.Type, Vec.Type)
+}
+
+-- To everybody: a debuff laid on these dummies (their indices as in Hit), or kept up, for this many more seconds
+-- (RangeService, as the match's DebuffsService), for its tint and a burn's flames. (dummies, the debuff's number in
+-- DebuffsCore.IDS, seconds)
+event Debuffed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], u8, f32)
+}
+
+-- To everybody: a full shock struck from the first dummy to the others, a chilled one shattered into them, or a fire
+-- caught or passed on from it to them (RangeService). (the debuff's number in DebuffsCore.IDS, the dummy it went from,
+-- the dummies it reached)
+event DebuffBurst {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u8[])
 }

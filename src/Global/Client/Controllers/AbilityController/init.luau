@@ -30,8 +30,12 @@ local GraveGrasp = require(script.Kinds.GraveGrasp)
 local MidnightRide = require(script.Kinds.MidnightRide)
 local OrbitalCannon = require(script.Kinds.OrbitalCannon)
 local PotionToss = require(script.Kinds.PotionToss)
+local Shatter = require(script.Kinds.Shatter)
+local StoneWard = require(script.Kinds.StoneWard)
+local Awakening = require(script.Kinds.Awakening)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
+local StoneHeart = require(script.Passives.StoneHeart)
 local Local = require(script.Local)
 local Steer = require(script.Steer)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -63,12 +67,16 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	MidnightRide = MidnightRide,
 	OrbitalCannon = OrbitalCannon,
 	PotionToss = PotionToss,
+	StoneWard = StoneWard,
+	Shatter = Shatter,
+	Awakening = Awakening,
 })
 
 -- The client side of each class passive that does something: a module in Passives/ and its line here.
 local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 	Doom = Doom,
 	Horns = Horns,
+	StoneHeart = StoneHeart,
 })
 
 local Tune = table.freeze({

@@ -1250,6 +1250,75 @@ Rendered by `tools/uimatt/Equipment.story.luau` and `EquipmentDrop.story.luau`; 
   its weld's C1 and its mesh's Scale only, so the body it is welded to never moves for it. The stage's copy is
   dressed by the page's own state, so a piece drops on the moment the server answers, and the avatar cheers as it
   lands.
+- **EQUIPMENT and COSMETICS are one page in two modes** (2026-12-06, the user's "a new tab in the classes called
+  cosmetics"): the same grid, stage and info panel, `state.Mode` picking what is in them (pieces with their stats and
+  WEARING, or looks with WORN / TAKE OFF? and COSMETICS beside the avatar, each drawn only on its own tab), and a mode
+  turned while the page is up stamps `ModeAt`, which `Parts.Dealt` deals the contents in again from while the stage
+  stays. The per-piece skin strip and USE AS COSMETIC are gone: a look is picked on COSMETICS. Story moments Skin,
+  Cosmetic, UseLook, Hat, Looks and HideSlot are the COSMETICS tab (`tools/uimatt/Equipment.story.luau`); renders in
+  `Assets/ui/equipment/preview/tab_cosmetics/`.
+- **Both columns work as the grid does** (2026-12-07, the user: a COSMETICS slot's press hid and showed it, so a double
+  press to take a look off hid and showed it again, and a slot could never be picked to overlap or paint): a slot's
+  press picks what it shows (a slot drawn bare, what it would draw) and puts its slot's cards on the grid, a double
+  press takes it out (WEARING) or off (COSMETICS). On COSMETICS, worn is what the avatar draws (`Parts.IsWorn`): a look
+  set on a hidden slot reads WEAR, the held piece drawn as itself reads WORN, and its TAKE OFF draws the slot bare
+  (HIDDEN), the one way to hide a slot; a look set leaves instead, the slot drawing its piece again. WEAR on what a
+  hidden slot would draw only shows it again.
+
+### COLORS: painting a cosmetic on the same page (2026-12-07, rendered in rur, not playtested)
+
+A look with colour slots (`TCosmetic.Colors`, the Witch Hat's HAT, RIBBON, TRIM; or a piece's own, `TEquipment.Colors`,
+on COSMETICS beside the cosmetics, with OVERLAP as a cosmetic has since 2026-12-07: COLORS is always OVERLAP's other half) is repainted on the COSMETICS tab
+(the COLORS pass, `ColorsCore`). Painting is a third state of that tab on the same three panels, the panels' contents
+swapping, never the panels: `state.IsPainting`, stamped `PaintingAt`, which the grid's tools and title, the info
+panel's rows and the description deal in again from. Code: `EquipmentController` (init: the picks, the throws, the
+roll, the asks and their Syncs, the pass; `Grid` the swatches and RANDOM / RESET; `Info` COLORS, the slot rows, UNLOCK
+COLORS; `Stage` each repaintable look on the avatar as a `lookPaint.Live`; `Flights` the paint thrown). Story moments
+Paint, PaintLocked, PaintPick, Random, Unlocked, PieceColors and PaintPiece (`tools/uimatt/Equipment.story.luau`, 1 s
+in so the swatches have dealt); renders, films and strips in `Assets/ui/equipment/preview/colors/` (`renders/`, `films/`, `stage_wave/` for the
+wave on the real hat, `harmony-12.png` for twelve RANDOM results on it).
+
+- **COLORS sits beside OVERLAP as TRY | SHOW does** (`DetailParts.Show`, two halves 22 apart), alone across the row
+  on a look nothing overlaps (an aura), as OVERLAP is on one with no colours; it reads DONE while painting, and on a cosmetic not got opens its bundle as the slab does. On the pad X is COLORS / DONE and B leaves
+  painting before it shuts the screen (`LobbyController`'s classes `GamepadController.Screen`: the selection lands on
+  the slot's swatch, the list walks the swatches, `PaintTools` and `PaintSlots`, and A presses what it is on there).
+- **A row a colour slot in the words' place**: a `DarkPlate` row with a gloss chip of its colour, the slot's name and
+  the swatch's (OWN COLOR for a slot's own) in gold, the slot being painted closed in its brackets; its chip swells as
+  its swatch changes. Rows are 18 apart (an Operate row 472 wide reaches 10 px up at a press).
+- **A swatch card is a colour, not a picture**: `ItemCard`, compact, its accent the swatch (edge, glow, plate), a
+  `FlatSlab` chip of it with no inset line (`FlatSlab`'s `Marks = false`), ORIGINAL first with the Replay mark. Four
+  across 22 apart and 25 down (a Take card 97 wide reaches 13 px). **No name on it**: four across, the longest names fit
+  only at 13 px, far under the 20 px floor (4.7 pt on the phone); the name is written out on the row as it is picked.
+  The lock is in the top right corner on every swatch but ORIGINAL until the pass is held.
+- **Without the pass a pick is a free try-on**: shown on the avatar, the preview and the rows, never sent; the slab is
+  the gloss Go slab saying UNLOCK COLORS with Roblox's glyph and the pass's price, opening its offer card. The pass
+  arriving sends the try-on (one Paint) and takes the locks off in the grid's diagonal wave: each lock swells and fades,
+  its card flashes, the slab flashes, the Index's Unlock sounds. No ring on each card: 28 rings at once crossed into a
+  net.
+- **With the pass every pick is sent at once** and the screen shows it at once; each Sync answers the oldest ask
+  (`asks`, Paint or Other), and only the last paint's answer is compared: refused, the picks go back to the server's
+  with the Denied gesture.
+- **A pick is thrown as paint** (5j): its card pops, flashes and rings in the swatch's colour, and ten squares in its
+  colour (a lifted shade, every fourth lifted further, a thin light edge so a black one reads) burst off the card over a
+  150 degree fan facing the avatar, hang, and are pulled into the look on cubics bowed as shares of the trip, S and C
+  mixed, their landings placed from 0.5 s to 0.9 s on a closing gap (`Parts.Timing.PAINT_LAND`, `PAINT_LAST`). The
+  first landing paints the look: the stage's wave rises through it (`lookPaint.Live:Set`), the look is knocked as if it
+  had just landed, the avatar cheers (at most once a second) and the art behind it cheers; the preview and the slot
+  pictures take the new colours (`GunPicture`'s `Paint`). Thrown all round the card, half the pieces went the long way
+  round and read as a scatter; pulled on 5j's s squared, a trip this short was crossed in its last frames, unseen
+  (`PULL_WARP` 1.1).
+- **RANDOM rolls like a reel slowing down**: every row flickers through swatches on ten steps whose gaps grow from 0.05
+  to 0.2 s, the slots stopping one after another, landing on `ColorsCore.Harmony` (a main colour, an accent across,
+  a third round or beside it a step lighter or darker, a trim that is a metal or neutral 65% of the time, earth tones
+  only beside their own); the die turns twice as it rolls, a Tick a step, and one throw from RANDOM in all three colours
+  paints the whole hat in one wave. RESET throws the own colours back the same way (its arrow turns back once); RESET
+  with nothing to reset is refused.
+- **What rur cannot show**: rur's viewports take an EditableImage's pixels once, so the stage's hat keeps its first
+  painting in the story's films (the pictures, new appearances each, do change). The wave itself is filmed on the real
+  meshes by `tools/ree/lookpaint.sh` (`stage_wave/`). The story's scale is fixed at 1, so a 960 x 540 render crops it.
+- **Sounds**: only existing cues (the click on every press, `UI.UpgradePick` Reroll on RANDOM and Tick on each roll
+  step, the look's rarity Pick as each throw's paint lands, Denied on a refusal, `UI.Index` Unlock as the pass
+  arrives). A paint splat on the landing and a shimmer on the wave would be new cues, for a listening round.
 
 ### The shop (2026-11-23)
 
@@ -14505,10 +14574,148 @@ The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from
   HUD's counter and the XP into the level plate through `GemPayout`, held back from both until each piece lands, the
   chip's figure counting up and its picture pulsing on each landing. Sound: Deal on the payout, Tick on each landing.
 - **The line under the panel**: gold for the idle move coming (the last minute before 19), pink for a move refused.
-- **The keeper's prompt** (`AfkController/Prompt`): Roblox draws nothing for a Custom prompt, so its key (`KeyBadge`,
-  the pad's glyph on a pad) and the prompt's own ActionText and ObjectText stand on a `DarkPlate` billboard over the
-  keeper's disc, growing in from 0.6. A tap presses it (`InputHoldBegin`). Studio's `screen_capture` does not draw a
-  BillboardGui made by client code (a plain red one did not show either), so it was judged in rur only.
+- **The keeper's prompt** (`UI/WorldPrompt`, every Custom prompt's look): Roblox draws nothing for a Custom prompt, so
+  its key and the prompt's own ActionText and ObjectText stand on a `DarkPlate` over the keeper's disc, with a picture
+  of what it gives hanging off the plate's far end (`PromptController.Draw(name, EIcons.Gem)`). It is a ScreenGui
+  placed over the part each frame (after the camera's step), never a BillboardGui: always-on-top billboards are drawn
+  nearest last, so a player's head tag between the camera and the keeper covered it (2026-12-06), and a ScreenGui is
+  drawn over every billboard. A new prompt in this look is a Custom-style ProximityPrompt in Studio and one
+  `PromptController.Draw(name, picture?)` from the system that answers it.
+- **Its motion, the Plate look picked off a bench of five (2026-12-06; the Dial, the Slab, the Marker and the old plate
+  lost)**: every frame is a function of one timeline of stamps (`WorldPrompt.Timeline`: arrive, hold, release, trigger,
+  leave), which the prompt's own events set, so `tools/uimatt/Prompt.story.luau` films the game's code from a script.
+  It grows in from 0.6 with the key (from 0.4), the words (sliding 20 px) and the picture following, the brackets
+  landing and one echo; waits still but for a sheen every 4 s (the key only answers the hand); a hold presses it in,
+  lights the key gold, runs two gold fronts from the key along the top and bottom edges (a hard step in the fuse
+  stroke's UIGradient moved by its Offset) to meet at the far end with a gold charge behind them, throws sparks off
+  the fronts, pulses the key on each of six ticks and trembles over the last 45%; let go short it drains in 0.3 s;
+  gone through it flashes, thumps, throws a gold echo and a burst of sparks, punches the key and the picture, closes
+  the brackets, and drains back a second later. It is drawn through a CanvasGroup only while it fades
+  (`Components.FadeGroup`), its clock runs only while something moves (`UiClock.Motion`, stirred by each event
+  and each sheen), and every property that moves hangs off a `vide.derive` of that clock, so through a hold the pieces
+  standing still (the words, the echoes, the flash) are written nothing. Its sparks keep their own shown flags and
+  skip their loop once the last one is dead: reading `Visible` back is an engine call.
+- **An echo off a wide piece grows by px on every side, on the piece's own corner**: scaled, the plate's outline ran
+  six times as far out at its ends as above and below it, and a corner grown with it read rounder than the plate
+  (both sent back).
+- `Show` yields while it measures the words (`GetTextBoundsAsync`), so `PromptController` marks a prompt as being
+  drawn and takes the plate down at once if it was hidden meanwhile.
 
-Story: `tools/uimatt/Afk.story.luau` (Rest, Enter, Payout, Idle, Failed, Covered, Prompt); renders in
-`Assets/ui/afk/preview/`.
+Story: `tools/uimatt/Afk.story.luau` (Rest, Enter, Payout, Idle, Failed, Covered, Prompt, Hold); renders in
+`Assets/ui/afk/preview/`. The prompt's bench: `tools/uimatt/Prompt.story.luau`, films in `Assets/ui/prompt/preview/`.
+
+## Kill All The Monsters: The offer card (`ShopController/Popup`, 2026-12-06, rendered in rur, loaded in a Lobby playtest)
+
+What the user asked, after Survive a Million Monkeys' weapons screen: a gun's price on the button that read LOCKED,
+a bundle's gun saying its bundle there and opening a card of that bundle over the screen, and a gun Roblox Plus members
+get free opening a Plus card the same way. Renders: `Assets/ui/offer/preview/` (story `tools/uimatt/Offer.story.luau`,
+the weapons screen's `Weapons.story.luau` with Gun FlareGun / DoubleAxe / Fireball and Plus No / Member).
+
+- **The bottom slab gets the gun, then equips it.** A gun not owned reads how it is got (`WeaponsController/Parts.WayOf`):
+  its price in Gems in gold (BUY's colour; Off while the Gems fall short, and a press shakes the slab), DAY n for a
+  daily prize, the bundle's own name in green with the shop's bag (MINOTAUR BUNDLE; never the gift box, which the user
+  read as free: the box is CLAIM FREE's only), GET ROBLOX PLUS in violet with Roblox's Plus mark (CLAIM FREE in green
+  for a member). The upgrade (its header, cost block and slab) is not drawn until the gun is owned (the user's round
+  2). The pad's A is the bottom slab, X the upgrade. **Classes and equipment the same way**: a class or a piece only a
+  bundle gives is sold on its EQUIP slab (the bundle's name, the bag, its card); a class not owned shows no upgrade
+  either. Anything sold later for Gems goes on that slab too, never a slab of its own.
+- **The card is the shop's own**, never one of its own: a class bundle's hero page (`Cards.Bundle`: its show, chips,
+  WORTH), the Starter Pack's and the Arsenal's cards, each `IsBare` (no price in its corner), with the gift and the
+  price grown in under it big (the gift on the left, as on every card) and the saving slapped on the price. The Plus card (`Cards.Plus`) is a hero-sized card of the
+  same parts: ROBLOX PLUS and MEMBERS GET IT FREE tags, the gun's name in his two lines, TIER n WEAPON, PLUS EXCLUSIVE
+  and its rarity, what its marks do as chips, its own model big in a sunburst (`Backdrop` theme `PlusGun`), swaying on
+  the card's idle clock (`PopupClock`, written only while it is up) and turning to the hand.
+- **No X.** EXIT stands where every screen's does, over the card's dim, from the first frame (it is the screen's own
+  way out staying lit), and goes back one step: the gift list first. A click on the dim shuts it too; a click on the
+  card never does (a `Catcher` button under the card takes it: its face is no button, and a click on its show fell
+  through to the dim).
+- **Nothing else is up behind it.** The screen that opened it leaves as it does when shut and comes back as it opens
+  when the card goes, on what it was left on (`WeaponsController`'s and the classes screen's cover: still counted as up,
+  so the lobby's HUD stays away and its blur and sound stay). The lobby's top row (level, Gems) stays, as the shop's.
+- **Juice**: the dim fades in, the card deals in as every card does (a drop and a fade, never a grow: its words would
+  snap), its title slides in from the left, its chips light in a wave, the price and gift grow in as it lands, a light
+  crosses the selling button every 3.5 s. Becoming a member with the Plus card up flashes the card and the button,
+  throws the cheer's ring, plays the index's unlock and turns GET PLUS into CLAIM FREE; a claim plays the purchase's
+  unlock on the weapons screen with its reveal.
+- **Particles in its theme over the whole screen** (`ShopController/Motes`, round 3, after Survive a Million Monkeys'
+  snow over its Snowmaker card): square motes over everything, a gun's by its first damage kind (embers rising for
+  Fire, frost falling for Ice, Poison, Lightning), a bundle's its own (the Minotaur's pink and gold sparks, the Lich's
+  slow green souls, the Starter Pack's confetti); a burst thrown off the card's edge as it lands, each spark born
+  outside the card's glow, staggered up to 0.16 s (all at once they drew the card's outline as two lines) and slowed by
+  drag, and another off GET PLUS as the player becomes a member. They fade with the dim and move on as it leaves.
+- **Its beats sound**: a reveal as the card lands (a Plus gun's by its rarity, a bundle's Legendary's), a deal as the
+  buttons grow in (with a little overshoot). The price and the gift grow and shrink in holders of their own: they
+  carry the hand's UIScale, and a second UIScale on one frame is ignored, so they once stood whole and went in a snap.
+- **Only the card is up**: the Gems counter goes too (the card sells for Robux), and comes back with the screen.
+- **Roblox's own marks stay flat** (Robux, and now Plus: U+E003 of Roblox's emoji font, `icons.py`'s `plus()`).
+  `Components.Mark` draws either a Picture or a flat mark, so a chip, a tag or a slab's glyph can name "Plus".
+- The classes screen's slab of a class a bundle gives (MINOTAUR BUNDLE, STARTER PACK) opens the same card.
+- **A pass opens its own shop card the same way** (`Cards.Pass`, `IsBare`; VIP's across the row), set lower than a
+  bundle's (`PASS_CARD_TOP`) so its price stands where theirs does: the painting's unlock opens the COLORS pass's
+  (`ShopController.ShowOffer("Colors")`, 2026-12-07). Its face is paint chips in the swatches' colours rising through
+  the dot field (`Backdrop` theme `Colors`, not yet shown to the user), its picture the pencil until `PaintPalette` is
+  rendered. Renders: `Assets/ui/shop/preview/colors_pass/`.
+- **A daily reward's gun goes to its day**: its DAY n slab (pink, the card's DAY chip, live) swaps to the daily
+  screen (`WeaponsController.DayAsked`, LobbyController's swapTo) opened on that day's week, and that day's card pings
+  twice once it is in place (`DailyRewardsController.Focus`, the card's `FocusDay`).
+
+## Kill All The Monsters: the leaderboards (`LeaderboardController`, 2026-12-06, rendered in rur, played in the Lobby)
+
+Asked for: the leaderboards in the LEADERBOARDS building, as Survive a Million Monkeys has them (two boards, the
+players on top as statues beside them for tribute), only two boards (waves and kills) with ALL TIME, WEEKLY and
+DAILY, "the most satisfying and juicier it can be"; not Ballarc's kind (its own backend, filters, run cards).
+
+| Piece | Where | What it is |
+| --- | --- | --- |
+| Data | `GlobalShared/Core/LeaderboardsCore` | the boards, the periods (QuestsCore's: a UTC day, a week from Monday), one OrderedDataStore a board and period |
+| Server | `GlobalServer/Services/LeaderboardService` | posting (the Game place's kills and waves, the lobby's all-time figures from the profile) and reading |
+| Screen | `LeaderboardController/Board` | the glass panel, `TabBar`, the rows in a `Scrollbar.Window`, the pinned own row |
+| Sign | `LeaderboardController/Sign` | the title running across the sign, lit over the bloom |
+| Statue | `LeaderboardController/Statue` | the #1's avatar on the plinth, its crown, the plaque |
+| Bench | `tools/uimatt/Leaderboard.story.luau` | Rest, Wake, Change, Weekly, Find, Empty, Loading; renders in `Assets/ui/leaderboards/preview` |
+
+- **Built from the shared parts**: the board is a screen like any other (`Components.Panel` in the board's colour,
+  `TabBar` with HALL OF FAME or RESETS IN at its right, the podium on `FlatSlab`s, the pinned row a pink `Slab` under
+  the hand), drawn on a SurfaceGui in PlayerGui so its tabs and pinned row take clicks and touches.
+- **A board wakes as a player comes near** (the camera within 75 studs of the room): the sign flickers on as a neon
+  tube does (the tubes through `LocalTransparencyModifier`, the words through the SurfaceGui's Enabled), the tabs come
+  in as a screen's do, and the rows deal in from the right one after another, each number counting up as it lands,
+  ticking (rising in pitch) for the first ten on the board nearer the camera only, the podium landing with a small pop.
+  A pick deals again. Past 95 studs it sleeps and nothing on it is written.
+- **A slide in is a decelerate with a fixed overshoot** (16 px): OutBack over 1100 px of travel threw every row a
+  tenth of the board past its place and cut off its rank. A pop on a row 960 px wide is a few percent, never the 16%
+  a card takes.
+- **A row that changes while watched is struck** (a white flash) and counts from its old number (from 0 for a new
+  player in it); rows are slots, so a player climbing two places strikes both.
+- **The pinned row** shows YOU, the rank (`#100+` past the rows read, `#-` with none yet), the player's head, name and
+  number; pressed, the list glides to their row (`Scrollbar.Follow`) and strikes it.
+- **The sign has a SurfaceGui of its own**: it moves every frame while near, and a write lays out its whole gui.
+- **The statue** is the player's real R15 avatar, layered clothing and all (never `fitBodyAsync`'s R6 body),
+  1.25 times life size, never colliding or queried. A new #1: the old statue sinks into the plinth, the new one falls
+  onto it, lands with the Gargoyle's square ring, a burst of the board's pixels and a thud, then cheers, and cheers
+  again every 9 to 15 s while near; a crown bobs over its head and pixels rise off the plinth.
+- **Everything drawn is made inside a `vide.mount`**: a board built outside one fails at its first derive ("cannot use
+  derive() outside a stable or reactive scope"). The plaque is made in the same mount and parented by it.
+- **A flicker's last step is written however the frames fall**: stepped only inside its window, the frame after the
+  last dark step could land past it and left both signs dark (seen in the first playtest).
+
+### Round 2 (2026-12-06): readable from the room, our own title, living statues
+
+The user, beside a screenshot of Survive a Million Monkeys' room: "the leaderboard is not really readable", "remove
+'hall of fame' and make the top left buttons take the entire horizontal space", "the top bars that show 'highest
+wave' and 'most kills' are an exact copy of samm", "it should appear its actual model with clothing and everything",
+"they should have an aura, like the one of the lich, but made for each leaderboard in a style that it's of them",
+"also they should have a cool animation".
+
+- **A board is read from across the room**: rows 58 px of a 733 px canvas (about a stud) with 32 px names and 34 px
+  numbers, dark words on light rows (the podium on its gold, silver and bronze), about seven in view. Small light
+  words on dark glass read as nothing at 20 studs. The period's clock moved into the column words' row.
+- **`TabBar.Fill`** spreads a bar's tabs over its whole width (a bar with no words at its right).
+- **The title is ours** (`Sign`): the board's mark (skull, wave flag) either side of its name, white rimmed in the
+  board's colour, a light crossing it every few seconds, on the plaza's studded band. Never another game's piece
+  restyled: its scrolling marquee leaning off a black box was the copy.
+- **The champion is the server's model posed by each client** (`Pose`: a keyed loop a board, Catmull-Rom between its
+  keys, written to the joints while near; `Aura`: Assets/effects/leaderboards, VFX.md 77; Animations.md 45), hovering over its plinth
+  and throwing its flare at its loop's peak. The crown is `ReplicatedStorage.Models.Leaderboards.Crown` when the place
+  has it (a Model, posed over the head, turning), the crown picture until then. Filmed by
+  `Assets/ui/leaderboards/preview_statues.sh` (a lobby dump and a statue serialized out of a playtest).

@@ -28,6 +28,7 @@ local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local sinks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.sinks)
+local swallows = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.swallows)
 local flaskFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flaskFx)
 local Ragdoll = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ragdoll)
 local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
@@ -357,6 +358,9 @@ type TCorpse = {
 	isBeheaded: boolean,
 	-- How fast it goes under, when not at SINK_SPEED (a body pulled under: Utils/sinks).
 	sinkSpeed: number?,
+	-- The jaws it is being drawn into and for how long (a Death's Head's: Utils/swallows).
+	swallow: (() -> Vector3?)?,
+	swallowAge: number?,
 }
 local CORPSE_STUB: TCorpse = {
 	model = nil :: any,
@@ -1216,6 +1220,17 @@ local function removeEnemy(
 			and not enemyData.IsBoss
 			and sinks.Near((cframe :: CFrame).Position)
 		if isPulled then isOverkill = false end
+		-- A body that dies in a Death's Head's jaws is drawn into them whole (swallows).
+		local mouth = if killerId ~= nil
+				and killerId ~= 0
+				and not clipCorpse
+				and not launch
+				and not isPulled
+				and isOnScreen
+				and not enemyData.IsBoss
+			then swallows.Near((cframe :: CFrame).Position)
+			else nil
+		if mouth then isOverkill = false end
 		local corpse = if killerId
 				and not clipCorpse
 				and killerId ~= 0
@@ -1225,6 +1240,10 @@ local function removeEnemy(
 			then startRagdoll(model, enemyData, killerPosition, cframe :: CFrame, launch)
 			else nil
 		if corpse and launch then launches.Fly(launch, corpse.body) end
+		if corpse and mouth then
+			corpse.swallow = mouth
+			corpse.swallowAge = 0
+		end
 		if corpse and isPulled then
 			-- No fall: it goes down into the floor in the pose it died in.
 			corpse.restingFrame = Ragdoll.TorsoFrame(corpse.body)
@@ -1601,6 +1620,15 @@ local function update(dt: number)
 		local body = corpse.body
 		local isGone = false
 		if corpse.sinkDepth < 0 then
+			local mouth = corpse.swallow
+			local isSwallowed = false
+			if mouth then
+				local age = (corpse.swallowAge or 0) + gameDt
+				corpse.swallowAge = age
+				local isLoose
+				isSwallowed, isLoose = swallows.Pull(body, mouth, gameDt, age)
+				if isLoose then corpse.swallow = nil end
+			end
 			Ragdoll.Step(body, gameDt, corpse.gravity or gravity)
 			local center = body.center
 			local moved = center - corpse.probedAt
@@ -1619,7 +1647,9 @@ local function update(dt: number)
 					* rig.limbRest[limb]
 			end
 
-			if body.isSettled then
+			if isSwallowed then
+				isGone = true
+			elseif body.isSettled then
 				-- Fell into nothing (off the map, into the void): gone now rather than sinking under no floor.
 				isGone = not body.hasLanded
 				corpse.restingFrame = torsoFrame

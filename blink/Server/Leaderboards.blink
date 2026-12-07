@@ -1,0 +1,29 @@
+-- To every player in the lobby (LeaderboardService), as a board is read and has changed, and to one player as they
+-- join: a board (LeaderboardsCore.Index: Kills then Wave, each AllTime, Weekly, Daily) and its rows from the top, each
+-- player's UserId, username and value in the same order.
+-- (board, userIds, names, values)
+event Board {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, f64[], string[], u32[])
+}
+
+-- To one player in the lobby, as each board is read: where they stand on it. Rank 0 is past the rows read
+-- (LeaderboardsCore.FETCH), with their value still given (0 for none yet).
+-- (board, rank, value)
+event Own {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u32)
+}
+
+-- To one player in the lobby, as they are first seen #1 on a board of a stat whose crown they did not hold
+-- (LeaderboardService): the crown's cosmetic Id (ECosmeticsIds), which their receipt shows.
+event Crowned {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

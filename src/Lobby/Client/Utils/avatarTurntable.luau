@@ -5,7 +5,8 @@
 -- throws it spinning, and let go it comes home to face the lens); a click makes it cheer (a hop, a whole turn, Roblox's
 -- cheer clip and a ring across the floor).
 --
--- The avatar is turned on RenderStepped, connected only while its stage is up.
+-- The avatar is turned on RenderStepped, connected only while its stage is up. Its ViewportFrame spans the whole page
+-- round the square it is framed in, so a tall hat or spread wings are never cut off: the UI beside it draws over it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -17,6 +18,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local InertialBlend = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local avatarClips = require(script.Parent.avatarClips)
+local pageSpread = require(script.Parent.pageSpread)
 local Turntable = require(script.Parent.turntable)
 
 local create = vide.create
@@ -46,6 +48,9 @@ local Turn = table.freeze({
 	GRAB_SPARE = 20,
 })
 
+-- The page the stages stand on: his 1920 x 1080, wider by pageSpread on each side.
+local PAGE = Vector2.new(1920, 1080)
+
 -- His rings and floor, sampled off his art: the outer ring's lavender, and how faint each fill and edge is.
 local Colors = table.freeze({
 	OUTER_RING = Color3.fromRGB(139, 111, 211),
@@ -58,24 +63,28 @@ local Colors = table.freeze({
 local FLOOR_IMAGE = "rbxasset://textures/whiteCircle.png"
 -- The folder a copied body's worn pieces and class marks hang in (EquipmentWearController's).
 local WORN_FOLDER = "Equipment"
+-- Where both stages (the CLASSES page's, the EQUIPMENT and COSMETICS pages') stand the avatar, in px of the page from
+-- its top: the square it is framed in (its top and side), where the feet stand in it, how tall the body is, and the
+-- floor's middle under the feet. One for every tab, so changing tabs never moves the avatar.
+local STAND = table.freeze({
+	VIEW_TOP = 330,
+	VIEW = 520,
+	FEET = 500,
+	BODY = 380,
+	FLOOR_Y = 830,
+})
 
--- Where a stage stands its avatar, in px of its screen from the stage's top: the square frame's top and side, where
--- the feet stand in it and how tall the body is; the floor's middle and size and its outline's width; and how far
--- above its place the avatar starts as it drops in (every screen's pieces come in from above, ScreenMotion).
+-- A stage's floor under its avatar (STAND), in px of its page: its size and its outline's width; and how far above its
+-- place the avatar starts as it drops in (every screen's pieces come in from above, ScreenMotion).
 export type TFrame = {
-	ViewTop: number,
-	View: number,
-	Feet: number,
-	Body: number,
-	FloorY: number,
 	FloorSize: Vector2,
 	Edge: number,
 	DropFrom: number,
 }
 
 -- The art behind a stage's avatar, in px of its screen from the stage's top, x from its middle: the look
--- (Showcase.LOOKS), his rings' middle and radii, the Showcase look's size, the floor's middle and size, and the edges'
--- width; how far in it is (0 to 1), its size as it grows in, the picked thing's colour, when it was last cheered and
+-- (Showcase.LOOKS), his rings' middle and radii, the Showcase look's size, the floor's size (its middle is STAND's),
+-- and the edges' width; how far in it is (0 to 1), its size as it grows in, the picked thing's colour, when it was last cheered and
 -- whether its stage is up.
 export type TArt = {
 	Look: string,
@@ -83,7 +92,6 @@ export type TArt = {
 	OuterRadius: number,
 	InnerRadius: number,
 	Diameter: number,
-	FloorY: number,
 	FloorSize: Vector2,
 	Edge: number,
 	Shown: () -> number,
@@ -103,11 +111,16 @@ export type TSpec = {
 	Frame: TFrame,
 	-- Whether a cheer's ring runs across the floor (his rings' floor; every other look ripples its own).
 	HasFloorRing: boolean,
+	-- How high a copy's pose holds it over the floor at rest at the lowest of its bob (studs: a glide, a broom), taken
+	-- off where it stands, so a flyer never sinks under where a standing body stands and only its motion says it flies.
+	-- Nil for none.
+	Hover: ((copy: Model) -> number)?,
 }
 
 local avatarTurntable = {}
 
 avatarTurntable.FLOOR_SEGMENTS = Turn.FLOOR_SEGMENTS
+avatarTurntable.STAND = STAND
 avatarTurntable.WORN_FOLDER = WORN_FOLDER
 
 -- A straight stroke from `from` to `to`, `width` px thick.
@@ -183,7 +196,7 @@ function avatarTurntable.Art(spec: TArt): ({ Instance }, Frame?)
 		local back, front = Showcase.Build({
 			Look = spec.Look,
 			Diameter = spec.Diameter,
-			Floor = spec.FloorY - spec.RingsY,
+			Floor = STAND.FLOOR_Y - spec.RingsY,
 			FloorSize = spec.FloorSize,
 			Accent = spec.Accent,
 			Shown = spec.Shown,
@@ -227,7 +240,7 @@ function avatarTurntable.Art(spec: TArt): ({ Instance }, Frame?)
 		create("Frame")({
 			Name = "Floor",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, spec.FloorY),
+			Position = UDim2.new(0.5, 0, 0, STAND.FLOOR_Y),
 			Size = UDim2.fromOffset(spec.FloorSize.X, spec.FloorSize.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = spec.Grown }),
@@ -262,8 +275,13 @@ end
 function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	local layout = spec.Frame
 	local shown = spec.Shown
+	-- The view is centred on the square the avatar is framed in and reaches every edge of the page from there, its lens
+	-- widened to match: the square's part of it is drawn exactly as a square view with Turn.FOV would draw it.
+	local middleY = STAND.VIEW_TOP + STAND.VIEW / 2
+	local viewHeight = 2 * math.max(middleY, PAGE.Y - middleY)
+	local fovDeg = 2 * math.deg(math.atan(math.tan(math.rad(Turn.FOV / 2)) * viewHeight / STAND.VIEW))
 	local world = create("WorldModel")({})
-	local camera = create("Camera")({ FieldOfView = Turn.FOV })
+	local camera = create("Camera")({ FieldOfView = fovDeg })
 	local hop, strikeHop = Hand.Kick(Turn.HOP_PERIOD, Turn.HOP_DAMPING)
 	local ring, configureRing = spring(function()
 		return 1
@@ -287,10 +305,11 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		model:PivotTo(base * CFrame.Angles(0, math.rad(yawDeg), 0))
 	end
 
-	-- Stands `copy` with its feet on the floor, facing the lens, and frames it so its body is layout.Body px tall
-	-- with the feet layout.Feet px down the frame. Measured without what it wears: a tail, a spider's legs or a tall
+	-- Stands `copy` with its feet on the floor, facing the lens, and frames it so its body is STAND.BODY px tall
+	-- with the feet STAND.FEET px down the frame. Measured without what it wears: a tail, a spider's legs or a tall
 	-- hat would shrink the body to fit them in, and one body stands at one size on every stage. A body a class grows
-	-- (TClass.BodySize, Model:ScaleTo) is framed at an avatar's own size, so it stands that much taller.
+	-- (TClass.BodySize, Model:ScaleTo) is framed at an avatar's own size, so it stands that much taller. A hovering one
+	-- (spec.Hover) stands that much lower.
 	local function stand(copy: Model)
 		copy:PivotTo(CFrame.identity)
 		local worn = copy:FindFirstChild(WORN_FOLDER)
@@ -298,11 +317,12 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		local box, size = copy:GetBoundingBox()
 		if worn then worn.Parent = copy end
 		local height = math.max(size.Y / copy:GetScale(), 1)
-		base = CFrame.new(0, size.Y / 2 - box.Position.Y, 0)
+		local hover = if spec.Hover then spec.Hover(copy) else 0
+		base = CFrame.new(0, size.Y / 2 - box.Position.Y - hover, 0)
 		place()
 
-		local distance = height * layout.View / (2 * layout.Body * math.tan(math.rad(Turn.FOV / 2)))
-		local middle = (layout.Feet - layout.View / 2) / layout.Body * height
+		local distance = height * STAND.VIEW / (2 * STAND.BODY * math.tan(math.rad(Turn.FOV / 2)))
+		local middle = (STAND.FEET - STAND.VIEW / 2) / STAND.BODY * height
 		camera.CFrame = CFrame.lookAt(Vector3.new(0, middle, -distance), Vector3.new(0, middle, 0))
 	end
 
@@ -330,7 +350,7 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		-- Pointer px to the stage's design px: the frame's drawn width against its design width.
 		Scale = function(): number
 			local width = if frame then frame.AbsoluteSize.X else 0
-			return if width > 0 then width / layout.View else 1
+			return if width > 0 then width / STAND.VIEW else 1
 		end,
 		IsActive = spec.IsActive,
 		Reset = spec.Avatar,
@@ -338,8 +358,8 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		OnClick = cheerOn,
 	}, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromOffset(layout.View / 2, layout.Feet + Turn.GRAB_SPARE),
-		Size = UDim2.fromOffset(layout.View * Turn.GRAB_WIDTH, layout.Body + 2 * Turn.GRAB_SPARE),
+		Position = UDim2.fromOffset(STAND.VIEW / 2, STAND.FEET + Turn.GRAB_SPARE),
+		Size = UDim2.fromOffset(STAND.VIEW * Turn.GRAB_WIDTH, STAND.BODY + 2 * Turn.GRAB_SPARE),
 		ZIndex = 3,
 	})
 
@@ -396,8 +416,8 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	frame = create("Frame")({
 		Name = "Avatar",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, layout.ViewTop),
-		Size = UDim2.fromOffset(layout.View, layout.View),
+		Position = UDim2.new(0.5, 0, 0, STAND.VIEW_TOP),
+		Size = UDim2.fromOffset(STAND.VIEW, STAND.VIEW),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		-- The ring a cheer sends across his floor; the other looks' floors ripple of their own.
@@ -405,7 +425,7 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 			return Colors.FLOOR_EDGE_TRANSPARENCY + (1 - Colors.FLOOR_EDGE_TRANSPARENCY) * ring()
 		end, {
 			Name = "Ring",
-			Position = UDim2.fromOffset(layout.View / 2, layout.FloorY - layout.ViewTop),
+			Position = UDim2.fromOffset(STAND.VIEW / 2, STAND.FLOOR_Y - STAND.VIEW_TOP),
 			Visible = function()
 				return spec.HasFloorRing and isRinging()
 			end,
@@ -418,10 +438,13 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		}),
 		create("ViewportFrame")({
 			Name = "View",
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.fromOffset(0, math.round(-layout.DropFrom * (1 - shown()) + hop()))
+				return UDim2.new(0.5, 0, 0.5, math.round(-layout.DropFrom * (1 - shown()) + hop()))
 			end,
-			Size = UDim2.fromScale(1, 1),
+			Size = function()
+				return UDim2.fromOffset(PAGE.X + 2 * pageSpread.Spread(), viewHeight)
+			end,
 			BackgroundTransparency = 1,
 			BackgroundColor3 = Color3.new(),
 			Ambient = Turn.AMBIENT,

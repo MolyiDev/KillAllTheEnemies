@@ -106,4 +106,5 @@ return table.freeze({
 	AbilityCorpseLance = "AbilityCorpseLance",
 	AbilityGraveGrasp = "AbilityGraveGrasp",
 	AbilityDoomsday = "AbilityDoomsday",
+	PassiveDoomWhite = "PassiveDoomWhite",
 })

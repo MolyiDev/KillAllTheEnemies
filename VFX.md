@@ -4890,7 +4890,7 @@ juicier it can be". Kit `AxeFx` (`Assets/effects/axe`, its README), drawn by `sr
 of its edges white-hot, cooling through the ember its mask glows in to its rage's blood red.
 
 **The combo** (`AxeCore.Kind`): a full sweep to the left, one to the right, left, right, and every fifth swing an
-overhead slam forward (the user's, round 2). A sweep cuts the whole front (90 degrees either side of the aim, out to 34
+overhead slam forward (the user's, round 2). A sweep cuts the front (70 degrees either side of the aim since the balance change of 2026-12-06, 90 before, out to 34
 studs, dealt 1.5 past); its blade crosses from one edge to the other in 0.14 s and throws a slash on out at 260 studs a
 second, and each body is hit when the slash reaches it (`AxeCore.SweepAt`), so the light and the blow arrive together.
 The slam lands 0.36 s after the press where the head hits the floor 6.5 studs ahead (where the blade really lands,
@@ -5813,3 +5813,301 @@ No square ring on its small moments (a hop, a clatter): a small hit's square rin
 the bricks through the real `reviveFx`. Not seen: a real avatar on it, first person (the broom under the camera when
 looking down), in Studio, any sound. The six templates are in the Lobby place (put in through `tools/studio_mcp.py`,
 not saved by me); the Game place still lacks the whole kit.
+
+## 71. Kill All The Monsters: the AFK world's floating beds, held up by a force (built 2026-12-06, filmed in ror, run in an AFK playtest)
+
+`src/Lobby/Client/Controllers/AfkController/Levitation.luau`, built in code (no templates), on the house look's
+sprites (section 30's `soft`, `frame`, `block`). Each bed bobs 0.6 studs over 4.6 to 6.4 s with a 1.1 degree sway, on
+the server's clock so every player sees it at one height; under it a field of light (soft light and a square edge,
+flat, the bed's size), a shaft of soft light below and pixels pushed down out of it. At the bottom of each bob the
+field catches it: the field flashes (its emitters' `Brightness`, which lights the particles already out), and a
+square wave and a puff of pixels drop away (`fxBudget.Emit`). Films: `Assets/models/Lobby/AfkWorld/preview/`.
+
+- **A flat sprite moving off true vertical turns toward its slant** (ror's particles.rs, which follows Studio): within
+  2.5e-7 rad of straight up or down its turn comes from its emitter's axes, past that from the motion. A field that
+  swayed with its bed drew every square as a diamond turned a different way each moment. The field rides the bed's
+  rise and fall but never its sway, and its flat layers come off an Attachment turned to face down (off a Part's face
+  they were turned anyhow).
+- **A field is particles, not a SurfaceGui**: an image on a part's underside barely drew in ror and cannot be flashed
+  as a light; a flat soft particle can, through `Brightness`.
+- **Size a field below the gap between neighbours** (0.7 of a bed): three beds side by side at 0.85 drew one bar.
+
+## 72. Kill All The Monsters: the Lich's floating crown, burning at its points and taking the souls of its kills (built 2026-12-06, filmed in ror, played in a Lobby playtest by probe)
+
+The crown every Lich has over the head (PlanAbilities.md, "The Lich's own look"; the model is Models.md 53), asked for
+as "the most satisfying and juicier it can be". Moved by `EquipmentWearController/Crown` (a class mark,
+`TClass.Marks`, as the Minotaur's horns and tail are), its templates in the Lich's kit (`Assets/effects/lich`,
+`Crown*`), drawn through `lichFx`. Its colour is the crown's own violet (its glow mask's ramp), never the bones' soul
+blue.
+
+| Moment | What it draws |
+| --- | --- |
+| Always | a tongue of violet fire licking off each of its six points, locked (`CrownPoint` `Flames`, violet from the root: born white they read as a white box over every tusk), a mote now and then; round the crystal a breathing halo, glints and a drip of pixels (`CrownCrystal`); under the band wisps and a deep shade left where it floats, more the faster it goes (`CrownWake`); the emissive mask and a violet light in the crystal breathing |
+| Its body comes in | the crown grows out of nothing over 0.75 s, turning once, the crystal a beat after; a flash, a ring of violet fire and hanging pixels (`CrownForm`) |
+| A kill of its Lich's | the body's soul flies to the crystal on a curve bent up and to a side, quickening in, a hot head with a ribbon and shed pixels (`CrownSoul`, `CrownSoulTrail`); caught, a blink and pixels (`CrownCatch`), the crystal flares, the fire surges, the crown bobs |
+| Corpse Lance, the Grasp | the crown hops and twirls (the other way each cast), its fire blazes (`Blaze`), the crystal lifts, grows and spins up, the glow goes to about 2.3 from 0.7; `CrownFlare` at the crystal, a blink at every point |
+| The Doom mark lands | the crown nods toward the new body, the crystal flares, a small `CrownFlare` |
+| A blow taken | knocked aside and down, its light dimmed a moment |
+| Doomsday | it climbs 1.3 studs, spins (3.2 radians a second, eased in) and blazes while the guards stand; the ray kicks it back with the biggest flare; at the end it settles onto its whole turn, facing front |
+| Its body down | nothing burns: a hidden crown (the body's bricks are its look) feeds nothing and its souls are let go |
+
+How it moves: it rides the root, and everything it does is in the root's own space: the hat point worked out down the
+body's joints (root, waist, neck) and followed on a stiff spring, a trail of at most 0.15 studs and a lean of at most
+8 degrees from the body's eased velocity (a spring that overshoots once as it stops), a third of the head's pitch and
+roll, tilted back 6 degrees, bobbing at 0.37 Hz (the glide's is 0.5). The crystal's lift and growth are inside
+make_crown.py's check_crystal over every flare and bob (0.34 clear at the worst, the check asks 0.3). A size and a glow
+are written only when they change.
+
+**Round 2** (the user: "it goes too behind of the player while moving, it looks too goofy instead of something cool.
+Also it kinda lags / snaps"). The first build chased the hat point through the world on a loose spring (its lag
+eased toward 0.45 studs) and leaned 0.5 radians a stud of that lag (up to 18 degrees), and the root's place comes in
+uneven steps, so the lag jumped. Then the head read against the root jumped up to 0.3 studs a frame at a run (the two
+from different moments). Measured in a Lobby playtest at a run (33 studs a second): behind the hat point 0.25 studs at
+most, the biggest frame-to-frame jump (second difference in the root's space) 0.012 studs, mean 0.0025, against 0.066
+and 0.0084 with the head read directly. **A thing floating on a body follows it in the body's space, its motion from
+the body's velocity, never by chasing its place through the world; a point on the body is read down its joints.**
+
+Films: `Assets/effects/lich/preview_crown.sh` (the stand-in of `make_crown_worn.luau`, the uploaded meshes, the real
+Joints, Crown, Glide and aura; every cue played in turn) into `preview/crown/match`, `close`, `front`. Played in a
+Lobby playtest through the real network: casts hop it (1.56 to 1.84 studs over the head's centre), twirl it 30 to 37
+degrees and flare it to 2.3; Doomsday held it 1.35 studs higher, spinning about 185 degrees a second, flared to 4 at
+the ray, and set it back facing front. Not seen: a soul from a real kill in a playtest (filmed only), a phone, many
+Liches at once, and any sound (no cue is named yet).
+
+## 73. Kill All The Monsters: the Harpoon Gun, a harpoon that skewers a line of bodies, drags them and slams them (built 2026-12-06, filmed in ror, fired in a Lobby playtest by probe)
+
+The tier 4 Epic, the Arsenal Bundle's (PlanWeapons.md, Models.md 55). Asked for "the most satisfying and juicier it can
+be". `Client/Utils/harpoonFx` on the kit `HarpoonFx` (`Assets/effects/harpoon`, its README), driven by
+`HarpoonController`; its colours are its own (section 46): the blades' white-hot steel, the sea teal of its housing as the
+spray of the air that drives it, a deep sea teal for the shade, and the red of its line. The mechanic and the look were
+built together on `HarpoonCore`'s beats, so the server's hits and what is drawn land together.
+
+| Moment | What it draws |
+|---|---|
+| The shot | the air letting go at the muzzle (`Launch`: a white heart, short long bars, a fat ring round the muzzle, sea spray in a narrow cone, a mist that hangs, steel sparks); the gun kicks as a rifle (WeaponController: a spell carried in a gun hold kicks as a gun does); the gun's own harpoon is gone and its reel spins as the line pays out (harpoonAction) |
+| The flight | a copy of the gun's own harpoon, 1.5 times its size, rolling a little, a white-teal streak (`Streak`) and spray shed off its head that hangs and falls (`Wake`); the red line from the muzzle to its eye (`Line`, a row of 14 Beams: its first rides the muzzle Attachment itself, so it never trails the gun), whipping out in a wave that dies over 0.35 s |
+| A body reached | `Thunk` at its chest: a heart, long bars on along the shot, steel sparks and spray out of the far side, rust gore pixels, the deep shade; the shooter's view jolts. The body is thrown onto the shaft over 0.07 s and rides it (`Bodies.Drive`, every client), its chest on the line, leaning back off it with its feet trailing, its face to the gun, wobbling. From its first body the harpoon drags at 120 studs a second (HarpoonCore `DRAG_SPEED`), the line humming taut, dust, chips and scraping sparks under the pile (`Drag`) |
+| The stop | the head bites into the wall or the floor (`Sink`) and shivers; the pile is crushed onto it over 0.06 s; then the slam in beats sized to its reach (`Slam`: its first frame's long bars light and deep, then the glow, rays, sparks flung past it, a crown of sea spray that falls back and a body of big slow pixels, then a shell that jumps and hangs, chips and pops, then glints, dust, mist and a wet deep stain); its square ring on the floor at the reach dealt (`Ring`, `RingCrumbs`), dust thrown flat round it, a crater of the floor's own chunks (more for a bigger pile) and its bricks thrown, a teal-white light; the view shakes by how near it is, harder for a bigger pile; the line runs on and goes slack, easing in over 0.12 s. What it kills is thrown out of it (`blasts`); the survivors drop back onto their feet over 0.22 s and are given back to the crowd |
+| Home | 0.08 s later the harpoon tears out (`Rip`), the reel taking the slack taut over 0.1 s, and is reeled home tail first at 260 studs a second, accelerating, the reel winding back; it slides into the muzzle, knocks past its seat and rocks (harpoonAction), with a puff and sparks (`Seat`). Only then can the next be fired (HarpoonCore.HomeAfter, the server's and the trigger's) |
+
+- **Nothing is made a shot**: the flying copy (with its eye and streak) is kept per harpoon piece and the line's 14
+  Beams and 15 Attachments as a row, both taken again by the next shot; the wake and the dust under the pile are kept
+  emitter copies (kitLayers.CopyOf keeps every copy's emitters for good). The drawn tip, the stop and the drawn way are
+  worked out once a frame or once a line, not once a body.
+- **The shooter's own shot flies ahead of the server's word.** It is drawn as fired, down the line this client works out
+  (HarpoonCore.Line on its own cast); the bodies on it come with `Weapons.Harpooned` a round trip later. Its drawn tip never
+  goes back: told late of a body it has passed, it stalls until the dealt tip catches it up, which reads as a hitch on the
+  impact. Everyone else's is drawn from the server's word alone.
+- **What the first renders sent back** (`preview/`, before and after the same day): a thin square ring puffed down the
+  shot and one across each body read as panes of glass from over the shoulder (section 60's rule, again): gone. A pale
+  glint along the taut line made it the Laser Cannon's beam: the line is unlit red. At a shot every 0.6 s the slam's
+  hanging pixels and a crater of its whole reach filled the floor and the air round the holder with confetti and
+  rubble: the slam is drawn for 14 studs and grown to its reach (was 10), with about half the pixels, shorter lives, and
+  a crater of 3 studs and 0.8 more for each body carried.
+- **The user's first round (2026-12-06)**: "it goes a little bit slow" (it flew 150 studs a second and dragged at 46,
+  under a walking body's speed cap: now 220 and 120, the carried bodies let past the cap, and it is home in about half a
+  second at 25 studs); "on impact the string is curved in a snap and then made straight again" (the slack was switched
+  on at the stop and off at the tear: now eased in and taken taut by the reel); "I can shoot again while the other is
+  still flying" (one harpoon out at a time, on the trigger and the server: `WeaponController.SpellReady`, HarpoonCore
+  `HomeAfter`). A playtest probe held the trigger 4 s: 8 fired, 8 slammed, none while another was out.
+- **Not seen yet**: the real first person (the launch is drawn at 0.3 there, and the copy grows out of the copy's small
+  harpoon; the line's near end thins to 0.05), a match (the drag through a real crowd of skinned rigs, and the slam with a
+  pile of eight). Its sounds shipped the same day (Sounds.md, the Harpoon Gun: `Client/Utils/harpoonSounds` on this
+  module's hooks, which keep it silent itself).
+
+Seeing it: `Assets/effects/harpoon/preview.sh` from the repo root (`play`, `side`, `sideslow`, `wall`, `wallslow`, `top`,
+`gun`), the game's own model with its meshes and colour map from local files. The templates are in both places' Studios,
+saved (`harpoon_effects.luau`, run through `tools/studio_mcp.py run game|lobby ... --save`). In a Lobby playtest a
+probe took the gun at a booth (`Range.Try`) and held the trigger: seven harpoons in four seconds, every one slammed,
+dummies thunked and counted onto the shaft, no error. The capture was not looked at (the MCP's draws the world black).
+
+## 74. Kill All The Monsters: the Skull Staff, flaming skulls that hunt and a Death's Head that chomps (built 2026-12-06, filmed in ror, cast in a Lobby playtest by probe)
+
+The Lich bundle's tier 4 Mythic (PlanWeapons.md, Models.md 54), asked for as "the most satisfying and juicier it can
+be". Kit `SkullFx` (`Assets/effects/skull`, its README) in the Lich's violet over the house look, drawn by
+`src/Global/Client/Utils/skullFx.luau` from `SkullStaffController`; the motion is `skullStaffMotion` (Animations.md
+42), the rules `SkullStaffCore` (a hunt planned by the server from its bodies, Balance.md section 3).
+
+| Moment | What it draws |
+| --- | --- |
+| Carried | the staff's own mask glowing violet, heated by each cast (`gunSpin`), its crystal spun up and coasting; `Held` in a box riding the skull: embers rising, violet wisps out of its mouth, and while the Death's Head is due soul fire licking up off it; the spine's five discs lit one more a cast, pulsing when the next cast is the Death's Head, flaring and going out as it goes |
+| A cast | the staff rears and lunges, its jaw snapping open (0.14 s); `Mouth` at the fangs (a white-violet heart, a fat square ring thrown ahead, fire sprayed out with its deep third, embers, a dark puff); three skulls grow out of the jaws from a third of their size over their fan, spread 34 degrees either way and rising |
+| A skull | the staff's own horned skull as a model of its own (Models.md 58, since 2026-12-06; 19 block Parts before): 0.9 studs across and 1.4 from chin to crown, its horns swept back, a seam burning over its crown and down its back and a vent of fire under the back of its head (it is seen from behind by its caster), its mask held lit, a jaw that opens 45 degrees over the last 45% of each hop and snaps on the bite; its fire born through the whole braincase (the `Flame` emitters on its unseen core, a box's volume) and left behind it cooling to night, a deep third, embers, its glow, a `Streak` ribbon behind its curve, a small light; it wobbles about its way |
+| The hunt | each skull steered on a cubic curve from where it is (and how fast it goes) onto the body it is after as drawn this frame, landing on the bite's beat from the server's plan; a skull with no word yet drifts on and waits, one with no body to hunt flies at the aim and burns out there |
+| A bite | `Bite` along its way at the chest: a heart, two short bars as the jaws close, violet paint pixels flung on through with their deep third, bone flecks, a small square ring, embers; a small light (9 studs); the skull jerked by it and turned on its next body; what the bite kills is thrown on along the skull's way (`blasts`, its middle 1.5 studs behind the body) |
+| The end of a hunt | it rises a moment and goes up in `BurnOut` (a puff of violet fire, its deep third, embers, a wisp) |
+| The Death's Head, growing | the staff raised, its jaw gaping: a giant skull (the same model at 3.8 times, 5.3 studs from chin to crown, `HeadFlame` through its braincase) grows in the jaws from 12% to 55% over 0.55 s, trembling as it fills; `Gather` (a sphere of motes, streaks and souls drawn into it); its light swelling; the holder's own lens held 6 degrees wider (`fovPunch.Hold`) |
+| Let go | `HeadRelease` along its way (a heart, a fat ring, long bars light and dark, fire thrown out, a dark puff); the lens shut with a jolt and a buzz for its holder; it swoops down from the raised jaws onto its line over 0.45 s growing to full size |
+| Flying | down its line at 16 studs a second, bobbing, chomping every 0.38 s, its jaws snapped on each body it closes on (`Chomp` at the chest: a heart, bars, paint pixels and their deep third, bone flecks, souls; a 14 stud light; a shake by distance); what dies in its jaws is drawn into them and gone (`swallows`, `Gulp`: a flash and souls let out) |
+| Bursting | where it stops: `HeadBurst` in beats (a heart, a bloom, long bars light and dark, the explosion's glow in violet, a shell that hangs, a body of big violet paint cooling to night, sparks flung on, souls rising, glints, bone, smoke) over the Lich's blow on the floor (`lichFx.Blow`: its square ring, a crater with cracks of glowing squares, 14 bricks, 10 bones); its skull and its jaw flung apart and tumbling down; its eight skulls let out all round, rising, then hunting; a shake by distance |
+
+What the films sent back (`Assets/effects/skull/preview.sh`, read frame by frame):
+
+- **A skull whose plan is in when its fan ends never began its first hop** and stood on its body in one frame (a white
+  streak from the staff to the crowd): the fan and the hunt are two states (`IsHunting`), the hop begun as one ends.
+- **The Lich's blow light reaches 34 to 40 studs.** Used for every bite it washed its holder and the whole crowd violet
+  for a second after a hunt. A bite and a chomp have a small light of their own (9 and 14 studs, 0.22 s).
+- **Seen from behind, where its caster's camera sits, a block skull is a pale box.** The Death's Head's back was a
+  plain slab with fire coming off one point over it. Its fire is born through the whole braincase now (emitters on the
+  part, not an attachment), and a darker nape, a ridge and temples make the back a head.
+- **A kill thrown from the middle of a blast has no way to go**: the bite's throw sat exactly on the body, and its
+  kills flew back at the player. The throw's middle is behind the body along the skull's way.
+- **A head let out of a raised staff is 4 studs over its chest-high line**: dropped onto it in 0.15 s, it fell past the
+  holder's hand. It swoops down over 0.45 s as it goes.
+- **Skulls born full size at the fangs stood on the staff's own skull.** They grow out of the jaws.
+- **First person** (Viewmodel.md 22): the skull out at the right a third of the way to the edge, at the crosshair's
+  height; nearer the middle it stood over the crowd.
+
+**Played** in the Lobby's range by probe (2026-12-06): the Tool handed over (`Range.Try`), the trigger held for 9 s,
+up to 285 skull parts drawn at once, the dummies bitten for 112, a Death's Head out, no error in the output; one
+picture through Studio's capture. **Not seen**: a match (the swallow lives in EnemiesController, which the range does
+not run: its dummies ragdoll), the Game place, its cost in ree (3 parts a skull since the model of 2026-12-06, 19
+before, moved in one `BulkMoveTo` a frame; up to 60 skulls). Its sounds (2026-12-06) are `Client/Utils/skullSounds` on `skullFx`'s hooks (`OnCast`, `OnBite`, ... `OnBurst`):
+Sounds.md section 8, the Skull Staff.
+
+## 75. Kill All The Monsters: the Flare Gun, a flare that sticks and a fire that travels (built 2026-12-06, filmed in ror, fired in a Lobby playtest, its fire run in a Game playtest by probe)
+
+`Client/Utils/flareFx` on the kit `FlareGunFx` (`Assets/effects/flare`, its generator's docstring lists every template),
+asked for as "the most satisfying and juicier it can be". Signal red for the flare (a pink-white heart, red, crimson,
+their deep and dark), a fire's gold to ember for what burns, a pink smoke: apart from the Fireball's orange ball and the
+burn tint's orange. Picked from the data, as every gun's look is: a shot that flies with no blast, bolt, lob or spell,
+whose marks burn (`flareFx.IsFlare`). Silent until its sound round.
+
+- **The muzzle**: a red-white heart and long bars bright and deep red on the first frame, a thin square ring thrown ahead,
+  thick sparks flung forward with deep red pixels on their flight, a roll of pink smoke out of the bell and a darker one a
+  beat behind, a red light. Its first sizes (a bloom of 3.4, bars 1.7 at 40 to 70 studs a second) filled half a close
+  frame: 2.5 and 1.0. Its deep pixels first flew slow and big and hung beside the muzzle as dark squares: now on the
+  sparks' flight, gone with them.
+- **The flight**: a copy of the gun's own shell, 1.6 times its size, its star lit (the shine mask's EmissiveStrength 6),
+  turning slowly about its line, a red streak across it (a Trail facing the camera, 0.11 s), sputtered sparks, embers
+  that cool and fall, a thick trail of pink smoke left hanging, and a red light on it that lights the floor it passes.
+- **The stick**: star first into the body, a white-red flash, a frame, sparks sprayed back, deep pixels, flame pixels and
+  smoke, its tail shivering a moment; it rides the body's ground frame (boltFx's way). It burns for the burn's seconds:
+  sparks, flames and smoke out of the wound, a flickering red light, dying down over its last 0.7 s, then a last pop
+  and a puff (`Out`). A body killed drops it, tumbling, and it burns on where it lies.
+- **The gun's own beats**: as the barrel drops (flareAction), the spent case (a copy of the shell, its star dark) is thrown
+  out of the open chamber up, back and to the shooter's right, spinning, onto the floor, gone after 1.1 s, with smoke
+  rolling out of the chamber and a wisp left over the gun; the next shell's seat glints. On the gun as it is drawn, so
+  first person's copy throws its own, at its size.
+- **What burns** (any Burn: `DebuffsController` hands every body told it burns to `flareFx.Burning`): flames and embers
+  thrown out round the chest and carried up so they cover the body (from one point they were a few pixels on a body five
+  studs tall), a dark third, dark smoke; the 16 nearest the camera carry them (by the graphics scale), the 4 nearest a
+  light, their rates falling as the fire runs out.
+- **The fire travelling** (`Enemies.DebuffBurst` with the Burn's number, from DebuffsService's catch and pass): a ball of
+  flame leaping along an arc from the body it went from onto each that caught it (55 studs a second, at most 0.35 s), a
+  streak behind it, bursting up on the body it lands on (`Ignite`; a crowd catching at once takes the smaller `CATCH`
+  counts), a light flash. At most 24 in the air; past that a body just bursts up.
+
+Seen in ror on the game's own model and meshes (`Assets/effects/flare/preview.sh`: `cycle`, `cycle_side`, `stills`, `play`,
+`close`, `side`, `fp`; the burn and its travel played on the data's numbers as the server deals them; `fp` is a stand-in
+eye and arm, not the game's viewmodel). In a Lobby playtest at the range with the trigger held: flares, flashes and
+cases made, no error. Its fire in a Game playtest by a server probe (one flare's fire passed on from the body it killed,
+caught through a knot of nine and leapt to one 12 studs off: four bursts told, every body burnt). The look of the burning
+and the leaps in Studio's lighting, and a burning crowd's cost, are not measured. The templates are in the Game, Lobby
+and AFK places, saved (`tools/studio_mcp.py run ... --save`).
+
+## 76. Kill All The Monsters: the Gargoyle's statues, dropped as walls, shattering into shards and waking to swoop (built 2026-12-06, filmed in ror, cast in a Lobby playtest by probe)
+
+The Gargoyle class (PlanAbilities.md, Gargoyle): its statue (Models.md 57, clips Animations.md 44) is drawn by every
+client through `src/Global/Client/Utils/statueFx.luau` over the kit `gargoyleFx.luau` (templates
+`Effects.GargoyleFx`, `Assets/effects/gargoyle`, its README). The colours are the statue's: stone chalk to slate, and
+its amber (white-hot, pale gold, amber, burnt orange, umber) for what glows. Each beat is the clip's own
+(`GargoyleCore.BEATS`), timed on the receiver's clock from the moment it hears, as the server times its blow.
+
+- **Stone Ward**: a soft shadow closes in on the floor as the statue falls from 46 studs holding its Land clip's first
+  frame, dust, grit and amber sparks streaming off it; it is let go 0.1 s before the floor. The landing is the Double
+  Axe's slam in amber and stone (`Slam`: long bars light and dark, afterglow, rays, flung sparks, a shell of stone
+  pixels with its deep third, chips and rocks of stone, pops, rolling dust, an umber scorch), the amber square ring, the
+  floor broken and its bricks thrown, dust squeezed out from under the plinth, a light and a shake. Its glow rests at 1.
+- **Stone Heart**: chips of the statue (with a blink and grit) fly into each biter's face, the statue is knocked by
+  its Hit clip and a sprung knock on its Body, its glow flicks.
+- **Shatter**: amber pixels drawn in to its chest and its glow climbing to 4.5 through the gather; on Fire a burst of
+  stone chips, pixels and dust, a light and a shake, and the shards fly: blocks of slate on a hot amber ribbon, arcing
+  into each body (a ShardHit: a blink, chips, pixels, sparks, dust) or the floor.
+- **A Shatter is a barrage, never one frame** (2026-12-07, the user: with 8 statues "the things that they throw don't
+  have particles"). Every shard used to leave and land on one beat: 56-72 ShardHits in one frame, past kitLayers' 24
+  copies of a template a frame, so two thirds of the hits drew nothing (an emitter moved and fired twice in a frame
+  draws once; ror does not show it). Now the statues fire nearest their Gargoyle first, `GargoyleCore.Shatter.
+  STATUE_GAP` (0.06 s) apart, a ripple out from the caster, and each statue's shards leave `SHARD_GAP` (0.03 s, about
+  two frames) apart, its nearest body's first, each spitting a small ShardHit at the chest along its way; the server
+  deals each as it arrives. The statue's glow stays hot until its last shard is out, the hits are heard at most every
+  0.09 s (a rattle, not one noise), and any kit burst that can still bunch goes through gargoyleFx's laters line (18 a
+  frame). Filmed as `barrage`, `barrage_side`, `barrage_slow` (eight statues at nine shards).
+- **Awakening**: on Crack and Shake its whole body throws dust, grit, chips and glowing pixels off eight bones, a blink
+  at each; its glow goes to 3.2, 5 on a roar (a breath of warm air out of its jaws); its eyes trail amber and its wings
+  beat grit and dust off as it flies. A swoop's landing is the same `Slam` at its reach, its hand's claws break the
+  floor, it roars, and its take-off throws dust. Settling, dust squeezed out on its touch and the glow sinking to stone.
+- **Breaking**: on its plinth, a crumble burst (dust, chips, rocks, sparks and embers, smoke) and bricks; in the air,
+  the same where the pieces land, thrown clear of its plinth when it is over it; the plinth breaks on its own as the
+  remains sink away.
+
+Seen in ror on a local rig and the clips' own maths (`preview_gargoyle.sh`: drop, drop_owner, land_slow, shatter,
+shatter_slow, bite, awaken, awaken_close, swoop_slow, crumble, crumble_air_slow), round 1's findings in the folder's
+README. In a Lobby playtest by probe: drops, landings, the perched pose holding, Shatter's glow and shards, an
+Awakening's wake, four swoops on the range's dummies and the settle, no error. Not seen by the user; no sound yet; the
+statue in Studio's lighting not looked at (the MCP's capture draws a black world in a playtest). The templates are in
+the Game, Lobby and AFK places, saved.
+
+
+**The statue's downwash (2026-12-07, filmed in ror, not cast in the engine).** An awake statue's wings blow the
+floor's dust out under it as each downstroke ENDS (`GargoyleCore.GUSTS`, read off the clips' own maths; `statueFx`
+`stepFlaps`): three of the kit's `DustFlat` puffs thrown flat out from its air place at random angles
+(`wingsFx.Downwash`, twice a player's size) and a burst of the kit's `Wings` grit at its body. Its hover's talons are
+6.3 studs up, over a crowd's heads: a giant's wings move the floor from there, a player's stop at 5. The leap's and
+the swoop's landing keep their own bursts.
+
+## 77. The leaderboards' champions' auras (2026-12-06, filmed in ror, played in the Lobby)
+
+Asked for: "an aura, like the one of the lich, but made for each leaderboard in a style that it's of them". Built as
+the Lich's is (`Assets/effects/leaderboards/make_leaderboard_effects_rbxmx.py` on `../lich`'s helpers, the kit
+`LeaderboardFx`, worn by `LeaderboardController/Aura` in boxes welded to the statue and fed while a player is near),
+each in its board's colour and in a style of its own:
+
+- **MOST KILLS, blood fire**: crimson flames licking up the body over a dark maroon smoke, embers rising, fire off both
+  fists, a blood mist on the plinth; the punched fist throws a white heart, red bars, pixels and a level square ring.
+- **HIGHEST WAVE, the tide**: square rings rising round the body as swells, born at the feet and opening past the head
+  (`WaveRings`: a `frame` sprite moving straight up, VelocityPerpendicular, so it lies level), spray over a deep blue
+  haze, square ripples spreading on the plinth; the point throws rings ahead along the arm.
+- The first rates were half these and read thin beside the Lich's: an aura is about 150 particles a second.
+- **#1 ON BOTH, the overlord's purple** (2026-12-06, "a purple vfx aura, the most satisfying and juicier it can
+  be"): violet fire roaring up the whole body over a midnight smoke, pink motes and the Eye Book's runes lifting,
+  streaks shooting up round it off the plinth (`BothSurge`), the Eye Book's magic circle turning on the plinth; its
+  loop's peak bursts round the body (`BothFlare`, at the root, not a hand): a heart, a square ring and a magic circle
+  flung open level, bars and pixels, a column of fire. It lands from higher, in two rings and its own burst.
+  Measured in ror: the fire at the blood fire's ramp read as pale lilac squares (now pale only as it is born:
+  `P_FLAMES`), and a magic circle's or ring's Size reads about twice its number across, so the burst's first circle
+  swept 20 studs over both boards (now 5, the feet's 2.5 to sit on the plinth).
+- **Each crown flares with its aura**: it hops, turns a half turn more and its stones blaze (the emissive mask of
+  `make_champion.WAYS`' gem ramps, `export_obj.GLOWS`), breathing between flares (`LeaderboardController/Crown`).
+- Films: `Assets/ui/leaderboards/preview_statues.sh` (`room`, `kills`, `wave`, `both`; `front`, `side`).
+
+## 78. The Gargoyle's flight: dust blown out under every beat, grit off the wings, an amber pulse (2026-12-07, filmed in ror, played in a Lobby playtest by probe)
+
+The body and wings are Animations.md 46; what is drawn round them is `Client/Utils/wingsFx` (called by
+`Passives/StoneHeart`'s client on each of the body's cues, `BodyPoseController.GlideCued`) and the wings' own module,
+on the Gargoyle's kit (`Assets/effects/gargoyle`).
+
+- **Every downstroke blows the floor's dust out** in a ring of the kit's `DustFlat` (4 puffs, thrown flat at random
+  angles, never a fixed set of directions), thinner and smaller the higher the body is (none 5 studs over the floor),
+  and shakes a little grit off the wings (the kit's `Wings`). A hop is a bigger ring, a push off throws most of it
+  back along its way, a stop throws it on ahead, a landing adds the kit's `Settle` (its weight squeezing dust out).
+- **An effect a stroke makes is drawn as the stroke ENDS, never as it is told to begin** (the user's, 2026-12-07:
+  "the sounds and effects don't happen when the swing goes down, happens when the swing goes up"). The dust was
+  drawn on the Flap cue, told 0.1 s before the top of the stroke for its sound's sake, with the wings drawn 0.05 s
+  behind the beat again: a quarter of a second before the air it shows. It is drawn on its own cue now (Gust: the
+  drawn arm 0.9 of its way down, read off a stand-in on the arm's own spring, `Wingbeat`; a downwash takes 0.1 to
+  0.25 s to reach a floor 1.5 m under it, so the dust starts at the foot of the stroke and spreads while the wings
+  rise), and not at all while a cast holds the wings still. A hop's and a push's bigger ring waits for the
+  hard stroke's Gust (`wingsFx.Cue` keeps it up to 0.6 s); a landing and a stop are drawn at once. One cue for a
+  sound and another for what is seen: a sound leads its moment by its own attack, a picture does not.
+- The amber's pulse is on the downstroke too (0.1 of a beat in, as the wings gather speed), and a hard stroke's trail
+  streams from where the arm leaves the top to just past the foot.
+  The floor is the arena in a match and `Workspace.Lobby` in the lobby and the AFK world.
+- **The amber stone in each wrist pulses** with every downstroke (its emissive raised 1.8x and fading), blazes 3x on a
+  cast or a flare, and is written only when it moves 0.05.
+- **A thin pale streak off each leading claw** (the kit's new `WingTrail`) on a hard stroke, a flare and a cast. Round
+  1 was 0.16 s, half opaque and a whole claw wide: on a jump it drew two white sheets; now 0.12 s, 0.72 clear and
+  0.45 of the way wide tapering to nothing, from the claw's tip a fifth of the way back.
+- The kit's snippet went into the Game place on 2026-12-07 (version 966); the Lobby and AFK places still lack
+  `WingTrail` (skipped there until `tools/studio_mcp.py run lobby|afk Assets/effects/gargoyle/gargoyle_effects.luau
+  --save`).

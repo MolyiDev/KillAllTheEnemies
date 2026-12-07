@@ -9,12 +9,15 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local burstLayers = require(script.Parent.burstLayers)
+local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
 
 local emit = burstLayers.Emit
 local roll = burstLayers.Roll
 
 local KIT = "SoulFx"
+-- The soul's own blue: what a painted soul fire's colour takes the place of (Painted).
+local KEY = Color3.fromHex("4a63f0")
 local UP = Vector3.yAxis
 
 local Tune = table.freeze({
@@ -92,6 +95,8 @@ type TSoul = {
 	Emitter: ParticleEmitter,
 	OnCaught: () -> (),
 	IsClose: boolean,
+	-- The kit's paint as it flew (Painted), for its catch.
+	Paint: fxPaint.TPaint?,
 }
 
 -- A ray drawn: its ribbons on two attachments, where its eyes are now (nil: the jar gone), its mark, when it was lit
@@ -105,6 +110,8 @@ type TRay = {
 	LitAt: number,
 	HasLanded: boolean,
 	IsClose: boolean,
+	-- The kit's paint as it was shot (Painted), for its strike.
+	Paint: fxPaint.TPaint?,
 }
 
 -- A leak riding a lantern: its emitter's attachment.
@@ -179,6 +186,7 @@ local function takeSoul(): TSoul?
 		Emitter = emitter,
 		OnCaught = nil :: any,
 		IsClose = false,
+		Paint = nil,
 	}
 end
 
@@ -202,6 +210,9 @@ function soulJarFx.Soul(from: Vector3, to: () -> Vector3?, onCaught: () -> (), i
 	soul.Seconds = Tune.FLY_SECONDS + way.Magnitude * Tune.FLY_PER_STUD
 	soul.OnCaught = onCaught
 	soul.IsClose = isClose
+	soul.Paint = kit.Paint
+	fxPaint.Apply(soul.Head, kit.Paint)
+	fxPaint.Apply(soul.Emitter, kit.Paint)
 	soul.Attachment.WorldPosition = from
 	soul.Head.CFrame = CFrame.new(from)
 	souls[#souls + 1] = soul
@@ -256,7 +267,9 @@ local function stepSouls(now: number)
 		souls[index] = souls[#souls]
 		souls[#souls] = nil
 		letGo(soul)
+		local was = kitLayers.SetPaint(kit, soul.Paint)
 		burst("Catch", Tune.CATCH, jar, UP, if soul.IsClose then Tune.CLOSE_SCALE else 1)
+		kit.Paint = was
 		soul.OnCaught()
 	end
 end
@@ -273,8 +286,9 @@ function soulJarFx.Shut(at: Vector3, isClose: boolean)
 	burst("Shut", Tune.SHUT, at, UP, if isClose then Tune.CLOSE_SCALE else 1)
 end
 
--- `key`'s jar leaking motes at `at` (its middle), `share` of the full rate (0 or nil `at`: none).
-function soulJarFx.Leak(key: any, at: Vector3?, share: number)
+-- `key`'s jar leaking motes at `at` (its middle), `share` of the full rate (0 or nil `at`: none), in `color`'s family
+-- (nil: the soul's blue).
+function soulJarFx.Leak(key: any, at: Vector3?, share: number, color: Color3?)
 	local leak = leaks[key]
 	if not at or share <= 0 then
 		if leak and leak.Emitter.Enabled then leak.Emitter.Enabled = false end
@@ -286,6 +300,7 @@ function soulJarFx.Leak(key: any, at: Vector3?, share: number)
 		leak = { Attachment = attachment, Emitter = emitter, Rate = -1 }
 		leaks[key] = leak
 	end
+	fxPaint.Apply(leak.Emitter, fxPaint.Of(KEY, color))
 	leak.Attachment.WorldPosition = at
 	local rate = math.round(Tune.LEAK_RATE * share)
 	if rate ~= leak.Rate then
@@ -339,6 +354,7 @@ local function takeRay(): TRay?
 		LitAt = 0,
 		HasLanded = false,
 		IsClose = false,
+		Paint = nil,
 	}
 end
 
@@ -363,6 +379,10 @@ function soulJarFx.Ray(eyes: () -> CFrame?, target: Vector3, isClose: boolean)
 	ray.LitAt = os.clock()
 	ray.HasLanded = false
 	ray.IsClose = isClose
+	ray.Paint = kit.Paint
+	for _, ribbon in ray.Ribbons do
+		fxPaint.Apply(ribbon, kit.Paint)
+	end
 	ray.From.WorldPosition = from.Position
 	ray.To.WorldPosition = from.Position
 	rays[#rays + 1] = ray
@@ -379,7 +399,9 @@ local function stepRays(now: number)
 		ray.To.WorldPosition = from:Lerp(ray.Target, 1 - (1 - reach) * (1 - reach))
 		if reach >= 1 and not ray.HasLanded then
 			ray.HasLanded = true
+			local was = kitLayers.SetPaint(kit, ray.Paint)
 			burst("Strike", Tune.STRIKE, ray.Target, UP)
+			kit.Paint = was
 		end
 
 		local collapse = math.clamp(1 - (age - Tune.HOLD) / Tune.COLLAPSE, 0, 1)
@@ -405,6 +427,12 @@ local function stepRays(now: number)
 			if not ribbon.Enabled then ribbon.Enabled = true end
 		end
 	end
+end
+
+-- Runs `run` (this kit's calls for one wearer's jar) with its souls, fire and rays in `color`'s family instead of the
+-- soul's blue (nil: as authored); a soul's catch and a ray's strike after it too.
+function soulJarFx.Painted(color: Color3?, run: () -> ())
+	kitLayers.Painted(kit, fxPaint.Of(KEY, color), run)
 end
 
 function soulJarFx.Step()

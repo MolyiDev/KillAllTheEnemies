@@ -51,6 +51,8 @@ local Dice = require(script.Spells.Dice)
 local Eye = require(script.Spells.Eye)
 local Fireball = require(script.Spells.Fireball)
 local Flask = require(script.Spells.Flask)
+local Harpoon = require(script.Spells.Harpoon)
+local Skulls = require(script.Spells.Skulls)
 local Smack = require(script.Spells.Smack)
 local Strum = require(script.Spells.Strum)
 local Hit = require(script.Hit)
@@ -70,6 +72,8 @@ local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Eye = Eye,
 	Fireball = Fireball,
 	Flask = Flask,
+	Harpoon = Harpoon,
+	Skulls = Skulls,
 	Smack = Smack,
 	Strum = Strum,
 })
@@ -644,6 +648,14 @@ local function land(projectile: TProjectile)
 		return
 	end
 	local gun, at = projectile.Gun, projectile.At
+	-- No blast (the Flare Gun's): the body it stopped in takes it wherever it has walked to, stuck in it.
+	if not gun.SplashRadius then
+		local body = projectile.Body
+		if not body or not EnemyWorld:contains(body) then return end
+		hitDamage[body] = projectile.Damage
+		payOut(projectile.Caster, gun, Vector3.zero, projectile.IsCrit)
+		return
+	end
 	local radius = gun.SplashRadius or 0
 	table.clear(reusableCandidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(at.X, at.Z, radius, collect)

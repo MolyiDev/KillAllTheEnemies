@@ -19,19 +19,19 @@ local data: TData.TAbility = {
 	Damage = 100,
 	BlastRadius = 12,
 	Levels = {
-		{ { Stat = "Damage", Label = "POP DAMAGE", Value = 150 } },
+		{ { Stat = "Damage", Label = "POP DAMAGE", Value = 140 } },
 		{
 			{ Stat = "Radius", Label = "LURE RANGE", Value = 40 },
 			{ Stat = "Blows", Label = "BLOWS", Value = 18 },
 		},
 		{
-			{ Stat = "Damage", Label = "POP DAMAGE", Value = 215 },
-			{ Stat = "BlastRadius", Label = "BLAST SIZE", Value = 16 },
+			{ Stat = "Damage", Label = "POP DAMAGE", Value = 190 },
+			{ Stat = "BlastRadius", Label = "BLAST SIZE", Value = 15 },
 		},
-		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 10 } },
+		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 11 } },
 		{
-			{ Stat = "Damage", Label = "POP DAMAGE", Value = 300 },
-			{ Stat = "Radius", Label = "LURE RANGE", Value = 48 },
+			{ Stat = "Damage", Label = "POP DAMAGE", Value = 250 },
+			{ Stat = "Radius", Label = "LURE RANGE", Value = 44 },
 		},
 	},
 }

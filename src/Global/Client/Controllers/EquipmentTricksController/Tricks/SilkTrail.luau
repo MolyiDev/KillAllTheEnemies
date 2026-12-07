@@ -22,7 +22,10 @@ function SilkTrail.Fired(_what: number, character: Model, _root: BasePart, at: V
 	local floor, normal = trexFx.FloorUnder(at + Vector3.yAxis * Tune.FLOOR_LOOK)
 	local player = Players:GetPlayerFromCharacter(character)
 	local longer = 1 + (if player then wornEquipment.StatOfPlayer(player, "Duration") else 0)
-	spiderFx.WornWeb(floor or at, normal, SILK.WEB_RADIUS, SILK.SECONDS * longer)
+	-- In the colour the boots' neon is painted.
+	spiderFx.Painted(Local.GlowOf(character, "SilkTrail"), function()
+		spiderFx.WornWeb(floor or at, normal, SILK.WEB_RADIUS, SILK.SECONDS * longer)
+	end)
 	Local.Spin(character)
 	Local.PlayBrood("Web", floor or at)
 end

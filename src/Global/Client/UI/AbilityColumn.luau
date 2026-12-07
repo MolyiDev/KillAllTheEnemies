@@ -583,7 +583,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 				TextYAlignment = Enum.TextYAlignment.Top,
 				FontFace = Font.Display,
 				TextSize = PRICE_TEXT,
-				ZIndex = 3,
+				ZIndex = 4,
 				TextColor3 = function()
 					if isOff() then return CANCEL_RED end
 					return if isLit() then Palette.Gold else Palette.Lavender
@@ -603,7 +603,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 				FontFace = Font.Display,
 				TextScaled = true,
 				TextColor3 = Palette.White,
-				ZIndex = 3,
+				ZIndex = 4,
 				Text = function()
 					state.ClassId()
 					return string.upper(ult.Name)
@@ -612,7 +612,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 			}),
 			Components.KeyBadge(ult.Key, KEY_SIZE, {
 				Position = UDim2.fromOffset(KEY.X, KEY.Y),
-				ZIndex = 3,
+				ZIndex = 5,
 			}, ult.PadKey),
 			Components.Sheen(Hand.Sheen(hand, charged), 4),
 			create("Frame")({
@@ -620,7 +620,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = Palette.White,
 				BorderSizePixel = 0,
-				ZIndex = 4,
+				ZIndex = 5,
 				BackgroundTransparency = function()
 					local pop = 1 - charged()
 					return 1 - math.max(0.6 * used(), 0.5 * pop * pop, hand.Wash(), 0.25 * held())
@@ -633,7 +633,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 				Size = UDim2.fromScale(1, 1),
 				BackgroundColor3 = CANCEL_RED,
 				BorderSizePixel = 0,
-				ZIndex = 4,
+				ZIndex = 5,
 				Visible = function()
 					return off() > 0.01
 				end,
@@ -656,7 +656,7 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 					TextTransparency = function()
 						return 1 - off()
 					end,
-					ZIndex = 5,
+					ZIndex = 6,
 				}),
 			}),
 		}),

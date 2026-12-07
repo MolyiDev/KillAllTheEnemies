@@ -1,5 +1,5 @@
--- The AFK world, as both sides see it: a place of its own (EPlaceIds.Afk) that runs the lobby's code on a copy of the
--- lobby's map, where every player earns Gems and XP each interval just for being there. The plaza's AFK keeper (an
+-- The AFK world, as both sides see it: a place of its own (EPlaceIds.Afk) that runs the lobby's code on a map made from
+-- the lobby's (Maps.md section 10), where every player earns Gems and XP each interval just for being there. The plaza's AFK keeper (an
 -- avatar on a disc under Workspace.Lobby.Map.Extra.AFKWorld, its prompt named PROMPT) takes a player there from the
 -- lobby and back. Roblox drops a player after 20 minutes without input, so a client idle for REJOIN_IDLE_SECONDS asks
 -- to be moved to another server of the AFK world, and its session's totals go with it.
@@ -18,6 +18,9 @@ export type TRates = {
 
 -- The prompt on the keeper's disc. Its key, words and reach are set on it in each place (Studio).
 AfkCore.PROMPT = "Travel"
+-- Held, never pressed: it takes the player to another place, a long way back from a slip. Set by the server in both
+-- places, so the lobby, the AFK world and its map's source copy cannot disagree.
+AfkCore.PROMPT_HOLD_SECONDS = 0.8
 
 -- What an interval pays (Balance.md section 13): a seventh of the Gems an hour of waves pays, a twelfth of its XP.
 -- The live values are MainConfig's Afk key (EConfigKeys.Afk); these are what an unset key leaves.

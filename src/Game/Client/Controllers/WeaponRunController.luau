@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local AxeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AxeController)
+local HarpoonController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.HarpoonController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -19,6 +20,7 @@ local FlaskController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local GuitarController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GuitarController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local SpatulaController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpatulaController)
+local SkullStaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SkullStaffController)
 local StaffController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.StaffController)
 local ViewmodelController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ViewmodelController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
@@ -132,6 +134,8 @@ WeaponRunController.OnStart = function()
 	DiceController.GetDeltaTime = TimeCore.GetDeltaTime
 	WhipController.GetDeltaTime = TimeCore.GetDeltaTime
 	AxeController.GetDeltaTime = TimeCore.GetDeltaTime
+	HarpoonController.GetDeltaTime = TimeCore.GetDeltaTime
+	SkullStaffController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)
 		if isDown then WeaponRunController.Upgrade() end

@@ -235,6 +235,14 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 		more.Knockback = stick.Knockback * shove
 		shaped.Stick = table.freeze(more)
 	end
+	-- The slam's reach grows by AreaScale (HarpoonCore.Slam); a point of Pierce carries one more body.
+	local harpoon = gun.Harpoon
+	if harpoon then
+		local more = table.clone(harpoon)
+		more.Most = harpoon.Most + pierce
+		more.Speed = harpoon.Speed * speed
+		shaped.Harpoon = table.freeze(more)
+	end
 	local puddle = gun.Puddle
 	if puddle then
 		local more = table.clone(puddle)

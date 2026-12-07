@@ -79,6 +79,9 @@ CharacterService.OnUnclaimed = Signal.new()
 CharacterService.OnStood = Signal.new()
 -- (characterEntity, player, current, max, source) A blow landed and the body is still standing: its health after it.
 CharacterService.OnHurt = Signal.new()
+-- (characterEntity, player, source) A blow aimed at a standing body, every one, the hurt window's too, before anything
+-- softens it: what answers the blow itself rather than the harm (a Gargoyle's stone). `source` as Damage's.
+CharacterService.OnStruck = Signal.new()
 
 local RegenQuery = World
 	:query(Components.CurrentHealth, Components.MaxHealth, Components.LastHurtAt, Components.Humanoid)
@@ -324,13 +327,14 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	if World:has(characterEntity, Tags.Picking) then return end
 	-- A boss's intro: everybody is watching, nobody can dodge.
 	if TimeCore.IsCutscene then return end
+	local player = getPlayerFromCharacterEntity(characterEntity)
+	if player and source ~= nil then CharacterService.OnStruck:Fire(characterEntity, player, source) end
 	local now = TimeCore.GameClock
 	local isInWindow = now < (World:get(characterEntity, Components.HurtUntil) or 0)
 	-- Inside the window only a harder blow lands, for what it is over the hardest so far: a crowd still costs one
 	-- blow a window, but a scratch never shields its body from a boss's bite.
 	local taken = if isInWindow then World:get(characterEntity, Components.HurtBlow) or 0 else 0
 	if amount <= taken then return end
-	local player = getPlayerFromCharacterEntity(characterEntity)
 	if player and (godPlayers[player] or heldUntil[player]) then return end
 	-- The window runs from its first blow: a harder one in it does not hold it open.
 	if not isInWindow then World:set(characterEntity, Components.HurtUntil, now + Tune.HURT_WINDOW_SECONDS) end

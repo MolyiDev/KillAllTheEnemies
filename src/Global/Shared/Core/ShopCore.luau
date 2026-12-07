@@ -9,9 +9,9 @@ local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- One thing an offer gives. "Equipment" is a piece by its Name.
+-- One thing an offer gives. "Equipment" is a piece by its Name, "Cosmetic" a cosmetic (Data/Cosmetics) by its Name.
 export type TContent = {
-	Kind: "Gems" | "Gun" | "Class" | "Equipment",
+	Kind: "Gems" | "Gun" | "Class" | "Equipment" | "Cosmetic",
 	Amount: number?,
 	Name: string?,
 	ClassId: number?,
@@ -53,12 +53,20 @@ end
 local function gun(name: string): TContent
 	assert(LoadoutCore.ByName[name], `ShopCore: no gun named {name}`)
 	assert(not LoadoutCore.ByName[name].IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
+	assert(not LoadoutCore.ByName[name].IsPlus, `ShopCore: {name} is Roblox Plus members' own`)
+	assert(not LoadoutCore.ByName[name].IsFreeReward, `ShopCore: {name} is the free rewards' prize`)
 	return { Kind = "Gun", Name = name }
 end
 
 local function piece(name: string): TContent
 	assert(EquipmentCore.ByName[name], `ShopCore: no piece of equipment named {name}`)
 	return { Kind = "Equipment", Name = name }
+end
+
+local function cosmetic(name: string): TContent
+	local look = EquipmentCore.LookByName[name]
+	assert(look and look.Cosmetic, `ShopCore: no cosmetic named {name}`)
+	return { Kind = "Cosmetic", Name = name }
 end
 
 local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer
@@ -101,7 +109,8 @@ end
 
 -- In the order the screen shows them, section by section.
 ShopCore.OFFERS = table.freeze({
-	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems.
+	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems; the
+	-- Lich's its aura as well.
 	{
 		Name = "MinotaurBundle",
 		Section = "Featured",
@@ -124,15 +133,16 @@ ShopCore.OFFERS = table.freeze({
 		Section = "Featured",
 		Title = "LICH",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Lich class\n- Eye Book\n- Phylactery\n- 2,000 Gems",
+		Description = "Grants the following:\n- Lich class\n- Skull Staff\n- Phylactery\n- Lich Aura\n- 2,000 Gems",
 		Robux = 899,
 		ProductId = 0,
 		GamePassId = EGamePasses.LichBundle,
 		GiftProductId = EProducts.GiftLichBundle,
 		Contents = {
 			{ Kind = "Class", ClassId = EClassesIds.Lich },
-			gun("Eye Book"),
+			gun("Skull Staff"),
 			piece("Phylactery"),
+			cosmetic("Lich Aura"),
 			gems(2000),
 		},
 	},
@@ -140,24 +150,30 @@ ShopCore.OFFERS = table.freeze({
 		Name = "StarterPack",
 		Section = "Bundles",
 		Title = "STARTER PACK",
-		Description = "Grants the following, once:\n- Witch class\n- Revolver\n- 5,000 Gems",
+		Description = "Grants the following, once:\n- Witch class\n- Witch Hat\n- Revolver\n- 5,000 Gems",
 		Robux = 99,
 		ProductId = 0,
 		GamePassId = EGamePasses.StarterPack,
 		GiftProductId = EProducts.GiftStarterPack,
-		Contents = { { Kind = "Class", ClassId = EClassesIds.Witch }, gun("Revolver"), gems(5000) },
+		Contents = {
+			{ Kind = "Class", ClassId = EClassesIds.Witch },
+			cosmetic("Witch Hat"),
+			gun("Revolver"),
+			gems(5000),
+		},
 	},
 	{
 		Name = "ArsenalBundle",
 		Section = "Bundles",
 		Title = "ARSENAL BUNDLE",
-		Description = "Grants the following:\n- Multi Pistol\n- Auto Shotgun\n- Grenade Launcher\n- Laser Cannon",
+		Description = "Grants the following:\n- Multi Pistol\n- Auto Shotgun\n- Grenade Launcher\n- Harpoon Gun",
 		Robux = 599,
 		ProductId = 0,
 		GamePassId = EGamePasses.ArsenalBundle,
 		GiftProductId = EProducts.GiftArsenalBundle,
-		-- One of every tier, each a step past the Gems ladder's plain guns, the last a Legendary.
-		Contents = { gun("Multi Pistol"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Laser Cannon") },
+		-- One of every tier, each a step past the Gems ladder's plain guns, the last an Epic (the Harpoon Gun, in the Laser
+		-- Cannon's place since 2026-12-06: PlanWeapons.md section 3).
+		Contents = { gun("Multi Pistol"), gun("Auto Shotgun"), gun("Grenade Launcher"), gun("Harpoon Gun") },
 	},
 	gemPack("GemsSmall", 2500, 99),
 	gemPack("GemsMedium", 7000, 249),
@@ -193,6 +209,8 @@ ShopCore.OFFERS = table.freeze({
 		499,
 		"A second, bigger reward on every level, and every one you have already passed."
 	),
+	-- Every swatch for repainting cosmetics (ColorsCore.PASS); a slot's own colour is free.
+	pass("Colors", "COLORS", 199, "Paint your equipment and cosmetics in any of 32 colors, every part its own color."),
 } :: { TOffer })
 
 ShopCore.ByName = {} :: { [string]: TOffer }
@@ -211,6 +229,59 @@ table.freeze(ShopCore.ByPass)
 
 -- Gems a Robux buys in the smallest pack: what a bundle's saving and a pack's bonus are measured against.
 local BASE_GEMS_PER_ROBUX = (ShopCore.ByName.GemsSmall.Contents[1].Amount :: number) / ShopCore.ByName.GemsSmall.Robux
+
+-- The offer that is the only way to a bundle's own gun (TGun.Bundle), or nil.
+function ShopCore.BundleOf(gunName: string): TOffer?
+	local data = LoadoutCore.ByName[gunName]
+	if not data or not data.Bundle then return nil end
+	for _, offer in ShopCore.OFFERS do
+		for _, content in offer.Contents do
+			if content.Kind == "Gun" and content.Name == gunName then return offer end
+		end
+	end
+
+	return nil
+end
+
+-- The offer that gives class `classId` (TClass.Bundle says it is the only way to it), or nil.
+function ShopCore.ClassBundleOf(classId: number): TOffer?
+	for _, offer in ShopCore.OFFERS do
+		for _, content in offer.Contents do
+			if content.Kind == "Class" and content.ClassId == classId then return offer end
+		end
+	end
+
+	return nil
+end
+
+-- The offer that is the only way to a piece of equipment no boss drops (a bundle's accessory), or nil.
+function ShopCore.PieceBundleOf(pieceName: string): TOffer?
+	local data = EquipmentCore.ByName[pieceName]
+	if not data or data.Drop or data.EarlyUnlock then return nil end
+	for _, offer in ShopCore.OFFERS do
+		for _, content in offer.Contents do
+			if content.Kind == "Equipment" and content.Name == pieceName then return offer end
+		end
+	end
+
+	return nil
+end
+
+-- The offer that gives cosmetic `name`, or nil.
+function ShopCore.CosmeticBundleOf(name: string): TOffer?
+	for _, offer in ShopCore.OFFERS do
+		for _, content in offer.Contents do
+			if content.Kind == "Cosmetic" and content.Name == name then return offer end
+		end
+	end
+
+	return nil
+end
+
+-- What an offer is called in one line: MINOTAUR BUNDLE, STARTER PACK.
+function ShopCore.FullTitle(offer: TOffer): string
+	return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
+end
 
 -- Whether a game pass or a one-time bundle is in the profile.
 function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean

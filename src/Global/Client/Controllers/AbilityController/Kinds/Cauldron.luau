@@ -1,8 +1,10 @@
 -- The Cauldron as every client sees it (Utils/cauldronFx): its Witch calling it down (an arm thrown up), its fall and
--- crash, its boil, the monsters it spits out and the teammates it heals, and it sinking away.
+-- crash, its boil, the monsters it spits out and the teammates it heals, and it sinking away. It bubbles all the while it
+-- stands (CauldronLoop, from its landing until it has sunk).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
@@ -42,6 +44,9 @@ local Cauldron = {}
 
 -- The casters whose call is given back at an os.clock.
 local backsAt: { [Model]: number } = {}
+-- Each pot by id: where it was planted, and its bubbling (an Attachment there holding the loop) once it has landed.
+local spots: { [number]: Vector3 } = {}
+local bubbling: { [number]: Attachment } = {}
 
 local function call(model: Model?)
 	if not model then return end
@@ -65,8 +70,32 @@ function Cauldron.Step(_: number, dt: number)
 	cauldronFx.Step(dt, TimeCore.TimeScale)
 end
 
+-- The pot planted nearest `at` (its landing reports only where), if it has no bubbling yet.
+local function landedId(at: Vector3): number?
+	local best, bestDistance = nil, math.huge
+	for id, spot in spots do
+		local distance = ((spot - at) * Vector3.new(1, 0, 1)).Magnitude
+		if bubbling[id] or distance >= bestDistance then continue end
+		best, bestDistance = id, distance
+	end
+	return best
+end
+
+-- The landed pot's bubbling, on an Attachment where it stands, until it sinks (CauldronGone).
+local function bubble(at: Vector3)
+	local id = landedId(at)
+	if not id then return end
+
+	local anchor = Instance.new("Attachment")
+	anchor.WorldPosition = at
+	anchor.Parent = Workspace.Terrain
+	bubbling[id] = anchor
+	Cues.Loop("CauldronLoop", anchor)
+end
+
 cauldronFx.OnLanded = function(at: Vector3)
 	Cues.Play("CauldronSlam", at)
+	bubble(at)
 	blasts.Add(at - Vector3.yAxis * Tune.BLAST_UNDER, Tune.BLAST_REACH)
 	Cues.ShakeBy(at, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_NEAR, Tune.LAND_REACH)
 end
@@ -78,6 +107,7 @@ end
 ServerNetworkAbilities.CauldronPlanted.On(
 	function(id: number, casterId: number, at: Vector3, radius: number, seconds: number, drop: number)
 		cauldronFx.Plant(id, at, radius, seconds, drop)
+		spots[id] = at
 		Cues.Play("CauldronFall", at + Vector3.yAxis * WitchCore.Cauldron.DROP_HEIGHT)
 		if casterId == Local.Id then
 			GamepadController.Rumble(Tune.LAND_BUZZ * 0.5, Tune.LAND_BUZZ_SECONDS)
@@ -112,8 +142,21 @@ ServerNetworkAbilities.CauldronHealed.On(function(_: number, ids: { number })
 	cauldronFx.Healed(roots)
 end)
 
+-- Its time out: it sinks over SINK seconds, and its bubbling goes down with it.
 ServerNetworkAbilities.CauldronGone.On(function(id: number)
 	cauldronFx.Gone(id)
+	local spot = spots[id]
+	spots[id] = nil
+	if spot then Cues.Play("CauldronSink", spot) end
+	local anchor = bubbling[id]
+	bubbling[id] = nil
+	if not anchor then return end
+	local sound = anchor:FindFirstChildOfClass("Sound")
+	if sound then
+		Cues.FadeOut(sound, WitchCore.Cauldron.SINK, anchor)
+	else
+		anchor:Destroy()
+	end
 end)
 
 return Cauldron :: Types.TKind

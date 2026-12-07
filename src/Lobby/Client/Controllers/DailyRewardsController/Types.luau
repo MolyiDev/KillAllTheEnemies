@@ -37,6 +37,9 @@ export type TDailyState = {
 	ClaimedGun: Source<number>,
 	-- When today's card last came up (the screen opening, or midnight while it is up): it pings once it is in place.
 	ReadyAt: Source<number>,
+	-- A day another screen sent the player to see (0 for none: the weapons screen's DAY 7 slab for the gun it gives):
+	-- the page opens on its week and its card pings, twice, once it is in place.
+	FocusDay: Source<number>,
 	-- A press the screen turned down: the day card (or -week for a locked tab) and when.
 	Refused: Source<number>,
 	RefusedAt: Source<number>,

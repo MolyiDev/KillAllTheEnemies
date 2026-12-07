@@ -1,0 +1,117 @@
+-- The world prompt's plate (UI/WorldPrompt), the game's own code, over a render of the lobby's plaza, its timeline set
+-- by a script as the prompt's events would set it. For rur:
+--   rur-native sequence --headless --offline --rojo <lobby.project.json without its comments> \
+--     --story tools/uimatt/Prompt.story.luau --viewport 1920x1080 --scale 1 --from 0 --duration 5.2 --fps 60 \
+--     --controls '{"Moment": "Story"}' --dir <out>
+-- Moment: Story (the whole life: in at 0.2, held at 1.4 and let go half full, held again at 2.5 to full at 3.3, gone
+-- at 4.5), Rest, Enter (in at 0.2), Hold (held from 0.2), LetGo (held from 0.2, let go at 0.6), Done (full at 0.2),
+-- Leave (gone at 0.2). The plate is drawn at the 1080 design size; the Gem swaps to its local PNG.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local WorldPrompt = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldPrompt)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+
+local create = vide.create
+local source = vide.source
+
+local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/"
+local BACKDROP = ROOT .. "Assets/models/Lobby/AfkWorld/preview/current_plaza.png"
+local SWAPS = {
+	[Icons.Pictures.Gem.Image] = ROOT .. "Assets/ui/rendered/Pictures1.png",
+}
+local TITLE = "AFK WORLD"
+local SUB = "EARN GEMS AND XP JUST BY BEING THERE"
+local HOLD_SECONDS = 0.8
+
+-- Each moment's script: { seconds from the start, what happens }.
+local SCRIPTS = table.freeze({
+	Story = { { 0.2, "Arrive" }, { 1.4, "Hold" }, { 1.8, "Release" }, { 2.5, "Hold" }, { 4.5, "Leave" } },
+	Rest = { { -5, "Arrive" } },
+	Enter = { { 0.2, "Arrive" } },
+	Hold = { { -5, "Arrive" }, { 0.2, "Hold" } },
+	LetGo = { { -5, "Arrive" }, { 0.2, "Hold" }, { 0.6, "Release" } },
+	Done = { { -5, "Arrive" }, { 0.2 - HOLD_SECONDS, "Hold" } },
+	Leave = { { -5, "Arrive" }, { 0.2, "Leave" } },
+})
+
+local function swapImages(root: Instance)
+	for _, instance in root:GetDescendants() do
+		if instance:IsA("ImageLabel") and SWAPS[instance.Image] then instance.Image = SWAPS[instance.Image] end
+	end
+end
+
+return {
+	vide = vide,
+	controls = {
+		Moment = { "Story", "Rest", "Enter", "Hold", "LetGo", "Done", "Leave" },
+	},
+	story = function(props)
+		local moment = props.controls.Moment()
+		local start = os.clock()
+		local now = source(start)
+		local tl = WorldPrompt.Timeline(now)
+		local steps = SCRIPTS[moment]
+		local nextStep = 1
+
+		-- Plays the script's steps at their own times, and goes through when the hold fills, as Triggered does.
+		local function advance(t: number)
+			while steps[nextStep] and start + steps[nextStep][1] <= t do
+				local at, step = start + steps[nextStep][1], steps[nextStep][2]
+				if step == "Hold" then
+					tl.Hold(at, HOLD_SECONDS)
+				else
+					tl[step](at)
+				end
+				nextStep += 1
+			end
+			local heldAt = tl.HeldAt()
+			if heldAt < math.huge and tl.DoneAt() == math.huge and t >= heldAt + HOLD_SECONDS then
+				tl.Trigger(heldAt + HOLD_SECONDS)
+			end
+		end
+		advance(start)
+
+		local plate = WorldPrompt.Plate({
+			Title = TITLE,
+			Sub = SUB,
+			Key = Enum.KeyCode.E,
+			PadKey = Enum.KeyCode.ButtonX,
+			Picture = EIcons.Gem,
+			WordsWidth = WorldPrompt.Measure(TITLE, SUB),
+			Hold = function() end,
+		}, tl)
+		plate.Position = UDim2.fromScale(0.5, 0.5)
+
+		RunService.Heartbeat:Connect(function()
+			local t = os.clock()
+			advance(t)
+			now(t)
+		end)
+
+		local root = create("Frame")({
+			Name = "Stage",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			create("ImageLabel")({
+				Name = "Backdrop",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Image = BACKDROP,
+				ScaleType = Enum.ScaleType.Crop,
+			}),
+			create("Frame")({
+				Name = "Spot",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(960, 600),
+				Size = UDim2.fromOffset(1, 1),
+				BackgroundTransparency = 1,
+				plate,
+			}),
+		})
+		swapImages(root)
+		return root
+	end,
+}

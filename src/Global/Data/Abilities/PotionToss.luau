@@ -27,7 +27,7 @@ local data: TData.TAbility = {
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 4.5 } },
 		{
 			{ Stat = "Heal", Label = "HEALING", Value = 70 },
-			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 80 },
+			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 72 },
 			{ Stat = "BlastRadius", Label = "SPLASH SIZE", Value = 10 },
 		},
 	},

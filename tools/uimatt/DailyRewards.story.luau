@@ -7,7 +7,8 @@
 -- pressed 0.2 s in, answered 0.1 s later: the wind-up, the burst, the Gems flying to where the HUD's pill is, the
 -- stamp, tomorrow's wink), Week (week 2 picked 0.2 s in), Prize (day 7 waiting, claimed 0.2 s in: the gun spins, then
 -- the screen turns to week 2 and day 8 winks), Owned (day 7 waiting
--- with its gun owned already, so it pays Gems), Refused (day 5 pressed), Locked (week 4 pressed), for
+-- with its gun owned already, so it pays Gems), Refused (day 5 pressed), Locked (week 4 pressed), Focus (opened 0.2 s
+-- in from the weapons screen's DAY 7 slab: day 7's card pings twice), for
 -- `rur-native sequence`. The group-owned images 403 offline, so they are swapped for the local PNGs they were made
 -- from. The guns' meshes are private, so the gun picture comes out empty here: judge it in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -64,7 +65,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked" },
+		Moment = { "Rest", "Enter", "Claim", "Week", "Prize", "Owned", "Refused", "Locked", "Focus" },
 		-- The art behind day 7's prize (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
 	},
@@ -81,7 +82,7 @@ return {
 			Now = source(os.clock()),
 			CallAt = source(-math.huge),
 			IsOpen = source(true),
-			ToggledAt = source(if moment == "Enter" then at else -math.huge),
+			ToggledAt = source(if moment == "Enter" or moment == "Focus" then at else -math.huge),
 			Day = source(day),
 			IsClaimable = source(true),
 			OwnedPrizes = source(if moment == "Owned" then { [7] = true } else {}),
@@ -96,7 +97,8 @@ return {
 			ClaimedAt = source(-math.huge),
 			ClaimedGems = source(0),
 			ClaimedGun = source(0),
-			ReadyAt = source(if moment == "Enter" then at else -math.huge),
+			ReadyAt = source(if moment == "Enter" or moment == "Focus" then at else -math.huge),
+			FocusDay = source(if moment == "Focus" then 7 else 0),
 			Refused = source(0),
 			RefusedAt = source(-math.huge),
 		}

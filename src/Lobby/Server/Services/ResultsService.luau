@@ -57,6 +57,7 @@ local function sample(player: Player, profile: TProfile.TProfile, size: number):
 		squadKills += kills
 	end
 
+	local gems = random:NextInteger(40, 400)
 	local wave = random:NextInteger(12, 40)
 	local seconds = wave * random:NextInteger(30, 45)
 	local waves = 0
@@ -75,8 +76,10 @@ local function sample(player: Player, profile: TProfile.TProfile, size: number):
 		BestWaveBefore = wave - random:NextInteger(-3, 2),
 		Seconds = seconds,
 		BestSecondsBefore = seconds - random:NextInteger(-120, 60),
-		Gems = random:NextInteger(40, 400),
+		Gems = gems,
+		BestGemsBefore = math.max(gems - random:NextInteger(-100, 50), 0),
 		Kills = squad[1].Kills,
+		BestKillsBefore = squad[1].Kills - random:NextInteger(-300, 150),
 		SquadKills = squadKills,
 		LevelBefore = profile.Level,
 		XpBefore = profile.Xp,

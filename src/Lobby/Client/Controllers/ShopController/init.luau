@@ -1,10 +1,11 @@
 -- The shop screen (UIMatt.md, Robux Shop): the featured gun and class bundle, the bundles, the Gem packs and the
 -- passes, each bought with a Roblox prompt or given to another player here (Gift). ShopService decides and grants;
 -- this shows what it is told (Shop.State) and celebrates what it grants (Shop.Granted), what a gift sent became and
--- what a friend's join by this player's invite paid (Invites.Rewarded): a receipt (Receipt) plays over every lobby screen once Roblox's own dialog has closed, one at a time, and the Gems it
+-- what a friend's join by this player's invite paid (Invites.Rewarded) and a champion's crown won (Leaderboards.Crowned): a receipt (Receipt) plays over every lobby screen once Roblox's own dialog has closed, one at a time, and the Gems it
 -- paid fly out of its Gems line into the HUD's pill (GemPayout), held back from the pill until they land; as it
 -- leaves, the offer's card behind it cheers and its price turns OWNED. The lobby's SHOP card and the pill's + open
--- the shop; while it is up the world is blurred and muffled.
+-- the shop; while it is up the world is blurred and muffled. Over the other lobby screens it shows one offer's card
+-- (Popup): a bundle's, from a slab that names it, or the Plus card of a gun Roblox Plus members get free.
 local GuiService = game:GetService("GuiService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -28,9 +29,11 @@ local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scr
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parts)
+local Popup = require(script.Popup)
 local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
@@ -40,6 +43,7 @@ local Types = require(script.Types)
 local ServerNetworkShop = NetworkMeta.Server.Shop
 local ClientNetworkShop = NetworkMeta.Client.Shop
 local ServerNetworkInvites = NetworkMeta.Server.Invites
+local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
 local LocalPlayer = Players.LocalPlayer
 local Palette = Theme.Palette
 local source = vide.source
@@ -75,6 +79,9 @@ local Tune = table.freeze({
 	-- A line's count ticks this many times as it rolls up.
 	ROLL_TICKS = 8,
 	CALL_SECONDS = 0.7,
+	-- The offer card over another screen: over every lobby screen (5), under the receipt that a purchase made from it
+	-- plays once it has gone (6 too, but the card shuts as the grant comes in) and the Gems pill (7).
+	POPUP_DISPLAY_ORDER = 6,
 })
 
 -- What a receipt's landing and lines sound like: its weight's reveal, and a line's stamp by what it is.
@@ -117,6 +124,12 @@ local state: Types.TShopState = {
 	ReceiptNow = source(UiClock.Now()),
 	ReceiptLeftAt = source(math.huge),
 	ReceiptCalledAt = source(-math.huge),
+	Popup = source(nil :: string?),
+	IsPopupUp = source(false),
+	PopupAt = source(-math.huge),
+	PopupOpenedAt = source(-math.huge),
+	PopupClock = source(UiClock.Now()),
+	IsPlusMember = source(false),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -137,6 +150,10 @@ local selfCharacter: Model? = nil
 -- Gems granted and not landed yet.
 local heldGems = source(0)
 local isLandingGems = source(false)
+-- The offer card's beats that have played since it opened.
+local popupPlayed = { Land = false, Row = false }
+-- What a press on the Plus card's CLAIM FREE does: the weapons screen's claim of its gun.
+local plusClaim: (() -> ())? = nil
 -- The receipts waiting their turn, each with when its grant came in.
 local queue: { { Receipt: Types.TReceipt, At: number } } = {}
 -- How dim the screen was under the dialog when that last changed, so a turn mid-fade carries on from there.
@@ -168,6 +185,21 @@ end
 -- Whether a receipt is on show or waiting its turn, so the lobby opens nothing of its own over it.
 function ShopController.HasReceipt(): boolean
 	return state.Receipt() ~= nil or #queue > 0
+end
+
+-- Whether the player is a Roblox Plus member (Shop.Plus). Reads a vide source.
+function ShopController.IsPlusMember(): boolean
+	return state.IsPlusMember()
+end
+
+-- Whether the player holds pass `name` (ShopCore.OFFERS' Name: "Colors"), as Shop.State last said. Reads a vide source.
+function ShopController.Owns(name: string): boolean
+	return state.Owned()[name] == true
+end
+
+-- Whether the offer card is up over another screen. Reads a vide source.
+function ShopController.IsPopupUp(): boolean
+	return state.IsPopupUp()
 end
 
 -- Where the Gems fly to: the glyph on the lobby HUD's Gems pill.
@@ -274,6 +306,55 @@ function ShopController.Close()
 	BlurController.SetBlurred("Shop", false)
 end
 
+local function openPopup(key: string)
+	if state.IsPopupUp() and state.Popup() == key then return end
+	popupPlayed.Land, popupPlayed.Row = false, false
+	vide.batch(function()
+		state.Popup(key)
+		state.IsPopupUp(true)
+		state.PopupAt(UiClock.Now())
+		state.PopupOpenedAt(UiClock.Now())
+		state.PopupClock(UiClock.Now())
+	end)
+	stir(UiClock.Now() + Tune.MOTION_SECONDS)
+	SoundsCore.SetMuffled("Offer", true)
+	BlurController.SetBlurred("Offer", true)
+	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+end
+
+-- Shows offer `name`'s card over the screen up (a bundle a slab names): its price and gift under it.
+function ShopController.ShowOffer(name: string)
+	if not ShopCore.ByName[name] or not Popup.CanShow(name) then return end
+	plusClaim = nil
+	openPopup(name)
+end
+
+-- Shows the Plus card of gun `gunId`, one Roblox Plus members get free: GET PLUS under it, or CLAIM FREE for a member,
+-- which calls `claim`.
+function ShopController.ShowPlus(gunId: number, claim: () -> ())
+	local gun = DataCore.Guns.ById[gunId]
+	if not gun or not gun.IsPlus then return end
+	plusClaim = claim
+	openPopup(Popup.PlusKey(gunId))
+end
+
+-- Shuts the offer card: one step back, the gift list over it first. Its pieces leave with it (Popup.LEAVE_SECONDS).
+function ShopController.ClosePopup()
+	if not state.IsPopupUp() then return end
+	if state.GiftOffer() then
+		closeGift()
+		return
+	end
+	vide.batch(function()
+		state.IsPopupUp(false)
+		state.PopupAt(UiClock.Now())
+	end)
+	plusClaim = nil
+	stir(UiClock.Now() + Popup.LEAVE_SECONDS + 0.1)
+	SoundsCore.SetMuffled("Offer", false)
+	BlurController.SetBlurred("Offer", false)
+end
+
 local function giftPlayers(): { Types.TGiftPlayer }
 	local list = {}
 	for _, player in Players:GetPlayers() do
@@ -378,6 +459,22 @@ local actions: Types.TShopActions = {
 	end,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
+	end,
+	ClosePopup = ShopController.ClosePopup,
+	-- Roblox's Plus prompt is the server's to open (Shop.GetPlus); its answer (Shop.Plus) lifts the dim.
+	GetPlus = function()
+		local key = state.Popup()
+		local gunId = if key then Popup.GunOf(key) else nil
+		if not gunId or not state.IsPopupUp() or state.PressedAt()[Parts.PLUS] then return end
+		stampOffer(state.PressedAt, Parts.PLUS)
+		setPrompting(true)
+		ClientNetworkShop.GetPlus.Fire(gunId)
+	end,
+	ClaimPlus = function()
+		local claim = plusClaim
+		if not claim or not state.IsPlusMember() then return end
+		ShopController.ClosePopup()
+		claim()
 	end,
 }
 
@@ -598,6 +695,29 @@ local function step(now: number)
 		if t >= 1 then glide = nil end
 	end
 
+	-- The offer card's own clock while it is drawn (its particles move on as it leaves); its pieces go once it has
+	-- left. Its beats: the card landing with its reveal, the buttons dealt in under it.
+	local key = state.Popup()
+	if key then state.PopupClock(now) end
+	if state.IsPopupUp() then
+		local since = now - state.PopupAt()
+		if not popupPlayed.Land and since >= Popup.LAND_AT then
+			popupPlayed.Land = true
+			local gunId = Popup.GunOf(key :: string)
+			local gun = if gunId then DataCore.Guns.ById[gunId] else nil
+			SoundsCore.PlayUINamed(
+				"UI.UpgradePick",
+				if gun then REVEALS[gun.Rarity] or "RevealEpic" else "RevealLegendary"
+			)
+		end
+		if not popupPlayed.Row and since >= Popup.ROW_AT then
+			popupPlayed.Row = true
+			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+		end
+	elseif key and now - state.PopupAt() > Popup.LEAVE_SECONDS then
+		state.Popup(nil)
+	end
+
 	-- Before its beats: one leaving this frame lets the next in on the frame after, so the view is built again.
 	pump(now)
 	stepReceipt(now)
@@ -670,6 +790,19 @@ local function turnHero(way: number)
 	end)
 end
 
+-- Every card the offer card can show: each offer's that has one, and each Plus gun's.
+local function popupKeys(): { string }
+	local keys = {}
+	for _, offer in ShopCore.OFFERS do
+		if Popup.CanShow(offer.Name) then table.insert(keys, offer.Name) end
+	end
+	for _, gun in DataCore.Guns.All do
+		if gun.IsPlus then table.insert(keys, Popup.PlusKey(gun.Id)) end
+	end
+
+	return keys
+end
+
 -- The player's own body for the class bundles' scenes: a copy of their character as the lobby dresses it, less what
 -- the equipment screen puts on it (EquipmentWearController's "Equipment" folder: the scene dresses it in the bundle's
 -- set) and what it holds.
@@ -695,7 +828,17 @@ ShopController.OnStart = function()
 			return state.GiftOffer() ~= nil
 		end,
 		Close = actions.CloseGift,
-		First = GamepadController.FirstIn("Shop", { "Select", "Empty" }),
+		-- The shop's own list, or the one over the offer card.
+		First = function(): GuiObject?
+			local inShop = GamepadController.FirstIn("Shop", { "Select", "Empty" })
+			local inOffer = GamepadController.FirstIn("Offer", { "Select", "Empty" })
+			return if state.IsOpen() then inShop() else inOffer()
+		end,
+	})
+	GamepadController.Screen({
+		IsOpen = state.IsPopupUp,
+		Close = ShopController.ClosePopup,
+		First = GamepadController.FirstIn("Offer", { "Price", "Plus" }),
 	})
 	GamepadController.Screen({
 		IsOpen = function()
@@ -830,6 +973,27 @@ ShopController.OnStart = function()
 					end,
 				}),
 			}),
+			-- The offer card over another screen, drawn while it is up or leaving.
+			create("ScreenGui")({
+				Name = "Offer",
+				ResetOnSpawn = false,
+				IgnoreGuiInset = true,
+				ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+				DisplayOrder = Tune.POPUP_DISPLAY_ORDER,
+				Enabled = function()
+					return state.Popup() ~= nil
+				end,
+				create("Frame")({
+					Name = "Root",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
+					BackgroundTransparency = 1,
+					create("UIScale")({ Scale = state.Scale }),
+					Popup.Build(state, actions, promptDimmed, popupKeys()),
+				}),
+			}),
 			-- The receipt, and the Gems flying into the pill over its dim.
 			create("ScreenGui")({
 				Name = "Receipt",
@@ -902,6 +1066,8 @@ ServerNetworkShop.Granted.On(function(index: number, giver: string, refund: numb
 	local offer = ShopCore.OFFERS[index]
 	if not offer then return end
 	clearOffer(state.PressedAt, offer.Name)
+	-- Its receipt plays once the card it was bought from has gone.
+	if giver == "" and state.Popup() == offer.Name then ShopController.ClosePopup() end
 	enqueue(receiptOf(offer, giver, nil, refund))
 end)
 
@@ -926,6 +1092,28 @@ end)
 -- In the same frame as the profile it paid, as Granted.
 ServerNetworkInvites.Rewarded.On(function(name: string, gems: number, friends: number, most: number, isGift: boolean)
 	enqueue(Receipts.Invite(name, gems, friends, most, isGift))
+end)
+
+-- A champion's crown given (LeaderboardService): its receipt plays as a purchase's does.
+ServerNetworkLeaderboards.Crowned.On(function(cosmeticId: number)
+	local receipt = Receipts.Crown(cosmeticId)
+	if receipt then enqueue(receipt) end
+end)
+
+-- Whether this player is a Roblox Plus member: as their profile loads, when it changes, and as the Plus prompt they
+-- asked for closes. Becoming one with the Plus card up cheers it and turns GET PLUS into CLAIM FREE.
+ServerNetworkShop.Plus.On(function(isMember: boolean)
+	local wasMember = state.IsPlusMember()
+	if state.PressedAt()[Parts.PLUS] then
+		clearOffer(state.PressedAt, Parts.PLUS)
+		setPrompting(false)
+	end
+	state.IsPlusMember(isMember)
+	if not isMember or wasMember then return end
+	local key = state.Popup()
+	if not key or not state.IsPopupUp() or not Popup.GunOf(key) then return end
+	stampOffer(state.GrantedAt, Parts.PLUS)
+	SoundsCore.PlayUINamed("UI.Index", "Unlock")
 end)
 
 ShopController.OnSelfCharacterAdded = function(character)

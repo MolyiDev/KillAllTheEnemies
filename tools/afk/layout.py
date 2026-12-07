@@ -2,7 +2,7 @@
 
     python3 tools/afk/layout.py research/afk/current.json research/afk        AfkWorld.json and AfkWorld.luau
     python3 tools/lobby/preview.py render research/afk/AfkWorld.json <out> --cameras ...    offline
-    python3 tools/afk/build_layouts.py research/afk                           into the AFK place's Studio
+    python3 tools/afk/build.py research/afk                           into the AFK place's Studio
 
 It drops lobby pieces, moves or copies others (the lobby's own kit: benches, beds, lamps, letters) and adds a few
 studded parts in the plaza's greys and neon, and invisible walls. What the range, the pads and the keeper need stays
@@ -61,6 +61,8 @@ class Layout:
         # For the Studio build (luau()): every move in order, and each copy's new root with its source and transform.
         self.moves = []
         self.copies = {}
+        # Dump pieces given a new parent (a new folder of the layout's): index -> that folder's index.
+        self.reparents = {}
 
     def matches(self, dotted, which=None):
         found = self.dump.find(dotted)
@@ -142,51 +144,109 @@ class Layout:
             cf = compose(place(middle[0], middle[1], middle[2], yaw), place(-offset, 0, 0))
             self.letter(char, parent_index, height, cf, color)
 
-    def set(self, class_name, **values):
-        for entry in self.list:
-            if entry["c"] == class_name:
-                entry.update(values)
-
     def index_of(self, dotted):
         return self.matches(dotted, [0])[0]
 
+    def move_index(self, index, transform):
+        """Moves one dump piece (its subtree) by `transform`."""
+        self.moves.append((index, transform))
+        for i in self.dump.subtree(index):
+            entry = self.list[i - 1]
+            if "cf" in entry:
+                entry["cf"] = compose(transform, entry["cf"])
+
     def write(self, path, place_id):
-        """Every entry left, parents first as they were, its parent's index renumbered."""
+        """Every entry left, parents first as they were, its parent's index renumbered; a reparented piece goes after
+        everything, under its new parent."""
         kept, moved = [], {}
+        later = set()
+        for root in self.reparents:
+            later |= set(self.dump.subtree(root))
+
+        def keep(index, parent):
+            kept.append(dict(self.list[index - 1], p=parent))
+            moved[index] = len(kept)
+
         for index, entry in enumerate(self.list, 1):
-            if index in self.dropped:
+            if index in self.dropped or index in later:
                 continue
             if entry["p"] and entry["p"] not in moved:
                 continue
-            kept.append(dict(entry, p=moved.get(entry["p"], 0)))
-            moved[index] = len(kept)
+            keep(index, moved.get(entry["p"], 0))
+        for root, parent in self.reparents.items():
+            for index in sorted(self.dump.subtree(root)):
+                keep(index, moved[parent] if index == root else moved[self.list[index - 1]["p"]])
         json.dump({"place": place_id, "list": kept}, open(path, "w"))
         return len(kept)
 
 
+    def _address(self, index):
+        """A dump piece as Studio can find it whatever order it lists children in: its names from the copy's root, and
+        the middle of its box, which picks between same-named siblings."""
+        names = []
+        current = index
+        while self.dump.list[current - 1]["p"]:
+            names.append(self.dump.list[current - 1]["n"])
+            current = self.dump.list[current - 1]["p"]
+        names.reverse()
+        low, high = self.dump.box(index)
+        at = "nil" if low[0] == math.inf else "Vector3.new(%s)" % ", ".join(str(round((low[k] + high[k]) / 2, 3)) for k in range(3))
+        return "{%s}, %s" % (", ".join(json.dumps(n) for n in names), at)
+
     def luau(self, lobby_count):
-        """Luau that makes this layout in Studio from a copy of the place's Workspace.Lobby, numbered as the dump
-        numbers it (tools/lobby/dump.luau's walk), and returns it. Lighting is the caller's."""
+        """Luau that makes this layout in Studio from a copy of the place's Workspace.Lobby and returns it. A piece of
+        the dump is found by its path and place (Studio lists some children in another order than the playtest the dump
+        came from: found by number, every piece past the first difference was its neighbour). Lighting is the
+        caller's."""
         lines = [
             "local AssetService = game:GetService('AssetService')",
             "local source = ...",
             "local clone = source:Clone()",
-            "local function walk(instance, out) table.insert(out, instance) for _, child in instance:GetChildren() do walk(child, out) end end",
+            "local function middle(x) if x:IsA('BasePart') then return x.Position end "
+            "if x:IsA('Model') then return (x:GetBoundingBox()).Position end return nil end",
+            "local function find(root, names, at)",
+            "  local found = { root }",
+            "  for _, name in names do",
+            "    local next = {}",
+            "    for _, x in found do for _, child in x:GetChildren() do if child.Name == name then table.insert(next, child) end end end",
+            "    found = next",
+            "  end",
+            "  assert(#found > 0, 'not in the place: ' .. table.concat(names, '.'))",
+            "  if #found == 1 or not at then return found[1] end",
+            "  local best, bestDistance = nil, math.huge",
+            "  for _, x in found do local m = middle(x) if m and (m - at).Magnitude < bestDistance then best, bestDistance = x, (m - at).Magnitude end end",
+            "  assert(bestDistance < 0.5, 'no piece where the dump has it: ' .. table.concat(names, '.'))",
+            "  return best",
+            "end",
             "local made, original = {}, {}",
-            "walk(clone, made)",
-            "walk(source, original)",
-            f"assert(#made == {lobby_count}, 'the place is not the dump: ' .. #made .. ' instances')",
         ]
-        # Not 1: the root is the copy, kept under its own name in ServerStorage.
-        for index in (2, lobby_count):
-            lines.append(f"assert(made[{index}].Name == {json.dumps(self.dump.list[index - 1]['n'])}, 'not the dump at {index}')")
         lines.append("local function turn(root, cf) local parts = root:GetDescendants() table.insert(parts, root) "
                      "for _, part in parts do if part:IsA('BasePart') then part.CFrame = cf * part.CFrame end end end")
-        for index, transform in self.moves:
-            lines.append(f"turn(made[{index}], CFrame.new({', '.join(map(str, transform))}))")
+        dropped_roots = []
+        for index in sorted(self.dropped):
+            if index > lobby_count:
+                continue
+            parent = self.dump.list[index - 1]["p"]
+            if parent and parent in self.dropped:
+                continue
+            dropped_roots.append(index)
         covered = set()
         for root, (_, _, members) in self.copies.items():
             covered |= members - {root}
+        # Every piece found before anything changes.
+        wanted = {index for index, _ in self.moves} | set(dropped_roots) | set(self.reparents)
+        for index in range(len(self.dump.list) + 1, len(self.list) + 1):
+            if index in covered:
+                continue
+            parent = self.list[index - 1]["p"]
+            if parent <= len(self.dump.list):
+                wanted.add(parent)
+        for index in sorted(wanted):
+            lines.append(f"made[{index}] = find(clone, {self._address(index)})")
+        for source_index, _, _ in self.copies.values():
+            lines.append(f"original[{source_index}] = find(source, {self._address(source_index)})")
+        for index, transform in self.moves:
+            lines.append(f"turn(made[{index}], CFrame.new({', '.join(map(str, transform))}))")
         for index in range(len(self.dump.list) + 1, len(self.list) + 1):
             if index in covered:
                 continue
@@ -198,12 +258,12 @@ class Layout:
                              f" c.Parent = {parent} made[{index}] = c end")
                 continue
             lines.append(self._create(index, entry, parent))
-        for index in sorted(self.dropped):
-            if index > lobby_count:
-                continue
-            parent = self.dump.list[index - 1]["p"]
-            if parent and parent in self.dropped:
-                continue
+        for index, parent in self.reparents.items():
+            lines.append(f"made[{index}].Parent = made[{parent}]")
+            if self.dump.list[index - 1]["c"] == "Model":
+                # Every client holds it whole, wherever its player is: its client moves it.
+                lines.append(f"made[{index}].ModelStreamingMode = Enum.ModelStreamingMode.Persistent")
+        for index in dropped_roots:
             lines.append(f"made[{index}]:Destroy()")
         lines.append("return clone")
         return "\n".join(lines)
@@ -265,11 +325,6 @@ def beds(layout, parent, points, which="Lobby.Map.Buildings.LEADERBOARDS.extra.p
         layout.copy(which, shift(x + 46.5, 0, z + 64.5, 0, (-46.5, 1, -64.5)), parent)
 
 
-def lamps(layout, parent, points):
-    for x, z in points:
-        layout.copy("Lobby.Map.Lighting.Lamps.lamp", shift(x + 114.5, 0, z + 43, 0, (-114.5, 1, -43)), parent, which=3)
-
-
 def standing_word(layout, parent, text, height, middle, yaw):
     """Letters stood on a dark studded plinth, the kind a player stands in front of for a picture."""
     width = height * 1.17 * len(text) + height * 0.4
@@ -279,6 +334,40 @@ def standing_word(layout, parent, text, height, middle, yaw):
                 compose(place(middle[0], middle[1] + 2.9, middle[2], yaw), place(0, 0, 0)), NEON["blue"], "Neon",
                 stud=False, collide=False, shadow=False)
     layout.word(text, parent, height, (middle[0], middle[1] + 3 + height / 2, middle[2]), yaw)
+
+
+def kerb(layout, parent, low, high, gap=None):
+    """A studded kerb round the rectangle `low`..`high` (x, z), one stud wide and 0.8 high on the 0.9 floor, a green
+    line 0.6 wide and 0.1 high along the middle of its top, left open on its east side between gap[0] and gap[1] (z).
+    The lines are laid along the kerb's middle, corner to corner: the long sides' run past each corner by half a line,
+    the short sides' stop at their edge, so they meet with no gap and no two lines in one place (each line laid along
+    its own piece of kerb stopped half a stud short of the next: the user's, 2026-12-06)."""
+    (x0, z0), (x1, z1) = low, high
+    y, height = 0.9, 0.8
+    pieces = [((x0 - 1, z0 - 1), (x1 + 1, z0)), ((x0 - 1, z1), (x1 + 1, z1 + 1)), ((x0 - 1, z0), (x0, z1))]
+    if gap:
+        pieces += [((x1, z0), (x1 + 1, gap[0])), ((x1, gap[1]), (x1 + 1, z1))]
+    else:
+        pieces.append(((x1, z0), (x1 + 1, z1)))
+    for (a, b), (c, d) in pieces:
+        layout.part("Kerb", parent, (c - a, height, d - b), place((a + c) / 2, y + height / 2, (b + d) / 2),
+                    GREYS["light"])
+
+    half = 0.3
+    top = y + height + 0.05
+    west, east, south, north = x0 - 0.5, x1 + 0.5, z0 - 0.5, z1 + 0.5
+    runs = [("x", south, west - half, east + half), ("x", north, west - half, east + half),
+            ("z", west, south + half, north - half)]
+    if gap:
+        runs += [("z", east, south + half, gap[0]), ("z", east, gap[1], north - half)]
+    else:
+        runs.append(("z", east, south + half, north - half))
+    for axis, at, start, finish in runs:
+        length = finish - start
+        middle = (start + finish) / 2
+        size, where = ((length, 0.1, 0.6), (middle, top, at)) if axis == "x" else ((0.6, 0.1, length), (at, top, middle))
+        layout.part("KerbLine", parent, size, place(*where), NEON["green"], "Neon", stud=False, collide=False,
+                    shadow=False)
 
 
 def blocker(layout, parent, low, high):
@@ -295,6 +384,192 @@ def overlaps(a, b, margin=0.5):
 
 def moved_box(box, offset):
     return [box[0][k] + offset[k] for k in range(3)], [box[1][k] + offset[k] for k in range(3)]
+
+
+def part_box(entry):
+    """A part's world box from its CFrame and size."""
+    cf, size = entry["cf"], entry["s"]
+    rot = cf[3:]
+    half = [abs(rot[r * 3]) * size[0] / 2 + abs(rot[r * 3 + 1]) * size[1] / 2 + abs(rot[r * 3 + 2]) * size[2] / 2
+            for r in range(3)]
+    return [cf[k] - half[k] for k in range(3)], [cf[k] + half[k] for k in range(3)]
+
+
+def standing(layout):
+    """Every kept part as (index, box, is it solid: seen or collided), and each kept entry's children."""
+    children, kept = {}, set()
+    for index, entry in enumerate(layout.list, 1):
+        if index in layout.dropped or (entry["p"] and entry["p"] not in kept):
+            continue
+        kept.add(index)
+        children.setdefault(entry["p"], []).append(index)
+    parts = []
+    for index in kept:
+        entry = layout.list[index - 1]
+        if "cf" in entry and "s" in entry:
+            solid = entry.get("Transparency", 0) < 1 or entry.get("CanCollide", False)
+            parts.append((index, part_box(entry), solid))
+    return parts, children
+
+
+def subtree_of(children, index):
+    out, stack = set(), [index]
+    while stack:
+        current = stack.pop()
+        out.add(current)
+        stack.extend(children.get(current, []))
+    return out
+
+
+def box_of(layout, members):
+    low, high = [math.inf] * 3, [-math.inf] * 3
+    for index in members:
+        entry = layout.list[index - 1]
+        if "cf" in entry and "s" in entry:
+            a, b = part_box(entry)
+            low = [min(low[k], a[k]) for k in range(3)]
+            high = [max(high[k], b[k]) for k in range(3)]
+    return low, high
+
+
+# The lobby's dressing: what sat on or hung off something. With what held it gone it floats.
+DRESSING = ("Lobby.Map.Scenery.Decorations.PlantBeds", "Lobby.Map.Scenery.Decorations.Plants",
+            "Lobby.Map.Scenery.Decorations.Waterfalls", "Lobby.Map.Lighting.Lamps", "Lobby.Map.Lighting")
+
+
+def drop_floating(layout, floating):
+    """Drops every piece of dressing touching no part outside the dressing (a wall lamp whose wall came down), and a bed
+    without floor under every corner, but for a bed touching nothing at all: that one floats (the user's: lifted by a
+    force under it, AfkController/Levitation), put in `floating` (a folder's index). Returns what went, by path."""
+    parts, children = standing(layout)
+    dressing_roots = set()
+    for folder in DRESSING:
+        for index in layout.dump.children.get(layout.index_of(folder), []):
+            if layout.list[index - 1]["c"] in ("Model", "Part", "MeshPart") and index not in layout.dropped:
+                dressing_roots.add(index)
+    in_dressing = set()
+    for root in dressing_roots:
+        in_dressing |= subtree_of(children, root)
+    supports = [(index, box) for index, box, solid in parts if solid and index not in in_dressing]
+    beds_folder = layout.index_of("Lobby.Map.Scenery.Decorations.PlantBeds")
+    gone = []
+    for root in sorted(dressing_roots):
+        box = box_of(layout, subtree_of(children, root))
+        if box[0][0] == math.inf:
+            continue
+        if layout.list[root - 1]["p"] == beds_folder:
+            # A bed stands on floor under every corner: touching a block's side, or over its edge, is not standing.
+            low, high = box
+            corners = [(x, z) for x in (low[0] + 1, high[0] - 1) for z in (low[2] + 1, high[2] - 1)]
+            held = all(any(other[0][0] <= x <= other[1][0] and other[0][2] <= z <= other[1][2]
+                           and abs(other[1][1] - low[1]) < 0.6 for _, other in supports) for x, z in corners)
+        else:
+            held = any(overlaps(box, other, 0.3) for _, other in supports)
+        if held:
+            continue
+        if layout.list[root - 1]["p"] == beds_folder and not any(overlaps(box, other, 0.3) for _, other in supports):
+            layout.reparents[root] = floating
+            continue
+        layout.dropped.update(layout.dump.subtree(root))
+        gone.append(layout.dump.path(root))
+    return gone
+
+
+def crowded_lamps(layout, apart=12.0):
+    """Every pair of kept lamps (the lobby's and the layout's) standing closer than `apart` studs across the floor."""
+    parts, children = standing(layout)
+    kept = {index for index, _, _ in parts}
+    lamps_at = []
+    for index, entry in enumerate(layout.list, 1):
+        if entry["n"] in ("lamp", "lamp2") and entry["c"] == "Model" and any(i in kept for i in subtree_of(children, index)):
+            low, high = box_of(layout, subtree_of(children, index))
+            lamps_at.append((index, ((low[0] + high[0]) / 2, (low[2] + high[2]) / 2)))
+    found = []
+    for a in range(len(lamps_at)):
+        for b in range(a + 1, len(lamps_at)):
+            (_, pa), (_, pb) = lamps_at[a], lamps_at[b]
+            if math.dist(pa, pb) < apart:
+                found.append(([round(v) for v in pa], [round(v) for v in pb]))
+    return found
+
+
+def holes(layout, step=2.0):
+    """Points on a `step` grid inside the walls (BOUNDS) with no collidable part under them: a hole to fall through."""
+    parts, _ = standing(layout)
+    floors = [box for index, box, _ in parts
+              if layout.list[index - 1].get("CanCollide") and layout.list[index - 1]["n"] != "Blocker"]
+    found = []
+    x = BOUNDS["West"] + 1
+    while x < BOUNDS["East"]:
+        z = BOUNDS["South"] + 1
+        while z < BOUNDS["North"]:
+            if not any(b[0][0] <= x <= b[1][0] and b[0][2] <= z <= b[1][2] and -2 < b[1][1] < 60 for b in floors):
+                found.append((x, z))
+            z += step
+        x += step
+    return found
+
+
+# What may stand touching nothing: the lobby's floating pillars (scenery, as designed) and the lifted beds.
+LOOSE_ALLOWED = ("Lobby.Map.Scenery.Pillars", "Lobby.Map.AfkWorld.Floating")
+
+
+def loose(layout):
+    """Every top-level piece of the map over the floor (its bottom 1.5 or more up) that touches nothing solid."""
+    parts, children = standing(layout)
+    kept = {index for index, _, _ in parts}
+    solid = [(index, box) for index, box, is_solid in parts
+             if is_solid and layout.list[index - 1]["n"] != "Blocker"]
+    folders = ("Lobby.Map.Floor", "Lobby.Map.Scenery.Decorations.PlantBeds", "Lobby.Map.Scenery.Decorations.Plants",
+               "Lobby.Map.Scenery.Decorations.Waterfalls", "Lobby.Map.Lighting.Lamps", "Lobby.Map.Lighting",
+               "Lobby.Map.Extra", "Lobby.Map.Range", "Lobby.Pads")
+    roots = []
+    for folder in folders:
+        roots += [i for i in layout.dump.children.get(layout.index_of(folder), []) if i not in layout.dropped]
+    roots += [i for i, e in enumerate(layout.list, 1) if e["n"] not in ("Floating", "Blockers")
+              and e["p"] == layout_holder(layout)]
+    found = []
+    for root in roots:
+        if layout.list[root - 1]["c"] not in ("Model", "Part", "MeshPart", "SpawnLocation") or root in layout.reparents:
+            continue
+        members = subtree_of(children, root)
+        if not members & kept:
+            continue
+        low, high = box_of(layout, members)
+        if low[0] == math.inf or low[1] < 1.5:
+            continue
+        if not any(overlaps((low, high), box, 0.3) for index, box in solid if index not in members):
+            found.append((layout.list[root - 1]["n"], [round(v) for v in low]))
+    return found
+
+
+def layout_holder(layout):
+    """The layout's own folder (Lobby.Map.AfkWorld), or 0 before it is made."""
+    for index, entry in enumerate(layout.list, 1):
+        if entry["n"] == "AfkWorld" and entry["c"] == "Folder" and index > len(layout.dump.list):
+            return index
+    return 0
+
+
+def sunk(layout, roots, ignore):
+    """The pieces among `roots` that stand inside something solid (more than a touch), but for the floor under them and
+    the parts in `ignore`: (path, what it is in)."""
+    parts, children = standing(layout)
+    found = []
+    for root in roots:
+        members = subtree_of(children, root)
+        low, high = box_of(layout, members)
+        for index, box, solid in parts:
+            if not solid or index in members or index in ignore:
+                continue
+            if layout.list[index - 1].get("CanCollide") is False:
+                continue
+            if box[1][1] <= low[1] + 0.35:
+                continue
+            if overlaps((low, high), box, -0.25):
+                found.append((layout.list[root - 1]["n"], layout.list[index - 1]["n"], [round(v) for v in low]))
+                break
+    return found
 
 
 # ---- The AFK world.
@@ -360,15 +635,44 @@ def hub(layout):
             if any(overlaps(box, other) for other in kept):
                 layout.dropped.update(layout.dump.subtree(index))
 
-    layout.part("WestRail", holder, (0.8, 1, 72), place(-166, 3.4, -13), GREYS["mid"])
-    layout.part("WestLine", holder, (0.85, 0.25, 72), place(-166, 3.95, -13), NEON["blue"], "Neon", stud=False,
-                collide=False, shadow=False)
-    layout.part("Lawn", holder, (40, 0.4, 60), place(-142, 1.1, -13), (70, 110, 60), "Grass", stud=False)
-    standing_word(layout, holder, "AFK", 12, (-150, 1, -13), -90)
-    for z in (-36, 10):
-        bench_row(layout, holder, -150, -126, z, 0 if z > 0 else 180)
-    beds(layout, holder, [(-160, -40), (-160, 14), (-124, -40), (-124, 14)])
-    lamps(layout, holder, [(-120, -46), (-120, 20)])
+    # The west garden fills the walk between the two terrace blocks (z -40 to 14, x -167 to -117): a lawn inside a
+    # studded kerb with a green line along its top (the plaza's floor lines), open on the plaza's axis where the walk
+    # comes in; the plinth at the far end; benches facing across the walk, beds and lamps in the corners, all clear.
+    # Its kerb flush with the terrace blocks' faces (x -117, z -40 and 14).
+    lawn_low, lawn_high = (-165, -39), (-118, 13)
+    layout.part("Lawn", holder, (lawn_high[0] - lawn_low[0], 0.4, lawn_high[1] - lawn_low[1]),
+                place((lawn_low[0] + lawn_high[0]) / 2, 1.1, (lawn_low[1] + lawn_high[1]) / 2), (70, 110, 60), "Grass",
+                stud=False)
+    kerb(layout, holder, lawn_low, lawn_high, gap=(-17, -9))
+    first = len(layout.list) + 1
+    standing_word(layout, holder, "AFK", 12, (-158, 1, -13), -90)
+    for z in (-34, 8):
+        bench_row(layout, holder, -140, -128, z, 0 if z > 0 else 180)
+    beds(layout, holder, [(-162, -35), (-162, 9), (-150, -35), (-150, 9)])
+    # No lamps of its own: the lobby's two stand at the garden's mouth by the terrace corners, and a pair beside them
+    # read as one lamp doubled (the user's, 2026-12-06).
+    placed = [index for index in range(first, len(layout.list) + 1) if layout.list[index - 1]["p"] == holder]
+
+    # The tree bed that stood on the north-west terrace's corner hangs half off it now: back onto it, clear of the
+    # pillar behind.
+    for index in layout.dump.find("Lobby.Map.Scenery.Decorations.PlantBeds.plantbed"):
+        low, high = layout.dump.box(index)
+        if abs((low[0] + high[0]) / 2 + 120.5) < 1 and abs((low[2] + high[2]) / 2 - 56.5) < 1:
+            layout.move_index(index, shift(-7, 0, -3))
+    floating = layout.folder("Floating", holder, "Folder")
+    for path in drop_floating(layout, floating):
+        print("floating, dropped:", path)
+    print(f"floating: {len(layout.reparents)} beds lifted")
+    lawn = {index for index, entry in enumerate(layout.list, 1) if entry["n"] in ("Lawn", "Kerb", "KerbLine") and entry["p"] == holder}
+    for a, b in crowded_lamps(layout):
+        print(f"LAMPS TOO CLOSE: {a} and {b}")
+    for name, inside, at in sunk(layout, placed, lawn):
+        print(f"SUNK: {name} in {inside} at {at}")
+
+    for x, z in holes(layout):
+        print(f"HOLE in the floor at ({x}, {z})")
+    for name, at in loose(layout):
+        print(f"LOOSE: {name} at {at} touches nothing")
 
     walls = layout.folder("Blockers", holder, "Folder")
     west, east, top, bottom = BOUNDS["West"], BOUNDS["East"], BOUNDS["Top"], BOUNDS["Bottom"]

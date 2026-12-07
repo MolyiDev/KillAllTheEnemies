@@ -1,5 +1,5 @@
 -- The Rex Skull's roar drawn: its wearer rearing back and shaking their head as its jaw eases open, the boss's own roar
--- out of it at a player's size (rings of sound and green breath, the floor struck and a wave rolled out to the shove's
+-- out of it at a player's size (rings of sound and breath in its crystals' colour, the floor struck and a wave rolled out to the shove's
 -- reach), the tail raised and lashing, its crystal flaring white-hot and then held bright, pulsing, while every blow
 -- takes half.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,7 +45,10 @@ function Roar.Fired(_what: number, character: Model, root: BasePart, _at: Vector
 		return frame * Tune.MOUTH, (frame * CFrame.Angles(-Tune.BREATH_DIP, 0, 0)).LookVector
 	end
 	local floor, _, color = trexFx.FloorUnder(root.Position)
-	trexFx.Roar(mouth, Tune.SECONDS, floor, color, ROAR.RADIUS, Tune.SIZE, Tune.FLOOR_SIZE)
+	-- In the colour the skull's crystals are painted.
+	trexFx.Painted(Local.GlowOf(character, "Roar"), function()
+		trexFx.Roar(mouth, Tune.SECONDS, floor, color, ROAR.RADIUS, Tune.SIZE, Tune.FLOOR_SIZE)
+	end)
 	Local.Flare(character, "Roar", Tune.FLARE, Tune.FLARE_SECONDS, now)
 	Local.Hold(character, "Roar", Tune.HOLD, Tune.PULSE)
 	roaring[character] = now + ROAR.SECONDS

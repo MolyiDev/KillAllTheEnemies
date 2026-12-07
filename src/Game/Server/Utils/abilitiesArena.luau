@@ -9,11 +9,13 @@ local AbilityService = require(ServerScriptService.GlobalServer.Services.Ability
 local BossService = require(ServerScriptService.Server.Services.BossService)
 local CharacterService = require(ServerScriptService.Server.Services.CharacterService)
 local DebuffsService = require(ServerScriptService.Server.Services.DebuffsService)
+local DefenseService = require(ServerScriptService.Server.Services.DefenseService)
 local EconomyService = require(ServerScriptService.Server.Services.EconomyService)
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
 local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
 local NavService = require(ServerScriptService.Server.Services.NavService)
 local QuestProgressService = require(ServerScriptService.Server.Services.QuestProgressService)
+local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local passives = require(script.Parent.passives)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -145,6 +147,10 @@ function abilitiesArena.Install()
 		BossScale = function(): number
 			return RoundCore.GetBossPartyScale(#Players:GetPlayers())
 		end,
+		WaveScale = function(): number
+			local _, damage = RoundCore.GetScales(math.max(RoundService.Round, 1))
+			return damage
+		end,
 		OverkillRatio = EnemiesService.OVERKILL_DAMAGE_RATIO,
 
 		FloorY = ArenaCore.GetFloorY,
@@ -210,6 +216,10 @@ function abilitiesArena.Install()
 		SlowBoss = BossService.Slow,
 		SetLure = EnemyMovementService.SetLure,
 		ClearLure = EnemyMovementService.ClearLure,
+		PlaceWard = DefenseService.PlaceWard,
+		RemoveWard = DefenseService.RemoveWard,
+		RestoreWard = DefenseService.RestoreWard,
+		WardSpot = DefenseService.WardSpot,
 
 		AddMaxHealth = CharacterService.AddMaxHealth,
 		Standing = standing,
@@ -234,6 +244,10 @@ function abilitiesArena.Install()
 	-- What a cast does to the blows its caster takes (a Frenzy's).
 	CharacterService.AddGuard(function(_, player: Player, amount: number): number
 		return AbilityService.Guard(player, amount)
+	end)
+	-- Every monster's blow, the hurt window's too: a statue answers each bite, so its Gargoyle does (Stone Heart).
+	CharacterService.OnStruck:Connect(function(_, player: Player, source: any)
+		AbilityService.Struck(player, source)
 	end)
 end
 

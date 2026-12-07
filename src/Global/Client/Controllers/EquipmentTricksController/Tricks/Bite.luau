@@ -125,10 +125,17 @@ local function swallow(character: Model, head: BasePart)
 	end, Tune.FEED)
 end
 
-local function snapped(meal: TMeal, now: number)
-	local mouth = mouthOf(meal.Head)
+-- The crunch and the meal going down, in the colour the fangs are painted.
+local function crunch(meal: TMeal, mouth: CFrame)
 	spiderFx.WornCrunch(mouth.Position, mouth.LookVector, meal.Color)
 	swallow(meal.Character, meal.Head)
+end
+
+local function snapped(meal: TMeal, now: number)
+	local mouth = mouthOf(meal.Head)
+	spiderFx.Painted(Local.GlowOf(meal.Character, "Bite"), function()
+		crunch(meal, mouth)
+	end)
 	local own = stacks[meal.Character] or {}
 	stacks[meal.Character] = own
 	if #own >= math.floor(BITE.MOST / BITE.STACK + 0.5) then table.remove(own, 1) end

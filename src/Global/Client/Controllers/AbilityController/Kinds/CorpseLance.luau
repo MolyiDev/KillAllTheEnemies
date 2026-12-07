@@ -7,6 +7,8 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local bonePileFx = require(script.Parent.Parent.Parent.Parent.Utils.bonePileFx)
@@ -124,6 +126,7 @@ ServerNetworkAbilities.CorpseLanced.On(
 		ends: { Vector3 }
 	)
 		corpseLanceFx.Volley(casterId, chestOf(casterId), froms, targets, piles, seconds, ends)
+		EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Cast")
 		-- Another's cast is heard and posed from here; the caster's own was, as they pressed.
 		local now = TimeCore.GameClock
 		local last = LichCore.LanceLeaves(#froms)

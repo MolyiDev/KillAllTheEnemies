@@ -48,7 +48,8 @@ local Tune = table.freeze({
 local Impale = {}
 
 -- A blade on its way into a body: when it lands, where, coming in along what.
-type THit = { At: number, Point: Vector3, Into: Vector3 }
+-- `Glow`: the colour the stabbing legs' neon is painted (nil: its own), as it stabbed.
+type THit = { At: number, Point: Vector3, Into: Vector3, Glow: Color3? }
 type TRear = { Character: Model, SlamAt: number, Feet: Vector3 }
 
 local hits: { THit } = {}
@@ -75,7 +76,7 @@ local function stab(character: Model, root: BasePart, at: Vector3, now: number)
 	Local.Stab(character, at)
 	local into = at - root.Position
 	into = if into.Magnitude > 1e-3 then into.Unit else root.CFrame.LookVector
-	table.insert(hits, { At = now + IMPALE.STRIKE, Point = at, Into = into })
+	table.insert(hits, { At = now + IMPALE.STRIKE, Point = at, Into = into, Glow = Local.GlowOf(character, "Impale") })
 	Local.Flare(character, "Impale", Tune.STAB_FLARE, Tune.STAB_FLARE_SECONDS, now)
 	Local.PlayBrood("Stab", at)
 end
@@ -97,7 +98,10 @@ local function slam(rearing: TRear, now: number)
 	local floor, normal, color = floorAt(feet)
 	local reach = IMPALE.RADIUS + TricksCore.GRACE
 	local web = if isBrood(character) then SILK.SLOW_SECONDS + Tune.WEB_EXTRA else nil
-	spiderFx.WornImpale(floor, normal, color, reach, Local.Blades(character, blades), web)
+	-- In the colour the legs' neon is painted.
+	spiderFx.Painted(Local.GlowOf(character, "Impale"), function()
+		spiderFx.WornImpale(floor, normal, color, reach, Local.Blades(character, blades), web)
+	end)
 	blasts.Add(floor + UP * Tune.BLAST_RISE, reach)
 	Local.Flare(character, "Impale", Tune.SLAM_FLARE, Tune.SLAM_FLARE_SECONDS, now)
 	Local.Shake(floor, Tune.SLAM_SHAKE, if character == Players.LocalPlayer.Character then 1 else 0.7)
@@ -126,7 +130,9 @@ function Impale.Step(_dt: number, now: number)
 	for index = #hits, 1, -1 do
 		local hit = hits[index]
 		if now < hit.At then continue end
-		spiderFx.WornHit(hit.Point, hit.Into)
+		spiderFx.Painted(hit.Glow, function()
+			spiderFx.WornHit(hit.Point, hit.Into)
+		end)
 		hits[index] = hits[#hits]
 		hits[#hits] = nil
 	end
@@ -135,7 +141,11 @@ function Impale.Step(_dt: number, now: number)
 		if now < due.At then continue end
 		glints[index] = glints[#glints]
 		glints[#glints] = nil
-		if due.Character.Parent then spiderFx.WornGlint(Local.Blades(due.Character, blades)) end
+		if due.Character.Parent then
+			spiderFx.Painted(Local.GlowOf(due.Character, "Impale"), function()
+				spiderFx.WornGlint(Local.Blades(due.Character, blades))
+			end)
+		end
 	end
 	for index = #rears, 1, -1 do
 		local rearing = rears[index]

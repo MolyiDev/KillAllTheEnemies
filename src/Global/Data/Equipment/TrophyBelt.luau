@@ -14,6 +14,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "MeleeDamage", Value = 0.1 } },
 	Trick = "Trophies",
 	ModelName = "TrophyBelt",
+	Colors = { "Belt", "Skulls", "Metal" },
 }
 
 return table.freeze(data)

@@ -555,8 +555,8 @@ function Components.Sheen(travel: () -> number, zIndex: number, aspect: number?)
 	})
 end
 
--- A flat glyph from the atlas (Icons.Cells), white, tinted by `ImageColor3` in `props`. Only Robux is drawn this way,
--- as Roblox draws it; every other icon is a Picture.
+-- A flat glyph from the atlas (Icons.Cells), white, tinted by `ImageColor3` in `props`. Only Roblox's own marks (Robux,
+-- Plus) are drawn this way, as Roblox draws them; every other icon is a Picture.
 function Components.Icon(name: string, props: TProps): ImageLabel
 	return create("ImageLabel")({
 		BackgroundTransparency = 1,
@@ -612,6 +612,25 @@ end
 function Components.PictureBox(longest: number): UDim2
 	local side = math.round(longest / Icons.PICTURE_SHARE)
 	return UDim2.fromOffset(side, side)
+end
+
+-- Whether `name` is one of Roblox's own marks, drawn flat (Icon) rather than as a Picture.
+function Components.IsFlatMark(name: string): boolean
+	return Icons.Pictures[name] == nil and Icons.Cells[name] ~= nil
+end
+
+-- A mark `longest` px: a rendered Picture (an EIcons name), or one of Roblox's own flat marks (Plus) in `tint` (a
+-- colour or a source of one), white where nil. For a spot that may hold either: a chip, a tag, a slab's glyph.
+function Components.Mark(name: string, longest: number, tint: any?, props: TProps?): ImageLabel
+	if not Components.IsFlatMark(name) then
+		return Components.Picture(name, { Size = Components.PictureBox(longest), props or NO_PROPS })
+	end
+
+	return Components.Icon(name, {
+		Size = Components.GlyphBox(longest),
+		ImageColor3 = tint or Palette.White,
+		props or NO_PROPS,
+	})
 end
 
 -- How far brackets have closed round what is picked: `share` 0 (corners) to 1 (the legs met), and `isSealed` from the
@@ -1389,9 +1408,9 @@ function Components.Slab(spec: TProps, props: TProps): Frame
 	end, spec, props)
 end
 
--- His lobby slab (WEAPONS, PLAY, CLASSES): the gloss look in `spec.Face`'s colour, the line inset round it. `spec`
--- fields may be sources: GlowTransparency, Brackets (true, or the hand's rise), BracketTransparency, BracketsClosed.
--- `props` is the outer Frame's, sized to his drawn rect.
+-- His lobby slab (WEAPONS, PLAY, CLASSES): the gloss look in `spec.Face`'s colour, the line inset round it (none with
+-- `spec.Marks` false: a sample of a colour, COLORS' swatches). `spec` fields may be sources: GlowTransparency, Brackets
+-- (true, or the hand's rise), BracketTransparency, BracketsClosed. `props` is the outer Frame's, sized to his drawn rect.
 function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	local color: Color3 = spec.Face
 	local look = table.freeze({
@@ -1405,7 +1424,7 @@ function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return look
 	end, {
-		Marks = true,
+		Marks = spec.Marks ~= false,
 		GlowTransparency = spec.GlowTransparency,
 		Brackets = spec.Brackets,
 		BracketTransparency = spec.BracketTransparency,
@@ -1567,9 +1586,8 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 				Padding = UDim.new(0, math.round(tall * Look.TAG_GAP)),
 			}),
 			if spec.Icon
-				then Components.Picture(spec.Icon, {
+				then Components.Mark(spec.Icon, math.round(tall * Look.TAG_ICON), wordColor, {
 					LayoutOrder = 1,
-					Size = Components.PictureBox(math.round(tall * Look.TAG_ICON)),
 					ImageTransparency = fade,
 					ZIndex = 4,
 				})

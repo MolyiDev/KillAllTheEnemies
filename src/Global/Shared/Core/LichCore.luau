@@ -219,8 +219,10 @@ LichCore.Doomsday = table.freeze({
 	GRACE = 1.2,
 	HEIGHT = 10,
 	DOOMED_WEIGHT = 3,
-	-- Its time over, the guards die END_STAGGER seconds apart, the left one first, each as LichCore.GuardEnd has it:
-	-- far enough apart that their death sounds do not land on each other. The meter waits for the last.
+	-- Its time over, the guards die one after another, the left one first, each as LichCore.GuardEnd has it: each
+	-- once the blow in hand is done (its Chain), and the next no sooner than END_STAGGER after the one before it, so
+	-- their death sounds do not land on each other. Until its own turn a guard hunts and strikes on. The meter waits
+	-- for the last.
 	END_STAGGER = 1,
 	-- A guard's pile stands this long.
 	PILE_SECONDS = 16,
@@ -285,9 +287,15 @@ function LichCore.GuardFallsLeft(index: number): boolean
 	return index % 2 == 1
 end
 
--- When guard `index` starts to die, in seconds after its Doomsday's end.
-function LichCore.GuardDies(index: number): number
-	return (index - 1) * LichCore.Doomsday.END_STAGGER
+-- The latest guard `index` can start to die, in seconds after its Doomsday's end: each before it, and it, starting a
+-- slam on its last moment (a client that never heard of a death lets the guard go by then).
+local longestChain = 0
+for _, blow in LichCore.BLOWS do
+	longestChain = math.max(longestChain, blow.Chain)
+end
+
+function LichCore.GuardDiesBy(index: number): number
+	return index * longestChain + (index - 1) * LichCore.Doomsday.END_STAGGER
 end
 
 -- Where guard `index`'s bones lie, having floated at `at` facing the flat unit `way`.

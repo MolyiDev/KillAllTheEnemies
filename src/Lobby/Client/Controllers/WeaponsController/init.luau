@@ -1,6 +1,7 @@
 -- The weapons screen (UIMatt.md, Weapons Shop): the four tiers, each tier's guns owned and not, the gun on the stage
 -- and its numbers, and buying, raising, equipping and wearing one on the back (LoadoutService decides each; this asks
--- and shows). The lobby's WEAPONS slab opens it. While it is up the world behind is blurred and heard under water.
+-- and shows). A gun Gems do not buy opens its shop bundle's card, or Roblox Plus's for one members claim free
+-- (ShopController's popup). The lobby's WEAPONS slab opens it. While it is up the world behind is blurred and heard under water.
 --
 -- A purchase is shown in the order it is paid: the Gems leave the HUD's pill and fly into the gun (Flight), and only
 -- as they land does the gun become owned on the screen. So a Sync that answers a purchase is held until then. A level
@@ -12,6 +13,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
@@ -19,8 +21,11 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local RangeController = require(script.Parent.RangeController)
+local ShopController = require(script.Parent.ShopController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -60,6 +65,13 @@ type TLoadout = {
 
 local WeaponsController = {}
 
+-- A daily reward's gun asked for (its slab, DAY n): the day that gives it and the gun. The lobby opens the daily screen
+-- there, and this screen again on the gun once it is shut.
+WeaponsController.DayAsked = Signal.new()
+-- The free rewards' gun asked for (its slab, FREE REWARD): the gun. The lobby opens the free rewards screen, and this
+-- screen again on the gun once it is shut.
+WeaponsController.FreeRewardsAsked = Signal.new()
+
 -- Where the lobby's Gems counter docks on this page (LobbyController), in the page's 1920 x 1080.
 WeaponsController.GEMS_DOCK = Screen.GEMS_DOCK
 
@@ -83,6 +95,7 @@ local state: Types.TWeaponsState = {
 	ShownAt = source(-math.huge),
 	ShownFor = source(0),
 	Gems = source(0),
+	IsPlusMember = ShopController.IsPlusMember,
 	Pending = source(nil :: Types.TRequest?),
 	BoughtGun = source(0),
 	BoughtAt = source(-math.huge),
@@ -100,6 +113,9 @@ local state: Types.TWeaponsState = {
 }
 
 local stir = UiClock.Motion(state.Now)
+-- Whether the screen has left for the offer card over it (ShopController's), and comes back as the card goes: it still
+-- counts as up (IsOpen), keeping its blur, its sound under water and its selection.
+local isCovered = source(false)
 -- A Sync held until its purchase's Gems have landed, and the moment they land.
 local heldSync: TLoadout? = nil
 local heldUntil = math.huge
@@ -111,9 +127,9 @@ local asked: { Types.TRequest } = {}
 local gemsTarget: GuiObject? = nil
 local root: Frame? = nil
 
--- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
+-- Whether the screen is up, or only covered by the offer card. Reads vide sources, so a view that calls it follows it.
 function WeaponsController.IsOpen(): boolean
-	return state.IsOpen()
+	return state.IsOpen() or isCovered()
 end
 
 -- The UiClock time it last opened or shut at. Reads a vide source.
@@ -179,30 +195,39 @@ function WeaponsController.TurnTab(step: number)
 	pickTier((state.Tier() - 1 + step) % LoadoutCore.TIERS + 1)
 end
 
-function WeaponsController.Open()
-	if state.IsOpen() then return end
+-- Opens where it was left, on the gun that tier holds now, or on gun `gunId` in its own tier (back from the screen its
+-- slab opened).
+function WeaponsController.Open(gunId: number?)
+	if state.IsOpen() or isCovered() then return end
+	local gun = if gunId then DataCore.Guns.ById[gunId] else nil
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, UiClock.Now())
-		-- It opens where it was left, on the gun that tier holds now.
+		if gun then state.Tier(gun.Tier) end
 		local tier = state.Tier()
-		local gunId = state.Equipped()[tier] or LoadoutCore.Starters[tier].Id
-		state.Selected(gunId)
-		state.Look(Parts.HeldLook(state, gunId))
+		local shown = if gun then gun.Id else state.Equipped()[tier] or LoadoutCore.Starters[tier].Id
+		state.Selected(shown)
+		state.Look(Parts.HeldLook(state, shown))
 	end)
 	SoundsCore.SetMuffled("Weapons", true)
 	BlurController.SetBlurred("Weapons", true)
 end
 
 function WeaponsController.Close()
-	if not state.IsOpen() then return end
-	state.IsOpen(false)
-	stamp(state.ToggledAt, UiClock.Now())
+	if not state.IsOpen() and not isCovered() then return end
+	-- Covered, it has already left: only its blur and sound go.
+	if isCovered() then
+		isCovered(false)
+	else
+		state.IsOpen(false)
+		stamp(state.ToggledAt, UiClock.Now())
+	end
 	SoundsCore.SetMuffled("Weapons", false)
 	BlurController.SetBlurred("Weapons", false)
 end
 
--- `at` is what shakes: the cost block (RefusedAt) unless given another, LockedAt for an EQUIP.
+-- `at` is what shakes: the cost block (RefusedAt) unless given another, LockedAt for the bottom slab (an EQUIP, a
+-- purchase, a gun's way in).
 local function refuse(at: Types.Source<number>?)
 	stamp(at or state.RefusedAt, UiClock.Now())
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
@@ -218,6 +243,35 @@ local function hasLooks(): boolean
 	return gun ~= nil and gun.Skins ~= nil and #gun.Skins > 0
 end
 
+-- Whether a purchase or a claim may be asked now. Not under levels still asked (the purchase's Sync is held while its
+-- Gems fly, and theirs is not), nor while a purchase's Gems fly: the gun is not owned on the screen yet, and a second
+-- ask's answer would throw them again.
+local function canAsk(gunId: number): boolean
+	return not state.Pending() and not heldSync and #state.UpgradeAsks() == 0 and not state.Levels()[gunId]
+end
+
+local function buy(gunId: number)
+	local gun = DataCore.Guns.ById[gunId]
+	if not gun or not canAsk(gunId) then return end
+	if state.Gems() < gun.Price then
+		refuse(state.LockedAt)
+		return
+	end
+	state.Pending("Buy")
+	pendingGun = gun.Id
+	table.insert(asked, "Buy")
+	ClientNetworkLoadout.Buy.Fire(gun.Id)
+end
+
+-- A gun Plus members get free, claimed by one (the server checks the membership again).
+local function claim(gunId: number)
+	if not canAsk(gunId) then return end
+	state.Pending("Claim")
+	pendingGun = gunId
+	table.insert(asked, "Claim")
+	ClientNetworkLoadout.Claim.Fire(gunId)
+end
+
 local actions: Types.TWeaponsActions = {
 	Close = WeaponsController.Close,
 	PickTier = pickTier,
@@ -226,28 +280,48 @@ local actions: Types.TWeaponsActions = {
 		pickLook(look)
 	end,
 	-- Each press is checked here first only to answer at once: the server checks it again.
-	Buy = function()
+	Get = function()
 		local gun = selectedGun()
-		-- Not under levels still asked (the purchase's Sync is held while its Gems fly, and theirs is not), nor while a
-		-- purchase's Gems fly: the gun is not owned on the screen yet, and a second ask's answer would throw them again.
-		if state.Pending() or heldSync or #state.UpgradeAsks() > 0 or not gun or state.Levels()[gun.Id] then return end
-		-- A daily reward's prize is never sold: its slab says the day that gives it.
-		if gun.IsDailyPrize then return end
-		if state.Gems() < gun.Price then
-			refuse()
-			return
+		if not gun or state.Levels()[gun.Id] then return end
+		local way = Parts.WayOf(gun)
+		if way == "Daily" then
+			-- A daily reward's prize is never sold: its slab says the day that gives it, and shows it there.
+			local day = DailyRewardsCore.DayOf(gun.Name)
+			if day then
+				WeaponsController.DayAsked:Fire(day, gun.Id)
+			else
+				refuse(state.LockedAt)
+			end
+		elseif way == "Bundle" then
+			local offer = ShopCore.BundleOf(gun.Name)
+			if offer then
+				ShopController.ShowOffer(offer.Name)
+			else
+				refuse(state.LockedAt)
+			end
+		elseif way == "Free" then
+			WeaponsController.FreeRewardsAsked:Fire(gun.Id)
+		elseif way == "Plus" and state.IsPlusMember() then
+			claim(gun.Id)
+		elseif way == "Plus" then
+			ShopController.ShowPlus(gun.Id, function()
+				claim(gun.Id)
+			end)
+		else
+			buy(gun.Id)
 		end
-		state.Pending("Buy")
-		pendingGun = gun.Id
-		table.insert(asked, "Buy")
-		ClientNetworkLoadout.Buy.Fire(gun.Id)
 	end,
 	-- Never held for the last level's answer or Gems: asked at once, priced at the level the presses before it reach,
 	-- against the Gems they still owe.
 	Upgrade = function()
 		local gun = selectedGun()
 		local level = if gun then state.Levels()[gun.Id] else nil
-		if state.Pending() == "Buy" or heldSync or not gun or not level then return end
+		if state.Pending() == "Buy" or state.Pending() == "Claim" or heldSync or not gun then return end
+		-- A gun not owned has no level to raise: the slab under it, which gets it, shakes.
+		if not level then
+			refuse(state.LockedAt)
+			return
+		end
 		local owed = 0
 		for _, ask in state.UpgradeAsks() do
 			owed += ask.Cost
@@ -389,6 +463,13 @@ local function answer(loadout: TLoadout)
 		stamp(state.BoughtAt, heldUntil)
 		stamp(state.EquippedAt, heldUntil)
 		heldSync = loadout
+	elseif pending == "Claim" and not before and after then
+		-- Nothing to pay, so it is owned at once: the purchase's landing, with the purchase's reveal.
+		apply(loadout)
+		state.BoughtGun(gun.Id)
+		stamp(state.BoughtAt, now)
+		stamp(state.EquippedAt, now)
+		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
 	elseif pending == "Equip" and equipped[gun.Tier] == gun.Id then
 		apply(loadout)
 		stamp(state.EquippedAt, now)
@@ -400,8 +481,19 @@ local function answer(loadout: TLoadout)
 		SoundsCore.PlayClick()
 	else
 		apply(loadout)
-		refuse(if pending == "Equip" then state.LockedAt else nil)
+		refuse(if pending == "Equip" or pending == "Buy" or pending == "Claim" then state.LockedAt else nil)
 	end
+end
+
+-- The offer card came up over the screen or went: the screen leaves as it does when shut and comes back as it opens,
+-- on the gun it was left on.
+local function cover(isOn: boolean)
+	if isOn == isCovered() or (isOn and not state.IsOpen()) then return end
+	vide.batch(function()
+		isCovered(isOn)
+		state.IsOpen(not isOn)
+		stamp(state.ToggledAt, UiClock.Now())
+	end)
 end
 
 local function updateScale()
@@ -412,7 +504,8 @@ end
 WeaponsController.OnStart = function()
 	-- On a pad: the selection on the picked gun's card as it opens, B shuts it, LB / RB turn its tiers. The pad walks
 	-- the gun cards alone (walking onto one picks it); the info panel's buttons are keys, from anywhere on the page: A
-	-- equips the gun, X buys or levels it, Y tries it in the range, Select wears it on the back or not, L3 opens its ?
+	-- gets the gun (the bottom slab: buys, claims, opens its bundle's or Plus card) or equips it, X levels it, Y tries
+	-- it in the range, Select wears it on the back or not, L3 opens its ?
 	-- (on a gun that has one: Y is TRY's here). L2 / R2 step through its looks (while it has more than one); the right
 	-- stick turns the gun (Turntable).
 	local firstCard = GamepadController.FirstIn("Weapons", { "Cards>", "Exit" })
@@ -435,19 +528,19 @@ WeaponsController.OnStart = function()
 		List = { "Cards" },
 		OwnsStick = true,
 		Keys = {
-			{ Key = Enum.KeyCode.ButtonA, Button = { "Equip" }, Press = actions.Equip },
 			{
-				Key = Enum.KeyCode.ButtonX,
-				Button = { "Action" },
+				Key = Enum.KeyCode.ButtonA,
+				Button = { "Equip" },
 				Press = function()
 					local gun = selectedGun()
 					if gun and state.Levels()[gun.Id] then
-						actions.Upgrade()
+						actions.Equip()
 					else
-						actions.Buy()
+						actions.Get()
 					end
 				end,
 			},
+			{ Key = Enum.KeyCode.ButtonX, Button = { "Action" }, Press = actions.Upgrade },
 			{ Key = Enum.KeyCode.ButtonY, Button = { "TRY" }, Press = actions.Try },
 			{ Key = Enum.KeyCode.ButtonSelect, Button = { "Show" }, Press = actions.Show },
 			{
@@ -487,6 +580,12 @@ WeaponsController.OnStart = function()
 	end)
 
 	vide.mount(function()
+		vide.effect(function()
+			local isUp = ShopController.IsPopupUp()
+			vide.untrack(function()
+				cover(isUp)
+			end)
+		end)
 		-- Drawn only while it is up or still leaving: shut, the screen costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS

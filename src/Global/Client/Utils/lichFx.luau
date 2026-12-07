@@ -15,6 +15,7 @@ local burstLayers = require(script.Parent.burstLayers)
 local floorWarning = require(script.Parent.floorWarning)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
+local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -257,6 +258,12 @@ function lichFx.Sized(size: number): number
 		end
 	end
 	return best
+end
+
+-- Runs `run` (calls of this kit's, for a painted Lich Aura's glide: doomFx) with the copies it hands out in `paint`
+-- (nil: as authored). The abilities' never are.
+function lichFx.Painted(paint: fxPaint.TPaint?, run: () -> ())
+	kitLayers.Painted(kit, paint, run)
 end
 
 -- Throws template `name` at `at` (+Y along `up`), each layer as many as `counts` says, grown to `size` (one of SIZES).

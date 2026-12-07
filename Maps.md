@@ -10,9 +10,10 @@
 How an arena map is made, learned on the Easy map (`maps/Easy.*`, 2026-10-23) in five rounds of feedback. Each rule
 below cost a round. Read it before touching `tools/arena/` or building the Hard map.
 
-Sections 8 and 9 are this game's own: the Lobby place's world (the plaza, the shooting range), how to read, render
-and build in it, and the order of work that would have saved four rounds. Read section 9 before changing anything
-under `Workspace.Lobby.Map`.
+Sections 8 to 10 are this game's own: the Lobby place's world (the plaza, the shooting range), how to read, render
+and build in it, the order of work that would have saved four rounds, and the AFK place's map, made from the lobby's
+by a tool. Read section 9 before changing anything under the lobby's `Workspace.Lobby.Map`, section 10 before changing
+the AFK place's.
 
 ## 1. Where a map lives
 
@@ -349,30 +350,132 @@ is that order; the range is the worked example.
 The AFK place runs the lobby's code, so its map keeps what that code finds by name (`Lobby.Map.Range` at its
 coordinates, `Lobby.Pads`, `Lobby.Map.Extra.AFKWorld`) and changes the rest. The first version was an exact copy of
 the lobby's map, sent back as "why is it another place"; of three layouts rendered and then built side by side in the
-place (a garden court, an open-air pad deck, a hub), the user picked the hub.
+place (a garden court, an open-air pad deck, a hub: `Assets/models/Lobby/AfkWorld/preview/A.png` to `C.png`), the user
+picked the hub. Nine rounds followed, every one a rule below.
 
 ```
 PREVIEW_PLACE=74888852793140 python3 tools/lobby/preview.py dump research/afk/current.json   # a playtest of the copy
 python3 tools/afk/layout.py research/afk/current.json research/afk                          # AfkWorld.json / .luau
 python3 tools/lobby/preview.py render research/afk/AfkWorld.json <out> --cameras '[...]'      # offline, before Studio
-python3 tools/afk/build_layouts.py research/afk                                              # into the place, in Edit
+python3 tools/afk/build.py research/afk                                                      # into the place, in Edit
+sh Assets/models/Lobby/AfkWorld/preview_levitation.sh [north|south|close|east]                # the floating beds, filmed
 ```
 
-The edits are replayed in Studio on a fresh copy of `ServerStorage.AfkWorldSource` (the lobby copy the dump came
-from), numbered by the dump's own walk, so the build checks the copy is still that dump before touching it. A copy of a
-lobby piece (a bench, a bed, a lamp, a pad's ship) is cloned from the source; a letter is made by
-`AssetService:CreateMeshPartAsync` (no plugin writes `MeshId`).
+### The order of work for the next change
+
+1. **Change `layout.py`, never the place by hand**: the place's map is rebuilt from `ServerStorage.AfkWorldSource` (the
+   lobby copy the dump came from) on every build, so a hand edit is lost on the next one.
+2. **Read the report** `layout.py` prints: every line must be empty but "floating: N beds lifted" and the lamps that
+   lost their wall. It checks what each round of feedback asked for: `HOLE` (a point inside the walls, every 2 studs,
+   with no floor), `LOOSE` (a piece over the floor touching nothing, the pillars and the lifted beds aside), `SUNK` (a
+   piece the layout placed inside something solid), `LAMPS TOO CLOSE` (two lamps under 12 studs apart), and the
+   pieces in a pad or a ship are dropped before any of it.
+3. **Render it offline** (`preview.py render` on `AfkWorld.json`, its particle emitters off: ror draws a running one
+   as a column) from where a player stands AND close on every joint the change made (a corner of a kerb, a piece
+   against a block): the "they don't connect" round was visible only up close.
+4. **Build, count, save**: `build.py`, then read the count of `Workspace.Lobby` back against the JSON's Lobby subtree
+   (the place must hold exactly what the layout says), and `save_place`.
+5. **Playtest what moves or stops a body**: walls by running and jumping a body at each from the floor and from the
+   terrace tops, from a start that is not inside a block (a body put inside one drops through the floor); the lifted
+   beds by reading a part's height twice and the `Levitation` folder's count.
+
+### What the user asked for, as rules
 
 - **The hub**: SHOP, LEADERBOARDS and the whole PLAY hall come down. The four pads stand round the plaza where the
   side buildings stood, each with its ship (the PLAY hall's `Queue` rails), their fronts 35.5 off the plaza's axis,
   so parties form among the players hanging out. The west end, where PLAY stood, is a lawn with AFK in the plaza's
-  letters on a plinth, benches, beds and lamps. The arrow strips to buildings that are gone go with them.
-- **Nothing stands in a pad or a ship** (the user's, with screenshots of a bed in a pad and a lamp in a ship): every
-  lobby piece whose box meets a pad's or a ship's goes (the terrace blocks that flanked the side buildings, their beds
-  and wall lamps, the beds at the plaza's corners); the rows stand far enough in that the ships' backs clear the
-  floating pillars at the edge.
+  letters on a plinth, benches and beds. The arrow strips to buildings that are gone go with them.
+- **Nothing stands in a pad or a ship** (screenshots of a bed in a pad and a lamp in a ship): every lobby piece whose
+  box meets a pad's or a ship's goes (the terrace blocks that flanked the side buildings, their beds and wall lamps,
+  the beds at the plaza's corners); the rows stand far enough in that the ships' backs clear the floating pillars.
+- **Nothing floats, nothing is buried** (screenshots: planters hanging where their blocks and roofs came down, one
+  half over a block's edge, a bench inside the AFK plinth, beds inside the terrace blocks). The lobby's dressing
+  touching nothing solid but other dressing goes, a bed must have floor under all four corners (touching a block's
+  side is not standing on it), and a bed half over an edge is moved onto its block. The vines and waterfalls growing
+  out of the floating pillars are the lobby's own, as designed.
+- **What floats can be lifted instead** ("could have stayed, with a force under them, going up and down slowly"): a
+  bed touching nothing at all goes to `AfkWorld.Floating` and `AfkController/Levitation` bobs it over a field of light
+  (VFX.md 71). Those Models are `ModelStreamingMode` Persistent: their client moves them (BulkMoveTo, one call a bed a
+  frame), so it must hold them whole; the server's copies stand still.
+- **No two lamps side by side** ("look strange this close"): the garden's own pair stood beside the lobby's two; it has
+  none now.
+- **A lawn is edged**, never a bare patch of grass: a studded kerb (`kerb()`) with the plaza's green floor line along
+  its top, open where the walk comes in, flush with the blocks either side. **Lines meet at the corners**: laid along
+  the kerb's middle from corner to corner, the long sides' running past each corner by half a line and the short
+  sides' stopping at their edge. Each laid along its own piece of kerb stopped half a stud short of the next.
 - **Nobody leaves the map**: invisible walls (`AfkWorld.Blockers`, Transparency 1) flush with the floor's own edges,
   from 100 under the floor to 200 over it, closing every side but the range's front. The first walls stood 2 studs
-  past the floor's end, and a body dropped into the slot and slid out under them: checked by running and jumping at
-  every wall in a playtest, from the floor and from the terrace tops.
-- **Lit as the lobby is** (the user's: night was too dark), and **no results elevator**: results wait for the lobby.
+  past the floor's end: a body dropped into the slot and slid out under them.
+- **Lit as the lobby is** (a night look was "too dark"), and **no results elevator**: results wait for the lobby
+  (`ResultsService` shows none in the AFK world).
+
+### Engine and tool facts found here
+
+- **A dump is numbered by a playtest's walk; Studio's Edit lists some children in another order.** The counts matched
+  and from the first difference on every piece was its neighbour (the elevator's removal took one of its own
+  beacons). `build.py`'s Luau finds each piece by its path and, between same-named siblings, by its box's middle (it
+  refuses one off by half a stud), and finds every piece before anything changes.
+- **Instances cross from one Studio to another with `tools/studio_copy.py`**: `SerializationService` works from
+  `execute_luau` in Edit, the bytes crossing as base64 in slices under ~60 KB (a bigger result is cut off). Serialize
+  only what is parented: a call on an unparented instance hung that Studio until the call timed out, and every
+  serialize after it waited too. The lobby's place instances came over this way (`ReplicatedStorage.Effects`,
+  `Animations`, `Models.Enemies`, the skies, the lighting effects); a `BubbleChatConfiguration` cannot be reparented.
+- **Rojo not running is no reason to wait**: `tools/studio_push.py` builds a project's script trees from the sourcemap
+  (sources over 190,000 characters through `ScriptEditorService`); Rojo pairs them by name when it connects.
+- **Studio's capture can draw nothing** (Edit's viewport and a playtest's world both black, only the GUI drawn) while
+  the window is off screen, and it never draws a BillboardGui made by client code. Judge the map in ror; read a
+  playtest with probes.
+- **A client module filmed on the map** (`preview_levitation.sh`): `place.luau` makes the place from the layout's
+  JSON, `lobby_model.luau` takes its Lobby out as a model mounted as `Workspace/Lobby`, the module is copied with its
+  `PlayerScripts` require pointed at a stub and its group-owned sprite ids at their local PNGs (`sed`), and the ror
+  script returns `function(Context)` (a bare script fails "did not return exactly one value").
+
+## 11. The leaderboards room (2026-12-06)
+
+The LEADERBOARDS building's room (`Workspace.Lobby.Map.Buildings.LEADERBOARDS`, interior x -91 to -45, z -84 to -62,
+floor 0.98, ceiling 17.1) holds the two boards (LeaderboardsCore: MOST KILLS and HIGHEST WAVE), laid out as Survive a
+Million Monkeys' room is: two boards on the back wall turned in toward the middle, and each board's #1 of all time
+stood beside it as a statue. Its pieces are the plaza's, not that game's: a copy of its leaning, scrolling neon
+marquee was sent back (2026-12-06, "an exact copy of samm"), and each board's title is a studded band over it with a
+neon line under and a thin one over, the house's way of carrying a name. `Boards` is generated; the rest of the room (walls, lamps, planters,
+the green circle on the floor) is the old place's.
+
+```
+python3 tools/lobby/leaderboards.py /tmp/boards.json         # the parts; "z-fights: 0, out of the room: 0" or it does not ship
+python3 tools/lobby/preview.py render lobby.json out/ --leaderboards /tmp/boards.json   # offline, the old boards swapped out
+python3 tools/lobby/leaderboards_push.py /tmp/boards.json    # Edit, no playtest; then save the place
+```
+
+- **What the code finds by name**: `Boards.<Kills|Wave>.Board.Screen` (the board's SurfaceGui, its Front face),
+  `.Sign.Face` (the title band's plate), `.Pedestal.Plate` (the plaque's), `.Pedestal.Stand` (the statue's feet and facing, never
+  seen) and `.Pedestal.Glow` (the pixels rise off it). `Boards` is a Persistent Model (the lobby streams), and the
+  server reads the boards only in a place that has it, which keeps them out of the AFK world.
+- **Each board is one assembly in its own frame**, turned 15 degrees, so the generator's z-fight check runs in that
+  frame; a check against the room tests every corner stays in front of the wall's pillars (z -83.97), under the
+  ceiling and off the side walls.
+- **The statue is the server's** (`LeaderboardService/Statues`): it builds the #1's avatar and parents it to
+  `Boards.<Stat>` as `Champion` at its spot on the Stand, renaming the one going `ChampionLeaving` for a second and a
+  half first. Built on a client the avatar lost its clothes and face (the description did not load there). It is the
+  player's real R15 avatar, layered clothing and all, never the match's R6 body.
+- **The plinths stand where the benches stood** (the push deletes both benches and the room's five blank panels,
+  `leaderboards`); each faces a point by the door, so the statue greets whoever walks in.
+- **Each board's neon is its own colour** (red for kills, cyan for waves, `ACCENT` in the generator and
+  `LeaderboardController`'s `ACCENTS`), the frames and plinths the plaza's studded greys. Change both lists together.
+- **#1 ON BOTH stands in the room's middle** (2026-12-06): a grander plinth (`Boards.Both.Pedestal`, purple `#a35cff`,
+  neon up its corners) on the middle of the green circle (x -68, z -73.16), facing the door, with the same named
+  pieces as a board's. It stays empty until one player is #1 of all time on both boards (`LeaderboardService`
+  stands them there once both boards are read; the side statues stay). From the door the statue hides the inner few
+  studs of each board: the user asked for it in the middle. Films: `Assets/ui/leaderboards/preview_statues.sh`
+  (`room`, `both`, and `front` / `side` with `BARE=1` for the pose alone).
+- **The green circle under it is purple** (2026-12-06, the user's: `Building.Base.mid.Cube.001`, the old place's neon
+  mesh, set to `#a35cff` in Studio; it is not generated). The building's outside green neon stays.
+- **No head tags at the room** (2026-12-06, "the head tag bothers", then three rounds of "the gray line"):
+  `LeaderboardsCore.IsAtBoards`, `Floor.GrayLine` (z -92 to -51: the grey band in front of the room that runs on
+  under it; the user named the part) only as wide as the room's side walls (x -92.9 to -43.1): on the band's sides
+  the tags show. The plaza has three grey floor parts: the arrows'
+  lane out to z -34 and the room's own floor band are not it (both were tried and sent back). HeadTagController hides
+  them there as in the range, never in the AFK world, whose plaza stands there.
+- **A statue is taken only once it is all in** (2026-12-06: "sometimes the animations don't load, their crowns or
+  their effects too"): the client took a champion the moment it was named, and one whose parts or joints had not
+  arrived stood bare and still for good. Statue now waits for its root, head, chest, hands and six joints with both
+  ends (`isComplete`), and the server sends the body Persistent, as the boards are.

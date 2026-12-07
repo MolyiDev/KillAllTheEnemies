@@ -3,7 +3,10 @@
 -- floated down) and is thrown by a hop and a landing; it tilts about its chest into its push, its drift and its turns;
 -- its legs (and, holding nothing, its arms) hang from it as pendulums that trail its way and swing on past a stop.
 -- Read off the root's motion alone, which every client has for every body; Motion.Pose and init write the joints from
--- what it leaves. Requires nothing, so a film can run it on a stand-in.
+-- what it leaves. A winged glide (every Gargoyle) flies on its wings' beat instead of the slow bob (Wingbeat): each
+-- downstroke hauls it up and swings its legs. Requires only Wingbeat, so a film can run it on a stand-in.
+local Wingbeat = require(script.Parent.Wingbeat)
+
 local Glide = {}
 
 local TAU = math.pi * 2
@@ -112,6 +115,14 @@ local Tune = table.freeze({
 	ARM_SIDE_DRAG = 0.12,
 	ARM_FREQUENCY = { 6.6, 7.2 },
 	ARM_DAMPING = 0.34,
+	-- Winged: its feet WING_LIFT over the floor (the stroke's foot, its wing down by the body's side, reaches within 0.5
+	-- of the floor from there: Animations.md 46) on its wingbeat's lift instead of the bob, its legs hung
+	-- WING_LEGS further back (tucked under a flyer), and each downstroke swings them back FLAP_LEGS (spring speed, at a
+	-- stroke of 1) and nods the chest FLAP_NOD.
+	WING_LIFT = 1.4,
+	WING_LEGS = 0.14,
+	FLAP_LEGS = 1.1,
+	FLAP_NOD = 0.25,
 	-- Off the floor: faster than AIRBORNE_SPEED up or down; on it only after FLOOR_SECONDS slower (a jump's top is
 	-- slower for a moment). A hop: climbing past HOP_SPEED within HOP_WINDOW of the floor. A landing: down from faster
 	-- than LAND_SPEED, its strength full at LAND_FULL. A push: past PUSH_SPEED within PUSH_WINDOW of resting under
@@ -132,11 +143,13 @@ local Tune = table.freeze({
 -- right) and their speeds. The legs share one roll (TGlide.LegRoll), so theirs is unused.
 export type TLimb = { Pitch: number, PitchVelocity: number, Roll: number, RollVelocity: number }
 
-export type TCue = "Hop" | "Land" | "Push"
+export type TCue = "Hop" | "Land" | "Push" | Wingbeat.TCue
 
 export type TGlide = {
 	-- How far it glides (0 to 1), eased toward Want.
 	Want: number,
+	-- A winged glide's wingbeat, nil for none.
+	Wings: Wingbeat.TWingbeat?,
 	Share: number,
 	Seed: number,
 	Clock: number,
@@ -184,13 +197,21 @@ export type TGlide = {
 	LegTwist: number,
 }
 
+-- How high a glide at rest holds the feet over the floor at the lowest of its bob, at an avatar's own size (studs);
+-- `isWinged`, a flyer's on its wingbeat.
+function Glide.Hover(isWinged: boolean?): number
+	return if isWinged then Tune.WING_LIFT - Wingbeat.HoverDip() else Tune.LIFT - Tune.BOB
+end
+
 local function newLimb(): TLimb
 	return { Pitch = 0, PitchVelocity = 0, Roll = 0, RollVelocity = 0 }
 end
 
-function Glide.New(seed: number): TGlide
+-- A glide; `isWinged` flies on wings (Wingbeat).
+function Glide.New(seed: number, isWinged: boolean?): TGlide
 	return {
 		Want = 0,
+		Wings = if isWinged then Wingbeat.New(seed) else nil,
 		Share = 0,
 		Seed = seed,
 		Clock = 0,
@@ -323,6 +344,11 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 			glide.LastAt = nil
 			glide.DrawnPitch, glide.DrawnRoll, glide.LegTwist = 0, 0, 0
 		end
+		local wings = glide.Wings
+		if wings then
+			table.clear(wings.Cues)
+			table.clear(wings.Strengths)
+		end
 		return nil, 0
 	end
 
@@ -349,6 +375,27 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 	local speed = flat.Magnitude
 	local rise = root.AssemblyLinearVelocity.Y
 	local cue, strength = cueOf(glide, rise, speed, now)
+
+	-- Winged: a hop and a push are hard strokes, a landing a flare; each downstroke swings the legs and nods the chest.
+	local wings = glide.Wings
+	if wings then
+		if cue == "Hop" then
+			Wingbeat.Kick(wings, now, 1)
+		elseif cue == "Push" then
+			Wingbeat.Kick(wings, now, strength)
+		elseif cue == "Land" then
+			Wingbeat.Land(wings, now, strength)
+		end
+		Wingbeat.Step(wings, dt, now, speed, math.clamp(speed / Tune.SPEED_REFERENCE, 0, 1), rise, glide.IsAirborne)
+		-- As a stroke begins, not on its cues (which are timed for a sound and the floor's dust).
+		local stroke = wings.Stroke
+		if stroke > 0 then
+			glide.PitchVelocity += Tune.FLAP_NOD * stroke
+			for _, leg in glide.Legs do
+				leg.PitchVelocity += Tune.FLAP_LEGS * stroke
+			end
+		end
+	end
 
 	-- The lift: near the floor the root's change of climb is taken up (read off the engine's velocity, which a
 	-- jump's launch changes in one step), then the spring pulls it back.
@@ -406,6 +453,7 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 		+ push * Tune.PITCH_ACCEL
 		- math.clamp(velocity.Y * Tune.CLIMB, -Tune.CLIMB_MOST, Tune.CLIMB_MOST)
 		+ math.sin(t * TAU * Tune.SWAY_PITCH_RATE) * Tune.SWAY_PITCH
+		- (if wings then wings.Lean else 0)
 	local roll = aside * Tune.ROLL_SPEED
 		+ pushAside * Tune.ROLL_ACCEL
 		+ bank
@@ -429,6 +477,7 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 	for index, leg in glide.Legs do
 		local side = if index == 1 then 1 else -1
 		local want = Tune.LEG_HANG[index]
+			+ (if wings then Tune.WING_LEGS else 0)
 			+ ahead * Tune.LEG_DRAG
 			+ push * Tune.LEG_PUSH
 			+ math.sin(t * TAU * Tune.LEG_DRIFT_RATE[index] + index) * Tune.LEG_DRIFT
@@ -462,9 +511,11 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 	end
 	glide.LegTwist = glide.Twist * share
 
-	local bob = Tune.BOB * (1 - (1 - Tune.MOVING_BOB) * speedShare) * math.sin(t * TAU * Tune.BOB_RATE)
+	local bob = if wings
+		then wings.Lift
+		else Tune.BOB * (1 - (1 - Tune.MOVING_BOB) * speedShare) * math.sin(t * TAU * Tune.BOB_RATE)
 	local drawnOffset = if offset < 0 then soft(offset, Tune.DIP_MOST * scale) else soft(offset, Tune.RISE_MOST * scale)
-	local lift = (Tune.LIFT + bob) * scale + drawnOffset
+	local lift = ((if wings then Tune.WING_LIFT else Tune.LIFT) + bob) * scale + drawnOffset
 	local pivot = UP * (Tune.PIVOT * scale)
 	glide.DrawnPitch = glide.Pitch * share
 	glide.DrawnRoll = glide.Roll * share

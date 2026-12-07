@@ -16,6 +16,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
+local LeaderboardService = require(ServerScriptService.GlobalServer.Services.LeaderboardService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
@@ -109,11 +110,13 @@ local SCORE_STUB: TScore = table.freeze({
 })
 
 -- A player's run, for the record the lobby shows (TProfile.LastMatch): where they stood as it began (level, Xp, best
--- time on its map), the Xp it has earned them by source, and whether it has counted its trophy yet.
+-- time, kills and Gems on its map), the Xp it has earned them by source, and whether it has counted its trophy yet.
 type TRun = {
 	LevelBefore: number,
 	XpBefore: number,
 	BestSecondsBefore: number,
+	BestKillsBefore: number,
+	BestGemsBefore: number,
 	XpWaves: number,
 	XpBosses: number,
 	HasTrophy: boolean,
@@ -125,6 +128,8 @@ local RUN_STUB: TRun = table.freeze({
 	LevelBefore = 1,
 	XpBefore = 0,
 	BestSecondsBefore = 0,
+	BestKillsBefore = 0,
+	BestGemsBefore = 0,
 	XpWaves = 0,
 	XpBosses = 0,
 	HasTrophy = false,
@@ -246,6 +251,8 @@ local function beginRun(player: Player, isLate: boolean)
 		run.XpBefore = profile.Xp
 	end
 	run.BestSecondsBefore = if record then record.BestSeconds or 0 else 0
+	run.BestKillsBefore = if record then record.BestKills or 0 else 0
+	run.BestGemsBefore = if record then record.BestGems or 0 else 0
 	run.IsLate = isLate
 	runs[player] = run
 end
@@ -471,6 +478,7 @@ local function saveRun(player: Player, wave: number, seconds: number)
 	local isLate = run.IsLate
 	local isTrophy = not isLate and not run.HasTrophy and wave > (bestAtStart[player] or 0)
 	if isTrophy then run.HasTrophy = true end
+	if not isLate then LeaderboardService.ReachWave(player, wave) end
 	local gems = EconomyService.GetRunGems(player) + (bonusGems[player] or 0)
 	local key = RoundService.RecordKey
 	DatabaseService.Update(player, function(profile)
@@ -481,7 +489,9 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			Seconds = seconds,
 			BestSecondsBefore = run.BestSecondsBefore,
 			Gems = gems,
+			BestGemsBefore = run.BestGemsBefore,
 			Kills = score.Kills,
+			BestKillsBefore = run.BestKillsBefore,
 			SquadKills = squadKills,
 			LevelBefore = run.LevelBefore,
 			XpBefore = run.XpBefore,
@@ -493,6 +503,8 @@ local function saveRun(player: Player, wave: number, seconds: number)
 		if not isLate then
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			record.BestSeconds = math.max(record.BestSeconds or 0, seconds)
+			record.BestKills = math.max(record.BestKills or 0, score.Kills)
+			record.BestGems = math.max(record.BestGems or 0, gems)
 			profile.Records[key] = record
 		end
 
@@ -775,6 +787,7 @@ EnemiesService.OnEnemyKilled:Connect(function(killerPlayer: Player?, count: numb
 	if score then
 		score.Kills += count
 	end
+	if killerPlayer then LeaderboardService.AddKills(killerPlayer, count) end
 end)
 
 -- A boss put down counts for everybody in the run, the downed too: the map after this one opens on these (MapsCore).
@@ -915,8 +928,14 @@ local function registerDoubleGems(productId: number)
 		if not tier or tier.ProductId ~= productId then return false, nil end
 		profile.Gems += gems
 		-- The run's record was written as it ended, before this doubling.
-		if profile.LastMatch then
-			profile.LastMatch.Gems += gems
+		local lastMatch = profile.LastMatch
+		if lastMatch then
+			lastMatch.Gems += gems
+			local run = runs[player]
+			local record = profile.Records[RoundService.RecordKey]
+			if record and run and not run.IsLate then
+				record.BestGems = math.max(record.BestGems or 0, lastMatch.Gems)
+			end
 		end
 		bonusGems[player] = bonus + gems
 		return true, function()

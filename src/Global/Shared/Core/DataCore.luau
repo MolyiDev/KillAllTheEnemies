@@ -37,6 +37,7 @@ DataCore.Abilities = collect(ReplicatedStorage.Data.Abilities) :: TCollection<TD
 DataCore.Classes = collect(ReplicatedStorage.Data.Classes) :: TCollection<TData.TClass>
 DataCore.Upgrades = collect(ReplicatedStorage.Data.Upgrades) :: TCollection<TData.TUpgrade>
 DataCore.Equipment = collect(ReplicatedStorage.Data.Equipment) :: TCollection<TData.TEquipment>
+DataCore.Cosmetics = collect(ReplicatedStorage.Data.Cosmetics) :: TCollection<TData.TCosmetic>
 DataCore.Potions = collect(ReplicatedStorage.Data.Potions) :: TCollection<TData.TPotion>
 
 return table.freeze(DataCore)

@@ -1,10 +1,12 @@
 -- Midnight Ride as every client sees it (Utils/rideFx), and the broom every Witch rides all the time (every player whose
--- class's ultimate is this kind: EquipmentWearController.ClassOf, the server's word). The broom is drawn only: a body up
--- and shown has it under her, a body that goes down throws it, and her next body calls it back. The caster's own client
--- flies her body through the ride: lifted off the floor as the broom climbs, then on at the ability's Speed, steered
--- toward where the camera looks (WitchCore.Steer: eased, never swung past it) and held HEIGHT over the floor under it,
+-- class's ultimate is this kind: EquipmentWearController.ClassOf, the server's word), unless she draws it off on foot
+-- (then it comes for the ride only). The broom is drawn only: a body up and shown has it under her, a body that goes
+-- down throws it, and her next body calls it back. The caster's own client flies her body through the ride: lifted off
+-- the floor as the broom climbs, then on at the ability's Speed, steered toward where the camera looks (WitchCore.Steer: eased, never swung past it) and held HEIGHT over the floor under it,
 -- brought down over its last DISMOUNT seconds; the server follows the root. Her abilities' empowerment (Potion Toss
--- free, quick and doubled) is the caster's to keep.
+-- free, quick and doubled) is the caster's to keep. Heard: the ride's loop (RideFly) on the rider; on foot, the broom's
+-- hover (BroomHover, a loop in place of her hushed steps, its level and pitch following her speed) and a swoosh as she
+-- sets off, turns hard or spins (BroomTurn).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -66,6 +68,25 @@ local Tune = table.freeze({
 	-- The first pass reaching the local player: a breath of the lens.
 	HEALED_FOV = 2.5,
 	HEALED_FOV_RETURN = 0.35,
+	-- The ride's loop fades out over this as she lands.
+	FLY_FADE = 0.4,
+	-- The hover on foot: at its level (the bank's Volume) from HOVER_FULL studs a second, silent standing; its pitch
+	-- HOVER_PITCH_LOW to HOVER_PITCH_HIGH with it; eased up over HOVER_RISE seconds, down over HOVER_FALL.
+	HOVER_FULL = 16,
+	HOVER_PITCH_LOW = 0.9,
+	HOVER_PITCH_HIGH = 1.1,
+	HOVER_RISE = 0.15,
+	HOVER_FALL = 0.4,
+	-- A turn's swoosh: setting off over TURN_MOVING studs a second after TURN_STILL seconds standing (under 1); the
+	-- way turned over TURN_WAY degrees within TURN_WINDOW seconds while moving; or, her hands empty (holding something
+	-- her body faces the aim), her facing turned over TURN_FACE degrees within it (a spin on the spot). At most one each
+	-- TURN_COOLDOWN seconds.
+	TURN_MOVING = 6,
+	TURN_STILL = 0.25,
+	TURN_WAY = 50,
+	TURN_FACE = 60,
+	TURN_WINDOW = 0.2,
+	TURN_COOLDOWN = 0.5,
 })
 
 local MidnightRide = {}
@@ -91,6 +112,45 @@ local steppedAt = os.clock()
 type TWearer = { Character: Model?, Humanoid: Humanoid?, IsDown: boolean }
 local wearers: { [Player]: TWearer } = {}
 local seen: { [Player]: true } = {}
+-- Each rider's flight loop, by character model.
+local flights: { [Model]: Sound } = {}
+-- Each Witch's broom as heard on foot: its hover loop (under the broom part it is on), how far in it is (0 standing, 1
+-- at HOVER_FULL) and the share last written to it, the hover's own Volume, how long she has stood and stood before
+-- moving off, what a turn compares against (her facing, way and whether she moved TURN_WINDOW ago) and the os.clock of
+-- the last swoosh.
+type THeard = {
+	Hover: Sound?,
+	Body: BasePart?,
+	Base: number,
+	Share: number,
+	Written: number,
+	Still: number,
+	Rested: number,
+	RefAt: number,
+	RefYaw: number,
+	RefWay: Vector3,
+	RefMoving: boolean,
+	TurnAt: number,
+}
+local HEARD_STUB: THeard = table.freeze({
+	Hover = nil,
+	Body = nil,
+	Base = 0,
+	Share = 0,
+	Written = -1,
+	Still = 0,
+	Rested = 0,
+	RefAt = 0,
+	RefYaw = 0,
+	RefWay = Vector3.zero,
+	RefMoving = false,
+	TurnAt = -math.huge,
+})
+-- The hover's level and pitch are written only when its share moves this much (an engine write a Witch a frame).
+local HOVER_WRITE_STEP = 0.002
+local TURN_WAY_RAD = math.rad(Tune.TURN_WAY)
+local TURN_FACE_RAD = math.rad(Tune.TURN_FACE)
+local heard: { [Player]: THeard } = {}
 
 -- Up and drawn: not down, and not hidden (a revived body is built from its pile before it shows).
 local function isUp(character: Model?, humanoid: Humanoid?): boolean
@@ -99,7 +159,9 @@ local function isUp(character: Model?, humanoid: Humanoid?): boolean
 	return torso ~= nil and torso:IsA("BasePart") and torso.Transparency < 0.99
 end
 
--- Every Witch rides her broom: a player whose class's ultimate is this kind.
+-- Every Witch rides her broom: a player whose class's ultimate is this kind. One who draws it off on foot
+-- (EquipmentWearController.AreMarksShown, the classes screen's SHOW / HIDE) has it only from a ride's start until she
+-- has landed: it goes in a puff after.
 local function lookAtWearers()
 	table.clear(seen)
 	for _, player in Players:GetPlayers() do
@@ -114,6 +176,11 @@ local function lookAtWearers()
 			wearers[player] = wearer
 		end
 		local current = wearer :: TWearer
+		local isFlying = character ~= nil and (riding[character] ~= nil or landsAt[character] ~= nil)
+		if not EquipmentWearController.AreMarksShown(player) and not isFlying then
+			rideFx.Unwear(player)
+			continue
+		end
 		rideFx.Wear(player, if isUp(character, current.Humanoid) then character else nil)
 	end
 	for player in wearers do
@@ -135,10 +202,17 @@ end
 
 local function mount(model: Model, seconds: number)
 	riding[model] = true
+	-- A Witch who draws her broom off on foot has none to mount: it is summoned under her now.
+	local player = Players:GetPlayerFromCharacter(model)
+	if player and not EquipmentWearController.AreMarksShown(player) then rideFx.Wear(player, model) end
 	rideFx.Mount(model, seconds)
 	BodyPoseController.Stance(model, Tune.RIDE_CHEST, 0, Tune.RIDE_NOD)
 	local root = model:FindFirstChild("HumanoidRootPart")
-	if root and root:IsA("BasePart") then Cues.PlayOnPart("RideRise", root) end
+	if not root or not root:IsA("BasePart") then return end
+	Cues.PlayOnPart("RideRise", root)
+	local old = flights[model]
+	if old then old:Destroy() end
+	flights[model] = Cues.Loop("RideFly", root)
 end
 
 local function dismount(model: Model)
@@ -149,6 +223,9 @@ local function dismount(model: Model)
 	landsAt[model] = os.clock() + Tune.LAND_SECONDS
 	local root = model:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then Cues.PlayOnPart("RideLand", root) end
+	local flight = flights[model]
+	flights[model] = nil
+	if flight then Cues.FadeOut(flight, Tune.FLY_FADE) end
 end
 
 -- The floor's height under `position`, or nil over none.
@@ -244,6 +321,82 @@ function MidnightRide.CastAhead(ability: TData.TAbility, root: BasePart, _: Vect
 	mount(character, ability.Duration)
 end
 
+-- How far apart two angles (radians) are, either way round.
+local function apart(a: number, b: number): number
+	return math.abs((a - b + math.pi) % (2 * math.pi) - math.pi)
+end
+
+-- One Witch's broom on foot, heard: its hover loop's level and pitch from her speed, and a turn's swoosh.
+local function hearBroom(player: Player, clock: number, dt: number)
+	local body, speed, way, yaw, isHolding = rideFx.Motion(player)
+	local state = heard[player]
+	if not state then
+		state = table.clone(HEARD_STUB)
+		heard[player] = state
+	end
+	-- On another broom part (or none): a fresh hover and nothing to compare a turn against.
+	if body ~= state.Body then
+		if state.Hover then state.Hover:Destroy() end
+		state.Hover = if body then Cues.Loop("BroomHover", body) else nil
+		state.Base = if state.Hover then state.Hover.Volume else 0
+		state.Body = body
+		state.Share, state.Written = 0, -1
+		state.Still, state.Rested = 0, 0
+		state.RefAt, state.RefYaw, state.RefWay, state.RefMoving = clock, yaw, way, false
+	end
+	if not body then return end
+
+	local want = math.clamp(speed / Tune.HOVER_FULL, 0, 1)
+	local seconds = if want > state.Share then Tune.HOVER_RISE else Tune.HOVER_FALL
+	state.Share += (want - state.Share) * (1 - math.exp(-dt / seconds))
+	local hover = state.Hover
+	if hover and math.abs(state.Share - state.Written) > HOVER_WRITE_STEP then
+		state.Written = state.Share
+		hover.Volume = state.Base * state.Share
+		hover.PlaybackSpeed = Tune.HOVER_PITCH_LOW + (Tune.HOVER_PITCH_HIGH - Tune.HOVER_PITCH_LOW) * state.Share
+	end
+
+	-- Setting off: her standing time is kept from her first motion until she is going (the speed is smoothed, so it
+	-- passes 1 a few frames before TURN_MOVING).
+	if speed < 1 then
+		state.Still += dt
+	elseif state.Still > 0 then
+		state.Rested = state.Still
+		state.Still = 0
+	end
+	local isMoving = speed >= Tune.TURN_MOVING
+	local isTurn = isMoving and state.Rested >= Tune.TURN_STILL
+	if isMoving then state.Rested = 0 end
+	if clock - state.RefAt >= Tune.TURN_WINDOW then
+		if not isHolding and apart(yaw, state.RefYaw) > TURN_FACE_RAD then isTurn = true end
+		if isMoving and state.RefMoving then
+			local wayYaw = math.atan2(-way.X, -way.Z)
+			local refYaw = math.atan2(-state.RefWay.X, -state.RefWay.Z)
+			if apart(wayYaw, refYaw) > TURN_WAY_RAD then isTurn = true end
+		end
+		state.RefAt, state.RefYaw, state.RefWay, state.RefMoving = clock, yaw, way, isMoving
+	end
+	if not isTurn or clock - state.TurnAt < Tune.TURN_COOLDOWN then return end
+	state.TurnAt = clock
+	Cues.PlayOnPart("BroomTurn", body)
+end
+
+-- Every Witch's broom heard on foot; a broom whose Witch is gone is silenced, and a flight whose body went (its loop
+-- with it) forgotten.
+local function hearBrooms(clock: number, dt: number)
+	for player in wearers do
+		hearBroom(player, clock, dt)
+	end
+	for player, entry in heard do
+		if wearers[player] then continue end
+		heard[player] = nil
+		if entry.Hover then entry.Hover:Destroy() end
+	end
+	for model, flight in flights do
+		if not flight.Parent then flights[model] = nil end
+	end
+end
+
 function MidnightRide.Step(now: number, dt: number)
 	flyOwn(now, dt)
 
@@ -253,6 +406,7 @@ function MidnightRide.Step(now: number, dt: number)
 	local realDt = math.min(clock - steppedAt, 0.25)
 	steppedAt = clock
 	lookForDowns()
+	hearBrooms(clock, realDt)
 	if clock >= lookAt then
 		lookAt = clock + Tune.WEAR_EVERY
 		lookAtWearers()

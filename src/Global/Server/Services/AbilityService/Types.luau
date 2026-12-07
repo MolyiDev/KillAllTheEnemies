@@ -31,6 +31,9 @@ export type TField = {
 	QuickSeconds: number?,
 	-- How much tougher a boss is for the party in the place: what a share of its health is divided by.
 	BossScale: () -> number,
+	-- How much harder the monsters' blows land now than in the first wave: what a thing they bite stands with is
+	-- grown by it, so it lasts as long in every wave.
+	WaveScale: () -> number,
 	-- A blow that bursts a body rather than downs it is this many times its health.
 	OverkillRatio: number,
 
@@ -83,6 +86,25 @@ export type TField = {
 	-- boss that crushed it, if one did; and taken away.
 	SetLure: (id: number, feet: vector, radius: number, onStruck: (crusher: TBody?) -> ()) -> (),
 	ClearLure: (id: number) -> (),
+	-- A wall of `owner`'s standing on the floor at `at` (WardSpot's), `half` studs each way and `height` tall, with
+	-- `health`: bodies route round it and bite it, each bite told to `onBitten` with the biter (it answers how much of
+	-- the bite lands), and `onBroken` once its health is gone. Its id, or nil where it cannot stand (no flat open
+	-- floor). The match's barricades; the range's biters bite it too (RangeTricksService).
+	PlaceWard: (
+		owner: Player,
+		at: Vector3,
+		half: number,
+		height: number,
+		health: number,
+		onBitten: (biter: TBody, damage: number) -> number,
+		onBroken: () -> ()
+	) -> number?,
+	RemoveWard: (id: number) -> (),
+	-- Its health back to what it stood with.
+	RestoreWard: (id: number) -> (),
+	-- Where a wall aimed at `at` (on the floor) stands: on the corners of the nav grid's cells in a match, so its
+	-- footprint is whole cells.
+	WardSpot: (at: Vector3) -> Vector3,
 
 	-- The character's max health raised by `amount` (lowered with a negative one).
 	AddMaxHealth: (characterEntity: jecs.Entity<any>, amount: number) -> (),
@@ -132,6 +154,8 @@ export type TPassive = {
 	Clear: (() -> ())?,
 	PlayerLeft: ((player: Player) -> ())?,
 	BodyRemoving: ((body: TBody) -> ())?,
+	-- Monster `body` struck `player`'s character (AbilityService.Struck), whether or not they hold it.
+	Struck: ((player: Player, body: TBody) -> ())?,
 }
 
 return nil

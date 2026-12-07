@@ -32,6 +32,9 @@ local GuitarCore = H.require("ReplicatedStorage/GlobalShared/Core/GuitarCore")
 local DiceCore = H.require("ReplicatedStorage/GlobalShared/Core/DiceCore")
 local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
+local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
+local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
+local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 local Crowd = require("./crowd")(H)
 
 local SEEDS = 4
@@ -47,11 +50,22 @@ local function gunOf(step)
 	return gun
 end
 
+-- What a gun's own burn (TGun.Marks) adds to a shot on a body it keeps hitting: lit again by every shot, the body
+-- burns the shot's Strength a second for as much of the wait to the next as the fire lasts.
+local function burnShare(gun): number
+	for _, mark in gun.Marks or {} do
+		if mark.Debuff ~= "Burn" then continue end
+		return 1 + mark.Strength * math.min(gun.FireInterval, DebuffsCore.Seconds(mark))
+	end
+	return 1
+end
+
 -- Seconds to kill one Basic standing `distance` away in `round`, averaged.
 local function timeToKill(gun, round, distance)
 	local basic = DataCore.Enemies.ById[1]
 	local healthScale = RoundCore.GetScales(round)
 	local total, trials = 0, 300
+	local harpoonCycle = nil
 	local critRandom = H.Random.new(round * 101 + distance)
 	for trial = 1, trials do
 		local body = Crowd.NewBody(basic, healthScale, 1, 0, -distance)
@@ -101,6 +115,29 @@ local function timeToKill(gun, round, distance)
 				body.hp -= gun.Damage * share * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
 				continue
 			end
+			if gun.Spell == "Harpoon" then
+				-- The harpoon goes through it, and it rides the shaft into the slam if it lives.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+				body.hp -= gun.Damage * crit
+				if body.hp > 0 then
+					local _, slam = HarpoonCore.Slam(gun, 1)
+					body.hp -= slam * crit
+				end
+				-- Fired at the floor behind it, the next waits until this one is home.
+				harpoonCycle =
+					math.max(gun.FireInterval, HarpoonCore.HomeAfter(distance + 4, distance, HarpoonCore.Speed(gun)))
+				continue
+			end
+			if gun.Spell == "Skulls" then
+				-- Each of a cast's skulls bites it once (a skull bites a body once); the Death's Head chomps it once
+				-- and its swarm bites it once a skull. The flights' wait is not counted.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local tune = SkullStaffCore.Tune
+				local bites = if SkullStaffCore.IsHead(shots) then tune.HEAD_SHARE + tune.SWARM else tune.SKULLS
+				body.hp -= gun.Damage * bites * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
 			if gun.Spell == "Flask" then
 				-- Its break lands on the body it is aimed at, then the body stands in its puddle until the next.
 				local isCrit = Crowd.RollCrit(critRandom)
@@ -116,9 +153,9 @@ local function timeToKill(gun, round, distance)
 			end
 			local damage =
 				Crowd.Resolve(gun, crowd, Crowd.ChestOf(body), trial * 977 + shots, Crowd.RollCrit(critRandom))
-			body.hp -= damage[body] or 0
+			body.hp -= (damage[body] or 0) * burnShare(gun)
 		end
-		total += (shots - 1) * gun.FireInterval
+		total += (shots - 1) * (harpoonCycle or gun.FireInterval)
 	end
 
 	return total / trials
@@ -257,6 +294,24 @@ local function bossDps(gun): number
 		) / mega
 		return gun.Damage * throw / gun.FireInterval * Crowd.CritFactor(gun)
 	end
+	-- A harpoon stops in the boss it is aimed at and slams there, carrying nothing.
+	if gun.Spell == "Harpoon" then
+		local _, slam = HarpoonCore.Slam(gun, 0)
+		-- At each boss distance the next waits until the last is home.
+		local cycle = 0
+		for _, distance in BOSS_DISTANCES do
+			cycle += math.max(gun.FireInterval, HarpoonCore.HomeAfter(distance, distance, HarpoonCore.Speed(gun))) / #BOSS_DISTANCES
+		end
+		return (gun.Damage + slam) / cycle * Crowd.CritFactor(gun)
+	end
+	-- Every skull bites the boss once and burns out (the boss alone in reach), the Death's Head chomps it once and its
+	-- swarm bites it once a skull: each bite BOSS_SCALE of one.
+	if gun.Spell == "Skulls" then
+		local tune = SkullStaffCore.Tune
+		local every = tune.HEAD_EVERY
+		local bites = ((every - 1) * tune.SKULLS + tune.HEAD_SHARE + tune.SWARM) / every
+		return gun.Damage * bites * tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+	end
 	-- A flask breaks on the boss it is aimed at, and the boss stands in a puddle the whole time (one at a time).
 	if gun.Spell == "Flask" then
 		return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) + gun.Puddle.Damage / FlaskCore.Tune.TICK
@@ -286,7 +341,7 @@ local function bossDps(gun): number
 	-- Every bolt that goes into the boss blows in it a moment later (TGun.Stick).
 	local stick = gun.Stick
 	local blows = if stick then 1 + stick.Damage / gun.Damage else 1
-	return total / count * Crowd.CritFactor(gun) * strikes * blows
+	return total / count * Crowd.CritFactor(gun) * strikes * blows * burnShare(gun)
 end
 
 print(

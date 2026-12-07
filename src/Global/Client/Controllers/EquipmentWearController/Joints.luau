@@ -1,4 +1,5 @@
--- The pieces that move on a body (a piece's handles with a Pivot: the Rex Legs' tail bones, the Rex Skull's lower jaw):
+-- The pieces that move on a body (a piece's handles with a Pivot: the Rex Legs' tail bones, the Rex Skull's lower jaw,
+-- and the class marks' own: the bull's tail, the crown, the wings, each its module's):
 -- each bone and the jaw a spring toward where the body's motion puts it. The tail sways slowly standing and with the
 -- gait walking, keeps its heading a moment as the body turns, lifts as it falls and is slammed down by a landing; a
 -- trick (EquipmentTricksController, through EquipmentWearController.Jolt) whips it, lashes it or opens the jaw (the
@@ -9,8 +10,10 @@ local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPiece
 local roarPose = require(script.Parent.Parent.Parent.Utils.roarPose)
 local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
+local Crown = require(script.Parent.Crown)
 local Phylactery = require(script.Parent.Phylactery)
 local Trophies = require(script.Parent.Trophies)
+local Wings = require(script.Parent.Wings)
 
 local Tune = table.freeze({
 	-- The models' limits (make_rex.py JOINT_LIMITS), radians: each tail bone on the one before it, and the jaw open.
@@ -110,6 +113,10 @@ export type TRig = {
 	Trophies: Trophies.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
+	-- The Lich's floating crown (Crown), nil for none.
+	Crown: Crown.TRig?,
+	-- The Gargoyle's wings (Wings), nil for none.
+	Wings: Wings.TRig?,
 	SwayPhase: number,
 	BreathePhase: number,
 	Walk: number,
@@ -175,7 +182,20 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local brood = Brood.Rig(parts)
 	local phylactery = Phylactery.Rig(parts)
 	local trophies = Trophies.Rig(parts)
-	if count == 0 and not jaw and not brood and not phylactery and not trophies and not bull then return nil end
+	local crown = Crown.Rig(parts)
+	local wings = Wings.Rig(parts)
+	if
+		count == 0
+		and not jaw
+		and not brood
+		and not phylactery
+		and not trophies
+		and not bull
+		and not crown
+		and not wings
+	then
+		return nil
+	end
 
 	local chain = table.create(count)
 	for index = 1, count do
@@ -196,6 +216,8 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Phylactery = phylactery,
 		Trophies = trophies,
 		Bull = bull,
+		Crown = crown,
+		Wings = wings,
 		SwayPhase = math.random() * math.pi * 2,
 		BreathePhase = math.random() * math.pi * 2,
 		Walk = 0,
@@ -214,6 +236,8 @@ end
 function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 	local bull = rig.Bull
 	if bull then BullTail.Jolt(bull, jolt, now) end
+	local wings = rig.Wings
+	if wings then Wings.Jolt(wings, jolt, now, seconds) end
 	if jolt == "Roar" then
 		rig.RoarFrom = now
 		rig.RoarSeconds = seconds or 1
@@ -236,16 +260,30 @@ function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 	end
 end
 
--- Its wearer killed something: the bull's tail lashes.
-function Joints.Lash(rig: TRig, now: number)
+-- Its wearer killed something whose chest was at `from`: the bull's tail lashes, the soul flies into the crown.
+function Joints.Lash(rig: TRig, now: number, from: Vector3?)
 	local bull = rig.Bull
 	if bull then BullTail.Lash(bull, now) end
+	local crown = rig.Crown
+	if crown and from then Crown.Soul(crown, from, now) end
+	local wings = rig.Wings
+	if wings then Wings.Lash(wings, now) end
 end
 
--- Its wearer took a blow worth `share` of their health: the bull's tail flinches.
+-- Its wearer took a blow worth `share` of their health: the bull's tail flinches, the crown is knocked aside.
 function Joints.Flinch(rig: TRig, now: number, share: number)
 	local bull = rig.Bull
 	if bull then BullTail.Flinch(bull, now, share) end
+	local crown = rig.Crown
+	if crown then Crown.Flinch(crown, share) end
+	local wings = rig.Wings
+	if wings then Wings.Flinch(wings, now, share) end
+end
+
+-- The piece is taken off or its body is gone: what rides its parts goes with it.
+function Joints.Drop(rig: TRig)
+	local crown = rig.Crown
+	if crown then Crown.Drop(crown) end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it (both given as positive
@@ -360,8 +398,9 @@ local function stepJaw(rig: TRig, jaw: TLink, dt: number, now: number)
 	equipmentPieces.Move(jaw.Piece, jaw.Pivot * CFrame.fromEulerAnglesYXZ(-open, 0, 0) * jaw.Unpivot)
 end
 
--- One frame of `rig` on a body whose root is `root`.
-function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart)
+-- One frame of `rig` on a body whose root is `root`, flying on wings `beat` as far as `flying` (0 to 1; nil and 0 for a
+-- body that does not: BodyPoseController.WingbeatOf).
+function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: Wings.TBeat?, flying: number?)
 	dt = math.min(dt, Tune.MAX_DT)
 	if dt <= 0 then return end
 	local look = root.CFrame.LookVector
@@ -384,6 +423,10 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart)
 	if trophies then Trophies.Step(trophies, dt, now, root) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
+	local crown = rig.Crown
+	if crown then Crown.Step(crown, dt, now) end
+	local wings = rig.Wings
+	if wings then Wings.Step(wings, dt, now, root, beat, flying or 0) end
 	rig.IsFresh = false
 end
 

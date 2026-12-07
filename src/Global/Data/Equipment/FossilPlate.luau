@@ -14,6 +14,8 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "MaxHealth", Value = 25 } },
 	Trick = "BoneShield",
 	ModelName = "FossilPlate",
+	Colors = { "Bone", "Wraps", "Crystals" },
+	Glow = "Crystals",
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.03 },
 	Set = "Tyrant",
 }

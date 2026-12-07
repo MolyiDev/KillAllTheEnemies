@@ -7,4 +7,5 @@ return table.freeze({
 	IsDragFireToAim = 5,
 	ShouldShowDamageNumbers = 6,
 	ShouldShowDebugInfo = 7,
+	ShouldShowHeadTags = 8,
 })

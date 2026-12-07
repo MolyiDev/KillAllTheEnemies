@@ -232,18 +232,25 @@ function equipmentPieces.Move(piece: TPiece, moved: CFrame)
 	weld.C1 = piece.Attachment.CFrame * moved:Inverse()
 end
 
+-- Holds `piece`, already drawn at `scale` (MoveScaled's), moved by `moved` about `about` as MoveScaled would, writing
+-- only its weld: a size that has not changed since is not written again.
+function equipmentPieces.MoveAt(piece: TPiece, moved: CFrame, about: Vector3, scale: Vector3)
+	local weld = piece.Weld
+	if not weld then return end
+	weld.C1 = CFrame.new(about * (scale - Vector3.one)) * piece.Attachment.CFrame * moved:Inverse()
+end
+
 -- Holds `piece` moved by `moved` as Move does, its mesh scaled by `scale` (per axis, in its handle's own axes) about
 -- `about` (a point in its handle, its Pivot's): a flame grown from its floor, a skull popping onto its hook. The
 -- geometry at `about` stays where Move would put it: the handle is shifted by about * (1 - scale) in its own space.
 function equipmentPieces.MoveScaled(piece: TPiece, moved: CFrame, about: Vector3, scale: Vector3)
-	local weld = piece.Weld
-	if not weld then return end
+	if not piece.Weld then return end
 	if piece.Mesh then
 		piece.Mesh.Scale = piece.BaseScale * scale
 	else
 		piece.Handle.Size = piece.BaseSize * scale
 	end
-	weld.C1 = CFrame.new(about * (scale - Vector3.one)) * piece.Attachment.CFrame * moved:Inverse()
+	equipmentPieces.MoveAt(piece, moved, about, scale)
 end
 
 -- `elapsed` seconds into `piece`'s way on (or off, `isLeaving`), posed there. True once that way is over: on, the piece

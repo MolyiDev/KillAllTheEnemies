@@ -11,6 +11,7 @@ local Components = require(script.Parent.Components)
 local GunPicture = require(script.Parent.GunPicture)
 local copyCharacter = require(script.Parent.Parent.Utils.copyCharacter)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 
 local create = vide.create
 local derive = vide.derive
@@ -25,6 +26,11 @@ local VIEWS = table.freeze({
 	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90 },
 	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0 },
 	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25 },
+	-- The Gargoyle's, its statue in three moments (CARD_POSES): on its plinth from its front three quarters, thrown
+	-- open with its shards flying from a little higher, and flying from below and to its side.
+	StoneWard = { Yaw = 30, Pitch = 10, Lean = 0 },
+	Shatter = { Yaw = -26, Pitch = 14, Lean = 0 },
+	Awakening = { Yaw = 34, Pitch = -6, Lean = 0 },
 })
 
 -- A kind whose card is a class's own model (ReplicatedStorage.Models.<folder>.<name>) rather than one of the
@@ -33,7 +39,101 @@ local CLASS_MODELS = table.freeze({
 	PotionToss = { "Witch", "HealingPotion" },
 	Cauldron = { "Witch", "Cauldron" },
 	MidnightRide = { "Witch", "Broom" },
+	StoneWard = { "Gargoyle", "Gargoyle" },
+	Shatter = { "Gargoyle", "Gargoyle" },
+	Awakening = { "Gargoyle", "Gargoyle" },
 })
+
+-- Stone shards flung out of the statue's chest on Shatter's card: where each sits in the statue's space, its size and
+-- its turn (deg), then the amber chips of its glow; and the flying statue's lift (Awakening's card draws it over no
+-- plinth: the Hover clip lifts the Body 5.8 studs, this keeps it in the frame the model's box makes).
+local SHARDS = table.freeze({
+	{ At = Vector3.new(-4.6, 9.2, 2.2), Size = Vector3.new(0.9, 0.8, 1.9), Turn = Vector3.new(25, -40, 35) },
+	{ At = Vector3.new(4.9, 8.4, 1.8), Size = Vector3.new(0.8, 0.8, 1.6), Turn = Vector3.new(-30, 50, -20) },
+	{ At = Vector3.new(-3.6, 5.6, 4.6), Size = Vector3.new(0.7, 0.6, 1.4), Turn = Vector3.new(60, 20, 10) },
+	{ At = Vector3.new(3.4, 5.2, 5), Size = Vector3.new(0.8, 0.7, 1.5), Turn = Vector3.new(-50, -15, 40) },
+	{ At = Vector3.new(0.6, 11.4, 3.4), Size = Vector3.new(0.7, 0.7, 1.3), Turn = Vector3.new(80, 10, 0) },
+	{ At = Vector3.new(-1.8, 8, 5.6), Size = Vector3.new(0.6, 0.6, 1.2), Turn = Vector3.new(15, 70, 25) },
+})
+local CHIPS = table.freeze({
+	Vector3.new(-2.8, 7.6, 3.6),
+	Vector3.new(2.6, 9.6, 3),
+	Vector3.new(-5.6, 6.8, 1),
+	Vector3.new(1.4, 6.2, 5.4),
+	Vector3.new(5.6, 10.2, 0.4),
+})
+-- An unseen box a card frames along with its statue, where the pose throws something out past the mesh's own box (the
+-- framing reads parts' boxes, not a skinned mesh's posed shape): Shatter's a bar from wingtip to wingtip (without it
+-- the far wing ran 1.6 studs off the card, garg_lib's skin of the pose seen from the card's camera), Awakening's
+-- where its spread wings reach over no plinth.
+local REACH = table.freeze({
+	Shatter = { At = Vector3.new(0, 11.8, -4.4), Size = Vector3.new(18.5, 0.2, 0.2) },
+	Awakening = { At = Vector3.new(0, 8, -0.5), Size = Vector3.new(15, 15, 8) },
+})
+local STONE = Color3.fromRGB(150, 146, 138)
+local AMBER = Color3.fromRGB(255, 168, 56)
+local FLY_DROP = 4.5
+
+-- A part of a card's picture only: no collision, no queries.
+local function cardPart(name: string, size: Vector3, frame: CFrame, color: Color3, material: Enum.Material): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = frame
+	part.Color = color
+	part.Material = material
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	return part
+end
+
+-- A copy of the statue posed for card `kind` (GargoyleCore.CARDS): each bone's rest frame turned by the pose (a
+-- clone keeps a Bone's CFrame, not its Transform). Shatter's carries its shards; Awakening's plinth is sent out of the
+-- picture; either frames its REACH too.
+local function posedStatue(kind: string, source: Model): Model
+	local model = source:Clone()
+	local pose = GargoyleCore.CARDS[kind]
+	local mesh = model:FindFirstChildWhichIsA("MeshPart", true)
+	if not pose or not mesh then return model end
+	for _, bone in mesh:GetDescendants() do
+		local turn = if bone:IsA("Bone") then pose[bone.Name] else nil
+		if turn then
+			(bone :: Bone).CFrame *= turn
+		end
+	end
+
+	local pivot = model:GetPivot()
+	if kind == "Shatter" then
+		for _, shard in SHARDS do
+			local turn = CFrame.Angles(math.rad(shard.Turn.X), math.rad(shard.Turn.Y), math.rad(shard.Turn.Z))
+			cardPart("Shard", shard.Size, pivot * CFrame.new(shard.At) * turn, STONE, Enum.Material.Slate).Parent =
+				model
+		end
+		for _, at in CHIPS do
+			cardPart("Chip", Vector3.new(0.4, 0.4, 0.4), pivot * CFrame.new(at), AMBER, Enum.Material.Neon).Parent =
+				model
+		end
+	elseif kind == "Awakening" then
+		local root = mesh:FindFirstChild("Root")
+		local body = if root then root:FindFirstChild("Body") else nil
+		if root and root:IsA("Bone") and body and body:IsA("Bone") then
+			root.CFrame *= CFrame.new(0, -500, 0)
+			body.CFrame = CFrame.new(0, 500 - FLY_DROP, 0) * body.CFrame
+		end
+	end
+
+	local reach = REACH[kind]
+	if reach then
+		local box = cardPart("Reach", reach.Size, pivot * CFrame.new(reach.At), STONE, Enum.Material.Plastic)
+		box.Transparency = 1
+		box.CastShadow = false
+		box.Parent = model
+	end
+
+	return model
+end
 
 local AbilityPicture = {}
 
@@ -61,6 +161,7 @@ local function pictureOf(kind: string): GunPicture.TPicture?
 	local model = if folder then folder:FindFirstChild(if owned then owned[2] else kind) else nil
 	local view = VIEWS[kind]
 	local picture: GunPicture.TPicture | false = false
+	if model and model:IsA("Model") and GargoyleCore.CARDS[kind] then model = posedStatue(kind, model) end
 	if model and model:IsA("Model") and view then picture = GunPicture.FromModel(model, view.Yaw, view.Pitch) end
 
 	pictures[kind] = picture

@@ -2,8 +2,8 @@
     python3 tools/lobby/preview.py dump lobby.json                 a Lobby playtest must be running (F5)
     python3 tools/lobby/preview.py render lobby.json out/          the place as dumped, from the cameras below
     python3 tools/lobby/preview.py render lobby.json out/ --range range.json --cameras '[{...}]' --size 1280x720
-`--range` swaps Range.Hall and Range.Door for tools/lobby/range.py's output, so a change is seen before it is
-pushed. Meshes and textures are fetched once through Open Cloud (ROBLOX_OPEN_CLOUD_KEY in .env) into
+`--range` swaps Range.Hall and Range.Door for tools/lobby/range.py's output, and `--leaderboards` the LEADERBOARDS
+room's boards for tools/lobby/leaderboards.py's, so a change is seen before it is pushed. Meshes and textures are fetched once through Open Cloud (ROBLOX_OPEN_CLOUD_KEY in .env) into
 research/LobbyAssets: ror cannot download a private asset itself. SurfaceGui text is not drawn. The dump reads the
 playtest's server through Studio's MCP server (tools/studio_mcp.py); it never starts one."""
 import glob
@@ -57,17 +57,28 @@ def dump(out):
 
 # The dump with Range.Hall and Range.Door replaced by the generator's.
 def with_range(entries, generated):
-    def path(index):
-        names = []
-        while index:
-            names.append(entries[index - 1]["n"])
-            index = entries[index - 1]["p"]
-        return ".".join(reversed(names))
+    return with_swap(entries, "Lobby.Map.Range", ("Hall", "Door"), generated)
 
-    holder = next(i + 1 for i in range(len(entries)) if path(i + 1) == "Lobby.Map.Range")
+
+# The dump with the LEADERBOARDS room's old boards and benches replaced by tools/lobby/leaderboards.py's.
+def with_leaderboards(entries, generated):
+    entries = with_swap(entries, "Lobby.Map.Buildings.LEADERBOARDS.extra", ("bench",), [])
+    return with_swap(entries, "Lobby.Map.Buildings.LEADERBOARDS", ("leaderboards", "Boards"), generated)
+
+
+# The dump with `holder`'s children named in `names` (and theirs) dropped and `generated` (parents 0 = holder) added.
+def with_swap(entries, holder_path, names, generated):
+    def path(index):
+        found = []
+        while index:
+            found.append(entries[index - 1]["n"])
+            index = entries[index - 1]["p"]
+        return ".".join(reversed(found))
+
+    holder = next(i + 1 for i in range(len(entries)) if path(i + 1) == holder_path)
     dropped = set()
     for i, entry in enumerate(entries):
-        if (entry["p"] == holder and entry["n"] in ("Hall", "Door")) or entry["p"] in dropped:
+        if (entry["p"] == holder and entry["n"] in names) or entry["p"] in dropped:
             dropped.add(i + 1)
     kept, moved = [], {}
     for i, entry in enumerate(entries):
@@ -100,6 +111,8 @@ def render(source, out, options):
     data = json.load(open(source))
     if "--range" in options:
         data["list"] = with_range(data["list"], json.load(open(options["--range"])))
+    if "--leaderboards" in options:
+        data["list"] = with_leaderboards(data["list"], json.load(open(options["--leaderboards"])))
     fetch(data["list"])
     os.makedirs(out, exist_ok=True)
     merged, place = f"{out}/place.json", f"{out}/place.rbxl"
@@ -130,4 +143,5 @@ def main():
         raise SystemExit(__doc__)
 
 
-main()
+if __name__ == "__main__":
+    main()

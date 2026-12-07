@@ -199,6 +199,8 @@ ICONS = {
     # The index screen's MONSTERS card (BOSSES' crowned skull is Boss). Cropped tight: `green` takes his tile's face at
     # a few percent further out.
     "Zombie": (INDEX + "122107874079539.png", green, (116, 98, 212, 208)),
+    # Roblox Plus's own mark (a weapon members get free), as Roblox draws it: drawn (plus()), as Robux is kept flat.
+    "Plus": None,
 }
 
 
@@ -258,7 +260,28 @@ def ticket():
     return Image.fromarray(image, "RGBA")
 
 
-DRAWN = {"Pointer": pointer, "Ticket": ticket}
+# Roblox's emoji font, where its own marks are (U+E002 Robux, U+E003 Roblox Plus), in Studio's content folder.
+STUDIO_CONTENT = os.environ.get(
+    "ROR_ROBLOX_CONTENT",
+    os.path.expanduser("~/.var/app/org.vinegarhq.Vinegar/data/vinegar/versions/version-7f4fdf0456f844a4/content"),
+)
+
+
+def plus():
+    """Roblox Plus's mark, U+E003 of Roblox's own emoji font (a hexagon round a P), white, cropped to its ink."""
+    from PIL import ImageDraw, ImageFont
+
+    font = ImageFont.truetype(os.path.join(STUDIO_CONTENT, "fonts", "RobloxEmoji.ttf"), 400)
+    canvas = Image.new("L", (600, 600), 0)
+    ImageDraw.Draw(canvas).text((60, 60), chr(0xE003), font=font, fill=255)
+    alpha = np.asarray(canvas.crop(canvas.getbbox())).astype(float) / 255
+    image = np.zeros(alpha.shape + (4,), np.uint8)
+    image[..., :3] = 255
+    image[..., 3] = np.round(alpha * 255).astype(np.uint8)
+    return Image.fromarray(image, "RGBA")
+
+
+DRAWN = {"Pointer": pointer, "Ticket": ticket, "Plus": plus}
 
 
 def main():

@@ -1,5 +1,6 @@
 -- Who may open the conch command console, in both places: a role by the player's rank in the studio's group, and
--- the full role for everybody in Studio and in the test places. Also the commands both places share (gear).
+-- the full role for everybody in Studio and in the test places. Also the commands both places share (gear, trick,
+-- crown).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -9,9 +10,11 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
+local LeaderboardService = require(script.Parent.LeaderboardService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
+local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -35,6 +38,9 @@ local PERMISSION_MOD = "command.mod"
 local MIN_ADMIN_RANK = 254
 local MIN_DEVELOPER_RANK = 200
 local MIN_MODERATOR_RANK = 100
+-- `crown`'s words for each champion's crown.
+local CROWN_WORDS =
+	table.freeze({ kills = "Kills", wave = "Wave", both = "Both" } :: { [string]: LeaderboardsCore.TCrown })
 
 local areRolesInitialized = false
 
@@ -76,54 +82,9 @@ local function getContextPlayer(): Player?
 	return (Conch.get_command_context() :: any).executor.player
 end
 
--- Owns the skin named `look`, whatever its case, of the piece named `target` (a lowercased EEquipmentIds key) and
--- draws its slot as the piece in it; for nil, as the piece in its own look.
-local function skinPiece(player: Player, target: string, look: string?)
-	local item: TData.TEquipment? = nil
-	for name, itemId in EEquipmentIds :: { [string]: number } do
-		if string.lower(name) == target then item = DataCore.Equipment.ById[itemId] end
-	end
-	if not item then return end
-
-	local number = 0
-	for index, skin in item.Skins or {} do
-		if look and string.lower(skin.Name) == string.lower(look) then number = index end
-	end
-	if look and number == 0 then
-		Conch.log("error", `{item.Name} has no skin named {look}.`)
-		return
-	end
-
-	local hasChanged = EquipmentService.GiveLook(player, item, number)
-	Conch.log("normal", if hasChanged then `{item.Name}: {look or "its own look"}.` else "Nothing changed.")
-end
-
--- Owns every skin of every owned piece, each slot drawn as the last one new to it; with `look`, only the skins of that
--- name, whatever its case. A piece not owned is skipped (GiveLook refuses it), so `gear give all` comes first.
-local function skinAll(player: Player, look: string?)
-	local wanted = if look then string.lower(look) else nil
-
-	local given = 0
-	for _, item in DataCore.Equipment.All do
-		for index, skin in item.Skins or {} do
-			if wanted and string.lower(skin.Name) ~= wanted then continue end
-			-- GiveLook also re-wears an owned skin, which would count it and write the profile for nothing.
-			local profile = DatabaseService.Get(player)
-			if not profile or EquipmentCore.OwnsLook(EquipmentCore.SaveOf(profile.Equipment), item, index) then
-				continue
-			end
-			if EquipmentService.GiveLook(player, item, index) then
-				given += 1
-			end
-		end
-	end
-	Conch.log("normal", `Gave {given} skin(s).`)
-end
-
 -- `gear give <piece|all>` gives pieces as a boss drop would (in a match, its reveal plays); `gear clear` takes every
--- piece and choice back to a new player's; `gear skin <piece> [look]` owns one of an owned piece's skins
--- (TData.TEquipmentSkin) and draws its slot as the piece in it (a cosmetic), or in its own look without one; `gear skin
--- all [look]` owns every owned piece's skins (or those named `look`).
+-- piece, cosmetic and choice back to a new player's; `gear cosmetic <cosmetic>` owns a cosmetic (Data/Cosmetics) and
+-- draws its slot as it, `gear cosmetic all` owns every one.
 local function registerGear()
 	Conch.register("gear", {
 		permissions = { PERMISSION_DEV },
@@ -139,21 +100,15 @@ local function registerGear()
 					arguments = { args.literal("clear") },
 				},
 				{
-					description = "Own one of a piece's skins and wear it as a cosmetic, or the piece's own look; or every skin",
+					description = "Own a cosmetic and wear it, or own every one",
 					arguments = {
-						args.literal("skin"),
-						CommandTypes.equipmentOrAll("piece", "The piece, or all."),
-						args.optional(
-							args.string(
-								"look",
-								"The skin's name (the piece's own look without one; every skin for all)."
-							)
-						),
+						args.literal("cosmetic"),
+						CommandTypes.cosmeticOrAll("cosmetic", "The cosmetic, or all."),
 					},
 				},
 			})
 		end,
-		callback = function(verb: string, target: string?, look: string?)
+		callback = function(verb: string, target: string?)
 			local player = getContextPlayer()
 			if not player or not DatabaseService.Get(player) then
 				Conch.log("error", "Your profile is not loaded.")
@@ -170,12 +125,16 @@ local function registerGear()
 				return
 			end
 
-			if verb == "skin" then
-				if target == "all" then
-					skinAll(player, look)
-				else
-					skinPiece(player, target or "", look)
+			if verb == "cosmetic" then
+				local given = 0
+				for name, cosmeticId in ECosmeticsIds :: { [string]: number } do
+					if target ~= "all" and string.lower(name) ~= target then continue end
+					local cosmetic = DataCore.Cosmetics.ById[cosmeticId]
+					if cosmetic and EquipmentService.GrantCosmetic(player, cosmetic, target ~= "all") then
+						given += 1
+					end
 				end
+				Conch.log("normal", `Gave {given} cosmetic(s).`)
 				return
 			end
 
@@ -189,6 +148,39 @@ local function registerGear()
 				end
 			end
 			Conch.log("normal", `Gave {given} piece(s).`)
+		end,
+	})
+end
+
+-- `crown <kills|wave|both>` crowns you as that board's #1 would be, its crown and its aura (its receipt in the lobby, a
+-- day's hold); `crown clear` takes every crown and aura back, and a lobby reading you #1 gives them back.
+local function registerCrown()
+	Conch.register("crown", {
+		permissions = { PERMISSION_DEV },
+		description = "Wear a champion's crown and aura as a board's #1 would, for a day: kills, wave, both, or clear.",
+		arguments = function()
+			return args.string("board", "kills, wave, both or clear.")
+		end,
+		callback = function(board: string)
+			local player = getContextPlayer()
+			if not player or not DatabaseService.Get(player) then
+				Conch.log("error", "Your profile is not loaded.")
+				return
+			end
+
+			local word = string.lower(board)
+			local crown = CROWN_WORDS[word]
+			if word == "clear" then
+				for _, name in LeaderboardsCore.CROWNS do
+					LeaderboardService.Uncrown(player, name)
+				end
+				Conch.log("normal", "Crowns taken back.")
+			elseif crown then
+				LeaderboardService.Crown(player, crown)
+				Conch.log("normal", "Crowned.")
+			else
+				Conch.log("error", "kills, wave, both or clear.")
+			end
 		end,
 	})
 end
@@ -233,6 +225,7 @@ Conch.initiate_default_lifecycle()
 GlobalCommandsService.OnStart = function()
 	registerGear()
 	registerTrick()
+	registerCrown()
 end
 
 GlobalCommandsService.OnPlayerConnected = function(player)

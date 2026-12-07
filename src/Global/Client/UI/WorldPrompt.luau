@@ -1,0 +1,992 @@
+--!nonstrict
+-- The house look of a Custom-style ProximityPrompt (Roblox draws nothing for one): a dark plate over the prompt's part
+-- with the key to press, the prompt's own words (ActionText over ObjectText, as each prompt sets them in Studio) and a
+-- picture of what it gives hanging off its far end. Roblox still reads the prompt's key and pad button itself;
+-- PromptController shows the plate for the prompts a system asks it to draw.
+--
+-- Every frame of it is a function of one timeline of stamps (TTimeline: shown, held, let go, gone through, hidden),
+-- which the prompt's own events set, so tools/uimatt/Prompt.story.luau draws the game's plate from a script.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TextService = game:GetService("TextService")
+local Workspace = game:GetService("Workspace")
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(script.Parent.Components)
+local Hand = require(script.Parent.Hand)
+local Motion = require(script.Parent.Motion)
+local Pad = require(script.Parent.Pad)
+local TextSizeBoost = require(script.Parent.TextSizeBoost)
+local Theme = require(script.Parent.Theme)
+local UiClock = require(script.Parent.UiClock)
+
+local create = vide.create
+local derive = vide.derive
+local source = vide.source
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+
+export type TTimeline = {
+	-- The clock the plate is drawn on.
+	Now: () -> number,
+	ShownAt: () -> number,
+	-- math.huge while up.
+	HiddenAt: () -> number,
+	-- math.huge while not held.
+	HeldAt: () -> number,
+	HoldSeconds: () -> number,
+	-- -math.huge before any let go.
+	ReleasedAt: () -> number,
+	ReleasedFill: () -> number,
+	-- math.huge until the prompt goes through.
+	DoneAt: () -> number,
+	-- The events, each at a time on `Now`'s clock.
+	Arrive: (at: number) -> (),
+	Hold: (at: number, seconds: number) -> (),
+	Release: (at: number) -> (),
+	Trigger: (at: number) -> (),
+	Leave: (at: number) -> (),
+}
+-- The prompt's words and keys, a picture (an EIcons name) if it gives one, how wide its words are (`Measure`),
+-- and what a finger or the mouse on the plate does (Hold: true as it goes down, false as it lets go).
+export type TSpec = {
+	Title: string,
+	Sub: string,
+	Key: Enum.KeyCode,
+	PadKey: Enum.KeyCode,
+	Picture: string?,
+	WordsWidth: number,
+	Hold: (isHeld: boolean) -> (),
+}
+
+local WorldPrompt = {}
+
+local WHITE = Palette.White
+local GOLD = Palette.Gold
+local GOLD_HOT = Color3.fromRGB(255, 236, 170)
+local VIOLET = Palette.Violet
+local ECHO = Color3.fromRGB(190, 170, 255)
+local BURST_COLOURS = table.freeze({ GOLD, GOLD_HOT, WHITE })
+-- The top edge's front throws its sparks up, the bottom one's down.
+local EDGE_SIDES = table.freeze({ -1, 1 })
+
+-- Design px at 1080, drawn on the HUD's scale.
+local Layout = table.freeze({
+	HEIGHT = 100,
+	KEY = 58,
+	KEY_LEFT = 26,
+	WORDS_LEFT = 104,
+	WORDS_RIGHT = 28,
+	TITLE = 34,
+	TITLE_Y = 38,
+	SUB = 21,
+	SUB_Y = 72,
+	-- The picture hangs off the far end: this much of it over the words' room, its middle this far out and up.
+	PICTURE = 104,
+	PICTURE_OVER = 30,
+	PICTURE_OUT = 6,
+	PICTURE_UP = 6,
+	-- DarkPlate's corner, which the fuse and the echoes keep.
+	CORNER = 5,
+	-- The fade group's room round the plate, for its echoes, its thump and its sparks.
+	ROOM = 110,
+	-- How far over its part the plate stands.
+	LIFT = Vector3.new(0, 7.5, 0),
+	-- What a word measures when TextService cannot say, as a share of its size a letter.
+	ADVANCE = 0.72,
+})
+
+local Timing = table.freeze({
+	-- Arrival: the plate grows in from 0.6 and fades in; the key, the words and the picture follow it.
+	IN = 0.3,
+	FADE_IN = 0.16,
+	OUT = 0.18,
+	-- The arrival's echo, the sheen after it, and the sheen now and then while nobody holds it.
+	RING_AT = 0.16,
+	RING = 0.6,
+	SHEEN_FIRST = 0.34,
+	SHEEN = 0.55,
+	SHEEN_EVERY = 4,
+	-- The press goes in on the hold's first frames and out on the let go; a hold let go short drains back.
+	PRESS = 0.07,
+	RELEASE = 0.16,
+	DRAIN = 0.3,
+	-- Six ticks across a hold, each a little higher, and a pulse of the key on each.
+	TICKS = 6,
+	TICK_PITCH = 0.08,
+	TICK_PULSE = 0.14,
+	-- The tremble starts this far into the fill and grows to its reach at the end.
+	TREMBLE_FROM = 0.55,
+	TREMBLE_PX = 2.4,
+	-- Gone through: the flash, the thump, the echo, then the plate stays charged this long and drains back.
+	FLASH = 0.34,
+	THUMP = 0.3,
+	DONE_RING = 0.55,
+	DONE_HOLD = 1,
+	-- A spark off a charge's front every this many seconds; the longest any spark lives.
+	TRAIL_EVERY = 0.03,
+	SPARK_LIFE = 0.7,
+})
+
+-- Counts each plate's render step, so two plates up at once never share a step's name.
+local renderSteps = 0
+
+-- ===== The timeline =====
+
+-- 0 to 1: how full the hold is. Gone through, it stays full a while, then drains back.
+function WorldPrompt.Fill(tl: TTimeline, t: number): number
+	local doneAt = tl.DoneAt()
+	if t >= doneAt then return 1 - Motion.Out(Progress(t, doneAt + Timing.DONE_HOLD, Timing.DRAIN)) end
+	local heldAt = tl.HeldAt()
+	if t >= heldAt then return math.clamp((t - heldAt) / tl.HoldSeconds(), 0, 1) end
+	return tl.ReleasedFill() * (1 - Motion.Out(Progress(t, tl.ReleasedAt(), Timing.DRAIN)))
+end
+
+-- A timeline drawn on `now`; `stir(untilAt)` keeps that clock running until a gesture ends (UiClock.Motion's), none
+-- for a clock that runs anyway.
+function WorldPrompt.Timeline(now: () -> number, stir: ((number) -> ())?): TTimeline
+	local keep = stir or function() end
+	local tl
+	tl = {
+		Now = now,
+		ShownAt = source(math.huge),
+		HiddenAt = source(math.huge),
+		HeldAt = source(math.huge),
+		HoldSeconds = source(1),
+		ReleasedAt = source(-math.huge),
+		ReleasedFill = source(0),
+		DoneAt = source(math.huge),
+		Arrive = function(at: number)
+			tl.ShownAt(at)
+			keep(at + Timing.SHEEN_FIRST + Timing.SHEEN)
+		end,
+		-- Starts again from nothing each time, as Roblox's own hold does.
+		Hold = function(at: number, seconds: number)
+			tl.HoldSeconds(seconds)
+			tl.DoneAt(math.huge)
+			tl.ReleasedAt(-math.huge)
+			tl.ReleasedFill(0)
+			tl.HeldAt(at)
+			keep(at + seconds + Timing.SPARK_LIFE)
+		end,
+		-- A let go after the prompt went through leaves the plate charged.
+		Release = function(at: number)
+			if tl.HeldAt() == math.huge then return end
+			if at >= tl.DoneAt() then
+				tl.HeldAt(math.huge)
+				return
+			end
+			tl.ReleasedFill(WorldPrompt.Fill(tl, at))
+			tl.ReleasedAt(at)
+			tl.HeldAt(math.huge)
+			keep(at + Timing.DRAIN + Timing.SPARK_LIFE)
+		end,
+		Trigger = function(at: number)
+			tl.DoneAt(at)
+			keep(at + Timing.DONE_HOLD + Timing.DRAIN)
+		end,
+		Leave = function(at: number)
+			tl.HiddenAt(at)
+			keep(at + Timing.OUT)
+		end,
+	}
+	return tl
+end
+
+-- How wide `text` is drawn at `size` in `font`; an estimate when TextService cannot say (it throws on a failed
+-- font load), so a plate is never left unmade. Yields.
+local function measure(params: GetTextBoundsParams, text: string, size: number, font: Font): number
+	params.Text = text
+	params.Font = font
+	params.Size = math.max(1, size - TextSizeBoost())
+	local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+	return if ok then bounds.X else (utf8.len(text) or #text) * size * Layout.ADVANCE
+end
+
+-- How wide `title` and `sub` are drawn at the plate's sizes. Yields.
+function WorldPrompt.Measure(title: string, sub: string): number
+	local params = Instance.new("GetTextBoundsParams")
+	params.Width = 100000
+	local titleWidth = measure(params, title, Layout.TITLE, Font.Display)
+	local subWidth = measure(params, sub, Layout.SUB, Font.DisplayBold)
+	params:Destroy()
+	return math.ceil(math.max(titleWidth, subWidth))
+end
+
+-- ===== The plate's motion, read off the timeline =====
+
+-- 0 to 1: how far the hand has pressed it in. It pops back out as the prompt goes through.
+local function pressOf(tl: TTimeline, t: number): number
+	local doneAt = tl.DoneAt()
+	if t >= doneAt then return 1 - Motion.Out(Progress(t, doneAt, 0.1)) end
+	local heldAt = tl.HeldAt()
+	if t >= heldAt then return Motion.Out(Progress(t, heldAt, Timing.PRESS)) end
+	return 1 - Motion.Out(Progress(t, tl.ReleasedAt(), Timing.RELEASE))
+end
+
+local function isCharging(tl: TTimeline, t: number): boolean
+	return t >= tl.HeldAt() and t < tl.DoneAt()
+end
+
+-- From the prompt going through until its charge starts draining back.
+local function isDoneAt(tl: TTimeline, t: number): boolean
+	local doneAt = tl.DoneAt()
+	return t >= doneAt and t < doneAt + Timing.DONE_HOLD
+end
+
+local function opacityOf(tl: TTimeline, t: number): number
+	return Motion.Out(Progress(t, tl.ShownAt(), Timing.FADE_IN)) * (1 - Progress(t, tl.HiddenAt(), Timing.OUT))
+end
+
+-- A piece growing in from `from` of its size `delay` after the plate arrives, and shrinking a little as it leaves.
+local function arriveOf(tl: TTimeline, t: number, from: number, delay: number?, seconds: number?): number
+	local grown = from + (1 - from) * Motion.Decelerate(Progress(t, tl.ShownAt(), seconds or Timing.IN, delay))
+	return grown * (1 - 0.12 * Motion.Accelerate(Progress(t, tl.HiddenAt(), Timing.OUT)))
+end
+
+-- 0 to 1 and back over `seconds` from `at`, rising fast: a punch.
+local function punchOf(t: number, at: number, seconds: number): number
+	return Motion.Bump(Motion.Out(Progress(t, at, seconds)))
+end
+
+-- 1 at `at`, falling to 0 over `seconds`; 0 before `at` (Motion.Fade reads 1 there, for a stamp still to come).
+local function flashOf(t: number, at: number, seconds: number): number
+	if t < at then return 0 end
+	return 1 - Progress(t, at, seconds)
+end
+
+-- A pulse on each of the hold's ticks, the full one excepted.
+local function tickPulseOf(tl: TTimeline, t: number): number
+	if not isCharging(tl, t) then return 0 end
+	local hold = tl.HoldSeconds()
+	local tick = math.floor((t - tl.HeldAt()) / hold * Timing.TICKS)
+	if tick < 1 or tick >= Timing.TICKS then return 0 end
+	return Motion.Bump(Progress(t, tl.HeldAt() + tick / Timing.TICKS * hold, Timing.TICK_PULSE))
+end
+
+-- The tremble's offset in px: none until the fill is well on, then growing to its end.
+local function trembleOf(tl: TTimeline, t: number, fill: number): Vector2
+	if not isCharging(tl, t) or fill < Timing.TREMBLE_FROM then return Vector2.zero end
+	local share = (fill - Timing.TREMBLE_FROM) / (1 - Timing.TREMBLE_FROM)
+	local reach = Timing.TREMBLE_PX * share * share
+	return Vector2.new(reach * math.sin(t * math.pi * 2 * 23), 0.5 * reach * math.sin(t * math.pi * 2 * 31 + 1.3))
+end
+
+-- When the latest sheen began: just after the arrival, then every SHEEN_EVERY while nobody holds or has just let go.
+local function sheenStartOf(tl: TTimeline, t: number): number
+	local first = tl.ShownAt() + Timing.SHEEN_FIRST
+	if t < first then return -math.huge end
+	local start = first + math.floor((t - first) / Timing.SHEEN_EVERY) * Timing.SHEEN_EVERY
+	if tl.HeldAt() <= t or tl.ReleasedAt() > start - 0.5 or t >= tl.DoneAt() then return -math.huge end
+	return start
+end
+
+-- A Components.Sheen's travel: 1 at rest. The prompt going through sweeps it once more.
+local function sheenOf(tl: TTimeline, t: number): number
+	local doneAt = tl.DoneAt()
+	if t >= doneAt then return Progress(t, doneAt, Timing.SHEEN, 0.06) end
+	return Progress(t, sheenStartOf(tl, t), Timing.SHEEN)
+end
+
+-- ===== The plate's pieces =====
+-- Every property that moves is bound to a derive of the clock, so it is written only on the frames its value changes:
+-- the clock runs every frame of a hold, and most of the plate stands still through it.
+
+-- Sparks: a pool of small squares, each a closed-form flight from its emission (thrown against drag under light
+-- gravity, shrinking and fading smoothly), so any frame is drawn from the clock alone. Born outside what they fly off.
+-- Returns the layer, `emit(spark)` and `draw(t)`.
+local function sparks(count: number, zIndex: number): (Frame, (any) -> (), (number) -> ())
+	local frames = table.create(count)
+	local live = table.create(count)
+	-- Which frames are shown, kept here: reading Visible back is an engine call a frame on every frame.
+	local isShown = table.create(count, false)
+	local slot = 1
+	-- When the last spark emitted dies: past it, a frame draws nothing.
+	local liveUntil = -math.huge
+	local holder = create("Frame")({
+		Name = "Sparks",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = zIndex,
+	})
+	for index = 1, count do
+		frames[index] = create("Frame")({
+			Name = "Spark",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = zIndex,
+			Parent = holder,
+		})
+	end
+
+	local function emit(spark)
+		live[slot] = spark
+		frames[slot].BackgroundColor3 = spark.Color
+		slot = slot % count + 1
+		liveUntil = math.max(liveUntil, spark.At + spark.Life)
+	end
+
+	local function draw(t: number)
+		if t > liveUntil + 0.1 then return end
+		for index, frame in frames do
+			local spark = live[index]
+			local age = if spark then t - spark.At else -1
+			if not spark or age < 0 or age > spark.Life then
+				if isShown[index] then
+					isShown[index] = false
+					frame.Visible = false
+				end
+				continue
+			end
+			local drag = spark.Drag
+			local travel = (1 - math.exp(-drag * age)) / drag
+			local at = spark.From + spark.Velocity * travel + Vector2.new(0, spark.Gravity) * ((age - travel) / drag)
+			local share = age / spark.Life
+			local side = spark.Size * (1 - 0.55 * share)
+			if not isShown[index] then
+				isShown[index] = true
+				frame.Visible = true
+			end
+			frame.Position = UDim2.fromOffset(at.X, at.Y)
+			frame.Size = UDim2.fromOffset(side, side)
+			frame.Rotation = spark.Spin * age
+			frame.BackgroundTransparency = share * share
+		end
+	end
+
+	return holder, emit, draw
+end
+
+-- A burst thrown out of a rect of `size` (centred at `middle`), each spark born just outside its edge.
+local function burstFromRect(emit, rng: Random, t: number, middle: Vector2, size: Vector2, count: number)
+	for index = 1, count do
+		local angle = (index - 1 + rng:NextNumber(-0.35, 0.35)) / count * math.pi * 2
+		local direction = Vector2.new(math.cos(angle), math.sin(angle))
+		-- Where the ray from the middle leaves the rect, then a little further.
+		local reach = math.min(
+			if direction.X ~= 0 then size.X / 2 / math.abs(direction.X) else math.huge,
+			if direction.Y ~= 0 then size.Y / 2 / math.abs(direction.Y) else math.huge
+		)
+		emit({
+			At = t,
+			From = middle + direction * (reach + 8),
+			Velocity = direction * rng:NextNumber(170, 300) + Vector2.new(0, -40),
+			Drag = 5.5,
+			Gravity = 260,
+			Life = rng:NextNumber(0.45, Timing.SPARK_LIFE),
+			Size = rng:NextNumber(5, 8),
+			Spin = rng:NextNumber(-400, 400),
+			Color = BURST_COLOURS[rng:NextInteger(1, #BURST_COLOURS)],
+		})
+	end
+end
+
+-- Feeds the sparks from the timeline each frame the clock moves: two off the fronts every TRAIL_EVERY while charging,
+-- and the burst as the prompt goes through.
+local function feedSparks(tl: TTimeline, size: Vector2, emit, draw: (number) -> ())
+	local rng = Random.new()
+	local trailAt = math.huge
+	local burstFor = math.huge
+	vide.effect(function()
+		local t = tl.Now()
+		vide.untrack(function()
+			local heldAt = tl.HeldAt()
+			if heldAt == math.huge then
+				trailAt = math.huge
+			elseif trailAt == math.huge then
+				trailAt = heldAt
+			end
+			while trailAt <= t and isCharging(tl, trailAt) do
+				local x = WorldPrompt.Fill(tl, trailAt) * size.X
+				for _, side in EDGE_SIDES do
+					emit({
+						At = trailAt,
+						From = Vector2.new(x, if side < 0 then -6 else size.Y + 6),
+						Velocity = Vector2.new(-rng:NextNumber(20, 90), side * rng:NextNumber(60, 150)),
+						Drag = 4,
+						Gravity = 160,
+						Life = rng:NextNumber(0.3, 0.48),
+						Size = rng:NextNumber(3.5, 5.5),
+						Spin = rng:NextNumber(-300, 300),
+						Color = if rng:NextNumber() < 0.35 then GOLD_HOT else GOLD,
+					})
+				end
+				trailAt += Timing.TRAIL_EVERY
+			end
+
+			local doneAt = tl.DoneAt()
+			if t >= doneAt and burstFor ~= doneAt then
+				burstFor = doneAt
+				burstFromRect(emit, rng, doneAt, size / 2, size, 18)
+			end
+			draw(t)
+		end)
+	end)
+end
+
+-- An outline thrown off the plate as `at` passes: it stands `growPx` further out on every side by its end, on the
+-- plate's own corner, and thins and fades as it goes. Never a scale: scaled, a wide plate's outline ran six times as
+-- far out at its ends as above and below it, and a corner grown with it read rounder than the plate.
+local function echo(
+	now: () -> number,
+	at: () -> number,
+	seconds: number,
+	growPx: number,
+	color: Color3,
+	thickness: number
+): Frame
+	local share = derive(function(): number
+		return Progress(now(), at(), seconds)
+	end)
+
+	return create("Frame")({
+		Name = "Echo",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = function()
+			local out = 2 * growPx * Motion.Decelerate(share())
+			return UDim2.new(1, out, 1, out)
+		end,
+		BackgroundTransparency = 1,
+		Visible = derive(function(): boolean
+			local value = share()
+			return value > 0 and value < 1
+		end),
+		create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
+		create("UIStroke")({
+			Color = color,
+			Thickness = function()
+				return thickness * (1 - 0.6 * share())
+			end,
+			Transparency = function()
+				return share() ^ 0.8
+			end,
+		}),
+	})
+end
+
+-- The key to press: the house Plaque on a keyboard, whose edge and letter `lit` (0 to 1) turns gold over a glow, and
+-- the pad's glyph on a pad. A touch screen has no key (the plate itself is pressed).
+local function keyCap(spec: TSpec, lit: () -> number, scale: () -> number, props): Frame
+	local size = Layout.KEY
+	return create("Frame")({
+		Name = "Key",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		create("UIScale")({ Scale = scale }),
+		Components.Plaque({
+			Size = UDim2.fromScale(1, 1),
+			Visible = function()
+				return not Pad.IsActive() and not Pad.IsTouch()
+			end,
+			create("UIShadow")({
+				Name = "Glow",
+				BlurRadius = UDim.new(0, 18),
+				Color = GOLD,
+				Offset = UDim2.new(),
+				Spread = UDim2.new(),
+				Transparency = function()
+					return 1 - 0.75 * lit()
+				end,
+				ZIndex = -1,
+			}),
+			create("Frame")({
+				Name = "Lit",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 3,
+				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+				create("UIStroke")({
+					Color = GOLD,
+					Thickness = 2,
+					BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+					Transparency = function()
+						return 1 - lit()
+					end,
+				}),
+			}),
+			create("TextLabel")({
+				Name = "Letter",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = math.round(size * 0.6),
+				Text = Components.KeyLabel(spec.Key),
+				TextColor3 = function()
+					return WHITE:Lerp(GOLD, lit())
+				end,
+				ZIndex = 4,
+			}),
+		}),
+		Components.PadGlyph(spec.PadKey, size),
+		props,
+	})
+end
+
+-- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay), sliding in from the left `Delay`
+-- after the plate arrives.
+local function words(tl: TTimeline, line): TextLabel
+	local arrived = derive(function(): number
+		return Progress(tl.Now(), tl.ShownAt(), 0.32, line.Delay)
+	end)
+
+	return create("TextLabel")({
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			return UDim2.fromOffset(Layout.WORDS_LEFT - 20 * (1 - Motion.Decelerate(arrived())), line.Y)
+		end,
+		Size = UDim2.fromOffset(line.Width, line.Size),
+		BackgroundTransparency = 1,
+		FontFace = line.Font,
+		TextSize = line.Size,
+		TextColor3 = line.Color,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTransparency = function()
+			return 1 - Motion.Out(math.min(arrived() / 0.6, 1))
+		end,
+		Text = line.Text,
+		ZIndex = 10,
+	})
+end
+
+-- The face's charge: a gold light filling it from the key, brightest at its front.
+local function charge(fill: () -> number, isCharged: () -> boolean): Frame
+	return create("Frame")({
+		Name = "Charge",
+		Position = UDim2.fromOffset(2, 2),
+		Size = function()
+			local value = fill()
+			return UDim2.new(value, -4 * value, 1, -4)
+		end,
+		Visible = isCharged,
+		BackgroundColor3 = GOLD,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+		create("UIGradient")({
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.93),
+				NumberSequenceKeypoint.new(0.8, 0.84),
+				NumberSequenceKeypoint.new(1, 0.62),
+			}),
+		}),
+	})
+end
+
+-- The fuse: the edge lit gold behind both fronts, white-hot at them. A hard step in a UIGradient moved by its Offset,
+-- so it runs along the top and bottom edges at once.
+local function fuse(fill: () -> number, isCharged: () -> boolean): Frame
+	return create("Frame")({
+		Name = "Fuse",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = isCharged,
+		ZIndex = 5,
+		create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
+		create("UIStroke")({
+			Color = WHITE,
+			Thickness = 3,
+			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
+			create("UIGradient")({
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, GOLD),
+					ColorSequenceKeypoint.new(0.46, GOLD),
+					ColorSequenceKeypoint.new(0.5, WHITE),
+					ColorSequenceKeypoint.new(1, WHITE),
+				}),
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 0),
+					NumberSequenceKeypoint.new(0.5, 0),
+					NumberSequenceKeypoint.new(0.501, 1),
+					NumberSequenceKeypoint.new(1, 1),
+				}),
+				Offset = function()
+					return Vector2.new(fill() - 0.5, 0)
+				end,
+			}),
+		}),
+	})
+end
+
+-- The fronts' heads, riding the top and bottom edges while charging.
+local function heads(fill: () -> number, isFront: () -> boolean): Frame
+	local pieces = table.create(2)
+	for index, edge in { 0, 1 } do
+		pieces[index] = create("Frame")({
+			Name = "Head",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromScale(fill(), edge)
+			end,
+			Size = UDim2.fromOffset(9, 9),
+			Rotation = 45,
+			BackgroundColor3 = WHITE,
+			BorderSizePixel = 0,
+			ZIndex = 9,
+			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+			create("UIShadow")({
+				BlurRadius = UDim.new(0, 14),
+				Color = GOLD,
+				Offset = UDim2.new(),
+				Spread = UDim2.fromOffset(4, 4),
+				Transparency = 0.15,
+				ZIndex = -1,
+			}),
+		})
+	end
+
+	return create("Frame")({
+		Name = "Heads",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = isFront,
+		ZIndex = 9,
+		pieces,
+	})
+end
+
+-- The plate drawn from `tl`: grows in with its pieces one after another and one echo; waits still but for a sheen now
+-- and then (the key only answers the hand); a hold presses it in, lights the key gold and runs two gold fronts from the
+-- key along its top and bottom edges to meet at the far end, a charge filling the face behind them, sparks off the
+-- fronts, a pulse on each tick and a tremble over the last part; let go short, it drains back; gone through, it
+-- flashes, thumps, throws an echo and a burst of sparks, punches the key and the picture, and the brackets close round
+-- it. Make it inside a vide root.
+function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
+	local now = tl.Now
+	local height = Layout.HEIGHT
+	local pictureRoom = if spec.Picture then Layout.PICTURE - Layout.PICTURE_OVER else 0
+	local width = Layout.WORDS_LEFT + spec.WordsWidth + Layout.WORDS_RIGHT + pictureRoom
+	local hand = Hand.React("Operate")
+	local sparkLayer, emit, drawSparks = sparks(64, 30)
+	feedSparks(tl, Vector2.new(width, height), emit, drawSparks)
+
+	-- What most pieces read, worked out once a frame.
+	local fill = derive(function(): number
+		return WorldPrompt.Fill(tl, now())
+	end)
+	local press = derive(function(): number
+		return pressOf(tl, now())
+	end)
+	local isDone = derive(function(): boolean
+		return isDoneAt(tl, now())
+	end)
+	local isCharged = derive(function(): boolean
+		return fill() > 0
+	end)
+	local isFront = derive(function(): boolean
+		local value = fill()
+		return value > 0 and value < 1 and isCharging(tl, now())
+	end)
+	local lit = derive(function(): number
+		return if isDone() then 1 else press()
+	end)
+	local flash = derive(function(): number
+		return flashOf(now(), tl.DoneAt(), Timing.FLASH)
+	end)
+
+	local body = create("Frame")({
+		Name = "Body",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = derive(function(): UDim2
+			local offset = trembleOf(tl, now(), fill())
+			return UDim2.new(0.5, offset.X, 0.5, offset.Y)
+		end),
+		Size = UDim2.fromOffset(width, height),
+		BackgroundTransparency = 1,
+		create("UIScale")({
+			Scale = derive(function(): number
+				local t = now()
+				return arriveOf(tl, t, 0.6)
+					* hand.Scale()
+					* (1 - 0.035 * press() + 0.03 * fill())
+					* (1 + 0.07 * punchOf(t, tl.DoneAt(), Timing.THUMP))
+			end),
+		}),
+		echo(now, function()
+			return tl.ShownAt() + Timing.RING_AT
+		end, Timing.RING, 22, ECHO, 3),
+		echo(now, tl.DoneAt, Timing.DONE_RING, 30, GOLD, 4),
+		Components.DarkPlate({
+			Glow = function()
+				return VIOLET:Lerp(GOLD, fill())
+			end,
+			GlowTransparency = derive(function(): number
+				return math.clamp(0.7 - 0.35 * fill() - 0.3 * flashOf(now(), tl.DoneAt(), 0.5), 0, 1)
+			end),
+		}, {
+			Name = "Plate",
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 1,
+			Hand.WashLayer(hand, 2, Layout.CORNER),
+			charge(fill, isCharged),
+			fuse(fill, isCharged),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = WHITE,
+				BorderSizePixel = 0,
+				ZIndex = 6,
+				Visible = derive(function(): boolean
+					return flash() > 0
+				end),
+				BackgroundTransparency = function()
+					return 1 - 0.55 * flash() ^ 1.6
+				end,
+				create("UICorner")({ CornerRadius = UDim.new(0, Layout.CORNER) }),
+			}),
+			Components.Sheen(
+				derive(function(): number
+					local glint = hand.Glint()
+					return if glint < 1 then glint else sheenOf(tl, now())
+				end),
+				7,
+				width / height
+			),
+		}),
+		heads(fill, isFront),
+		-- The brackets land on the plate as it arrives, brighten with the charge and close round it as it goes through.
+		create("Frame")({
+			Name = "Brackets",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 8,
+			create("UIScale")({
+				Scale = derive(function(): number
+					return 1 + 0.16 * (1 - Motion.Decelerate(Progress(now(), tl.ShownAt(), 0.36, 0.05)))
+				end),
+			}),
+			Components.Brackets(hand.Rise, function()
+				return 0.6 - 0.4 * fill()
+			end, nil, isDone),
+		}),
+		keyCap(
+			spec,
+			lit,
+			derive(function(): number
+				local t = now()
+				return arriveOf(tl, t, 0.4, 0.07, 0.28)
+					* (1 - 0.12 * press())
+					* (1 + 0.07 * tickPulseOf(tl, t))
+					* (1 + 0.2 * punchOf(t, tl.DoneAt(), 0.3))
+			end),
+			{
+				Position = UDim2.fromOffset(Layout.KEY_LEFT + Layout.KEY / 2, height / 2),
+				ZIndex = 10,
+			}
+		),
+		words(tl, {
+			Text = spec.Title,
+			Size = Layout.TITLE,
+			Font = Font.Display,
+			Color = WHITE,
+			Y = Layout.TITLE_Y,
+			Width = spec.WordsWidth,
+			Delay = 0.1,
+		}),
+		words(tl, {
+			Text = spec.Sub,
+			Size = Layout.SUB,
+			Font = Font.DisplayBold,
+			Color = GOLD,
+			Y = Layout.SUB_Y,
+			Width = spec.WordsWidth,
+			Delay = 0.15,
+		}),
+		if spec.Picture
+			then Components.Picture(spec.Picture, {
+				Name = "Picture",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(
+					width - Layout.PICTURE / 2 + Layout.PICTURE_OUT,
+					height / 2 - Layout.PICTURE_UP
+				),
+				Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
+				ZIndex = 11,
+				create("UIScale")({
+					Scale = derive(function(): number
+						local t = now()
+						local swell = if isCharging(tl, t) then fill() else 0
+						return arriveOf(tl, t, 0, 0.14, 0.32)
+							* (1 + 0.1 * swell)
+							* (1 + 0.28 * punchOf(t, tl.DoneAt(), 0.36))
+					end),
+				}),
+			})
+			else nil,
+		sparkLayer,
+	})
+
+	return Components.Button({
+		Name = "Press",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(width, height),
+		BackgroundTransparency = 1,
+		-- Let go wherever the finger or the mouse ends up, on the plate or off it.
+		InputBegan = function(input: InputObject)
+			local kind = input.UserInputType
+			if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+			spec.Hold(true)
+			local watch: RBXScriptConnection
+			watch = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+				local state = input.UserInputState
+				if state ~= Enum.UserInputState.End and state ~= Enum.UserInputState.Cancel then return end
+				watch:Disconnect()
+				spec.Hold(false)
+			end)
+		end,
+		hand.Events,
+		-- Drawn through a CanvasGroup only while it fades, with room round the plate for what it throws.
+		Components.FadeGroup(
+			"Fade",
+			derive(function(): number
+				return opacityOf(tl, now())
+			end),
+			{
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.new(1, 2 * Layout.ROOM, 1, 2 * Layout.ROOM),
+			},
+			{ body }
+		),
+	}) :: TextButton
+end
+
+-- Draws `prompt`'s plate over its part, with `picture` (an EIcons name) if it gives one. Yields while it measures the
+-- words. Returns the function that takes it down. It is a ScreenGui placed over the part each frame, not a
+-- BillboardGui: always-on-top billboards are drawn nearest last, so a player's head tag in front of the prompt's part
+-- covered it, and a ScreenGui is drawn over every billboard.
+function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
+	local wordsWidth = WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText)
+	local now = source(UiClock.Now())
+	local stir = UiClock.Motion(now)
+	local tl = WorldPrompt.Timeline(now, stir)
+	local scale = source(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
+	local at = source(UDim2.fromScale(0.5, 0.5))
+	local isOnScreen = source(false)
+	local maxDistance = prompt.MaxActivationDistance * 3
+
+	-- Where Roblox puts a prompt, by what it sits on (decided once: a prompt's parent does not change while it shows).
+	local host = prompt.Parent
+	local hostPosition: () -> Vector3? = if host and host:IsA("Attachment")
+		then function()
+			return host.WorldPosition
+		end
+		elseif host and host:IsA("BasePart") then function()
+			return host.Position
+		end
+		elseif host and host:IsA("Model") then function()
+			return host:GetPivot().Position
+		end
+		else function()
+			return nil
+		end
+
+	local gui: ScreenGui
+	local unmount = vide.root(function()
+		local plate = WorldPrompt.Plate({
+			Title = prompt.ActionText,
+			Sub = prompt.ObjectText,
+			Key = prompt.KeyboardKeyCode,
+			PadKey = prompt.GamepadKeyCode,
+			Picture = picture,
+			WordsWidth = wordsWidth,
+			-- A finger or the mouse on the plate, which Roblox's own prompt UI would have taken.
+			Hold = function(isHeld: boolean)
+				if isHeld then
+					prompt:InputHoldBegin()
+				else
+					prompt:InputHoldEnd()
+				end
+			end,
+		}, tl)
+		plate.Position = UDim2.fromScale(0.5, 0.5)
+		gui = create("ScreenGui")({
+			Name = `WorldPrompt{prompt.Name}`,
+			ResetOnSpawn = false,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			-- Placed in viewport px (WorldToViewportPoint), so the gui covers the whole viewport.
+			ScreenInsets = Enum.ScreenInsets.None,
+			create("Frame")({
+				Name = "Root",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = at,
+				Size = UDim2.fromOffset(1, 1),
+				BackgroundTransparency = 1,
+				Visible = isOnScreen,
+				create("UIScale")({ Scale = scale }),
+				plate,
+			}),
+		})
+		gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
+	end)
+	tl.Arrive(UiClock.Now())
+
+	-- After the camera's own step, through the camera the frame is drawn with. It also keeps the clock running for the
+	-- sheen now and then, and ticks the hold.
+	local ticks = 0
+	renderSteps += 1
+	local stepName = `WorldPrompt{renderSteps}`
+	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, function()
+		local camera = Workspace.CurrentCamera
+		local base = hostPosition()
+		if not base then
+			isOnScreen(false)
+			return
+		end
+		local screen = camera:WorldToViewportPoint(base + Layout.LIFT)
+		-- Only behind the camera hides it: a plate half past the screen's edge is still drawn, as a billboard's is.
+		local isDrawn = screen.Z > 0 and (camera.CFrame.Position - base).Magnitude <= maxDistance
+		isOnScreen(isDrawn)
+		if isDrawn then at(UDim2.fromOffset(screen.X, screen.Y)) end
+
+		local t = UiClock.Now()
+		local sheenAt = sheenStartOf(tl, t)
+		if t < sheenAt + Timing.SHEEN then stir(sheenAt + Timing.SHEEN) end
+		if not isCharging(tl, t) then return end
+		local tick = math.floor(WorldPrompt.Fill(tl, t) * Timing.TICKS)
+		if tick <= ticks then return end
+		ticks = tick
+		if tick < Timing.TICKS then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Timing.TICK_PITCH * tick) end
+	end)
+
+	local holdBegan = prompt.PromptButtonHoldBegan:Connect(function()
+		if prompt.HoldDuration <= 0 then return end
+		ticks = 0
+		tl.Hold(UiClock.Now(), prompt.HoldDuration)
+	end)
+	local holdEnded = prompt.PromptButtonHoldEnded:Connect(function()
+		tl.Release(UiClock.Now())
+	end)
+	local triggered = prompt.Triggered:Connect(function()
+		tl.Trigger(UiClock.Now())
+		if prompt.HoldDuration > 0 then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+	end)
+
+	local resize = Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+		scale(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
+	end)
+
+	local isHidden = false
+	return function()
+		if isHidden then return end
+		isHidden = true
+		tl.Leave(UiClock.Now())
+		resize:Disconnect()
+		holdBegan:Disconnect()
+		holdEnded:Disconnect()
+		triggered:Disconnect()
+		task.delay(Timing.OUT + 0.05, function()
+			RunService:UnbindFromRenderStep(stepName)
+			gui:Destroy()
+			unmount()
+		end)
+	end
+end
+
+return WorldPrompt

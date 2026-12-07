@@ -18,6 +18,8 @@ function Hit.Multiple(
 	damage: number,
 	isCrit: boolean?
 ): number
+	-- A fire that travels is lit first, so a body the blow kills dies burning and passes it on.
+	if gun.Marks then DebuffsService.Prime(caster, gun, enemyEntities, damage) end
 	local killCount = EnemiesService.DamageMultiple(caster, enemyEntities, damage, isCrit)
 	if gun.Marks then DebuffsService.Mark(caster, gun, enemyEntities, damage) end
 	return killCount

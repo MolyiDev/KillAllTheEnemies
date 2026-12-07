@@ -2,12 +2,13 @@
 -- a crystal skull hanging over the body a Lich's Doom passive has marked, facing whoever looks at it, bobbing, its jaw
 -- chattering now and then; flying over to the next body in an arc when the mark moves, and snapping its jaw as it
 -- arrives; when its body is killed it swells, gapes and bursts, its pieces flung apart. A Doomsday's line is the same
--- skull, smaller, over each body of the line. And the aura every Lich wears:
+-- skull, smaller, over each body of the line. And the Lich Aura (TCosmetic.Aura, worn by EquipmentWearController):
 -- soul fire and wisps off the body over a dark smoke of the hue, locked to it and drawn behind it, fire off both hands,
 -- a low dark mist at the feet, and a violet light breathing on the torso; and what its glide leaves (fire and a drip at
 -- the toes, a wake behind them as it moves, the mist blown out as it settles, hops or pushes off: GlideCue).
 -- Never a Highlight: the mark is a model over the body. A skull is five pieces moved in one call a frame.
 local Workspace = game:GetService("Workspace")
+local fxPaint = require(script.Parent.fxPaint)
 local lichFx = require(script.Parent.lichFx)
 local lichRigs = require(script.Parent.lichRigs)
 
@@ -137,6 +138,9 @@ local Tune = table.freeze({
 	AURA_BREATH = 0.25,
 	AURA_BREATH_HZ = 0.6,
 	AURA_RANGE = 13,
+	-- A camera this near the wearer's head (times its size) is its own first person: its eye is inside the aura, so
+	-- nothing is thrown round it (EquipmentWearController's rule for the champions' auras).
+	FIRST_PERSON = 1.5,
 })
 
 type TSkull = {
@@ -166,6 +170,7 @@ type TSkull = {
 
 type TAura = {
 	Torso: BasePart,
+	Head: BasePart?,
 	Root: BasePart?,
 	Arms: { BasePart },
 	Legs: { BasePart },
@@ -178,6 +183,8 @@ type TAura = {
 	Wakes: { lichFx.TRider },
 	Light: PointLight,
 	Seed: number,
+	-- Its colours as its wearer painted it (auraPaint, the COLORS pass), nil for its own: every rider wears it.
+	Paint: fxPaint.TPaint?,
 }
 
 -- The skull each Lich's passive hangs, and the skulls of the lines (by body).
@@ -451,18 +458,37 @@ local function popSkull(skull: TSkull, now: number, dt: number, eye: Vector3): b
 	return true
 end
 
+-- Every rider of the aura and its light in its paint (a repaint).
+local function paintAura(aura: TAura)
+	local paint = aura.Paint
+	aura.Light.Color = fxPaint.Color(lichFx.VIOLET, paint)
+	if aura.Rider then fxPaint.Apply(aura.Rider.Box, paint) end
+	if aura.Feet then fxPaint.Apply(aura.Feet.Box, paint) end
+	for _, list in { aura.Hands, aura.Toes, aura.Wakes } do
+		for _, rider in list do
+			fxPaint.Apply(rider.Box, paint)
+		end
+	end
+end
+
+-- A rider of template `name` on `host` in the aura's paint, nil while the place lacks the template.
+local function ride(aura: TAura, name: string, host: BasePart, size: Vector3, offset: CFrame): lichFx.TRider?
+	local rider = lichFx.Ride(name, host, size, offset)
+	if rider then fxPaint.Apply(rider.Box, aura.Paint) end
+	return rider
+end
+
 -- What the aura throws from, made once the kit is in the place (until then nothing rides).
 local function dress(aura: TAura)
 	local scale = aura.Scale
-	if not aura.Rider then aura.Rider = lichFx.Ride("Aura", aura.Torso, Tune.AURA_SIZE * scale, CFrame.identity) end
+	if not aura.Rider then aura.Rider = ride(aura, "Aura", aura.Torso, Tune.AURA_SIZE * scale, CFrame.identity) end
 	local root = aura.Root
 	if not aura.Feet and root then
-		aura.Feet = lichFx.Ride("AuraFeet", root, Tune.FEET_SIZE * scale, CFrame.new(0, -Tune.FEET_DOWN * scale, 0))
+		aura.Feet = ride(aura, "AuraFeet", root, Tune.FEET_SIZE * scale, CFrame.new(0, -Tune.FEET_DOWN * scale, 0))
 	end
 	if #aura.Hands == 0 then
 		for _, arm in aura.Arms do
-			local rider =
-				lichFx.Ride("AuraHand", arm, Tune.HAND_SIZE * scale, CFrame.new(0, -Tune.HAND_DOWN * scale, 0))
+			local rider = ride(aura, "AuraHand", arm, Tune.HAND_SIZE * scale, CFrame.new(0, -Tune.HAND_DOWN * scale, 0))
 			if rider then aura.Hands[#aura.Hands + 1] = rider end
 		end
 	end
@@ -470,9 +496,9 @@ local function dress(aura: TAura)
 	if #aura.Toes == 0 then
 		local toe = CFrame.new(0, -Tune.TOE_DOWN * scale, 0)
 		for _, leg in aura.Legs do
-			local toes = lichFx.Ride("GlideToes", leg, Tune.TOE_SIZE * scale, toe)
+			local toes = ride(aura, "GlideToes", leg, Tune.TOE_SIZE * scale, toe)
 			if toes then aura.Toes[#aura.Toes + 1] = toes end
-			local wake = lichFx.Ride("GlideWake", leg, Tune.TOE_SIZE * scale, toe)
+			local wake = ride(aura, "GlideWake", leg, Tune.TOE_SIZE * scale, toe)
 			if wake then aura.Wakes[#aura.Wakes + 1] = wake end
 		end
 	end
@@ -493,9 +519,16 @@ local function undress(aura: TAura)
 	aura.Light:Destroy()
 end
 
--- The aura on Lich `character`, or taken off (`isOn` false).
-function doomFx.Aura(character: Model, isOn: boolean)
+-- The Lich Aura on `character` in `paint` (nil: its own colours; auraPaint), or taken off (`isOn` false). Put on again
+-- while it is on, it is only repainted.
+function doomFx.Aura(character: Model, isOn: boolean, paint: fxPaint.TPaint?)
 	local aura = auras[character]
+	if aura and isOn then
+		if aura.Paint == paint then return end
+		aura.Paint = paint
+		paintAura(aura)
+		return
+	end
 	if isOn == (aura ~= nil) then return end
 	if aura then
 		auras[character] = nil
@@ -506,6 +539,7 @@ function doomFx.Aura(character: Model, isOn: boolean)
 	local torso = character:FindFirstChild("Torso")
 	if not torso or not torso:IsA("BasePart") then return end
 	local root = character:FindFirstChild("HumanoidRootPart")
+	local head = character:FindFirstChild("Head")
 	local arms = {}
 	for _, name in { "Left Arm", "Right Arm" } do
 		local arm = character:FindFirstChild(name)
@@ -519,13 +553,14 @@ function doomFx.Aura(character: Model, isOn: boolean)
 	local scale = torso.Size.Y / 2
 	local light = Instance.new("PointLight")
 	light.Name = "LichAura"
-	light.Color = lichFx.VIOLET
+	light.Color = fxPaint.Color(lichFx.VIOLET, paint)
 	light.Brightness = Tune.AURA_LIGHT
 	light.Range = Tune.AURA_RANGE * scale
 	light.Shadows = false
 	light.Parent = torso
 	local made: TAura = {
 		Torso = torso,
+		Head = if head and head:IsA("BasePart") then head else nil,
 		Root = if root and root:IsA("BasePart") then root else nil,
 		Arms = arms,
 		Legs = legs,
@@ -537,39 +572,42 @@ function doomFx.Aura(character: Model, isOn: boolean)
 		Wakes = {},
 		Light = light,
 		Seed = random:NextNumber(0, 10),
+		Paint = paint,
 	}
 	dress(made)
 	auras[character] = made
 end
 
 -- What a Lich's glide does as it hops off the floor, lands or pushes off from a stand (BodyPoseController's
--- OnGlideCue): the mist under it blown out, at a size by how hard (0 to 1).
+-- GlideCued): the mist under it blown out, at a size by how hard (0 to 1), in the aura's paint.
 function doomFx.GlideCue(character: Model, cue: string, strength: number)
 	local aura = auras[character]
 	local root = if aura then aura.Root else nil
 	if not aura or not root then return end
+
 	local scale = aura.Scale
 	local floor = lichFx.Floor(root.Position - UP * (Tune.FEET_DOWN * scale))
+	local counts, at, up, size
 	if cue == "Land" then
-		local size = Tune.LAND_SIZE + (Tune.LAND_SIZE_MOST - Tune.LAND_SIZE) * strength
-		lichFx.Burst("GlideLand", Tune.GLIDE_LAND, floor, UP, lichFx.Sized(size * scale))
+		counts, at, up = Tune.GLIDE_LAND, floor, UP
+		size = (Tune.LAND_SIZE + (Tune.LAND_SIZE_MOST - Tune.LAND_SIZE) * strength) * scale
 	elseif cue == "Hop" then
-		lichFx.Burst("GlideLand", Tune.GLIDE_HOP, floor, UP, lichFx.Sized(Tune.SMALL_SIZE * scale))
+		counts, at, up, size = Tune.GLIDE_HOP, floor, UP, Tune.SMALL_SIZE * scale
 	elseif cue == "Push" then
 		-- Behind its way, which a body facing its aim need not face.
 		local velocity = root.AssemblyLinearVelocity
 		local back = Vector3.new(-velocity.X, 0, -velocity.Z)
 		if back.Magnitude < 1e-3 then return end
 		back = back.Unit
-		local at = floor + back * (Tune.PUSH_BACK * scale)
-		lichFx.Burst(
-			"GlideLand",
-			Tune.GLIDE_PUSH,
-			at,
-			(back + UP * Tune.PUSH_UP).Unit,
-			lichFx.Sized(Tune.SMALL_SIZE * scale)
-		)
+		counts, at, up = Tune.GLIDE_PUSH, floor + back * (Tune.PUSH_BACK * scale), (back + UP * Tune.PUSH_UP).Unit
+		size = Tune.SMALL_SIZE * scale
+	else
+		return
 	end
+
+	lichFx.Painted(aura.Paint, function()
+		lichFx.Burst("GlideLand", counts, at, up, lichFx.Sized(size))
+	end)
 end
 
 function doomFx.Step(dt: number, timeScale: number)
@@ -601,6 +639,11 @@ function doomFx.Step(dt: number, timeScale: number)
 		end
 		-- The kit came into the place after the aura was put on.
 		if not aura.Rider or not aura.Feet or #aura.Hands == 0 or #aura.Toes == 0 then dress(aura) end
+		local breath = math.sin((now + aura.Seed) * Tune.AURA_BREATH_HZ * 2 * math.pi)
+		aura.Light.Brightness = Tune.AURA_LIGHT * (1 + Tune.AURA_BREATH * breath)
+
+		local head = aura.Head
+		if head and (head.Position - eye).Magnitude < Tune.FIRST_PERSON * aura.Scale then continue end
 		local root = aura.Root
 		local velocity = if root then root.AssemblyLinearVelocity else Vector3.zero
 		local moving = math.clamp(Vector3.new(velocity.X, 0, velocity.Z).Magnitude / (Tune.SPEED * aura.Scale), 0, 1)
@@ -633,8 +676,6 @@ function doomFx.Step(dt: number, timeScale: number)
 				lichFx.Feed(hand, layer, rate, dt)
 			end
 		end
-		local breath = math.sin((now + aura.Seed) * Tune.AURA_BREATH_HZ * 2 * math.pi)
-		aura.Light.Brightness = Tune.AURA_LIGHT * (1 + Tune.AURA_BREATH * breath)
 	end
 	lichFx.Step(timeScale)
 end

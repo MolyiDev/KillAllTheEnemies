@@ -10,7 +10,8 @@
 -- it fires, its size the damage a bullet does, how often its lesser layers show its fire rate, and a ring stands for
 -- each pierce and each shove. A new gun gets its look from its numbers. A special weapon (rarer than Uncommon) draws
 -- a kit of its own, named for its model (`<ModelName>Fx`), in its element's colour; one with no element, that fires
--- the way a plain gun does, keeps that way's colour (the Auto Shotgun's pink).
+-- the way a plain gun does, keeps that way's colour (the Auto Shotgun's pink). Until its kit is made it draws its
+-- way's shared one.
 --
 -- A gun whose shot flies (TGun.ProjectileSpeed, a rocket) flies at its own speed, the server dealing the hit on the
 -- same beat; a kit with a `Blast` lands as one wherever the flight ends (on a body, a wall or in the air): its upright
@@ -756,9 +757,13 @@ end
 
 -- The kit `gun` is drawn in, by how it fires: pellets are a spread (pink), a bullet through LINE_PIERCE bodies a line
 -- (violet), a shot every STREAM_INTERVAL or faster a stream (red), the rest single shots (gold). A special weapon
--- draws its own.
+-- draws its own once it has one: a gun raised past Uncommon before its kit is made keeps its way's, never the plain
+-- tracers.
 function gunFx.FamilyOf(gun: TData.TGun): string
-	if gun.Rarity ~= "Common" and gun.Rarity ~= "Uncommon" then return `{gun.ModelName}Fx` end
+	if gun.Rarity ~= "Common" and gun.Rarity ~= "Uncommon" then
+		local own = `{gun.ModelName}Fx`
+		if LOOKS[own] then return own end
+	end
 	if gun.Pellets > 1 then return "ShotgunFx" end
 	if (gun.Pierce or 0) >= Tune.LINE_PIERCE then return "SniperFx" end
 	if gun.FireInterval <= Tune.STREAM_INTERVAL then return "RifleFx" end

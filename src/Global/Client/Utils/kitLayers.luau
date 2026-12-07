@@ -6,8 +6,11 @@
 --   has not thrown from, and EndFrame gives them all back. Never keep what Place returned past the frame.
 --   A boss's intro holds the match at time scale 0 and its effects play through it, so a kit's copies run on the
 --   scale its owner gives each frame (SetTimeScale), not the match's (burstLayers.Clone's do).
+-- A kit can be painted (SetPaint: a worn piece's trick in its glow's painted colour, fxPaint): its painted copies are
+-- their own, apart from the plain ones the boss throws, so a paint never reaches the boss.
 local Workspace = game:GetService("Workspace")
 local burstLayers = require(script.Parent.burstLayers)
+local fxPaint = require(script.Parent.fxPaint)
 
 local kitLayers = {}
 
@@ -23,6 +26,8 @@ export type TKit = {
 	-- Every emitter of the kit and its authored TimeScale, which the owner's scale is laid over.
 	AuthoredScales: { [ParticleEmitter]: number },
 	TimeScale: number,
+	-- What the copies handed out now are painted (nil: their own colours). Set round a call and put back after it.
+	Paint: fxPaint.TPaint?,
 }
 
 -- The most copies of one template thrown from different places in one frame; past it two bursts share a copy and one
@@ -31,7 +36,42 @@ local COPIES = 24
 local UP = Vector3.yAxis
 
 function kitLayers.New(floorSized: { [string]: boolean }): TKit
-	return { Templates = nil, FloorSized = floorSized, Copies = {}, Turns = {}, AuthoredScales = {}, TimeScale = 1 }
+	return {
+		Templates = nil,
+		FloorSized = floorSized,
+		Copies = {},
+		Turns = {},
+		AuthoredScales = {},
+		TimeScale = 1,
+		Paint = nil,
+	}
+end
+
+-- Paints the copies the kit hands out from now on (nil: their own colours); returns the paint it had, to put back.
+function kitLayers.SetPaint(kit: TKit, paint: fxPaint.TPaint?): fxPaint.TPaint?
+	local was = kit.Paint
+	kit.Paint = paint
+	return was
+end
+
+-- Runs `run` with the copies the kit hands out painted `paint` (nil: their own colours), the kit's own paint put back
+-- after it, even when it throws.
+function kitLayers.Painted(kit: TKit, paint: fxPaint.TPaint?, run: () -> ())
+	local was = kitLayers.SetPaint(kit, paint)
+	local ok, problem = pcall(run)
+	kit.Paint = was
+	if not ok then error(problem, 0) end
+end
+
+-- `run` as a beat for later (fxLater) that keeps the paint the kit has now.
+function kitLayers.Carried(kit: TKit, run: () -> ()): () -> ()
+	local paint = kit.Paint
+	if not paint then return run end
+	return function()
+		local was = kitLayers.SetPaint(kit, paint)
+		run()
+		kit.Paint = was
+	end
 end
 
 -- `at` with +Y along `up` (any turn round it).
@@ -64,6 +104,7 @@ function kitLayers.CopyOf(kit: TKit, template: Instance, size: number?): TLayers
 		child.Size = NumberSequence.new(keys)
 		if not isOnFloor then child.Speed = NumberRange.new(child.Speed.Min * size, child.Speed.Max * size) end
 	end
+	if kit.Paint then fxPaint.Apply(attachment, kit.Paint) end
 	attachment.Parent = Workspace.Terrain
 	return { Attachment = attachment, Emitters = emitters }
 end
@@ -90,14 +131,17 @@ end
 -- A copy of template `name` put at `at` (its +Y along `up`), to emit from now: this frame's own, so a second Place of
 -- the same template this frame draws too.
 function kitLayers.Place(kit: TKit, name: string, at: Vector3, up: Vector3?): TLayers
-	local found = take(kit, name, name, nil)
+	local paint = kit.Paint
+	local found = if paint then take(kit, `{name}@{paint.Key}`, name, nil) else take(kit, name, name, nil)
 	found.Attachment.CFrame = if up then kitLayers.Aimed(at, up) else CFrame.new(at)
 	return found
 end
 
 -- Place of a copy grown to `size`.
 function kitLayers.PlaceSized(kit: TKit, name: string, size: number, at: Vector3, up: Vector3?): TLayers
-	local found = if size == 1 then take(kit, name, name, nil) else take(kit, `{name}{size}`, name, size)
+	local paint = kit.Paint
+	local key = if size == 1 then name else `{name}{size}`
+	local found = take(kit, if paint then `{key}@{paint.Key}` else key, name, if size == 1 then nil else size)
 	found.Attachment.CFrame = if up then kitLayers.Aimed(at, up) else CFrame.new(at)
 	return found
 end

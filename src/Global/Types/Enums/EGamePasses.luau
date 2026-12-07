@@ -12,6 +12,8 @@ return table.freeze({
 	-- The level rewards' premium row (LevelRewardsCore.PASS), owned for good: buying it late pays every premium reward
 	-- already passed.
 	LevelPass = 2108227587,
+	-- Every swatch for repainting cosmetics (ColorsCore.PASS).
+	Colors = 2108415804,
 	-- One-time bundles, sold as passes so they show on the game's store page too.
 	StarterPack = 2093335657,
 	ArsenalBundle = 2092963531,

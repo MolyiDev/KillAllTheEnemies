@@ -1,6 +1,7 @@
 -- Placed defenses (GDD 15): turrets that shoot on their own, and barricades enemies route around and attack. A
 -- barricade blocks its nodes for every flowfield and its ring of neighbours is the barricade field's sources
--- (NavService). A turret hits in its owner's name, so its kills pay its owner (GDD 13).
+-- (NavService). A turret hits in its owner's name, so its kills pay its owner (GDD 13). A ward is a barricade an
+-- ability stands (the Gargoyle's statues: PlaceWard): no model of its own (its kind draws it), each bite told to it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -52,9 +53,27 @@ type TPlaced = {
 	NextFireAt: number,
 }
 
+-- A ward's footprint is gathered this much inside its half width, so a plinth on the cells' corners covers whole cells.
+local WARD_INSET = 0.1
+
+-- A barricade an ability stands (PlaceWard): bitten as one, routed round as one, drawn by its kind.
+type TWard = {
+	Id: number,
+	Owner: Player,
+	Position: vector,
+	Half: vector,
+	Health: number,
+	MaxHealth: number,
+	Nodes: { number },
+	Ring: { number },
+	OnBitten: (biter: any, damage: number) -> number,
+	OnBroken: () -> (),
+}
+
 local DefenseService = {}
 
 local placed: { [number]: TPlaced } = {}
+local wards: { [number]: TWard } = {}
 local nextId = 0
 local reusableCaught: { any } = {}
 
@@ -93,6 +112,9 @@ local function footprintNodes(nav: ArenaCore.TNavGrid, x: number, z: number, flo
 				return nil
 			end
 			if buffer.readu8(NavService.Blocked, node) ~= 0 or isClaimed(node) then return nil end
+			for _, ward in wards do
+				if table.find(ward.Nodes, node) then return nil end
+			end
 			table.insert(nodes, node)
 		end
 	end
@@ -129,6 +151,11 @@ local function refreshBarricadeField()
 			if buffer.readu8(NavService.Blocked, node) == 0 then table.insert(sources, node) end
 		end
 	end
+	for _, ward in wards do
+		for _, node in ward.Ring do
+			if buffer.readu8(NavService.Blocked, node) == 0 then table.insert(sources, node) end
+		end
+	end
 
 	NavService.SetBarricadeSources(sources)
 end
@@ -162,6 +189,15 @@ local function remove(defense: TPlaced)
 	ServerNetworkDefenses.Removed.FireAll(defense.Id)
 end
 
+-- A fresh id, shared by defenses and wards (a barricade target is -id on the movement tick).
+local function takeId(): number
+	nextId = nextId % 65535 + 1
+	while placed[nextId] or wards[nextId] do
+		nextId = nextId % 65535 + 1
+	end
+	return nextId
+end
+
 -- Places `dataId` for `player` at `position` (its foot centre), turned `quarterTurns` * 90 degrees. Returns the id.
 function DefenseService.Place(player: Player, dataId: number, position: vector, quarterTurns: number): number?
 	local data = DEFENSES[dataId]
@@ -186,19 +222,15 @@ function DefenseService.Place(player: Player, dataId: number, position: vector, 
 	if not nodes then return nil end
 	if not EconomyService.TrySpendGold(player, data.Cost) then return nil end
 
-	nextId = nextId % 65535 + 1
-	while placed[nextId] do
-		nextId = nextId % 65535 + 1
-	end
-
 	local at = vector.create(position.x, floorY, position.z)
+	local id = takeId()
 	local model = buildModel(data, half)
-	model.Name = `{data.Name}_{nextId}`
+	model.Name = `{data.Name}_{id}`
 	model:PivotTo(CFrame.new(at.x, at.y + half.y, at.z) * CFrame.Angles(0, quarterTurns * math.pi / 2, 0))
 	model.Parent = DefensesFolder
 
 	local defense: TPlaced = {
-		Id = nextId,
+		Id = id,
 		Data = data,
 		Owner = player,
 		Position = at,
@@ -211,15 +243,79 @@ function DefenseService.Place(player: Player, dataId: number, position: vector, 
 		Ring = ringNodes(nav, nodes),
 		NextFireAt = 0,
 	}
-	placed[nextId] = defense
+	placed[id] = defense
 	if data.Kind == "Barricade" then
 		NavService.SetBlocked(nodes, true)
 		refreshBarricadeField()
 	end
 
-	ServerNetworkDefenses.Placed.FireAll(nextId, dataId, player, at :: any)
-	ServerNetworkDefenses.Health.FireAll(nextId, defense.Health, defense.MaxHealth)
-	return nextId
+	ServerNetworkDefenses.Placed.FireAll(id, dataId, player, at :: any)
+	ServerNetworkDefenses.Health.FireAll(id, defense.Health, defense.MaxHealth)
+	return id
+end
+
+-- Where a ward aimed at `at` stands: on the corner between four nav cells, so a footprint of whole cells is centred.
+function DefenseService.WardSpot(at: Vector3): Vector3
+	local nav = ArenaCore.Nav
+	if not nav then return at end
+	local cellSize = nav.CellSize
+	local x = nav.OriginX + (math.floor((at.X - nav.OriginX) / cellSize) + 0.5) * cellSize
+	local z = nav.OriginZ + (math.floor((at.Z - nav.OriginZ) / cellSize) + 0.5) * cellSize
+	return Vector3.new(x, at.Y, z)
+end
+
+-- A wall of `owner`'s at `at` (its foot, WardSpot's), `half` studs each way and `height` tall, with `health`: enemies
+-- route round it and bite it as a barricade, each bite told to `onBitten` (which answers what of it lands), and
+-- `onBroken` once it is gone. Free and unlimited here: its ability counts them. nil where the floor is not flat and
+-- open.
+function DefenseService.PlaceWard(
+	owner: Player,
+	at: Vector3,
+	half: number,
+	height: number,
+	health: number,
+	onBitten: (biter: any, damage: number) -> number,
+	onBroken: () -> ()
+): number?
+	local nav = ArenaCore.Nav
+	if not nav then return nil end
+	local floorY = ArenaCore.GetFloorY(at.X, at.Z, at.Y + ArenaCore.MAX_STEP)
+	if not floorY then return nil end
+	local inset = half - WARD_INSET
+	local nodes = footprintNodes(nav, at.X, at.Z, floorY, vector.create(inset, height / 2, inset))
+	if not nodes then return nil end
+
+	local id = takeId()
+	wards[id] = {
+		Id = id,
+		Owner = owner,
+		Position = vector.create(at.X, floorY, at.Z),
+		Half = vector.create(half, height / 2, half),
+		Health = health,
+		MaxHealth = health,
+		Nodes = nodes,
+		Ring = ringNodes(nav, nodes),
+		OnBitten = onBitten,
+		OnBroken = onBroken,
+	}
+	NavService.SetBlocked(nodes, true)
+	refreshBarricadeField()
+	return id
+end
+
+-- A ward's health back to what it stood with.
+function DefenseService.RestoreWard(id: number)
+	local ward = wards[id]
+	if ward then ward.Health = ward.MaxHealth end
+end
+
+-- A ward taken down by its ability (nothing is told).
+function DefenseService.RemoveWard(id: number)
+	local ward = wards[id]
+	if not ward then return end
+	wards[id] = nil
+	NavService.SetBlocked(ward.Nodes, false)
+	refreshBarricadeField()
 end
 
 function DefenseService.Upgrade(player: Player, id: number): boolean
@@ -235,8 +331,17 @@ function DefenseService.Upgrade(player: Player, id: number): boolean
 	return true
 end
 
--- An enemy or a blast hit a defense.
-function DefenseService.Damage(id: number, amount: number)
+-- An enemy (`attacker`, when it was a bite) or a blast hit a defense. A ward is told first and says what lands.
+function DefenseService.Damage(id: number, amount: number, attacker: any?)
+	local ward = wards[id]
+	if ward then
+		ward.Health -= ward.OnBitten(attacker, amount)
+		if ward.Health > 0 or wards[id] ~= ward then return end
+		DefenseService.RemoveWard(id)
+		ward.OnBroken()
+		return
+	end
+
 	local defense = placed[id]
 	if not defense or amount <= 0 then return end
 	defense.Health -= amount
@@ -258,6 +363,12 @@ function DefenseService.GetBarricades(ids: { number }, centers: { vector }, halv
 		centers[count] = defense.Position
 		halves[count] = defense.Half
 	end
+	for id, ward in wards do
+		count += 1
+		ids[count] = id
+		centers[count] = ward.Position
+		halves[count] = ward.Half
+	end
 
 	return count
 end
@@ -269,18 +380,26 @@ function DefenseService.GetInRadius(center: vector, radius: number, out: { numbe
 		local reach = radius + math.max(defense.Half.x, defense.Half.z)
 		if dx * dx + dz * dz <= reach * reach then table.insert(out, id) end
 	end
+	for id, ward in wards do
+		local dx, dz = ward.Position.x - center.x, ward.Position.z - center.z
+		local reach = radius + ward.Half.x
+		if dx * dx + dz * dz <= reach * reach then table.insert(out, id) end
+	end
 
 	return out
 end
 
 function DefenseService.GetPosition(id: number): vector?
-	local defense = placed[id]
+	local defense = placed[id] or wards[id]
 	return if defense then defense.Position else nil
 end
 
 function DefenseService.ClearAll()
 	for _, defense in placed do
 		remove(defense)
+	end
+	for id in wards do
+		DefenseService.RemoveWard(id)
 	end
 end
 

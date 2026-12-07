@@ -4,8 +4,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
@@ -83,6 +85,15 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 	},
 	LevelPass = {
 		{ Count = 1, Text = "REWARD ON EVERY LEVEL", Accent = Palette.Pink, Picture = EIcons.Rank },
+	},
+	Colors = {
+		{
+			Count = #ColorsCore.SWATCHES,
+			Prefix = "",
+			Text = "COLORS FOR EVERY LOOK",
+			Accent = Palette.Violet,
+			Picture = EIcons.Pencil,
+		},
 	},
 })
 
@@ -184,6 +195,18 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 				Picture = EquipmentParts.SLOT_GLYPHS[item.Slot],
 				Tag = { Text = rarity.Text, Color = rarity.Accent, IsInk = rarity.IsInk },
 			})
+		elseif content.Kind == "Cosmetic" then
+			local look = EquipmentCore.LookByName[content.Name :: string]
+			local rarity = Parts.RARITIES[look.Rarity]
+			-- An aura has no model: its picture stands in it.
+			local icon = EquipmentParts.IconOf(look.Id)
+			table.insert(rows, {
+				Text = string.upper(look.Name),
+				Accent = rarity.Accent,
+				Picture = icon or EquipmentParts.SLOT_GLYPHS[look.Slot],
+				Look = if icon then nil else look.Id,
+				Tag = { Text = "COSMETIC", Color = rarity.Accent, IsInk = rarity.IsInk },
+			})
 		end
 	end
 
@@ -275,6 +298,55 @@ function Receipts.Invite(name: string, gems: number, friends: number, most: numb
 				Accent = Palette.Green,
 				Picture = EIcons.AddFriend,
 			},
+		},
+	}
+end
+
+-- What a champion's crown says on its receipt, by its board's stat: where it was won and the aura cosmetic given with
+-- it (LeaderboardService).
+local CROWN_WORDS = table.freeze({
+	Kills = { Board = "#1 IN MOST KILLS", Aura = "+ THE KILLS AURA", Picture = EIcons.SkullBurning },
+	Wave = { Board = "#1 IN HIGHEST WAVE", Aura = "+ THE WAVE AURA", Picture = EIcons.WaveFlag },
+	Both = { Board = "#1 IN KILLS AND WAVE", Aura = "+ THE GRAND AURA", Picture = EIcons.Trophy },
+})
+-- Each board's aura cosmetic's picture (TCosmetic.Picture).
+local AURA_PICTURES: { [string]: string } = {}
+for _, cosmetic in DataCore.Cosmetics.All do
+	if cosmetic.Leaderboard and cosmetic.Aura and cosmetic.Picture then
+		AURA_PICTURES[cosmetic.Leaderboard] = cosmetic.Picture
+	end
+end
+table.freeze(AURA_PICTURES)
+
+-- The receipt for a champion's crown (Leaderboards.Crowned): cosmetic `cosmeticId` (TCosmetic.Leaderboard), drawn as
+-- its own model. Nil for a cosmetic that is no crown.
+function Receipts.Crown(cosmeticId: number): Types.TReceipt?
+	local cosmetic = DataCore.Cosmetics.ById[cosmeticId]
+	local stat = if cosmetic then cosmetic.Leaderboard else nil
+	local look = if cosmetic then EquipmentCore.LookByName[cosmetic.Name] else nil
+	if not cosmetic or not stat or not look then return nil end
+
+	local accent = LeaderboardsCore.ACCENTS[stat]
+	local words = CROWN_WORDS[stat]
+	local hours = math.round(LeaderboardsCore.CROWN_HOLD_SECONDS / 3600)
+	return {
+		Offer = "",
+		Tab = "YOU ARE #1!",
+		Name = string.upper(cosmetic.Name),
+		Accent = accent,
+		Look = look.Id,
+		Art = "Rays",
+		ArtAccent = accent,
+		Tier = "Mythic",
+		Rows = {
+			{
+				Text = words.Board,
+				Accent = accent,
+				Picture = words.Picture,
+				Tag = { Text = "COSMETIC", Color = accent, IsInk = stat == "Wave" },
+			},
+			{ Text = words.Aura, Accent = accent, Picture = AURA_PICTURES[stat] or EIcons.Crown },
+			{ Text = `KEPT {hours} HOURS AFTER YOU LOSE #1`, Accent = Palette.Gold, Picture = EIcons.Stopwatch },
 		},
 	}
 end

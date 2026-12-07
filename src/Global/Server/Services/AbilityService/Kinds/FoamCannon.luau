@@ -26,7 +26,7 @@ local Tune = table.freeze({
 
 -- A foamed body: when it is let go (the field's clock), and the speed to give it back (nil for a boss, which is never
 -- held, and for a body with no walk of its own).
-type TFoamed = { Until: number, Speed: number? }
+type TFoamed = { Until: number, Speed: number?, Brittle: number }
 
 local FoamCannon = {}
 
@@ -47,10 +47,15 @@ local function foam(body: Types.TBody, ability: TData.TAbility, now: number): bo
 	if isBoss and not field.SlowBoss(body, ability.Duration * Tune.BOSS_SLOW_SHARE) then return false end
 	local state = foamed[body]
 	if not state then
-		state = { Until = 0, Speed = if isBoss then nil else field.Speed(body) }
+		state = { Until = 0, Speed = if isBoss then nil else field.Speed(body), Brittle = 0 }
 		foamed[body] = state
 		if state.Speed then field.SetSpeed(body, 0) end
-		field.SetBrittle(body, ability.DamageTaken or 1)
+	end
+	-- A spray of a higher level over another's foam makes it as brittle as its own.
+	local brittle = ability.DamageTaken or 1
+	if brittle > state.Brittle then
+		state.Brittle = brittle
+		field.SetBrittle(body, brittle)
 	end
 
 	state.Until = now + ability.Duration

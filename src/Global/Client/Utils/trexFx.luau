@@ -16,6 +16,7 @@ local kitLayers = require(script.Parent.kitLayers)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
+local fxPaint = require(script.Parent.fxPaint)
 
 local trexFx = {}
 
@@ -26,6 +27,8 @@ local roll = burstLayers.Roll
 local between = burstLayers.Between
 
 local KIT = "TRexFx"
+-- Its light's own colour, the crystal's glow: what a painted crystal's colour takes the place of (Painted).
+local KEY = Color3.fromHex("46f55f")
 local UP = Vector3.yAxis
 local WHITE = Color3.new(1, 1, 1)
 -- The templates a kit is complete with; one missing is the kit not in the place.
@@ -574,6 +577,8 @@ type TWave = {
 	Owed: number,
 	Strength: number,
 	HasPassed: boolean,
+	-- The kit's paint as it was set rolling (Painted).
+	Paint: fxPaint.TPaint?,
 }
 -- An emitter riding something for a while: `Where` says where (and which way) every frame, nil when it is gone.
 type TRide = {
@@ -586,6 +591,8 @@ type TRide = {
 	FloorRate: number,
 	-- The templates grown to this (kitLayers.PlaceSized), their rates with them: 1 the boss's own.
 	Size: number,
+	-- The kit's paint as it was set riding (Painted).
+	Paint: fxPaint.TPaint?,
 }
 type TSpine = {
 	-- One mover a piece of the Spine template, in its order.
@@ -938,8 +945,9 @@ local function emitAll(found: TLayers, counts: { [string]: NumberRange }, more: 
 	end
 end
 
+-- `run` once `delay` seconds of the kit's clock have passed, under the paint the kit has now (Painted).
 local function later(delay: number, run: () -> ())
-	fxLater.Add(laters, clock + delay, run)
+	fxLater.Add(laters, clock + delay, kitLayers.Carried(kit, run))
 end
 
 -- The floor's dust thrown flat round a blow at `floor`, `count` puffs each along the floor its own way (an emitter's
@@ -993,7 +1001,7 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	local made, holder = light, lightHolder
 	if not made or not holder or not near(at, Tune.LIGHT_REACH) then return end
 	holder.WorldPosition = at + UP * 3
-	made.Color = color or Tune.LIGHT_COLOR
+	made.Color = color or fxPaint.Color(Tune.LIGHT_COLOR, kit.Paint)
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true
@@ -1014,7 +1022,7 @@ local function flashScreen(at: Vector3, strength: number, seconds: number, wash:
 		screen = made
 		effect = made
 	end
-	screenWash = wash or Tune.SCREEN_TINT
+	screenWash = wash or fxPaint.Color(Tune.SCREEN_TINT, kit.Paint)
 	screenPeak, screenFrom, screenSeconds = strength * share, clock, seconds
 end
 
@@ -1119,6 +1127,7 @@ function trexFx.Wave(center: Vector3, radius: number, speed: number, strength: n
 		Owed = 0,
 		Strength = strength or 1,
 		HasPassed = false,
+		Paint = kit.Paint,
 	}
 end
 
@@ -1214,6 +1223,7 @@ local function ride(
 		FloorName = floorName,
 		FloorRate = floorRate or 0,
 		Size = size or 1,
+		Paint = kit.Paint,
 	}
 end
 
@@ -1510,7 +1520,30 @@ function trexFx.Emitter(name: string, layer: string): ParticleEmitter?
 	local found = templates
 	local template = if found then found:FindFirstChild(name) else nil
 	local emitter = if template then template:FindFirstChild(layer) else nil
-	return if emitter and emitter:IsA("ParticleEmitter") then emitter:Clone() else nil
+	if not emitter or not emitter:IsA("ParticleEmitter") then return nil end
+	local made = emitter:Clone()
+	fxPaint.Apply(made, kit.Paint)
+	return made
+end
+
+-- `color` (one of a worn piece's own, a shield bubble's) in `glow`'s family instead of the crystal's green.
+function trexFx.PaintedColor(color: Color3, glow: Color3?): Color3
+	return fxPaint.Color(color, fxPaint.Of(KEY, glow))
+end
+
+-- Recolours `emitters` kept lit on a worn piece (Emitter's copies) to `glow`'s family (nil: as authored); written only
+-- when it changes.
+function trexFx.PaintEmitters(emitters: { ParticleEmitter }, glow: Color3?)
+	local paint = fxPaint.Of(KEY, glow)
+	for _, emitter in emitters do
+		fxPaint.Apply(emitter, paint)
+	end
+end
+
+-- Runs `run` (calls of this kit's, for a worn piece's trick) with its effects in `color`'s family instead of the
+-- crystal's green (nil: as authored), what runs on after it (a breath, a wave, a beat) too. The boss's never are.
+function trexFx.Painted(color: Color3?, run: () -> ())
+	kitLayers.Painted(kit, fxPaint.Of(KEY, color), run)
 end
 
 -- Its teeth shutting at `at`, `forward` out of the jaws.
@@ -1646,7 +1679,7 @@ function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?, siz
 		thrownPieces.Throw(
 			pieces,
 			shard,
-			color or shard.Color,
+			color or fxPaint.Color(shard.Color, kit.Paint),
 			center + out * radius * 0.85,
 			(out * random:NextNumber(14, 30) + UP * random:NextNumber(10, 26)) * many,
 			floorY
@@ -2091,8 +2124,10 @@ end
 local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
 	local rays = Tune.FRONT_RAYS
 	local passedAt, passedStrength = nil, 0
+	local was = kit.Paint
 	for i = #waves, 1, -1 do
 		local wave = waves[i]
+		kit.Paint = wave.Paint
 		wave.Radius = math.min(wave.Radius + wave.Speed * dt, wave.Max)
 		if body and not wave.HasPassed then
 			local flat = Vector3.new(body.X - wave.Center.X, 0, body.Z - wave.Center.Z)
@@ -2138,13 +2173,16 @@ local function stepWaves(dt: number, body: Vector3?): (Vector3?, number)
 		waves[i] = waves[#waves]
 		waves[#waves] = nil
 	end
+	kit.Paint = was
 
 	return passedAt, passedStrength
 end
 
 local function stepRides(dt: number)
+	local was = kit.Paint
 	for i = #rides, 1, -1 do
 		local entry = rides[i]
+		kit.Paint = entry.Paint
 		local at, forward = entry.Where()
 		if at and clock < entry.EndsAt then
 			local size = entry.Size
@@ -2180,6 +2218,7 @@ local function stepRides(dt: number)
 		rides[i] = rides[#rides]
 		rides[#rides] = nil
 	end
+	kit.Paint = was
 end
 
 -- Every piece of a spine to where it sits in `cframe`.

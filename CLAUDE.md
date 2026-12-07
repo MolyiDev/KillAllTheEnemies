@@ -80,7 +80,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   flat ground, slopes, a deck and stairs: run it after changing how a shot is aimed);
   `lune run tools/lune/run.luau "$PWD" [players] [last wave]` (a whole run: each wave's seconds, the wave each gun
   step is bought on, each boss's fight against the way to it, the blows a player stands: run it after changing
-  `RoundCore`, enemy or boss health, a starter gun or `GunsCore.LADDER_PRICES`). `Balance.md` is the method and the
+  `RoundCore`, enemy or boss health, a starter gun or `GunsCore.LADDER_PRICES`; with `none <Class> <level>
+  <pro|normal|noob>` a class's abilities are played by a bot of that skill, `tools/lune/classes.luau`: run the grid
+  after changing an ability's numbers or a kind, Balance.md section 15). `Balance.md` is the method and the
   numbers to keep, section 9 the order of work for a rebalance.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's own modules in ree
   (`mounts.sh` for server code, `runfx.sh` for client utils, an older copy stood in through `Context.StandIn` for a
@@ -96,7 +98,8 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **The lobby's world:** `Workspace.Lobby.Map` (plaza, buildings, shooting range) is built in Studio and saved with the
   Lobby place. `tools/lobby/` reads, renders and rebuilds it offline: `preview.py dump` / `render` (the live place
   through a playtest, drawn by `ror`), `range.py` and `range_push.py` (the range's hall, generated and pushed through
-  Studio's MCP server), `range_front.luau` (its front, the SHOP's own pieces lifted from the old Lobby file). Lighting
+  Studio's MCP server), `range_front.luau` (its front, the SHOP's own pieces lifted from the old Lobby file). `leaderboards.py` and `leaderboards_push.py`
+  build the leaderboards room's boards, signs and plinths (Maps.md section 11). Lighting
   is in `lobby.project.json` (the old Lobby place's values); Sky instances are in the place. Read `Maps.md` section 9
   before changing anything there: the order of work, the plaza's kit with numbers, and what the user rejected and why.
 - **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
@@ -121,6 +124,24 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   material with dark behind them, uneven along the row, the two sides exact mirrors. Models.md section 42. Its rig and
   clips are `anim/` beside it (the clips are numpy functions of time on the generator's own blocks; `skel_clips.py
   measure` before a film, `sheet` for poses with no Blender): Animations.md section 35.
+- **A model a player places many of** (`Assets/models/Abilities/Gargoyle/`, the Gargoyle's Stone Ward statue:
+  `gargoyle.py` on the giant skeleton's kit, `views.py` its pictures) is designed as ONE skinned mesh before a piece
+  is modelled: a bone only for what must move (18: the hand is the forearm's, a wing two bones, its fan rigid), no
+  bone for a chip or a glow, and no looks of damage unless the user asks for them (the statue's were built and taken
+  out: it is one model from start to destroyed); one glow level a model. **Pieces are connected**: two that meet share corners (a face laid out on named corners, a
+  limb a stack of rings), or one stands on a whole face of the other (a horn on its root's whole top), or a bone's
+  end is in a socket or knob of the one before; a bar out of a face at no edge of it was sent back ("doesn't seem
+  connected"). A pose is a table of places, each elbow and knee found from them; **variety is poses of the one mesh**
+  (`VARIANTS`), never more models; the build fails on a piece that changes shape between poses (`bent`: "rigid on
+  a bone" is checked, not meant) and prints the pieces of different bones that go through each other. A wing's
+  skin runs from its fingers back to the body (look the real thing up first). Models.md section 57. Its rig and
+  clips are `anim/` beside it (`garg_clips.py measure` before a film, `sheet` for poses with no Blender; a clip is
+  written about the plinth or about a point on the floor the game moves, and starts and ends on PERCHED or HOVER;
+  every flying clip reads one `flap`, a curve a joint as the player's wings, and `beats` prints the flap and gust
+  times `GargoyleCore.FLAPS` / `GUSTS` must then be given again): a
+  body that stands on something is put where its legs can hold it (`seat`), a hand hooked over an edge keeps its
+  turn (`Limb.pin`), and a body that is not its own mirror image is mirrored as a state and solved again.
+  Animations.md section 44.
 - **A creature's blow** (a slam, a swing: Animations.md section 35, "Before authoring a creature's blow", four
   rounds on the giant skeleton): look up how the real move is done before authoring it; write the wind-up in the
   body's (chest's) frame and the blow in the world's, and read the wrist and elbow from the shoulder in the chest's
@@ -140,13 +161,19 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `Size / InitialSize` of its bounds: a MeshPart built in lune sets both, or every piece comes out its own size squared.
   A round not yet uploaded is drawn from its `.obj` files written as Roblox meshes
   (`Assets/effects/tyrant/obj_mesh.py`). A kit's burst templates are `Enabled = false`: a copy run on its `Rate` sets
-  it. **Whatever a reach is drawn as (a ring, a shock), film it from straight above with the dealt reach drawn on and
+  it. A film's own `print`s are in its `record/events.json`, never its log. **A body that travels is filmed with the
+  camera carried with it, as a player's is**: film once printing where it is each frame, write `--camera-track` keys
+  from that and film again (`Assets/effects/gargoyle/preview_flight.sh follow`, `flight_track.py`); a fixed camera
+  watched the flight leave the picture. **Whatever a reach is drawn as (a ring, a shock), film it from straight above with the dealt reach drawn on and
   count the lit pixels along the axes** (VFX.md 62): a template's own numbers were off by a third, and a square ring
   round a round reach puts its corners on the reach.
 - **Blockbench models offline:** `Assets/models/GunSources/StarterMinigun/bbrender.py` draws any `.bbmodel` or Java
   item `.json` with no Blockbench; `Assets/models/GunSources/study/` measures a pack (boxes, sizes, a face as pixel
   values, contact sheets). The Blockbench MCP edits the user's open tab (`blockbench_load.js` beside the minigun
-  loads a generated file into it as one undo step). Models.md section 18 is the whole method.
+  loads a generated file into it as one undo step). Models.md section 18 is the whole method. **Blockbench turns
+  a mesh element about Z first and a cube about X first**: a generator writes a mesh's turn into its corners and
+  leaves the element unturned, and compares each mesh's bounds in the tab with its own after the first load (Models.md
+  section 59, the plaza's gift: a loop that was up in every offline picture dipped into the lid in Blockbench).
 - **The pack's guns into the game:** `Assets/models/GunSources/BlockyPack/` (`guns.py` describes each gun, then
   `bake.py`, `export.py` in Blender, `upload.py` through Open Cloud, `build.sh`): Models.md section 20. A gun of
   ours built in the pack's kit goes through the same files (`made` in `guns.py`; its generator in its own folder,
@@ -198,6 +225,17 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   face is left out only where something covers all of it (`check_hidden` fails the build). Import `make_rex.py`,
   never run it for its kit: its build rewrites the Rex files. `Assets/` is its own disk, outside the repo's git.
   Models.md section 37.
+  **A worn thing that folds** (`blocky/make_wings.py`, the Gargoyle's wings) is a fan of rigid pieces, each moving
+  piece in a layer of its own through the thickness, so a blade of skin slides over the fingers behind it and no
+  pose puts one piece through another; which layer is outermost decides how it looks folded (the leading finger's:
+  a draped wing; the trailing one's was a rake of bare claws), and the build poses every joint at its limits
+  against the body with its arms and legs swung (`check_fan`). Models.md section 62. **Code that moves it past its
+  POSES is measured again** (`blocky/wings_flight_check.py`: the arms held for a gun too): no skin may part (two
+  screenshots of the floor through the Gargoyle's wings), so a hand folds out of its plane only on the crease the two
+  skins share, and a finger opens only as far as its blade still reaches the next skin.
+- **A reference animation the user sends** (a `.blend`, `.fbx` or `.glb`) is rendered frame by frame from every side
+  and above (`tools/reference/render_motion.py`, Blender with `-Y`) and studied through one beat before anything is
+  keyed: from above is where a sweep forward shows (Animations.md 46).
 - **Hand-painted guns, built in Blender** (the pack in `models/fbx`): a gun is one short file of pieces on
   `Assets/models/GunSources/painted/gunkit.py` (unwrap with shared texels, bake, `paint.py` for the colour map and
   the emissive mask, the upload files), run inside the user's open Blender; `painted/study/` measures a pack and a
@@ -386,6 +424,20 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   A bolt that sticks (`TGun.Stick`, the Hand Crossbow) is a shot that flies and joins its shooter's stack in the body
   it stops in; the stack blows a fuse after its first bolt (`CrossbowCore`), every client counting the same bolts
   (`Client/Utils/boltFx`); its seven pieces are posed together by `Client/Utils/crossbowAction` (Animations.md 28).
+  A flying shot with no blast (the Flare Gun) sticks in the body it stops in and is dealt to it; its Burn mark's `Catch`
+  and `Spread` make the fire travel (DebuffsService: lit before the blow, so a body the blow kills passes it on, caught
+  by bodies pressed against a burning one each tick, always the same fire with the time it has left), each catch and
+  pass told as a `DebuffBurst` of Burn and drawn by `Client/Utils/flareFx`; its barrel, shell and ring are posed by
+  `Client/Utils/flareAction` (Animations.md 43); its sounds are `Client/Utils/flareSounds` on flareFx's hooks (flareFx plays
+  none), the shot and its cycle the data's `Sound` and `CycleSound`.
+  A harpoon (`TGun.Spell` "Harpoon", the Harpoon Gun) is the one spell carried in a gun hold (it kicks as a rifle):
+  every body on its line takes the shot as the tip reaches it and the first few that live are carried on the shaft
+  (`EnemyMovementService.Carry`; every client draws them on it through `Bodies.Drive`) to where it stops, where it
+  slams; every client is told the line's bodies (`Weapons.Harpooned`) and times the flight from `HarpoonCore`
+  (`HarpoonController`, `harpoonFx`, the gun's pieces `harpoonAction`, its sounds `harpoonSounds` on harpoonFx's
+  hooks: harpoonFx plays none). One is out at a time: the trigger
+  (`WeaponController.SpellReady`) and the server both wait for it to be home (`HarpoonCore.HomeAfter`). A carried body
+  moves up to `enemiesUpdate`'s `CARRIED_SPEED_CAP` (150), not a walk's 50.
   A lobbed one (`TGun.Lob`, the Grenade Launcher) comes down on the aim on an arc `GunsCore.Lob` traces on every side
   with that side's own cast: a body stops it, the arena bounces it once, then it blows (VFX.md 48).
   Its sounds are data too: `TGun.FlightSound` rides the shot until it lands and `BlastSound` plays where it lands
@@ -440,8 +492,12 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   run, never the aim** (`Steer.Face`, read by CameraController before the crosshair; `BodyPoseController.Ahead` for
   the torso, head and gun on every client).
   **The Lich's** (PlanAbilities.md, VFX.md 67; numbers in `Shared/Core/LichCore`): every Lich glides instead of
-  walking (`BodyPoseController/Glide`, switched on with the aura by the Doom passive's client: a pose only, read off the
-  root's motion; Animations.md 40); the Doom passive holds a curse on
+  walking (`BodyPoseController/Glide`, switched on by the Doom passive's client: a pose only, read off the
+  root's motion; Animations.md 40; its soul fire is the Lich Aura, an aura cosmetic the Lich bundle gives, worn by
+  whoever picks it) under a crown floating over the head (a class mark, `EquipmentWearController/Crown`:
+  it rides the root, all in the root's space: the hat point read down the joints, a small trail and lean from the
+  body's eased velocity, never a chase through the world, which lagged and snapped; the Lich's kinds and passive call
+  `EquipmentWearController.CrownCue`, and every kill's soul flies into it; VFX.md 72); the Doom passive holds a curse on
   the toughest body near its Lich (`DebuffsService.HoldCurse`: set, never stacked) and the Doomed are a leaf
   (`AbilityService/Doomed`); Corpse Lance's spikes come up out of a crater in the floor over the crowd's heads and
   dive through their bodies into the floor (another crater); it fires from piles of bones only (`AbilityService/
@@ -469,19 +525,38 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   never a downed one. Potion Toss lobs the Healing Potion onto a teammate's chest (or, with none near the crosshair, a monster near it: players first), following them, its splash burning the monsters round them (its ribbon rides a
   carrier that does not tumble); the Cauldron falls, boils, heals its ring and spits monsters out past it. **Every
   Witch rides her Broom all the time, drawn only** (the user's, 2026-12-05: a broom on the back fought the guns
-  carried there): her body walks, jumps and is hit as any other, and every client seats it astride
+  carried there; unless she draws it off with SHOW / HIDE, then it comes for Midnight Ride only): her body walks, jumps and is hit as any other, and every client seats it astride
   (`BodyPoseController.Seat`: the thighs lifted on the hips' C0, the walk taken off the legs' Transform) and carries
   it in the broom's hover (`BodyPoseController.SeatOf` = `rideFx.SeatPose`: a lift, a bob, a bank into turns and a
   pitch into climbs about the seat, worked out once a frame for the body and the broom alike, the seated body's only
   lean; with it an idle of the body's own and, holding nothing, both hands on the stick through `Aim.Grip`), its legs
   and the broom still turned toward the walk as legs on foot are (a turn reads exactly as on foot), its steps hushed
-  (`FootstepsController.Hush`); a jump is a hop of the broom. Her body going down throws the
+  (`FootstepsController.Hush`) and **replaced by the broom's own sound**: a hover loop whose Volume and PlaybackSpeed
+  follow her speed (silent standing) and a swoosh as she sets off, turns hard or spins with empty hands, both played by
+  `Kinds/MidnightRide` off `rideFx.Motion` (the user's "the broom has no steps": never a cue a footstep); a jump is a
+  hop of the broom. A kind's loop (the Cauldron's bubbling while it stands, the ride's flight) is
+  `AbilityController/Cues.Loop`, stopped by `Cues.FadeOut`, never cut: Sounds.md, the Witch class. Her body going down throws the
   broom (`rideFx.Throw`: it tumbles, clatters and lies there) and her next body, once shown, calls it back
   (`rideFx.Wear` with the player as its owner, from her class's ultimate kind). Midnight Ride is that broom climbing,
   flown by its caster's client (`Steer` and the root's climb, steered toward the camera's look by
   `WitchCore.Steer`), and empowers Potion Toss alone; a heal pops the potion's heart over the head (`witchFx.Heart`, a
   BillboardGui of squares). Drawn by `Client/Utils/witchFx` and `potionFx`, `cauldronFx`, `rideFx`; its models are
-  `Models.Witch` (`Assets/models/Abilities/Witch`, its README). **A player ability's reach is drawn on the floor only
+  `Models.Witch` (`Assets/models/Abilities/Witch`, its README).
+  **The Gargoyle's** (PlanAbilities.md; numbers in `Shared/Core/GargoyleCore`): its statues are a leaf
+  (`AbilityService/Statues`), drawn by `Client/Utils/statueFx` over `gargoyleFx`. **Every Gargoyle flies on its worn
+  wings**, drawn only (a stud over the floor, as the Lich glides): a winged `Glide` runs one clock for the body and the
+  wings (`BodyPoseController/Wingbeat`, read by `EquipmentWearController/Wings` through `WingbeatOf`; never still: the
+  stroke comes forward round the body with the hand folded on its crease, as an upright bat's; each joint on a curve
+  of its own round the beat, the hand and each finger later than the one before, the two wings never quite in step
+  and no beat the same as the last), switched on by `Passives/StoneHeart`'s client for a Gargoyle whose marks are
+  shown, each beat and change of motion a `BodyPoseController.GlideCued` cue voiced with the statue's own wing sounds
+  and drawn by `Client/Utils/wingsFx`. **A stroke's sound and dust are on its way down**: a cue for the sound, told
+  by its attack before the DRAWN wings are fastest (Flap, a hard stroke's Surge), another for what is seen as the
+  stroke ends (Gust, read off a stand-in on the arm's own spring: what is drawn lags the clock that drives it by an
+  amount that changes), never one cue as the stroke is told to begin, and none while a cast holds the wings
+  (Animations.md 46, VFX.md 78). After changing the stroke: `PROBE=1 PROBE_EVERY=0.016 preview_flight.sh back`, then
+  `Assets/effects/gargoyle/flight_cues.py` (each cue against the drawn arm) and
+  `Assets/models/Equipment/blocky/wings_flight_check.py film` (every drawn pose against the body, arms, legs, floor). **A player ability's reach is drawn on the floor only
   where its player cannot tell where it will land** (the Ghost Axe's fixed reach, Frenzy's steered leap: the user's,
   2026-12-05), as an enemy's warning is, through the one warning code (`Client/Utils/floorWarning`), never for what
   finds its own target in plain sight (the Lich's hand, the guards' blows), and **a blow's ring and marks are the house look's squares** (a `Ring` and `Print`
@@ -505,11 +580,54 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   EnemiesService, ability haste in AbilityService and, for the client's own count, `GlobalClient.Utils.wornEquipment`);
   **EquipmentDropsService** rolls a boss's pieces for every player as it dies. **A set** (`TEquipment.Set`,
   `EquipmentCore.SETS`: the bosses' Tyrant and Brood) adds its own stats, or ties its pieces' tricks together, once
-  one of its pieces is in every slot. **A skin** is the
-  piece's own record with another model's look (`TEquipment.Skins`, `EquipmentCore.Look`; owned and picked per piece
-  in `TProfile.Equipment.SkinsOwned` and `Skins`, on the equipment screen's swatches), as a gun's is. Every client
-  draws everybody's shown pieces in their looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
-  Folder a piece and look, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
+  one of its pieces is in every slot. **What a slot is drawn as is a look, never a piece** (the user's, 2026-12-06: a
+  Witch bundle's hat "without adding that as an equipment"): `EquipmentCore.TLook` is an owned piece's own look or a
+  **cosmetic** (`Data/Cosmetics`, `TData.TCosmetic`: a model with a slot and no stats, owned in
+  `TProfile.Equipment.CosmeticsOwned`, given by a bundle's `Cosmetic` content or `gear cosmetic`), one byte on the wire
+  (`TLook.Id`: a piece's Id, or `LOOK_IDS` past a cosmetic's); a slot's look (`Cosmetics`, by Name) is drawn whatever
+  the slot holds, and a slot with none draws its piece (equipping a piece takes off a look that would replace it and
+  shows a slot drawn bare: what is equipped is seen); a class or a crown that comes with an aura (`TClass.Aura`,
+  `EquipmentCore.AuraOf`) puts it on an empty Aura slot and takes it off as it leaves, if it is still the look there; a look with OVERLAP (`TEquipmentSave.Overlaid`, kept per
+  look: a cosmetic or another piece's own, the Spider Legs' over the Rex Legs) is drawn over the piece, both shown
+  (`EquipmentCore.DrawnUnder`). There are no per-piece skins: another look of a piece is a
+  cosmetic. **An aura is a cosmetic of its own slot** (`EquipmentCore.LOOK_SLOTS`: the pieces' four, then the Aura,
+  which no piece fills and nothing overlaps; the user's, 2026-12-07: the Lich's, the crowns' and future bundles' auras
+  "separately from the other things"): `TCosmetic.Aura` names what it draws (the Lich's through `doomFx`, a
+  champion's through `championAura`, both put on by `EquipmentWearController`), `TCosmetic.Picture` its card's
+  picture, as it has no model (a ViewportFrame draws no particles, so the screen's avatar never shows it). A bundle's
+  aura is worn as it is given while the Aura slot draws none, and a cosmetic added to a bundle reaches those who got
+  it before as they load (`ShopService`). **Every look can be repainted** (the COLORS pass, `ColorsCore`; PlanColors.md
+  has each model's slots): `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour
+  slots, each painted one of 32 swatches or its own colour (`TEquipmentSave.Colors`, by swatch Name; a swatch id a slot
+  in `Equipment.Worn` and `Sync`). **An aura has no texture: each of its slots is one colour family of its kit**, keyed on
+  the family's own colour and moved by `fxPaint` (`GlobalClient/Utils/auraPaint`; a colour goes with the family whose
+  hue is nearest), and a card whose picture is the aura's own colour shows a white copy tinted by the first slot
+  (`TCosmetic.PaintPicture`, `Assets/ui/rendered/white_copy.py`: the Lich Aura; the champions' emblems stay as they
+  are). A glow keeps its colour (its ramp in the generator's `PAINT_FIXED`) unless the
+  generator says `PAINT_GLOWS` for the model (the Rex crystals, the Brood neon and fangs, the soul fire: they glow in
+  the picked colour); paint_map.py fails on a glowing pixel in a slot otherwise. **A trick's effects follow its piece's
+  painted glow** (`TEquipment.Glow`, `EquipmentWearController.GlowOf`): the trick calls its kit inside the kit's
+  `Painted(color, run)`, which hands out separately pooled copies recoloured by `fxPaint` (`ColorsCore.Shift`: only the
+  kit's own colour family moves), so a boss's own effects are never painted; anything a kit runs on after a call
+  (rides, waves, delayed beats) keeps the paint it started with. A trick's glow is keyed by handle, so a repaint
+  carries it on. **A new worn piece or cosmetic is made paintable from its generator on** (`PAINT` with
+  `kit.paint_slot`, `PAINT_FIXED`, `PAINT_GLOWS`, then `paint_map.py` after its upload): Models.md section 63 is the
+  checklist. Every client repaints the texture itself (`GlobalClient/Utils/lookPaint`, a
+  SurfaceAppearance on an EditableImage: Roblox builds one from nothing else) from the model's paint map
+  (`Utils/paintMaps/<Model>`, every pixel a tone of one slot's ramp, written by `Assets/models/Equipment/paint_map.py`
+  from the uploaded texture: run it after every upload of a paintable model's texture), so its own colours are exact
+  and a swatch is a whole ramp worked out in OKLab (`ColorsCore.Ramp`). A new paintable model names its slots in its
+  generator (`PAINT`: a ramp a slot, keyed on the tone the slot reads as, never its commonest) with no tone shared
+  between slots. **Never Pixelated on an appearance built on an EditableImage**: the engine then samples a tiny copy
+  of it and the whole hat came out one flat colour (2026-12-07); a painting is drawn 4x, a texel a block, sampled
+  smoothly (`lookPaint`'s SCALE), and ree / ror do not show the fault. A runtime SurfaceAppearance takes only
+  EditableImage content for every map (an asset id or a read-only DataModel copy is refused), so a glowing model's
+  emissive mask is loaded once as an editable image (`paint_map.py` records its id) and every painting of it shares it;
+  it stays a SurfaceAppearance, the only thing that glows. **A client's editable images share about 78 MiB** (measured
+  2026-12-07): `EquipmentWearController`'s paint pass paints only the nearest looks (16 x the graphics scale, the local
+  player's first) at 4x within 40 studs and 2x past it, the rest in their own colours. Needs "Allow Mesh / Image APIs" on in the
+  experience's settings; filmed offline by `tools/ree/lookpaint.sh`. Every client draws everybody's looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
+  Folder a model, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
   can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). A mesh with a `Pivot` moves on the
   body (`EquipmentWearController/Joints`: the Rex Legs' tail bones and the Rex Skull's jaw, springs the body's motion
   and the tricks drive; Animations.md 29; its `Brood`: the Spider Legs' six two-piece legs, the abdomen and the fangs,
@@ -519,8 +637,15 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   its lag eased, never clamped): 3 studs out, every clip and lean of the Torso and a hard clamp on a run shook it
   (measured: the second difference of its world position read at the last render step). A tell for "about to fire"
   never runs on a state shown out of play (a jar drawn full in the lobby trembled all the time). Lobby screen: the
-  classes screen's EQUIPMENT tab (`EquipmentController`). Console: `gear give <piece|all>` / `gear clear` / `gear skin
-  <piece> [look]`.
+  classes screen's EQUIPMENT tab (pieces, WEARING) and COSMETICS tab (looks, what each slot is drawn as), one page on
+  one set of panels in two modes (`EquipmentController`, `SetMode`). Its stage and the classes page's each dress a bare
+  copy of the avatar through `Lobby/Client/Utils/classAvatar` (a class's size, marks and mount, then the looks worn),
+  so a change on one page shows on the other: a stage never copies the live body's worn pieces, which a screen opened
+  before the change kept. A class's own parts (`AbilitiesCore.HasMarks`: the
+  Minotaur's horns and tail, the Lich's crown, the Witch's broom on foot) are drawn off per class by SHOW / HIDE on the
+  ABILITIES panel (`TProfile.HiddenMarks`, `ClassesService`; every client hears it in `Equipment.Worn`); a Witch who
+  draws her broom off walks on foot and has it from Midnight Ride's start until she lands, as before she always rode
+  it. Console: `gear give <piece|all>` / `gear clear` / `gear cosmetic <cosmetic|all>`.
 
 ### Enemies and navigation
 
@@ -643,6 +768,30 @@ nothing: a client that needs the lobby's floor or walls (an effect landing, a la
 stops at) casts with params including `Workspace.Lobby`, as `stepFx` and `WhipController` do (the range's own code,
 both sides, uses `RangeCore.SightParams`).
 
+**The leaderboards** (`LeaderboardService`, global; `LeaderboardController`; `LeaderboardsCore`): MOST KILLS and
+HIGHEST WAVE, each ALL TIME, WEEKLY and DAILY, one OrderedDataStore a board and period (Studio writes its own); MOST
+KILLS is the most own kills in one run, never a total. The Game place posts a run's kills as they land and the wave a
+player who started the run reached as it is saved (`MatchService`), written every minute, on leaving and on close; the
+lobby posts the all-time figures from the profile (the best run's kills and the best wave of its records) as it
+loads. The lobby reads one board every 15 s in turn
+(GetSortedAsync is 5 a minute and 2 a player) and sends it only when it changed. Drawn in the LEADERBOARDS room on its
+boards, title bands and plinths (Maps.md section 11, UI.md "the leaderboards"). Each board's #1 of all time is a
+statue of their own avatar the server builds (`LeaderboardService/Statues`: R15 with its layered clothing, never the
+match's R6 body; built on a client it lost its clothes),
+posed by every client on its board's keyed loop in its board's aura (`LeaderboardController/Pose` and `Aura`,
+Animations.md 45, VFX.md 77) under its board's crown (`LeaderboardController/Crown`: `make_champion.py`'s crowns,
+uploaded as equipment, `Models.Equipment.ChampionCrown<Kills|Wave|Both>`). A player #1 of all time on both boards also
+stands in the room's middle (`Boards.Both`: the server stands it, every client reads its plaque off both boards) in the
+purple crown and aura, on its own nonchalant loop. **A board's #1 wears its crown and its aura** (a head cosmetic and
+an aura cosmetic with `TCosmetic.Leaderboard`: the red Kills Crown and Kills Aura for any MOST KILLS board, the blue
+Wave ones for any HIGHEST WAVE one, the purple Grand ones for one of each at once):
+the lobby gives both as it reads them #1 (`EquipmentService.HoldCosmetic`, each worn as it is new, the crown's receipt
+played by `ShopController` off `Leaderboards.Crowned`) and takes both back, the slot's look left empty, once its
+boards say otherwise and `LeaderboardsCore.CROWN_HOLD_SECONDS` (a day) have passed since a lobby last saw them #1
+(`TEquipmentSave.CosmeticsHeldUntil`). A champion's aura is drawn by `GlobalClient/Utils/championAura` in both places
+(fed by `EquipmentWearController`; the kit `Effects.LeaderboardFx` is in every place).
+Console: `crown kills|wave|clear`.
+
 **The range's dummies are the match's zombies** (2026-12-04, the user: a grab "works bad, probably because those
 zombies are not really skinned meshes"): each is drawn as the stand-in monster's skinned rig (`RangeController/Rigs`:
 `RangeCore.STAND_IN`'s model and clips, Idle while the range is drawn, its Attack for a biter's swing), the place's part
@@ -651,9 +800,25 @@ dropping back onto its stand as a match zombie arrives. A trick that works on bo
 match. The rigs face their own +Z (as `EnemiesController`'s `buildTarget` has it) and their Idle keys Root: placed by
 their feet's frame, turned half round, and a fall starts from the frame last placed, never Root's Transform.
 
+**A gun or class Gems do not buy opens its offer card** (`ShopController.ShowOffer` / `ShowPlus`, `ShopController/Popup`:
+the shop's own card for its bundle, or the Plus card of a gun Roblox Plus members claim free, `TGun.IsPlus`), over the
+screen up, with its price under it and EXIT going back one step: UI.md, "The offer card". Plus membership is
+`Player.HasRobloxSubscription` (ShopService, `Shop.Plus`), never `MembershipType`.
+
 The lobby's screens (classes, weapons, index, quests, daily, settings, codes, shop) are one up at a time: opening one
 from over another goes through `LobbyController`'s `swapTo` (the screen up leaves, then the new one comes in), and a
 new screen joins `isPlayerScreenUp` and `closeScreens`. UI.md, "A screen's life", has the rest.
+
+**The free rewards** (`FreeRewardsCore`, `FreeRewardsService`, `FreeRewardsController`): like, favorite, notifications
+and the group each pay Gems once, and all four the SCAR, which no other way gives (`TGun.IsFreeReward`: its weapons
+slab reads FREE REWARD and opens the screen). Roblox lets a game check only the group (on the server, from a fresh list
+of groups: `IsInGroupAsync` keeps its first answer). The like is done as other games do it: its first press is written
+down (`FreeRewardsCore.LIKE_ASKED_KEY`) and its claim opens only in a later visit (leave, like, come back); the
+favorite and notifications are Roblox's own prompts answering on the client. Opened by the plaza's gift
+(`Workspace.Lobby.Map.Extra.FreeRewards`, a pressed prompt, built by `tools/lobby/free_rewards_pad.luau` in the lobby
+and the AFK place) through `swapTo`. The gift is `Assets/models/Lobby/FreeRewards/Gift.bbmodel` (`make_gift.py`;
+`export.py`, `to_fbx.py`, `upload.py` beside it, the Witch's chain), a MeshPart a piece: the controller turns and bobs
+it and, while the screen is up, opens it in the generator's `OPEN` pose (a Blockbench turn is about X first). Story: `tools/uimatt/FreeRewards.story.luau`, renders `Assets/ui/freerewards/preview/`.
 
 ### The AFK world (AFK place)
 
@@ -666,10 +831,11 @@ code's do (held back by `HeldGems` / `HeldXp`, which `LobbyController` adds in).
 `AfkCore.REJOIN_IDLE_SECONDS` (19 minutes: Roblox kicks at 20) asks `Afk.Rejoin`, and the server moves it to another
 server of the AFK world with the session's time and totals in its teleport data (display only, capped). The plaza's
 AFK keeper (`Workspace.Lobby.Map.Extra.AFKWorld`, its Custom-style prompt `Travel`, its words set in each place) takes
-a player there from the lobby and back; `AfkController/Prompt` draws the prompt in the house look. Results are never
+a player there from the lobby and back; its prompt is drawn in the house look by `PromptController`. Results are never
 shown there (no elevator: `ResultsService` leaves the run for the lobby). Its map is its own (Maps.md section 10):
 made by `tools/afk/layout.py` from a copy of the lobby's kept in `ServerStorage.AfkWorldSource`, the pads standing
-round the plaza with their ships, invisible walls round it all; lit as the lobby is. The panel's story is
+round the plaza with their ships, invisible walls round it all; lit as the lobby is. The beds left in the air float
+on a force (`AfkController/Levitation`: a client-only bob on the server's clock over a field of light). The panel's story is
 `tools/uimatt/Afk.story.luau`, its renders `Assets/ui/afk/preview/`.
 
 ### UI and the top bar
@@ -734,6 +900,10 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
   still asked, one stamp a level (`LevelStars`; UI.md, "Levels bought").
 - A world point drawn on the screen (a lock-on mark) is projected in a `BindToRenderStep` after the camera's
   (`Enum.RenderPriority.Camera.Value + 2`), through the camera the frame is drawn with, never at PreRender.
+- **A ProximityPrompt is drawn in the house look**, never Roblox's: its Style is Custom in Studio and the system that
+  answers it asks `PromptController.Draw(name, picture?)` (global), which shows `UI/WorldPrompt` while Roblox shows the prompt.
+  It is a ScreenGui placed over the part, so no always-on-top billboard (a head tag) covers it. UI.md, the keeper's
+  prompt.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD is three
   ScreenGuis by how often they are written (`HudController`'s `hudRoot`: calm `Hud`, `HudLive` for Wave, Items and
@@ -1090,6 +1260,8 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   Tripwire a start could answer `started` when Studio refused, "a previous one is still in progress"). A console
   command a probe runs in the first seconds can do nothing without an error (`boss` before the run is ready): do it
   from the server with `execute_luau` on the `Server` (Animations.md section 19, "Reading a clip back in a playtest").
+  A stop can run past the tool's two minutes and answer "Request timeout" having stopped (2026-12-07): read
+  `get_studio_state` before stopping again.
 - Under Tripwire (not yet checked with the built-in server): no playtest started while Studio was minimized, and on a
   HIDDEN desktop (2026-11-29) playtests, server Luau and simulated input worked but pictures did not (`studio-shot` says
   "not on screen"). Ask the user to bring Studio up, and delete any probe you created meanwhile. The windows are titled
@@ -1123,13 +1295,17 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
 - An error thrown every frame fills the output the same way (a new effect's step, 2026-11-28): `get_console_output` has
   no cursor, so tag a probe's lines and keep only the new ones, and stop the playtest at the first such error instead of
   waiting out the scene. A probe wraps its read in `pcall` and stops at its first failure: one that read
-  `SurfaceAppearance.ColorMap` ("lacking capability Plugin") threw 543 times in a few seconds (2026-11-29).
+  `SurfaceAppearance.ColorMap` ("lacking capability Plugin") threw 543 times in a few seconds (2026-11-29). The tagged
+  lines are read back whole, filtered and counted, with `execute_luau` on the `Client`: `LogService:GetLogHistory()`
+  (each entry's `message` and `messageType`: count the errors in the same call).
 - What the Studio MCP creates or sets in a place (an Animation and its id, a model, effect templates) is saved by me,
   without asking (`save_place`: a new place version, never a publish), once the change is in; Studio refuses during a
   playtest (`Busy`), so stop the one I started first. Keep it re-creatable by a script (`place_build.py clips` for
   the executions' clips) and say which places were saved. The Studio connected at the end of a task may not be the one it started on: `list_roblox_studios`
   again before a last playtest.
-- A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole output read. A server
+- A probe prints on change, with a cap, never every frame: one line every 0.2 s filled a whole output read. A cap
+  is spent by whatever prints first: one of 60 lines ran out on the hover's own beats as the keys it was there to
+  watch arrived (2026-12-07); cap high and filter in the reader, or count only the events asked about. A server
   call made in the first seconds of a playtest can quietly do nothing (a boss that would not arrive): read its result
   and retry. `execute_luau` runs on Studio's main thread and freezes it until it yields: keep waits short and yield
   (`task.wait()`) in long work. `studio-shot` needs the Studio window on a visible desktop; when it is not, render the

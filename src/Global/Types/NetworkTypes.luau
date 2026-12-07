@@ -179,6 +179,7 @@ export type Server_Weapons_CharacterInstanceId_Type = number
 export type Server_Weapons_DataId_Type = number
 export type Server_Weapons_EnemyInstanceId_Type = number
 export type Server_Weapons_Vec_Type = Vector3
+export type Server_Weapons_SkullHunt = { Ids: { number }, Beats: { number } }
 export type Server_Weapons_Aim = { Character: number, Pitch: number, Yaw: number }
 export type Server_Abilities_CharacterInstanceId_Type = number
 export type Server_Abilities_EnemyInstanceId_Type = number
@@ -189,6 +190,7 @@ export type Server_Upgrades_Player_Type = Player
 export type Server_Upgrades_Card = { Id: number, Level: number, Rarity: number }
 export type Server_Upgrades_Hand = { Cards: { { Id: number, Level: number, Rarity: number } }, Round: number, RerollPrice: number, Seconds: number, IsReroll: boolean }
 export type Server_Range_CharacterInstanceId_Type = number
+export type Server_Range_Vec_Type = Vector3
 export type Server_Cutscenes_Player_Type = Player
 export type Server_Rest_Player_Type = Player
 export type Server_Tricks_CharacterInstanceId_Type = number
@@ -316,6 +318,8 @@ return {
 		},
 		Range = {
 			CharacterInstanceId = {
+			},
+			Vec = {
 			},
 		},
 		Cutscenes = {

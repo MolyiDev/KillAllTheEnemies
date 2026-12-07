@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -54,7 +55,7 @@ local GOLD_PALE = Color3.fromRGB(255, 232, 160)
 
 -- A set of pieces: Gradient ("Deep" or "Duo"), Tile and Tiles (one or a list of TTile), Rays, Sight (turning round
 -- the thing on show), Scan, Confetti, Glints (how many), pieces that Rise or Fall ({ Kind "Square" or "Picture",
--- Picture, Count, Speed, Size, Sway, Color }), Smoke, Spiral (an IMAGES name stirred behind the thing on show), Turns
+-- Picture, Count, Speed, Size, Sway, Color, or Colors taken in turn }), Smoke, Spiral (an IMAGES name stirred behind the thing on show), Turns
 -- (a list of TTurn), Flash (a glow bursting as a spin lands).
 type TSet = { [string]: any }
 -- A tiled picture over the whole face: Size a side or a Vector2 (Tall: as tall as the face, sliding sideways only),
@@ -82,6 +83,15 @@ local LOOKS: { [string]: TSet } = table.freeze({
 })
 
 local BREWING = table.freeze({ Gradient = "Duo", Spiral = "BrewSwirl", Smoke = true })
+
+-- The COLORS pass's swatches that read on its dark face, rising as paint chips.
+local SWATCH_CHIPS = {}
+for _, name in { "Red", "Orange", "Yellow", "Lime", "Mint", "Cyan", "Sky", "Lavender", "Magenta", "Pink" } do
+	for _, swatch in ColorsCore.SWATCHES do
+		if swatch.Name == name then table.insert(SWATCH_CHIPS, swatch.Color) end
+	end
+end
+table.freeze(SWATCH_CHIPS)
 
 -- Themes: pieces of its own for each offer, its family's where it has none (the Sparkle the user liked, 2026-12-05).
 local THEMES: { [string]: TSet } = table.freeze({
@@ -173,6 +183,16 @@ local THEMES: { [string]: TSet } = table.freeze({
 	-- user's pick, 2026-12-05, over bubbles, puffs, steam, a potion's surface and foam).
 	PotionSlot = BREWING,
 	ExtraBrew = BREWING,
+	-- Colors: paint chips of every swatch rising through the dot field, glints popping over it.
+	Colors = {
+		Gradient = "Deep",
+		Tile = DOTS,
+		Rise = { Kind = "Square", Count = 14, Speed = 30, Size = 14, Sway = 8, Colors = SWATCH_CHIPS },
+		Glints = 3,
+	},
+	-- A gun Roblox Plus members get free (the Plus card): the sunburst behind it, glints popping and motes rising
+	-- through it, the prize it is.
+	PlusGun = { Gradient = "Duo", Rays = true, Rise = MOTES, Glints = 4 },
 })
 
 local Timing = table.freeze({
@@ -745,8 +765,9 @@ local function drift(ctx: TContext, pieces, isFalling: boolean): { Instance }
 				local d = math.round(pieces.Size * scale * Motion.Bump(along()))
 				return UDim2.fromOffset(d, d)
 			end
+			local own = if pieces.Colors then pieces.Colors[index % #pieces.Colors + 1] else pieces.Color
 			props.BackgroundColor3 = function()
-				return pieces.Color or ctx.Spec.Accent():Lerp(WHITE, 0.65)
+				return own or ctx.Spec.Accent():Lerp(WHITE, 0.65)
 			end
 			props.BackgroundTransparency = function()
 				return 0.15 + 0.85 * (1 - ctx.Shown())

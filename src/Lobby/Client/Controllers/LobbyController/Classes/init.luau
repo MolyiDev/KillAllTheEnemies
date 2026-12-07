@@ -1,5 +1,6 @@
 --!nonstrict
--- The lobby's classes screen (UIMatt.md, Classes), on the designer's drawn rects at 1080: the CLASSES / EQUIPMENT tabs
+-- The lobby's classes screen (UIMatt.md, Classes), on the designer's drawn rects at 1080: the CLASSES / EQUIPMENT /
+-- COSMETICS tabs
 -- along the top, ALL CLASSES on the left, the class on its stage in the middle, ABILITIES on the right, EXIT at the
 -- bottom. The HUD's currency stays where it is and the rest of the HUD steps aside (Hud).
 -- Our content in his style: a class picked in the list goes up on the stage, which holds the player's own avatar
@@ -7,8 +8,8 @@
 -- An owned class's ability levels are bought here with Gems (ClassesService decides); a class not owned shows where it
 -- comes from. An owned class is put on here too (ClassesService decides), and the screen opens on the one worn.
 --
--- Two pages, one screen: the tabs and EXIT are the screen's; the rest is the CLASSES page, and EQUIPMENT is
--- EquipmentController's page (handed to Build), laid over it on the same panels' rects. It fades in and out over this one, so a tab
+-- Two pages, one screen: the tabs and EXIT are the screen's; the rest is the CLASSES page, and EQUIPMENT and COSMETICS
+-- are EquipmentController's page on either of its tabs (handed to Build), laid over it on the same panels' rects. It fades in and out over this one, so a tab
 -- swaps what is in the panels and the panels stay; under it, this page's pieces deal in again as it comes back.
 --
 -- Every gesture timed from a stamp reads state.Now, which init ticks only while one runs, through a derive, so it is
@@ -54,9 +55,13 @@ local Progress = Motion.Progress
 -- top middle, the info panel's right edge from the frame's right.
 local Layout = table.freeze({
 	-- The tabs' top edge (TabBar draws them, centred), and their size: alone over the page, at every other bar's size
-	-- they read as tiny (the user, 2026-11-30).
+	-- they read as tiny (the user, 2026-11-30). They stand between the side panels (raised under the top bar, so level
+	-- with the tabs), TAB_CLEAR off each (a pressed tab's brackets reach 17 px out): at 1.3 three tabs ran into both
+	-- panels (2026-12-06), so the bar takes the biggest size up to TAB_SCALE that fits (tabScale).
 	TAB_TOP = 52,
 	TAB_SCALE = 1.3,
+	TAB_SCALE_LEAST = 0.9,
+	TAB_CLEAR = 24,
 	-- The two side panels; the info panel's right edge is INFO_RIGHT from the screen's.
 	LIST = Vector2.new(40, 190),
 	INFO_RIGHT = 40,
@@ -109,20 +114,26 @@ local Layout = table.freeze({
 	-- Every details panel's stars (the weapons screen's).
 	STAR_STEP = 32,
 	STAR_GLYPH = 23,
-	-- The stat rows (StatParts.Meter), their width and tops.
+	-- The stat rows (StatParts.Meter), their width and tops: as close under the stars and as far apart as the weapons
+	-- panel's, so the cost and UPGRADE stand clear over the SHOW row.
 	STAT_X = 24,
-	STAT_TOPS = { 350, 422 },
+	STAT_TOPS = { 336, 398 },
 	STAT_WIDTH = 472,
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
-	COST = Vector2.new(24, 542),
+	COST = Vector2.new(24, 459),
 	DESCRIPTION = Vector2.new(24, 296),
 	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
 	DESCRIPTION_PAD = 16,
-	UPGRADE = Vector2.new(22, 652),
+	-- UPGRADE 19 over the SHOW row, as the row is over EQUIP: an Operate slab's brackets reach 11 px out at a press.
+	UPGRADE = Vector2.new(22, 569),
 	EQUIP = Vector2.new(22, 749),
 	SLAB_SIZE = Vector2.new(474, 78),
+	-- SHOW / HIDE on a class with marks: the weapons panel's TRY / SHOW row (its height), alone there, so the slab's
+	-- width.
+	MARKS = Vector2.new(22, 666),
+	MARKS_SIZE = Vector2.new(474, 64),
 	-- Room round the page in a fade group for the panels' glow and brackets.
 	GROUP_MARGIN = 48,
 })
@@ -152,6 +163,8 @@ local Colors = table.freeze({
 	GLYPH_BOX_EDGE = 0.65,
 	CLASS_TINT = 0.12,
 	DIM_TRANSPARENCY = 0.7,
+	-- SHOW / HIDE's words on a class not owned.
+	MARKS_LOCKED = 0.5,
 })
 
 -- What each ability's card wears, by kind (the HUD's colours for the same abilities, his gold for every ultimate).
@@ -202,7 +215,8 @@ local Timing = table.freeze({
 	ROW_STARS = 3,
 	ROW_STATS = { 4, 5 },
 	ROW_COST = 6,
-	ROW_SLABS = { 7, 8 },
+	ROW_SLABS = { 7, 9 },
+	ROW_MARKS = 8,
 	-- Each star grows in this long, STAR_STEP after the one before.
 	STAR = 0.3,
 	-- How fast the ?'s description comes and goes.
@@ -231,11 +245,37 @@ local Gesture = table.freeze({
 
 local Classes = {}
 
+-- The tabs, in their pages' order.
+local TABS = table.freeze({
+	{ Word = "CLASSES", Glyph = EIcons.Helmet },
+	{ Word = "EQUIPMENT", Glyph = EIcons.UpgradeArmor },
+	{ Word = "COSMETICS", Glyph = EIcons.Hanger },
+})
+local fittedTabScale: number? = nil
+
+-- The biggest size up to TAB_SCALE at which the tabs fit between the side panels, measured from their words once.
+local function tabScale(): number
+	if fittedTabScale then return fittedTabScale end
+	local panelsLeft = Layout.LIST.X + Layout.PANEL_SIZE.X
+	local panelsRight = 1920 - Layout.INFO_RIGHT - Layout.PANEL_SIZE.X
+	local room = panelsRight - panelsLeft - 2 * Layout.TAB_CLEAR
+
+	local scale = Layout.TAB_SCALE
+	while scale > Layout.TAB_SCALE_LEAST do
+		local metrics = TabBar.Metrics(TABS, scale)
+		if metrics.Step * (#TABS - 1) + metrics.Size.X <= room then break end
+		scale -= 0.01
+	end
+
+	fittedTabScale = scale
+	return scale
+end
+
 -- Where the lobby's Gems counter docks on this page (its middle, in the page's 1920 x 1080): over the info panel's
 -- middle, level with the tabs' middle.
 Classes.GEMS_DOCK = Vector2.new(
 	1920 - Layout.INFO_RIGHT - Layout.PANEL_SIZE.X / 2,
-	Layout.TAB_TOP + math.round(TabBar.Layout.TAB_SIZE.Y * Layout.TAB_SCALE) / 2
+	Layout.TAB_TOP + math.round(TabBar.Layout.TAB_SIZE.Y * tabScale()) / 2
 )
 
 -- How long Now must keep ticking after the screen opens or shuts, or an ability is picked.
@@ -318,6 +358,8 @@ local function pageGroup(name: string, shown: () -> number, content: { any }): {
 		Size = function()
 			return UDim2.new(1, 2 * side(), 1, 2 * margin)
 		end,
+		-- Over the stage, whose avatar is drawn across the whole page.
+		ZIndex = 2,
 	}, {
 		create("Frame")({
 			Name = "Page",
@@ -537,19 +579,16 @@ end
 
 -- ============================== The top ==============================
 
--- The two tabs, every tab bar's (TabBar), centred over the page under the top band.
-local TAB_PAGES = table.freeze({ "Classes", "Equipment" } :: { Types.TClassesPage })
+-- The three tabs, every tab bar's (TabBar), centred over the page under the top band, between the side panels.
+local TAB_PAGES = table.freeze({ "Classes", "Equipment", "Cosmetics" } :: { Types.TClassesPage })
 
 local function tabs(state: Types.TLobbyState, actions: Types.TLobbyActions): { Instance }
 	return TabBar.Build({
-		Tabs = {
-			{ Word = "CLASSES", Glyph = EIcons.Helmet },
-			{ Word = "EQUIPMENT", Glyph = EIcons.UpgradeArmor },
-		},
+		Tabs = TABS,
 		Picked = function(): number
-			return if state.ClassesPage() == "Equipment" then 2 else 1
+			return table.find(TAB_PAGES, state.ClassesPage()) or 1
 		end,
-		PickedAt = state.ClassesPageAt,
+		PickedAt = state.ClassesTabAt,
 		Pick = function(index: number)
 			actions.PickClassesPage(TAB_PAGES[index])
 		end,
@@ -564,7 +603,7 @@ local function tabs(state: Types.TLobbyState, actions: Types.TLobbyActions): { I
 		end,
 		Width = 1920,
 		Centered = true,
-		Scale = Layout.TAB_SCALE,
+		Scale = tabScale(),
 	})
 end
 
@@ -1272,6 +1311,8 @@ type TInfoSlab = {
 	-- Whether the hand lights it; without OnPress it answers the hand and does nothing.
 	IsLive: () -> boolean,
 	OnPress: (() -> ())?,
+	-- Whether it is drawn at all (UPGRADE, for a class owned only).
+	IsShown: (() -> boolean)?,
 }
 
 -- A slab of the info panel's foot.
@@ -1295,6 +1336,7 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
+		Visible = spec.IsShown,
 		Activated = function()
 			hand.Commit()
 			if onPress then onPress() end
@@ -1312,6 +1354,43 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 			Components.Sheen(landed, 3),
 			spec.Content,
 		}),
+	})
+end
+
+-- SHOW / HIDE (DetailParts.Show, the weapons panel's SHOW) for `class`, one with parts of its own
+-- (AbilitiesCore.HasMarks: the Minotaur's horns and tail, the Lich's crown, the Witch's broom on foot): draws them on
+-- its players' bodies, or draws them off, the avatar on the stage with them. Only the class the answer was for rolls.
+local function marksButton(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): TextButton
+	local row = Timing.ROW_MARKS
+	local shown = infoArrival(state, rowAt(row), classRowAt(row), Timing.DEAL)
+	local isOwned = derive(function(): boolean
+		return state.OwnedClasses()[class.Id] == true
+	end)
+	local size = Layout.MARKS_SIZE
+
+	return DetailParts.Show({
+		Name = "Marks",
+		Size = size,
+		IsWorn = function(): boolean
+			return state.HiddenMarks()[class.Id] ~= true
+		end,
+		IsAnswered = function(): boolean
+			return state.MarksChangedFor() == class.Id
+		end,
+		AnsweredAt = state.MarksChangedAt,
+		Now = state.Now,
+		IsLive = function(): boolean
+			return isOwned() and state.MarksAsked() == 0
+		end,
+		Dim = function(): number
+			return if isOwned() then 0 else Colors.MARKS_LOCKED
+		end,
+		OnPress = function()
+			actions.ToggleMarks(class.Id)
+		end,
+	}, {
+		Position = UDim2.fromOffset(Layout.MARKS.X + size.X / 2, Layout.MARKS.Y + size.Y / 2),
+		create("UIScale")({ Scale = shown }),
 	})
 end
 
@@ -1460,9 +1539,11 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local canWear = derive(function(): boolean
 		return isOwned() and not isEquipped()
 	end)
+	-- A class a bundle gives is sold on its slab as a gun a bundle gives is (the weapons screen's): its bundle's card.
 	local wearKind = derive(function(): string
 		if isEquipped() then return "Go" end
-		return if isOwned() then "Violet" else "Off"
+		if isOwned() then return "Violet" end
+		return if class.Bundle then "Go" else "Off"
 	end)
 	local wearWord = derive(function(): string
 		if isEquipped() then return "EQUIPPED" end
@@ -1471,7 +1552,9 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	end)
 	local wearGlyph = derive(function(): string?
 		if isEquipped() then return EIcons.Check end
-		return if isOwned() then nil else EIcons.Lock
+		if isOwned() then return nil end
+		-- The shop's bag, never the gift box: a bundle is bought, and the box reads as free.
+		return if class.Bundle then EIcons.ShoppingBag else EIcons.Lock
 	end)
 	-- Each level's Gems fly from the counter into the star it lights, on that star's own stamp, so levels pressed one
 	-- after another fly at once.
@@ -1507,10 +1590,20 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 			Size = UDim2.fromOffset(Layout.PANEL_SIZE.X, Layout.PANEL_SIZE.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 4,
-			costLine(state, cost),
+			-- The upgrade's price and slab, for a class owned only: one not got has nothing to raise, and the slab under
+			-- them is how it is got.
+			create("Frame")({
+				Name = "UpgradeCost",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				Visible = isOwned,
+				costLine(state, cost),
+			}),
 			infoSlab(state, {
 				Index = 1,
 				At = Layout.UPGRADE,
+				IsShown = isOwned,
 				Kind = upgradeKind,
 				Content = {
 					DetailParts.SlabWords(function()
@@ -1522,14 +1615,17 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 					actions.UpgradeAbility(class.Id, state.ShownAbility())
 				end,
 			}),
+			if AbilitiesCore.HasMarks(class) then marksButton(state, actions, class) else nil,
 			infoSlab(state, {
 				Index = 2,
 				At = Layout.EQUIP,
 				Kind = wearKind,
 				Content = { DetailParts.SlabWords(wearGlyph, wearWord) },
-				IsLive = canWear,
+				IsLive = function(): boolean
+					return canWear() or (not isOwned() and class.Bundle ~= nil)
+				end,
 				OnPress = function()
-					actions.EquipClass(class.Id)
+					actions.GetClass(class.Id)
 				end,
 			}),
 		}),
@@ -1607,7 +1703,9 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 	local shownClass = derive(function(): TData.TClass
 		return Classes.Shown(state)
 	end)
-	-- The class's passive on its stage, built again for each class picked (a class with none has none).
+	-- The class's passive on its stage, built again for each class picked (a class with none has none). It leaves with
+	-- the stage.
+	local passiveLeaving = pagePresence(state, 0)
 	local passives = {}
 	for _, class in DataCore.Classes.All do
 		if not class.Passive then continue end
@@ -1622,6 +1720,7 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 				IsShown = function(): boolean
 					return isPageShown(state)
 				end,
+				Leaving = passiveLeaving,
 			})
 		end
 	end

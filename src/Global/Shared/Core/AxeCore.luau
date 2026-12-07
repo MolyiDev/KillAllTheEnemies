@@ -20,10 +20,11 @@ AxeCore.Tune = table.freeze({
 	-- past what is drawn (a player's area blow never falls short of its picture). Its blade crosses the arc's first edge
 	-- SWEEP_FROM after the press and its last SWEEP_SECONDS later, through the aim at the middle of that, and throws a
 	-- slash of air on out from it at WAVE_SPEED studs a second: a body is hit when the slash reaches it. A sweep kills
-	-- what it reaches, so its worth is its reach (Balance.md section 3: 20 scored 5.07 whatever the damage, 34 scores
-	-- 6.78, the top of tier 4).
+	-- what it reaches, so its worth is its reach (Balance.md section 3: 20 scored 5.07 whatever the damage). The arc
+	-- was 90 until 2026-12-06: 70 covers a fifth less floor a sweep, which a crowd thicker than the tools' 45 pays
+	-- most, for 6.63 (from 6.78), still the top of tier 4.
 	REACH = 34,
-	HALF_ANGLE_DEG = 90,
+	HALF_ANGLE_DEG = 70,
 	GRACE = 1.5,
 	SWEEP_FROM = 0.13,
 	SWEEP_SECONDS = 0.14,
@@ -46,8 +47,9 @@ AxeCore.Tune = table.freeze({
 	SLAM_SCALE = 3,
 	SLAM_SHOVE = 7,
 	-- The rage: 1 time the damage at full health, rising in a straight line to RAGE_MOST times at RAGE_FULL_AT of the
-	-- holder's health and under (Ballarc's Berserker as a weapon).
-	RAGE_MOST = 2,
+	-- holder's health and under. At 2 (until 2026-12-06) a holder under half health hit a boss past the cap
+	-- (Balance.md section 9, step 4); at 1.5 full rage is 924 a second.
+	RAGE_MOST = 1.5,
 	RAGE_FULL_AT = 0.2,
 	-- Every body a swing kills gives back this share of its holder's most health, counting at most HEAL_KILLS a swing.
 	HEAL_SHARE = 0.015,

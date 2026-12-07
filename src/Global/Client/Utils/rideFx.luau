@@ -989,10 +989,19 @@ function rideFx.Stage(character: Model, folder: Instance)
 	-- there would read as a flight.
 	weldTo(entry, root)
 	setSeated(entry, true)
+	-- Seated from its first frame: the stage stands the copy where its hover puts it (HoverOf).
+	entry.Share = 1
 	character.Destroying:Once(function()
 		if brooms[character] == entry then brooms[character] = nil end
 		setSeated(entry, false)
 	end)
+end
+
+-- How high the broom seated under `character` (a stage's copy, rideFx.Stage) lifts it at rest at the lowest of its bob
+-- (studs), 0 for none.
+function rideFx.HoverOf(character: Model): number
+	local entry = brooms[character]
+	return if entry and entry.Mode == "Seated" then Tune.HOVER_LIFT - Tune.BOB else 0
 end
 
 -- `owner` is no Witch now: her broom goes in a puff.
@@ -1010,6 +1019,20 @@ function rideFx.Unwear(owner: any)
 	unride(entry.Sputter, 0)
 	unride(entry.Idle, 0)
 	entry.Model:Destroy()
+end
+
+-- How `owner`'s broom moves while she sits on it on foot (for its sounds): the broom's part, its flat speed (studs a
+-- second), the flat way it goes, which way it faces (radians about up) and whether her hands hold something (her body
+-- then faces the aim), all as its hover last read them (smoothed). The part is nil when she is not so on it: riding,
+-- thrown, lying, coming, on a stage, gone.
+function rideFx.Motion(owner: any): (BasePart?, number, Vector3, number, boolean)
+	local entry = brooms[owner]
+	if not entry or entry.Mode ~= "Seated" or entry.IsRiding or entry.IsStaged then
+		return nil, 0, Vector3.zero, 0, false
+	end
+
+	local flat = entry.Velocity * FLAT
+	return entry.Body, flat.Magnitude, flat, entry.LastYaw, entry.IsHolding
 end
 
 -- `owner`'s body went down: the broom is kicked out from under her, tumbles, sputtering, clatters onto the floor and

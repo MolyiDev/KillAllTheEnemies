@@ -161,6 +161,8 @@ local Tune = table.freeze({
 	END_BLEND = 0.12,
 	BONES = 16,
 	HEAP_HELD = 0.08,
+	-- A guard whose death was never heard of is let go this long past the latest it could have died.
+	DEATH_LATE = 1,
 	-- The Death clip's beats (anim/clips.json), in its own seconds and the guard's frame at the size drawn (ahead of
 	-- it, to its left, for the clip that falls on its left: the other's are the other way across). The soul is torn
 	-- out of it as it starts; it sinks onto its claws, one hand's into the floor at DEATH_CATCH and the other's at
@@ -238,7 +240,8 @@ type TDoom = {
 	GuardSeconds: number,
 	Guards: { TGuard },
 	Storm: lichFx.TRider?,
-	-- Over: the age it ended, and whether the guards die into bones.
+	-- Over: the age it ended, and whether the guards die into bones (each when the server says, the others striking
+	-- on meanwhile) or only go.
 	EndedAt: number?,
 	IsCollapse: boolean,
 }
@@ -298,6 +301,11 @@ end
 local function blowPoint(at: Vector3, way: Vector3, ahead: number, left: number): Vector3
 	local side = Vector3.new(way.Z, 0, -way.X)
 	return lichFx.Floor(at + (way * ahead + side * left) * DoomTune.SIZE + UP * 2)
+end
+
+-- Over with no piles (their Lich down, or a new run): its guards sink away and take no more word.
+local function isDropped(doom: TDoom): boolean
+	return doom.EndedAt ~= nil and not doom.IsCollapse
 end
 
 -- A Doomsday begins for Lich `casterId` (`isLocal`: the local player's own), who stands at `at` facing the flat unit
@@ -373,10 +381,10 @@ end
 -- Where `casterId`'s guards float on the floor now (`ats`) and the flat way each faces, as the server says.
 function doomsdayFx.Move(casterId: number, ats: { Vector3 }, ways: { Vector3 })
 	local doom = dooms[casterId]
-	if not doom or doom.EndedAt then return end
+	if not doom or isDropped(doom) then return end
 	for index, guard in doom.Guards do
 		local at, way = ats[index], ways[index]
-		if not at or not way then continue end
+		if not at or not way or guard.DiedAt then continue end
 		-- How fast it goes, from the last word: it is carried on between words, never stepped from one to the next.
 		local since = doom.Age - guard.ToldAge
 		local moved = Vector3.new(at.X - guard.WantAt.X, 0, at.Z - guard.WantAt.Z)
@@ -394,7 +402,7 @@ function doomsdayFx.Strike(casterId: number, index: number, blowId: number, at: 
 	local doom = dooms[casterId]
 	local guard = if doom then doom.Guards[index] else nil
 	local blow = BLOWS[blowId]
-	if not doom or not guard or not blow or doom.EndedAt then return end
+	if not doom or not guard or not blow or guard.DiedAt or isDropped(doom) then return end
 	guard.Blow = blow
 	guard.BlowId = blowId
 	guard.BlowAge = 0
@@ -407,13 +415,14 @@ function doomsdayFx.Strike(casterId: number, index: number, blowId: number, at: 
 	if onSwing then onSwing(casterId, guard.BlowAt :: Vector3, blowId) end
 end
 
--- `casterId`'s Doomsday is over: the guards die into bones one after another (`isCollapse`: LichCore.GuardDies), or
--- only go.
+-- `casterId`'s Doomsday is over: the guards die into bones one after another (`isCollapse`: each on its
+-- doomsdayFx.Died, the others striking on until then), or only go (also when told so while they die).
 function doomsdayFx.End(casterId: number, isCollapse: boolean)
 	local doom = dooms[casterId]
-	if not doom or doom.EndedAt then return end
+	if not doom or (doom.EndedAt and (isCollapse or not doom.IsCollapse)) then return end
 	doom.EndedAt = doom.Age
 	doom.IsCollapse = isCollapse
+	if isCollapse then return end
 	for _, guard in doom.Guards do
 		guard.Blow = nil
 		guard.BlowAt = nil
@@ -452,10 +461,10 @@ end
 -- so): every guard standing in it is knocked back from it. Seen only: a guard cannot be hurt.
 function doomsdayFx.Struck(at: Vector3, reach: number)
 	for _, doom in dooms do
-		if doom.EndedAt then continue end
+		if isDropped(doom) then continue end
 		local age = doom.Age
 		for _, guard in doom.Guards do
-			if age < guard.RisesAt + DoomTune.RISE or age < guard.HitRestAt then continue end
+			if guard.DiedAt or age < guard.RisesAt + DoomTune.RISE or age < guard.HitRestAt then continue end
 			-- Never out of a blow it is gathering: that blow is the server's, and lands on the frame it is dealt.
 			local blow = guard.Blow
 			if blow and guard.BlowAge < blow.Chain then continue end
@@ -616,6 +625,25 @@ local function die(doom: TDoom, guard: TGuard)
 	if onDeath then onDeath(doom.CasterId, chest) end
 end
 
+-- Guard `index` of `casterId`'s Doomsday, over, starts to die floating at `at` facing the flat unit `way` (where the
+-- server lays its bones from): it eases onto them as it falls.
+function doomsdayFx.Died(casterId: number, index: number, at: Vector3, way: Vector3)
+	local doom = dooms[casterId]
+	local guard = if doom then doom.Guards[index] else nil
+	if not doom or not guard or guard.DiedAt then return end
+	guard.WantAt = at
+	guard.WantWay = way
+	guard.Drift = Vector3.zero
+	guard.ToldAge = doom.Age
+	guard.Blow = nil
+	guard.BlowAt = nil
+	if guard.HasRisen then
+		die(doom, guard)
+	else
+		guard.DiedAt = doom.Age
+	end
+end
+
 -- A hand's claws go into the floor `ahead` of a dying guard and `left` of it: the floor is broken under them, and
 -- stays broken `hold` seconds.
 local function clawIn(doom: TDoom, guard: TGuard, ahead: number, left: number, hold: number)
@@ -673,10 +701,6 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 
 	local endedAt = doom.EndedAt
 	local diedAt = guard.DiedAt
-	if endedAt and doom.IsCollapse and not diedAt and age >= endedAt + LichCore.GuardDies(guard.Index) then
-		die(doom, guard)
-		diedAt = age
-	end
 	if diedAt and guard.DeathStep < 5 then stepDeath(doom, guard, age - diedAt) end
 
 	-- Once up it idles between blows (until it dies); a blow's clip, or a knock's, hands back to the idle at its end.
@@ -706,8 +730,9 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 		end
 	end
 
-	-- After the server's word, or the blow's spot while one is in hand, on a spring: never a jump.
-	if not endedAt then
+	-- After the server's word, or the blow's spot while one is in hand, on a spring: never a jump. Dying, onto where
+	-- the server lays its bones from.
+	if not isDropped(doom) then
 		local carried = guard.Drift * math.min(age - guard.ToldAge, Tune.DRIFT_AHEAD)
 		local want = guard.BlowAt or guard.WantAt + carried
 		local wantWay = if guard.BlowAt then guard.BlowWay else guard.WantWay
@@ -740,7 +765,7 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 
 	local wake = guard.Wake
 	local weld = if wake then wake.Weld else nil
-	if wake and weld and not diedAt and (not endedAt or doom.IsCollapse) then
+	if wake and weld and not diedAt and not isDropped(doom) then
 		weld.C0 = CFrame.new(0, Tune.CHEST * size, 0)
 		lichFx.Feed(wake, "Motes", Tune.WAKE_MOTES, dt)
 		lichFx.Feed(wake, "Wisps", Tune.WAKE_WISPS, dt)
@@ -782,6 +807,18 @@ local function stepGrade(eye: Vector3)
 	effect.TintColor = Color3.new(1, 1, 1):Lerp(Tune.GRADE_TINT, share)
 end
 
+-- Whether `doom`, over `since` seconds ago, is gone: its guards sunk away, or the last one's death played out (by
+-- the latest any of them can die, should a death never be heard of).
+local function isOver(doom: TDoom, since: number): boolean
+	if not doom.IsCollapse then return since >= Tune.DROP_SECONDS end
+	if since >= LichCore.GuardDiesBy(#doom.Guards) + END.Length + Tune.DEATH_LATE then return true end
+	for _, guard in doom.Guards do
+		local diedAt = guard.DiedAt
+		if not diedAt or doom.Age < diedAt + END.Length then return false end
+	end
+	return true
+end
+
 -- `dt`: the match's seconds since the last frame. `feetOf`: where a Lich stands now, nil when this client does not
 -- draw them (their guards keep the posts they had).
 function doomsdayFx.Step(dt: number, timeScale: number, feetOf: (casterId: number) -> Vector3?)
@@ -818,11 +855,7 @@ function doomsdayFx.Step(dt: number, timeScale: number, feetOf: (casterId: numbe
 		end
 
 		local endedAt = doom.EndedAt
-		if not endedAt then continue end
-		local since = age - endedAt
-		-- Once the last guard to die is gone.
-		local over = if doom.IsCollapse then LichCore.GuardDies(#doom.Guards) + END.Length else Tune.DROP_SECONDS
-		if since < over then continue end
+		if not endedAt or not isOver(doom, age - endedAt) then continue end
 		dooms[casterId] = nil
 		release(doom)
 	end

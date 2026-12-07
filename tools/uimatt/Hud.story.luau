@@ -100,6 +100,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
+local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
 
 local hud = StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController
@@ -132,6 +133,12 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+-- The pad's buttons' pictures, from the art they were uploaded from (a keyboard's key is drawn as a cap, no picture).
+local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
+for _, keyCode in Enum.KeyCode:GetEnumItems() do
+	local pad = KeyImages.GetForPad(keyCode)
+	if pad ~= "" and not SWAPS[pad] then SWAPS[pad] = PAD_ART .. keyCode.Name .. ".png" end
+end
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -589,6 +596,8 @@ return {
 		Phase = { "Preparing", "Fighting" },
 		-- Drawn as on a touch screen (Pad.IsTouch): no key badges, the Gold packs beside the UPGRADES column.
 		Touch = false,
+		-- Drawn as with a pad in hand (Pad.IsActive): its buttons' pictures instead of the keys.
+		Pad = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
 		Moment = {
@@ -647,6 +656,7 @@ return {
 	story = function(props)
 		standIns()
 		Pad.IsTouch(props.controls.Touch())
+		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
 		local hudState = state(props.controls.Phase(), moment)
 		-- Built with the column below; the moments that throw it run later.

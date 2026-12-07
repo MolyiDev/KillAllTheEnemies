@@ -1,9 +1,11 @@
 -- The equipment's rules, the same on both sides: one piece a slot, the EarlyUnlock pieces owned by everybody and worn
 -- until a slot is emptied by hand, what the worn pieces and a whole set add, and how each piece's numbers and origin
--- are written. What a slot is drawn as is its own choice: the piece it holds, a cosmetic (any owned piece of that slot,
--- in any owned look of it) or nothing; only the piece it holds counts. The profile keeps pieces and skins by Name
--- (TProfile.Equipment); the wire carries piece Ids and look numbers.
+-- are written. What a slot is drawn as is its own choice: the piece it holds, a look (any owned piece of that slot or
+-- an owned cosmetic, Data/Cosmetics, whatever the slot holds; a cosmetic can be worn over the piece, both drawn) or
+-- nothing; only the piece it holds counts. The Aura is a look slot no piece fills: an aura cosmetic or nothing. The
+-- profile keeps pieces and cosmetics by Name (TProfile.Equipment); the wire carries piece Ids and look Ids (TLook.Id).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ColorsCore = require(script.Parent.ColorsCore)
 local DataCore = require(script.Parent.DataCore)
 local PassivesCore = require(script.Parent.PassivesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -13,12 +15,30 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 type TEquipment = TData.TEquipment
 type TSave = TProfile.TEquipmentSave
 
+-- Something a slot can be drawn as: a piece's own look, or a cosmetic.
+export type TLook = {
+	-- The wire's: the piece's Id, or LOOK_IDS past the cosmetic's Id.
+	Id: number,
+	-- The profile's key: the piece's or the cosmetic's Name, never the same for two looks.
+	Name: string,
+	Slot: TData.TLookSlot,
+	Rarity: TData.TRarity,
+	-- "" for an aura, which has no model (TCosmetic.Picture is its card's).
+	ModelName: string,
+	-- The piece it is the look of, or the cosmetic it is: one of the two.
+	Piece: TEquipment?,
+	Cosmetic: TData.TCosmetic?,
+}
+
 local EquipmentCore = {}
 
 -- Seconds a dropped piece's card is up on its winner's screen (EquipmentDropController): the upgrade hands a boss held
 -- back wait for it (UpgradesService).
 EquipmentCore.DROP_SHOW_SECONDS = 4.6
 EquipmentCore.SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory" } :: { TData.TEquipmentSlot })
+-- The slots a look is drawn in, the pieces' first (an index here is a slot's number on the wire, the same as in SLOTS
+-- for those four), then the Aura, which only cosmetics fill.
+EquipmentCore.LOOK_SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory", "Aura" } :: { TData.TLookSlot })
 -- The slots a set fills: a set is whole with one of its pieces in each, whatever the accessory.
 EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
 -- The sets, by the key a piece names (TEquipment.Set): what one of its pieces in every slot adds on top of theirs.
@@ -51,7 +71,7 @@ EquipmentCore.BySlot = {} :: { [string]: { TEquipment } }
 EquipmentCore.Starters = {} :: { [string]: TEquipment }
 
 local function slotIndex(slot: string): number
-	return table.find(EquipmentCore.SLOTS, slot :: any) or 0
+	return table.find(EquipmentCore.LOOK_SLOTS, slot :: any) or 0
 end
 
 table.sort(EquipmentCore.All, function(a: TEquipment, b: TEquipment): boolean
@@ -68,20 +88,69 @@ for _, item in EquipmentCore.All do
 	table.insert(EquipmentCore.BySlot[item.Slot], item)
 	if item.EarlyUnlock and not EquipmentCore.Starters[item.Slot] then EquipmentCore.Starters[item.Slot] = item end
 end
--- Each piece's looks by the skin's Name: the piece's record drawn as that skin (Look).
-local skinned: { [TEquipment]: { [string]: TEquipment } } = {}
--- The most looks a piece has, its own counted: the screen builds that many swatches.
-EquipmentCore.MOST_LOOKS = 1
+-- A cosmetic's look Id is its own past this, so one byte names a piece's look or a cosmetic: both stay under it.
+EquipmentCore.LOOK_IDS = 128
+-- Every look in the order the COSMETICS tab deals them: by rarity, then by slot, the pieces' before the cosmetics'.
+EquipmentCore.Looks = {} :: { TLook }
+EquipmentCore.LooksBySlot = {} :: { [string]: { TLook } }
+EquipmentCore.LookById = {} :: { [number]: TLook }
+EquipmentCore.LookByName = {} :: { [string]: TLook }
+-- Each piece's own look, by the piece's Id.
+EquipmentCore.LookOfPiece = {} :: { [number]: TLook }
 for _, item in EquipmentCore.All do
-	local looks = {}
-	skinned[item] = looks
-	for _, skin in item.Skins or {} do
-		local worn = table.clone(item)
-		worn.ModelName = skin.ModelName
-		worn.Skin = skin.Name
-		looks[skin.Name] = table.freeze(worn)
-	end
-	EquipmentCore.MOST_LOOKS = math.max(EquipmentCore.MOST_LOOKS, 1 + #(item.Skins or {}))
+	assert(item.Id < EquipmentCore.LOOK_IDS, `EquipmentCore: piece Id {item.Id} past LOOK_IDS`)
+	local look: TLook = table.freeze({
+		Id = item.Id,
+		Name = item.Name,
+		Slot = item.Slot,
+		Rarity = item.Rarity,
+		ModelName = item.ModelName,
+		Piece = item,
+	})
+	table.insert(EquipmentCore.Looks, look)
+	EquipmentCore.LookOfPiece[item.Id] = look
+end
+for _, cosmetic in DataCore.Cosmetics.All do
+	assert(cosmetic.Id < EquipmentCore.LOOK_IDS, `EquipmentCore: cosmetic Id {cosmetic.Id} past LOOK_IDS`)
+	assert(not EquipmentCore.ByName[cosmetic.Name], `EquipmentCore: cosmetic {cosmetic.Name} has a piece's Name`)
+	assert(
+		(cosmetic.Slot == "Aura") == (cosmetic.Aura ~= nil),
+		`EquipmentCore: {cosmetic.Name}: the Aura slot holds auras, and only it`
+	)
+	table.insert(
+		EquipmentCore.Looks,
+		table.freeze({
+			Id = EquipmentCore.LOOK_IDS + cosmetic.Id,
+			Name = cosmetic.Name,
+			Slot = cosmetic.Slot,
+			Rarity = cosmetic.Rarity,
+			ModelName = cosmetic.ModelName or "",
+			Cosmetic = cosmetic,
+		}) :: TLook
+	)
+end
+table.sort(EquipmentCore.Looks, function(a: TLook, b: TLook): boolean
+	if a.Rarity ~= b.Rarity then return ERarities[a.Rarity] < ERarities[b.Rarity] end
+	if a.Slot ~= b.Slot then return slotIndex(a.Slot) < slotIndex(b.Slot) end
+	return a.Id < b.Id
+end)
+for _, slot in EquipmentCore.LOOK_SLOTS do
+	EquipmentCore.LooksBySlot[slot] = {}
+end
+for _, look in EquipmentCore.Looks do
+	EquipmentCore.LookById[look.Id] = look
+	EquipmentCore.LookByName[look.Name] = look
+	table.insert(EquipmentCore.LooksBySlot[look.Slot], look)
+end
+for _, class in DataCore.Classes.All do
+	local aura = if class.Aura then EquipmentCore.LookByName[class.Aura] else nil
+	assert(not class.Aura or (aura and aura.Slot == "Aura"), `EquipmentCore: {class.Name}'s Aura names no aura`)
+end
+-- Each leaderboard prize's aura (TCosmetic.Leaderboard), by the stat: a crown brings its board's.
+local leaderboardAuras: { [string]: TLook } = {}
+for _, look in EquipmentCore.LooksBySlot.Aura do
+	local board = if look.Cosmetic then look.Cosmetic.Leaderboard else nil
+	if board then leaderboardAuras[board] = look end
 end
 -- Every piece some boss drops, by the boss's data Id, the rarest first (the order the boss bar lists them).
 local dropsByEnemy: { [number]: { TEquipment } } = {}
@@ -104,6 +173,7 @@ for _, list in dropsByEnemy do
 	table.freeze(list)
 end
 local NO_DROPS: { TEquipment } = table.freeze({})
+local NO_COLORS: { string } = table.freeze({})
 local NO_BONUSES: { TData.TEquipmentBonus } = table.freeze({})
 local IS_SET_SLOT: { [string]: true } = {}
 for _, slot in EquipmentCore.SET_SLOTS do
@@ -114,6 +184,11 @@ table.freeze(EquipmentCore.All)
 table.freeze(EquipmentCore.ByName)
 table.freeze(EquipmentCore.BySlot)
 table.freeze(EquipmentCore.Starters)
+table.freeze(EquipmentCore.Looks)
+table.freeze(EquipmentCore.LooksBySlot)
+table.freeze(EquipmentCore.LookById)
+table.freeze(EquipmentCore.LookByName)
+table.freeze(EquipmentCore.LookOfPiece)
 
 -- The most MaxHealth worn pieces can add together: the best of each slot, and the best a set adds.
 EquipmentCore.MOST_MAX_HEALTH = 0
@@ -161,56 +236,81 @@ function EquipmentCore.IsSlotHidden(save: TSave, slot: string): boolean
 	return save.Hidden[slot] == true
 end
 
--- `item` in its look number `look`: 0 is the piece itself, 1 on are its Skins in order (the wire and the equipment
--- screen name a look by this number, a profile by the skin's Name: CosmeticKey). The record differs only in what is
--- drawn: its Id, Name and every number are the piece's, so never compare one with a piece.
-function EquipmentCore.Look(item: TEquipment, look: number): TEquipment
-	local skin = if item.Skins then item.Skins[look] else nil
-	return (if skin then skinned[item][skin.Name] else nil) or item
+-- Whether the save owns `look`: a piece's with the piece, a cosmetic once given.
+function EquipmentCore.OwnsLook(save: TSave, look: TLook): boolean
+	if look.Piece then return EquipmentCore.IsOwned(save, look.Piece) end
+	local owned = save.CosmeticsOwned
+	return owned ~= nil and owned[look.Name] == true
 end
 
--- Whether the save owns `item`'s look number `look`: 0 is the piece's own, everybody's who has the piece.
-function EquipmentCore.OwnsLook(save: TSave, item: TEquipment, look: number): boolean
-	if look == 0 then return true end
-	local skin = if item.Skins then item.Skins[look] else nil
-	local owned = if save.SkinsOwned then save.SkinsOwned[item.Name] else nil
-	return skin ~= nil and owned ~= nil and owned[skin.Name] == true
+-- The look slot `slot` is set to, whatever it holds; nil when it has none, or names one the save no longer owns or the
+-- data no longer has (then the slot draws what it holds).
+function EquipmentCore.LookOf(save: TSave, slot: string): TLook?
+	local name = if save.Cosmetics then save.Cosmetics[slot] else nil
+	local look = if name then EquipmentCore.LookByName[name] else nil
+	if not look or look.Slot ~= slot or not EquipmentCore.OwnsLook(save, look) then return nil end
+	return look
 end
 
--- How a save names `item` in its look number `look` as a slot's cosmetic: its Name, then its skin's after a slash.
-function EquipmentCore.CosmeticKey(item: TEquipment, look: number): string
-	local skin = if item.Skins then item.Skins[look] else nil
-	return if skin then `{item.Name}/{skin.Name}` else item.Name
+-- The aura `look` comes with, put on with it when no aura is (EquipmentService): a leaderboard crown's is its board's.
+-- Nil for none.
+function EquipmentCore.AuraOf(look: TLook): TLook?
+	local board = if look.Cosmetic and look.Slot ~= "Aura" then look.Cosmetic.Leaderboard else nil
+	return if board then leaderboardAuras[board] else nil
 end
 
--- The cosmetic slot `slot` is drawn as, and its look number; nil when it has none, or names a piece or a skin the save
--- no longer owns or the data no longer has (then the slot draws what it holds). A slot holding nothing has none: a
--- cosmetic only dresses a piece worn.
-function EquipmentCore.CosmeticOf(save: TSave, slot: string): (TEquipment?, number)
-	local key = if save.Cosmetics then save.Cosmetics[slot] else nil
-	if not key or not EquipmentCore.EquippedOf(save, slot) then return nil, 0 end
-	local name, skinName = string.match(key, "^(.-)/(.+)$")
-	local item = EquipmentCore.ByName[name or key]
-	if not item or item.Slot ~= slot or not EquipmentCore.IsOwned(save, item) then return nil, 0 end
-	if not skinName then return item, 0 end
-	for look, skin in item.Skins or {} do
-		if skin.Name == skinName then
-			if not EquipmentCore.OwnsLook(save, item, look) then break end
-			return item, look
-		end
+-- Whether slot `slot`'s look (a cosmetic or another piece's own) is worn over what the slot holds
+-- (TEquipmentSave.Overlaid): both are drawn.
+function EquipmentCore.IsOverlaid(save: TSave, slot: string): boolean
+	local look = EquipmentCore.LookOf(save, slot)
+	local overlaid = save.Overlaid
+	return look ~= nil and overlaid ~= nil and overlaid[look.Name] == true
+end
+
+-- Whether a look can be worn over what slot `slot` holds (OVERLAP): only in a piece's slot, as the Aura holds none.
+function EquipmentCore.CanOverlap(slot: string): boolean
+	return table.find(EquipmentCore.SLOTS, slot :: any) ~= nil
+end
+
+-- The colour slots `look` can be repainted (TCosmetic.Colors or the piece's TEquipment.Colors, the COLORS pass): none
+-- for one that cannot be.
+function EquipmentCore.ColorSlotsOf(look: TLook): { string }
+	local owner = look.Cosmetic or look.Piece
+	return if owner and owner.Colors then owner.Colors else NO_COLORS
+end
+
+-- What `save` paints each of `look`'s colour slots, a swatch's wire id a slot (ColorsCore.ORIGINAL: its own colour).
+function EquipmentCore.PaintOf(save: TSave, look: TLook): { number }
+	local slots = EquipmentCore.ColorSlotsOf(look)
+	local saved = if save.Colors then save.Colors[look.Name] else nil
+	local picks = table.create(#slots, ColorsCore.ORIGINAL)
+	for index in slots do
+		picks[index] = ColorsCore.IdOf(if saved then saved[index] else nil)
 	end
 
-	return nil, 0
+	return picks
 end
 
--- What slot `slot` is drawn as on the avatar, and in which look: nothing when it is hidden, its cosmetic, else the
--- piece it holds in its own look (nil for none).
-function EquipmentCore.DrawnOf(save: TSave, slot: string): (TEquipment?, number)
-	if EquipmentCore.IsSlotHidden(save, slot) then return nil, 0 end
-	local cosmetic, look = EquipmentCore.CosmeticOf(save, slot)
-	if cosmetic then return cosmetic, look end
+-- What slot `slot` is drawn as on the avatar: nothing when it is hidden, its look, else the piece it holds in its own
+-- look (nil for none). An overlaid look has the piece's own under it too (DrawnUnder).
+function EquipmentCore.DrawnOf(save: TSave, slot: string): TLook?
+	if EquipmentCore.IsSlotHidden(save, slot) then return nil end
+	local look = EquipmentCore.LookOf(save, slot)
+	if look then return look end
+	local item = EquipmentCore.EquippedOf(save, slot)
 
-	return EquipmentCore.EquippedOf(save, slot), 0
+	return if item then EquipmentCore.LookOfPiece[item.Id] else nil
+end
+
+-- The look drawn under slot `slot`'s overlaid look (IsOverlaid): the piece it holds in its own look; nil when it is
+-- hidden, holds nothing, its look replaces the piece or is the piece's own (drawn once).
+function EquipmentCore.DrawnUnder(save: TSave, slot: string): TLook?
+	if EquipmentCore.IsSlotHidden(save, slot) or not EquipmentCore.IsOverlaid(save, slot) then return nil end
+	local item = EquipmentCore.EquippedOf(save, slot)
+	local under = if item then EquipmentCore.LookOfPiece[item.Id] else nil
+	if under == EquipmentCore.LookOf(save, slot) then return nil end
+
+	return under
 end
 
 -- The set `pieces` (the worn ones, at most one a slot) make whole: one of its pieces in every one of SET_SLOTS. Nil
@@ -294,6 +394,23 @@ function EquipmentCore.SourceOf(item: TEquipment): string?
 	local drop = item.Drop
 	local enemy = if drop then DataCore.Enemies.ById[drop.Enemy] else nil
 	return if enemy then string.upper(enemy.Name) else nil
+end
+
+-- What each champion's prize (TCosmetic.Leaderboard: its crown and its aura) is worn for, as the COSMETICS tab's ?
+-- says it.
+local CROWN_FOR = table.freeze({
+	Kills = "the #1 of MOST KILLS (all time, weekly or daily)",
+	Wave = "the #1 of HIGHEST WAVE (all time, weekly or daily)",
+	Both = "whoever is #1 of MOST KILLS and of HIGHEST WAVE at once",
+})
+
+-- Where `cosmetic` comes from, as the COSMETICS tab's ? says it: `bundle` is the title of the offer that gives it, nil
+-- for none (ShopCore, which requires this module, works it out).
+function EquipmentCore.CosmeticFrom(cosmetic: TData.TCosmetic, bundle: string?): string
+	local board = cosmetic.Leaderboard
+	if board then return `Worn by {CROWN_FOR[board]}, and for a day after losing the spot.` end
+	if bundle then return `Comes with the {bundle}.` end
+	return "Not obtainable yet."
 end
 
 -- Where a piece comes from, as the screen's ? says it.

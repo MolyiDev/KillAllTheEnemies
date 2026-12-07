@@ -24,9 +24,12 @@ local BodyPoseController = require(script.Parent.BodyPoseController)
 local KeybindsController = require(script.Parent.KeybindsController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local boltFx = require(script.Parent.Parent.Utils.boltFx)
+local flareFx = require(script.Parent.Parent.Utils.flareFx)
 local crossbowSounds = require(script.Parent.Parent.Utils.crossbowSounds)
+local flareSounds = require(script.Parent.Parent.Utils.flareSounds)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
+local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local laserFx = require(script.Parent.Parent.Utils.laserFx)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
@@ -40,6 +43,7 @@ local AreaAimCore = require(ReplicatedStorage.GlobalShared.Core.AreaAimCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -62,6 +66,15 @@ local SOUND_GROUP = "Guns"
 local DrawnEnemiesQuery = EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy):cached()
 -- A long body's pieces (TEnemy.AimPieces) on top of its AimShape, which is only its trunk.
 local PiecedQuery = EnemyWorld:query(Components.CFrame, Components.AimPieces):with(Tags.Enemy):cached()
+
+-- The holds a gun is carried in (Viewmodel.md section 4): a spell carried in one kicks as a gun does.
+local GUN_HOLDS: { [TData.TGunHold]: true } = table.freeze({
+	Rifle = true,
+	Pistol = true,
+	Heavy = true,
+	Launcher = true,
+	Cannon = true,
+})
 
 local Tune = table.freeze({
 	AIM_RANGE = 1000,
@@ -243,6 +256,9 @@ WeaponController.SightParams = nil :: RaycastParams?
 -- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip).
 WeaponController.SpellCasters =
 	{} :: { [TData.TGunSpell]: (gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> () }
+-- A spell whose next shot waits for its last one (the Harpoon Gun's, out until it is reeled home): whether the local
+-- player's may fire now. A spell with none fires on its gun's FireInterval alone.
+WeaponController.SpellReady = {} :: { [TData.TGunSpell]: (gun: TData.TGun) -> boolean }
 -- Each shot of a gun whose hold poses itself and fires (Hold "Staff": StaffController), own or another's: the gun,
 -- its holder and the shot's count, for its motion.
 WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number) -> () }
@@ -780,6 +796,11 @@ local function muzzleFlash(gun: TData.TGun, muzzle: Attachment, isClose: boolean
 		boltFx.Release(muzzle, isClose)
 		return
 	end
+	-- A flare gun's smoke and its own case (flareFx): its case leaves the open chamber, not a port.
+	if flareFx.IsFlare(gun) then
+		flareFx.Muzzle(muzzle, isClose)
+		return
+	end
 	if gunFx.Muzzle(gunFx.KitFor(gun), muzzle, isClose, gun.HasCasing) then return end
 	flash(muzzle, isClose)
 end
@@ -887,6 +908,7 @@ local function drawShot(
 	local pierce = gun.Pierce or 0
 	local pelletDamage = gun.Damage / gun.Pellets
 	local isShoving = (gun.Knockback or 0) > 0
+	local flareTool = if flareFx.IsFlare(gun) then shooter:FindFirstChildOfClass("Tool") else nil
 	-- Where the last bolt stopped: a thunder strike comes down on the floor under it (TGun.Strike), as the server's.
 	local strikeAt: Vector3? = nil
 	table.clear(shovedBodies)
@@ -923,6 +945,8 @@ local function drawShot(
 			local tool = shooter:FindFirstChildOfClass("Tool")
 			if tool and boltFx.Shot(shooter, gun, tool, from, to, wall, entity, isClose) then continue end
 		end
+		-- A flare flies as the gun's own shell and burns where it stops (flareFx).
+		if flareTool and flareFx.Shot(gun, flareTool, muzzle, from, to, wall, entity, isClose) then continue end
 		if gun.Chain then
 			lightningFx.Bolt(from, to, isClose, if entity then bodyPoint(entity) else nil, wall ~= nil, leave)
 			strikeAt = to
@@ -999,23 +1023,26 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	shotCount = (shotCount + 1) % 65536
 	WeaponController.FiredAt = now
 	local spell = gun.Spell
+	local isClose = ViewmodelController.IsActive
+	local wasBeaming = gun.IsBeam == true and laserFx.IsOn(character)
 	if spell then
 		if spell == "Eye" then noteEye(head, target, shotCount, now, gun) end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast then cast(gun, character, target, shotCount, true) end
-		local kickDeg = kickOf(gun)
-		local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
-		CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
-		CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
-		return
+		-- One carried as a gun (the Harpoon Gun) kicks as a gun does; its caster draws everything that leaves it.
+		if not GUN_HOLDS[gun.Hold] then
+			local kickDeg = kickOf(gun)
+			local impulse = (Tune.KICK_PEAK_BASE + Tune.KICK_PEAK_PER_DEG * kickDeg) / RECOIL_PEAK_PER_IMPULSE
+			CameraController.SetRecoilSpring(Tune.RECOIL_FREQUENCY, Tune.RECOIL_DAMPING, Tune.RECOIL_ROLL)
+			CameraController.AddRecoil(impulse, impulse * Tune.KICK_SIDE_SHARE * random:NextNumber(-1, 1))
+			return
+		end
+	else
+		local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
+		local from = if muzzle then muzzle.WorldPosition else head
+		drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
+		if muzzle then muzzleFlash(gun, muzzle, isClose) end
 	end
-
-	local isClose = ViewmodelController.IsActive
-	local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool)
-	local from = if muzzle then muzzle.WorldPosition else head
-	local wasBeaming = gun.IsBeam == true and laserFx.IsOn(character)
-	drawShot(gun, character, from, head, target, shotCount, isClose, isFocused, muzzle)
-	if muzzle then muzzleFlash(gun, muzzle, isClose) end
 	-- A beam lighting punches the view as a heavy shot does; its ticks after are a stream's rumble.
 	if gun.IsBeam and not wasBeaming and laserFx.IsOn(character) then
 		punchView(Tune.BEAM_FOV_PUNCH, isFocused, now)
@@ -1168,9 +1195,11 @@ local function stepEffects(now: number)
 	tracers.Step()
 	gunFx.Step()
 	boltFx.Step()
+	flareFx.Step(TimeCore.EnemyClock)
 	lightningFx.Step()
 	laserFx.Step()
 	gunAction.Step(now)
+	harpoonAction.Step(now)
 	for model in focusedOthers do
 		local tool = model:FindFirstChildOfClass("Tool")
 		if tool then gunSpin.Drive(tool) end
@@ -1299,7 +1328,11 @@ local function step(dt: number)
 	WeaponController.AutoTarget = if hasAutoTarget then swept else nil
 
 	local isFiring = isTriggerDown or WeaponController.IsTouchTriggerDown or hasAutoTarget
-	if isFiring and now >= nextShotAt and WeaponController.CanFire() then
+	local spellReady = if (gun :: TData.TGun).Spell
+		then WeaponController.SpellReady[(gun :: TData.TGun).Spell :: TData.TGunSpell]
+		else nil
+	local isReady = spellReady == nil or spellReady(gun :: TData.TGun)
+	if isFiring and now >= nextShotAt and isReady and WeaponController.CanFire() then
 		nextShotAt = now + (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
 		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at. Mid sweep a shot
@@ -1365,6 +1398,12 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 		end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false) end
+		-- One carried as a gun (the Harpoon Gun) kicks its holder as a gun does.
+		if GUN_HOLDS[gun.Hold] and model and tool and model ~= LocalPlayer.Character then
+			local _, poseKick = kickOf(gun)
+			BodyPoseController.Kick(model, poseKick)
+			gunSpin.Kick(tool :: Tool)
+		end
 		return
 	end
 	local muzzle = if tool then getMuzzle(tool) else nil
@@ -1439,6 +1478,16 @@ WeaponController.OnStart = function()
 	boltFx.OnGather = crossbowSounds.Gather
 	boltFx.OnBlowDue = crossbowSounds.Blow
 	boltFx.BlowLeads = crossbowSounds.Tune.BLOW_LEADS
+	flareFx.OnLaunch = flareSounds.Launch
+	flareFx.OnLand = flareSounds.Land
+	flareFx.OnLit = flareSounds.Lit
+	flareFx.OnOut = flareSounds.Out
+	flareFx.OnRelease = flareSounds.Release
+	flareFx.OnRest = flareSounds.Rest
+	flareFx.OnCaseLand = flareSounds.CaseLand
+	flareFx.OnLeap = flareSounds.Leap
+	flareFx.OnIgnite = flareSounds.Ignite
+	flareFx.OnStep = flareSounds.Step
 	lightningFx.OnStrike = strikeLanded
 	lightningFx.OnHop = chainHopped
 

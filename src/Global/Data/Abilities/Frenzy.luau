@@ -24,15 +24,15 @@ local data: TData.TAbility = {
 	EmpoweredCooldown = 3,
 	Levels = {
 		{ { Stat = "Duration", Label = "LASTS", Value = 11 } },
-		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 550 } },
+		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 600 } },
 		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 75 } },
 		{
-			{ Stat = "Duration", Label = "LASTS", Value = 12.5 },
+			{ Stat = "Duration", Label = "LASTS", Value = 13 },
 			{ Stat = "Radius", Label = "CRATER SIZE", Value = 20 },
 		},
 		{
-			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 750 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 65 },
+			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 850 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 60 },
 		},
 	},
 }

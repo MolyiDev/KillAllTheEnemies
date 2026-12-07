@@ -32,6 +32,13 @@ function AbilitiesCore.ClassOf(classId: number?): TData.TClass
 	return CLASSES[classId or 0] or CLASSES[AbilitiesCore.DEFAULT_CLASS]
 end
 
+-- Whether `class` draws parts of its own on its players' bodies that SHOW / HIDE can take off (TProfile.HiddenMarks):
+-- its marks (TClass.Marks), or the broom a Witch rides on foot (an ultimate of the MidnightRide kind), which then comes
+-- only for the ride.
+function AbilitiesCore.HasMarks(class: TData.TClass): boolean
+	return class.Marks ~= nil or class.Ultimate.Kind == "MidnightRide"
+end
+
 -- The ultimate's slot: the one after the abilities.
 function AbilitiesCore.UltimateSlot(class: TData.TClass): number
 	return #class.Abilities + 1

@@ -160,8 +160,19 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Open", "Pick", "PickClass", "Close", "Upgraded", "Spam", "Refused", "Equipped" },
-		Class = { "Human", "Minotaur", "Lich" },
+		Moment = {
+			"Rest",
+			"Open",
+			"Pick",
+			"PickClass",
+			"Close",
+			"Upgraded",
+			"Spam",
+			"Refused",
+			"Equipped",
+			"MarksHidden",
+		},
+		Class = { "Human", "Minotaur", "Lich", "Witch", "Gargoyle" },
 		Owned = false,
 		-- The shown ability's level, and the Gems held.
 		Level = 2,
@@ -178,7 +189,7 @@ return {
 		local levels = { level, level, level }
 		local classId = EClassesIds[props.controls.Class()]
 		local owned = { [EClassesIds.Human] = true }
-		if props.controls.Owned() or moment == "Equipped" then owned[classId] = true end
+		if props.controls.Owned() or moment == "Equipped" or moment == "MarksHidden" then owned[classId] = true end
 		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
 		local paid = if moment == "Upgraded" then { at } elseif moment == "Spam" then { at, at + 0.15, at + 0.3 } else {}
 		local key = Classes.UpgradeKey(EClassesIds.Human, 1)
@@ -199,11 +210,16 @@ return {
 			ClassesToggledAt = source(if moment == "Open" or moment == "Close" then at else -math.huge),
 			ClassesPage = source("Classes"),
 			ClassesPageAt = source(-math.huge),
+			ClassesTabAt = source(-math.huge),
 			ShownClass = source(if moment == "PickClass" then EClassesIds.Human else classId),
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source(owned),
 			EquippedClass = source(if moment == "Equipped" then classId else EClassesIds.Human),
 			ClassEquippedAt = source(if moment == "Equipped" then at else -math.huge),
+			HiddenMarks = source(if moment == "MarksHidden" then { [classId] = true } else {}),
+			MarksAsked = source(0),
+			MarksChangedFor = source(if moment == "MarksHidden" then classId else 0),
+			MarksChangedAt = source(if moment == "MarksHidden" then at else -math.huge),
 			ShownAbility = source(if moment == "Pick" then 3 else 1),
 			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
@@ -215,6 +231,7 @@ return {
 			GemsGlyph = source(gemsGlyph),
 			Avatar = source(dummy()),
 			Doll = source(dummy()),
+			WornLooks = source({}),
 		}
 
 		-- Each press answered as it is made: the first ability's level rises and its Gems set off.
@@ -237,6 +254,8 @@ return {
 			PickAbility = noop,
 			UpgradeAbility = noop,
 			EquipClass = noop,
+			GetClass = noop,
+			ToggleMarks = noop,
 			PickClassesPage = noop,
 			Stir = noop,
 			PickClass = function(id: number)

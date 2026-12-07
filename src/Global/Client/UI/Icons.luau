@@ -2,7 +2,7 @@
 -- --upload writes the ids here. The icons are one white atlas, tinted where they are drawn; a name in Cells is a cell in Icons.json.
 local Icons = {}
 
-Icons.IMAGE = "rbxassetid://128300076561529"
+Icons.IMAGE = "rbxassetid://72861798138414"
 Icons.CELL_SIZE = Vector2.new(128, 128)
 
 -- The streaks the panels' faces wore before the glass look (2026-12-01): no screen draws them now, only stories still
@@ -60,6 +60,8 @@ Icons.Cells = table.freeze({
 	Ticket = Vector2.new(512, 256),
 	-- The index screen's MONSTERS card (BOSSES' is Boss).
 	Zombie = Vector2.new(640, 256),
+	-- Roblox Plus's own mark (icons.py's plus(), Roblox's emoji font): a weapon members get free.
+	Plus = Vector2.new(768, 256),
 })
 -- The weapons screen's stage floor (icons.py's floor()): his ellipse at 1:1, its ring opaque and its fill at a
 -- quarter, so FLOOR_TRANSPARENCY puts both at his strengths.
@@ -192,15 +194,16 @@ Icons.Pictures = table.freeze({
 	Greaves = table.freeze({ Image = "rbxassetid://84093583395783", Offset = Vector2.new(256, 768) }),
 	Amulet = table.freeze({ Image = "rbxassetid://84093583395783", Offset = Vector2.new(512, 768) }),
 	ClassMinotaur = table.freeze({ Image = "rbxassetid://84093583395783", Offset = Vector2.new(768, 768) }),
-	ClassLich = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(0, 0) }),
-	PassiveHorns = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(256, 0) }),
-	PassiveDoom = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(512, 0) }),
-	AbilityBullRush = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(768, 0) }),
-	AbilityGhostAxe = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(0, 256) }),
-	AbilityFrenzy = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(256, 256) }),
-	AbilityCorpseLance = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(512, 256) }),
-	AbilityGraveGrasp = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(768, 256) }),
-	AbilityDoomsday = table.freeze({ Image = "rbxassetid://130789545658548", Offset = Vector2.new(0, 512) }),
+	ClassLich = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(0, 0) }),
+	PassiveHorns = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(256, 0) }),
+	PassiveDoom = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(512, 0) }),
+	AbilityBullRush = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(768, 0) }),
+	AbilityGhostAxe = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(0, 256) }),
+	AbilityFrenzy = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(256, 256) }),
+	AbilityCorpseLance = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(512, 256) }),
+	AbilityGraveGrasp = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(768, 256) }),
+	AbilityDoomsday = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(0, 512) }),
+	PassiveDoomWhite = table.freeze({ Image = "rbxassetid://107488254162192", Offset = Vector2.new(256, 512) }),
 })
 -- END Pictures
 

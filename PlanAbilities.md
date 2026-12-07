@@ -7,7 +7,10 @@ class: `Data/Classes/Human.luau` listing `Data/Abilities/`, each ability's code 
 **The Minotaur is built too** (2026-12-04, seen in ror only, unplayed: its section below has what was built and what
 is not checked). **The Lich is built** (2026-12-05, seen in ror only, unplayed, its models and clips uploaded: its
 section below). **The Witch is built** (2026-12-05, seen in ror, cast in a Lobby playtest by probe, its models uploaded; riding her
-broom all the time from the same evening, seen in ror only: its section below). The other classes are design only.
+broom all the time from the same evening, seen in ror only: its section below). The other classes are design only;
+the next two to build are the Bog Monster (Rare) and the Gargoyle (Epic), picked 2026-12-06. **The Gargoyle is built**
+(2026-12-06: its statue, clips and effects in the game, cast in a Lobby and a Game playtest by probe, its looks not seen
+by the user, its sounds silent: its section below).
 
 ## The old Game place
 
@@ -57,8 +60,9 @@ Monsters hunting monsters: everybody starts Human, and unlocking a class reads a
 - **A class above Rare (Epic, Legendary, Mythic) also has a passive** (the user's, 2026-12-04), one that shows on
   screen every time it acts, never only a number going up. The Minotaur is Legendary and the Lich Mythic (the
   user's, 2026-12-05: the Lich's passive helps the whole team, it is the stronger against bosses, and its fantasy and
-  effects are bigger); whether the Zombie, Ghost, Vampire, Werewolf, Witch and Bog Monster get one follows the
-  rarity they end up at.
+  effects are bigger). The Witch is Uncommon and the Bog Monster Rare, with none; the Gargoyle is Epic, with one
+  (the user's, 2026-12-06). Whether the Zombie, Ghost, Vampire and Werewolf get one follows the rarity they end up
+  at.
 
 ## Human (crowd killer, plus one utility)
 
@@ -75,8 +79,8 @@ Humans are the only class with no powers, so their power is gadgets.
   1. **Target:** hold up a remote; a thin red pixel dot tracks the ground and a faint guide beam drops from the sky
      for about a second.
   2. **Fire:** a fat white-core beam slams down: flash, a square shockwave ring, heavy screen shake.
-  3. **Hunt:** for about 6 s, it goes after the nearest boss in reach, else the thickest crowd, on its own at a capped
-     speed, while the caster keeps shooting. Damage per tick
+  3. **Hunt:** for about 4 s (6 until 2026-12-07, Balance.md section 15), it goes after the nearest boss in reach,
+     else the thickest crowd, on its own at a capped speed, while the caster keeps shooting. Damage per tick
      above 4x a normal enemy's health, so they hit the overkill burst and blow apart into bricks instead of
      ragdolling.
   4. **End:** the beam thins to a line and fades, leaving glowing embers on the ground.
@@ -283,14 +287,153 @@ Combo with the Witch: her Cauldron heals the players, his Bloom heals what they 
   `DefenseService.GetInRadius`), so Bloom would rarely have anything to mend. Turrets become targets as barricades
   are.
 - **Other classes need placements with health** to mend: the Witch's Cauldron has it. Nobody places barricades now
-  (Human has none; Survive a Million Monkeys gives them to its starting class): a melee placing class (a Gargoyle's
-  statues was proposed) is still to design.
+  (Human has none; Survive a Million Monkeys gives them to its starting class): the Gargoyle's statues are that
+  (its section below).
 - **"Almost infinite" still has a limit** a player and a match for the frame's sake (`TDefense.MaxPerPlayer` is 4
   today): measure how many a match holds beside 255 bodies before picking it.
 - Repairing another player's placement could pay the Bog Monster a little Gold (proposed, not decided).
 
-Rarity is still to pick for both (Survive a Million Monkeys has the Medic Uncommon, the Engineer Rare); above Rare
-either needs a passive.
+**Rare, with no passive** (the user's, 2026-12-06): the one rank left free below Epic, and Survive a Million Monkeys'
+Engineer is Rare as its Medic is Uncommon (the Witch). No passive keeps a kit that is already big (the plant, its
+levels, turrets monsters bite, Bloom's mending) from growing, and a class the team wants should be common in a
+match. How a class that is not in a bundle is unlocked (a Gems price?) is still to pick: today only bundles and the
+console's `class pick` give one.
+
+**Models it needs** (none made yet):
+
+- **Worn by every player of the class** (the equipment kit, 0.125 studs a pixel, as the Minotaur's horns and tail):
+  the moss over the shoulders, and the vines round the arms, limb pieces that grow with the arm. The drip at the feet
+  is an effect.
+- **The Spitter Pod's plant**, the class's main model: a snapping carnivorous plant out of the floor in pieces posed
+  by code (head, jaws, stalk, leaves), as the Lich's rigs are: the jaws snap on each spit, the stalk aims, the leaves
+  sway. **A look for each Gold level** (the turret has 3 upgrades: 4 looks, bigger with more teeth and leaves), one
+  table of numbers in one generator. Never a skinned mesh: a garden is many of them beside 255 bodies.
+- **The seed** it is tossed as (also Spitter Pod's card), and **the thorn** it spits (a small mesh, or only an effect).
+- **Bloom's vines and flower**: a few vine pieces that crawl over a structure, and a flower whose petals open on
+  joints. Its roots' ripple through the floor is `brokenFloor`.
+- **Overgrowth's jungle**: 3 to 5 plants that burst out round the team and wither after its 10 s (big leaves, a fern,
+  a coil of vine, a giant flower). Its plants at twice their size are the Spitter Pods scaled.
+- Not models: the class's emblem and the cards of Bloom and Overgrowth. The Spirit Bolt Turret's model is not reused;
+  its data in `DefenseService` gives the pod its levels and health.
+- **Still to pick**: its style (the pack's few boxes, as the Cauldron, or the bosses' flat style, as the giant
+  skeleton: a plant with a mouth reads as a creature, the flat style recommended), and its looks by level, shown as 3
+  or more side by side first.
+
+## Gargoyle (crowd killer through its statues)
+
+Designed 2026-12-06, the placing class the Bog Monster mends for (the user's pick over a Golem pulling up stone
+pillars and a Mummy standing up sarcophagi). **Epic, so it has a passive.** It places walls of stone, and its walls
+are its damage; it pairs with the Bog Monster: the Gargoyle builds, Bloom mends.
+
+- **Passive: Stone Heart.** A monster that bites one of your statues, or you (the user's, 2026-12-07: "he himself is
+  a gargoyle statue too"), has stone chips knocked off it and is slowed, seen every time it bites.
+- **Q: Stone Ward.** A gargoyle statue drops out of the sky where you aim, shoves the monsters it lands among back and
+  blocks the way: a barricade with health (melee bodies already bite barricades), so it is chewed and Bloom mends it.
+  With nowhere to stand it, it still drops and lands as a blow: a press always acts.
+- **E: Shatter.** Every statue of yours cracks and fires stone shards at the monsters round it.
+- **Ult: Awakening.** Your statues' eyes light up, they come alive and swoop onto the thickest crowds. For 10 s
+  **Stone Ward is free and lands at once**.
+
+It keeps the kit's rules: no turrets (the Bog Monster's), nothing that holds a body in place (the Foam Cannon's), no
+leap (Pounce's and Frenzy's).
+
+**As built (2026-12-06)**, numbers in `Shared/Core/GargoyleCore` and `Data/Abilities/StoneWard`, `Shatter`,
+`Awakening`; class `Data/Classes/Gargoyle` (id 6, Epic, no bundle: the console's `class pick` gives it):
+
+- **The statues are a leaf** (`AbilityService/Statues`): Stone Ward drops them, Shatter fires them, Awakening flies them,
+  the Stone Heart answers their bites, and no kind reads another. A standing statue is a **ward** of the field's
+  (`TField.PlaceWard`, `RemoveWard`, `WardSpot`): in a match `DefenseService.PlaceWard`, a barricade with no model of
+  its own (blocks its 2 x 2 nav cells, sits on the cells' corners, is the barricade field's source, takes blasts and
+  boss rams, and each bite is told to it with its biter: `DefenseService.Damage`'s new third argument); in the range a
+  wall that blocks nothing. **A statue never breaks by itself** (the user's, 2026-12-06): only bitten through, or a
+  ninth's replacing it. Every client draws them (`Client/Utils/statueFx` on
+  `gargoyleFx`, the kit `Effects.GargoyleFx`, Assets/effects/gargoyle).
+- **Stone Ward**: 30 Gold (+8 a cast, the step growing 1 a cast), 5 s, reach 60. Falls 0.55 s from 46 studs holding its
+  Land clip's first frame, lands as a blow (70, 9 studs, tossed and shoved out), stands with 300 health times the wave's
+  blows (`TField.WaveScale`: as long against wave 45's bites as wave 1's), facing away from its Gargoyle. Nowhere
+  to stand: it lands as the blow and crumbles. A ninth breaks the oldest. Empowered: 0.2 s drop, free, back in 0.5 s.
+- **Shatter**: 40 Gold, 8 s. Every statue standing as stone plays Shatter and on its Fire beat (0.48 s) throws 5 shards
+  (70 each), one a body, nearest first within 30 studs; spares land round it; dealt 0.3 s later as they arrive.
+  None standing: 4 from the Gargoyle's own chest.
+- **Awakening**: 90 kills, 10 s. **Casting it makes every statue of its Gargoyle's whole again** (the user's,
+  2026-12-06: `TField.RestoreWard`). Each stone statue wakes 0.12 s after the last; each hunts the thickest unclaimed crowd
+  within 70 studs of its plinth (a boss counts as 6 more), flies there at 55 studs/s when over 26 away, swoops (260 in
+  11 studs, tossed and shoved), chains to the next on the clip's Chain beat, flies home and settles when time is up.
+  Asleep or awake it cannot be bitten through while off its plinth (bites take nothing then). None standing: one drops
+  at its Gargoyle's side and wakes as it lands.
+- **Stone Heart**: a bite on a statue costs the biter 14 (in the owner's name) and 55% of its speed for 2.5 s; every
+  client sees chips fly into the biter's face and the statue knocked (Hit, HitLeft, HitRight by where the biter is).
+  **A bite on the Gargoyle costs the same** (2026-12-07): every monster's blow aimed at them, the hurt window's too
+  (`CharacterService.OnStruck`; in the range each biter's blow), through `AbilityService.Struck` to the passive, which
+  counts it as a bite from a living non-boss whose feet are within `GargoyleCore.Heart.REACH` (8, past its half width)
+  and `HEIGHT` of the Gargoyle's middle: a spit or a warned area from afar breaks no teeth. Every client sees chips off
+  their chest into the biters' faces (`Abilities.GargoyleBitten`, `statueFx.CharacterBitten`, the `StatueChip` cue).
+- **Sounds**: shipped 2026-12-07 (Sounds.md, the Gargoyle class; `Assets/sounds/Review/Gargoyle/`), with a wingbeat on every downstroke and a brake on a flight's stop.
+- **Its wings and flight** (2026-12-07, round 2 the same day, played in a Lobby playtest by probe; Models.md 62,
+  Animations.md 46, VFX.md 78):
+  every Gargoyle showing its wings wears them (`Marks`) and flies on them instead of walking, a stud over the floor as
+  the Lich and the Witch do (drawn only), the wings beating on the body's own clock and never stopping
+  (`BodyPoseController/Wingbeat`: slow hovering, harder going, fastest in the air, one hard stroke flared on a stop and
+  a landing), an upright bat's and a dragon's stroke (a high V, then down and forward round the body with the hand folded forward on its skin's crease, up folded), the hand trailing the arm, the body bobbing on each downstroke, its
+  steps hushed. Each downstroke
+  is heard (`StatueFlap`) and blows the floor's dust out under it; a hop is `StatueLeap`, a push off `StatueWings`, a
+  landing and a stop `StatueBrake`. The casts move them (Stone Ward a hard stroke, Shatter clenched then thrown open,
+  Awakening raised wide), and so do a blow and a kill. SHOW / HIDE takes the wings off and the body walks.
+- **Not done**: the class's emblem and passive icon (Human's stand in); a health readout for a bitten statue (for Bloom); the bench of 32 statues awake beside a crowd. Numbers set against the other classes on 2026-12-07
+  (Balance.md section 15).
+
+**Models it needs** (the statue modelled 2026-12-06, round 2, Models.md section 57: `Assets/models/Abilities/Gargoyle`,
+in the user's Blockbench, not uploaded; the rest not made). **As built it is ONE skinned mesh on 18 bones, 1,915
+triangles, with four perched poses of the one mesh so no two statues need stand alike, and the same model from the
+moment it lands to the moment it is destroyed** (the user's, 2026-12-06: no looks of damage; how a player sees which
+statue needs a Bloom is the game's to show, not the model's) (the user's, 2026-12-06: the ultimate
+wakes every statue, "make sure it's the most optimized it can be"), not the pieces a bone each that the lines
+below first asked for.
+
+**8 statues a player** (the user's, 2026-12-06, from an estimate: 32 in a match of four Gargoyles). A ninth crumbles
+the player's oldest, during Awakening too: its free, instant Stone Ward would otherwise put dozens down in 10 s. The
+estimate, from the A13 phone captures (`performance/ingame-2026-11-08`) and the statue's counts, not yet measured in
+the engine:
+
+- **Standing**, a statue is only drawn (no Animator, no Highlight, so the 255 cap is untouched): 1,595 to 1,984
+  triangles, about 4 zombies. 32 is about +50% on a full crowd's triangles, 60 doubles them.
+- **Awake**, about 0.02 ms of the A13's Animator step a statue (0.011 ms measured an animated body, 18 bones against
+  a zombie's ~10): 32 is about 0.6 ms, the phone's whole capped enemy animation again. The swoops' and slams' effects
+  (craters, shards, server-moved bodies) are the bigger spike and go through `fxBudget`.
+- **Only the nearest awake statues play clips**, as enemies do (`EnemiesController`'s animated set, its distance and
+  count scaled by `GraphicsQualityController.Scale()`): the rest swoop as a rigid pose moved by their Root alone.
+- Shadows stay on: the Low tier already turns `GlobalShadows` off, so turning a statue's off would cost only the
+  players who asked for the best graphics (the user's, 2026-12-06).
+- Still to do: bench 10, 30 and 60 standing and awake beside a crowd in Studio once the statue is exported.
+
+- **The statue**, the class's main model: a crouching gargoyle on a plinth, wings folded, claws over the plinth's edge,
+  snarling, its eyes and cracks what glows. In pieces posed by code (head, jaw, both wings, both arms, body, plinth),
+  as the Lich's rigs are: one model stands still as a wall, cracks and glows before Shatter, comes alive in Awakening
+  (wings spread, a roar, a swoop, a slam: poses, no second model) and falls apart piece by piece when it breaks.
+  ~~It shows its damage~~ (chips gone and cracks in about 3 steps as its health drops: built, then taken out on the
+  user's word, 2026-12-06: one model from start to destroyed), so a player sees which ones
+  need a Bloom. Its base is whole 2-stud cells (it blocks nav nodes as a barricade does), and it stands over a
+  monster's head. In the bosses' flat style (a creature, not a prop): grey stone, the class's own colour in its eyes
+  and cracks (amber proposed: violet is the Lich's, red the Witch's, green kept for the Bog Monster and the Zombie).
+- **Worn by every player of the class: stone wings** (the user's pick, 2026-12-07, from six pictures of demon wings).
+  Modelled the same day (Models.md section 62, `Assets/models/Equipment/blocky/make_wings.py`: a fan of four clawed
+  fingers a wing that folds behind the back and opens to 13 studs, jointed at the shoulder and at every finger);
+  uploaded and flown on the same day (above, "Its wings and flight"). First words: small stone wings folded high on the shoulder
+  blades, or a crust of stone over the shoulders and forearms. The wings risk what the Witch's broom on the back did (it fought the guns carried
+  there): rendered both and together, on an avatar with a gun on its back, for the user to pick.
+- Not models: Shatter's shards and Stone Heart's chips (the brick bursts in stone), the landing (`brokenFloor`), and the
+  cards (the statue for Stone Ward, cracked for Shatter, wings spread and eyes lit for Awakening). The emblem is to
+  draw.
+- **Order of work**: the statue (one look, the user's 2026-12-06: "make it how you think it would best for the style
+  of the game"; as built: amber, the Stone Heart a gem in its chest, a ward stone in each face of its pedestal, no looks of damage, the poses
+  `Perched` and `Awake`), then the worn mark, then the statue's export as one skinned mesh, its clips, and the bench of its limit.
+- **Rigged and animated 2026-12-06** (Animations.md section 44: `Assets/models/Abilities/Gargoyle/anim`, films in
+  `preview/clips`, FBX in `fbx/`; not judged by the user, not uploaded, nothing in the game). Thirteen clips on the 18
+  bones: `Land` (Stone Ward's drop), `Hit` / `HitLeft` / `HitRight` (bitten), `Shatter` (its shards go on `Fire`),
+  and for Awakening `Wake`, `Hover`, `Fly`, `SwoopLeft` / `SwoopRight` (a stoop onto the crowd, feet first, back up to
+  the hover) and `Settle` (back onto the plinth and stone again), with `Crumble` and `CrumbleAir` for a statue
+  destroyed standing or awake. The plinth is never moved by a clip; the game moves an awake gargoyle across the floor
+  and the clips hold its heights. The four perched poses are bone turns in `clips.json`.
 
 ## Minotaur (carries the team by moving the crowd; the Minotaur bundle's)
 
@@ -440,7 +583,7 @@ the Doomed one, and Doomsday dooms a whole line, guards the Lich and leaves its 
   "didn't leave any piles of bones so there is no point on making them raise from there"); the first build counted
   every death within 6 s, and refused the press with nothing lying near. Each spike flies at a Doomed body the spikes
   before it will not have killed, else the nearest living one to where it burst out (50 studs round the caster), and
-  is dealt as it lands (50 a spike): the floor cracks open in a crater where it comes up and it is driven up out of it
+  is dealt as it lands (65 a spike, since 2026-12-07: Balance.md section 15): the floor cracks open in a crater where it comes up and it is driven up out of it
   to hang 5.5 studs over the floor (over the crowd's heads), 0.42 s before the first flies; then 0.045 s apart each
   climbs and dives on a curve through its body into the floor at its feet, the flat way and 12 studs at 120 studs a
   second (0.3 to 0.85 s), a crater where it goes in. It quivers, stands 1.1 s and sinks back into the floor over 0.5
@@ -467,7 +610,7 @@ the Doomed one, and Doomsday dooms a whole line, guards the Lich and leaves its 
   dust, a glowing square, a chunk of floor stood up either side (half the time a second further out) and bricks
   thrown off both sides and ahead. **No warning on the floor** (the user's: telegraphs only for "things that the
   player can be 'where this will land?'").
-  The palm's blow: 160 on everything within 7 studs of the palm's middle (1.5 past it), the
+  The palm's blow: 200 (160 until 2026-12-07) on everything within 7 studs of the palm's middle (1.5 past it), the
   survivors thrown up. What it kills is pulled under on each client (`Client/Utils/sinks`, a corpse that goes down
   as it stood) and the first 8 leave a pile of bones for 14 s. The hand is the model at Radius / 7 (level 6: 9.5).
   Its Smash pose as modelled leaves the palm 6.5 studs up: the code tips the forearm 26 degrees further.
@@ -485,9 +628,9 @@ the Doomed one, and Doomsday dooms a whole line, guards the Lich and leaves its 
   17 studs of another guard (any Lich's) nor, while the ray burns, within 8 studs of its sides, and strikes the crowd
   once within 14 studs, glided up to 6 more to put the blow on it (never nearer another guard): a swing left, a swing
   right, a slam in turn. With nothing to hunt it goes back beside its Lich, and never further than 75 studs from them.
-  A swing deals 140 on a band 16 by 6.8 studs 10.4 ahead and rakes the survivors 7 studs aside; a slam 224 round each
-  fist (4.8 studs, 5.2 either side, 11 ahead) and throws them up. Where they are is told ten times a second
-  (`DoomsdayGuardsMoved`), and every client carries them on between words. At most 4 guards stand in the place. **The
+  A swing deals 160 (140 until 2026-12-07; 190 and 240 by level) on a band 16 by 6.8 studs 10.4 ahead and rakes the
+  survivors 7 studs aside; a slam 1.6 of it (256) round each fist (4.8 studs, 5.2 either side, 11 ahead) and throws
+  them up. Where they are is told ten times a second (`DoomsdayGuardsMoved`), and every client carries them on between words. At most 4 guards stand in the place. **The
   ultimate's bar holds full until the first one hunts** (`GUARD_AT`, 2.0 s in) and burns down over their 10 s.
   The ray charges from the cast in a ball before the Lich (4.5 studs ahead, 4 up) and is fired 2.5 s in along the
   caster's aim (0.35 s later the server fires it the way the body faces): level, 14 studs wide (10 before the user's
@@ -567,7 +710,23 @@ client, with the same floor, hitbox and speed as anybody (the body is lifted in 
 - **Still to do**: a playtest on a real avatar (the legs' and arms' angles were judged on the stand-in only); a sound
   round for the glide (it is silent: a soft hover, its landing and its push off).
 
-**The bone crown** (designed 2026-12-05, not built): a jagged circlet of bone floating over every Lich's head, turning
+**The crown is modelled** (2026-12-06;
+`Assets/models/Equipment/blocky/make_crown.py`, Models.md section 53), from four pictures the user sent and in the
+equipment kit's pixel, not the flat blocks the design below asked for (it is worn on a player, beside the Phylactery
+and under the same rules as the horns): an iron band between gold lines, a violet stone in each of its four crests,
+six bone tusks with violet points, and the soul crystal floating over the front crest, a group of its own to bob and
+turn.
+
+**The crown is built** (2026-12-06, filmed in ror, played in a Lobby playtest by probe; the user asked for it "the
+most satisfying and juicier it can be"): uploaded with its glow mask (Models.md 53), worn by every Lich as a class
+mark (`Data/Classes/Lich`'s `Marks`), moved by `EquipmentWearController/Crown`, its effects VFX.md 72. It floats over
+the head on springs, burns at its six points, breathes its glow and light, and answers its Lich: every kill's soul
+flies into its crystal, a cast hops and twirls it ablaze, the Doom mark landing nods it toward the body, a blow knocks
+it, Doomsday lifts it high spinning and blazing until the guards fall, and it forms out of nothing as the body comes
+in. Not done: sounds (none named), the classes screen's copy (worn still, at rest), anything when its Lich goes down
+(it only stops burning).
+
+**The bone crown** (designed 2026-12-05): a jagged circlet of bone floating over every Lich's head, turning
 slowly, a cold violet soul flame on each point. It is the lich's sign and reads from behind and above, where the third
 person camera sits all match.
 

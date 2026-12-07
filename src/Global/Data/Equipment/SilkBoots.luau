@@ -14,6 +14,8 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "Duration", Value = 0.2 } },
 	Trick = "SilkTrail",
 	ModelName = "SilkBoots",
+	Colors = { "Silk", "Bone", "Straps", "Neon" },
+	Glow = "Neon",
 	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.05 },
 	Set = "Brood",
 }

@@ -96,7 +96,12 @@ return {
 			"PoisonFlask",
 			"LightningStaff",
 			"RocketLauncher",
+			"Fireball",
+			"FlareGun",
+			"DoubleAxe",
 		},
+		-- Whether the player is a Roblox Plus member: the Flare Gun's slab reads CLAIM FREE, else GET ROBLOX PLUS.
+		Plus = { "No", "Member" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -156,6 +161,7 @@ return {
 			ShownAt = source(-math.huge),
 			ShownFor = source(0),
 			Gems = source(GEMS),
+			IsPlusMember = source(props.controls.Plus() == "Member"),
 			Pending = source(nil),
 			BoughtGun = source(if isBuy then EGunsIds.Uzi else 0),
 			BoughtAt = source(if isBuy then at + FLIGHT else -math.huge),
@@ -237,7 +243,7 @@ return {
 				PickTier = noop,
 				Select = noop,
 				PickLook = noop,
-				Buy = noop,
+				Get = noop,
 				Upgrade = noop,
 				Equip = noop,
 				Show = noop,

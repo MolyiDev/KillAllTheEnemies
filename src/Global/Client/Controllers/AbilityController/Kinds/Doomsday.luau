@@ -11,6 +11,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local doomFx = require(script.Parent.Parent.Parent.Parent.Utils.doomFx)
@@ -304,6 +306,7 @@ ServerNetworkAbilities.DoomsdayCalled.On(
 	function(casterId: number, at: Vector3, way: Vector3, guards: number, guardSeconds: number)
 		doomsdayFx.Call(casterId, casterId == Local.Id, at, way, guards, guardSeconds)
 		doomRayFx.Charge(casterId, at, way)
+		EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Rise")
 		if casterId == Local.Id then return end
 		local model = Cues.ModelOf(casterId)
 		local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
@@ -318,6 +321,7 @@ ServerNetworkAbilities.DoomsdayRay.On(
 		local mine = own
 		if casterId == Local.Id and mine then mine.IsSent = true end
 		doomRayFx.Fire(casterId, feet, way, reach, halfWidth)
+		EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Fire")
 	end
 )
 
@@ -327,9 +331,12 @@ ServerNetworkAbilities.DoomsdayGuardsMoved.On(doomsdayFx.Move)
 
 ServerNetworkAbilities.DoomsdayStruck.On(doomsdayFx.Strike)
 
+ServerNetworkAbilities.DoomsdayGuardDied.On(doomsdayFx.Died)
+
 ServerNetworkAbilities.DoomsdayEnded.On(function(casterId: number, isCollapse: boolean)
 	doomsdayFx.End(casterId, isCollapse)
 	doomRayFx.Cancel(casterId)
+	EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Settle")
 	if casterId == Local.Id then forget() end
 end)
 

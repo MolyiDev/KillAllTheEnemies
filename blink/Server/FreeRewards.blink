@@ -1,0 +1,15 @@
+-- To one player: the free rewards claimed (FreeRewardsCore.Mask), once their profile loads and after every claim.
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+-- To one player, after every Claim and in the same frame as the State and the profile it changed: the claim's index,
+-- how it went (FreeRewardsCore.Status) and the Gems it paid (0 unless it was paid).
+event Claimed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u32)
+}

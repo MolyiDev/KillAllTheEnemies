@@ -104,6 +104,7 @@ return {
 			ClaimedGems = source(0),
 			ClaimedGun = source(0),
 			ReadyAt = source(enteredAt),
+			FocusDay = source(0),
 			Refused = source(0),
 			RefusedAt = source(-math.huge),
 		}

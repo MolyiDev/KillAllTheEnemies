@@ -40,6 +40,9 @@ local HashRecords = EnemiesSpatialHash.Records
 
 local K_FORCE = 100
 local SPEED_CAP = 50
+-- A body carried (EnemyMovementService.Carry: a charge's heap, a harpoon's shaft) is taken where it is put, as fast as
+-- what carries it goes.
+local CARRIED_SPEED_CAP = 150
 local VEL_ALPHA = 0.165
 local MAX_FALL_SPEED = -75
 local GRAVITY = Workspace.Gravity
@@ -105,6 +108,9 @@ export type TTick = {
 	-- Bodies walking slowed (EnemyMovementService.Slow): the share of their speed each walks at. Optional: a harness's
 	-- tick leaves it out.
 	Slows: { [any]: number }?,
+	-- Bodies being carried (EnemyMovementService.Carry), each to where: they move at CARRIED_SPEED_CAP, not SPEED_CAP.
+	-- Optional: a harness's tick leaves it out.
+	Carries: { [any]: vector }?,
 	-- Barricades, parallel arrays: id, centre (feet level), half-size (x, height, z).
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
@@ -407,6 +413,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local veers = tick.Veers
 	local ways = tick.Ways
 	local slows = tick.Slows
+	local carries = tick.Carries
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
 	local dt = tick.Dt
@@ -684,9 +691,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		local mag = sqrt(walkVelX * walkVelX + walkVelZ * walkVelZ)
-		if mag > SPEED_CAP then
-			walkVelX *= SPEED_CAP / mag
-			walkVelZ *= SPEED_CAP / mag
+		local cap = if carries and carries[entity] then CARRIED_SPEED_CAP else SPEED_CAP
+		if mag > cap then
+			walkVelX *= cap / mag
+			walkVelZ *= cap / mag
 		end
 
 		if isHeld then

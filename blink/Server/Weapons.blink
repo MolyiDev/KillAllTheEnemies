@@ -40,6 +40,51 @@ event Chained {
 	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
 }
 
+-- To everybody: a harpoon fired (TGun.Spell "Harpoon", HarpoonCore). (shooter, its shot count, the head it left from, the
+-- unit way it flies, how far out it stops, the bodies on its line in the order it meets them, and how far out each is
+-- met). Every side times the flight from these: each body is reached on its own beat and the slam lands when the tip
+-- gets to the stop. In the lobby's range the ids are its dummies' indices.
+event Harpooned {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, Vec.Type, f32, EnemyInstanceId.Type[], f32[])
+}
+
+-- To everybody: a Skull Staff's hunt (TGun.Spell "Skulls", SkullStaffCore.Plan). (shooter, its cast count, where the
+-- skulls leave from: the eye for a cast, the Death's Head's stop for its swarm; whether it is the Death's Head's swarm;
+-- every skull's bites, in order, as the bodies it bites and how many thousandths of a second after the hunt began each
+-- bite lands). In the lobby's range the ids are its dummies' indices.
+struct SkullHunt {
+	Ids: EnemyInstanceId.Type[],
+	Beats: u16[],
+}
+
+event Skulled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, boolean, SkullHunt[])
+}
+
+-- To everybody: a Skull Staff's Death's Head let out (SkullStaffCore.HeadLine). (shooter, its cast count, where it sets
+-- off, its flat unit way, how far it flies). Every side flies it from these on the cast's clock.
+event DeathsHead {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, Vec.Type, f32)
+}
+
+-- To everybody: the bodies a Death's Head just closed its jaws on, sent before their blow so what it kills is
+-- swallowed. (shooter, its cast count, the bodies). In the lobby's range the ids are its dummies' indices.
+event Chomped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, EnemyInstanceId.Type[])
+}
+
 -- To everybody else: a character's aim button held or let go (Weapons.Focus), so its minigun's barrels wind up before
 -- the first shot as they do in the shooter's hands. (shooter, focused)
 event Focused {

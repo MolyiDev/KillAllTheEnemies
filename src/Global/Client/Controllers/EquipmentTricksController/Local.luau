@@ -50,7 +50,9 @@ type TGlow = {
 	FlareSeconds: number,
 }
 
-local glows: { [SurfaceAppearance]: TGlow } = {}
+-- By handle, never by appearance: a repaint (lookPaint) swaps the appearance a handle wears, and the glow goes on in
+-- whichever it wears now.
+local glows: { [BasePart]: TGlow } = {}
 
 -- The moving parts of what `character` wears jolted as a trick goes off (EquipmentWearController's Joints: a stomp
 -- slams the tail and snaps the jaw, a roar opens the jaw for `seconds` and lashes the tail).
@@ -112,6 +114,12 @@ function Local.PlayBrood(name: string, at: Vector3)
 	SoundsCore.PlayWorldNamed(Tune.BROOD_SOUNDS, name, at)
 end
 
+-- The colour `character`'s piece doing `trick` has its glow painted, which its effects are thrown in (the kits'
+-- Painted); nil for its own.
+function Local.GlowOf(character: Model, trick: TData.TEquipmentTrick): Color3?
+	return EquipmentWearController.GlowOf(character, trick)
+end
+
 -- The characters drawn wearing the piece that does `trick`, into `into`.
 function Local.Wearing(trick: TData.TEquipmentTrick, into: { Model }): { Model }
 	return EquipmentWearController.Wearing(trick, into)
@@ -167,12 +175,16 @@ function Local.Shake(at: Vector3, preset: { number }, scale: number?)
 	CameraController.Shake(preset[1] * share, 4 * seconds / Tune.SWINGS, seconds)
 end
 
-local function glowOf(surface: SurfaceAppearance): TGlow
-	local glow = glows[surface]
+-- The glow of the handle `surface` is on; nil for one on no handle. Its rest is read the first time, while no glow of
+-- ours is on it.
+local function glowOf(surface: SurfaceAppearance): TGlow?
+	local handle = surface.Parent
+	if not handle or not handle:IsA("BasePart") then return nil end
+	local glow = glows[handle]
 	if glow then return glow end
 	local rest = surface.EmissiveStrength
 	glow = { Rest = rest, Hold = nil, Pulse = 0, Level = rest, FlarePeak = 0, FlareAt = 0, FlareSeconds = 1 }
-	glows[surface] = glow
+	glows[handle] = glow
 	return glow
 end
 
@@ -180,6 +192,7 @@ end
 function Local.Flare(character: Model, trick: TData.TEquipmentTrick, peak: number, seconds: number, now: number)
 	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
 		local glow = glowOf(surface)
+		if not glow then continue end
 		glow.FlarePeak, glow.FlareAt, glow.FlareSeconds = peak, now, seconds
 	end
 end
@@ -189,16 +202,18 @@ end
 function Local.Hold(character: Model, trick: TData.TEquipmentTrick, level: number?, pulse: number?)
 	for _, surface in EquipmentWearController.SurfacesOf(character, trick) do
 		local glow = glowOf(surface)
+		if not glow then continue end
 		glow.Hold, glow.Pulse = level, pulse or 0
 	end
 end
 
--- Once a frame: every glow moved toward its level, and the settled ones let go.
+-- Once a frame: every glow moved toward its level on the appearance its handle wears now, and the settled ones let go.
 function Local.StepGlows(dt: number, now: number)
 	local ease = 1 - math.exp(-Tune.SETTLE * dt)
-	for surface, glow in glows do
-		if not surface.Parent then
-			glows[surface] = nil
+	for handle, glow in glows do
+		local surface = if handle.Parent then handle:FindFirstChildOfClass("SurfaceAppearance") else nil
+		if not surface then
+			glows[handle] = nil
 			continue
 		end
 		local target = glow.Hold or glow.Rest
@@ -210,7 +225,7 @@ function Local.StepGlows(dt: number, now: number)
 		surface.EmissiveStrength = math.max(glow.Level + pulse + flare, 0)
 		if not glow.Hold and u >= 1 and math.abs(glow.Level - glow.Rest) < 0.01 then
 			surface.EmissiveStrength = glow.Rest
-			glows[surface] = nil
+			glows[handle] = nil
 		end
 	end
 end

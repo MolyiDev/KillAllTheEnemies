@@ -14,11 +14,14 @@ local data: TData.TAbility = {
 	Radius = 7,
 	Duration = 10,
 	Damage = 300,
-	GuardDamage = 140,
+	GuardDamage = 160,
 	EmpoweredCooldown = 0.6,
 	Levels = {
 		{ { Stat = "Duration", Label = "GUARD TIME", Value = 11.5 } },
-		{ { Stat = "Damage", Label = "RAY DAMAGE", Value = 420 } },
+		{
+			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 420 },
+			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 190 },
+		},
 		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 85 } },
 		{
 			{ Stat = "Duration", Label = "GUARD TIME", Value = 13 },
@@ -26,6 +29,7 @@ local data: TData.TAbility = {
 		},
 		{
 			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 600 },
+			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 240 },
 			{ Stat = "ChargeKills", Label = "CHARGE", Value = 75 },
 		},
 	},

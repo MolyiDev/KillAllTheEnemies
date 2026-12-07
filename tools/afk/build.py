@@ -2,7 +2,7 @@
 (ServerStorage.AfkWorldSource, which the dump was taken from) with the layout's edits, swapped in for Workspace.Lobby.
 From the repo root, the place in Edit:
 
-    python3 tools/afk/build_layouts.py research/afk"""
+    python3 tools/afk/build.py research/afk"""
 import os
 import sys
 

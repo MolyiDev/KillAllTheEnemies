@@ -18,3 +18,12 @@ event Equip {
 	call: SingleAsync,
 	data: DataId.Type
 }
+
+-- Draw an owned class's own parts (AbilitiesCore.HasMarks: its marks, the Witch's broom on foot) on its players'
+-- bodies, or draw them off. Answered with MarksHidden, a refused one too. (class, shown)
+event ShowMarks {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type, boolean)
+}

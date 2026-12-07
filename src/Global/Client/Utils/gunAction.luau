@@ -4,8 +4,10 @@
 -- that name; where it goes is on the model (its body's `Pivot` and `Peak` attachments, Models.md section 20), how it
 -- gets there is its name's motion here. A picture only, written on this client for every gun it sees fire: nothing
 -- replicates. The first-person copy places its own pieces from `Amount`. The Hand Crossbow's pieces are posed together
--- by crossbowAction, which a shot and the frame's step here hand on to.
+-- by crossbowAction, the Flare Gun's barrel, shell and ring by flareAction, which a shot and the frame's step here hand
+-- on to.
 local crossbowAction = require(script.Parent.crossbowAction)
+local flareAction = require(script.Parent.flareAction)
 
 local gunAction = {}
 
@@ -175,6 +177,7 @@ end
 -- A shot: every moving piece of `tool` is set going.
 function gunAction.Kick(tool: Tool)
 	crossbowAction.Kick(tool)
+	flareAction.Kick(tool)
 	local action = actions[tool]
 	if action == nil then
 		action = find(tool)
@@ -204,6 +207,7 @@ end
 
 function gunAction.Step(now: number)
 	crossbowAction.Step(now)
+	flareAction.Step(now)
 	for index = #moving, 1, -1 do
 		local action = moving[index]
 		local isMoving = false

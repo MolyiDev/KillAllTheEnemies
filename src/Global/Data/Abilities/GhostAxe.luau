@@ -25,8 +25,8 @@ local data: TData.TAbility = {
 		{ { Stat = "Damage", Label = "SLAM DAMAGE", Value = 320 } },
 		{ { Stat = "Range", Label = "AXE SIZE", Value = 32 } },
 		{
-			{ Stat = "Damage", Label = "SLAM DAMAGE", Value = 420 },
-			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 9 },
+			{ Stat = "Damage", Label = "SLAM DAMAGE", Value = 480 },
+			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 8 },
 		},
 	},
 }

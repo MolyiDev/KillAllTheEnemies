@@ -22,6 +22,8 @@ local data: TData.TClass = {
 		Kind = "Doom",
 	},
 	Bundle = "Lich Bundle",
+	Marks = { "LichCrown" },
+	Aura = "Lich Aura",
 }
 
 return table.freeze(data)

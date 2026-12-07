@@ -14,6 +14,8 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "WalkSpeed", Value = 0.1 }, { Stat = "MeleeDamage", Value = 0.15 } },
 	Trick = "Stomp",
 	ModelName = "RexLegs",
+	Colors = { "Bone", "Wraps", "Crystals" },
+	Glow = "Crystals",
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.01 },
 	Set = "Tyrant",
 }

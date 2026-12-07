@@ -693,3 +693,50 @@ rounds in one day, and what they taught is for every melee weapon after it.
 - In a lobby playtest the real viewmodel's Handle was read off the camera every tenth of a second through a held
   trigger with the camera locked in first person (a probe setting `CameraMode`): it ran the sweeps and the slam with
   no error. Not seen on screen there.
+
+## 21. A spell carried as a rifle (the Harpoon Gun, 2026-12-06)
+
+The first `TGun.Spell` held in a gun hold (`Hold = "Rifle"`): its shots are its spell's (`WeaponService/Spells/Harpoon`,
+`HarpoonController` draws them), but it is held, kicked and filmed as any rifle, so nothing here poses it.
+
+- **WeaponController kicks a spell carried in a gun hold as a gun** (`GUN_HOLDS`: Rifle, Pistol, Heavy, Launcher, Cannon):
+  the view's recoil, shake and punch, the body's and the copy's kick, gunSpin's heat; others' holders kick on `Shot`. A
+  self-posed tool's spell still kicks only the view.
+- **One harpoon out at a time**: WeaponController asks `SpellReady[spell]` before a shot (HarpoonController's: is the
+  local player's last harpoon home, `harpoonFx.HomeAt`); the server refuses one sooner than `HarpoonCore.EARLY` before its
+  own count of the same.
+- **Its two pieces are posed off each shot** (`Client/Utils/harpoonAction`, the crossbow's way): the copy takes each
+  one's place from `harpoonAction.Shift` (`IsHarpoon`, beside `IsCrossbow`), scaled to the copy, and hides the harpoon
+  while the held one is out.
+- **The line leaves the muzzle the player sees**: first person's copy's `Muzzle` while it is drawn
+  (`ViewmodelController.GetMuzzle`), else the tool's; the flying copy starts at the copy's harpoon's size (the ratio of
+  the two muzzles' distances from their Handles) and grows to its flight's over its first 6 studs.
+- `tools/ree/guns.sh "Harpoon Gun"`: the right hand on the grip, the left under the tank, the barrel line down the
+  harpoon's shaft, the muzzle under and right of the crosshair. Third person (`bodyposeall.sh`) shoulders it as the
+  rifles, clear of the head. The back: `backGunFits` ratio 2.23.
+
+## 22. A staff carried planted, its skull out at the right (the Skull Staff's "Skull", 2026-12-06)
+
+The eleventh hold whose tool poses itself: `SkullStaffController` answers `Posers.Skull` from `skullStaffMotion`
+(Animations.md 42), with a `Tip` at the fangs (`buildGunTool`), so no gun hold takes it.
+
+- **First person is third person's motion laid on a rest of its own** (`skullStaffMotion.HeldFirstPerson`): the held
+  frame's move off its rest, the same move in the view (torso space and the view share their axes), up and down at 0.55
+  so the Death's Head's raise does not take the skull out of the top. A nine stud staff drawn at full size: the palm
+  just under the bottom right of the view 5.4 studs out (the hold's Grip, `Reach` 2.5), the staff standing up out of it
+  to the skull a third of the way to the right edge at the crosshair's height, its back to the eye with the charge on
+  its spine in view. At 2.1 studs right and 4.8 out the skull stood over the crowd by the crosshair.
+- **The Death's Head is drawn 6 studs further down its line from its holder's own first-person eye**
+  (`skullFx`'s `CLOSE_AHEAD`): a 4.2 stud skull 2.5 studs from the eye filled the view.
+- Seen in ror (`Assets/effects/skull/preview.sh fp`, `fphead`), a stand-in arm from the hold's shoulder, not from the
+  real viewmodel.
+
+## 23. A break-action pistol whose shell rides its barrel (the Flare Gun, 2026-12-06)
+
+A gun-hold gun (Hold "Pistol", both hands on the bird's-head grip), its hold checked on a stand-in before it was built
+(Models.md 56) and on the real model since (`tools/ree/guns.sh "Flare Gun"`: the barrel line through the bore, under
+and right of the crosshair). Its `Tube`, `Shell` and `Lanyard` are posed by `flareAction` (Animations.md 43), so the copy
+takes them off the held tool's (`IsFlare` pieces beside the crossbow's and the harpoon's: `flareAction.Shift`, its place
+scaled to the copy) and hides the shell while the held one is hidden. First person sees the barrel drop and the breech
+come up toward the eye, the spent case thrown up past the view (flareFx throws it off the copy's Handle at the copy's
+size), and the next shell slide in.

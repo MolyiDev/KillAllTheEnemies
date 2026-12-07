@@ -24,3 +24,12 @@ event Equipped {
 	call: SingleAsync,
 	data: DataId.Type
 }
+
+-- To one player: the classes whose marks are drawn off (TProfile.HiddenMarks), once their profile loads and after every
+-- ShowMarks, a refused one too.
+event MarksHidden {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type[]
+}

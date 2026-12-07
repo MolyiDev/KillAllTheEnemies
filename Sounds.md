@@ -1716,6 +1716,209 @@ prints each cue where its kind plays it), the Minotaur's round machinery loaded 
   sound's own (a storm's next roll) is said in the README, not left for the user to find. A cue already uploaded is
   fixed under new file names (`ship_picks.py`'s `STEMS`) with only its lines swapped in `Sounds.txt`.
 
+### The Witch class (2026-12-06, `Assets/sounds/Review/Witch/`, six rounds, 26 cues and 85 files shipped)
+
+Twenty-three moments (the twenty-one cues her kinds and her broom play, silent, and two new: CauldronSink and RideFly,
+a loop), four candidates each, built with the Lich's lessons from round 1 (every bag one sound, designed on top and
+recorded material under, lead-ins ringing past their beat, `quiet_end`), judged on the class's own effect films. What
+it added to the method:
+
+- **ror sets `Context.Seconds` to the film's length**, over whatever `--context` says: a preview that reads it for a
+  duration (the pot's boil, the ride) ran past the film's end and its last beats never printed. The film's scene passes
+  the value under another name (`Hold`) and hands the preview a copy of Context with it as `Seconds`.
+- **The last class's own sources, exactly**: a review shipped since `used_sources.json` names many files it offered
+  and never shipped, so refusing every name in its scripts closed whole families (all 48 sci-fi explosions).
+  `Review/Witch/lich_used.py` runs that review's `ship_picks.picks()` with every decoded file recorded
+  (`lich_used.json`, 141 files) and refuses those only.
+- **Recorded foley holds air**: bristles, a dropped stick and glass smashes held 30-70% of their energy over 6.5 kHz,
+  the shipped hits 1-8%. Only those layers are low-passed, never the whole cue.
+- **Round 1's answer**: d for most moments. Read as "too retro": Gamemaster's `twinkle_glitter_*` ("that twinkle seems to
+  be in other sounds": taken out of the picks that had it too), its `potion_bubble_effect_brew` and zapsplat's
+  "multimedia game designed" bubble pops. Asked for: a sound for as long as a placed thing stands (the Cauldron's loop)
+  and one for a mount that hushes its rider's footsteps ("the player doesn't have footsteps with the broom"); an ending
+  that dies away over a second or two, not one that "finishes in a snap".
+- **A loop heard all the time is long, and follows the motion** (round 3's answer: a 2.6 s hover loop's "start and
+  finish" were "really noticeable"; a two-second use in the ultimate passed). Games use loops of 30 s and more of steady
+  material, layers of different lengths, Volume and PlaybackSpeed from the speed, or generated noise. Check a seam with
+  `sfx-inspect --loop` (its step under the material's own 99th percentile); Gamemaster's `wind_general_*_loop` files
+  (24-33 s) are seamless as authored. A short slice of a moving thing looped (0.6 s of a broom's pass) warbles: "the
+  little laughter".
+- **A cue played every second for ten is a bag of different takes**, not one sound 3% apart (round 2's answer on the
+  Cauldron's boil): the one-sound rule is for a move's repeats, not a pulse that is the thing itself.
+- **A pack's "object" recordings can carry a voice.** 344 Audio's witch's broom fly-bys are a witch laughing as she
+  passes: heard as "the little laughter" in a looped slice of one and sent back as "without voices" in a turn swoosh. No
+  transcription is installed, so voice is measured: a 50 ms frame within 25 dB of the file's peak is voiced when its
+  150-4000 Hz band repeats at 150-700 Hz with a correlation over 0.6 (`Review/Witch` README, round 5's answer). A cackle
+  scores 17 such frames, the fly-bys 02-05 10-19, 01 one. Measure every source from a pack named for a character before
+  using it as an object's sound.
+- **A phrase for a move is as long as the move.** The Cauldron's call is 0.57 s from press to crash: spoken phrases of
+  1.6-2 s "don't really fit the length of the call", 0.5-0.7 s ones did, and the user then took no voice at all.
+  Offer every candidate phrase as its own file on the move (`round4/CauldronCall/voices/`) beside the four in the films.
+- **Dropped ideas are said plainly in the round**: the user rejected footstep-rhythm cues for a mount ("the broom has no
+  steps"); a mount's moving sound is a loop by speed plus a swoosh on a change of way (games' recipe: long loops, level
+  and pitch from the speed, a whoosh on a turn).
+- **Wiring a loop**: `AbilityController/Cues.Loop(name, parent)` clones the bank's Looped Sound under what it follows
+  (an Attachment where a thing stands, a root, the broom's part) and `Cues.FadeOut(sound, seconds, holder)` stops it over
+  the thing's exit (the Cauldron's 0.7 s sink, the ride's 0.4 s landing). A loop whose level follows motion writes its
+  Volume and PlaybackSpeed only when its share moves (`Kinds/MidnightRide` `HOVER_WRITE_STEP`).
+- **Checking a class's wiring in the Lobby** (2026-12-06): `ContentProvider:PreloadAsync` over the cues' Sounds from the
+  playtest's Client (all `Success` minutes after upload); a `workspace.DescendantAdded` watcher logging Sounds by bank
+  name while the keys play the moves (W to walk, D to strafe; at a range booth, set from the Server with
+  `RangeCore.BOOTHS[1]`, Q, E and G cast); and the loop's Volume and PlaybackSpeed read standing, walking and after.
+
+### The Harpoon Gun (2026-12-06, `Assets/sounds/Review/HarpoonGun/`, one round, all d shipped)
+
+Nine moments: the shot, the line paying out, a thunk through each body, the pile dragged, the head biting in, the slam
+by its pile (none, 1-2, 3-5, 6-8 bodies), the rip, the reel home, the seat. The README has every candidate, the levels
+and where each is played (`Client/Utils/harpoonSounds` on `harpoonFx`'s hooks). What it added to the method:
+
+- **Ask for the thing's own recordings before building the round.** The library had no harpoon, reel, winch or
+  cable; the user downloaded zapsplat's fishing reel, tape measure and metal cable packs, and those are the gun's
+  moving parts in every set (the reel's clicks and the tape slowed a fifth or more read as a big reel). Only the shot
+  is a designed stand-in (an air-and-steam shotgun blast): no free spear gun shot exists.
+- **A cue that lasts as long as something does is a Sound of its own, cut there** (the line to the bite, the drag to
+  the bite, the reel to home and 0.06 s past it, a 0.04 s fade): the review's film cuts it at the same beat, and the
+  hits stay pooled. The fx module hands its handle with each hook, so every running cue is cut for the harpoon it
+  belongs to, and a harpoon dropped with its holder cuts what it left running.
+- **A recording that lands again later is cut to its first hit under a layer it does not lead**: the rubble's pieces
+  landing 0.3 s after its crack read as a second slam under the punch (`late_swell.py` found it, and a rope spin's
+  second pass).
+- Checked in a Lobby playtest (a client probe took the gun at a booth and held the trigger 3 s): every cue played in
+  order on each of six harpoons, the line and drag faded out at the bite, the reel at home, the slam's bag by the
+  pile. All 40 takes passed moderation at upload (`PreloadAsync`: Success). Not heard there.
+
+### The Skull Staff (2026-12-06, `Assets/sounds/Review/SkullStaff/`, two rounds, 10 cues and 35 files shipped)
+
+Ten moments: the cast, each skull's bite, its burn-out, the Death's Head due, growing, let out, flying (cut at its
+burst), chomping, gulping a body and bursting. Judged on the effect's own "play" film through copies that print its
+beats (`patch_fx.py`, the effect preview unedited). The README has every candidate and the levels. What it added to
+the method:
+
+- **A toy's clack is two strikes.** Every clack of the clockwork chattering teeth is a pair 36-40 ms apart (the teeth
+  bounce), which reads as chattering: a bite takes one strike, cut at the quietest 2 ms between them, then slowed
+  (0.55 for a skull's teeth, 0.36 for the Death's Head's). Measure a 1 ms envelope of any object recording used as a
+  single hit.
+- **A pattern-only refusal is checked by hand, then allowed by name** (`make_round1.py`'s `ALLOW`, the Lich's round 2
+  rule): another round's `skyclad_sound_{name}` refused a file downloaded the same day. The round's `fresh_check.py` is
+  the Lich's, loaded from the round's own folder so the Lich's scripts count too.
+- **"Underwhelming for a mythic" was level first.** Round 1's casts into the crowd held -13.6 to -14 dB over 400 ms
+  where the Double Axe holds -9.8 to -10.8, its nine bites a cast under the game's own enemy hit. Round 2 raised the
+  cast 4.5 dB, the bites 3.5 (over the hit), the Death's Head's moments 1.5-3, to -11.4 casting and the axe's slam
+  level for the burst, and gave the cast weight (round 1's flame alone was "not enough"). Measure a weapon's film
+  against the shipped weapon of its rarity before its first round.
+- **Wired as the Harpoon Gun is**: `skullFx` plays nothing and calls hooks on its beats; `Client/Utils/skullSounds`
+  plays the bank on them (pooled one-shots, the flight a Sound on the head's core part cut at its burst), and
+  `SkullStaffController` plays Due 0.3 s after the cast that fills the charge. Checked in an AFK place playtest by a
+  client probe wrapping `SoundsCore` (README); Gulp only happens in a match.
+
+### The Flare Gun (2026-12-06, `Assets/sounds/Review/FlareGun/`, two rounds, all d shipped)
+
+Eleven moments: the shot, the flare's flight, the cycle (the barrel thrown open, the case out, the next shell home,
+shut, one take on flareAction's beats played at the shot), the spent case landing, the thunk, the stuck flare's burn
+(a loop dying down with it), its going out, a burning flare dropped from its dead body, the fire's leap between
+bodies, a body catching fire, and one flames loop on the burning body nearest the camera. The README has every
+candidate, the picks, levels and where each is played (the data's `Sound` and `CycleSound`, the rest
+`Client/Utils/flareSounds` on `flareFx`'s hooks). What it added to the method:
+
+- **A thing with no recording can be built from its nearest neighbours.** The library has no flare burning; the user
+  bought the designed flare gun shots (OGsoundFX's Hand Guns pack) and asked for a workaround for the burn. The pick
+  is a gas vent's hiss made to sputter by the script (its level jumping every 25-70 ms), a lighter's flame fluttering
+  in the wind, frying and scattered flint sparks.
+- **`fresh` matches a zapsplat id alone.** The Skull Staff's round names its fire whooshes by id, so the name check let
+  round 1 take its shipped torch swooshes and fireball fizzes (its session caught it); the id check then found the
+  Fireball's two Zippo flutters too (`make_round1.is_fresh`).
+- **Loops are layered from the same start, never by their peaks.** `under` lines a layer's peak up with the head's,
+  which moves a loop's seam and lengthens it (a 2.6 s loop came out 3.7 s): `layered` mixes two loops of one length
+  from zero, so they stay one seamless loop.
+- **Every take ends where it has died away.** "Some end in a snap": three thunks ended 22-25 dB under their peak (a
+  layer of sparks cut mid-spark at its end), two ignites 36 dB, the leaps and flights at full level. Round 2 checks
+  each take's last 20 ms against its peak (55 dB under, `make_round2.clean_end`), and a scattered layer ends faded.
+- **A loop that dies with its thing fades as the square of its level.** The burn's straight fade to nothing was heard
+  as snapping at its end; `flareSounds.Lit` writes the burn's Volume as the square of flareFx's `lit`, which reaches
+  nothing with no step. The review's files of a loop are heard as the game plays it (`take<N>`), the loop that ships
+  beside them (`loop<N>`).
+- **"The takes are too different" can be their lengths.** The Out's takes ran 1.0 to 1.8 s; round 2 made every take
+  one fuse burning out, one length and one shape, a few percent faster or slower (worst pair 3.4 to 2.4).
+- **The juiced d is a starting point, not a rule.** The user took d everywhere but asked for the sparks it added to the
+  flight and the leap to go, and the burn's gas lower.
+- **Fire is many at once**: a leap or an ignite never plays within 0.083 s of the last (the crossbow's beeps), a fire
+  caught from a neighbour plays 4 dB under one passed on, at most four burns play at once (the newest), and the flames
+  are one loop that moves to the nearest burning body.
+- Checked in a Lobby playtest (a client probe took the gun at a booth and held the trigger): every shot played its shot,
+  flight, cycle and thunk, every burn held 1.3 s, fell as the square to 0.01-0.05 and was gone with the out at 2.0 s,
+  and the cases and dropped flares landed. All 48 takes passed moderation (`PreloadAsync`: Success). The range deals
+  no burn, so the leaps, ignites and flames were not played in Studio (the Game place was in another playtest): checked
+  by the code and the review's film only. Not heard there.
+
+### The Gargoyle class (2026-12-07, `Assets/sounds/Review/Gargoyle/`, five rounds, 22 cues and 79 files shipped)
+
+Twenty-one moments (every cue its kinds and `statueFx` play, all silent), four candidates each, judged on the class's
+own effect films (`film.sh`: `film/scene.luau` runs `Assets/effects/gargoyle/preview_gargoyle.luau` unchanged, wraps
+`statueFx.OnCue` and its Drop, Shatter and Wake to print each cue, and logs the kills under each blow). The Witch's
+round machinery is loaded by path. What it added to the method:
+
+- **A placed thing the size of a giant is judged against the giant cues**: the statue's first landings and slams held
+  3-11% of their first 150 ms in 150 Hz-2 kHz where the shipped giant blows hold 15-44% (the Lich's guard slam, the
+  Cauldron, the axe); `make_round1.mid_to` brings them there at their own body before a round is offered.
+- **A lead-in cut from a long rise starts at its plateau**: cut 0.53 s before its loudest moment, a reverse whoosh began
+  1 dB under its peak and never swelled. Fade it in from 24 dB under to its beat (`swell`), and measure its 50 ms
+  envelope before offering it.
+- **A review film shows one of a thing that comes in numbers**: two statues waking 0.12 s apart put every Awakening cue
+  on top of its twin, and the user judged none of them ("it's confusing hearing the two at the same time"). Film one,
+  close (`film/scene.luau`'s `One`), and leave the many-at-once mix to the game's caps.
+- **Recorded stone sliding on stone reads as furniture dragged** ("sounds like moving a sofa"): keep it out of a
+  call or a body's shake; the user took it only far under a statue's gather.
+- **A band split by FFT pads first**: one FFT over the take wraps the band's ringing round to its end (`mid_to`'s first
+  version left a rise 33 dB under the peak in a take's last 0.3 s).
+- **The statue's clips changed on 2026-12-07 and its flaps were read off them again** (Animations.md 44, "The
+  wingbeat again"): `garg_clips.py beats` prints where each downstroke is fastest (`GargoyleCore.FLAPS`: the hover's
+  four at 0.242, 0.992, 1.742, 2.492 s of a 3 s loop) and where it ends (`GUSTS`, for its dust). A flying clip changed
+  without those tables read again plays its flaps off the wings.
+- **Every wingbeat is heard, on the wing**: "there is no sound for every flap of its wings or movement changes". A
+  creature that flies plays a cue on each downstroke of whatever clip is playing, read off the clips' own maths
+  (`GargoyleCore.FLAPS`, `statueFx`'s `stepFlaps` on the track's `TimePosition`), and a cue where its movement
+  changes (setting off, stopping in the air, diving, leaping, landing). Measure a clip's beats before wiring a flight.
+- **No sound where nothing is seen**: a beat with no effect and no motion (the statue's glow going out, already still)
+  played a groan "after everything has already passed": take the cue out of the code, not just the bank.
+- **A call is a swell, not a hit**: a summon built on a spell's blast and a thump was "like an explosion". Measure each
+  layer's rise (30 dB under its peak to its peak) and keep a call's over 0.3 s.
+- **"Hollow" is a ring at one pitch, and it can be measured** (`Review/Gargoyle/hollow.py`): rocks knocked and
+  bricks set down ring 15-23 dB over their band and are mostly tone; heard as "hollow wood being punched" and "doesn't
+  sound like stone" three rounds running. A stone chip is a dry crack, mostly noise: bullets striking concrete or rock
+  and bricks crunching on gravel ring 11-15 dB at a flatness of 0.3-0.5. Score a material's candidates before offering
+  them, and when a moment comes back twice, offer a dozen in one video, numbered (`make_round5.py`'s `Bites.mp4`).
+- **The source rule after the Witch**: her picks' files exactly (`witch_used.py`, as `lich_used.py` did for the Lich),
+  and every file named by the reviews shipped since (`shipped_check.py`).
+- **A Gargoyle's own flight reuses the statue's wings** (the user's, 2026-12-07: "the same sounds the gargoyle uses for
+  the wings and flight"), on the way DOWN (the same day: "the sounds and effects don't happen when the swing goes
+  down, happens when the swing goes up"). `Passives/StoneHeart`'s client plays `StatueFlap` on each beat's Flap,
+  `StatueLeap` on a hop's or a push's hard stroke (Surge) and `StatueBrake` on a landing and a stop (each covering
+  the next 0.3 s of beats), at the wings, played as authored.
+  - **A sound that voices a stroke is told by its own attack before the stroke's fastest moment AS DRAWN**: Flap was
+    told 0.1 s before the top of the stroke (the take peaks 0.1 s in), and the wings are drawn 0.05 s behind the beat
+    on their springs, so it peaked as they finished rising. It is told now so the peak falls where the drawn wings
+    are fastest (0.24 of a beat in: `Wingbeat`'s FAST, SHOWN_LAG, FLAP_LEAD). Measure where the motion is fastest on
+    what is drawn (a probe of the joint, or the film's angles), never on the clock that drives it.
+  - **A hop's and a push's sound is their hard stroke's** (Surge, told in that stroke's Flap's place): played at the
+    hop itself it came up to 0.25 s before the stroke, and the push's two-beat take (`StatueWings`) over one visible
+    stroke. `StatueWings` no longer plays for a player's flight.
+  - **Its own round was offered and the user kept a, what plays today** ("Get A for this sounds round",
+    2026-12-07: the statue's wings, moved onto the downstroke, were the pick over two lighter new sounds and a layered
+    one) (`Review/Gargoyle/make_flight1.py`, `film_flight.sh`,
+    `flight1/preview/A.mp4` to `D.mp4`, the flight's own film with the camera carried with the body): WingFlap,
+    WingSurge and WingBrake, a what plays today, b and c two new sounds a size under the statue's (a leathery skin
+    beat; a medium wing with a deep whoosh), d both with a soft low push and a cloth snap at the stroke's start. The
+    statue's big wings measure 76-89% under 150 Hz (a phone plays nothing): the new big layers are brought to a
+    midrange of 0.22-0.25 in their first 150 ms (`mid_to`).
+  - **The web's recipe for a skin wing** (2026-12-07): a leather or rubber snap for the transient (the skin going
+    taut), a large sheet or tarp for the body, a wind or stick whoosh with its mids taken out for the air, a low
+    single-flap sweetener for the whoomph, time-aligned so they "sound like one big flap"; softer hover beats drop the
+    snap and the whoomph; about ten variations, shuffled, never the last one again. Game of Thrones' dragons were
+    parachutes, canvas, tarps and leather twists; How to Train Your Dragon's a Doppler-shifted wind with cloth and
+    leather over it. The library has 23 wing files in all (Fusehive's, four a size), no leather, tarp or umbrella: a
+    wing pack is the gap (Bonson's WINGS on A Sound Effect has a designed gargoyle set of 15 single flaps, dragons in
+    four sizes and 1,240 dry source flaps; Systematic Sound's Wings In Motion 01 is the dry foley alternative).
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,
@@ -1756,5 +1959,31 @@ prints each cue where its kind plays it), the Minotaur's round machinery loaded 
 - Gamemaster's sustained sci-fi files and the glitchedtones Force Field, Drone and Hover fade in and out: none is a
   loop. Its only seamless loops here are `fire_large_flames_magic_loop_01`, `sci-fi_forcefield_hum_loop` 01, 02, 06,
   07, 09, `sci-fi_vehicle_spaceship_jet_engine_loop2` and `sci-fi_sub_bass_rumble_loop` (`sfx-inspect --loop`).
+- On 2026-12-06, for the Witch class: `Witch/344 SFX - Witch Essentials` (the user's purchase, its zip beside it): 20
+  witch cackles (a single laugh to four seconds), five witch's broom fly-bys (Doppler passes, 70-97% under 150 Hz),
+  seven cauldron lid movements, three minutes of a cauldron bubbling and fizzing, spoken spells ("Abracadabra" and
+  longer chants) and seven long spell-casting drones. Dry, 48 kHz 24-bit stereo. The library's only cackles and broom.
+- On 2026-12-06, for the Harpoon Gun (zapsplat, the user's downloads): `Fishing/` (a fishing reel wound with its spool
+  clicks, two long and two short hard; fishing nets splashing into water), `Cable/` (Metal Cable Under Tension: thick
+  wire hits that rattle and ring, and wobbles and hums under tension; each file holds many hits) and `Tape Measure/`
+  (Tape Measure Sounds: metal and plastic tapes pulled out, let go and zipping back into the housing with its clack,
+  bent, locked, set down), each zip beside its folder. All 96 kHz; the reel and the tapes are bright (the reel 86-91% of
+  its energy over 6.5 kHz, the tapes 86-98% over 2 kHz) and come down a fifth or more to read big. The user turned down zapsplat's rod casts (whooshes, not deep
+  enough), its retractable hose reel ("sounds like boxes") and its gas canister air release. There is still no
+  recording of a harpoon or spear gun: zapsplat has none, the paid ones are in `Review/HarpoonGun/README.md`.
+- On 2026-12-06, for the Flare Gun: `Guns/OGsoundFX - Hand Guns SFX Pack` (the user's purchase on itch.io, its zip in
+  `Guns/`), sorted by kind: `Flare Gun` (11 shots, a pop and the flare's rise, 1-3 s), `Hand Gun Shots` and `Bullet
+  Impacts` (each with the pack's `Light Versions`), `Bullet Whips`, `Bullet Shell Drops`, `Gun Loading`, `Gun
+  Manipulation`; its list and licence in `Docs/`. Designed, not recorded ("made from scratch"), 48 kHz 24-bit stereo.
+  The library's only flare gun shots besides Pixel Combat's retro ones. Still no recording of a flare burning (the
+  sputtering hiss in flight, stuck in a body, fizzling out): Freesound's CC0 "Road Flares" (frankelmedico) and Airborne
+  Sound's Fireworks and Firecrackers (flares, fountains, mortar tubes, crackle) were offered for it.
+- On 2026-12-06, for the Skull Staff (zapsplat and Skyclad, the user's downloads): `Whooshes/Fire/` (zapsplat's Fire
+  Whooshes, 18 designed fire whooshes, some into an explosion, and Fireball and Flame Whooshes, 37 fireball, flame and
+  torch swooshes), `Monsters/Ghost Breath/` (zapsplat's Horror Ghost Breath, 40 ghostly breaths, dry and processed
+  with long reverbs, male and low) and `Toys/Chattering Teeth/` (Skyclad's clockwork chattering teeth wound and
+  rattling down: the library's only teeth clacking), each zip beside its folder. zapsplat's Demonic Screeching pack
+  was already `Monsters/Demonic Screeching`, byte for byte. No pack of skull or bone knocks was bought: the user, "we
+  have a lot of impacts for the bone / skull hits, there is not really that much difference".
 - Local Stable Audio is not installed (the repo is absent and its weights are gated). ElevenLabs can generate loops
   up to 5 s but costs credits: ask first.

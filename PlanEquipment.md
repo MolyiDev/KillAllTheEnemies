@@ -51,7 +51,7 @@ them its own.
 | --- | --- |
 | **Bullet** | Pistol, UZI, Revolver, Multi Pistol, SMG, Double Barrel, Pump Shotgun, Auto Shotgun, Assault Rifle, AK-47, SCAR, Sniper, Minigun, Heavy Sniper, Machine Gun; the Hand Crossbow's bolt; the Harpoon Gun's harpoon (its slam Blast) |
 | **Blast** | Rocket Launcher, Grenade Launcher, Dice Cup, the Hand Crossbow's stack blowing, the Fireball's burst |
-| **Fire** | Fireball, the Electric Guitar's pyro |
+| **Fire** | Fireball, the Electric Guitar's pyro, Flare Gun |
 | **Poison** | Poison Flask |
 | **Lightning** | Lightning Staff (its bolt, jumps and thunder strike) |
 | **Sound** | Boombox, the Electric Guitar's strum |
@@ -92,8 +92,10 @@ weapon reads these:
 | Grenade, Rocket Launcher | the blast | | | yes | yes | | |
 | Poison Flask | the splash, the puddle | | | | | the puddle | |
 | Lightning Staff | the jumps, the strike | one more jump | | the strike | | | the strike |
+| Flare Gun | | | | | yes | the burn | |
 | Electric Guitar | the cone | | | yes | | | the pyro |
 | Laser Cannon | | more kept past each body | | | | | |
+| Harpoon Gun | the slam | one more carried | | the slam | the flight | | |
 | Eye Book | the gather, the burst | | | | | | the hole |
 | Double Axe | the sweep's reach, the slam's burst and fissure | | | yes | | | the slam |
 
@@ -325,13 +327,13 @@ exclusive things tagged as such. 50,000 Gems there is about two and a half runs 
 **The Double Axe** (the Minotaur's, bundle only, tier 4 Mythic beside the Eye Book: the user's, 2026-12-04, from tier 3
 Legendary): a two-handed, double-bladed axe swung through a combo, a full sweep to the left, one to the right, left,
 right, then an overhead slam forward (the user's), each sweep cutting every body across the whole front and the slam
-bursting ahead and tearing a fissure on through the crowd, **harder the lower its wearer's health** (up to twice at a
-fifth of it: Ballarc's Berserker augment as a weapon), each kill healing a little. A melee that pays for standing in the
+bursting ahead and tearing a fissure on through the crowd, **harder the lower its wearer's health** (up to 1.5 times at
+a fifth of it, twice until 2026-12-06: Ballarc's Berserker augment as a weapon), each kill healing a little. A melee that pays for standing in the
 crowd and hurt; no other weapon reads its holder's health.
-**In the game, 2026-12-04** (Models.md 38, VFX.md 64, Animations.md 31, Viewmodel.md 20, Balance.md section 3: 6.78,
-the top of tier 4; 200 a sweep every 0.5 s on every body within 34 studs and 90 degrees either side, a shove of 2.5; the
-slam every 5th at 3 times, 11 studs round a point 4 ahead and a fissure 3.5 wide to 46 studs, a shove of 7; up to twice
-at a fifth of its holder's health, 1.5% of their health back a kill (six a swing at most), 616 a second into a boss at
+**In the game, 2026-12-04** (Models.md 38, VFX.md 64, Animations.md 31, Viewmodel.md 20, Balance.md section 3: 6.63,
+the top of tier 4 (6.78 until the nerf of 2026-12-06); 200 a sweep every 0.5 s on every body within 34 studs and 70 degrees either side (90 until 2026-12-06), a shove of 2.5; the
+slam every 5th at 3 times, 11 studs round a point 4 ahead and a fissure 3.5 wide to 46 studs, a shove of 7; up to 1.5 times
+at a fifth of its holder's health (twice until 2026-12-06), 1.5% of their health back a kill (six a swing at most), 616 a second into a boss at
 full health, 27,000 Gems as its worth): `TGun.Spell` "Chop" (`WeaponService/Spells/Chop` on `AxeCore`), `Bundle`
 "Minotaur", Hold "Axe" (`AxeController`, `axeMotion`, the body's turn through `BodyPoseController.SwingOf`), drawn by
 `axeFx`. Its templates (`axe_effects.luau`) are in both places, saved (2026-12-05);
@@ -341,13 +343,15 @@ shot.
 **The Skull Staff** (the Lich's, bundle only, tier 4 Mythic: the user's, 2026-12-05, "at the same level as the double
 axe that is already a powerful beast"): every cast three flaming skulls hunt bodies near the aim, three bites each;
 every 6th the Death's Head, a giant skull that chomps slowly down the aim and bursts into eight more. Scored to the
-Double Axe's 6.78, Arcane for the Phylactery. PlanWeapons.md section 3, tier 4, has the whole design. The Eye Book
-leaves the bundle for Gems and is the tier's free Mythic. The bundle's store icons (the emblem over the Eye Book,
-`Assets/ui/store/make.py`) are drawn again over the staff.
+Double Axe's 6.63, Arcane for the Phylactery. PlanWeapons.md section 3, tier 4, has the whole design. The Eye Book
+leaves the bundle for Gems and is the tier's free Mythic. **In the game, 2026-12-06** (6.69, 604 a second into a boss):
+`ShopCore`'s Lich bundle gives it in the Eye Book's place, the shop's hero card carries it (`ShopController/Stage`:
+planted at the side, skulls flying out of its jaws in the Move look), and the store icons are drawn again over the staff
+(`Assets/ui/store/make.py`'s `lich`): drawn, not yet uploaded to the game pass and its gift product.
 
 **The Arsenal Bundle** (599 R$, `ShopCore`): the Multi Pistol, the Auto Shotgun, the Grenade Launcher and the
-**Harpoon Gun** (tier 4 Epic, new, 2026-12-05) in place of the Laser Cannon, so the bundle tops out at an Epic. Its
-guns stay on Gems too: a shortcut, not a lock.
+**Harpoon Gun** (tier 4 Epic, new, 2026-12-05; in the game and in `ShopCore`'s bundle 2026-12-06) in place of the
+Laser Cannon, so the bundle tops out at an Epic. Its guns stay on Gems too: a shortcut, not a lock.
 
 **The Tornado Fist's pack** (2026-12-05): a pack holding that one weapon, a tier 4 Mythic sold for Robux and nowhere
 else, with the Eye Book as its free twin. Its price and anything else in it are open (section 12).

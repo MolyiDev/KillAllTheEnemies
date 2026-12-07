@@ -21,6 +21,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local CodesController = require(script.Parent.CodesController)
+local FreeRewardsController = require(script.Parent.FreeRewardsController)
 local AfkController = require(script.Parent.AfkController)
 local CrosshairController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CrosshairController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
@@ -29,8 +30,6 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
-local EquipmentWearController =
-	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -42,6 +41,7 @@ local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
@@ -64,6 +64,7 @@ local MutationController = require(script.Parent.MutationController)
 local RangeController = require(script.Parent.RangeController)
 local panelTop = require(script.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Utils.pageSpread)
+local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local Hud = require(script.Hud)
 local Party = require(script.Party)
 local Queue = require(script.Party.Queue)
@@ -169,6 +170,16 @@ type TPadState = {
 	HostId: number,
 }
 
+-- Screens taking each other's place.
+type TSwap = {
+	-- A screen waiting for the one it replaces to leave (swapTo), and when it comes in.
+	Open: (() -> ())?,
+	At: number,
+	-- A screen a gun's slab on the weapons screen opened (the free rewards, the daily rewards: its IsOpen) and that gun:
+	-- shut by its own EXIT, the weapons screen comes back on it, as it does from under the offer card.
+	Back: { IsOpen: () -> boolean, Gun: number }?,
+}
+
 local LobbyController = {}
 
 local pads: { Types.TPadView } = {}
@@ -271,6 +282,7 @@ local state: Types.TLobbyState = {
 	ClassesToggledAt = source(-math.huge),
 	ClassesPage = source("Classes" :: Types.TClassesPage),
 	ClassesPageAt = source(-math.huge),
+	ClassesTabAt = source(-math.huge),
 	ShownClass = source(Classes.STARTING_CLASS),
 	ClassPickedAt = source(-math.huge),
 	ShownAbility = source(1),
@@ -280,6 +292,10 @@ local state: Types.TLobbyState = {
 	OwnedClasses = source({ [Classes.STARTING_CLASS] = true } :: { [number]: boolean }),
 	EquippedClass = source(Classes.STARTING_CLASS),
 	ClassEquippedAt = source(-math.huge),
+	HiddenMarks = source({} :: { [number]: boolean }),
+	MarksAsked = source(0),
+	MarksChangedFor = source(0),
+	MarksChangedAt = source(-math.huge),
 	Gems = source(0),
 	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
 	UpgradeFlights = source({} :: { [string]: { [number]: number } }),
@@ -287,6 +303,7 @@ local state: Types.TLobbyState = {
 	GemsGlyph = source(nil :: GuiObject?),
 	Avatar = source(nil :: Model?),
 	Doll = source(nil :: Model?),
+	WornLooks = source({} :: { classAvatar.TWornLook }),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -319,9 +336,10 @@ local stunnedPad = 0
 local unansweredPad = 0
 local isMovementSunk = false
 local hasOpenedDaily = false
--- A screen waiting for the one it replaces to leave (swapTo), and when it comes in.
-local pendingOpen: (() -> ())? = nil
-local pendingOpenAt = 0
+-- Whether the classes screen has left for the offer card over it (ShopController's) and comes back as the card goes: it
+-- still counts as up, keeping its blur, its sound under water and the class on show.
+local isClassesCovered = false
+local swap: TSwap = { At = 0 }
 -- Every character's root, to see who stands on which spot of a pad.
 local bodies: { [Model]: BasePart } = {}
 -- While on a pad: the spots the camera's shot frames (Shot.Taken's bits) and the viewport shape it was framed for.
@@ -352,7 +370,7 @@ local nextInvitationCall = math.huge
 
 -- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
 function LobbyController.IsPageOpen(): boolean
-	return state.IsClassesOpen() or WeaponsController.IsOpen()
+	return state.IsClassesOpen() or isClassesCovered or WeaponsController.IsOpen()
 end
 
 -- What a piece in a gui of its own needs to stand with the lobby's (the player list), each a source read, so a view
@@ -449,6 +467,7 @@ end
 -- Whether a screen the player opened is up: the ones closeScreens shuts. A new screen joins both lists.
 local function isPlayerScreenUp(): boolean
 	return state.IsClassesOpen()
+		or isClassesCovered
 		or WeaponsController.IsOpen()
 		or IndexController.IsOpen()
 		or QuestsController.IsOpen()
@@ -456,13 +475,16 @@ local function isPlayerScreenUp(): boolean
 		or DailyController.IsOpen()
 		or SettingsController.IsOpen()
 		or CodesController.IsOpen()
+		or FreeRewardsController.IsOpen()
 		or ShopController.IsOpen()
 		or MutationController.IsOpen()
 end
 
--- On a pad the queue (or the party screen) takes the whole view, and the last run's results take it on arrival.
+-- On a pad the queue (or the party screen) takes the whole view, and the last run's results take it on arrival. A
+-- screen swapping in for another (swapTo) counts from the moment it is asked: between the one leaving and the one
+-- coming, the HUD came back for a moment and went again.
 local function isScreenUp(): boolean
-	return state.CurrentPad() ~= 0 or LobbyEnteringController.IsOpen() or isPlayerScreenUp()
+	return state.CurrentPad() ~= 0 or LobbyEnteringController.IsOpen() or isPlayerScreenUp() or swap.Open ~= nil
 end
 
 -- Only presses are swallowed. The key the body walked onto the pad with is still down when this is bound, and
@@ -528,9 +550,10 @@ end
 -- Whether a screen covers the lobby now, stamped as that changes, so the HUD steps aside and comes back.
 local function updateCover()
 	local isCovered = isScreenUp()
-	local isDocked = state.IsClassesOpen() or WeaponsController.IsOpen()
+	local isClassesUp = state.IsClassesOpen() or isClassesCovered
+	local isDocked = isClassesUp or WeaponsController.IsOpen()
 	if isDocked then
-		local dock = if state.IsClassesOpen() then Classes.GEMS_DOCK else WeaponsController.GEMS_DOCK
+		local dock = if isClassesUp then Classes.GEMS_DOCK else WeaponsController.GEMS_DOCK
 		if state.GemsDockAt() ~= dock then state.GemsDockAt(dock) end
 	end
 	if state.IsGemsDocked() ~= isDocked then state.IsGemsDocked(isDocked) end
@@ -541,11 +564,14 @@ local function updateCover()
 		isCovered and not DailyController.IsOpen() and not CodesController.IsOpen()
 	)
 	-- The Gems counter stays up over the shops, where Gems are spent and land, and goes for settings, which has no use
-	-- for it.
+	-- for it, and for the offer card (ShopController's), which sells for Robux: the card is all that is up.
 	restamp(
 		state.IsBare,
 		state.BareAt,
-		LobbyEnteringController.IsOpen() or state.CurrentPad() ~= 0 or SettingsController.IsOpen()
+		LobbyEnteringController.IsOpen()
+			or state.CurrentPad() ~= 0
+			or SettingsController.IsOpen()
+			or ShopController.IsPopupUp()
 	)
 	if not restamp(state.IsCovered, state.CoveredAt, isCovered) then return end
 
@@ -563,25 +589,26 @@ local function replaceCopy(slot: vide.Source<Model?>, copy: Model?)
 end
 
 -- Fresh copies of the avatar for the classes screen, as it looks now: on its stage, and as the Decoy's doll. The
--- stage's is taken without its class's marks (an Archivable false is left out of a clone) and dressed as the class on
--- show (Classes/Stage).
+-- stage's is taken bare and dressed as the class on show in the looks worn (Classes/Stage), so a change made on the
+-- equipment page shows on it.
 local function takeAvatar()
 	local character = LocalPlayer.Character
 	if not character then return end
-	local marks = EquipmentWearController.MarksOn(character)
-	for _, mark in marks do
-		mark.Archivable = false
-	end
 	local copy = copyCharacter(character)
-	for _, mark in marks do
-		mark.Archivable = true
-	end
 
-	replaceCopy(state.Avatar, copy)
+	replaceCopy(state.Avatar, if copy then classAvatar.Bare(copy) else nil)
 	replaceCopy(state.Doll, AbilityPicture.Doll(character))
 end
 
 local function setClassesOpen(isOpen: boolean)
+	-- Shut while covered: it has already left, so only its blur and sound go.
+	if not isOpen and isClassesCovered then
+		isClassesCovered = false
+		updateCover()
+		SoundsCore.SetMuffled("Classes", false)
+		BlurController.SetBlurred("Classes", false)
+		return
+	end
 	if state.IsClassesOpen() == isOpen then return end
 	if isOpen then takeAvatar() end
 	local now = UiClock.Now()
@@ -593,6 +620,7 @@ local function setClassesOpen(isOpen: boolean)
 		if isOpen then
 			state.ClassesPage("Classes")
 			state.ClassesPageAt(-math.huge)
+			state.ClassesTabAt(-math.huge)
 			state.IsAbilityHelpOpen(false)
 			if state.ShownClass() ~= state.EquippedClass() then
 				state.ShownClass(state.EquippedClass())
@@ -601,15 +629,32 @@ local function setClassesOpen(isOpen: boolean)
 			state.ClassPickedAt(-math.huge)
 		end
 	end)
-	EquipmentController.SetShown(isOpen and state.ClassesPage() == "Equipment", true)
+	EquipmentController.ShowFor(state.ClassesPage(), isOpen, true)
 	stir(now + Classes.SETTLE_SECONDS)
 	updateCover()
 	SoundsCore.SetMuffled("Classes", isOpen)
 	BlurController.SetBlurred("Classes", isOpen)
 end
 
+-- The offer card came up over the classes screen or went: the screen (and its equipment page) leaves as it does when
+-- shut and comes back as it opens, on the class and page it was left on.
+local function coverClasses(isOn: boolean)
+	if isOn == isClassesCovered or (isOn and not state.IsClassesOpen()) then return end
+	isClassesCovered = isOn
+	local now = UiClock.Now()
+	vide.batch(function()
+		state.IsClassesOpen(not isOn)
+		state.ClassesToggledAt(now)
+	end)
+	EquipmentController.ShowFor(state.ClassesPage(), not isOn, true)
+	stir(now + Classes.SETTLE_SECONDS)
+	updateCover()
+end
+
 -- Shuts every screen the player opened; whether one was up.
 local function closeScreens(): boolean
+	-- Shut for another screen or the world: nothing to go back to.
+	swap.Back = nil
 	if not isPlayerScreenUp() then return false end
 
 	setClassesOpen(false)
@@ -620,6 +665,7 @@ local function closeScreens(): boolean
 	DailyController.Close()
 	SettingsController.Close()
 	CodesController.Close()
+	FreeRewardsController.Close()
 	ShopController.Close()
 	MutationController.Close()
 	return true
@@ -629,14 +675,13 @@ end
 -- at a time and two never fade through each other. With nothing up it opens at once; already up (`isOpen`), it stays.
 local function swapTo(open: () -> (), isOpen: () -> boolean)
 	if isOpen() then return end
+	-- Asked before the screens shut: their shutting updates the HUD's cover at once, and the swap keeps it covered.
+	swap.Open = open
+	swap.At = UiClock.Now() + SWAP_SECONDS
 	if not closeScreens() then
-		pendingOpen = nil
+		swap.Open = nil
 		open()
-		return
 	end
-
-	pendingOpen = open
-	pendingOpenAt = UiClock.Now() + SWAP_SECONDS
 end
 
 local function showToast(text: string)
@@ -896,6 +941,21 @@ local function equipClass(classId: number)
 
 	equipAsked = classId
 	ClientNetworkClasses.Equip.Fire(classId)
+end
+
+-- A class not owned shows its bundle's card over the screen (ShopController's offer card): the slab names it.
+local function getClass(classId: number)
+	if state.OwnedClasses()[classId] then
+		equipClass(classId)
+		return
+	end
+	local class = DataCore.Classes.ById[classId]
+	local offer = if class and class.Bundle then ShopCore.ClassBundleOf(classId) else nil
+	if not offer then
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		return
+	end
+	ShopController.ShowOffer(offer.Name)
 end
 
 -- The invite list's players, by display name: everyone in this server but this player.
@@ -1255,6 +1315,7 @@ local actions: Types.TLobbyActions = {
 		QuestsController.SetGemsTarget(glyph)
 		LevelRewardsController.SetGemsTarget(glyph)
 		CodesController.SetGemsTarget(glyph)
+		FreeRewardsController.SetGemsTarget(glyph)
 		ShopController.SetGemsTarget(glyph)
 		WeaponsController.SetGemsTarget(glyph)
 		AfkController.SetGemsTarget(glyph)
@@ -1270,11 +1331,13 @@ local actions: Types.TLobbyActions = {
 	PickClassesPage = function(page: Types.TClassesPage)
 		if not state.IsClassesOpen() or state.ClassesPage() == page then return end
 		local now = UiClock.Now()
+		local isClassesCrossed = page == "Classes" or state.ClassesPage() == "Classes"
 		vide.batch(function()
 			state.ClassesPage(page)
-			state.ClassesPageAt(now)
+			state.ClassesTabAt(now)
+			if isClassesCrossed then state.ClassesPageAt(now) end
 		end)
-		EquipmentController.SetShown(page == "Equipment", false)
+		EquipmentController.ShowFor(page, true, false)
 		stir(now + Classes.SETTLE_SECONDS)
 	end,
 	-- A class from the list onto the stage: its abilities deal in from the first, the help shut.
@@ -1299,6 +1362,20 @@ local actions: Types.TLobbyActions = {
 	end,
 	UpgradeAbility = upgradeAbility,
 	EquipClass = equipClass,
+	GetClass = getClass,
+	-- Checked here first only to answer at once: the server checks it again, and its answer (Classes.MarksHidden)
+	-- draws it.
+	ToggleMarks = function(classId: number)
+		local class = DataCore.Classes.ById[classId]
+		if state.MarksAsked() ~= 0 or not class or not AbilitiesCore.HasMarks(class) then return end
+		if not state.OwnedClasses()[classId] then
+			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			return
+		end
+
+		state.MarksAsked(classId)
+		ClientNetworkClasses.ShowMarks.Fire(classId, state.HiddenMarks()[classId] == true)
+	end,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
 	end,
@@ -1528,10 +1605,12 @@ end
 local function update()
 	local now = UiClock.Now()
 	local realNow = os.clock()
-	local open = pendingOpen
-	if open and now >= pendingOpenAt then
-		pendingOpen = nil
+	local open = swap.Open
+	if open and now >= swap.At then
+		swap.Open = nil
 		open()
+		-- The swap no longer holds the cover: if `open` opened nothing, the HUD comes back now.
+		updateCover()
 	end
 	if now >= nextDailyCall and not state.IsCovered() and isAnythingWaiting() then
 		-- Not over a receipt either: one granted on joining comes on as the loading screen lifts.
@@ -1807,6 +1886,32 @@ ServerNetworkClasses.Equipped.On(function(classId: number)
 	SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[class.Rarity].Pick)
 end)
 
+-- The classes whose marks are drawn off: on joining as they are, or the answer to a ShowMarks, rolled on its button
+-- when it changed the class asked about.
+ServerNetworkClasses.MarksHidden.On(function(classIds: { number })
+	local asked = state.MarksAsked()
+	state.MarksAsked(0)
+	local hidden = {}
+	for _, classId in classIds do
+		hidden[classId] = true
+	end
+	local isChanged = asked ~= 0 and (hidden[asked] == true) ~= (state.HiddenMarks()[asked] == true)
+	if not isChanged then
+		state.HiddenMarks(hidden)
+		if asked ~= 0 then SoundsCore.PlayUINamed("UI.UpgradePick", "Denied") end
+		return
+	end
+
+	local now = UiClock.Now()
+	vide.batch(function()
+		state.HiddenMarks(hidden)
+		state.MarksChangedFor(asked)
+		state.MarksChangedAt(now)
+	end)
+	stir(now + Classes.SETTLE_SECONDS)
+	SoundsCore.PlayClick()
+end)
+
 ServerNetworkLobby.MapRecords.On(
 	function(records: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } })
 		local bests, bossKills, shown, difficultyBests = {}, {}, {}, {}
@@ -2065,55 +2170,79 @@ LobbyController.OnStart = function()
 		classNames[index] = class.Name
 	end
 	table.insert(classNames, "Exit")
-	local function turnClassesPage()
-		actions.PickClassesPage(if state.ClassesPage() == "Classes" then "Equipment" else "Classes")
+	local pages: { Types.TClassesPage } = { "Classes", "Equipment", "Cosmetics" }
+	local function turnClassesPage(step: number)
+		local index = table.find(pages, state.ClassesPage()) or 1
+		actions.PickClassesPage(pages[(index - 1 + step) % #pages + 1])
 	end
 	-- The class on show's ability cards: the triggers walk them.
 	local function abilityCount(): number
 		return AbilitiesCore.UltimateSlot(Classes.Shown(state))
 	end
-	-- The triggers walk the row beside them: the ability cards, or the picked piece's looks (as on the weapons screen).
+	-- The triggers walk the ability cards beside them; the equipment page has no row for them.
 	local function stepRow(step: number)
-		if state.ClassesPage() == "Equipment" then
-			EquipmentController.StepLook(step)
-			return
-		end
 		SoundsCore.PlayHover()
 		actions.PickAbility((state.ShownAbility() - 1 + step) % abilityCount() + 1)
 	end
-	-- A piece with only its own look has no row for them.
 	local function hasRow(): boolean
-		return state.ClassesPage() ~= "Equipment" or EquipmentController.HasLooks()
+		return state.ClassesPage() == "Classes"
 	end
-	-- Each page its own first: the classes, or the piece picked on EQUIPMENT (never the cards of the page leaving,
+	local function canShowMarks(): boolean
+		local class = DataCore.Classes.ById[state.ShownClass()]
+		return hasRow() and class ~= nil and AbilitiesCore.HasMarks(class) and state.OwnedClasses()[class.Id] == true
+	end
+	-- The containers whose buttons A presses itself (the engine's press): a tab or a slot walked onto, a swatch, RANDOM,
+	-- RESET and a colour slot's row. Anywhere else A is the slab's.
+	local OWN_PRESS = table.freeze({
+		Filters = true,
+		EquipmentSlots = true,
+		Swatches = true,
+		PaintTools = true,
+		PaintSlots = true,
+	})
+	-- Each page its own first: the classes, or the piece or look picked on the equipment page (never the cards of the page leaving,
 	-- still drawn as it fades, which the engine then left for the slot tabs).
 	local firstClass = GamepadController.FirstIn("Classes", classNames)
 	local firstPiece = GamepadController.FirstIn("Classes", { "Cards>", "Exit" })
+	-- B leaves painting (COLORS) before it shuts the screen.
+	local function closeClasses()
+		if EquipmentController.IsPainting() then
+			EquipmentController.TogglePaint()
+			return
+		end
+		actions.CloseClasses()
+	end
 	GamepadController.Screen({
 		IsOpen = state.IsClassesOpen,
-		Close = actions.CloseClasses,
+		Close = closeClasses,
 		First = function(): GuiObject?
 			if state.ClassesPage() == "Classes" then return firstClass() end
 			local name = EquipmentController.SelectedName()
 			return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstPiece()
 		end,
-		-- A slot tab is picked by walking onto it, and the selection stays there.
+		-- A slot tab is picked by walking onto it, and the selection stays there. Painting starting or ending lands it
+		-- again: on the swatch picked, or back on the look.
 		Refocus = function(): string
-			return state.ClassesPage()
+			return `{state.ClassesPage()}/{EquipmentController.IsPainting()}`
 		end,
-		Prev = turnClassesPage,
-		Next = turnClassesPage,
+		Prev = function()
+			turnClassesPage(-1)
+		end,
+		Next = function()
+			turnClassesPage(1)
+		end,
 		Root = GamepadController.RootOf("Classes"),
 		Gui = "Classes",
-		Tabs = { First = "Tab1", Last = "Tab2" },
-		-- The pad walks the class list, the pieces, the slot tabs over them and the WEARING and COSMETICS slots beside
-		-- the avatar alone (walking onto a piece or a tab picks it); every other button is a key, from anywhere on the
-		-- page. A equips (the class, or the picked piece on or off; nothing on a tab, which walking picked already; on a
-		-- slot, the slot's own press: a WEARING slot picks its piece, a COSMETICS slot draws it bare or again), X levels
-		-- up the ability on show or puts the look on show on its slot as a cosmetic or takes it off, Y opens the ?,
-		-- L2 / R2 walk the ability cards (in the slots the row draws in to leave beside it) or the piece's looks (off the
-		-- swatch row's ends, as on the weapons screen).
-		List = { "ClassList", "Cards", "Filters", "EquipmentSlots" },
+		Tabs = { First = "Tab1", Last = "Tab3" },
+		-- The pad walks the class list, the pieces or looks, the slot tabs over them and the WEARING or COSMETICS slots
+		-- beside the avatar alone (walking onto a card or a tab picks it); every other button is a key, from anywhere on
+		-- the page. A equips (the class, the picked piece on or off, the picked look on or off; nothing on a tab, which
+		-- walking picked already; on a slot, the slot's own press: a WEARING slot picks its piece, a COSMETICS slot draws
+		-- it bare or again), X levels up the ability on show, Y opens the ?, Select is a class's SHOW / HIDE (its
+		-- marks) or a cosmetic's OVERLAP, L2 / R2 walk the ability cards (in the slots the row draws in to leave beside
+		-- it). On COSMETICS, X is COLORS (DONE while painting); painting, the pad walks the swatches, RANDOM and RESET
+		-- and the colour slots' rows, A picking what it is on.
+		List = { "ClassList", "Cards", "Filters", "EquipmentSlots", "PaintTools", "PaintSlots" },
 		-- The right stick turns the avatar on either page (avatarTurntable).
 		OwnsStick = true,
 		Keys = {
@@ -2123,24 +2252,28 @@ LobbyController.OnStart = function()
 				When = function(): boolean
 					local selected = GuiService.SelectedObject
 					local parent = if selected then selected.Parent else nil
-					return not (parent and (parent.Name == "Filters" or parent.Name == "EquipmentSlots"))
+					return not (parent and OWN_PRESS[parent.Name])
 				end,
 				Press = function()
-					if state.ClassesPage() == "Equipment" then
+					if state.ClassesPage() ~= "Classes" then
 						EquipmentController.Press()
 					else
-						actions.EquipClass(state.ShownClass())
+						actions.GetClass(state.ShownClass())
 					end
 				end,
 			},
+			-- One entry for both of X's jobs: a second push of a key would shadow the first.
 			{
 				Key = Enum.KeyCode.ButtonX,
-				Button = { "Slab1", "Cosmetic" },
+				Button = { "Slab1", "Colors" },
+				When = function(): boolean
+					return hasRow() or EquipmentController.CanPaint()
+				end,
 				Press = function()
-					if state.ClassesPage() == "Classes" then
+					if hasRow() then
 						actions.UpgradeAbility(state.ShownClass(), state.ShownAbility())
 					else
-						EquipmentController.ToggleCosmetic()
+						EquipmentController.TogglePaint()
 					end
 				end,
 			},
@@ -2148,7 +2281,7 @@ LobbyController.OnStart = function()
 				Key = Enum.KeyCode.ButtonY,
 				Button = { "Help" },
 				Press = function()
-					if state.ClassesPage() == "Equipment" then
+					if state.ClassesPage() ~= "Classes" then
 						EquipmentController.ToggleHelp()
 						return
 					end
@@ -2156,9 +2289,26 @@ LobbyController.OnStart = function()
 					state.IsAbilityHelpOpen(not state.IsAbilityHelpOpen())
 				end,
 			},
+			-- The weapons screen's SHOW key: SHOW / HIDE on a class with marks, OVERLAP on a picked cosmetic. One entry:
+			-- a second push of a key would shadow the first.
+			{
+				Key = Enum.KeyCode.ButtonSelect,
+				Button = { "Overlap", "Marks" },
+				When = function(): boolean
+					return canShowMarks() or EquipmentController.CanOverlap()
+				end,
+				Press = function()
+					if canShowMarks() then
+						SoundsCore.PlayClick()
+						actions.ToggleMarks(state.ShownClass())
+					else
+						EquipmentController.Overlap()
+					end
+				end,
+			},
 			{
 				Key = Enum.KeyCode.ButtonL2,
-				Button = { "PadSlotAbilityPrev", "PadSlotLookPrev" },
+				Button = { "PadSlotAbilityPrev" },
 				Place = "Slot",
 				When = hasRow,
 				Press = function()
@@ -2167,7 +2317,7 @@ LobbyController.OnStart = function()
 			},
 			{
 				Key = Enum.KeyCode.ButtonR2,
-				Button = { "PadSlotAbilityNext", "PadSlotLookNext" },
+				Button = { "PadSlotAbilityNext" },
 				Place = "Slot",
 				When = hasRow,
 				Press = function()
@@ -2271,7 +2421,66 @@ LobbyController.OnStart = function()
 		if ghost then pressGhost(ghost) end
 	end)
 
+	-- The free rewards, asked for by the plaza's gift or by their gun's slab on the weapons screen, in place of any screen
+	-- up.
+	local function openFreeRewards()
+		swapTo(FreeRewardsController.Open, FreeRewardsController.IsOpen)
+	end
+	FreeRewardsController.Asked:Connect(openFreeRewards)
+	WeaponsController.FreeRewardsAsked:Connect(function(gunId: number)
+		openFreeRewards()
+		swap.Back = { IsOpen = FreeRewardsController.IsOpen, Gun = gunId }
+	end)
+	-- A daily reward's gun asked for on the weapons screen: the daily screen in its place, on that day's card.
+	WeaponsController.DayAsked:Connect(function(day: number, gunId: number)
+		DailyRewardsController.Focus(day)
+		swapTo(function()
+			DailyController.Open(1)
+		end, DailyController.IsOpen)
+		swap.Back = { IsOpen = DailyController.IsOpen, Gun = gunId }
+	end)
+	-- The screen a gun's slab opened, shut by its own EXIT (B, its dim, its icon): the weapons screen in its place once it
+	-- has left (as swapTo would), on that gun. Never over another screen, one on its way included.
+	local function backToWeapons()
+		local back = swap.Back
+		if not back or back.IsOpen() then return end
+		swap.Back = nil
+		if swap.Open or state.CurrentPad() ~= 0 or isPlayerScreenUp() then return end
+		local gunId = back.Gun
+		swap.Open = function()
+			WeaponsController.Open(gunId)
+		end
+		swap.At = UiClock.Now() + SWAP_SECONDS
+		-- The HUD stays covered through the swap, whichever effect saw the screen shut first.
+		updateCover()
+	end
 	vide.mount(function()
+		-- The two stages stand one avatar: the classes stage wears what the equipment page says is worn, and the
+		-- equipment page's is the class worn.
+		vide.effect(function()
+			local looks = EquipmentController.WornLooks()
+			vide.untrack(function()
+				if not classAvatar.IsSame(state.WornLooks(), looks) then state.WornLooks(looks) end
+			end)
+		end)
+		vide.effect(function()
+			local classId = state.EquippedClass()
+			local areMarksHidden = state.HiddenMarks()[classId] == true
+			vide.untrack(function()
+				EquipmentController.SetBody(classId, areMarksHidden)
+			end)
+		end)
+		vide.effect(function()
+			FreeRewardsController.IsOpen()
+			DailyController.IsOpen()
+			vide.untrack(backToWeapons)
+		end)
+		vide.effect(function()
+			local isUp = ShopController.IsPopupUp()
+			vide.untrack(function()
+				coverClasses(isUp)
+			end)
+		end)
 		-- The settings screen shuts by its own X too: the icon is let go with it.
 		vide.effect(function()
 			if not SettingsController.IsOpen() then settingsIcon:deselect() end
@@ -2297,7 +2506,9 @@ LobbyController.OnStart = function()
 			DailyController.IsOpen()
 			SettingsController.IsOpen()
 			CodesController.IsOpen()
+			FreeRewardsController.IsOpen()
 			ShopController.IsOpen()
+			ShopController.IsPopupUp()
 			MutationController.IsOpen()
 			vide.untrack(updateCover)
 		end)
@@ -2339,6 +2550,7 @@ LobbyController.OnStart = function()
 				+ QuestsController.HeldGems()
 				+ LevelRewardsController.HeldGems()
 				+ CodesController.HeldGems()
+				+ FreeRewardsController.HeldGems()
 				+ ShopController.HeldGems()
 				+ AfkController.HeldGems()
 			local isFed = DailyRewardsController.IsLandingGems()
@@ -2346,6 +2558,7 @@ LobbyController.OnStart = function()
 				or QuestsController.IsLandingGems()
 				or LevelRewardsController.IsLandingGems()
 				or CodesController.IsLandingGems()
+				or FreeRewardsController.IsLandingGems()
 				or ShopController.IsLandingGems()
 				or AfkController.IsLandingGems()
 			vide.untrack(function()

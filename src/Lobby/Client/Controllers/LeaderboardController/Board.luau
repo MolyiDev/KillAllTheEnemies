@@ -1,0 +1,585 @@
+--!nonstrict
+-- One leaderboard's screen, drawn on the board's Screen part (a SurfaceGui the controller mounts): the glass panel, the
+-- tab bar of ALL TIME | WEEKLY | DAILY over its width, the column words with the period's clock among them, the rows in
+-- a scroll and this player's own row pinned under them. Laid out on CANVAS design px.
+--
+-- Waking (a player walks up) and every pick deal the rows in from the right one after another, the numbers counting up
+-- as each lands and the podium's three landing with a pop; a row whose player or number changes while it is watched
+-- is struck with a flash and counts from its old number. The pinned row glides the list to the player's own row.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Players = game:GetService("Players")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
+local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+
+local create = vide.create
+local derive = vide.derive
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+
+local LocalPlayer = Players.LocalPlayer
+
+local Board = {}
+
+-- The Screen part is 15.6 x 11 studs: its canvas in design px, drawn at RESOLUTION times that.
+Board.CANVAS = Vector2.new(1040, 733)
+Board.RESOLUTION = 1.5
+
+local Layout = table.freeze({
+	PANEL_INSET = 8,
+	HEADS_Y = 118,
+	HEADS_TEXT = 22,
+	WINDOW_TOP = 150,
+	-- Rows read from across the room (the user, 2026-12-06, beside Survive a Million Monkeys' board): big words, dark
+	-- on light, about eight in view.
+	ROW_H = 58,
+	ROW_STEP = 64,
+	ROW_LEFT = 24,
+	-- The first row's top on the list's canvas.
+	ROWS_TOP = 6,
+	-- The pinned row: its height, and its gap over the panel's bottom.
+	OWN_H = 58,
+	OWN_BOTTOM = 18,
+	OWN_GAP = 14,
+	RANK_W = 70,
+	HEAD = 50,
+	NAME_X = 150,
+	NAME_TEXT = 32,
+	VALUE_TEXT = 34,
+	VALUE_RIGHT = 22,
+	CROWN = 40,
+})
+
+local Timing = table.freeze({
+	-- A row slides in from past the window's right edge over DEAL, DEAL_STEP after the one over it (capped, so the
+	-- fiftieth is not kept waiting), its number counting up over COUNT once it is in.
+	DEAL_DELAY = 0.18,
+	DEAL_STEP = 0.045,
+	DEAL_CAP = 0.7,
+	DEAL = 0.42,
+	DEAL_TRAVEL = 1100,
+	-- It runs OVERSHOOT px past its place over the last of its way and settles back (a fixed few px: a share of the
+	-- travel threw rows a tenth of the board past and cut off their ranks).
+	OVERSHOOT = 16,
+	SETTLE_FROM = 0.5,
+	COUNT = 0.55,
+	-- The podium's three land bigger and settle (POP of their size, over POP_SECONDS): a few px on a row this wide.
+	POP = 0.035,
+	POP_SECONDS = 0.45,
+	-- A changed row's flash and the struck own row's.
+	FLASH = 0.7,
+	FOUND = 0.9,
+})
+
+-- The podium: gold, silver and bronze slabs, words in ink.
+local MEDALS = table.freeze({
+	Palette.Gold,
+	Color3.fromRGB(196, 212, 232),
+	Color3.fromRGB(226, 142, 78),
+})
+-- Past the podium: light rows, alternating, ink words; the player's own a light pink.
+local ROW_FACE = Color3.fromRGB(240, 237, 250)
+local ROW_FACE_ALT = Color3.fromRGB(222, 217, 240)
+local OWN_FACE = Color3.fromRGB(255, 214, 232)
+
+local TABS = table.freeze({
+	{ Word = LeaderboardsCore.PERIOD_WORDS.AllTime, Glyph = EIcons.Trophy, Gesture = "Turn" },
+	{ Word = LeaderboardsCore.PERIOD_WORDS.Weekly, Glyph = EIcons.Star, Gesture = "Turn" },
+	{ Word = LeaderboardsCore.PERIOD_WORDS.Daily, Glyph = EIcons.Stopwatch, Gesture = "Hop" },
+})
+
+local VALUE_WORDS = table.freeze({
+	Kills = "KILLS",
+	Wave = "WAVE",
+})
+
+local EMPTY = table.freeze({
+	Kills = { "NO KILLS YET", "PLAY A RUN AND TOP THE BOARD" },
+	Wave = { "NO WAVES YET", "SURVIVE A RUN AND TOP THE BOARD" },
+})
+
+-- When slot `index` starts sliding in, from the deal's stamp.
+function Board.DealAt(dealtAt: number, index: number): number
+	return dealtAt + Timing.DEAL_DELAY + math.min((index - 1) * Timing.DEAL_STEP, Timing.DEAL_CAP)
+end
+
+-- When slot `index` reads as landed (most of its slide done): its number starts counting and its tick sounds.
+function Board.LandedAt(dealtAt: number, index: number): number
+	return Board.DealAt(dealtAt, index) + Timing.DEAL * 0.6
+end
+
+local function label(props: { [any]: any }): TextLabel
+	return create("TextLabel")({
+		BackgroundTransparency = 1,
+		FontFace = Font.Display,
+		TextColor3 = Palette.White,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		AutoLocalize = false,
+		props,
+	})
+end
+
+local function headshot(userId: () -> number, size: number, props: { [any]: any }): Frame
+	return create("Frame")({
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = Palette.Ink,
+		BackgroundTransparency = 0.35,
+		create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+		create("ImageLabel")({
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Image = function()
+				local id = userId()
+				if id <= 0 then return "" end
+				return `rbxthumb://type=AvatarHeadShot&id={id}&w=48&h=48`
+			end,
+			create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+		}),
+		props,
+	})
+end
+
+-- The number shown in a slot at `now`: counting up as it deals in, from its old number after a change.
+local function shownValue(board: Types.TBoard, slot: Types.TSlot, index: number): () -> number
+	return derive(function(): number
+		local row = slot.Row()
+		if not row then return 0 end
+		local now = board.Now()
+		local landed = Board.LandedAt(board.DealtAt(), index)
+		local counted = Motion.Out(Progress(now, landed, Timing.COUNT))
+		local changed = Motion.Out(Progress(now, slot.ChangedAt(), Timing.COUNT))
+		local from = slot.From()
+		local value = from + (row.Value - from) * changed
+		return math.floor(value * counted + 0.5)
+	end)
+end
+
+local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, width: number): Frame
+	local medal = MEDALS[index]
+	local isOwn = derive(function(): boolean
+		local row = slot.Row()
+		return row ~= nil and row.UserId == LocalPlayer.UserId
+	end)
+	local slide = derive(function(): number
+		local t = Progress(board.Now(), Board.DealAt(board.DealtAt(), index), Timing.DEAL)
+		local settle = Motion.Bump(math.clamp((t - Timing.SETTLE_FROM) / (1 - Timing.SETTLE_FROM), 0, 1))
+		return math.round(Timing.DEAL_TRAVEL * (1 - Motion.Decelerate(t)) - Timing.OVERSHOOT * settle)
+	end)
+	local pop = derive(function(): number
+		if not medal then return 1 end
+		local landed = Board.DealAt(board.DealtAt(), index) + Timing.DEAL * 0.7
+		local t = Progress(board.Now(), landed, Timing.POP_SECONDS)
+		return 1 + Timing.POP * Motion.Bump(t)
+	end)
+	local flash = derive(function(): number
+		local now = board.Now()
+		local changed = Motion.Fade(now, slot.ChangedAt(), Timing.FLASH)
+		local found = if isOwn() then Motion.Fade(now, board.FoundAt(), Timing.FOUND) else 0
+		return math.max(changed, found)
+	end)
+	local value = shownValue(board, slot, index)
+
+	local face
+	if medal then
+		face = Components.FlatSlab({ Face = medal }, { Name = "Face", Size = UDim2.fromScale(1, 1) })
+	else
+		face = create("Frame")({
+			Name = "Face",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = function()
+				if isOwn() then return OWN_FACE end
+				return if index % 2 == 0 then ROW_FACE_ALT else ROW_FACE
+			end,
+			create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+			create("UIStroke")({
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+				Thickness = 2,
+				Color = Palette.White,
+				Transparency = 0.3,
+			}),
+		})
+	end
+
+	return create("Frame")({
+		Name = `Row{index}`,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			return UDim2.fromOffset(width / 2 + slide(), (index - 1) * Layout.ROW_STEP + Layout.ROW_H / 2)
+		end,
+		Size = UDim2.fromOffset(width, Layout.ROW_H),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return slot.Row() ~= nil
+		end,
+		ZIndex = 2,
+		create("UIScale")({ Scale = pop }),
+		face,
+		-- The player's own row, wherever it is, the podium too: ringed in the pinned row's pink.
+		create("Frame")({
+			Name = "OwnEdge",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Visible = isOwn,
+			ZIndex = 5,
+			create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+			create("UIStroke")({
+				ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+				Thickness = 3,
+				Color = Palette.Pink,
+			}),
+		}),
+		-- The flash: white over the face, gone in FLASH.
+		create("Frame")({
+			Name = "Flash",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Palette.White,
+			BackgroundTransparency = function()
+				return 1 - 0.65 * flash()
+			end,
+			Visible = function()
+				return flash() > 0
+			end,
+			ZIndex = 6,
+			create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+		}),
+		label({
+			Name = "Rank",
+			Position = UDim2.fromOffset(0, 0),
+			Size = UDim2.fromOffset(Layout.RANK_W, Layout.ROW_H),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = tostring(index),
+			TextSize = if medal then 38 else 32,
+			TextColor3 = Palette.Ink,
+			ZIndex = 4,
+		}),
+		if index == 1
+			then Components.Picture(EIcons.Crown, {
+				Name = "Crown",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(12, 4),
+				Size = UDim2.fromOffset(Layout.CROWN, Layout.CROWN),
+				Rotation = -18,
+				ZIndex = 5,
+			})
+			else nil,
+		headshot(
+			function()
+				local row = slot.Row()
+				return if row then row.UserId else 0
+			end,
+			Layout.HEAD,
+			{
+				Name = "Head",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, Layout.RANK_W + 14, 0.5, 0),
+				ZIndex = 4,
+			}
+		),
+		label({
+			Name = "Name",
+			Position = UDim2.fromOffset(Layout.NAME_X, 0),
+			Size = UDim2.new(1, -Layout.NAME_X - 200, 1, 0),
+			Text = function()
+				local row = slot.Row()
+				return if row then row.Name else ""
+			end,
+			TextSize = Layout.NAME_TEXT,
+			TextColor3 = Palette.Ink,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 4,
+		}),
+		label({
+			Name = "Value",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
+			Size = UDim2.fromOffset(200, Layout.ROW_H),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Text = function()
+				return Components.Commas(value())
+			end,
+			TextSize = Layout.VALUE_TEXT,
+			TextColor3 = Palette.Ink,
+			ZIndex = 4,
+		}),
+	})
+end
+
+-- Words in the middle of the window while the period has no rows: what to do, or that it is still being read.
+local function emptyWords(board: Types.TBoard, width: number, height: number): Frame
+	local rows = derive(function()
+		return board.Rows[board.Period()]()
+	end)
+	return create("Frame")({
+		Name = "Empty",
+		Size = UDim2.fromOffset(width, height),
+		BackgroundTransparency = 1,
+		Visible = function()
+			local shown = rows()
+			return shown == nil or #shown == 0
+		end,
+		ZIndex = 3,
+		label({
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 0.5, -4),
+			Size = UDim2.fromOffset(width, 44),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 38,
+			Text = function()
+				return if rows() == nil then "LOADING" else EMPTY[board.Stat][1]
+			end,
+			ZIndex = 3,
+		}),
+		label({
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0.5, 6),
+			Size = UDim2.fromOffset(width, 30),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 22,
+			FontFace = Font.DisplayBold,
+			TextColor3 = Palette.Lavender,
+			Text = function()
+				return if rows() == nil then "" else EMPTY[board.Stat][2]
+			end,
+			ZIndex = 3,
+		}),
+	})
+end
+
+-- The pinned row: YOU, your place on this period's board (or 100+, or none yet), your head, name and number.
+local function ownRow(board: Types.TBoard, actions: Types.TActions, width: number, top: number): TextButton
+	local hand = Hand.React("Operate")
+	local own = derive(function()
+		return board.Own[board.Period()]()
+	end)
+
+	return create("TextButton")({
+		Name = "Own",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.PANEL_INSET + Layout.ROW_LEFT + width / 2, top + Layout.OWN_H / 2),
+		Size = UDim2.fromOffset(width, Layout.OWN_H),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 4,
+		Components.ButtonSounds,
+		Activated = function()
+			hand.Commit()
+			actions.FindMe(board)
+		end,
+		hand.Events,
+		create("UIScale")({ Scale = hand.Scale }),
+		Components.Slab({ Kind = "Pink", Marks = true, Brackets = hand.Rise }, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Hand.WashLayer(hand, 6, 8),
+			Components.Sheen(hand.Glint, 6, width / Layout.OWN_H),
+		}),
+		label({
+			Name = "You",
+			Position = UDim2.fromOffset(18, 0),
+			Size = UDim2.fromOffset(80, Layout.OWN_H),
+			Text = "YOU",
+			TextSize = 26,
+			ZIndex = 7,
+		}),
+		label({
+			Name = "Rank",
+			Position = UDim2.fromOffset(92, 0),
+			Size = UDim2.fromOffset(110, Layout.OWN_H),
+			Text = function()
+				local stand = own()
+				if not stand then return "#-" end
+				if stand.Rank > 0 then return `#{stand.Rank}` end
+				return if stand.Value > 0 then `#{LeaderboardsCore.FETCH}+` else "#-"
+			end,
+			TextSize = 30,
+			ZIndex = 7,
+		}),
+		headshot(
+			function()
+				return LocalPlayer.UserId
+			end,
+			Layout.HEAD + 4,
+			{
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 206, 0.5, 0),
+				ZIndex = 7,
+			}
+		),
+		label({
+			Name = "Name",
+			Position = UDim2.fromOffset(276, 0),
+			Size = UDim2.new(1, -276 - 180, 1, 0),
+			Text = LocalPlayer.Name,
+			TextSize = Layout.NAME_TEXT,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 7,
+		}),
+		label({
+			Name = "Value",
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
+			Size = UDim2.fromOffset(170, Layout.OWN_H),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Text = function()
+				local stand = own()
+				return Components.Commas(if stand then stand.Value else 0)
+			end,
+			TextSize = 30,
+			ZIndex = 7,
+		}),
+	}) :: TextButton
+end
+
+-- The board's screen, for the root of its SurfaceGui (a frame CANVAS big). Returns it and the list's ScrollingFrame.
+function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, ScrollingFrame)
+	local inset = Layout.PANEL_INSET
+	local panelSize = Board.CANVAS - Vector2.new(2 * inset, 2 * inset)
+	local ownTop = Board.CANVAS.Y - inset - Layout.OWN_BOTTOM - Layout.OWN_H
+	local windowHeight = ownTop - Layout.OWN_GAP - Layout.WINDOW_TOP
+	local rowWidth = panelSize.X - Layout.ROW_LEFT - Scrollbar.Room.CONTENT_FROM_RIGHT
+
+	local elapsed = derive(function(): number
+		return board.Now() - board.WokeAt()
+	end)
+
+	local rows = {}
+	for index, slot in board.Slots do
+		rows[index] = slotRow(board, slot, index, rowWidth)
+	end
+
+	local holder, window = Scrollbar.Window({
+		Name = "List",
+		Width = panelSize.X,
+		Top = Layout.WINDOW_TOP - inset,
+		Height = function(): number
+			return windowHeight
+		end,
+		Canvas = function(): number
+			local shown = board.Rows[board.Period()]()
+			local count = if shown then math.min(#shown, LeaderboardsCore.ROWS) else 0
+			return count * Layout.ROW_STEP + Scrollbar.Room.UNDER
+		end,
+		Accent = board.Accent,
+		ZIndex = 2,
+	}, {
+		create("Frame")({
+			Name = "Rows",
+			Position = UDim2.fromOffset(Layout.ROW_LEFT, Layout.ROWS_TOP),
+			Size = UDim2.new(1, -Layout.ROW_LEFT, 1, 0),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+			rows,
+		}),
+	})
+
+	local heads = create("Frame")({
+		Name = "Heads",
+		Position = UDim2.fromOffset(Layout.ROW_LEFT, Layout.HEADS_Y - inset),
+		Size = UDim2.fromOffset(rowWidth, 28),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		label({
+			Size = UDim2.fromOffset(Layout.RANK_W, 24),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = "#",
+			TextSize = Layout.HEADS_TEXT,
+			TextColor3 = Palette.Lavender,
+			ZIndex = 3,
+		}),
+		label({
+			Position = UDim2.fromOffset(Layout.NAME_X, 0),
+			Size = UDim2.fromOffset(300, 24),
+			Text = "PLAYER",
+			TextSize = Layout.HEADS_TEXT,
+			TextColor3 = Palette.Lavender,
+			ZIndex = 3,
+		}),
+		-- The period's clock, where a weekly or daily board says when it starts over.
+		label({
+			Name = "Resets",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
+			Size = UDim2.fromOffset(360, 24),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Text = function()
+				if board.Period() == 1 then return "" end
+				return `RESETS IN {formatCountdown(board.SecondsLeft())}`
+			end,
+			TextSize = Layout.HEADS_TEXT,
+			TextColor3 = Palette.Gold,
+			ZIndex = 3,
+		}),
+		label({
+			AnchorPoint = Vector2.new(1, 0),
+			Position = UDim2.new(1, -Layout.VALUE_RIGHT, 0, 0),
+			Size = UDim2.fromOffset(200, 24),
+			TextXAlignment = Enum.TextXAlignment.Right,
+			Text = VALUE_WORDS[board.Stat],
+			TextSize = Layout.HEADS_TEXT,
+			TextColor3 = Palette.Lavender,
+			ZIndex = 3,
+		}),
+	})
+
+	local root = create("Frame")({
+		Name = "Board",
+		Size = UDim2.fromOffset(Board.CANVAS.X, Board.CANVAS.Y),
+		BackgroundTransparency = 1,
+		Components.Panel({ Glow = board.Accent, Stroke = board.Accent, Tall = true }, {
+			Name = "Panel",
+			Position = UDim2.fromOffset(inset, inset),
+			Size = UDim2.fromOffset(panelSize.X, panelSize.Y),
+			TabBar.Build({
+				Tabs = TABS,
+				Picked = board.Period,
+				PickedAt = board.PickedAt,
+				Pick = function(index: number)
+					actions.Pick(board, index)
+				end,
+				IsOpen = board.IsAwake,
+				OpenedAt = board.WokeAt,
+				Now = board.Now,
+				Elapsed = elapsed,
+				Origin = function(): Vector2
+					return Vector2.zero
+				end,
+				Width = panelSize.X,
+				Fill = true,
+				HasRule = true,
+			}),
+			heads,
+			holder,
+			create("Frame")({
+				Name = "EmptyHolder",
+				Position = UDim2.fromOffset(0, Layout.WINDOW_TOP - inset),
+				Size = UDim2.fromOffset(panelSize.X, windowHeight),
+				BackgroundTransparency = 1,
+				ZIndex = 3,
+				emptyWords(board, panelSize.X, windowHeight),
+			}),
+		}),
+		ownRow(board, actions, rowWidth, ownTop),
+	})
+
+	return root, window
+end
+
+-- Where slot `index`'s row lies on the list's canvas, top and bottom, in design px.
+function Board.RowSpan(index: number): (number, number)
+	local top = Layout.ROWS_TOP + (index - 1) * Layout.ROW_STEP
+	return top, top + Layout.ROW_H
+end
+
+return Board

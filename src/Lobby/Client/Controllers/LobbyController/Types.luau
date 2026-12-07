@@ -2,6 +2,7 @@
 -- network; the pieces only read them and call the actions.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 
 type Source<T> = vide.Source<T>
 
@@ -22,7 +23,7 @@ export type TPadView = {
 }
 
 -- The classes screen's two pages, picked by its tabs.
-export type TClassesPage = "Classes" | "Equipment"
+export type TClassesPage = "Classes" | "Equipment" | "Cosmetics"
 
 -- Another player in this server, as the invite list shows them. One table per player for as long as they are here, so
 -- the list keeps their card when it is rebuilt.
@@ -215,10 +216,13 @@ export type TLobbyState = {
 	-- The classes screen: whether it is up, and when it last opened or shut.
 	IsClassesOpen: Source<boolean>,
 	ClassesToggledAt: Source<number>,
-	-- The page on show (its tabs: CLASSES, or EQUIPMENT, whose page is EquipmentController's), and when the other
-	-- was last left for it (-math.huge while the screen has been on one page since it opened).
+	-- The page on show (its tabs: CLASSES, or EQUIPMENT and COSMETICS, EquipmentController's one page on its two tabs),
+	-- when the CLASSES page last came or went for another tab (-math.huge while the screen has been on one page since it
+	-- opened), and when any tab was last picked (the tab bar's glide). EQUIPMENT to COSMETICS stamps only the second:
+	-- the CLASSES page stays gone.
 	ClassesPage: Source<TClassesPage>,
 	ClassesPageAt: Source<number>,
+	ClassesTabAt: Source<number>,
 	-- The class on its stage (an EClassesIds id), and when it was picked from the list (-math.huge while the one the
 	-- screen opened on is up).
 	ShownClass: Source<number>,
@@ -236,6 +240,13 @@ export type TLobbyState = {
 	-- The class worn (Classes.Equipped), and when one was last put on from the screen.
 	EquippedClass: Source<number>,
 	ClassEquippedAt: Source<number>,
+	-- The classes whose own parts (AbilitiesCore.HasMarks) are drawn off, by id (Classes.MarksHidden), the class a SHOW / HIDE press
+	-- is waiting on the server for (0 for none: it takes no other press meanwhile), and the class the last answer drew
+	-- on or off, and when.
+	HiddenMarks: Source<{ [number]: boolean }>,
+	MarksAsked: Source<number>,
+	MarksChangedFor: Source<number>,
+	MarksChangedAt: Source<number>,
 	Gems: Source<number>,
 	-- The upgrades asked for and not answered yet, oldest first: each ability's key (Classes.UpgradeKey) and the Gems
 	-- it costs. Each granted level's moment its Gems set off from the pill, by key and star: its star lights as they
@@ -245,11 +256,13 @@ export type TLobbyState = {
 	UpgradeRefusedAt: Source<number>,
 	-- The Gems counter's glyph (Hud.BuildTop), where a level's Gems fly from.
 	GemsGlyph: Source<GuiObject?>,
-	-- A copy of the player's avatar for its stage, at an avatar's own size and without its class's marks (the stage
-	-- dresses a copy of it as the class on show), and one in the doll's pose for the Decoy's card
-	-- (AbilityPicture.Doll), taken each time it opens.
+	-- A copy of the player's avatar for its stage, bare (the stage dresses a copy of it as the class on show, in
+	-- WornLooks), and one in the doll's pose for the Decoy's card (AbilityPicture.Doll), taken each time it opens.
 	Avatar: Source<Model?>,
 	Doll: Source<Model?>,
+	-- The looks the avatar is drawn in, as the equipment page says (EquipmentController.WornLooks), each with its
+	-- swatches (classAvatar.TWornLook): the classes stage wears them.
+	WornLooks: Source<{ { Look: EquipmentCore.TLook, Picks: { number } } }>,
 }
 
 export type TLobbyActions = {
@@ -293,6 +306,10 @@ export type TLobbyActions = {
 	UpgradeAbility: (classId: number, slot: number) -> (),
 	-- Wears an owned class.
 	EquipClass: (classId: number) -> (),
+	-- The class slab's press: wears an owned class, or shows the card of the bundle that gives one not owned.
+	GetClass: (classId: number) -> (),
+	-- SHOW / HIDE on the stage: draws an owned class's marks on its players' bodies, or draws them off.
+	ToggleMarks: (classId: number) -> (),
 }
 
 return nil

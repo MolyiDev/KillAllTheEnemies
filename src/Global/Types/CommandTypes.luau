@@ -6,6 +6,7 @@ local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
@@ -48,6 +49,14 @@ end
 table.sort(equipmentNames)
 local equipmentTargets = table.clone(equipmentNames)
 table.insert(equipmentTargets, 1, "all")
+
+-- Every cosmetic, with "all" first.
+local cosmeticTargets = {}
+for name in ECosmeticsIds :: { [string]: number } do
+	cosmeticTargets[#cosmeticTargets + 1] = string.lower(name)
+end
+table.sort(cosmeticTargets)
+table.insert(cosmeticTargets, 1, "all")
 
 local potionNames = {}
 for name in EPotionsIds :: { [string]: number } do
@@ -109,6 +118,7 @@ return {
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),
 	equipmentName = Conch.register_type("equipment_name", args.enum_new(equipmentNames, "equipment_name")),
 	equipmentOrAll = Conch.register_type("equipment_or_all", args.enum_new(equipmentTargets, "equipment_or_all")),
+	cosmeticOrAll = Conch.register_type("cosmetic_or_all", args.enum_new(cosmeticTargets, "cosmetic_or_all")),
 	passiveName = Conch.register_type("passive_name", args.enum_new(passiveNames, "passive_name")),
 	debuffName = Conch.register_type(
 		"debuff_name",

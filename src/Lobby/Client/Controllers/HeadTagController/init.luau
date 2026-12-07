@@ -1,10 +1,10 @@
 -- The head tags (UIMatt.md, Player Head Tag): over every character in the lobby, a BillboardGui with the player's
 -- name, class, level, trophies and deaths (Tag), from the figures the server sends everybody (Profile.Public). It
 -- replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
--- range (RangeCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
--- as they walk out. Every tag does the same while the classes or weapons page is up on this client, and this player's
--- own while they are in first person. A tag deals itself in each time it appears, and the light crosses it every few
--- seconds at rest.
+-- range (RangeCore), on the grey floor at the leaderboards room (LeaderboardsCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
+-- as they walk out. Every tag does the same while the classes or weapons page is up on this client or HEAD TAGS is off
+-- in the settings (SettingsController), and this player's own while they are in first person. A tag deals itself in
+-- each time it appears, and the light crosses it every few seconds at rest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,9 +13,12 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
+local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local LobbyController = require(script.Parent.LobbyController)
@@ -29,6 +32,9 @@ local LocalPlayer = Players.LocalPlayer
 local create = vide.create
 -- Called per tag every frame, so hoisted out of their modules.
 local isInsideRange = RangeCore.IsInside
+local isAtBoards = LeaderboardsCore.IsAtBoards
+-- The AFK world's map has pads and a plaza where the lobby's leaderboards room stands.
+local hasBoardsRoom = not AfkCore.IsAfkWorld()
 local isOnPad = PadsCore.IsOnPad
 local progress = Motion.Progress
 local accelerate = Motion.Accelerate
@@ -41,7 +47,7 @@ local WIDTH_STUDS = 5.6 / (448 + 2 * 24) * Tag.BOX.X
 local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X
 local OFFSET = Vector3.new(0, 2.8, 0)
 local MAX_DISTANCE = 70
--- Hidden (in the range, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
+-- Hidden (in the range, at the leaderboards room, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
 -- shown again it is back in SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its
 -- size.
 local HIDE_SECONDS = 0.22
@@ -60,7 +66,7 @@ type THeadTag = {
 	-- This player's own head, which the PlayerModule fades with the body in first person; nil on anybody else's tag.
 	OwnHead: BasePart?,
 	Unmount: () -> (),
-	-- In the range, on a pad, a page up, or in first person.
+	-- In the range, on a pad, a page up, switched off, or in first person.
 	IsHidden: boolean,
 	-- When the current fade (out while IsHidden, in otherwise) started, moved back on a turn mid-fade so the tag goes
 	-- on from where it was.
@@ -106,10 +112,15 @@ local function isOnAnyPad(position: Vector3): boolean
 	return false
 end
 
+-- A page up on this client, or head tags switched off in the settings.
+local function isEveryTagHidden(): boolean
+	return LobbyController.IsPageOpen() or not SettingsController.ShouldShowHeadTags
+end
+
 -- Whether a body's tag makes way where it stands, or because the body itself is fading out of a first-person view.
 local function isHiddenAt(position: Vector3, ownHead: BasePart?): boolean
 	if ownHead and ownHead.LocalTransparencyModifier > 0 then return true end
-	return isInsideRange(position) or isOnAnyPad(position)
+	return isInsideRange(position) or (hasBoardsRoom and isAtBoards(position)) or isOnAnyPad(position)
 end
 
 local function mount(character: TCharacter.TCharacter, player: Player)
@@ -117,7 +128,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	local box = Tag.BOX
 	local root = character.HumanoidRootPart
 	local ownHead = if player == LocalPlayer then character.Head else nil
-	local isHidden = LobbyController.IsPageOpen() or isHiddenAt(root.Position, ownHead)
+	local isHidden = isEveryTagHidden() or isHiddenAt(root.Position, ownHead)
 	local shown = vide.source(if isHidden then 0 else 1)
 	local view: Tag.TTag
 
@@ -240,9 +251,9 @@ end
 
 local function follow()
 	local now = UiClock.Now()
-	local isPageOpen = LobbyController.IsPageOpen()
+	local isAllHidden = isEveryTagHidden()
 	for _, tag in tags do
-		local isHidden = isPageOpen or isHiddenAt(tag.Root.Position, tag.OwnHead)
+		local isHidden = isAllHidden or isHiddenAt(tag.Root.Position, tag.OwnHead)
 		if isHidden ~= tag.IsHidden then turn(tag, now) end
 		tag.Shown(shownBy(tag, now))
 

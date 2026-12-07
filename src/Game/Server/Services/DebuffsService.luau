@@ -3,9 +3,10 @@
 -- poison's ticks one DamageMultiple a caster and figure, a curse's and a chill's extra damage taken through
 -- Components.Vulnerable (EnemiesService multiplies every blow by it), a full shock's strike, an execute, a chilled
 -- body's shatter. Each debuff is credited to whoever laid it. The bodies' subscribers are told each debuff laid
--- (Enemies.Debuffed) for its tint, and each strike and shatter (Enemies.DebuffBurst).
+-- (Enemies.Debuffed) for its tint, and each strike, shatter and fire caught or passed on (Enemies.DebuffBurst).
 --
--- A strike, a shatter and a tick carry no marks, so no debuff ever sets off another: a chain is one deep.
+-- A strike, a shatter and a tick carry no marks, so no debuff ever sets off another: a chain is one deep. A fire that
+-- travels (a Burn's Catch and Spread) is the same fire on another body, its time never renewed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -36,6 +37,9 @@ type TState = {
 	BurnDps: number,
 	BurnUntil: number,
 	BurnCaster: TEntity?,
+	-- The burning fire's reach (TDebuffMark.Catch, Spread), 0 for a fire that stays on its body.
+	BurnCatch: number,
+	BurnSpread: number,
 	PoisonStacks: number,
 	PoisonShare: number,
 	PoisonUntil: number,
@@ -58,6 +62,8 @@ local STATE_STUB: TState = table.freeze({
 	BurnDps = 0,
 	BurnUntil = 0,
 	BurnCaster = nil,
+	BurnCatch = 0,
+	BurnSpread = 0,
 	PoisonStacks = 0,
 	PoisonShare = 0,
 	PoisonUntil = 0,
@@ -75,7 +81,8 @@ local STATE_STUB: TState = table.freeze({
 	Vulnerable = 1,
 }) :: any
 
--- A full shock or a shatter, dealt on the next step (never inside the blow or the kill that set it off).
+-- A full shock, a shatter or a fire passed on, dealt on the next step (never inside the blow or the kill that set it
+-- off). A fire passed on is `Fire`, the state of the body that died burning: its damage, caster, reach and time left.
 type TBurst = {
 	Debuff: TData.TDebuff,
 	Caster: TEntity?,
@@ -85,6 +92,7 @@ type TBurst = {
 	Damage: number,
 	Radius: number,
 	Most: number,
+	Fire: TState?,
 }
 
 local DebuffsService = {}
@@ -108,6 +116,9 @@ local ids: { number } = {}
 local perPlayer: { [Player]: { number } } = {}
 local groups: { [TEntity]: { [number]: { TEntity } } } = {}
 local listPool: { { TEntity } } = {}
+-- A tick's catches, gathered over the states and laid after them (laying adds to `states`): from, then the caught.
+local catchFrom: { TEntity } = {}
+local catchTo: { TEntity } = {}
 
 local function collect(enemyEntity: any)
 	candidates[#candidates + 1] = enemyEntity
@@ -174,10 +185,13 @@ local function lay(
 	local state = stateOf(enemyEntity)
 	if debuff == "Burn" then
 		local dps = blow * mark.Strength
-		if now >= state.BurnUntil or dps >= state.BurnDps then
+		local isOut = now >= state.BurnUntil
+		if isOut or dps >= state.BurnDps then
 			state.BurnDps = dps
 			state.BurnCaster = caster
 		end
+		state.BurnCatch = math.max(if isOut then 0 else state.BurnCatch, mark.Catch or 0)
+		state.BurnSpread = math.max(if isOut then 0 else state.BurnSpread, mark.Spread or 0)
 		state.BurnUntil = math.max(state.BurnUntil, now + seconds)
 	elseif debuff == "Poison" then
 		if now >= state.PoisonUntil then state.PoisonStacks = 0 end
@@ -278,6 +292,23 @@ function DebuffsService.Mark(caster: TEntity, gun: TData.TGun, enemyEntities: { 
 	layAll(caster, marks, enemyEntities, blow, PassivesCore.Duration(gun))
 end
 
+-- Lights a travelling fire (a Burn mark with a Spread) of `gun` on `enemyEntities` BEFORE its blow of `blow`, unseen:
+-- a body the blow kills then dies burning and passes it on (OnEnemyRemoving). Mark after the blow lays it again, the
+-- same fire, and tells it.
+function DebuffsService.Prime(caster: TEntity, gun: TData.TGun, enemyEntities: { TEntity }, blow: number)
+	local marks = gun.Marks
+	if not marks then return end
+	local now = TimeCore.EnemyClock
+	for _, mark in marks do
+		if mark.Debuff ~= "Burn" or not mark.Spread then continue end
+		local seconds = DebuffsCore.Seconds(mark) * PassivesCore.Duration(gun)
+		for _, enemyEntity in enemyEntities do
+			local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+			if enemyData then lay(caster, mark, enemyEntity, enemyData, blow, seconds, now) end
+		end
+	end
+end
+
 -- Lays one debuff from the console (`debuff`): `mark` on `enemyEntities`, as a blow of `blow` would.
 function DebuffsService.Lay(caster: TEntity, mark: TData.TDebuffMark, enemyEntities: { TEntity }, blow: number)
 	layAll(caster, { mark }, enemyEntities, blow, 1)
@@ -302,8 +333,110 @@ function DebuffsService.HoldCurse(enemyEntities: { TEntity }, stacks: number, se
 	if #laid > 0 then tell("Curse", laid, seconds) end
 end
 
+-- Whether `enemyEntity` burns now.
+local function isBurning(enemyEntity: TEntity, now: number): boolean
+	local state = states[enemyEntity]
+	return state ~= nil and now < state.BurnUntil
+end
+
+-- `enemyEntity` catches the fire burning in `fire` (a burning body's state, or a dead one's its burst kept): the same
+-- fire, its damage, caster, reach and the time it has left.
+local function catchFire(enemyEntity: TEntity, fire: TState)
+	local state = stateOf(enemyEntity)
+	state.BurnDps = fire.BurnDps
+	state.BurnCaster = fire.BurnCaster
+	state.BurnUntil = fire.BurnUntil
+	state.BurnCatch = fire.BurnCatch
+	state.BurnSpread = fire.BurnSpread
+end
+
+-- Tells `fromId`'s fire caught or passed on to `targets` (their ids in `ids`): the leap drawn, and their tint.
+local function tellFire(fromId: number, untilAt: number, now: number)
+	AOIService.BuildSubscribedPerPlayerLists(ids, perPlayer)
+	for player, list in perPlayer do
+		ServerNetworkEnemies.DebuffBurst.Fire(player, IDS.Burn, fromId, list)
+		ServerNetworkEnemies.Debuffed.Fire(player, list, IDS.Burn, untilAt - now)
+	end
+	AOIService.ReleasePerPlayerLists(perPlayer)
+end
+
+-- A fire passed on from a body that died burning: the nearest body within its Spread that is not burning catches it,
+-- with the time it has left.
+local function pass(burst: TBurst)
+	local now = TimeCore.EnemyClock
+	local fire = burst.Fire
+	if not fire or now >= fire.BurnUntil then return end
+	local at = burst.At
+	table.clear(candidates)
+	EnemiesSpatialHash:QueryRadiusAsPoints(at.x, at.z, burst.Radius, collect)
+	local nearest, best = nil, burst.Radius * burst.Radius
+	for _, enemyEntity in candidates do
+		if enemyEntity == burst.From or isBurning(enemyEntity, now) then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position then continue end
+		local offset = position - at
+		local distanceSq = offset.x * offset.x + offset.z * offset.z
+		if distanceSq <= best then
+			nearest, best = enemyEntity, distanceSq
+		end
+	end
+	if not nearest then return end
+
+	catchFire(nearest, fire)
+	table.clear(ids)
+	ids[1] = EnemyWorld:get(nearest, Components.InstanceId) or 0
+	tellFire(burst.FromId, fire.BurnUntil, now)
+end
+
+-- Each burning body with a Catch sets alight the bodies that close to it that are not burning (gathered first: laying
+-- adds to `states`), told a burning body at a time.
+local function catchFires(now: number)
+	table.clear(catchFrom)
+	table.clear(catchTo)
+	for enemyEntity, state in states do
+		if state.BurnCatch <= 0 or now >= state.BurnUntil then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position then continue end
+		local reach = state.BurnCatch
+		table.clear(candidates)
+		EnemiesSpatialHash:QueryRadiusAsPoints(position.x, position.z, reach, collect)
+		for _, other in candidates do
+			if other == enemyEntity or isBurning(other, now) then continue end
+			local feet = EnemyWorld:get(other, Components.Position)
+			if not feet then continue end
+			local offset = feet - position
+			if offset.x * offset.x + offset.z * offset.z > reach * reach then continue end
+			catchFrom[#catchFrom + 1] = enemyEntity
+			catchTo[#catchTo + 1] = other
+		end
+	end
+	if #catchTo == 0 then return end
+
+	-- Each burning body's catches are side by side in the lists: laid and told a body at a time.
+	local index = 1
+	while index <= #catchTo do
+		local from = catchFrom[index]
+		local fire = states[from]
+		table.clear(ids)
+		while index <= #catchTo and catchFrom[index] == from do
+			local other = catchTo[index]
+			-- Caught by an earlier body this tick: one fire a body.
+			if not isBurning(other, now) then
+				catchFire(other, fire)
+				ids[#ids + 1] = EnemyWorld:get(other, Components.InstanceId) or 0
+			end
+			index += 1
+		end
+		if #ids > 0 then tellFire(EnemyWorld:get(from, Components.InstanceId) or 0, fire.BurnUntil, now) end
+	end
+end
+
 -- A full shock or a shatter: the nearest bodies round where it went off (never the body it went from) take its damage.
 local function deal(burst: TBurst)
+	if burst.Debuff == "Burn" then
+		pass(burst)
+		return
+	end
 	local at = burst.At
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(at.x, at.z, burst.Radius, collect)
@@ -358,6 +491,7 @@ end
 
 -- One tick: each burning and poisoned body's damage, and every debuff run out let go.
 local function tick(now: number)
+	catchFires(now)
 	-- A body gone is out of `states` already (OnEnemyRemoving).
 	for enemyEntity, state in states do
 		if now < state.BurnUntil then group(state.BurnCaster, state.BurnDps * Tune.TICK, enemyEntity) end
@@ -383,15 +517,30 @@ local function tick(now: number)
 	table.clear(groups)
 end
 
--- A body chilled through and killed shatters, on the next step.
+-- A body chilled through and killed shatters, and one killed burning with a Spread passes its fire on, on the next step.
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: TEntity, isKilled: boolean?)
 	local state = states[enemyEntity]
 	if not state then return end
 	states[enemyEntity] = nil
-	if not isKilled or TimeCore.EnemyClock >= state.BrittleUntil then return end
+	if not isKilled then return end
+	local now = TimeCore.EnemyClock
 	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	if not position then return end
+	if state.BurnSpread > 0 and now < state.BurnUntil then
+		table.insert(bursts, {
+			Debuff = "Burn",
+			Caster = state.BurnCaster,
+			From = enemyEntity,
+			FromId = EnemyWorld:get(enemyEntity, Components.InstanceId) or 0,
+			At = position,
+			Damage = state.BurnDps,
+			Radius = state.BurnSpread,
+			Most = 1,
+			Fire = state,
+		})
+	end
 	local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
-	if not position or not maxHealth then return end
+	if now >= state.BrittleUntil or not maxHealth then return end
 	table.insert(bursts, {
 		Debuff = "Chill",
 		Caster = state.ChillCaster,

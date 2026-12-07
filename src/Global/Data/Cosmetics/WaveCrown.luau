@@ -1,0 +1,17 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- The blue crown of whoever is #1 on a HIGHEST WAVE board (LeaderboardService).
+local data: TData.TCosmetic = {
+	Id = ECosmeticsIds.WaveCrown,
+	Name = "Wave Crown",
+	Slot = "Head",
+	Rarity = "Mythic",
+	Description = "Deep sea stones in a crown of the tide. Only the player who reached the highest wave wears it.",
+	ModelName = "ChampionCrownWave",
+	Colors = { "Metal", "Stones", "Inlay", "Beads" },
+	Leaderboard = "Wave",
+}
+
+return table.freeze(data)

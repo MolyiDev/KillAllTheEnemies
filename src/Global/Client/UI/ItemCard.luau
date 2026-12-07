@@ -184,7 +184,8 @@ function ItemCard.PictureAt(size: Vector2): Vector2
 end
 
 -- A chip in the top left corner (a price, ULT): `color`'s 1 px edge round ink and the text in `color`, or with
--- `isSolid` a flat block of `color` with ink text. `picture` (an EIcons name) stands before the text.
+-- `isSolid` a flat block of `color` with ink text. `picture` (an EIcons name, or Roblox's flat Plus in the text's colour)
+-- stands before the text.
 function ItemCard.Chip(
 	text: string,
 	color: Color3,
@@ -225,10 +226,7 @@ function ItemCard.Chip(
 				Padding = UDim.new(0, 4),
 			}),
 			if picture
-				then Components.Picture(picture, {
-					LayoutOrder = 1,
-					Size = Components.PictureBox(glyph),
-				})
+				then Components.Mark(picture, glyph, if isSolid then Palette.Ink else color, { LayoutOrder = 1 })
 				else nil,
 			create("TextLabel")({
 				LayoutOrder = 2,

@@ -23,6 +23,8 @@ export type TReceiptRow = {
 	-- Tinted by the accent: a white-plastic mark.
 	IsTinted: boolean?,
 	Gun: string?,
+	-- An equipment look's Id (EquipmentCore.TLook) drawn as its own model in place of the Picture.
+	Look: number?,
 	-- A flat tag at the line's right end (a gun's rarity, CLASS).
 	Tag: { Text: string, Color: Color3, IsInk: boolean }?,
 	-- Its Gems fly on into the HUD's pill once it has rolled up.
@@ -38,6 +40,8 @@ export type TReceipt = {
 	Name: string,
 	Accent: Color3,
 	Picture: string?,
+	-- An equipment look's Id (EquipmentCore.TLook) drawn as its own model in place of the Picture.
+	Look: number?,
 	Art: string,
 	ArtAccent: Color3,
 	Rows: { TReceiptRow },
@@ -115,6 +119,16 @@ export type TShopState = {
 	ReceiptNow: Source<number>,
 	ReceiptLeftAt: Source<number>,
 	ReceiptCalledAt: Source<number>,
+	-- The card over another screen (Popup): what it shows (a TPopup's key, kept while it leaves so its pieces leave with
+	-- it, nil once gone), whether it is up, when it opened or shut and when it last opened (UiClock time), and its idle
+	-- clock (UiClock time, written every frame while it is up: only what sways on it reads it).
+	Popup: Source<string?>,
+	IsPopupUp: Source<boolean>,
+	PopupAt: Source<number>,
+	PopupOpenedAt: Source<number>,
+	PopupClock: Source<number>,
+	-- Whether the player is a Roblox Plus member (Shop.Plus).
+	IsPlusMember: Source<boolean>,
 }
 
 export type TReceiptActions = {
@@ -137,6 +151,11 @@ export type TShopActions = {
 	-- The scroll, each section's top in it and where it opens, in design px.
 	MarkScroll: (frame: ScrollingFrame, tops: { [ShopCore.TSection]: number }, startY: number) -> (),
 	Stir: (seconds: number) -> (),
+	-- The card over another screen: shut it (one step back: the gift list first), ask Roblox's Plus prompt for its
+	-- gun, or claim the gun for a member.
+	ClosePopup: () -> (),
+	GetPlus: () -> (),
+	ClaimPlus: () -> (),
 }
 
 return nil

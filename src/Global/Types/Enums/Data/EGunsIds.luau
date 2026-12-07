@@ -31,4 +31,7 @@ return table.freeze({
 	Whip = 47,
 	HandCrossbow = 48,
 	DoubleAxe = 49,
+	HarpoonGun = 50,
+	SkullStaff = 51,
+	FlareGun = 52,
 })

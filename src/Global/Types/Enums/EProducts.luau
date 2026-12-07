@@ -52,4 +52,5 @@ return table.freeze({
 	GiftPotionSlot = 3735413162,
 	GiftExtraBrew = 3735413177,
 	GiftLevelPass = 3739864146,
+	GiftColors = 3741012386,
 })

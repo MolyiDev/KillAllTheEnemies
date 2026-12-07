@@ -73,9 +73,12 @@ local function burst(character: Model, root: BasePart, from: Vector3, isSelf: bo
 	end
 	local chest = chestOf(character, root)
 	local radius = Tune.BUBBLE / 2
-	trexFx.ShieldHit(chest, radius, from, nil, Tune.HIT)
-	trexFx.ShieldBreak(chest, radius, nil, Tune.BREAK)
-	trexFx.Launch(chest, Tune.BONE)
+	-- In the colour the plate's crystals are painted.
+	trexFx.Painted(Local.GlowOf(character, "BoneShield"), function()
+		trexFx.ShieldHit(chest, radius, from, nil, Tune.HIT)
+		trexFx.ShieldBreak(chest, radius, nil, Tune.BREAK)
+		trexFx.Launch(chest, Tune.BONE)
+	end)
 	blasts.Add(chest, SHIELD.RADIUS)
 	Local.Hold(character, "BoneShield", nil)
 	Local.Flare(character, "BoneShield", Tune.BURST_FLARE, Tune.FLARE_SECONDS, now)
@@ -86,12 +89,13 @@ end
 
 local function grow(character: Model, root: BasePart, isSelf: boolean, now: number)
 	local chest, torso = chestOf(character, root)
+	local glow = Local.GlowOf(character, "BoneShield")
 	if not bubbles[character] then
 		local part = Instance.new("Part")
 		part.Name = "BoneShield"
 		part.Shape = Enum.PartType.Ball
 		part.Material = Enum.Material.ForceField
-		part.Color = Tune.COLOR
+		part.Color = trexFx.PaintedColor(Tune.COLOR, glow)
 		part.Anchored = true
 		part.CanCollide = false
 		part.CanQuery = false
@@ -103,8 +107,10 @@ local function grow(character: Model, root: BasePart, isSelf: boolean, now: numb
 		part.Parent = Workspace
 		bubbles[character] = { Part = part, Torso = torso, GrewAt = now, IsSelf = isSelf }
 	end
-	trexFx.Rattle(chest - torso.CFrame.LookVector * 0.6, Tune.RATTLE)
-	trexFx.ShieldUp(chest, nil, Tune.RISE)
+	trexFx.Painted(glow, function()
+		trexFx.Rattle(chest - torso.CFrame.LookVector * 0.6, Tune.RATTLE)
+		trexFx.ShieldUp(chest, nil, Tune.RISE)
+	end)
 	Local.Hold(character, "BoneShield", Tune.HOLD, Tune.PULSE)
 	Local.Flare(character, "BoneShield", Tune.GROW_FLARE, Tune.FLARE_SECONDS, now)
 	Local.Shake(chest, Tune.GROW_SHAKE, if isSelf then 1 else 0.5)

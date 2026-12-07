@@ -8,7 +8,7 @@ the ladder and four guns were set again for them (section 9, "Crits and jackpots
 changing one's numbers in `src/Global/Data/Guns`. Section 7 is what abilities cost in a run, section 8 how hard a boss
 hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each gun
 step is bought, how tough a body is. Section 10 is what the daily rewards pay, section 11 what a boss's whole set of
-equipment is worth in a run.
+equipment is worth in a run, section 15 how the classes are measured against each other.
 
 ## 1. The ladder a run climbs
 
@@ -32,7 +32,7 @@ special weapons (PlanWeapons.md).
 | --- | --- | --- | --- |
 | 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Epic Fireball, 1,500; the Legendary Hand Crossbow, 1,750; the Mythic Spatula, 2,000) | 700-900 |
 | 2 | Double Barrel | SMG, Pump Shotgun (and the Rare Auto Shotgun, 3,400; the Epic Whip, 3,800; the Legendary Boombox, 4,200; the Mythic Dice Cup, 4,500) | 1,800-2,600 |
-| 3 | Assault Rifle | AK-47, SCAR, Sniper | 6,000-7,000 |
+| 3 | Assault Rifle | AK-47, Sniper (and the Rare SCAR, 7,500, the free rewards' prize, section 14; the Rare Grenade Launcher, 8,000) | 6,000-7,000 |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun | 12,000-13,000 (a Legendary or Mythic to come: 25,000-28,000) |
 
 - A starter is `Price = 0` and `Rarity = "Common"`, and only a starter is either. One per tier: `LoadoutCore`
@@ -66,10 +66,10 @@ The scores on 2026-12-02, the spacing to keep, with each gun's damage a second i
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
+| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Flare Gun 1.24 (55, Plus members' own), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
 | 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136) |
-| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), SCAR 3.96 (266), Sniper 4.29 (224), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304) |
-| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.78 (616, the Minotaur bundle's) |
+| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304) |
+| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's; 6.78 until 2026-12-06), Skull Staff 6.69 (604, the Lich bundle's) |
 
 Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
 2026-11-29 ones (0.31, 1.59, 2.82, 4.70), and every boss column is about 10% over what it was, as every boss's health
@@ -77,6 +77,11 @@ is. Four guns moved: the Sniper 95 -> 102 damage (at 95 it no longer one-shot th
 fell to 4.07, level with the SCAR), the SCAR 30 -> 29 (4.06, x1.16 over the AK-47; 29 is x1.13), the Eye Book 190 ->
 209 and its hole 760 -> 836 (a burst is never a crit, so it fell to 6.10, under the Machine Gun), and the Rocket
 Launcher (below).
+
+**The SCAR went Rare (2026-12-06)**, the free rewards' prize (section 14), at 7,500 between the Sniper (7,000, 4.29) and
+the Grenade Launcher (8,000, 4.52). Its damage alone could not land there: 33 scored 4.16 and 34 scored 4.59 (34 kills
+a body a shot sooner in round 8's mix), so the rate takes the step: 34 every 0.125 s scores 4.42, 3% over the Sniper
+and 2% under the Grenade Launcher, 299 a second into a boss (33 every 0.11 s was 4.48, too close to the launcher).
 
 The starters' scores on 2026-11-29 were the old starters' to the hundredth (the Starter Pistol's, the Terminator Gun's,
 the Starter Rifle's): their numbers were carried over whole. Every score fell on 2026-11-27 because the bodies got
@@ -116,12 +121,45 @@ was slowed to one rocket a second (the user: it "should have less fire rate"), a
 place: 24 studs scored 6.22 at 450 damage, 25 studs 6.42 at 450 or 500 (500 keeps its boss column at 550, the old 500
 and its crits); 23 studs every 0.9 s was 6.38. Its look is sized from the radius (`gunFx`'s `BlastScale`).
 
+**A harpoon that carries what it skewers (the Harpoon Gun, 2026-12-06)** is dealt in the tools as
+`WeaponService/Spells/Harpoon` deals it (`tools/lune/crowd.luau`): fired at the floor 4 studs behind the nearest body
+(where the crosshair over a body meets the floor), every body on its line takes Damage as the tip reaches it, the
+first Most that live ride the shaft (carried: they walk no more), and at the stop the slam lands on everything round
+it, `Slam` + `PerBody` a body carried times Damage within `Radius` + `RadiusPerBody` a body, the survivors shoved out. A
+boss stops it and takes the shot and an empty slam. Its worth is the slam's reach and its rate: at a shot a second no
+slam reached the Rocket Launcher without dealing a boss far past the Laser Cannon (300 damage and a 2x slam 14 studs
+wide: 5.45 at 990 a second). So the slam is small on its own and grows with the pile. **One harpoon is out at a time**
+(the user, 2026-12-06: firing again while one flew was wrong): the next shot waits until it is home
+(`HarpoonCore.HomeAfter`: its flight, the crush and hold, the reel home and the seat, about half a second at 25 studs),
+which the tool waits for too, `FireInterval` (0.35) being only the least between two. Faster (220 studs a second out,
+dragging at 120, the user's "a little bit slow") and gated so, Damage 130, Slam 1, PerBody 0.5, 11 studs and 1 more a
+body and a HitRadius of 1.6 score 6.44 at 579 a second into a boss (the boss column takes the cycle at each of its
+distances). The reach moves it in steps; PerBody hardly moves it, since the tool's rounds 4 to 12 die on the shaft. A
+tier 4 crowd lives to ride it, so the pile's slam is the gun's own and the tool counts it low.
+
 **A lob (the Grenade Launcher, 2026-12-01)** comes down on the body aimed at in the tools, after its hang and its time
 over the ground (`TGun.Lob`), as `GunsCore.Lob` brings it down on the aim in the game; dealt as a rocket from there.
 Played as a rocket on its line it scored 4.29 at 140 every 0.7 s: the line stops at the first body and the lob does not.
 At 150 every 0.7 s with a 12 stud blast and a shove of 3 it scores 4.49, between the Sniper and the Minigun with room
 either side (150 every 0.65 s was 4.67), on the flatter lob of the same day (4.53 on the first, higher one). Its worth
 is the crowd (8.1 kills a second into 45 bodies, the Sniper's 5.8); into 6 bodies it is under the Sniper (1.6 to 2.0).
+
+**A fire that travels (the Flare Gun, 2026-12-06)** is dealt in the tools as DebuffsService deals it
+(`tools/lune/crowd.luau`, the gun's own Burn mark): a flying shot with no blast takes the body it stopped in (it sticks),
+its fire lit on that body before the blow, every burning body's tick each DebuffsCore TICK, its `Catch` setting alight
+every body that close to a burning one, its `Spread` passing the fire from a body that dies burning (or to the blow that
+lit it) to the nearest; always the same fire with the time it has left. `guns.luau`'s single body and boss figures add
+the burn the next shot relights (`burnShare`). **A flare that burns only the body it hits scored 1.16**, a kill a shot at
+most: no damage or rate put a single-body gun in the flask's band (4.60), which its free twin must reach (PlanEquipment.md
+section 7). Passed on alone it reached 2.26 at a burn hotter than the flask's boss figure; catching alone 3.08 (the thin
+crowds capped at a kill a shot, since a body the flare kills never burns); both 4.08, and 4.59 at Damage 80 every 0.55 s,
+a burn of 0.9 a second for 3 s, Catch 5.5 and Spread 16, at 239 into a boss (the flask's 233). Catch 6 and Spread 15 was
+4.48; Catch 6 and Spread 16 4.64. **Those scores are too high**: the tool's catch then spread through a whole crowd in
+one tick (a body caught walked its neighbours alight in the same pass), where the server spreads it one body a tick.
+With the tool fixed (2026-12-06) the same numbers score **4.39** (5.08 1.62 3.57 7.57 7.39), under the Grenade
+Launcher: not balanced yet, left for the user to balance (2026-12-06). **Moved to tier 1 the same day** (free for Roblox Plus members, PlanWeapons.md section 3) and scaled to its crowds: Damage 20 every 0.55 s, a burn of 0.7 a second for 2 s, Catch 3 and Spread 8 score **1.24** (2.45 0.61 1.25 1.43 1.07), 55 into a boss, between the Fireball's 1.15 and the Hand Crossbow's 1.40. Alone on each body it hits it scores 0.54; Catch is what the crowds' spacing answers (2.8 scored 0.94, 3 1.26, 5.5 with the rest kept 2.6), so it is the number to move first. A flare that goes through 2 bodies and bursts
+in a 6 stud blast where it stops, with the plain burn and no travel, scored 4.60 at 72 damage (215 into a boss) on a
+tool that pierced a flying shot: the game does not pierce one yet, so that tool change was not kept.
 
 **A shotgun that fires as fast as you click (the Auto Shotgun, 2026-12-01)** is the Pump Shotgun's eight pellets and
 pierce 2 every 0.3 s instead of 0.7, each pellet 5 instead of 12. Pierce is what places it, as section 4 says for a
@@ -242,9 +280,9 @@ reach. With the crack 0.28 s after the press (CRACK_AFTER, from 0.17: the wind-u
 
 **A combo of sweeps and a slam (the Double Axe, 2026-12-04)** is dealt in the tools as `WeaponService/Spells/Chop`
 deals it (`crowd.luau`): the player swings at the nearest body once one is in a sweep's reach; a sweep lands on every
-body within `AxeCore` REACH and GRACE and 90 degrees either side of the aim as its slash reaches it, the survivors
+body within `AxeCore` REACH and GRACE and HALF_ANGLE_DEG either side of the aim as its slash reaches it, the survivors
 shoved away; every fifth swing is the slam, SLAM_SCALE (3) times as hard, bursting 11 studs round a point 6.5 ahead (where its head lands) and
-running a fissure 3.5 wide on to 46 studs. The tool's player stands at full health, so the rage (up to twice the damage
+running a fissure 3.5 wide on to 46 studs. The tool's player stands at full health, so the rage (up to RAGE_MOST times the damage
 at a fifth of the holder's health) and the heal on each kill are never in its score: a player fighting hurt gets more
 than it counts. **Its worth is its reach, not its damage**: a sweep kills what it reaches, so at 20 studs 160 to 320
 every 0.45 to 0.55 s all scored 5.07 to 5.13. As a tier 3 Legendary (round 1, one cleave 75 degrees either side) 18
@@ -254,6 +292,53 @@ and 35 6.91. 616 a second into a boss it stands at (1,232 in full rage): under t
 the boss cap (about 970, section 9 step 4) only deep in the rage, which a player risks a down to reach. A bundle's
 weapon at a rarity that has a free one to come (the Eye Book's twin), so it needs no twin of its own (PlanEquipment.md
 section 7). Its weakest crowd is the small one (1.91 kills a second into 6 bodies: a melee waits for them to walk in).
+
+**The Double Axe nerfed (2026-12-06).** At 6.78 its place was right, but its shape was not: 13.2 and 13.6 kills a
+second into the two crowds of 45, the most of any gun (the Rocket Launcher's 11.5, the Eye Book's 10.0), and under
+the free Minigun into 6 bodies, so the mean hid the peak. The tools' crowds stop at 45 alive and a match holds up to
+255, where a sweep's kills grow with the floor it covers while one body a shot does not, so the real lead is bigger
+than the table's. And the rage put it past the boss cap below 54% of its holder's health (twice at a fifth: 1,232).
+Scored on the axe alone (reach, arc), the reach is the score: 32 studs 6.46, 30 6.18, 28 5.97, under the Machine Gun.
+The arc costs little score, because the tools' crowds come at the front, and a crowd that surrounds its holder pays
+it in full:
+
+| Reach, half arc | Score | r8/6 | r8/45 | r12/45 | Floor a sweep |
+| --- | --- | --- | --- | --- | --- |
+| 34, 90 (until 2026-12-06) | 6.78 | 1.91 | 13.23 | 13.56 | 1,816 |
+| 34, 80 | 6.71 | 1.89 | 13.00 | 13.39 | 1,614 |
+| **34, 70** | **6.63** | 1.89 | 12.84 | 13.13 | 1,412 |
+| 34, 60 | 6.53 | 1.87 | 12.62 | 12.95 | 1,211 |
+| 33, 90 | 6.64 | 1.86 | 12.90 | 13.29 | 1,711 |
+| 33, 75 | 6.53 | 1.86 | 12.72 | 13.02 | 1,426 |
+| 32, 90 | 6.46 | 1.82 | 12.54 | 12.93 | 1,608 |
+
+So `HALF_ANGLE_DEG` 90 -> 70 (a fifth less floor a sweep, 6.63: still over the Eye Book, the top of tier 4) and
+`RAGE_MOST` 2 -> 1.5 (924 a second into a boss in full rage, under the cap). Damage, swing rate, the slam and the heal
+are as they were. The slash and its arc on the floor are drawn from the same number: filmed from above before and
+after (`Assets/effects/axe/preview/nerf_compare.png`, `nerf_arc90`, `nerf_arc70`). Not played.
+
+**A hunt of skulls (the Skull Staff, 2026-12-06)** is dealt in the tools as `WeaponService/Spells/Skulls` deals it
+(`crowd.luau`, both on `SkullStaffCore.Plan`): cast at the nearest body's chest, its three skulls' bites are planned
+from where the bodies stand, three a skull, each on another body, and each lands on its beat if its body still stands;
+every 6th cast the Death's Head flies its line, chomping each body it closes on, and bursts into eight more skulls at
+its stop. A hunter's shape is a melee's turned round: it finds the few, and its bites a second cap it in the thick.
+What its rounds taught:
+
+- **A plan has to know what is already coming.** Each cast planned onto the bodies as they stood, so every cast after
+  the first spent its bites on bodies the last one had already doomed: 399 of 682 bites over a minute into 6 bodies
+  landed on the dead. `TPrey.Left` is a body's health less the bites on their way to it, and a doomed one counts
+  `DOOMED_STUDS` further off (taken only with nothing else in reach).
+- **The few are found by reach, and their cap is travel.** At 16 and 18 studs (the first body round the aim, the next
+  round the last bitten) it killed 1.87 a second into 6 bodies spread over the spawn arc; 60 and 60 only 2.95. A new
+  body at 60 to 85 studs waits for the next cast, the fan and the flight, so into the few a skull is the Eye Book's
+  case, not the Machine Gun's (4.07). 28 and 26 with skulls at 80 studs a second: 2.26.
+- **Its numbers**: Damage 112 a bite (one bite kills a round 12 Basic and Fast), a cast every 0.85 s, `BOSS_SCALE` 1
+  (a skull bites a boss once and burns out). 6.69 (7.76, 2.26, 6.89, 11.16, 9.95 over the five crowds), the top of
+  tier 4 beside the Double Axe's 6.63, under 1% over it as the plan asked; 604 a second into a boss, the axe's 616 and
+  well under the Eye Book's 933 and the cap. A cast every 0.5 s at 135 scored 6.41 with 11.6 and 11.8 into 45 and 619
+  on a boss; every 0.75 s at 135 with long reaches 7.69: the rate is the knob for the thick crowds.
+- Not counted by the tools: the Death's Head's swallowed kills fall nowhere (they count as kills), and a body's walk
+  between the plan and the bite (a skull always reaches it: it homes). Not played in a match.
 
 **A throw of dice (the Dice Cup, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Dice` deals it
 (`crowd.luau`): thrown at the nearest body's feet on a flat floor (`Crowd.FlatCast`), `DiceCore.Throw` works out the
@@ -393,6 +478,8 @@ The two shapes come from Survive a Million Monkeys, measured in game:
   growing one, so it can't be spammed.
 - Human: Foam Cannon has the grenade's numbers (50, 56, 62, 68, 74). Decoy has the turret's curve scaled to its 40
   price (step 16, growth 4: 40, 56, 76, 100, 128, 160).
+- Gargoyle: Stone Ward leaves a statue that works, so it climbs too, gently, for a cheap cast made often (step 8,
+  growth 1: 30, 38, 47, 57, 68).
 - Check a new ladder with `AbilitiesCore.CastCost` in lune, not by hand.
 - **An ability's levels** (`Levels`, bought with Gems in the lobby, played in a run) are one entry a level past the
   first. The fifth (level 6, 2026-11-30) carries on each ability's own line, picked, not measured: Decoy pop 195 -> 270
@@ -762,3 +849,81 @@ every 60 s just for being there: 2 Gems (4 for a Roblox Premium member, as the o
   shown again (the client carries them), so no rate may ever be read from them.
 - A change goes in `MainConfig.json`'s `Afk` and `tools/configs/upload.py Afk`; the panel shows whatever the server
   sends.
+
+## 14. The free rewards
+
+`FreeRewardsCore`, set on 2026-12-06. Four steps that support the game (like, favorite, notifications, the group) pay
+100 Gems each, once; all four done unlock the prize: the SCAR (Rare, `TGun.IsFreeReward`, never sold for Gems, kept
+at its 7,500 worth for its levels' costs) and 200 Gems. Survive a Million Monkeys' free gift is 1,000 Gems and a gun;
+its prices are about ten times ours (section 10), so its 1,000 is our 100, doubled by the user (2026-12-06: "50 and 100
+is too low"), and a step pays a code's (`LAUNCH`, 100). 600 Gems in all, about two solo runs to wave 30: the gun is
+still the prize. A player who already owned the SCAR gets the Gems alone.
+
+## 15. The classes
+
+How the five classes are balanced against each other, worked out on 2026-12-07 with `tools/lune/classes.luau`: each
+class's two abilities, ultimate and passive are played in `run.luau`'s waves beside the starter guns (crowd.luau calls
+its hooks, as it calls a worn set's), on each kind's server numbers. Run it as
+`lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run, so the whole grid
+(five classes, levels 1 and 6, three skills) is a minute on every core.
+
+**The rule** is the guns' (section 3): power follows rarity. Human (Common) < Witch (Uncommon) < Gargoyle (Epic) <
+Minotaur (Legendary) < Lich (Mythic), at level 1 and at level 6, for a normal player; a pro and a noob are checked for
+the same order as far as the measure can tell. A run is the same every time, but an unrelated change moves it by up to
+40 s (bodies' tables are walked in hash order, which follows memory), so classes closer than that are a tie. **The
+measure** is the whole run's time to wave 45 with the downs beside it: a class is stronger
+when its run is shorter.
+
+**The players** are three bots (`SKILLS` in classes.luau), so a class that needs a good aim to work is seen: a pro casts
+the moment an ability is ready and aims at the spot that takes the most bodies; a normal player reacts in 0.6 s and
+aims at the nearest body, 2 studs off; a noob reacts in 2.5 s, aims at any body in reach, 4 studs off, and sits on a
+charged ultimate for 6 s. What the server aims by itself (a Grasp's hunt, the swoops, the guards, the Orbital Cannon's
+beam, the smart aim round a splash's crosshair) is the same for all three.
+
+**Gold**: abilities may spend 30% of each wave's Gold while a gun step is left to buy, then everything (a player with
+the Minigun holds 50,000 by wave 45 otherwise). Every class spends about 48,000 in a run, so the comparison is at one
+budget; the price climbs (section 7) decide which ability gets cast.
+
+The runs, normal player, before (the data of 2026-12-06) and after:
+
+| Class | Level 1 before | Level 1 after | Level 6 before | Level 6 after |
+| --- | --- | --- | --- | --- |
+| Human | 35:55 (68 downs) | 39:28 (99) | 29:03 (7) | 32:42 (36) |
+| Witch | 38:55 (137) | 38:55 (137) | 32:19 (31) | 32:30 (34) |
+| Gargoyle | 37:28 (16) | 38:09 (29) | 32:25 (8) | 31:31 (6) |
+| Minotaur | 37:06 (93) | 37:06 (93) | 32:16 (51) | 31:26 (44) |
+| Lich | 37:08 (104) | 36:35 (101) | 31:13 (46) | 30:32 (38) |
+
+After, pro: 38:41, 36:55, 36:21, 36:25, 36:00 at level 1; 31:26, 30:41, 30:37, 30:41, 29:38 at level 6 (the Witch,
+Gargoyle and Minotaur tie: a pro gets the most from the classes that aim). Noob: 39:20, 40:23, 40:25, 38:48, 36:56;
+33:23, 33:51, 32:43, 32:32, 32:33. A noob Human is ahead of a noob Witch and Gargoyle: the Orbital Cannon finds its own
+crowds, the potions and the statues are aimed. The gun alone runs 47:55 with 211 downs.
+
+What changed:
+
+- **Human**: the Orbital Cannon kills every body it touches, so it carried the free class past every other: 6 s and 80
+  kills became 4 s and 110 (levels 5, 95, 6 and 85). The Decoy's top levels climb less (pop 140 / 190 / 250, blast 15,
+  cooldown 11, lure 44).
+- **Witch**: Potion Toss's level 6 splash 80 -> 72 (a pro Witch at level 6 was second only to the Lich).
+- **Gargoyle**: a statue's health grows with the wave's blows (`TField.WaveScale`, `Statues.Stand`): bites grow 2.8x by
+  wave 45 and a fixed 600 stood a third as long there. Its base is 300 for it (400 / 550 / 700 by level). Stone Ward
+  takes a growing climb (step 8, growth 1: section 7, it stays out and works). Shatter is where the statues pay (shard
+  45 -> 70, 85 / 100 / 105), Awakening's swoop 200 -> 260 (320 / 420 / 460, reach 13 at level 5, 75 kills at level
+  6), and all three have their fifth level (they had four: levels 5 and 6 cost Gems and gave nothing).
+- **Minotaur**: its levels were worth less than the others': Bull Rush's heap 95 / 140 / 240, the Ghost Axe's level 6
+  480 and 8 s, Frenzy's landing 600 / 850, 13 s at level 5, 60 kills at level 6.
+- **Lich**: Corpse Lance spikes 50 -> 65 (90 / 120 / 190) and +8 a cast, the Grasp 160 -> 200 (260 / 340 / 520), and
+  the guards' blows level with the ray (140 -> 160, 190 at level 3, 240 at level 6; they never levelled).
+
+### What the tool does not show
+
+- **The player stands still**: a Bull Rush is dumped where it ends but its charger is back at the start; a Witch never
+  walks into her ring; a Gargoyle never leaves its statues behind. Every class but the Gargoyle is hurt more here than
+  in play, and the Gargoyle is hurt least of all: a body nearer a statue than the player bites it (the game's own rule,
+  `enemiesUpdate`'s ward targets), eight at a time a statue, so a standing Gargoyle behind eight statues is all but
+  never reached. Its downs are the model's, not the game's.
+- **Solo**: a heal on a teammate counts for nothing, so the Witch's Cauldron ring, her potions on others and Midnight
+  Ride's sparks are worth more in a party than here.
+- **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). The Orbital Cannon's boss
+  share is a share a tick, so its shorter beam takes a third less off a boss.
+- **Health levels, cards other than Damage, potions and equipment** are not in it.

@@ -29,6 +29,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local Types = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Types)
@@ -139,13 +140,20 @@ local function toggleRow(id: number, section: number, text: string, description:
 	}
 end
 
--- Drag Fire To Aim works the touch fire button, so only a device with a touch screen lists it.
+-- Drag Fire To Aim works the touch fire button, so only a device with a touch screen lists it; head tags are drawn only
+-- in the lobby and the AFK world, so only those list theirs.
 local function toggleRows(): { Types.TToggleRow }
 	local rows = {
 		toggleRow(ESettings.IsCameraShakeReduced, 2, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays"),
 		toggleRow(ESettings.ShouldShowDamageNumbers, 3, "DAMAGE NUMBERS", "Show the damage each hit deals"),
 		toggleRow(ESettings.ShouldShowDebugInfo, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner"),
 	}
+	if game.PlaceId ~= EPlaceIds.Game then
+		table.insert(
+			rows,
+			toggleRow(ESettings.ShouldShowHeadTags, 3, "HEAD TAGS", "Names and levels over players in the lobby")
+		)
+	end
 	if UserInputService.TouchEnabled then
 		table.insert(
 			rows,
@@ -239,6 +247,8 @@ local topReach = function(): number
 end
 
 local SettingsController = {}
+-- Read by the lobby's HeadTagController each frame: a lobby system, which this global one cannot require.
+SettingsController.ShouldShowHeadTags = SettingsCore.Toggles[ESettings.ShouldShowHeadTags].Default
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function SettingsController.IsOpen(): boolean
@@ -305,6 +315,8 @@ local function applyToggle(row: Types.TToggleRow)
 		DebugInfoController.SetShown(row.IsOn())
 	elseif row.Id == ESettings.IsDragFireToAim then
 		TouchFireController.IsDragToAim = row.IsOn()
+	elseif row.Id == ESettings.ShouldShowHeadTags then
+		SettingsController.ShouldShowHeadTags = row.IsOn()
 	end
 end
 
@@ -734,7 +746,8 @@ ServerNetworkSettings.Sync.On(
 		isShakeReduced: boolean,
 		isDragFire: boolean,
 		shouldShowDamage: boolean,
-		shouldShowDebug: boolean
+		shouldShowDebug: boolean,
+		shouldShowHeadTags: boolean
 	)
 		local volumes = { music, effects, menu }
 		local toggles = {
@@ -742,6 +755,7 @@ ServerNetworkSettings.Sync.On(
 			[ESettings.IsDragFireToAim] = isDragFire,
 			[ESettings.ShouldShowDamageNumbers] = shouldShowDamage,
 			[ESettings.ShouldShowDebugInfo] = shouldShowDebug,
+			[ESettings.ShouldShowHeadTags] = shouldShowHeadTags,
 		}
 		vide.batch(function()
 			for index, row in state.Volumes do

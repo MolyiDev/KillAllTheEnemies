@@ -195,6 +195,8 @@ local Timing = table.freeze({
 	PING_FLASH = 0.22,
 	PING_FLASH_PEAK = 0.35,
 	PING_RING = 0.45,
+	-- A focused card's second ping, after its first.
+	FOCUS_AGAIN = 1.1,
 	PING_REACH = 40,
 	-- Tomorrow's card winks once a claim has settled (after the week has turned, when the claim ended one): the light
 	-- crosses it and it nods.
@@ -355,11 +357,18 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 		return 1
 	end)
 
-	-- Today's ping, once its card is in place: only today's card reads the clock for it, and only until it is over.
+	-- Today's ping, once its card is in place: only today's card reads the clock for it, and only until it is over. A
+	-- card the page was sent to (FocusDay: a gun's day, from the weapons screen) pings too, and again FOCUS_AGAIN later,
+	-- so the eye finds it.
 	local sincePing = derive(function(): number
-		if not isClaimable() then return math.huge end
+		local isFocus = state.FocusDay() == day()
+		if not isClaimable() and not isFocus then return math.huge end
 		local at = math.max(state.ReadyAt(), state.ToggledAt() + dealDelay + Timing.DEAL)
-		return math.min(state.Now() - at, Timing.PING_RING)
+		local since = state.Now() - at
+		if isFocus and since >= Timing.FOCUS_AGAIN then
+			since -= Timing.FOCUS_AGAIN
+		end
+		return math.min(since, Timing.PING_RING)
 	end)
 	local function pinged(seconds: number): number
 		return math.clamp(sincePing() / seconds, 0, 1)

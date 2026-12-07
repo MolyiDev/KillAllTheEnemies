@@ -2,7 +2,8 @@
 -- The classes screen's stage (UIMatt.md, Classes › Stage Container), on his drawn rects at 1080 with x from the
 -- screen's middle: the class's name and rarity tag, the art behind the avatar (his two rings, or a Showcase look), the
 -- floor, and the player's own avatar standing on it as the class would draw it (its size, its marks: the Minotaur's
--- horns and tail, and how it carries itself: the Lich's glide, the Witch's broom), still until the player turns it
+-- horns and tail, and how it carries itself: the Lich's glide, the Witch's broom, the Gargoyle's flight on its beating
+-- wings, each drawn off by SHOW / HIDE) in the looks it wears now (classAvatar), still until the player turns it
 -- (avatarTurntable).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,10 +14,10 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
 local avatarTurntable = require(script.Parent.Parent.Parent.Parent.Utils.avatarTurntable)
+local classAvatar = require(script.Parent.Parent.Parent.Parent.Utils.classAvatar)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
@@ -25,12 +26,15 @@ local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 
--- His drawn rects: the name's top, the tag, the rings' middle and radii, the floor; and the avatar's frame: its top
--- and side, where the feet stand in it and how tall the body is.
+local STAND = avatarTurntable.STAND
+
+-- His drawn rects: the name's top, the tag, the rings' middle and radii, the floor's size (the avatar and its floor
+-- stand where every tab's do, STAND). The name and tag stand over his, their letters 32 under the tabs, so a tall hat (2.2 studs over
+-- the head) on a body standing on the floor clears the tag.
 local Layout = table.freeze({
-	NAME_Y = 216,
+	NAME_Y = 136,
 	NAME_TEXT = 92,
-	TAG = Vector2.new(-60, 312),
+	TAG = Vector2.new(-60, 232),
 	TAG_SIZE = Vector2.new(120, 34),
 	TAG_PAD = 15,
 	TAG_TEXT = 20,
@@ -39,14 +43,8 @@ local Layout = table.freeze({
 	INNER_RADIUS = 190,
 	-- The art behind the avatar when it is not his rings.
 	SHOWCASE = 580,
-	FLOOR_Y = 830,
 	FLOOR_SIZE = Vector2.new(461, 84),
 	EDGE = 2,
-	VIEW_TOP = 330,
-	VIEW = 520,
-	FEET = 500,
-	-- The equipment page's body, so the two stages show one size.
-	BODY = 380,
 })
 
 -- The pieces' way in: the rings and the floor grow from this share of their size, the name slides in from the left as
@@ -75,43 +73,6 @@ local Stage = {}
 -- A class rarity's colour, word, and whether its tag is lettered in ink (Theme's).
 Stage.RARITIES = Theme.Rarities
 
--- The folder `copy`'s worn pieces hang in, which the stage leaves out when it measures the body (avatarTurntable).
-local function wornFolder(copy: Model): Instance
-	local folder = copy:FindFirstChild(avatarTurntable.WORN_FOLDER)
-	if folder then return folder end
-	local made = Instance.new("Folder")
-	made.Name = avatarTurntable.WORN_FOLDER
-	made.Parent = copy
-	return made
-end
-
--- A copy of `base` (the avatar at its own size, without marks) as `class` draws it: grown to its BodySize, wearing its
--- marks, and gliding or seated on a broom as its players' bodies are. Those follow what the match keys them on (the
--- Doom passive's client glides a Lich, the Midnight Ride kind's seats a Witch), so a class gets them by its abilities.
-local function dressed(base: Model, class: TData.TClass): Model
-	local copy = base:Clone()
-	local size = class.BodySize or 1
-	if math.abs(copy:GetScale() - size) > 1e-3 then copy:ScaleTo(size) end
-
-	if class.Marks then
-		local folder = wornFolder(copy)
-		for _, modelName in class.Marks do
-			for _, accessory in equipmentPieces.CloneModel(modelName) do
-				if not equipmentPieces.Attach(copy, accessory, folder) then accessory:Destroy() end
-			end
-		end
-	end
-
-	local isGliding = class.Passive ~= nil and class.Passive.Kind == "Doom"
-	local isRiding = class.Ultimate.Kind == "MidnightRide"
-	if not isGliding and not isRiding then return copy end
-	BodyPoseController.Adopt(copy)
-	if isGliding then BodyPoseController.Glide(copy, true) end
-	if isRiding then rideFx.Stage(copy, wornFolder(copy)) end
-
-	return copy
-end
-
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
@@ -139,21 +100,45 @@ function Stage.Build(
 	local rarity = vide.derive(function()
 		return Stage.RARITIES[classOf().Rarity]
 	end)
-	-- The class on show's copy, made again as the class or the avatar changes; the last one is destroyed, and so is the
-	-- copy once the screen is no longer drawn: a gliding or seated one is posed every frame (BodyPoseController,
-	-- rideFx), and the screen takes a fresh avatar each time it opens.
+	-- The class on show's copy in the looks worn now, made again as the class, the looks or the avatar change (a look
+	-- or a piece put on from the equipment page shows here); the last one is destroyed, and so is the copy once the
+	-- screen is no longer drawn: a gliding or seated one is posed every frame (BodyPoseController, rideFx), and the
+	-- screen takes a fresh avatar each time it opens.
 	local avatar = source(nil :: Model?)
+	-- The copy's marks, kept while they are taken off it so they go with it.
+	local marks = source(nil :: Folder?)
 	vide.effect(function()
 		local base = if shown.Drawn() then state.Avatar() else nil
 		local class = classOf()
+		local looks = state.WornLooks()
+		-- The broom also seats the body and the wings fly it, so drawing them off takes a fresh copy (marks only come
+		-- off, below).
+		local isMountHidden = classAvatar.IsMounted(class) and state.HiddenMarks()[class.Id] == true
 		vide.untrack(function()
-			local old = avatar()
-			avatar(if base then dressed(base, class) else nil)
+			local old, oldMarks = avatar(), marks()
+			local copy, copyMarks = nil, nil
+			if base then
+				copy, copyMarks = classAvatar.Dress(base, class, isMountHidden)
+				classAvatar.PutOn(copy, looks)
+			end
+			vide.batch(function()
+				avatar(copy)
+				marks(copyMarks)
+			end)
+			if oldMarks then oldMarks:Destroy() end
 			if old then old:Destroy() end
 		end)
 	end)
+	-- Drawn off the copy as the class's players' bodies draw them (TProfile.HiddenMarks), the copy and its turn kept.
+	vide.effect(function()
+		local folder, copy = marks(), avatar()
+		local isHidden = state.HiddenMarks()[classOf().Id] == true
+		if not folder or not copy then return end
+		folder.Parent = if isHidden then nil else classAvatar.WornFolder(copy)
+	end)
 	vide.cleanup(function()
-		local last = avatar()
+		local lastMarks, last = marks(), avatar()
+		if lastMarks then lastMarks:Destroy() end
 		if last then last:Destroy() end
 	end)
 
@@ -162,16 +147,14 @@ function Stage.Build(
 		IsActive = isActive,
 		Shown = shown.Body,
 		Frame = {
-			ViewTop = Layout.VIEW_TOP,
-			View = Layout.VIEW,
-			Feet = Layout.FEET,
-			Body = Layout.BODY,
-			FloorY = Layout.FLOOR_Y,
 			FloorSize = Layout.FLOOR_SIZE,
 			Edge = Layout.EDGE,
 			DropFrom = Arrive.AVATAR_FROM,
 		},
 		HasFloorRing = isRings,
+		Hover = function(copy: Model): number
+			return BodyPoseController.HoverOf(copy) + rideFx.HoverOf(copy)
+		end,
 	})
 	local grown = function(): number
 		return Arrive.RINGS_FROM + (1 - Arrive.RINGS_FROM) * shown.Rings()
@@ -189,7 +172,6 @@ function Stage.Build(
 		OuterRadius = Layout.OUTER_RADIUS,
 		InnerRadius = Layout.INNER_RADIUS,
 		Diameter = Layout.SHOWCASE,
-		FloorY = Layout.FLOOR_Y,
 		FloorSize = Layout.FLOOR_SIZE,
 		Edge = Layout.EDGE,
 		Shown = shown.Rings,
@@ -201,11 +183,12 @@ function Stage.Build(
 		IsActive = isActive,
 	})
 
+	-- Under the page's panels: the avatar's view spans the whole page (avatarTurntable).
 	local stage = create("Frame")({
 		Name = "Stage",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ZIndex = 2,
+		ZIndex = 1,
 		art,
 		view,
 		front,
@@ -215,7 +198,7 @@ function Stage.Build(
 			Position = function()
 				return UDim2.new(0.5, -math.round(Arrive.NAME_FROM * (1 - shown.Name())), 0, Layout.NAME_Y)
 			end,
-			Size = UDim2.fromOffset(Layout.VIEW + 180, Layout.NAME_TEXT),
+			Size = UDim2.fromOffset(STAND.VIEW + 180, Layout.NAME_TEXT),
 			TextSize = Layout.NAME_TEXT,
 			TextTransparency = function()
 				return 1 - shown.NameShown()

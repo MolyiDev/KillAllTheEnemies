@@ -6,7 +6,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 export type Source<T> = vide.Source<T>
 
 -- What a press is waiting on the server for.
-export type TRequest = "Buy" | "Upgrade" | "Equip" | "Show"
+export type TRequest = "Buy" | "Claim" | "Upgrade" | "Equip" | "Show"
 
 -- A level asked for and not answered yet: the gun Id and the Gems it costs.
 export type TUpgradeAsk = { Gun: number, Cost: number }
@@ -42,7 +42,9 @@ export type TWeaponsState = {
 	ShownAt: Source<number>,
 	ShownFor: Source<number>,
 	Gems: Source<number>,
-	-- The purchase, equip or SHOW waiting on the server, nil for none.
+	-- Whether the player is a Roblox Plus member (Shop.Plus): a gun members get free reads CLAIM FREE, not GET PLUS.
+	IsPlusMember: Source<boolean>,
+	-- The purchase, claim, equip or SHOW waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
 	-- The levels asked for and not answered yet, oldest first, and each granted level's moment its Gems set off from
 	-- the pill, by gun Id and star: its star lights as they land (LevelStars).
@@ -62,7 +64,8 @@ export type TWeaponsState = {
 	EquippedAt: Source<number>,
 	-- A press the server turned down, or one the screen knew it would.
 	RefusedAt: Source<number>,
-	-- An EQUIP turned down for a gun or a look not owned: the LOCKED slab shakes, and the gun's lock with it.
+	-- A press on the bottom slab turned down (an EQUIP of a look not owned, a purchase the Gems do not cover), or on
+	-- UPGRADE for a gun not owned: the bottom slab shakes, and the gun's lock or price with it.
 	LockedAt: Source<number>,
 	-- Whether the ? is open (what the gun does beyond shooting, for a gun that does more).
 	IsHelpOpen: Source<boolean>,
@@ -74,7 +77,9 @@ export type TWeaponsActions = {
 	Select: (gunId: number) -> (),
 	-- Puts another look of the selected gun on show.
 	PickLook: (look: number) -> (),
-	Buy: () -> (),
+	-- The bottom slab's press on a gun not owned: buys it with Gems, opens its bundle's card or its Plus card, or claims
+	-- it for a Plus member.
+	Get: () -> (),
 	Upgrade: () -> (),
 	-- Puts the selected gun in its tier, held in the look on show; refused for a look not owned.
 	Equip: () -> (),

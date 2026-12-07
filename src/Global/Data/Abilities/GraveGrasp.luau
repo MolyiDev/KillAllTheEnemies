@@ -16,14 +16,14 @@ local data: TData.TAbility = {
 	Radius = 7,
 	Duration = 3,
 	Speed = 30,
-	Damage = 160,
+	Damage = 200,
 	Levels = {
-		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 210 } },
+		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 260 } },
 		{ { Stat = "Radius", Label = "HAND SIZE", Value = 8.2 } },
-		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 280 } },
+		{ { Stat = "Damage", Label = "SMASH DAMAGE", Value = 340 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 9.5 } },
 		{
-			{ Stat = "Damage", Label = "SMASH DAMAGE", Value = 380 },
+			{ Stat = "Damage", Label = "SMASH DAMAGE", Value = 520 },
 			{ Stat = "Radius", Label = "HAND SIZE", Value = 9.5 },
 		},
 	},

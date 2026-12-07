@@ -47,6 +47,11 @@ SettingsCore.Toggles = table.freeze({
 		Key = "ShouldShowDebugInfo",
 		Default = false,
 	}),
+	[ESettings.ShouldShowHeadTags] = table.freeze({
+		Id = ESettings.ShouldShowHeadTags,
+		Key = "ShouldShowHeadTags",
+		Default = true,
+	}),
 }) :: { [number]: TToggle }
 
 return table.freeze(SettingsCore)

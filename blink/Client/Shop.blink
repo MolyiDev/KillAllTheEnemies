@@ -7,3 +7,12 @@ event Gift {
 	call: SingleAsync,
 	data: (u8, f64)
 }
+
+-- Ask for Roblox's Plus prompt (MarketplaceService:PromptRobloxSubscriptionPurchase, prompted by the server), from the
+-- card of a gun Plus members claim for free (its Id: only such a gun asks). Answered with Shop.Plus once it closes.
+event GetPlus {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

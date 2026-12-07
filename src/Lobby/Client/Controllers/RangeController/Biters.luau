@@ -1,8 +1,8 @@
--- The range's biters as this client draws them (RangeCore.BITERS): a dummy that turns to whoever comes near and leans in
--- for them, and on Range.Swing snarls, rears back glowing red and lunges as a match's zombie's attack clip swings its
--- arms (RangeController plays it, its blow landing when the server's does); and a blow on the local player felt as a
--- match's is. The pose is laid on the dummy's own drawing (RangeController's drawBodies): a turn, lean and lunge about
--- its feet.
+-- The range's biters as this client draws them (RangeCore.BITERS): a dummy that turns to whoever comes near and leans
+-- in for them (or to a Gargoyle's statue it is biting), and on Range.Swing snarls, rears back glowing red and lunges as
+-- a match's zombie's attack clip swings its arms (RangeController plays it, its blow landing when the server's does);
+-- and a blow on the local player felt as a match's is. The pose is laid on the dummy's own drawing (RangeController's
+-- drawBodies): a turn, lean and lunge about its feet.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -42,6 +42,8 @@ local Tune = table.freeze({
 	TURN_RATE_SWING = 16,
 	REACH_LEAN = math.rad(-5),
 	HUNGER_RATE = 4,
+	-- A biter last swinging at a statue still watches it this long after: its next bite, with room for the wire.
+	STATUE_WATCH = BITE.WINDUP + BITE.COOLDOWN + 0.6,
 	-- A turn or a hunger under this is none: the biter rests (and is not drawn again until it moves).
 	STILL = 0.001,
 	-- Easing steps no further than this in one frame, so a hitch does not throw it past its aim.
@@ -69,9 +71,10 @@ local PEAK_PER_IMPULSE = CameraController.RecoilPeakPerImpulse(Tune.RECOIL_FREQU
 local SHAKE_ROUGHNESS = 4 * Tune.SHAKE_SECONDS / Tune.SHAKE_SWINGS
 
 export type TBiter = {
-	-- os.clock its wind-up began (-inf: none), at the character of TargetId.
+	-- os.clock its wind-up began (-inf: none), at the character of TargetId, or with 0 at a statue on TargetAt.
 	SwingAt: number,
 	TargetId: number,
+	TargetAt: Vector3,
 	Yaw: number,
 	Hunger: number,
 	IsGlowing: boolean,
@@ -89,6 +92,7 @@ function Biters.New(): TBiter
 	return {
 		SwingAt = -math.huge,
 		TargetId = 0,
+		TargetAt = Vector3.zero,
 		Yaw = 0,
 		Hunger = 0,
 		IsGlowing = false,
@@ -96,10 +100,12 @@ function Biters.New(): TBiter
 	}
 end
 
--- Range.Swing: it winds up at the character of `targetId`, snarling (the stand-in's own attack snarl) from `chest`.
-function Biters.Swing(biter: TBiter, targetId: number, chest: Vector3, look: TData.TEnemy)
+-- Range.Swing: it winds up at the character of `targetId` (0: a statue standing on `spot`), snarling (the stand-in's
+-- own attack snarl) from `chest`.
+function Biters.Swing(biter: TBiter, targetId: number, spot: Vector3, chest: Vector3, look: TData.TEnemy)
 	biter.SwingAt = os.clock()
 	biter.TargetId = targetId
+	biter.TargetAt = spot
 	local sounds = look.Sounds
 	if sounds and sounds.Attack then SoundsCore.PlayWorldNamed(sounds.Group, sounds.Attack, chest) end
 end
@@ -148,6 +154,7 @@ local function watched(feet: Vector3): Vector3?
 end
 
 local function targetOf(biter: TBiter): Vector3?
+	if biter.TargetId == 0 then return biter.TargetAt end
 	local entity = CharacterCore.GetCharacterByInstanceId(biter.TargetId)
 	local root = if entity then World:get(entity, Components.HumanoidRootPart) else nil
 	return if root then root.Position else nil
@@ -155,7 +162,8 @@ end
 
 -- One frame of `biter` standing on `feet` (`isUp`: not down from a kill or a knock, `downAt` when it last went down):
 -- its body's pose about its feet (turn, lunge, lean) and whether it moves at all. Its Flash (nil while it has no body
--- up) glows through the wind-up unless a hit's white flash is up.
+-- up) glows through the wind-up unless a hit's white flash is up, and goes back to `restColor` (foam's or a debuff's,
+-- nil for the hit's white) at fill `restTransparency` after it.
 function Biters.Step(
 	biter: TBiter,
 	feet: CFrame,
@@ -163,7 +171,9 @@ function Biters.Step(
 	isUp: boolean,
 	downAt: number,
 	flash: Highlight?,
-	isFlashing: boolean
+	isFlashing: boolean,
+	restColor: Color3?,
+	restTransparency: number
 ): (CFrame, boolean)
 	local dt = math.min(now - biter.DrawnAt, Tune.LONGEST_FRAME)
 	biter.DrawnAt = now
@@ -176,6 +186,10 @@ function Biters.Step(
 
 	local toward = if isSwinging then targetOf(biter) else nil
 	if not toward and isUp then toward = watched(feet.Position) end
+	-- Between bites on a statue it keeps its eyes on it: the server winds up again once its cooldown is done.
+	if not toward and isUp and biter.TargetId == 0 and now - biter.SwingAt < Tune.STATUE_WATCH then
+		toward = biter.TargetAt
+	end
 	local wantsHunger = if toward and not isSwinging then 1 else 0
 	biter.Hunger += (wantsHunger - biter.Hunger) * (1 - math.exp(-Tune.HUNGER_RATE * dt))
 	local yawTo = 0
@@ -195,8 +209,8 @@ function Biters.Step(
 	-- The Flash is the hit's white otherwise: its colour is written only as the glow comes and goes.
 	local isGlowing = glow > 0 and not isFlashing and flash ~= nil
 	if flash and isGlowing ~= biter.IsGlowing then
-		flash.FillColor = if isGlowing then Tune.GLOW_COLOR else Tune.FLASH_COLOR
-		if not isFlashing then flash.FillTransparency = 1 end
+		flash.FillColor = if isGlowing then Tune.GLOW_COLOR else restColor or Tune.FLASH_COLOR
+		if not isFlashing then flash.FillTransparency = restTransparency end
 	end
 	biter.IsGlowing = isGlowing
 	if flash and isGlowing then flash.FillTransparency = 1 - Tune.GLOW * glow end

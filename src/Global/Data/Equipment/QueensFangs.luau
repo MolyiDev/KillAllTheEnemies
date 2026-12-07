@@ -23,6 +23,8 @@ local data: TData.TEquipment = {
 	Marks = marks,
 	Trick = "Bite",
 	ModelName = "QueensFangs",
+	Colors = { "Bone", "Strap", "Fangs" },
+	Glow = "Fangs",
 	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.03 },
 	Set = "Brood",
 }

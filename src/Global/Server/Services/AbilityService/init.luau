@@ -25,8 +25,12 @@ local GraveGrasp = require(script.Kinds.GraveGrasp)
 local MidnightRide = require(script.Kinds.MidnightRide)
 local OrbitalCannon = require(script.Kinds.OrbitalCannon)
 local PotionToss = require(script.Kinds.PotionToss)
+local Shatter = require(script.Kinds.Shatter)
+local StoneWard = require(script.Kinds.StoneWard)
+local Awakening = require(script.Kinds.Awakening)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
+local StoneHeart = require(script.Passives.StoneHeart)
 local Corpses = require(script.Corpses)
 local Empower = require(script.Empower)
 local Field = require(script.Field)
@@ -59,12 +63,16 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	MidnightRide = MidnightRide,
 	OrbitalCannon = OrbitalCannon,
 	PotionToss = PotionToss,
+	StoneWard = StoneWard,
+	Shatter = Shatter,
+	Awakening = Awakening,
 })
 
 -- The code behind each class passive that does something: a module in Passives/ and its line here.
 local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 	Doom = Doom,
 	Horns = Horns,
+	StoneHeart = StoneHeart,
 })
 
 local Tune = table.freeze({
@@ -266,6 +274,13 @@ function AbilityService.Guard(player: Player, amount: number): number
 	return amount
 end
 
+-- Monster `body` struck `player`'s character: every blow it aims, whether or not it hurts (the Stone Heart's).
+function AbilityService.Struck(player: Player, body: Types.TBody)
+	for _, passive in PASSIVES do
+		if passive.Struck then passive.Struck(player, body) end
+	end
+end
+
 -- A press on an ability refused on a quick field: the client waits for the slot's word, so it is told when it can
 -- try again (nothing while its last cast is still at work: it hears once that is done). The ultimate's word is its
 -- meter (Abilities.State).
@@ -278,9 +293,26 @@ local function refuse(player: Player, loadout: TLoadout, slot: number, now: numb
 	ServerNetworkAbilities.Cooling.Fire(player, slot, math.max((loadout.ReadyAt[slot] or 0) - now, 0))
 end
 
--- A quick field's cast: free, and the slot (the ultimate's meter too) waits for it to be done (stepQuick).
+-- What empowers `player`'s `ability` at `now` (an ultimate's, for its kinds), or nil. Never their ultimate itself.
+local function empowerOf(player: Player, ability: TData.TAbility, now: number): Empower.TEmpower?
+	if not ability.Cooldown then return nil end
+	local empower = Empower.Of(player, now)
+	if not empower or (empower.Kinds and not empower.Kinds[ability.Kind]) then return nil end
+	return empower
+end
+
+-- When `slot` can be cast again: by its own wait, or while `empower` holds (empowerOf), by its last cast and the
+-- ultimate's cooldown, whichever is sooner.
+local function readyAtOf(loadout: TLoadout, slot: number, empower: Empower.TEmpower?): number
+	local readyAt = loadout.ReadyAt[slot] or 0
+	if not empower then return readyAt end
+	return math.min(readyAt, (loadout.CastAt[slot] or -math.huge) + empower.Cooldown * Tune.COOLDOWN_TOLERANCE)
+end
+
+-- A quick field's cast: free, and the slot (the ultimate's meter too) waits for it to be done (stepQuick), unless an
+-- ultimate empowers it.
 local function castQuick(player: Player, loadout: TLoadout, slot: number, ability: TData.TAbility, now: number): boolean
-	if now < (loadout.ReadyAt[slot] or 0) then return false end
+	if now < readyAtOf(loadout, slot, empowerOf(player, ability, now)) then return false end
 	if not ability.Cooldown then
 		if loadout.Charge < chargeKillsOf(player, loadout) then return false end
 		loadout.Charge = 0
@@ -304,14 +336,8 @@ local function castPaid(player: Player, loadout: TLoadout, slot: number, ability
 		return true
 	end
 
-	local empower = Empower.Of(player, now)
-	if empower and empower.Kinds and not empower.Kinds[ability.Kind] then empower = nil end
-	local readyAt = loadout.ReadyAt[slot] or 0
-	if empower then
-		local quick = (loadout.CastAt[slot] or -math.huge) + empower.Cooldown * Tune.COOLDOWN_TOLERANCE
-		readyAt = math.min(readyAt, quick)
-	end
-	if now < readyAt then return false end
+	local empower = empowerOf(player, ability, now)
+	if now < readyAtOf(loadout, slot, empower) then return false end
 	if not empower then
 		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
 		local cost = UpgradesCore.Cost(price, field.Stat(player, "Discount"))

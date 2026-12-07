@@ -3780,8 +3780,9 @@ sum always laid it face down, and I wanted the face seen). Section 18's rules we
 - **An arm whose forearm has fallen keeps its shape against the chest.** Still aimed at where its hand had been in the
   world, the upper arm jumped 3.4 studs in a frame as the body toppled past it.
 - **Mirrored pair, staggered.** Guards dying the same death on the same frame is one death twice: the game plays
-  DeathLeft on the left guard and DeathRight on the right (two since 2026-12-05, one each side), 0.2 s apart
-  (`LichCore.GuardDies`).
+  DeathLeft on the left guard and DeathRight on the right (two since 2026-12-05, one each side), one after another:
+  each once its blow in hand is done, the next at least `END_STAGGER` (1 s) later, and the one still standing hunts
+  and strikes on until its turn (the user's, 2026-12-06). The server tells each death (`DoomsdayGuardDied`).
 
 ### In the game
 
@@ -3923,3 +3924,509 @@ Humanoid, the hitbox and the speed are anybody's.
   module as Motion.Pose composes it, with the real aura and glide effects; `glide_camera.py` turns an earlier run's
   record into a camera that trails the root (ror's camera does not follow by itself), for `follow_back`,
   `follow_side` and `follow_armed`.
+
+## 41. A harpoon's pieces and the bodies it carries, in code (the Harpoon Gun, 2026-12-06, filmed in ror, fired in a Lobby playtest)
+
+- **The gun's pieces follow the shot, not a fixed travel** (`Client/Utils/harpoonAction`): its harpoon is gone from the
+  shot until its copy is reeled home, then slides in from its travel's far end over 0.08 s, knocks 0.12 of it past its
+  seat and rocks back over 0.14 s; its reel turns 0.17 radians for each stud of line out (a frame of the fastest flight
+  turns it about 25 degrees, so its eight sides are seen to turn rather than strobe) and winds back as it comes home,
+  following the line harpoonFx draws out (`lineOut`), so it is at rest as the harpoon seats (it first snapped back there).
+  Each Weld is written only when its turn or travel changes.
+  harpoonFx hands it each shot's beats (`Fire`, then `Retime` once it knows when the harpoon is home); a shot before the
+  last one is home takes the pieces over (`Shot`).
+- **A carried body is posed by the harpoon, on every client** (`EnemiesController.Drive` through the AbilityController's
+  `Bodies` leaf, as Bull Rush's heap): thrown onto the shaft over 0.07 s from where it stood, its chest on the drawn line
+  `HarpoonCore.SlotBack` behind the tip, leaning back 32 degrees off it (its feet trailing, its face to the gun), wobbling
+  7 degrees at 13 rad/s, lifted onto its own floor where the line runs low; crushed onto the head at the stop over 0.06
+  s, then dropped upright onto its feet over 0.22 s and given back. A body that dies on it is the place's to ragdoll,
+  thrown on ahead by a small blast behind its chest (`blasts`).
+
+## 42. A staff carried planted and its jaw that snaps, in code (the Skull Staff, 2026-12-06, filmed in ror, cast in a Lobby playtest)
+
+The Skull Staff's motion (`src/Global/Client/Utils/skullStaffMotion.luau`, pure, so the game, first person and the
+films pose the same numbers), played by `SkullStaffController` (Hold "Skull") on every client for every holder, the
+right arm reached for the palm after the Animator (`bodyFit.ReachArm`, as the Lightning Staff's), the staff placed
+through the grip weld so the palm is the arm's own hand end.
+
+- **At rest it stands beside its holder** on its grip, nearly upright, its foot just over the floor
+  (`GunSources/SkullStaff/hold/pose.py`'s REST: the palm at (1.4, -0.55, -0.8) of the torso), the skull's back turned at
+  its holder, swaying a little on a softer spring than the Lightning Staff's (a nine stud staff has weight).
+- **A cast** (keyed for a cast every 0.5 s, played faster by a faster staff): reared back a beat (0.07 s), then lunged
+  at the crowd held upright, the skull tipped forward so its mouth looks ahead (0.15), held, and home (0.5). The jaw has
+  keys of its own on the cast's own seconds (a Fire Rate card never moves them): wide by the release (0.12), held, snapped
+  shut, a bounce and shut (0.35), so the skulls always leave the open mouth.
+- **The Death's Head**: raised high and reared back (0.2 s) while the giant skull grows in the jaws, trembling as it
+  fills (two sines on the palm), then thrust down the aim on its release (0.55 s, `SkullStaffCore.HEAD_RELEASE`), held,
+  and home by 1.4 s; the jaw gaping to the release and snapped shut on the giant as it goes.
+- **The jaw is a piece of the model on its own Weld** (`Jaw` in `GunsCore.PIECES`): turned about its hinge's `Pivot`
+  (its X the hinge's axis), 30 degrees at its widest, written only when it moves; first person's copy mirrors it.
+- **The charge** is the spine's five discs (the model's `Charge1` at the bottom to `Charge5` under the skull), one more
+  lit a cast, all pulsing while the Death's Head is due, flaring out as it goes.
+
+Filmed in ror through the real module (`Assets/effects/skull/preview.sh hand`, `head`, `head_slow`, `fp`), cast in the
+Lobby's range by probe. Not seen: a body the game lifts or grows (the Lich's glide lifts the staff's foot 1.1 studs off
+the floor: the hold places it by the palm, not yet by the model's `FOOT_AT`).
+
+## 43. A break-action's shell that rides its barrel, in code (the Flare Gun, 2026-12-06, filmed in ror, fired in a Lobby playtest)
+
+`Client/Utils/flareAction`, handed each shot and frame by `gunAction` (as crossbowAction is): the Flare Gun's `Tube`,
+`Shell` and `Lanyard` posed together, its `Hammer` gunAction's. Every number is its `Tune`; the cycle is shut by 0.42 s,
+inside the gun's 0.55 s between shots.
+
+- **The barrel is thrown, not worked**: it drops open over 0.08 s from 0.05 s (a hit that eases out), 12% past its stop,
+  and settles on it as a spring; held open; snapped shut over 0.06 s from 0.36 s, speeding into the frame, and bounces
+  off it. A shot while it is still open throws it open from where it is (`From`).
+- **The shell rides the barrel**: each piece hangs off the Handle in the game (the generator's nesting does not reach
+  it), so the shell's shift is the barrel's drop times its own slide along the bore at rest. Gone from the shot (it
+  flew), it fades in a whole shell behind the chamber at 0.17 s and slides home by 0.3 s, faster as it goes (a thumb
+  pushing it), and knocks back a little. Seen from the side the barrel's tilt brings it in from above and behind the
+  frame.
+- **The ring is a pendulum kicked three times** (the shot, the barrel opening, its snap shut), each a damped swing; it is
+  let go once faded (`CYCLE`, about 1.2 s, so a held trigger keeps it moving).
+- **The spent case and the seat are flareFx's** (VFX.md 75), on flareAction's beats (`EJECT_AT`, `SEAT_AT`), read through
+  `flareAction.Seated` (where a shell seated in the barrel lies now).
+- First person's copy takes each piece's place off the held tool's (`flareAction.Shift`, scaled to the copy) and the
+  shell's fade (Viewmodel.md 23). Third person is the held tool itself.
+- Filmed: `Assets/effects/flare/preview.sh cycle`, `cycle_side`, `stills` (the game's own model on its own meshes).
+
+## 44. A statue that wakes: a gargoyle on 18 bones, its clips as functions of time (the Gargoyle's Stone Ward, 2026-12-06, filmed in Blender, uploaded and in the game, not judged by the user)
+
+The rig and every clip of the Gargoyle class's statue (PlanAbilities.md, "Gargoyle"; the model is Models.md section
+57). Section 35's method on another generated body: the clips read the model straight off `gargoyle.py`, a pose is one
+rigid deform a bone, and nothing is shown before `measure` has been read. What is new here is a body with legs that
+stand on something, a plinth it leaves and comes back to, wings, and a statue that breaks. **Nothing is uploaded and
+nothing plays in the game**: the user has seen none of it yet.
+
+### Files and commands
+
+Under `Assets/models/Abilities/Gargoyle/anim/`:
+
+| File | What it is |
+| --- | --- |
+| `build_rig.py` | headless: `../Gargoyle.blend` from `../gargoyle.py` (one mesh, 18 bones, every vertex whole on one, the two maps packed in the file) and `rest.json`. The giant skeleton's, on this model; on the existing file it replaces the rig and mesh and keeps the actions |
+| `garg_lib.py` | numpy: the model as arrays, the limbs solved from where their ends go (`Limb.solve`, `Limb.pin`, `seat`), the wings from their four angles (`put_wing`), loose parts on springs, pieces that fall by themselves on the floor and the plinth (`fall_apart`), the measures, pictures through the generator's own renderer. The curves, springs, measures and Blender channels are section 35's, copied (skel_lib builds the skeleton as it loads and its poses read its own model) |
+| `garg_clips.py` | every clip as a function of time; `measure`, `sheet`, `film`, `json`, and `bake` (in Blender: it bakes with the skeleton's `skel_bake.py`, saves, and compares Blender's deformed mesh with the numpy skin) |
+| `render.py` | headless films from a COPY: three cameras side by side (ahead, its side, behind it where its owner stands), a quarter-speed copy, a sheet. A clip about the air is filmed with the plinth masked out, a swoop with the rig moved across the floor as the game would move it |
+| `export.py` | headless on a COPY: the rig's FBX and one a clip through `tools/rig/to_fbx.py`, each read back and compared by the skinned mesh. Uploads nothing |
+| `clips.json` | each clip's length, beats, place and what it starts and ends on; the swoop's travel curve and where its feet and claws land; where the broken statue lies; the hover's heights; and the four perched poses as bone turns |
+
+```sh
+cd Assets/models/Abilities/Gargoyle/anim
+python3 garg_clips.py measure [Clip ...]          # GARG_TABLE=1 adds the speeds every tenth of a second, by part
+python3 garg_clips.py sheet Wake                  # frames from three cameras in a few seconds, no Blender
+python3 garg_clips.py stills Hover 0 8 16 24      # chosen frames, a row each (a beat frame by frame: 4 s)
+python3 garg_clips.py beats                       # each flying clip's flaps and gusts, for GargoyleCore
+python3 garg_clips.py json                        # clips.json
+blender -b --factory-startup --python build_rig.py                     # once, or after the model changes
+blender -b ../Gargoyle.blend --python garg_clips.py -- bake            # every clip; prints 0.000003 studs apart
+cp ../Gargoyle.blend <scratch>/c/ && blender -b <scratch>/c/Gargoyle.blend --python render.py -- ../preview/clips Wake SwoopLeft
+cp ../Gargoyle.blend <scratch>/x/ && blender -b <scratch>/x/Gargoyle.blend --python export.py -- ../fbx
+```
+
+### Two places, and what a clip starts and ends on
+
+The plinth is the `Root` bone's and no clip moves it (Root is the game's, as on every rig here); everything else hangs
+from `Body`, which every clip keys. A clip is written about one of two places:
+
+- **The perch**: the plinth's own place. `Land`, the `Hit`s, `Shatter` and `Crumble` stay on it. Each starts or ends
+  on **PERCHED**, the model's rest pose.
+- **The air**: a point on the floor under the gargoyle, which the GAME moves. `Hover`, `Fly`, the `Swoop`s and
+  `CrumbleAir` are written about it and never leave it across the floor: a clip holds the heights (the hover's, the
+  dive to the floor, the way back up) and the game the way across. Each starts or ends on **HOVER**, the Hover loop's
+  first frame (the Body's pivot 10.2 studs up, the lowest talon 6.3, over a crowd's heads). `Wake` leaves the perch
+  and ends on HOVER over the plinth; `Settle` starts there and ends on PERCHED.
+
+So the game's chain is `Land` > standing (no clip: a perched pose set on the bones) > `Shatter` / `Hit` > `Wake` >
+`Hover` / `Fly` > `SwoopLeft` or `SwoopRight` (HOVER to HOVER) > ... > `Settle`, with `Crumble` from PERCHED and
+`CrumbleAir` from HOVER when it is destroyed. `measure` prints how far each clip's first and last frames are from what
+it should start and end on: 0.0000 for all of them.
+
+**How the game moves it is still to build**, and the clips assume the least: no clip keys Root, and the travel across
+the floor is laid on the Body bone over the clip (the plinth stays under Root). A swoop's travel is the clip's own
+curve (`clips.json`, `travel`: the share of the way done each frame from `Dive` to `Impact`, gathering speed as the
+fall does), so the feet meet the floor where the game aimed them on the frame the clip lands.
+
+### The set as built
+
+| Clip | Length | Beats |
+| --- | --- | --- |
+| Land | 1.0 s | `Impact` 0.1. The game holds the first frame while the statue falls (lifted out of its crouch, head up, jaw dropped, wings and tail dragged up by the air, the wings fluttering) and lets the clip go a tenth of a second before the floor. Then every part slams down past where it rests and rings back at its own rate: the body at 3.4 a second, the head a beat behind it, the jaw clacking shut, the wings rattling longest, the tail slapping the plinth's back and coming off it |
+| Hit / HitLeft / HitRight | 0.5 s | bitten or struck from ahead, or on that side. Stone does not flinch, it is knocked: a jolt back (or across) out at once and home, the head behind the body, the wings and tail after. 0.36 studs a frame at the most: small on purpose, it plays under a crowd |
+| Shatter | 1.33 s | `Fire` 0.483 (the shards go), `Chain` 0.9. It gathers for 0.4 s (down into itself, head tucked, jaw shut, wings clamped, shaking harder and harder), throws itself open in a tenth of a second (chest out, head back and roaring, wings snapped half open, tail whipped up, the hands off the plinth's edge with the chest), hangs there shuddering, and folds back into the statue |
+| Wake | 2.3 s | `Crack` 0.067, `Shake` 0.4, `Roar` 1.1, `Leap` 1.667, `Chain` 2.067. Two jerks of the head as the stone lets go, each a stop, under a tremble; a wet dog's shake (the head leads, the body answers the other way, wings and jaw rattle behind); it rears up on its legs throwing its claws and wings wide and roars with its head swept across what is in front of it; it coils (wings high, head down), and leaps off on its first downstroke, a little past the hover and back onto it |
+| Hover (loop) | 3.0 s | four beats of 0.75 s, no two the same size (since 2026-12-07, below: it was two alike in 1.5 s). The wings as a bat's (below); the body rides them, up through the downstroke and a little behind it; the head is held nearly still on what is below; arms, legs and tail each trail the body by a little more, the right side a twentieth of a beat behind the left |
+| Fly (loop) | 2.4 s | four beats of 0.6 s. Laid 40 degrees forward on its wings, the head up on where it is going, claws out ahead, legs and tail streaming, a wider and quicker beat |
+| SwoopLeft / SwoopRight | 2.13 s | `Dive` 0.4, `Impact` 0.667 (the feet), `Claw` 0.75 (one hand's claws into the floor), `Roar` 1.067, `Leap` 1.567, `Chain` 1.933. A hawk's stoop: a beat to gather with the body rising and the wings thrown up and back, a hang at the top, then the wings fold and it tips over head first with arms and legs laid back; short of the floor the feet swing forward, talons out in front, and the wings are thrown wide to brake; feet first into the floor, down into its crouch with the wings crashing either side and the left hand's claws driven in under its shoulder (the right thrown back), the head whipped down and then up into a roar over what it landed on; it coils and leaps back up. SwoopRight has the other hand down |
+| Settle | 1.73 s | `Touch` 0.733 (the feet on the slab), `Hand` 1.1, `Hand2` 1.233, `Stone` 1.633. Two braking beats coming down upright, the legs reaching for the slab; the feet take it and it sinks into its crouch with the wings still out; one hand down onto the edge and then the other; the wings fold with a last shuffle, the tail comes down round the corner, a last look round, and the head goes down to where it always was |
+| Crumble | 1.67 s | `Break` 0.083, `Down` 1.333 (every piece lies still). A knock, and it comes apart from its far ends in while the knock is still in it: the wings' fans, the tail's end, the jaw, the wings, the forearms, the head, and the trunk last, over the front of the plinth. Each piece falls as stone falls (the ragdoll's gravity, 118) onto the plinth and the floor. The plinth stays: it is the game's to break |
+| CrumbleAir | 1.4 s | `Stone` 0.133, `Impact` 0.433, `Down` 0.967. Destroyed while awake: the beat runs on at its own rate and dies in eight frames with the wings still high, it falls as ONE thing turning over a little, and bursts on the floor, every piece let go on the frame before it would be in it |
+
+The four perched poses (`PerchedB`, `C`, `D` beside the rest pose) are in `clips.json` as each bone's move and turn:
+the game sets one on a standing statue's bones with no clip playing, and blends from it into whatever plays next and
+back out to one (the same, or another) after. They are Models.md 57's `VARIANTS` solved here, so the feet and hands
+lie exactly as they do perched (the generator's own leave them 0.12 in the slab).
+
+### What it took
+
+- **A wing is four numbers, and a beat is a bat's.** `put_wing(sweep, tip, arm, hand)` is the generator's own pose
+  (the wing's plane swept back and tipped forward, its arm and its fan's first finger at angles in that plane), with
+  the plane carried by the Body. Looked up first: the downstroke is the power stroke, with the wing spread and
+  reaching forward; the hand's fan trails the arm; the wing starts to FOLD late in the downstroke (a third of the way
+  through the beat), is folded most through the upstroke, and is thrown open again just before the top. `flap(phase)`
+  is that: the arm on a skewed cosine (42% of the beat going down), the fan a tenth of a beat behind it and folded 42
+  degrees through the upstroke, the plane reaching forward and cupping going down, swept back going up. The body's
+  rise is the same curve an eighth of a beat late, and each limb's a little later still.
+- **A foot that lies flat fixes its whole leg, so the BODY is put where the legs can hold it** (`seat`). The foot is
+  the shin's (no ankle bone), so a flat foot means the shin as it rests, which means the knee where it rests, which
+  leaves the hip only a circle about the knees' line to be on (0.97 studs round, and it goes BACK as it goes up: this
+  statue stands up over its heels). `seat` moves the Body's pivot the least that puts both hips on it for the turn it
+  has; the leg is then solved toward its resting knee and lands on it exactly. Off the plinth's manifold (a leap, a
+  landing) the same solver runs free and the foot turns with the shin.
+- **A hand hooked over an edge may not turn at all** (`Limb.pin`). Solved as an arm (the wrist held, the elbow free),
+  the hand yawed 25 degrees as the chest came down and dragged its claws through the slab's face: 0.2 studs, in every
+  clip on the plinth. A pinned hand keeps the turn it rests with wherever the shoulder goes; the upper arm aims at
+  the elbow that leaves, and what it is too long or short by is taken up where it goes into the shoulder (`measure`
+  prints it: pushed in 0.28 at the most, drawn out 0.16). `flat` takes an arm from solved freely to pinned, so a hand
+  is set down and taken up without a jump.
+- **Perched, the arms are 0.04 studs short of straight**, so a body that comes UP takes its hands off the slab
+  (`ride_hands`): up and forward with it, never back (it rises over its heels, and hands that went back would drag
+  their claws through the slab). Shatter and Land's fall do; it reads as the chest thrown out.
+- **A clip that lands on a floor arrives at speed** (`track`: keys on whole frames, joined by section 35's monotone
+  cubic unless a key names an ease; "in2" into a key arrives at its fastest, "out3" leaves at it). The dive is one
+  "in2" from the hang at the top to the feet on the floor, and the crouch after it one "out3": joined by the cubic
+  the body stopped dead for a frame at `Dive` and floated onto the floor.
+- **A limb's end is a point of the resting body or of the world, key by key** (`B(...)`, `W(...)`): the arms and legs
+  of the hover are carried by the Body, a planted foot is the world's, and one track runs through both (each key is
+  put in the world under this frame's body before the curve is drawn: section 35's `carried`).
+- **An arm taken past its own shoulder whips.** From cocked beside the head to laid back along the body the wrist's
+  straight way passes a stud from the shoulder, where the elbow has to swing right round: 3 studs a frame for two
+  frames. A key out to the side between the two took it round.
+- **The statue is not its own mirror image** (its tail curls to one side, its head rests turned 9 degrees), so a pose
+  cannot be mirrored bone by bone as the skeleton's are: the tail came off its joint. `mirrored` mirrors the STATE and
+  solves it again; and since HOVER is not symmetric either, SwoopRight eases the mirror in after the start and out
+  before the end.
+- **A statue breaks; it does not die** (section 38's rule, shorter): nothing acts, the knock is still in it as the
+  first pieces go, and everything is down in 0.6 s. `fall_apart` is section 37's with the plinth as a box (a point
+  that comes at it from a side is pushed out of that side), a rule that a plate stood on its edge is not lying
+  (`lies`: what it touches is a line), and the last 36 frames rubbed to rest so the last frame is still. Left on the
+  slab, the shins slid off a second after everything else had stopped: they are shoved off it as they let go.
+- **Wing skin behind the thighs.** The knees stand wide of the hips, and the skin behind the wing's arm swings
+  through them when the wing's plane is square to the body: the plane is tipped forward 6 to 18 degrees through the
+  beat and 10 with the wings spread, which holds its hem behind them (0.4 studs deep before, 0.27 at the worst now).
+
+### The wingbeat again, after the player's wings (2026-12-07, baked, uploaded, loaded in a Lobby playtest, not judged by the user)
+
+The user, once the player's worn wings were reworked (section 46, round 5): "After you studied everything about
+wings, make the gargoyle statue animations better, the flight, the wings slapping, everything you can make better",
+with the effects and sounds moved to where they belong. Every clip that flies reads one `flap(phase)`, so the beat
+was rewritten once and seven clips changed (Hover, Fly, Wake, both Swoops, Settle, CrumbleAir, which starts on HOVER).
+
+- **What was wrong, seen from the SIDE**: the wing stayed a thin upright line through the whole beat. Its arm and
+  fan turn in the wing's own plane, and the plane only swung 20 degrees (sweep 2 to 22) on the beat's speed: an
+  upright body flapping in its own plane is two flags waved (the web's name for it, section 46). And the arm was a
+  skewed cosine, the fan the same curve 0.09 of a beat late, both wings one phase, every beat the same, two to a loop.
+- **A joint a curve** (`beat_curve`: the player's `curveOf`, monotone, in numpy; `ARM_CURVE`, `FAN_CURVE`,
+  `SWEEP_CURVE`, `TIP_CURVE`): the arm hangs at the top, comes down (the foot at 0.45 of the beat, as the player's),
+  settles and goes up; the fan is its own angle OFF the arm's, pressed up 4 degrees on the way down (its tips trail),
+  whipped 24 down past the arm as the arm stops, folded 52 as the arm rises and flicked out across the top after
+  the arm is there; **the plane sweeps 35 back at the top to 5 forward a tenth of a beat after the foot** (a wing
+  tip's path is a loop, and from the side the wing is seen broad, high and back, then edge on, then broad again);
+  the plane tips forward 20 as the wing comes down (cupping) and 5 going up.
+- **`stroke(phase)` is the arm's curve**, so everything that rides the beat late (the body 0.12 of a beat, the chest,
+  head, arms, legs, tail each later) took the new shape with no other change.
+- **Four beats a loop, no two the same size** (`beat_size`: 9% and 5% on two slow waves over the loop; the body's
+  ride is scaled with it), and **the right wing 0.018 of a beat behind the left**. The waves are 0 at phase 0 and at
+  every second beat but their SLOPES are not, so a clip that ends on the hover (Wake, a Swoop) runs the loop's LAST
+  two beats (its phase from -2 to 0): run as its first two, its last frame was 0.054 studs off HOVER.
+- **A leap's and a braking beat's sweep is 0.7 of the hover's** (`LEAP_REACH`): the arms are laid back or out then,
+  and a wing swept past the shoulders went 0.32 into the upper arm. As measured now: Wake 0.22 (upper arm in the wing's
+  elbow for a few frames of the leap), the hover's thigh in the wing's skin 0.22, the swoop's and settle's worst
+  unchanged; every seam 0.0000; Hover's fastest point 1.17 studs a frame (was 1.04), Fly's 1.74 (1.53).
+- **`garg_clips.py beats`** reads each flying clip's wingbeats off its own states (the left wing's arm, a frame at a
+  time): `flaps`, where a downstroke is fastest, and `gusts`, where it ends; only strokes at least 0.6 as fast as the
+  hover's count. Both go into clips.json and `GargoyleCore.FLAPS` / `GUSTS` (the leap's and the landing's own strokes
+  left out by hand: they have cues of their own). **A flying clip changed is those two tables changed.**
+- In the game: `statueFx.stepFlaps` plays `StatueFlap` FLAP_LEAD before each flap, as before, and now draws the
+  downwash on each gust (three puffs of the floor's dust thrown out under the statue, `wingsFx.Downwash`, and a burst
+  of grit off its wings): VFX.md 76. Lengths, `CrumbleAirDown` (1.0) and `HOVER_BODY` (10.18, -0.62) follow clips.json.
+- Seen: numpy stills of Hover, Fly and the Wake's leap from three cameras; `preview/clips/compare_Hover.mp4` and
+  `compare_Fly.mp4` (round 1 over this); the Awakening filmed in ror on the game's own statueFx
+  (`Assets/effects/gargoyle/preview/compare_awaken_close.mp4`, 0 script errors); in a Lobby playtest the seven new
+  uploads loaded on the statue's rig at their lengths (3.0, 2.4, 2.3, 2.133, 2.133, 1.733, 1.4 s), 0 errors. Not
+  seen: an Awakening cast in the engine.
+
+### Measured (`measure` prints every one of these)
+
+| | fastest point, studs a frame | biggest change of speed in a frame | what it stands on |
+| --- | --- | --- | --- |
+| Hover / Fly | 1.0 / 1.5 (a wing's fan) | 0.12 / 0.23 | seams at 0.0000 |
+| Wake | 3.1 (the leap's first downstroke) | 0.95 | starts on PERCHED, ends on HOVER, 0.0000 each |
+| SwoopLeft | 3.8 (a wing, leaping back up); the body 60 studs a second onto the floor | 2.1 on the frame after the feet land | HOVER to HOVER; the talons 0.28 under the floor for two frames as it pushes off, the planted claws 0.30 by intent |
+| Settle | 2.1 | 0.61 | HOVER to PERCHED |
+| Land | 2.1 (a wing's fan, 5 frames after the floor) | 1.18 | ends on PERCHED |
+| Hit | 0.36 | 0.26 | PERCHED to PERCHED |
+| Shatter | 1.9 | 0.59 | PERCHED to PERCHED |
+| Crumble | 17 pieces let go over frames 5 to 21, the last asleep on 80 of 100 | | the forearms stay on the slab, the rest is on the floor within 11 studs |
+| CrumbleAir | all 17 on frame 26, the last asleep on 58 of 84 | | nothing moves in the last six frames |
+
+Pieces of different bones through each other, deeper than as modelled (the list `measure` prints, every second
+frame): nothing over 0.15 in the Hits; elsewhere a shoulder's spike 0.22 in its own wing's arm at the top of every
+upstroke, wing skin 0.2 to 0.35 in a thigh for a few frames a clip, a forearm 0.32 in its wing's arm as the swoop's
+right arm is thrown back, the chest 0.17 onto the forearms as Shatter gathers. Blender's deformed mesh is 0.000003
+studs from the numpy skin on every clip; every FBX read back 0.00001 studs from the copy, the rig 18 bones all with
+skin, every vertex whole on one, 9.1 x 7.5 x 11.65 studs.
+
+### Seeing it
+
+- `garg_clips.py sheet` and `stills(name, frames, path)` (chosen frames at 400 px, a camera a column) for poses, in
+  seconds; in a clip about the air the plinth is drawn 13 studs behind and a swoop is drawn with its travel.
+- `render.py` for the films, from a copy (about 30 s a two-second clip for the three cameras): `preview/clips/`
+  holds `<Clip>.mp4`, `<Clip>_slow.mp4` and `<Clip>_sheet.png` for all thirteen.
+
+### Checked, and not
+
+- Checked: every number above; Blender against the numpy skin; the FBX files read back; frames of the Blender films
+  and numpy stills of each clip looked at from the three cameras.
+- Not checked: anything in the engine; the clips blended into each other as the game will blend them; a statue far
+  from the camera moved with no clip (PlanAbilities.md: only the nearest awake statues play clips).
+- **To ask the user when they see it**: whether the statue should keep both hands on the plinth through Shatter (they
+  come up 0.7 studs with the chest); whether a swoop should end back in the hover every time (2.1 s a swoop, about
+  three in an Awakening) or chain from the landing; whether the trunk and forearms left lying on and against the
+  plinth after Crumble are right for what the game does to the plinth next; the head lying face down after
+  CrumbleAir; the 0.2 to 0.35 of wing skin in the thighs.
+
+### In the game (2026-12-06)
+
+Re-baked and exported from the current blend, then **uploaded** (`../upload.py --go`: the rig as Model 100766009163006,
+the thirteen clips, the two maps; every id in `../fbx/ids.json` and `GargoyleCore.CLIPS`), built into
+`Assets/models/Abilities/gargoyle_models.rbxm` by `../build_model.luau` (one skinned MeshPart `Statue`, 18 unturned
+bones, its maps on a SurfaceAppearance with an amber glow of 1, an Animator) and mapped to
+`ReplicatedStorage.Models.Gargoyle` in all three places. **Rojo's live sync left its MeshPart blank** (a box with the
+whole map on it, as Models.md section 22 found for the equipment): `../put_model.py lobby game afk` deserializes the
+built file into each Studio and saves it (checked in a Lobby playtest: 0 blank MeshParts under
+`ReplicatedStorage.Models`, the statue and its cards drawn). Played by `src/Global/Client/Utils/statueFx.luau`:
+
+- **The perched poses are laid on the bones' rest frames** (`Bone.CFrame = rest * the pose`, from `GargoyleCore.POSES`:
+  clips.json's moves and turns, the bones unturned so the rig's axes are the game's), never on their Transform, so every
+  clip plays on top of the pose. It eases in while the Land clip still shakes the statue (0.05 to 0.8 s after the
+  floor), out through Wake's first beats and back in from Settle's second hand. First it was eased in on the Transform
+  after the Land clip had stopped, every joint on one smoothstep at once: the user, "they go into the position in such
+  a robotic movement". Measured in a Lobby playtest after: no joint of the head turns past 0.02 degrees a frame once
+  the clip is over, and the poses stand (head rest turns 0, -0.40, -0.13 rad on four statues).
+- **Its cards draw it posed** (`AbilityPicture`, `GargoyleCore.CARDS`: Shatter's frame 36 thrown open, with slate shards
+  and amber chips added round it; Hover's first frame, its plinth sent out of the picture and an unseen box where its
+  wings reach, which the framing measures). A ViewportFrame draws a skinned mesh posed by its bones' CFrames with no
+  Animator (seen in a Lobby playtest).
+- **A one-shot is cut a frame and a half before its end** and eased into the perched pose (Land, Hit, Shatter,
+  Settle); a clip is started through `inertialBlend` from what is on screen (0.15 s on the plinth, 0.25 s in the air);
+  Wake and a swoop are left for Hover the same way. Crumble's last frame is held (speed 0) until the model sinks.
+- **Land is played at speed 0 as the statue falls** and let go 0.1 s before the floor, so its Impact is the floor
+  (measured: TimePosition 0.09 on the frame it lands).
+- **The air place is laid on the Body bone's CFrame**: `CFrame.new(the air point in the plinth's space) *
+  CFrame.Angles(0, its facing - the plinth's, 0) * CFrame.new(BODY_REST)`, the clip's Transform on top; the facing
+  eases to where it goes (7 a second). Fly lerps the place with a smoothstep, a swoop by `GargoyleCore.SwoopTravel`
+  (clips.json's travel), Settle brings it back over the plinth by its Touch.
+- **The flight is sprung, never lerped** (the user, 2026-12-06: "it feels robotic"; legs that each eased from rest to
+  rest stopped dead between a flight and its swoop): the air place follows where it is wanted on a critically damped
+  spring (`statueFx` FOLLOW 4.2), a flight's goal moving along it at an even pace, so it eases off, runs on into the next
+  move and never stops; a hover drifts 1.3 studs on two slow sines; the facing is a spring too (TURN 5), the body banks
+  into its turns and its sideways drift and leans into its speed (at most 0.42 rad, about where it hovers, upright on and
+  near the floor); a swoop's dive alone is exact (from wherever the dive starts, on the clip's travel), so the feet meet
+  the floor where and when the blow is dealt; every flight and swoop starts from where this client draws it, never from
+  the server's word on where it was.
+- **A one-shot is cut 0.1 s before its end** (it was a frame and a half): a long frame let Crumble run out, and a
+  stopped clip gives the body back whole, so the broken statue stood up again before it sank (the user saw it). Crumble
+  is held paused on its last frame from there.
+- Beats are timed on the client's own clock from the moment it hears, in game seconds: the server's blow and the
+  client's landing both arrive a one-way trip late, so they meet.
+
+- **Round 6's wings (2026-12-07, Models.md 57)**: the rig's pivots and rest frames did not move, so the eleven
+  clips that are bone turns alone kept their uploads; Crumble and CrumbleAir, which `fall_apart` simulates on the
+  pieces' own shapes, were baked and uploaded again (`GargoyleCore.CLIPS`; CrumbleAir's `Down` is 0.95 now).
+
+### What is left
+
+- The user's word on the motion in the game (nothing has been looked at in the engine: the MCP's capture draws a
+  black world during a playtest).
+- The bench of the limit (PlanAbilities.md, Gargoyle: 8 a player) with 32 awake beside a crowd, and the worn mark.
+
+
+## 45. The leaderboards' champions (`LeaderboardController/Pose`, 2026-12-06, filmed in ror, played in the Lobby)
+
+Asked for: "a cool animation" for each board's #1 statue. No uploaded clip: a keyed loop a board in code, in the
+aircraft squad's 33-channel key (the torso's place and turn on the root, the head's turn, each limb slid and turned
+on its joint), eased between keys with Catmull-Rom and written to the statue's joints (the server's model, its root
+anchored and its limbs on their joints; Transform is not replicated, so each client poses it). Offsets are laid out at
+an avatar's size and grown by the statue's (the root's `Size.Y / 2`).
+- **The statue is the player's real R15 avatar** (2026-12-06, the user: their own model with its layered clothing,
+  never an R6 variant). Its joints are `AnimationConstraint`s (the place's avatar joints; `IsA("Motor6D")` is false
+  for them, and C0 reads Attachment0), and the server takes its Animator away so nothing writes over the clients'
+  Transform. The keys are still the R6 body's: each is a turn about the joint in its parent's axes (Root, Neck, the
+  shoulders and hips, written through the joint's C0 turn), and the waist, elbows, wrists, knees and ankles stay
+  straight, so each R15 limb moves as the R6 limb it stands for.
+
+- MOST KILLS, 7.2 s: fists on its hips, a wind-up low and twisted, a fist punched at the sky and held shaking, lowered.
+- HIGHEST WAVE, 8 s: a hand on its hip, a look out, the other arm pointed ahead and swept across, lowered.
+- Each names the moment its blow peaks (`Cue`), where the aura throws its flare and its sound plays; a statue landing
+  starts its loop a second before it, so the first thing it does is the blow. It hovers half a stud over the plinth,
+  bobbing.
+- An arm overhead goes up its own column (X, a little Z out), never by way of its side over the head.
+- #1 ON BOTH, 9 s (2026-12-06, after the user's picture of a "nonchalant aura pose"): leaning back with the chest
+  turned a little off its facing, chin up, the arms hanging forward and out; a weight shift, a look aside past whoever
+  watches, then chin up, chest out and arms flung open and back as its aura bursts (Cue 3.6 s), let go, a shrug.
+- **ror does not play an `AnimationConstraint`'s Transform**: the statue filmed as served stood stock still while the
+  game posed it. The film turns its joints into Motor6Ds of the same frames first (`Assets/ui/leaderboards/film/
+  motors.luau`); the pose code takes either.
+
+## 46. A body that flies on stone wings, in code (the Gargoyle, 2026-12-07, five rounds the same day, played in a Lobby playtest by probe)
+
+Every Gargoyle showing its wings (`TClass.Marks` "GargoyleWings", Models.md 62) flies on them instead of walking, a
+stud off the floor as the Lich glides and the Witch hovers (the user's: "the height of the flight should be mostly
+like the lich and witch flight"). Drawn only: the body walks, jumps and is hit as any other.
+
+- **One clock, two readers.** `BodyPoseController/Wingbeat` is the beat, run inside a winged `Glide`
+  (`BodyPoseController.Glide(model, true, true)`, switched on by `Passives/StoneHeart`'s client for every Gargoyle with
+  its marks shown, steps hushed): its Phase (beats; a stroke's top at whole numbers, its foot at DOWN 0.45), its rate
+  (1.2 a second hovering, 1.5 at full speed, 1.9 in the air: a little under the statue's clips, `GargoyleCore.FLAPS`, for a far greater arc) and
+  the stroke's size (0.85 hovering to 1.12 in the air; a hop, a push off, a stop and a landing each kick it up to 0.45
+  more). The body bobs on it (each downstroke hauls it up 0.22 studs at a stroke of 1, highest a tenth of a beat after
+  the stroke's foot, as a measured bird's body peaks once its wings have started up; a flare lifts it and leans it
+  back), the start of each downstroke nods the chest and swings the hanging legs, and its feet float 1.4 over the
+  floor. `EquipmentWearController` reads it (`BodyPoseController.WingbeatOf`) for the worn wings.
+- **Round 5: smooth, alive and never the same beat twice** (the user: "a little robotic and is noted really easily
+  when the loop is because of how robotic it is ... the sounds and effects don't happen when the swing goes down,
+  happens when the swing goes up"; reference `~/Downloads/prowler-dragon-variant-rig.zip`, "the most worked on"). What
+  was robotic, measured: one table of seven whole poses on evenly spread times (every joint reached every key on the
+  same frame, at near constant speed), the hand only 0.06 of a beat behind the arm, a fan that shut to a third and
+  popped open over the top (an umbrella), two wings exact mirrors in step, and every beat the same. And the cues:
+  Flap was told 0.1 s BEFORE the top of the stroke, and the springs draw the wings 0.05 s behind the beat, so the
+  sound peaked and the dust blew while the wings were still rising. What it is now:
+  - **Each joint has its own curve round the beat** (`Wings`' OPEN, SWEEP, FOLD and FAN: a beat's share, then a value),
+    drawn through its keys with a slope of 0 where it turns and the harmonic mean of its neighbours' elsewhere
+    (monotone: a curve through its neighbours' slopes swung out past a flat, and past the joint's limits). The arm
+    hangs 0.04 of a beat at the top, comes down in 0.41 and settles at the foot; the sweep is latest forward a tenth
+    of a beat AFTER the foot (a claw's path is a loop, not a line gone down and up); the hand is pressed flat by the
+    air on the way down, whips forward round the body's side as the arm stops, trails folded as the arm rises and
+    flicks out flat across the top; the fan is pressed 3% past open on the way down, drawn to 0.58 of open on the way
+    up (never shut) and snaps out as the stroke starts, each finger 0.012 of a beat later than the one inside it and
+    on a softer spring (18 to 26 rad/s, the leading one softest), so the wave runs out to the tip.
+  - **From the dragon, frame by frame** (`tools/reference/render_motion.py --follow`, and its wing chain measured in
+    the body's frame: the elbow, wrist and tip as lateral, forward and up, each bone's bend): its arm takes 8 frames
+    down and 8 up with 3 at the top, where the arm holds while the tips go on rising (the tip arrives a fifth of a
+    beat after the arm); at the bottom the tips wrap on under the body for 2-3 frames after the arm has stopped; the
+    wing stays spread and arched on the way up, the elbow leading and the hand drooping, and is straight on the way
+    down. The demon wings' clip is several clips end to end (a 375-frame take: wind-ups and snaps), no cycle.
+  - **From the web** (sources below): big wings take about as long down as up (59-64% down measured on owls and an
+    osprey; "down fast, up slow" is the classic mistake), so DOWN went 0.42 to 0.45 and not shorter; spacing is widest
+    mid-stroke with a near-pause at the top while the outer wing straightens; the fold is deepest at the end of the
+    downstroke and early in the upstroke; the body peaks after the wings have started up; effort shows in a stroke's
+    SIZE far more than its tempo; nothing starts or arrives together, and left is never in step with right.
+  - **No beat is the last one**: the Wingbeat's rate wanders 3% and its size 9% on two slow waves each, the two wings
+    are 0.008 of a beat either side of the beat and 4% apart in size, each wandering, and how far the fan is drawn in
+    and the sweep wander too (`Wings`' Tune: SIDE_LAG, SIDE_SIZE, FAN_WANDER, SWEEP_WANDER). Slow waves, never a
+    random number a beat: a value that steps at the top of a stroke pops.
+  - **The cues are on the way down** (`Wingbeat`): Flap is told so a sound that peaks 0.1 s in (FLAP_LEAD: every wing
+    take is cut so) is loudest as the DRAWN wings are fastest (FAST 0.24 of a beat in, plus the springs' 0.05 s);
+    Gust, the floor's dust and the wings' grit, as the DRAWN stroke ends (the air reaches the floor as the wings do,
+    and spreads while they rise): read off a stand-in for the arm inside the Wingbeat (0 at the top, 1 at the foot,
+    on the arm's own spring), told as it passes 0.9 of its way down, because a stroke a kick restarts, a bigger one
+    and a faster beat are each drawn later by another amount (told off the beat alone, a push off's dust came with the
+    leading finger still 4 studs up); the chest's nod and the legs' swing as the stroke begins (the beat's `Stroke`,
+    no cue). A beat's cues are dropped while a cast holds the wings (`Wings.IsHeld`: Shatter's clench and throw,
+    Awakening's roar): nothing is seen to beat. A hop's or a push's hard stroke is told as **Surge** in its Flap's place (at once if its
+    Flap is already told and the wings are still coming down), and its bigger ring of dust waits for that stroke's
+    Gust: played at the hop itself, the sound and the ring came before the stroke they belong to, and a push's
+    two-beat sound over one stroke. Read back in a Lobby playtest with real keys (a client probe on `GlideCued`
+    with the leading finger's height each frame): hovering, every Flap with the finger at its top (4.4 to 5.0 over
+    the root, moving 0 to 3 studs a second), 0 errors through flights, stops and jumps; and on the film's own angles:
+    every Flap's and Surge's sound peaks with the arm 30 to 40 degrees open of its 68 (mid-stroke, at 184 to 310
+    degrees a second, its fastest) and every Gust with it 46 to 63 open (the foot). The last change (Gust at 0.9 of
+    the stand-in, the casts' hold) was filmed, not played.
+  - Checked: every pose a 19 s film drew (both wings, the angles as drawn: `Wings.Angles` gives those now, not the
+    springs' own; read off the springs, the same film "found" a claw 0.5 into a leg that the limits never draw)
+    through `wings_flight_check.py film <the film's record/events.json>`, and every cue against the drawn arm with
+    `Assets/effects/gargoyle/flight_cues.py`: nothing in the body, the arms hung or held out, the legs
+    or the other wing, the lowest claw 0.64 over the floor, the skin's join at most 1.60 studs (an unfolded wing's
+    1.56 to 1.60). Sources: [Brendan Body's flight tutorial](http://www.brendanbody.co.uk/flight_tutorial/) (frame
+    counts off footage), Whitaker and Halas, Timing for Animation, [bat wing kinematics](https://journals.biologists.com/jeb/article/209/19/3887/16372),
+    [a trailing chain as a damped spring](https://blog.littlepolygon.com/posts/trail/),
+    [the 12 principles in games](https://www.gamedeveloper.com/production/the-12-principles-of-animation-in-video-games).
+- **The wings never stop beating** (round 2, the user: "they stop when I get a gun, when I jump, when I change
+  directions"). Round 1 held them out to glide through one beat after every third at full speed, held them out on a
+  jump's fall, and drew a stop's and a landing's flare as a still pose: each read as the wings stopping (a turn back
+  passes through a stop). Now a fall beats fastest, a stop or a landing is one hard stroke with the flare laid only
+  part of the way over it (`FLARE_SHARE` 0.55), and nothing holds. Measured in a Lobby playtest with real keys, a gun
+  in hand: walking back and forth, strafing, a jump on the spot and a running jump, no quarter second under 104
+  degrees a second at the shoulder (135 standing, up to 260 jumping).
+- **A flap comes forward round the body and folds, as an upright bat's and a dragon's do** (round 4, the user: "the
+  motion is mostly vertical but in the dragon shot the wings go like forward the body or really bend ... to make it
+  LOOK realistic they should go more like the dragon one even if the character body is vertical", with a bat,
+  `~/Downloads/bat.zip`, and demon wings, `~/Downloads/low-poly-demon-wings-animated.zip`, "maybe too exaggerated and go
+  too forward the body"; and two screenshots of the skin open, the floor through it). Round 3 swung the spread wing
+  up and down through 78 degrees and bent the hand out of its plane about the wing's own side-to-side axis. Filmed
+  frame by frame from above in Blender, the bat hovering upright sweeps its wings from straight out to the sides
+  forward and down until its hands nearly meet in front of its chest, and the demon wings go from a V behind to
+  forward round the sides. What this rig can do:
+  - **The sweep forward is held by the player's arm, the fold forward is not.** The wing's root sits on the shoulder
+    blade by the spine: swept forward past about 10 degrees with the wing half open its upper arm meets the shoulder of
+    an arm half raised for a gun, and 16 is clear only once it is open past 50 (measured on a grid, the arms hung, at
+    45 and held out level). So the forward reach is the hand's: **the hand folds forward on its crease**, the line out
+    of the wrist where the last finger's skin meets the arm's own (make_wings.py WEB_AT, 147 degrees round from the
+    forearm), as a bat's wing folds. A turn about a line in that join cannot open it (the skin's two edges moved 0.06
+    studs apart at a 60 degree fold); round 3's bend about another axis lifted the hand's skin off the arm's, the first
+    screenshot. Folded back it goes into the arm, so it folds forward only, to 60, eased off by 12 when the arm is low
+    and the last finger wide (that claw then meets the leg).
+  - **The last finger never opens past 58** (its JOINT_LIMITS said 62.5): further, its skin stops short of the arm's own
+    and the floor shows through (the second screenshot, round 3's "hand hanging" fold, which opened it to 61.5).
+  - The stroke (round 4's seven whole poses; round 5 keeps its shapes and ends on a curve a joint, above): a high V
+    over the head swept 22 back; on its way down; out wide with the hand starting to fold; the foot, the arm down past
+    level, swept 14 forward, the hand folded 55 forward round the body's side; the recovery, still folded as the arm
+    starts up; rising with the fan drawn in; unfolding over the top.
+    Measured in a Lobby playtest: the leading claw goes from 4 studs behind the body's middle to 1.4 ahead of it each
+    beat, and from 2.5 to 9.4 studs over the floor; nothing in the body, a gun's arms or the legs
+    (`Assets/models/Equipment/blocky/wings_flight_check.py`), the skin whole up close (`preview_flight.sh close`).
+  - Round 3, kept: the whole spread wing swings up and down at the shoulder (the dragon's high V to past level), the
+    hover at 1.4 studs, the hand 0.06 of a beat behind the arm.
+- **What round 5's way of working added** (keep it for the next creature that beats, steps or swings on a clock):
+  measure the reference as NUMBERS before looking (`tools/reference/measure_bones.py`: a frame a line, each bone of
+  the limb's elevation and where its tip is from the body: where the arm stops and the tip does are then two frame
+  numbers); plot
+  our own joints against time with the cues drawn on (`PROBE_EVERY=0.016`: a curve that kinks, two joints that peak
+  together and a cue on the wrong slope are each seen at once, where a contact sheet shows none of them); keep the
+  old film (`preview/flight/before/`) and lay it beside the new one before showing either; and after tidying the
+  code, film again and diff the cue list (it came out identical: the proof a refactor moved nothing).
+- **How to study a reference animation** (the method of rounds 3 and 4): `tools/reference/render_motion.py` renders
+  a downloaded `.blend`, `.fbx` or `.glb` (Blender with `-Y`: a downloaded file's scripts never run) frame by frame
+  from behind, the front, both sides and above, with a contact sheet a view. Look for the beat's length first (the
+  bat's is 9 frames: sampling every 4 skipped across beats), then read each view through one beat. **The view from
+  above shows a sweep forward that every other view hides**: round 3 copied the dragon from behind and the side and
+  missed that its wings come forward round its body. Then measure what our rig can do of it before keying
+  (`wings_flight_check.py`), and film ours from the same sides to compare (`preview_flight.sh`).
+- Round 2's notes, still true: never only wings up and wings down but several shapes on smooth arcs; the fingers
+  trail the arm; a bat folds from late in the downstroke and flexes its wrist on the upstroke. Sources:
+  [Animation Mentor, birds in flight](https://www.animationmentor.com/blog/tutorial-how-to-animate-birds-in-flight/),
+  [bat upstroke wing clapping](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC11837331/),
+  [wing twist and folding](https://arxiv.org/html/2408.15577v1).
+- Scaled about a middle pose by the stroke's size, swept back and let down with speed, the inner wing drawn in on a
+  turn. No flight under them (a body not yet flying), they lie mantled and breathe.
+- **Each joint on a spring** (the arm 30 rad/s at 0.8, the hand's fold 22 and the fingers 18 to 26 at 0.55: the fan
+  trails the arm and overshoots a little at each end of a stroke), stepped at most 1/120 s at a time (explicit Euler at 1/20 with 30 rad/s blows
+  up), each angle eased into make_wings.py's JOINT_LIMITS (the sweep back only 6 mantled, the whole 30 from 40 open),
+  and each finger held within 25.5 degrees more open than the one behind it, so a blade never leaves the next slat.
+  The kicked stroke's extremes, the glide swept fully back, the flare and Shatter's tuck were run through
+  make_wings.py's `trouble` before shipping: nothing in the body, the other wing or the floor at the hover's height
+  (the kicked foot touches an arm swung 35 degrees by 0.1, a walk's swing a flyer never has).
+- **What the class does moves them** (`EquipmentWearController.WingsCue`): Stone Ward's call is one hard stroke,
+  Shatter clamps them in until its fire beat (0.48 s) and throws them wide, Awakening throws them up wide over its
+  roar; a blow taken clamps them (`Flinch`), a kill flicks the fan open (`Lash`), the equipment tricks' jolts map onto
+  those.
+- **The classes screen's avatar flies too**: the stage adopts the copy, glides it winged and hands its marks to
+  `EquipmentWearController.Stage`, which steps them while the copy lives; drawing the wings off (SHOW / HIDE) takes
+  a fresh copy that walks, as the broom does.
+- Film: `Assets/effects/gargoyle/preview_flight.sh` (`match`, `side`, `back`, `front`, `armed`, and `follow` /
+  `follow_side`, the camera carried with the body as a player's is: filmed once to learn where the body goes, then on
+  that track, `flight_track.py`; PROBE=1 prints the beat and both wings' angles as drawn, PROBE_EVERY=0.016 every
+  frame; `preview/flight/before/` and `compare_*.mp4` are round 4 beside round 5) runs the real Glide, Wingbeat, Joints, Wings and wingsFx on a stand-in wearing the
+  uploaded meshes, through hovering, a flight ahead and back with stops, a jump, a turn, the three casts, a blow and
+  kills.

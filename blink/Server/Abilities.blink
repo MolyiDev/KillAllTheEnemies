@@ -321,13 +321,22 @@ event DoomsdayStruck {
 	data: (CharacterInstanceId.Type, u8, u8, Vec.Type, Vec.Type)
 }
 
--- A Doomsday is over. (caster, whether the guards fall into piles of bones: false when they only go, their Lich down
--- or a new run)
+-- A Doomsday is over. (caster, whether the guards fall into piles of bones, each when DoomsdayGuardDied says, the
+-- others striking on meanwhile: false when they only go, their Lich down or a new run)
 event DoomsdayEnded {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
 	data: (CharacterInstanceId.Type, boolean)
+}
+
+-- A guard of a Doomsday that is over starts to die. (caster, the guard: 1 left, 2 right, where it floats on the
+-- floor, the flat way it faces)
+event DoomsdayGuardDied {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8, Vec.Type, Vec.Type)
 }
 
 -- A Potion Toss bottle leaves its Witch, to everybody: it comes down on its teammate's chest `seconds` later, wherever
@@ -415,4 +424,95 @@ event RideEnded {
 	type: Reliable,
 	call: SingleAsync,
 	data: CharacterInstanceId.Type
+}
+
+-- The Gargoyle's statues (AbilityService/Statues and its kinds StoneWard, Shatter, Awakening, and the Stone Heart
+-- passive). A statue is a u8 on the wire, its timing the receiver's own from the moment it hears (GargoyleCore).
+
+-- A statue drops out of the sky, to everybody: every client lands it as a blow on its own clock. (the statue, its
+-- Gargoyle, where its plinth lands on the floor, the way it faces in radians, its perched pose (1 to 4), seconds it
+-- falls, its landing's reach)
+event StatueDropped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type, Vec.Type, f32, u8, f32, f32)
+}
+
+-- A statue breaks: bitten through, replaced by its Gargoyle's ninth, nowhere to stand, its Gargoyle gone, or a new run
+-- (`isQuiet`: it only goes). Where it breaks, on its plinth or in the air, is the drawing client's. (the statue,
+-- isQuiet)
+event StatueCrumbled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, boolean)
+}
+
+-- Monsters bit a statue and broke their teeth on it (Stone Heart). (the statue, the biters)
+event StatueBitten {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type[])
+}
+
+-- Monsters bit a Gargoyle, who is stone too, and broke their teeth on them (Stone Heart). (the Gargoyle, the biters)
+event GargoyleBitten {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, EnemyInstanceId.Type[])
+}
+
+-- A Shatter: these statues gather and throw themselves open (GargoyleCore.Shatter.FIRE later), or with none the
+-- Gargoyle themself. (its Gargoyle, the statues)
+event StatuesShatter {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8[])
+}
+
+-- A statue's shards fly (0: its Gargoyle's own), each at a body, the rest at the floor round it. (the statue, its
+-- Gargoyle, the bodies, the spots on the floor)
+event ShardsThrown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type, EnemyInstanceId.Type[], Vec.Type[])
+}
+
+-- An Awakening: these statues come alive (each GargoyleCore.Awake.STAGGER after the last), for `seconds`. (its
+-- Gargoyle, the statues, seconds)
+event StatuesWoke {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u8[], f32)
+}
+
+-- An awake statue flies from one spot over the floor to another in `seconds`. (the statue, from, to, seconds)
+event StatueFlew {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Vec.Type, f32)
+}
+
+-- An awake statue swoops from over one spot onto another (GargoyleCore.Swoop), down on its left hand or its right.
+-- (the statue, from, to, isLeft, its landing's reach)
+event StatueSwooped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Vec.Type, boolean, f32)
+}
+
+-- An awake statue sits back down on its plinth and is stone again. (the statue)
+event StatueSettled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
 }

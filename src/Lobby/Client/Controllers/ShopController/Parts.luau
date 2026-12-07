@@ -102,6 +102,10 @@ function Parts.PageSeconds(offer: string?): number
 	return if film then film.LoopFrom + Parts.FILM_IDLE else Parts.PAGE_SECONDS
 end
 
+-- The Plus card's key where an offer's Name would be (its cheer's stamp, its Backdrop theme): a gun Roblox Plus members
+-- get free is no offer of the shop's.
+Parts.PLUS = "PlusGun"
+
 -- A tab's glide through the scroll to its section. The section picked stays lit through it (Screen).
 Parts.GLIDE_SECONDS = 0.45
 
@@ -136,6 +140,9 @@ Parts.LOOKS = table.freeze({
 	ExtraBrew = { Accent = Palette.Violet, Picture = EIcons.Cauldron, Art = "Orbit" },
 	-- The level rewards' premium row, in the level plate's pink.
 	LevelPass = { Accent = Palette.Pink, Picture = EIcons.Rank, Art = "Rays" },
+	-- Repainting cosmetics, beside the pink premium row in violet. The pencil stands in until EIcons.PaintPalette (a
+	-- painter's palette) is rendered.
+	Colors = { Accent = Palette.Violet, Picture = EIcons.Pencil, Art = "Dots" },
 })
 
 function Parts.Label(props: { [any]: any }): TextLabel

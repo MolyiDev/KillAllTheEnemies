@@ -1,13 +1,15 @@
 -- The debuffs on the bodies this client holds, as DebuffsService tells them (Enemies.Debuffed): each body's own
 -- Highlight tinted for the debuffs on it, the first of DebuffsCore.TINTS that is (EnemiesController.SetTint, never a
--- new Highlight), until they run out on the enemy clock. A full shock's strike is drawn as arcs from the body it went
--- from to each it hit (Enemies.DebuffBurst).
+-- new Highlight), until they run out on the enemy clock, a burning body carrying flames too (flareFx). A full shock's
+-- strike is drawn as arcs from the body it went from to each it hit, and a fire caught or passed on as flame leaping
+-- from the body it went from to each that caught it (Enemies.DebuffBurst).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local flareFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flareFx)
 local lightningFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lightningFx)
 local EnemiesController = require(script.Parent.EnemiesController)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
@@ -78,11 +80,18 @@ ServerNetworkEnemies.Debuffed.On(function(ids: { number }, debuffId: number, sec
 		end
 		debuffs[debuff] = math.max(debuffs[debuff] or 0, now + seconds)
 		refresh(instanceId, now)
+		if debuff == "Burn" then flareFx.Burning(instanceId, now + seconds) end
 	end
 end)
 
 ServerNetworkEnemies.DebuffBurst.On(function(debuffId: number, fromId: number, ids: { number })
-	if DebuffsCore.NAMES[debuffId] ~= "Shock" then return end
+	local debuff = DebuffsCore.NAMES[debuffId]
+	-- A fire caught by a crowd pressed round a burning body comes several at once; one passed on comes alone.
+	if debuff == "Burn" then
+		flareFx.Leap(fromId, ids, #ids > 1)
+		return
+	end
+	if debuff ~= "Shock" then return end
 	local from = chestOf(fromId)
 	for _, instanceId in ids do
 		lightningFx.Chain({ from, chestOf(instanceId) }, 0, nil)

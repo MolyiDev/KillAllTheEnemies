@@ -163,6 +163,7 @@ return {
 				toggle(5, 2, "DRAG FIRE TO AIM", "Drag the fire button to look around", true),
 				toggle(6, 3, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
 				toggle(7, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
+				toggle(8, 3, "HEAD TAGS", "Names and levels over players in the lobby", true, true),
 			},
 			Keybinds = {
 				keybind("Fire", "SHOOT"),

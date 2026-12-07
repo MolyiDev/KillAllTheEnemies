@@ -6,7 +6,9 @@
 --     up to them (Biters), each an EnemyWorld row the guns aim at, answering every blow (RangeService's Range.Hit) as
 --     an enemy does: the white flash, the jolt away from the shooter, the stand-in monster's bursts and sounds, and a
 --     killed one ragdolled as a match's corpse (thrown on the Spatula's flight, launches), the dummy dropping back onto
---     its stand as a match's zombie arrives once it is up again; a trick's shove knocks it flat and back up whole;
+--     its stand as a match's zombie arrives once it is up again; a trick's shove knocks it flat and back up whole; the
+--     debuffs on it (Range.Debuffed) tint its Flash as DebuffsController tints a match's body, a burning one carrying
+--     flareFx's flames, and a shock's strike and a fire caught or passed on are drawn as the match draws them;
 --   - the strip of the guns the range offers across the bottom while the player stands in it and no lobby screen is up
 --     (Strip): their loadout, or only the gun TRY brought;
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
@@ -34,17 +36,21 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
 local boltFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boltFx)
+local flareFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flareFx)
 local decoyFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.decoyFx)
 local foamFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.foamFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local lichFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lichFx)
 local minotaurFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.minotaurFx)
+local gargoyleFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gargoyleFx)
 local orbitalFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.orbitalFx)
 local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
 local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
+local lightningFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lightningFx)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
+local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -88,6 +94,8 @@ local Tune = table.freeze({
 	ARRIVAL_TIME = 0.5,
 	-- A frame longer than this steps the corpses this far only.
 	LONGEST_FRAME = 0.1,
+	-- Seconds between two looks for debuffs run out (DebuffsController's): a tint a tenth of a second late is not seen.
+	DEBUFF_CHECK_SECONDS = 0.1,
 	-- The dummies are drawn while the camera is this close to the range's middle.
 	DRAW_DISTANCE = 320,
 	-- Looked for again this often until the range has streamed in.
@@ -139,8 +147,9 @@ type TBody = {
 	FlashEndsAt: number,
 	-- The Flash is lit, so the frame fades it rather than reading it back off the Highlight.
 	IsFlashing: boolean,
-	-- Set in foam (Bodies.SetStiff): the colour its Flash rests lit in.
+	-- Set in foam (Bodies.SetStiff): the colour its Flash rests lit in, over a debuff's tint (DebuffsCore.TINTS).
 	Stiff: Color3?,
+	Tint: Color3?,
 	FlinchAt: number,
 	Away: Vector3,
 	DownAt: number,
@@ -182,6 +191,9 @@ local stir = UiClock.Motion(state.Now)
 local abilityColumn = Abilities.New(state)
 
 local bodies: { [number]: TBody } = {}
+-- Each debuffed dummy's debuffs, by name, and the os.clock each runs out at; and when they were last looked at.
+local debuffsOn: { [number]: { [TData.TDebuff]: number } } = {}
+local nextDebuffCheckAt = 0
 -- What the rigs are made from (nil until the stand-in's rig is in the place), the dummies killed into ragdolls, whether
 -- the range is drawn (its rigs' clips play), and when the last frame was.
 local kit: Rigs.TKit? = nil
@@ -313,6 +325,52 @@ local function hideDummy(dummy: RangeCore.TDummy)
 	end
 end
 
+-- The fill the dummy's Flash rests at between hits: lit in foam's colour, a debuff's tint, or unseen.
+local function restOf(body: TBody): number
+	return if body.Stiff then Tune.STIFF_TRANSPARENCY elseif body.Tint then DebuffsCore.TINT_TRANSPARENCY else 1
+end
+
+-- A debuff's tint on the dummy's own Flash (DebuffsCore.TINTS: no new Highlight), resting lit in it under foam's
+-- colour, or taken off with nil.
+local function setTint(body: TBody, color: Color3?)
+	if body.Tint == color then return end
+	body.Tint = color
+	if body.Stiff then return end
+	local flash = body.Rig.Flash
+	flash.FillColor = color or Tune.FLASH_COLOR
+	if not body.IsFlashing then flash.FillTransparency = restOf(body) end
+end
+
+-- The tint of the debuffs on the dummy of `index` now (the first of DebuffsCore.TINTS on it), and those run out let go.
+local function refreshTint(index: number, now: number)
+	local body = bodies[index]
+	local debuffs = debuffsOn[index]
+	if not body or not debuffs then
+		debuffsOn[index] = nil
+		return
+	end
+	local color = nil
+	for _, tint in DebuffsCore.TINTS do
+		local untilAt = debuffs[tint.Debuff]
+		if untilAt and untilAt > now then
+			color = tint.Color
+			break
+		end
+	end
+	if not color then debuffsOn[index] = nil end
+	setTint(body, color)
+end
+
+-- The chest of the dummy of `index` as it is drawn now; nil while it is down.
+local function chestOf(index: number): lightningFx.TPointOf
+	return function(): Vector3?
+		local body = bodies[index]
+		if not body or body.IsKilled then return nil end
+		local feet = EnemyWorld:get(body.Entity, Components.CFrame)
+		return if feet then feet.Position + V3_YAXIS * body.Dummy.Aim.x else nil
+	end
+end
+
 local function gather()
 	local dummies = RangeCore.GatherDummies()
 	if not next(dummies) then return end
@@ -341,6 +399,7 @@ local function gather()
 			FlashEndsAt = -math.huge,
 			IsFlashing = false,
 			Stiff = nil,
+			Tint = nil,
 			FlinchAt = -math.huge,
 			Away = Vector3.zero,
 			DownAt = -math.huge,
@@ -357,6 +416,7 @@ local function gather()
 	WeaponController.SightParams = params
 	gunFx.FloorParams = params
 	boltFx.FloorParams = params
+	flareFx.FloorParams = params
 	laserFx.SightParams = params
 	EnemyImpacts.SetFloorParams(params)
 	decoyFx.SetFloorParams(params)
@@ -365,6 +425,7 @@ local function gather()
 	minotaurFx.SetFloorParams(params)
 	orbitalFx.SetFloorParams(params)
 	witchFx.SetFloorParams(params)
+	gargoyleFx.SetFloorParams(params)
 end
 
 -- How far over a dummy a trick's shove knocked down is (0 standing, 1 flat on its back, a little under 0 as it rocks
@@ -437,8 +498,7 @@ local function drawBodies(now: number, made: Rigs.TKit)
 		if body.IsFlashing then
 			local remaining = body.FlashEndsAt - now
 			body.IsFlashing = remaining > 0
-			local rest = if body.Stiff then Tune.STIFF_TRANSPARENCY else 1
-			rig.Flash.FillTransparency = math.min(1 - math.max(remaining, 0) / Tune.FLASH_TIME, rest)
+			rig.Flash.FillTransparency = math.min(1 - math.max(remaining, 0) / Tune.FLASH_TIME, restOf(body))
 		end
 
 		local dummy = body.Dummy
@@ -459,7 +519,9 @@ local function drawBodies(now: number, made: Rigs.TKit)
 				over == nil and not body.IsKilled,
 				body.DownAt,
 				if rig.IsShown then rig.Flash else nil,
-				body.IsFlashing
+				body.IsFlashing,
+				body.Stiff or body.Tint,
+				restOf(body)
 			)
 			upright *= biterPose
 		end
@@ -595,6 +657,12 @@ local function frame()
 		and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE
 	setDrawing(isDrawing)
 	if made and isDrawing then drawBodies(now, made) end
+	if next(debuffsOn) and now >= nextDebuffCheckAt then
+		nextDebuffCheckAt = now + Tune.DEBUFF_CHECK_SECONDS
+		for index in debuffsOn do
+			refreshTint(index, now)
+		end
+	end
 	if made then stepCorpses(dt, made) end
 
 	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov), and out on
@@ -655,8 +723,8 @@ local function setStiff(index: number, color: Color3?)
 	if not body then return end
 	body.Stiff = color
 	local flash = body.Rig.Flash
-	flash.FillColor = color or Tune.FLASH_COLOR
-	if not body.IsFlashing then flash.FillTransparency = if color then Tune.STIFF_TRANSPARENCY else 1 end
+	flash.FillColor = color or body.Tint or Tune.FLASH_COLOR
+	if not body.IsFlashing then flash.FillTransparency = restOf(body) end
 end
 
 -- The dummy went down (killed or knocked flat): what an ability set on it goes, as with a body that dies.
@@ -730,6 +798,9 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		body.Rig = Rigs.New(made)
 		body.IsFlashing = false
 	end
+	-- Its debuffs died with it (RangeService): it stands back up clean.
+	debuffsOn[index] = nil
+	setTint(body, nil)
 	if isOverkill then
 		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from)
 	else
@@ -744,13 +815,50 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	targetHits.Killed:Fire(index, attackerId, damage, isOverkill, chest, nil, isCrit)
 end)
 
--- A biter winds up at a character: it snarls and rears back (Biters), its arms coming down as the server lands it.
-ServerNetworkRange.Swing.On(function(index: number, targetId: number)
+-- A debuff laid on these dummies, or kept up, for `seconds` more: their tint, and a burning one's flames (flareFx, on
+-- the enemy clock its flames run on).
+ServerNetworkRange.Debuffed.On(function(indices: { number }, debuffId: number, seconds: number)
+	local debuff = DebuffsCore.NAMES[debuffId]
+	if not debuff then return end
+	local now = os.clock()
+	for _, index in indices do
+		local body = bodies[index]
+		if not body or body.IsKilled then continue end
+		local debuffs = debuffsOn[index]
+		if not debuffs then
+			debuffs = {}
+			debuffsOn[index] = debuffs
+		end
+		debuffs[debuff] = math.max(debuffs[debuff] or 0, now + seconds)
+		refreshTint(index, now)
+		if debuff == "Burn" then flareFx.Burning(index, TimeCore.EnemyClock + seconds) end
+	end
+end)
+
+-- A full shock struck from one dummy to others (arcs between their chests), or a fire caught or passed on from it to
+-- them (a ball of flame leaping onto each), as DebuffsController draws a match's. A shatter has no look of its own.
+ServerNetworkRange.DebuffBurst.On(function(debuffId: number, from: number, indices: { number })
+	local debuff = DebuffsCore.NAMES[debuffId]
+	-- A fire caught by dummies round a burning one comes several at once; one passed on comes alone.
+	if debuff == "Burn" then
+		flareFx.Leap(from, indices, #indices > 1)
+		return
+	end
+	if debuff ~= "Shock" then return end
+	local fromChest = chestOf(from)
+	for _, index in indices do
+		lightningFx.Chain({ fromChest, chestOf(index) }, 0, nil)
+	end
+end)
+
+-- A biter winds up at a character or a statue: it snarls and rears back (Biters), its arms coming down as the server
+-- lands it.
+ServerNetworkRange.Swing.On(function(index: number, targetId: number, spot: Vector3)
 	local body = bodies[index]
 	local biter = if body then body.Biter else nil
 	if not body or not biter then return end
 	local dummy = body.Dummy
-	Biters.Swing(biter, targetId, dummy.Home.Position + V3_YAXIS * dummy.Aim.x, body.Look)
+	Biters.Swing(biter, targetId, spot, dummy.Home.Position + V3_YAXIS * dummy.Aim.x, body.Look)
 	if not body.IsKilled then Rigs.Attack(body.Rig, RangeCore.BITE.WINDUP) end
 	body.IsAtRest = false
 end)

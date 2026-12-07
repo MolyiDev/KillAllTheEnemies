@@ -172,9 +172,10 @@ end
 AfkService.OnStart = function()
 	local prompt = AfkCore.FindPrompt()
 	if prompt then
+		prompt.HoldDuration = AfkCore.PROMPT_HOLD_SECONDS
 		prompt.Triggered:Connect(travel)
 	else
-		warn("[AfkService] no keeper's prompt in this place: the AFK world is reached by LOBBY only")
+		warn("[AfkService] no keeper's prompt here: nobody travels between the lobby and the AFK world through it")
 	end
 	if not isAfkWorld then return end
 

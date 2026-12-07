@@ -9,6 +9,13 @@ local Utility = require(script.Parent.Parent.Utility)
 local baseTheme = require(script.Default)
 
 -- FUNCTIONS
+-- Local change: a detail's [6] lists the { value, UID } of the modifications it covers, the latest last (Themes.modify).
+local function uncover(covered, modificationsUID)
+	for i = #covered, 1, -1 do
+		if covered[i][2] == modificationsUID then table.remove(covered, i) end
+	end
+end
+
 function Themes.getThemeValue(stateGroup, instanceName, property, iconState)
 	if stateGroup then
 		for _, detail in pairs(stateGroup) do
@@ -143,8 +150,9 @@ function Themes.merge(detail, modification, callback)
 		and property == checkingPropertyName
 		and Themes.statesMatch(stateName, checkingStateName)
 	then
+		local previousValue = detail[3]
 		detail[3] = value
-		if callback then callback(detail) end
+		if callback then callback(detail, previousValue) end
 		return true
 	end
 	return false
@@ -175,7 +183,16 @@ function Themes.modify(icon, modifications, modificationsUID)
 			end
 			local function updateRecord()
 				for stateName, detail in pairs(stateGroup) do
-					local didMerge = Themes.merge(detail, modification, function(detail)
+					local didMerge = Themes.merge(detail, modification, function(detail, previousValue)
+						-- Local change: one modification over another's keeps what it covered, so removing it puts
+						-- that back (leaving the overflow deleted UI.Topbar's transparent button face).
+						local previousUID = detail[5]
+						if previousUID ~= nil and previousUID ~= modificationsUID then
+							local covered = detail[6] or {}
+							uncover(covered, modificationsUID)
+							table.insert(covered, { previousValue, previousUID })
+							detail[6] = covered
+						end
 						detail[5] = modificationsUID
 						nowSetIt()
 					end)
@@ -195,8 +212,16 @@ function Themes.remove(icon, modificationsUID)
 	for iconState, stateGroup in pairs(icon.appearance) do
 		for i = #stateGroup, 1, -1 do
 			local detail = stateGroup[i]
-			local checkingUID = detail[5]
-			if checkingUID == modificationsUID then table.remove(stateGroup, i) end
+			-- Local change: what the removed modification covered comes back (Themes.modify).
+			local covered = detail[6]
+			if covered then uncover(covered, modificationsUID) end
+			if detail[5] ~= modificationsUID then continue end
+			if covered and #covered > 0 then
+				local restored = table.remove(covered)
+				detail[3], detail[5] = restored[1], restored[2]
+			else
+				table.remove(stateGroup, i)
+			end
 		end
 	end
 	Themes.rebuild(icon)
@@ -292,7 +317,8 @@ function Themes.rebuild(icon)
 				for _, modifier in pairs(alreadyAppliedGroup) do
 					local modificationsUID = modifier[5]
 					if modificationsUID ~= nil then
-						local modification = { modifier[1], modifier[2], modifier[3], stateName, modificationsUID }
+						local modification =
+							{ modifier[1], modifier[2], modifier[3], stateName, modificationsUID, modifier[6] }
 						table.insert(alreadyAppliedTheme, modification)
 					end
 				end

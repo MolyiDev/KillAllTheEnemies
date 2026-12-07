@@ -26,12 +26,30 @@ event Show {
 	data: (u8, boolean)
 }
 
--- Draw a slot as an owned piece of that slot in one of its owned looks, whatever piece it holds (never while it holds
--- none), or as what it holds again. (slot's number in EquipmentCore.SLOTS, piece Id or 0 for what it holds, look: 0 the piece's own or the number of
--- one of its skins)
+-- Draw a slot as an owned look of that slot (EquipmentCore's TLook: a piece's own or a cosmetic), whatever it holds, or
+-- as what it holds again. (slot's number in EquipmentCore.SLOTS, look Id or 0 for what it holds)
 event Cosmetic {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u8, u8)
+	data: (u8, u8)
+}
+
+-- Wear an owned cosmetic (TCosmetic) over what its slot holds, both drawn, or as the slot's look alone again; kept for
+-- the cosmetic whenever it is worn. (the cosmetic's look Id, overlaid)
+event Overlap {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, boolean)
+}
+
+-- Repaint an owned look's colour slots (a cosmetic's or a piece's own: EquipmentCore.ColorSlotsOf, the COLORS pass): a
+-- swatch a slot in order, 0 for the slot's own colour, which needs no pass. (the look Id, a swatch id a slot:
+-- ColorsCore.SWATCHES)
+event Paint {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8[])
 }

@@ -1,0 +1,8 @@
+-- The free rewards screen's request (FreeRewardsService): claim a step (FreeRewardsCore.STEPS' index) or the prize for
+-- all of them (FreeRewardsCore.GRAND). Whether it is done and what it pays are the server's.
+event Claim {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

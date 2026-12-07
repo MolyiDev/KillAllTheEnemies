@@ -11,6 +11,8 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local crossbowAction = require(script.Parent.Parent.Utils.crossbowAction)
+local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
+local flareAction = require(script.Parent.Parent.Utils.flareAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -29,6 +31,7 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Guitar = true,
 	Whip = true,
 	Axe = true,
+	Skull = true,
 })
 -- The view this close to the camera's focus is first person.
 local FIRST_PERSON_DISTANCE = 1.2
@@ -338,6 +341,26 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Reach = 2.1,
 		ArmLength = 7,
 	},
+	-- The Skull Staff poses itself (skullStaffMotion): Grip is its palm at rest in first person, just under the bottom
+	-- right of the view with the staff standing up out of it to the skull right of the crosshair (Reach: its copy is
+	-- drawn at full size, so kept small by distance). The right shoulder under and behind the palm, the left low and out
+	-- of the view; long arms, so their cut ends stay out of it.
+	Skull = {
+		Scale = 1,
+		Grip = Vector3.new(2.7, -4.3, -5.4),
+		Right = Vector3.new(3.2, -5.2, -1.4),
+		Left = Vector3.new(-2.4, -4.6, -1.2),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(2.7, -4.3, -5.4),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 2.5,
+		ArmLength = 7,
+	},
 })
 
 local Tune = table.freeze({
@@ -439,8 +462,12 @@ type TViewPiece = {
 	Name: string,
 	IsSpin: boolean,
 	IsCrystal: boolean,
-	-- One of the Hand Crossbow's, posed by crossbowAction off the held tool's own (Shift), its place scaled to the copy.
+	-- One of the Hand Crossbow's, posed by crossbowAction off the held tool's own (Shift), its place scaled to the copy;
+	-- or one of the Harpoon Gun's, posed by harpoonAction the same way.
 	IsCrossbow: boolean,
+	IsHarpoon: boolean,
+	-- One of the Flare Gun's, posed by flareAction the same way (the shell rides the barrel's drop).
+	IsFlare: boolean,
 	-- A self-posing tool's piece its own controller moves on its Weld (the Dice Cup's dice, the Boombox's cones): its
 	-- parts stay where their mirrors put them, never on the gun's travel.
 	IsWelded: boolean,
@@ -754,6 +781,8 @@ local function build(character: Model, tool: Tool): TView?
 			IsSpin = piece.Name == "Spin",
 			IsCrystal = piece.Name == "Crystal",
 			IsCrossbow = crossbowAction.IsPiece(piece.Name),
+			IsHarpoon = harpoonAction.IsPiece(piece.Name),
+			IsFlare = flareAction.IsPiece(piece.Name),
 			IsWelded = sourceOf ~= nil and piece.Name ~= "Spin" and piece.Name ~= "Crystal",
 			IsGone = false,
 			Fade = 0,
@@ -1131,9 +1160,16 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			local crystalPose = gunSpin.CrystalPose(tool)
 			local scaled = CFrame.new(crystalPose.Position * (current.Hold.Scale * shrink)) * crystalPose.Rotation
 			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
-		elseif piece.IsCrossbow then
+		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare then
 			-- Its place is at the held tool's size: the copy is scaled.
-			local shift, fade = crossbowAction.Shift(tool, piece.Name)
+			local shift, fade
+			if piece.IsHarpoon then
+				shift, fade = harpoonAction.Shift(tool, piece.Name)
+			elseif piece.IsFlare then
+				shift, fade = flareAction.Shift(tool, piece.Name)
+			else
+				shift, fade = crossbowAction.Shift(tool, piece.Name)
+			end
 			pieceHandle = handle * (CFrame.new(shift.Position * (current.Hold.Scale * shrink)) * shift.Rotation)
 			if fade ~= piece.Fade then
 				piece.Fade = fade

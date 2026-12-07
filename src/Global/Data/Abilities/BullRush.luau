@@ -19,15 +19,15 @@ local data: TData.TAbility = {
 	Speed = 40,
 	Damage = 60,
 	Levels = {
-		{ { Stat = "Damage", Label = "HEAP DAMAGE", Value = 85 } },
+		{ { Stat = "Damage", Label = "HEAP DAMAGE", Value = 95 } },
 		{
 			{ Stat = "Duration", Label = "CHARGE TIME", Value = 2.5 },
 			{ Stat = "Radius", Label = "HEAP WIDTH", Value = 5.5 },
 		},
-		{ { Stat = "Damage", Label = "HEAP DAMAGE", Value = 120 } },
+		{ { Stat = "Damage", Label = "HEAP DAMAGE", Value = 140 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 9 } },
 		{
-			{ Stat = "Damage", Label = "HEAP DAMAGE", Value = 170 },
+			{ Stat = "Damage", Label = "HEAP DAMAGE", Value = 240 },
 			{ Stat = "Duration", Label = "CHARGE TIME", Value = 3 },
 		},
 	},

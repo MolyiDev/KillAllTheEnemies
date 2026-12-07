@@ -135,8 +135,9 @@ export type TRig = {
 	-- rest of what its seat has it do this frame (nil: no seat).
 	SeatFrame: CFrame,
 	SeatPose: TSeatPose?,
-	-- Its glide (BodyPoseController.Glide: a Lich's), made the first time one is asked for, and whether it holds a
-	-- Tool this frame (looked at only while it glides: an empty-handed glider's arms hang).
+	-- Its glide (BodyPoseController.Glide: a Lich's, a Gargoyle's on wings), made the first time one is asked for (again
+	-- for the other kind), and whether it holds a Tool this frame (looked at only while it glides: an empty-handed
+	-- glider's arms hang).
 	Glide: Glide.TGlide?,
 	HasTool: boolean,
 }

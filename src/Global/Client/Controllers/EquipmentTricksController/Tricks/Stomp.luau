@@ -184,8 +184,11 @@ local function draw(character: Model, feet: Vector3, isSelf: boolean, now: numbe
 	local floor, normal, color = trexFx.FloorUnder(feet + Vector3.yAxis * Tune.FLOOR_LOOK)
 	local at = floor or feet
 	if floor then
-		trexFx.WornStomp(floor, normal, color, Tune.SIZE, Tune.CRATER)
-		trexFx.Wave(floor, STOMP.RADIUS, Tune.WAVE_SPEED, Tune.WAVE_STRENGTH)
+		-- In the colour the legs' crystals are painted.
+		trexFx.Painted(Local.GlowOf(character, "Stomp"), function()
+			trexFx.WornStomp(floor, normal, color, Tune.SIZE, Tune.CRATER)
+			trexFx.Wave(floor, STOMP.RADIUS, Tune.WAVE_SPEED, Tune.WAVE_STRENGTH)
+		end)
 	end
 	blasts.Add(at + Vector3.yAxis * Tune.BLAST_RISE, STOMP.RADIUS)
 	spent(character, now)
@@ -236,7 +239,9 @@ local function comeBack(character: Model, legs: TLegs, now: number)
 	for _, attachment in legs.Claws do
 		table.insert(points, attachment.WorldPosition)
 	end
-	trexFx.WornGlint(points, Tune.GLINT)
+	trexFx.Painted(Local.GlowOf(character, "Stomp"), function()
+		trexFx.WornGlint(points, Tune.GLINT)
+	end)
 	Local.Flare(character, "Stomp", Tune.READY_FLARE, Tune.READY_SECONDS, now)
 	Local.Hold(character, "Stomp", Tune.READY_HOLD, Tune.READY_PULSE)
 	local first = points[1]
@@ -284,6 +289,10 @@ function Stomp.Step(_dt: number, now: number)
 		end
 		for _, character in found do
 			if not wearers[character] then wearers[character] = legsOf(character, now) end
+		end
+		-- The motes in the colour the crystals are painted, a repaint caught here (written only when it changes).
+		for character, legs in wearers do
+			trexFx.PaintEmitters(legs.Motes, Local.GlowOf(character, "Stomp"))
 		end
 	end
 
