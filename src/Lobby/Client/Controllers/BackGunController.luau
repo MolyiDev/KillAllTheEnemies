@@ -1,8 +1,9 @@
 -- The gun each player wears on their back (Loadout.Worn, BackGunService), drawn on every character by every client: a
 -- copy of the gun's model slung across the back. Put on, it swings over the shoulder, small and turned, lands with a
 -- knock and rocks still; taken off, it lifts away rolling and shrinks to nothing. A worn gun held in hand (the range)
--- leaves the back for as long as it is held. The copy is a child of the character, so first person hides it with the
--- body. A book on the back rests as it does shut in hand: its eye cover lit and breathing, shedding light
+-- leaves the back for as long as it is held. The copy is drawn outside the character, in its worn pieces' folder
+-- (wornLooks: a glow written inside a Humanoid's model rebuilds the whole avatar, VFX.md 76), with its weld to the torso
+-- beside it (a copy of the body clones both), and first person hides it with the worn pieces. A book on the back rests as it does shut in hand: its eye cover lit and breathing, shedding light
 -- (eyeBookFx.Idle). A boombox on the back plays on as it does at rest in hand: its notes drift off it, its light in
 -- its first lamp, and its idle music (boomboxFx.Held, boomboxSounds.Idle). Lobby only: a match shows no back gun.
 local Players = game:GetService("Players")
@@ -19,6 +20,7 @@ local eyeBookFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.e
 local boomboxMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.boomboxMotion)
 local eyeBookMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.eyeBookMotion)
 local backGunModel = require(script.Parent.Parent.Utils.backGunModel)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -185,6 +187,12 @@ local function stop(back: TBack)
 	moving[#moving] = nil
 end
 
+-- Where `wearer`'s back gun and its weld are drawn: the character's worn pieces' folder, or the character itself
+-- before that folder is made.
+local function holderOf(wearer: TWearer): Instance
+	return wornLooks.Of(wearer.Character) or wearer.Character
+end
+
 local function remove(back: TBack)
 	stop(back)
 	setLit(back, false)
@@ -255,15 +263,15 @@ local function putOn(wearer: TWearer, gun: TData.TGun, isMoved: boolean): TBack?
 	if not isMoved or not isNearCamera(torso) then
 		weld.C0 = back.Slot
 		weld.Enabled = true
-		weld.Parent = torso
-		model.Parent = wearer.Character
+		weld.Parent = holderOf(wearer)
+		model.Parent = holderOf(wearer)
 		setLit(back, true)
 		return back
 	end
 
 	loosen(back)
-	weld.Parent = torso
-	model.Parent = wearer.Character
+	weld.Parent = holderOf(wearer)
+	model.Parent = holderOf(wearer)
 	model:ScaleTo(back.Scale * Tune.FROM_SCALE)
 	model:PivotTo(torso.CFrame * CFrame.new(Tune.FROM) * back.Slot)
 	table.insert(moving, back)

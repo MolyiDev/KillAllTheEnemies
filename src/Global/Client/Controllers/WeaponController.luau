@@ -25,11 +25,14 @@ local KeybindsController = require(script.Parent.KeybindsController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local boltFx = require(script.Parent.Parent.Utils.boltFx)
 local flareFx = require(script.Parent.Parent.Utils.flareFx)
+local freezeFx = require(script.Parent.Parent.Utils.freezeFx)
+local freezeSounds = require(script.Parent.Parent.Utils.freezeSounds)
 local crossbowSounds = require(script.Parent.Parent.Utils.crossbowSounds)
 local flareSounds = require(script.Parent.Parent.Utils.flareSounds)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
+local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local laserFx = require(script.Parent.Parent.Utils.laserFx)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
@@ -40,6 +43,7 @@ local EnemyImpacts = require(script.Parent.Parent.Utils.enemyImpacts)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local AreaAimCore = require(ReplicatedStorage.GlobalShared.Core.AreaAimCore)
+local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -74,6 +78,7 @@ local GUN_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Heavy = true,
 	Launcher = true,
 	Cannon = true,
+	Shark = true,
 })
 
 local Tune = table.freeze({
@@ -253,9 +258,25 @@ end
 -- own hall (RangeController); the server casts against the same.
 WeaponController.SightParams = nil :: RaycastParams?
 -- Each spell's shot, own or another's, by TGun.Spell: the gun, its holder, where it was aimed and its count since the
--- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip).
-WeaponController.SpellCasters =
-	{} :: { [TData.TGunSpell]: (gun: TData.TGun, shooter: Model, target: Vector3, count: number, isOwn: boolean) -> () }
+-- gun was handed over (the server's, which picks EyeBookCore's hole and SpatulaCore's flip), and whether it was a timed
+-- press (the Boulder's, BoulderCore.Judge: this client's word for its own, the server's for another's).
+WeaponController.SpellCasters = {} :: {
+	[TData.TGunSpell]: (
+		gun: TData.TGun,
+		shooter: Model,
+		target: Vector3,
+		count: number,
+		isOwn: boolean,
+		isTimed: boolean?
+	) -> (),
+}
+-- The local player's timed press (the Boulder's, BoulderCore.Judge), for its controller to draw: when the last shot
+-- went (os.clock) and the wait it set, whether this rock's one press is spent, whether it came early (the rock
+-- cracked), and when a timed one throws (the rock finished: SNAP_SECONDS after the press; 0 when none is owed). A held
+-- trigger or auto-fire never presses: only a press that goes down while the rock forms counts.
+WeaponController.Press = { ShotAt = 0, Interval = 0, IsSpent = false, IsCracked = false, ThrowAt = 0 }
+-- Told of the local player's press as it is judged: "Timed" (thrown now), "Early" (cracked) or "Plain" (too late).
+WeaponController.OnPress = nil :: ((verdict: BoulderCore.TVerdict) -> ())?
 -- A spell whose next shot waits for its last one (the Harpoon Gun's, out until it is reeled home): whether the local
 -- player's may fire now. A spell with none fires on its gun's FireInterval alone.
 WeaponController.SpellReady = {} :: { [TData.TGunSpell]: (gun: TData.TGun) -> boolean }
@@ -273,6 +294,8 @@ local frameHead: Vector3? = nil
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
 local isTriggerDown = false
+-- Whether the trigger (or the touch button) was down last frame: a timed press is one that goes down.
+local wasPressed = false
 local isFocusDown = false
 -- The focus spring's speed, shares a second.
 local focusVelocity = 0
@@ -283,6 +306,9 @@ local isFocusSent = false
 local focusedOthers: { [Model]: true } = {}
 local nextShotAt = 0
 local shotCount = 0
+-- The os.clock the shot charging began (TGun.Charge), nil while none is, and the character it is drawn on.
+local chargeStartedAt: number? = nil
+local chargeOwner: Model? = nil
 -- The held staff's tool and its Tip, looked up once a tool: lightningFx.Hold is told every frame.
 local staffTool: Tool? = nil
 local staffTip: Attachment? = nil
@@ -510,6 +536,29 @@ function WeaponController.TraceLine(gun: TData.TGun, eye: Vector3, target: Vecto
 	local body, distance = GunsCore.CastBodies(bodies, eye, unit, length, pad, -1)
 	if body > 0 then return eye + unit * distance, distance, nil end
 	return eye + unit * length, length, wall
+end
+
+-- Every drawn body on the line from `eye` toward `target` out to `range`, each widened by `pad`, nearest first, as the
+-- server casts it (a shot that goes through bodies: the Boulder's rock): how many, how far along each is (`alongs`),
+-- whether each is a boss (`bosses`), and how far the line runs to the arena and what it met there (nil at `range`).
+-- A long body's pieces are each a body here, as on the server.
+function WeaponController.TraceThrough(
+	eye: Vector3,
+	target: Vector3,
+	range: number,
+	pad: number,
+	alongs: { number },
+	bosses: { boolean }
+): (number, number, RaycastResult?)
+	local toTarget = target - eye
+	local unit = if toTarget.Magnitude > 1e-3 then toTarget.Unit else Vector3.zAxis
+	gatherDrawnBodies(eye, unit, range)
+	local wall, length = sightCast(eye, unit * range, WeaponController.SightParams)
+	local count = GunsCore.CastBodiesAll(bodies, eye, unit, length, pad, castIndices, alongs)
+	for k = 1, count do
+		bosses[k] = isBossBody(castIndices[k])
+	end
+	return count, length, wall
 end
 
 -- Keeps the assist's ASSIST_CHECKS lowest scores, best first.
@@ -801,6 +850,11 @@ local function muzzleFlash(gun: TData.TGun, muzzle: Attachment, isClose: boolean
 		flareFx.Muzzle(muzzle, isClose)
 		return
 	end
+	-- A freeze ray's frost and cold mist (freezeFx).
+	if freezeFx.IsFreeze(gun) then
+		freezeFx.Muzzle(muzzle, isClose)
+		return
+	end
 	if gunFx.Muzzle(gunFx.KitFor(gun), muzzle, isClose, gun.HasCasing) then return end
 	flash(muzzle, isClose)
 end
@@ -812,6 +866,7 @@ function WeaponController.ShowShot(gun: TData.TGun, muzzle: Attachment, to: Vect
 	local from = muzzle.WorldPosition
 	playSound(gun.Sound, from, false)
 	muzzleFlash(gun, muzzle, false)
+	if freezeFx.IsFreeze(gun) and freezeFx.Shot(nil, muzzle, from, to, nil, nil, bossHit ~= nil, false) then return end
 	if gunFx.Shot(gunFx.KitFor(gun), from, to, nil, bossHit ~= nil, false, bossHit) then return end
 	tracers.Fire(from, to, false, bossHit)
 end
@@ -909,6 +964,7 @@ local function drawShot(
 	local pelletDamage = gun.Damage / gun.Pellets
 	local isShoving = (gun.Knockback or 0) > 0
 	local flareTool = if flareFx.IsFlare(gun) then shooter:FindFirstChildOfClass("Tool") else nil
+	local isFreeze = freezeFx.IsFreeze(gun)
 	-- Where the last bolt stopped: a thunder strike comes down on the floor under it (TGun.Strike), as the server's.
 	local strikeAt: Vector3? = nil
 	table.clear(shovedBodies)
@@ -947,6 +1003,8 @@ local function drawShot(
 		end
 		-- A flare flies as the gun's own shell and burns where it stops (flareFx).
 		if flareTool and flareFx.Shot(gun, flareTool, muzzle, from, to, wall, entity, isClose) then continue end
+		-- A ray of frost down the shot, cracking on each body it goes through (freezeFx).
+		if isFreeze and freezeFx.Shot(shooter, muzzle, from, to, wall, passes, body > 0, isClose) then continue end
 		if gun.Chain then
 			lightningFx.Bolt(from, to, isClose, if entity then bodyPoint(entity) else nil, wall ~= nil, leave)
 			strikeAt = to
@@ -1014,12 +1072,13 @@ local function punchView(degrees: number, isFocused: boolean, now: number)
 	shotFovAt = now
 end
 
-local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3)
+local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vector3, target: Vector3, isTimed: boolean)
 	-- As the server deals it: the record with this player's worn pieces laid on (PassivesCore.Shape).
 	local gun = wornEquipment.Shape(held, LocalPlayer)
 	local now = os.clock()
 	local isFocused = WeaponController.Focus >= Tune.FOCUS_SHOT
-	ClientNetworkWeapons.Fire.Fire(target, isFocused)
+	-- A Boulder's flag is a timed press's word, the aim's focus meaning nothing to it.
+	ClientNetworkWeapons.Fire.Fire(target, if held.Spell == "Boulder" then isTimed else isFocused)
 	shotCount = (shotCount + 1) % 65536
 	WeaponController.FiredAt = now
 	local spell = gun.Spell
@@ -1028,7 +1087,7 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	if spell then
 		if spell == "Eye" then noteEye(head, target, shotCount, now, gun) end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
-		if cast then cast(gun, character, target, shotCount, true) end
+		if cast then cast(gun, character, target, shotCount, true, isTimed) end
 		-- One carried as a gun (the Harpoon Gun) kicks as a gun does; its caster draws everything that leaves it.
 		if not GUN_HOLDS[gun.Hold] then
 			local kickDeg = kickOf(gun)
@@ -1130,6 +1189,29 @@ local function isSweeping(): boolean
 	return sweepLag.Way ~= Vector3.zero or sweepLag.Log ~= 0
 end
 
+-- A shot that charges (TGun.Charge) begins: drawn at the muzzle as it is drawn (first person's copy or the tool), and
+-- told for everybody else's picture.
+local function beginCharge(gun: TData.TGun, character: Model, tool: Tool, seconds: number, now: number)
+	chargeStartedAt = now
+	chargeOwner = character
+	ClientNetworkWeapons.Charge.Fire(true)
+	if not freezeFx.IsFreeze(gun) then return end
+	freezeFx.Charge(character, function(): (Attachment?, boolean)
+		local isClose = ViewmodelController.IsActive
+		return ViewmodelController.GetMuzzle() or getMuzzle(tool), isClose
+	end, seconds)
+end
+
+-- The charging shot given up (the trigger let go, the gun gone, the body down): it fizzles.
+local function cancelCharge()
+	if not chargeStartedAt then return end
+	chargeStartedAt = nil
+	ClientNetworkWeapons.Charge.Fire(false)
+	local owner = chargeOwner
+	chargeOwner = nil
+	if owner then freezeFx.Fizzle(owner) end
+end
+
 -- Gone unarmed or into a scene: the next aim starts where it is, with nothing to sweep from.
 local function clearAim()
 	hasLastAim = false
@@ -1196,10 +1278,13 @@ local function stepEffects(now: number)
 	gunFx.Step()
 	boltFx.Step()
 	flareFx.Step(TimeCore.EnemyClock)
+	freezeFx.Step(TimeCore.EnemyClock)
+	freezeSounds.Step(now)
 	lightningFx.Step()
 	laserFx.Step()
 	gunAction.Step(now)
 	harpoonAction.Step(now)
+	sharkAction.Step(now)
 	for model in focusedOthers do
 		local tool = model:FindFirstChildOfClass("Tool")
 		if tool then gunSpin.Drive(tool) end
@@ -1295,6 +1380,7 @@ local function step(dt: number)
 		assistedEntity = nil
 		aimBody = 0
 		clearAim()
+		cancelCharge()
 		releaseFacing(humanoid)
 		return
 	end
@@ -1327,13 +1413,49 @@ local function step(dt: number)
 	local hasAutoTarget = isAuto and aimBody > 0
 	WeaponController.AutoTarget = if hasAutoTarget then swept else nil
 
-	local isFiring = isTriggerDown or WeaponController.IsTouchTriggerDown or hasAutoTarget
+	local isPressed = isTriggerDown or WeaponController.IsTouchTriggerDown
+	local isFresh = isPressed and not wasPressed
+	wasPressed = isPressed
+	local isFiring = isPressed or hasAutoTarget
 	local spellReady = if (gun :: TData.TGun).Spell
 		then WeaponController.SpellReady[(gun :: TData.TGun).Spell :: TData.TGunSpell]
 		else nil
 	local isReady = spellReady == nil or spellReady(gun :: TData.TGun)
-	if isFiring and now >= nextShotAt and isReady and WeaponController.CanFire() then
-		nextShotAt = now + (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
+	-- A shot that charges fires as its charge ends: begun once the trigger is held and the shot is that close to
+	-- allowed (held, the shots stay FireInterval apart), given up if the trigger is let go first.
+	local charge = (gun :: TData.TGun).Charge
+	local canShoot = isFiring and isReady and WeaponController.CanFire()
+	if charge then
+		if not canShoot then
+			cancelCharge()
+		elseif not chargeStartedAt and now >= nextShotAt - charge then
+			beginCharge(gun :: TData.TGun, character :: Model, tool :: Tool, charge, now)
+		end
+	end
+	local isCharged = not charge or (chargeStartedAt ~= nil and now >= chargeStartedAt + charge)
+	-- A timed press (the Boulder's): the first press that goes down while the rock forms is judged; inside the window it
+	-- throws now. The server judges it again from its own clock.
+	-- A timed press (the Boulder's): the first press that goes down while the rock forms is judged; inside the window
+	-- the rock finishes and is thrown SNAP_SECONDS later, whatever the trigger does meanwhile. The server judges it again
+	-- from its own clock.
+	local press = WeaponController.Press
+	local isBoulder = (gun :: TData.TGun).Spell == "Boulder"
+	if isBoulder and isFresh and canShoot and shotCount > 0 and not press.IsSpent and now < nextShotAt then
+		local verdict = BoulderCore.Judge(now - press.ShotAt, press.Interval, 0, 0)
+		press.IsSpent = true
+		press.IsCracked = verdict == "Early"
+		if verdict == "Timed" then press.ThrowAt = now + BoulderCore.Tune.SNAP_SECONDS end
+		local onPress = WeaponController.OnPress
+		if onPress then onPress(verdict) end
+	end
+	local isTimed = isBoulder and press.ThrowAt > 0 and now >= press.ThrowAt
+	local canThrow = isTimed and isReady and WeaponController.CanFire()
+	if (canShoot or canThrow) and isCharged and (now >= nextShotAt or canThrow) then
+		chargeStartedAt = nil
+		chargeOwner = nil
+		local interval = (gun :: TData.TGun).FireInterval / (1 + WeaponController.GetFireRateBonus())
+		nextShotAt = now + interval
+		press.ShotAt, press.Interval, press.IsSpent, press.IsCracked, press.ThrowAt = now, interval, false, false, 0
 		-- A spell goes where it was aimed (or past a body already taken): no bullet to line up through the crowd.
 		-- A lob comes down on the aim itself: lined up, its arc would land behind the body aimed at. Mid sweep a shot
 		-- goes where the sweep is: lined up, it would go into the body it is sweeping onto before it gets there.
@@ -1348,7 +1470,8 @@ local function step(dt: number)
 				aimPoint,
 				splash :: number,
 				shaped.Range,
-				shaped.Lob == nil,
+				-- A shark comes up on its spot from under the floor: nothing in its way stops it.
+				shaped.Lob == nil and shaped.Spell ~= "Shark",
 				if shaped.Lob then shaped else nil
 			)
 			else nil
@@ -1359,7 +1482,7 @@ local function step(dt: number)
 			elseif (gun :: TData.TGun).Lob then swept
 			elseif isSweeping() then swept
 			else lineUp(gun :: TData.TGun, head, aimPoint)
-		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint)
+		shoot(gun :: TData.TGun, character :: Model, tool :: Tool, head, shotPoint, isTimed)
 	end
 end
 
@@ -1372,6 +1495,9 @@ ServerNetworkWeapons.Equipped.On(function(gunId: number, ladderStep: number)
 	WeaponController.Step = ladderStep
 	shotCount = 0
 	nextShotAt = 0
+	local press = WeaponController.Press
+	press.ShotAt, press.Interval, press.IsSpent, press.IsCracked, press.ThrowAt = 0, 0, false, false, 0
+	cancelCharge()
 	if isUpgrade then
 		WeaponController.UpgradedAt = os.clock()
 		return
@@ -1397,7 +1523,8 @@ ServerNetworkWeapons.Shot.On(function(characterId: number, target: Vector3, seed
 			noteEye(root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT, target, seed, os.clock(), gun)
 		end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
-		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false) end
+		-- A spell's shot has no focus: the flag is the server's word on a Boulder's timed press.
+		if cast and model and model ~= LocalPlayer.Character then cast(gun, model, target, seed, false, isFocused) end
 		-- One carried as a gun (the Harpoon Gun) kicks its holder as a gun does.
 		if GUN_HOLDS[gun.Hold] and model and tool and model ~= LocalPlayer.Character then
 			local _, poseKick = kickOf(gun)
@@ -1436,6 +1563,24 @@ ServerNetworkWeapons.Chained.On(function(characterId: number, ids: { number })
 		points[index] = bodyPoint(entity)
 	end
 	lightningFx.Chain(points, GunsCore.Tune.CHAIN_HOP_SECONDS, if chain then chain.Sound else nil)
+end)
+
+-- Another character's shot charging, or given up: drawn at its gun's muzzle until its shot (Weapons.Shot) ends it.
+ServerNetworkWeapons.Charging.On(function(characterId: number, isCharging: boolean)
+	local entity = CharacterCore.GetCharacterByInstanceId(characterId)
+	local model = if entity then World:get(entity, Components.Model) else nil
+	if not model then return end
+	if not isCharging then
+		freezeFx.Fizzle(model)
+		return
+	end
+	local tool = model:FindFirstChildOfClass("Tool")
+	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	if not tool or not gun or not gun.Charge or not freezeFx.IsFreeze(gun) then return end
+	local held = tool
+	freezeFx.Charge(model, function(): (Attachment?, boolean)
+		return getMuzzle(held), false
+	end, gun.Charge)
 end)
 
 ServerNetworkWeapons.Focused.On(function(characterId: number, isFocused: boolean)
@@ -1488,6 +1633,13 @@ WeaponController.OnStart = function()
 	flareFx.OnLeap = flareSounds.Leap
 	flareFx.OnIgnite = flareSounds.Ignite
 	flareFx.OnStep = flareSounds.Step
+	freezeFx.OnCharge = freezeSounds.Charge
+	freezeFx.OnChargeEnd = freezeSounds.ChargeEnd
+	freezeFx.OnFizzle = freezeSounds.Fizzle
+	freezeFx.OnFreeze = freezeSounds.Freeze
+	freezeFx.OnThaw = freezeSounds.Thaw
+	freezeFx.OnShatter = freezeSounds.Shatter
+	freezeFx.OnShard = freezeSounds.Shard
 	lightningFx.OnStrike = strikeLanded
 	lightningFx.OnHop = chainHopped
 

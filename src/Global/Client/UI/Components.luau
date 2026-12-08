@@ -104,10 +104,6 @@ local Look = table.freeze({
 	GLOSS_LIP = 0.35,
 	GLOSS_UNDER = 0.6,
 	GLOSS_REACH = 0.07,
-	-- A slab's line inside its face: how far in, how thick, how see-through.
-	GLOSS_INSET = 7,
-	GLOSS_INSET_LINE = 1.5,
-	GLOSS_INSET_TRANSPARENCY = 0.74,
 	CARD_CORNER = 6,
 	-- An edge in an accent (every card's, a panel's in its own colour): its top this far toward white, the accent itself
 	-- this far down, its bottom this share of the accent. A card's rim outside it is this share.
@@ -972,14 +968,13 @@ function Components.RimLight(color: Color3, transparency: number, isTop: boolean
 	return edgeLight(color, transparency, isTop, Look.GLOSS_REACH)
 end
 
--- A thin line `inset` px inside a face's border in `color`, `thickness` px (GLOSS_INSET_LINE by default), drawn by a
--- stroke pulled in by its offset, so it rounds with the face: the line round the inside of a glossy slab or a panel.
--- Put it on the face itself.
-local function insetLine(inset: number, color: any, transparency: number, thickness: number?): UIStroke
+-- A thin line `inset` px inside a face's border in `color`, `thickness` px, drawn by a stroke pulled in by its offset,
+-- so it rounds with the face: the line round the inside of a panel. Put it on the face itself.
+local function insetLine(inset: number, color: any, transparency: number, thickness: number): UIStroke
 	return create("UIStroke")({
 		Name = "Inset",
 		Color = color,
-		Thickness = thickness or Look.GLOSS_INSET_LINE,
+		Thickness = thickness,
 		Transparency = transparency,
 		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		BorderOffset = UDim.new(0, -inset),
@@ -1218,11 +1213,11 @@ end
 -- glow, and on a big card (Wide or Tall) the panels' reflection. No line inside it, and no reflection on a small card:
 -- one ran behind the pictures and met the band at a line of its own (the user, 2026-11-30). `spec` fields may be
 -- sources: Accent, Tint (how far the bottom warms toward the accent, 0 to 1), Band (px of name plate at the bottom, nil
--- for none; may be a source), Header (px of plate across the top, nil for none; may be a source), Marks (unused since
--- the inset line went; kept so callers need no change), Glow / GlowTransparency (the
--- accent's glow by default), Brackets, BracketLength, BracketTransparency, BracketsClosed, Edge (px, where his is not
--- the cards' 3), Wide (true for one hundreds of px wide), Tall (true for one hundreds of px high), Face (the dark of
--- the face, where his is not the cards' own). `props` is the outer Frame's, sized to his drawn rect.
+-- for none; may be a source), Header (px of plate across the top, nil for none; may be a source), Glow /
+-- GlowTransparency (the accent's glow by default), Brackets, BracketLength, BracketTransparency, BracketsClosed, Edge
+-- (px, where his is not the cards' 3), Wide (true for one hundreds of px wide), Tall (true for one hundreds of px
+-- high), Face (the dark of the face, where his is not the cards' own). `props` is the outer Frame's, sized to his
+-- drawn rect.
 function Components.Card(spec: TProps, props: TProps): Frame
 	local edge = spec.Edge or Look.CARD_EDGE
 	local band = spec.Band
@@ -1336,9 +1331,9 @@ end
 
 -- The gloss look round `look` (a source of a GLOSS-shaped table: Rim, Edge, Top, Mid, Bottom, Glow): a dark rim, an
 -- edge lit at the top, a face lit at the top, in its full colour a third down and deep at the bottom, a rim light
--- hugging its rounded top and a shade its bottom, the glow in its own colour, and with `spec.Marks` a thin light line
--- inset round the face. `spec` fields: GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed,
--- SquareSide (as Components.Corner's).
+-- hugging its rounded top and a shade its bottom, the glow in its own colour. No line inside the face: on a button it
+-- boxed the word in, one more outline beside the rim, the edge and the brackets (the user, 2026-12-08). `spec` fields:
+-- GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed, SquareSide (as Components.Corner's).
 local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TProps): Frame
 	local corner = Look.GLOSS_CORNER
 	local squareSide = spec.SquareSide
@@ -1369,7 +1364,6 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 		face(Look.GLOSS_RIM + Look.GLOSS_EDGE, corner, faceKeys, {
 			Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
 			Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false),
-			if spec.Marks then insetLine(Look.GLOSS_INSET, Palette.White, Look.GLOSS_INSET_TRANSPARENCY) else nil,
 		}, squareSide),
 		border(corner, {
 			{
@@ -1400,17 +1394,17 @@ end
 
 -- His glossy slab (SKIP WAVE, the countdown, the money packs, every button) in the gloss look, in its kind's own
 -- colour all through. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"),
--- Marks (the light line inset round the face), GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets
--- another piece flush on, as Components.Corner's). `props` is the outer Frame's, sized to his drawn rect.
+-- GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets another piece flush on, as
+-- Components.Corner's). `props` is the outer Frame's, sized to his drawn rect.
 function Components.Slab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go
 	end, spec, props)
 end
 
--- His lobby slab (WEAPONS, PLAY, CLASSES): the gloss look in `spec.Face`'s colour, the line inset round it (none with
--- `spec.Marks` false: a sample of a colour, COLORS' swatches). `spec` fields may be sources: GlowTransparency, Brackets
--- (true, or the hand's rise), BracketTransparency, BracketsClosed. `props` is the outer Frame's, sized to his drawn rect.
+-- His lobby slab (WEAPONS, PLAY, CLASSES, COLORS' swatches): the gloss look in `spec.Face`'s colour. `spec` fields
+-- may be sources: GlowTransparency, Brackets (true, or the hand's rise), BracketTransparency, BracketsClosed. `props`
+-- is the outer Frame's, sized to his drawn rect.
 function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	local color: Color3 = spec.Face
 	local look = table.freeze({
@@ -1424,7 +1418,6 @@ function Components.FlatSlab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return look
 	end, {
-		Marks = spec.Marks ~= false,
 		GlowTransparency = spec.GlowTransparency,
 		Brackets = spec.Brackets,
 		BracketTransparency = spec.BracketTransparency,
@@ -1954,7 +1947,6 @@ function Components.Exit(gone: () -> number, onPress: () -> (), props: TProps?):
 		}),
 		Components.Slab({
 			Kind = "Pink",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()

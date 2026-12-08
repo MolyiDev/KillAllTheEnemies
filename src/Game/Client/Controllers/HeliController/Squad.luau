@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Timeline = require(script.Parent.Timeline)
 local squadPose = require(script.Parent.Parent.Parent.Utils.squadPose)
+local hiddenBodies = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.hiddenBodies)
 local HeliCore = require(ReplicatedStorage.Shared.Core.HeliCore)
 
 local ARRIVAL = Timeline.ARRIVAL
@@ -52,8 +53,6 @@ export type TActor = {
 	WalkAt: number,
 	Speed: number,
 	Facing: Vector3,
-	-- The real body's parts, kept out of this client's view while the copy stands in for it.
-	Hidden: { BasePart | Decal },
 	-- What reaches the real body after it was copied, put on the copy too.
 	Dressing: RBXScriptConnection,
 }
@@ -80,7 +79,7 @@ local JOINTS = table.freeze({
 
 -- Puts `piece`, just added to the real body, on its copy: a body spawned a moment ago (PLAY AGAIN) gets its clothes and
 -- accessories after it arrives, and a copy taken before them would stand in as a bare default body.
-local function dress(puppet: Model, humanoid: Humanoid, hidden: { BasePart | Decal }, piece: Instance)
+local function dress(puppet: Model, humanoid: Humanoid, piece: Instance)
 	local isLook = piece:IsA("Clothing") or piece:IsA("ShirtGraphic") or piece:IsA("BodyColors")
 	if not isLook and not piece:IsA("Accessory") then return end
 	local wasArchivable = piece.Archivable
@@ -107,9 +106,6 @@ local function dress(puppet: Model, humanoid: Humanoid, hidden: { BasePart | Dec
 		part.CanQuery = false
 		part.CanTouch = false
 		part.Massless = true
-	end
-	for _, part in piece:GetDescendants() do
-		if part:IsA("BasePart") or part:IsA("Decal") then table.insert(hidden, part) end
 	end
 end
 
@@ -169,12 +165,8 @@ function Squad.Build(
 		total += length
 	end
 
-	local hidden = {}
-	for _, part in body:GetDescendants() do
-		if part:IsA("BasePart") or part:IsA("Decal") then table.insert(hidden, part) end
-	end
 	local dressing = body.ChildAdded:Connect(function(piece: Instance)
-		dress(puppet, humanoid, hidden, piece)
+		dress(puppet, humanoid, piece)
 	end)
 
 	local first = path[2] or path[1]
@@ -201,7 +193,6 @@ function Squad.Build(
 		WalkAt = walkAt,
 		Speed = speed,
 		Facing = ((first - path[1]) * FLAT).Unit,
-		Hidden = hidden,
 		Dressing = dressing,
 	}
 end
@@ -212,13 +203,14 @@ function Squad.Destroy(actor: TActor)
 	actor.Puppet:Destroy()
 end
 
--- Every real body still stood in for kept out of this client's view, or shown again.
+-- Every real body still stood in for kept out of this client's view with all that is drawn on it, or shown again.
 function Squad.Hide(actors: { TActor }, isHidden: boolean)
-	local value = if isHidden then 1 else 0
 	for _, actor in actors do
 		if actor.IsHandedOver then continue end
-		for _, part in actor.Hidden do
-			if part.Parent then part.LocalTransparencyModifier = value end
+		if isHidden then
+			hiddenBodies.Hide(actor.Body)
+		else
+			hiddenBodies.Show(actor.Body)
 		end
 	end
 end

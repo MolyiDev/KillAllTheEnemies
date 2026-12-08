@@ -542,7 +542,6 @@ local function slabButton(spec: { [string]: any }): TextButton
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
 			Kind = spec.Kind,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return Lerp(0.6, Timing.HOVER_GLOW, hand.Light())
@@ -876,7 +875,6 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 		Edge = 2,
 		Tall = true,
 		Face = Colors.WAVE_FACE,
-		Marks = true,
 		GlowTransparency = function()
 			local lit = punch()
 			return Lerp(0.7, 0.35, lit * lit)
@@ -1034,7 +1032,7 @@ local function gemsMaths(state: Types.THudState, clock: TClock): TGems
 end
 
 local function gemsCard(clock: TClock, gems: TGems): Frame
-	return Components.Card({ Accent = Colors.GEMS, Tint = 0.5, Edge = 2, Wide = true, Marks = true }, {
+	return Components.Card({ Accent = Colors.GEMS, Tint = 0.5, Edge = 2, Wide = true }, {
 		Name = "Gems",
 		Size = UDim2.fromScale(1, 1),
 		cardBrackets(),
@@ -1129,7 +1127,6 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 		Tint = 0.55,
 		Edge = 2,
 		Wide = true,
-		Marks = true,
 		GlowTransparency = function()
 			return Lerp(0.7, 0.3, flash())
 		end,

@@ -405,7 +405,7 @@ function Parts.Chip(color: () -> Color3, props: { [any]: any }): () -> Instance
 	return derive(function()
 		local face = color()
 		return vide.untrack(function()
-			return Components.FlatSlab({ Face = face, Marks = false }, props)
+			return Components.FlatSlab({ Face = face }, props)
 		end)
 	end)
 end

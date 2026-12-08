@@ -17,6 +17,7 @@ local EnemiesController = require(script.Parent.Parent.EnemiesController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local copyCharacter = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.copyCharacter)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local cameraPath = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.cameraPath)
 local clawFx = require(script.Parent.Parent.Parent.Utils.clawFx)
 local clearView = require(script.Parent.Parent.Parent.Utils.clearView)
@@ -452,6 +453,8 @@ type TScene = {
 	NewBody: Model?,
 	Hidden: { [Instance]: number },
 	HiddenConnection: RBXScriptConnection?,
+	-- The same for its pieces drawn outside it (wornLooks).
+	WornConnection: RBXScriptConnection?,
 	SwapAt: number?,
 	SwapFrom: { [BasePart]: CFrame },
 	Done: { [string]: boolean },
@@ -636,7 +639,7 @@ local function armGun(scene: TScene, source: Model, puppet: Model)
 	local arm = puppet:FindFirstChild("Right Arm")
 	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
 	if not tool or not gun or not arm or not arm:IsA("BasePart") then return end
-	local copy = tool:Clone()
+	local copy = wornLooks.CloneTool(tool)
 	local handle = copy:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then
 		copy:Destroy()
@@ -736,6 +739,9 @@ local function buildPuppet(scene: TScene, source: Model)
 	end
 	scene.Skin = colorOf(scene, "Torso")
 	for _, instance in source:GetDescendants() do
+		hide(instance, discarded)
+	end
+	for _, instance in wornLooks.Parts(source) do
 		hide(instance, discarded)
 	end
 	table.clear(discarded)
@@ -2060,6 +2066,8 @@ end
 local function showNewBody(scene: TScene)
 	if scene.HiddenConnection then scene.HiddenConnection:Disconnect() end
 	scene.HiddenConnection = nil
+	if scene.WornConnection then scene.WornConnection:Disconnect() end
+	scene.WornConnection = nil
 	for instance, transparency in scene.Hidden do
 		if instance.Parent then (instance :: any).Transparency = transparency end
 	end
@@ -2116,6 +2124,7 @@ local function finish(scene: TScene)
 	stopWatching(scene)
 	if scene.NewBody then showNewBody(scene) end
 	if scene.HiddenConnection then scene.HiddenConnection:Disconnect() end
+	if scene.WornConnection then scene.WornConnection:Disconnect() end
 	if scene.Puppet then scene.Puppet:Destroy() end
 	dropDynamite(scene)
 end
@@ -2172,6 +2181,7 @@ local function claim(boss: Types.TBoss, kit: TData.TEnemyExecution, player: Play
 		NewBody = nil,
 		Hidden = {},
 		HiddenConnection = nil,
+		WornConnection = nil,
 		SwapAt = nil,
 		SwapFrom = {},
 		Done = {},
@@ -2429,6 +2439,14 @@ function Execution.OnBody(character: Model)
 	scene.HiddenConnection = character.DescendantAdded:Connect(function(instance)
 		-- What it is still putting on (accessories load after it) stays unseen until the swap too.
 		hide(instance, scene.Hidden)
+	end)
+	for _, instance in wornLooks.Parts(character) do
+		hide(instance, scene.Hidden)
+	end
+	-- Its pieces' folder may not be made yet: whatever comes into it is caught at the root of every folder.
+	scene.WornConnection = wornLooks.Root().DescendantAdded:Connect(function(instance)
+		local folder = wornLooks.Of(character)
+		if folder and instance:IsDescendantOf(folder) then hide(instance, scene.Hidden) end
 	end)
 end
 

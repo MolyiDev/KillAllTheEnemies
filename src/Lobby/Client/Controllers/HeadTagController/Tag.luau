@@ -770,7 +770,7 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 				return bannerIn() * (1 - bannerOut())
 			end,
 		}),
-		Components.Slab({ Kind = "Gold", Marks = true, GlowTransparency = 0.35 }, {
+		Components.Slab({ Kind = "Gold", GlowTransparency = 0.35 }, {
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			Components.Sheen(bannerSheen, 5, Layout.BANNER_SIZE.X / Layout.BANNER_SIZE.Y),

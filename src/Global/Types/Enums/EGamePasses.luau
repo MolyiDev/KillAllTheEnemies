@@ -19,4 +19,6 @@ return table.freeze({
 	ArsenalBundle = 2092963531,
 	MinotaurBundle = 2108251656,
 	LichBundle = 2107970739,
+	-- The store's exclusive weapon, on a card of its own.
+	SharkLauncher = 2113346669,
 })

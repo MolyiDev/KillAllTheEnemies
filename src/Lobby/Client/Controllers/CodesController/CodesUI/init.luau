@@ -153,7 +153,6 @@ local function redeemButton(state: Types.TCodesState, actions: Types.TCodesActio
 			Kind = function()
 				return if state.Text() ~= "" then "Go" else "Off"
 			end,
-			Marks = true,
 			Brackets = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()

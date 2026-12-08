@@ -80,6 +80,10 @@ Which grip each hand takes:
    (`"Minigun (Stylized)"`) and its own model file.
 7. Measure it for the back (section 7). Do it again whenever its model or its `Length` changes.
 8. Look at it in third person (section 8): `tools/ree/bodyposeall.sh "<gun Name>"`.
+9. Code of its own that reads the held tool asks `wornLooks` (`ModelOf`, `ToolDescendants`, `CloneTool`), never
+   `tool.Model`, `tool:GetDescendants()` or `tool:Clone()`: on every client the Tool's `Model` is drawn outside the
+   character while it is held (`Workspace.HeldLooks`), so its glow rebuilds nothing. Models.md section 64 has why and
+   the whole list.
 
 ## 4. The holds (`HOLDS` in `ViewmodelController`)
 
@@ -164,6 +168,11 @@ How to move things:
   shoulder, a third-person arm stretched to the palm), so the handle through the first-person arm and the raised
   third-person arm in the head showed first in the user's playtest. Both films now draw the game's arms
   (`preview_whip.luau`). Every preview of a held thing draws the controller's own arms before anything is shown.
+- 2026-12-07: putting a held tool's model back in the Tool for an instant (to clone it) made the PlayerModule set
+  its parts' `LocalTransparencyModifier` to 0 a frame later, and the third-person gun showed in first person. Clone
+  through `wornLooks.CloneTool`; scale through `wornLooks.WithToolsIn` (Models.md section 64).
+- 2026-12-07: the viewmodel's Humanoid (there for the shirt) made the gun's glow rebuild the whole viewmodel on every
+  write. The Humanoid and the arms live in an `Arms` Model inside the viewmodel, the gun beside it.
 - 2026-12-03 (the Whip): a held thing's rest pose is how a person holds it. A whip pointed ahead and then held level
   were sent back: its handle stands up out of the fist with the lash over the top, the butt down along the arm.
   Look up how the real thing is held before posing it.
@@ -193,7 +202,9 @@ How to move things:
 
 The gun a player picks with SHOW on the lobby's weapons screen (`TProfile.Loadout.Shown`) is worn across the back
 in the lobby only (never in a match): `BackGunService` tells every client (`Loadout.Worn`) and every client draws
-it. It leaves the back while that same gun is held in hand (the range).
+it. It leaves the back while that same gun is held in hand (the range). The copy and its weld to the torso are drawn
+in the wearer's worn pieces' folder (`wornLooks.Of`), never in the character: the Eye Book's breathing on the back
+and every swing-on's `ScaleTo` rebuilt the avatar there (Models.md section 64).
 
 ### The picture to hit
 
@@ -740,3 +751,54 @@ takes them off the held tool's (`IsFlare` pieces beside the crossbow's and the h
 scaled to the copy) and hides the shell while the held one is hidden. First person sees the barrel drop and the breech
 come up toward the eye, the spent case thrown up past the view (flareFx throws it off the copy's Handle at the copy's
 size), and the next shell slide in.
+
+## 24. A ray rifle (the Freeze Ray, 2026-12-07)
+
+A gun-hold gun (Hold "Rifle": the right hand on the trigger grip, the left under the rail ahead of the glass), with
+nothing of its own here: its `Barrel` (the emitter) and `Spin` (the lens) are gunAction's and gunSpin's pieces, which the
+copy already moves. `tools/ree/guns.sh "Freeze Ray"`: the barrel line down the bore, the muzzle under and right of the
+crosshair. Each shot charges first: its crystal sits in front of the muzzle drawn (first person's copy's, at 0.45 of
+its size), and the ray starts there and follows it each frame from Terrain, never parented to the gun (`freezeFx`,
+VFX.md 79); first person draws the ray at 0.55 of its width, its neck reaching 0.6 as far.
+
+
+## 25. A launcher bigger than every other (the Shark Launcher's "Shark", 2026-12-07)
+
+The Shark Launcher is 8.4 studs (Models.md section 66) and far wider at the back than its mouth, so it has a hold of its
+own, `Shark`, carried as the Cannon in both views with its own numbers. Measured with
+`Assets/models/GunSources/SharkLauncher/hold/check.sh` (`HOLD=Shark`) on a stand-in of its boxes:
+
+- **Third person** (`BodyPoseController/Tune`'s `Shark`): Grip (2.3, 2.2, -1.6), Blade 80 degrees, and two fields
+  a hold may now carry (`Types.THold`): `Tilt` 9 degrees, the tip carried up off the aim the way its shark leaves
+  (SharkCore's `LAUNCH_DEG`; the user, 2026-12-07: "the sharks come a little below from where the shark in the gun
+  is ... tilted the tip a little bit up"), applied in `Aim` with the kick's tip, and `HeadRoll` 30 degrees, the head
+  leaned toward the left shoulder away from the launcher (`Motion`'s neck, coming in with the raise), as a shoulder
+  launcher's gunner leans. Both hands on their grips (0.32), the arms slid 0.5 and 0.46. Measured against the round
+  head (a cylinder 0.6 studs in radius, not the box `clear.py` prints): untilted, the cradle's rib was 0.21 into its
+  side; tilted with the head upright, 0.38 (the arms cannot carry the gun further out); tilted with the head leaned,
+  0.21 again, and the torso 0.01 (0.14 before). Before the tilt (Grip (2.1, 1.75, -1.3)), on the Cannon's numbers the
+  bigger launcher's wall went 0.52 studs into the head's box.
+- **First person** (`ViewmodelController`'s `Shark`): Scale 0.42, Grip (0.8, -1.14, -2.0), Cant (0.207, 0.04, 0): its
+  resting 0.05 and the 9 degrees (0.157) of the tilt, a little lower so the fin stays under the crosshair. On the
+  Cannon's numbers the cylinder and the ram's plate filled the bottom right and the dorsal fin stood at the crosshair;
+  here the fin's top is under it and to its right, the shark's head and the channel in view, the cylinder cut by the
+  corner. The focused numbers (FocusGrip (0.62, -1.1, -1.95), FocusCant (0.197, 0.02, 0)) are not measured.
+- **Its pieces in first person** are sharkAction's (`IsShark`, its `Shift`: a black twin goes where its blue piece goes,
+  each set's fade written the first frame whatever the copy was cloned with), and its charge windows take the held
+  ones' Transparency (`Cells`: a gun's cells were never mirrored before, a posed tool's are its Mirrors).
+- **`ViewmodelController.GetPiece(name)`**: the copy's mesh of a moving piece while first person is drawn (nil
+  otherwise), so an effect that leaves it starts where and as big as the player sees it (sharkFx: `Shark`, or
+  `SharkBlack` while the giant is in the channel, whichever `sharkAction.Shark` names). Played in the Lobby's range:
+  the blue shark shown and the black hidden at rest, swapped for the giant after the 5th shot and back after the 6th,
+  the copy's shark gone on each shot and up again; in third person the shark mesh sat exactly on its Weld (0.000
+  studs), so a piece's CFrame is where it is drawn.
+
+## 26. A rock floating over the open hand (the Boulder's "Rock", 2026-12-07)
+
+A posed hold (`POSED_HOLDS`), the Fireball's shoulders and reach: `BoulderController`'s Poser gives the palm's Handle and
+the hand point from `boulderMotion` (HeldFirstPerson, HandFirstPerson), and `buildGunTool` gives it a `Tip`. The tool's own
+model is hidden; the rock is `boulderFx`'s, riding first person's copy of the Handle at 0.85 of its size, placed where the
+view draws its spot over the hand (Animations.md 48), to the right of the crosshair at about its height. Round 5 (the user:
+"the arm is too up / middle of the screen and the boulder is too tiny"): `FIRST_PERSON_SHIFT` (0.7, -1.0, -3.3) to (1.5, -1.9,
+-2.6) and the rock 0.55 to 0.85 of its size. Not measured against the
+other holds' corners; judged in ror's `fp` film only.

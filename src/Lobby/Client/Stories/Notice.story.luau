@@ -114,7 +114,6 @@ local function card(at: Vector2, picture: string, accent: Color3, chip: Frame): 
 		Glow = accent,
 		GlowTransparency = 0.7,
 		Tint = 0.5,
-		Marks = true,
 		Brackets = true,
 		BracketLength = 22,
 		BracketTransparency = 0.6,

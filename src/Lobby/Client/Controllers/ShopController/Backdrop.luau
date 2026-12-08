@@ -17,6 +17,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local source = vide.source
+local derive = vide.derive
 local effect = vide.effect
 local cleanup = vide.cleanup
 
@@ -45,6 +46,12 @@ Backdrop.IMAGES = {
 	Shafts = "rbxassetid://71281523867213",
 	-- The live shows' stud floor (Stage/Show; Assets/ui/shop/backdrops/show.py's show_floor.png).
 	ShowFloor = "rbxassetid://123937560263643",
+	-- The Shark Launcher's (sea.py), on the bench until one look is picked: not uploaded.
+	SeaCaustics = "",
+	SeaShafts = "",
+	SeaWaves = "",
+	SeaSilhouette = "",
+	SeaTeeth = "",
 }
 
 local WHITE = Color3.new(1, 1, 1)
@@ -56,7 +63,8 @@ local GOLD_PALE = Color3.fromRGB(255, 232, 160)
 -- A set of pieces: Gradient ("Deep" or "Duo"), Tile and Tiles (one or a list of TTile), Rays, Sight (turning round
 -- the thing on show), Scan, Confetti, Glints (how many), pieces that Rise or Fall ({ Kind "Square" or "Picture",
 -- Picture, Count, Speed, Size, Sway, Color, or Colors taken in turn }), Smoke, Spiral (an IMAGES name stirred behind the thing on show), Turns
--- (a list of TTurn), Flash (a glow bursting as a spin lands).
+-- (a list of TTurn), Flash (a glow bursting as a spin lands), Silhouette (a shark passing far behind: TPasser), Waves (a
+-- list of TWave: the sea's blocky surface, the last one over the thing on show).
 type TSet = { [string]: any }
 -- A tiled picture over the whole face: Size a side or a Vector2 (Tall: as tall as the face, sliding sideways only),
 -- Strength its alpha, Drift (px a second), Tint (a share of white over the accent, or a colour; none leaves an
@@ -67,6 +75,16 @@ type TTile = { [string]: any }
 -- Alpha, Tint, Over (deg), Mode ("Stir": at Turn times the stirring's pace, in strokes; "Spin": spun up and coasting
 -- to a stop every SPIN_EVERY, Turn times its way).
 type TTurn = { [string]: any }
+
+-- A shark's silhouette crossing the deep behind everything every Every seconds over Seconds: Alpha, Height (a share of
+-- the face's), Y (its middle, a share), Tint (a colour: the deep's dark).
+type TPasser = { [string]: any }
+-- A strip of blocky waves across the face (SeaWaves, its sea filled in under it): Top (its crest row's top, a share of
+-- the face), Speed (px a second, sliding), Bob (px up and down), Period (s), Tint (a share of white over the accent, or
+-- a colour), IsFront (drawn over the thing on show, so what dives in goes under it), From (where across it starts, a
+-- share of the face, fading in from there: a front wave kept off the words), Sway (px either way it rocks instead of
+-- sliding).
+type TWave = { [string]: any }
 
 local MOTES = table.freeze({ Kind = "Square", Count = 10, Speed = 26, Size = 7, Sway = 6 })
 local DOTS = table.freeze({ Image = "Dots", Size = 256, Strength = 0.55, Drift = Vector2.new(-6, -10) })
@@ -190,9 +208,73 @@ local THEMES: { [string]: TSet } = table.freeze({
 		Rise = { Kind = "Square", Count = 14, Speed = 30, Size = 14, Sway = 8, Colors = SWATCH_CHIPS },
 		Glints = 3,
 	},
+	-- The Shark Launcher's card, one look a bench variant (Parts.Looks.Shark; Cards.Shark draws the teeth and every
+	-- beat of the stage). The deep: caustic light rippling over the sea floor and shafts falling from the surface, a
+	-- shark's shadow passing far behind, motes drifting up.
+	SharkDeep = {
+		Gradient = "Deep",
+		Tiles = {
+			{ Image = "SeaShafts", Size = 620, Tall = true, Strength = 0.4, Drift = Vector2.new(10, 0), Tint = 0.75 },
+			{ Image = "SeaCaustics", Size = 300, Strength = 0.3, Drift = Vector2.new(14, -6), Tint = 0.7 },
+			{ Image = "SeaCaustics", Size = 190, Strength = 0.18, Drift = Vector2.new(-9, 5), Tint = 0.8 },
+		},
+		Silhouette = {
+			Every = 9.5,
+			Seconds = 7,
+			Alpha = 0.3,
+			Height = 0.42,
+			Y = 0.58,
+			Tint = Color3.fromRGB(4, 20, 34),
+		},
+		Rise = { Kind = "Square", Count = 14, Speed = 22, Size = 6, Sway = 10 },
+		Glints = 2,
+	},
+	-- The surface: open sky over a sea of blocky waves rolling past at their own paces, the nearest over the
+	-- launcher's flight, so the shark dives into the water; sun glints on it.
+	SharkSurface = {
+		Gradient = "Deep",
+		Tiles = {
+			{ Image = "SeaShafts", Size = 700, Tall = true, Strength = 0.22, Drift = Vector2.new(-6, 0), Tint = 0.9 },
+		},
+		Waves = {
+			{ Top = 0.5, Speed = 14, Bob = 3, Period = 3.4, Tint = 0.35 },
+			{ Top = 0.66, Speed = -24, Bob = 4, Period = 2.9, Tint = 0.15 },
+			{
+				Top = 0.74,
+				Speed = 40,
+				Bob = 5,
+				Period = 2.3,
+				Tint = Color3.fromRGB(16, 150, 190),
+				IsFront = true,
+				From = 0.36,
+				Sway = 26,
+			},
+		},
+		Glints = 4,
+	},
+	-- The jaws: the card is the inside of the shark's mouth, a dark throat glowing deep red (its rows of teeth snap on
+	-- every shot, Cards.Shark), embers of its glow rising.
+	SharkJaws = {
+		Gradient = "Duo",
+		Tiles = {
+			{ Image = "SeaCaustics", Size = 260, Strength = 0.1, Drift = Vector2.new(6, -12), Tint = 0.6 },
+		},
+		Rise = { Kind = "Square", Count = 12, Speed = 30, Size = 7, Sway = 8, Color = Color3.fromRGB(255, 150, 140) },
+		Glints = 2,
+	},
 	-- A gun Roblox Plus members get free (the Plus card): the sunburst behind it, glints popping and motes rising
 	-- through it, the prize it is.
 	PlusGun = { Gradient = "Duo", Rays = true, Rise = MOTES, Glints = 4 },
+	-- The receipts that sell nothing, painted on their cards only. A friend's join paid: the present opened, as the
+	-- Starter Pack's.
+	Invite = { Gradient = "Duo", Rays = true, Confetti = true, Glints = 3 },
+	-- A champion's crown: the sunburst, gold dust rising and glints all over.
+	Crown = {
+		Gradient = "Duo",
+		Rays = true,
+		Rise = { Kind = "Square", Count = 12, Speed = 34, Size = 7, Sway = 8, Color = GOLD_PALE },
+		Glints = 5,
+	},
 })
 
 local Timing = table.freeze({
@@ -234,6 +316,14 @@ local Timing = table.freeze({
 	SPIN_COAST = 3,
 	SPIN_DEG = 360,
 	SPIN_FLASH = 0.6,
+	-- The deep's passing shark's swim: its tail's beat (deg either way, beats a second) and its rise and fall (px).
+	PASSER_WAG = 3,
+	PASSER_RATE = 0.9,
+	PASSER_BOB = 10,
+	-- A cheer (a receipt landing): the glow swells this share and the sunburst this share, brighter, over CHEER s.
+	CHEER = 0.7,
+	CHEER_GLOW = 0.6,
+	CHEER_RAYS = 0.14,
 })
 
 -- A number in [0, 1) from two, the same every time: where a glint or a confetti piece goes on each round.
@@ -242,24 +332,22 @@ local function hash(a: number, b: number): number
 	return x - math.floor(x)
 end
 
--- The face's colour under the pieces and the gradient's turn: Deep (the accent full at the top, dark at the foot) or
--- Duo (dark on the words' side, the accent full on the other): the user's picks, 2026-12-05.
-local function gradientOf(kind: string?, accent: Color3, isShadeRight: boolean): (ColorSequence, number)
+-- The face's colour under the pieces: Deep (the accent full at the top, dark at the foot) or Duo (dark on the words'
+-- side, the accent full on the other): the user's picks, 2026-12-05.
+local function gradientOf(kind: string?, accent: Color3): ColorSequence
 	if kind == "Duo" then
 		return ColorSequence.new({
 			ColorSequenceKeypoint.new(0, accent:Lerp(INK, 0.82)),
 			ColorSequenceKeypoint.new(0.45, accent:Lerp(BLACK, 0.45)),
 			ColorSequenceKeypoint.new(1, accent:Lerp(WHITE, 0.05)),
-		}),
-			if isShadeRight then 180 else 0
+		})
 	end
 
 	return ColorSequence.new({
 		ColorSequenceKeypoint.new(0, accent:Lerp(WHITE, 0.06)),
 		ColorSequenceKeypoint.new(0.55, accent:Lerp(BLACK, 0.45)),
 		ColorSequenceKeypoint.new(1, accent:Lerp(BLACK, 0.78)),
-	}),
-		90
+	})
 end
 
 -- What a card's backdrop is handed: its look (the story's Art list), its offer's name and section (which theme it
@@ -277,6 +365,11 @@ export type TSpec = {
 	Center: Vector2,
 	-- The words are on the right (a pack's or a pass's picture on the left): the shade comes from that side.
 	IsShadeRight: boolean?,
+	-- The thing on show is in the middle with its words under it (a receipt's card): the shade comes up from the foot
+	-- and glints pop anywhere.
+	IsCentered: boolean?,
+	-- When it last cheered (UiClock time): the glow bursts and the sunburst kicks round.
+	CheeredAt: (() -> number)?,
 }
 
 -- What every piece is built against: the card's face size, the thing on show's place on it, the clock, its way in.
@@ -286,6 +379,8 @@ type TContext = {
 	Center: Vector2,
 	Now: () -> number,
 	Shown: () -> number,
+	-- 0 to 1 and back over a cheer, 0 at rest.
+	Cheer: () -> number,
 }
 
 local function setOf(spec: TSpec): TSet
@@ -295,6 +390,15 @@ local function setOf(spec: TSpec): TSet
 end
 
 -- ============================== GROUND ==============================
+
+-- The gradient's turn: Deep runs top to foot; Duo away from the words' side, or upright, dark at the foot, on a card
+-- with the thing on show in its middle (a receipt's).
+local function rotationOf(kind: string?, spec: TSpec): number
+	if kind ~= "Duo" then return 90 end
+	if spec.IsCentered then return 270 end
+
+	return if spec.IsShadeRight then 180 else 0
+end
 
 local function fill(ctx: TContext, set: TSet): Frame
 	local spec = ctx.Spec
@@ -308,12 +412,9 @@ local function fill(ctx: TContext, set: TSet): Frame
 		BorderSizePixel = 0,
 		create("UIGradient")({
 			Color = function()
-				return (gradientOf(set.Gradient, spec.Accent(), spec.IsShadeRight == true))
+				return gradientOf(set.Gradient, spec.Accent())
 			end,
-			Rotation = function()
-				local _, rotation = gradientOf(set.Gradient, spec.Accent(), spec.IsShadeRight == true)
-				return rotation
-			end,
+			Rotation = rotationOf(set.Gradient, spec),
 		}),
 	})
 end
@@ -410,14 +511,17 @@ local function rays(ctx: TContext): { Instance }
 			Name = `Rays{index}`,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(ctx.Center.X, ctx.Center.Y),
-			Size = UDim2.fromOffset(diameter, diameter),
 			BackgroundTransparency = 1,
 			Image = Backdrop.IMAGES.Rays,
 			ImageColor3 = function()
 				return ctx.Spec.Accent():Lerp(WHITE, 0.55)
 			end,
+			Size = function()
+				local d = math.round(diameter * (1 + Timing.CHEER_RAYS * ctx.Cheer()))
+				return UDim2.fromOffset(d, d)
+			end,
 			ImageTransparency = function()
-				return 1 - fan.Alpha * ctx.Shown()
+				return 1 - math.min(fan.Alpha * (1 + ctx.Cheer()), 1) * ctx.Shown()
 			end,
 			Rotation = function()
 				local spinIn = Timing.RAYS_SPIN_IN * (1 - Motion.Decelerate(ctx.Shown()))
@@ -438,17 +542,19 @@ local function glow(ctx: TContext): ImageLabel
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(ctx.Center.X, ctx.Center.Y),
 		Size = function()
-			local swell = 1 + Timing.BREATH_SWELL * math.sin(2 * math.pi * ctx.Now() / Timing.BREATH)
+			local swell = 1
+				+ Timing.BREATH_SWELL * math.sin(2 * math.pi * ctx.Now() / Timing.BREATH)
+				+ Timing.CHEER_GLOW * ctx.Cheer()
 			local d = math.round(diameter * swell)
 			return UDim2.fromOffset(d, d)
 		end,
 		BackgroundTransparency = 1,
 		Image = Backdrop.IMAGES.Glow,
 		ImageColor3 = function()
-			return ctx.Spec.Accent():Lerp(WHITE, 0.2)
+			return ctx.Spec.Accent():Lerp(WHITE, 0.2 + 0.5 * ctx.Cheer())
 		end,
 		ImageTransparency = function()
-			return 1 - 0.55 * ctx.Shown()
+			return 1 - math.min(0.55 + 0.45 * ctx.Cheer(), 1) * ctx.Shown()
 		end,
 		ZIndex = 4,
 	})
@@ -649,6 +755,7 @@ end
 local function glints(ctx: TContext, count: number): { Instance }
 	local built = {}
 	local isRight = ctx.Spec.IsShadeRight == true
+	local isCentered = ctx.Spec.IsCentered == true
 	for index = 1, count do
 		local offset = index / count
 		local function round(): (number, number)
@@ -661,7 +768,10 @@ local function glints(ctx: TContext, count: number): { Instance }
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local n = round()
-				local x = if isRight then 0.04 + 0.5 * hash(n, index) else 0.45 + 0.52 * hash(n, index)
+				local x = if isCentered
+					then 0.06 + 0.88 * hash(n, index)
+					elseif isRight then 0.04 + 0.5 * hash(n, index)
+					else 0.45 + 0.52 * hash(n, index)
 				return UDim2.fromScale(x, 0.12 + 0.76 * hash(index, n))
 			end,
 			Size = function()
@@ -780,10 +890,151 @@ local function drift(ctx: TContext, pieces, isFalling: boolean): { Instance }
 	return built
 end
 
+-- ============================== SEA ==============================
+
+-- The silhouette picture's width over its height (sea.py's sea_silhouette.png, 493 x 196).
+local SILHOUETTE_ASPECT = 493 / 196
+
+-- A shark's shadow crossing the deep, left to right, far behind the thing on show: eased in and out of each pass,
+-- rocking a little as it swims.
+local function passer(ctx: TContext, pass: TPasser): ImageLabel
+	local tall = math.round(ctx.Size.Y * pass.Height)
+	local wide = math.round(tall * SILHOUETTE_ASPECT)
+	local function share(): number
+		local t = (ctx.Now() % pass.Every) / pass.Seconds
+		return if t < 1 then t else -1
+	end
+	return create("ImageLabel")({
+		Name = "Passer",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			local t = share()
+			if t < 0 then return UDim2.fromOffset(-wide, 0) end
+			local x = -wide / 2 + (ctx.Size.X + wide) * t
+			local y = ctx.Size.Y * pass.Y + Timing.PASSER_BOB * math.sin(ctx.Now() * 0.8)
+			-- On the Position's Scale: a slow glide in whole pixels steps.
+			return UDim2.fromScale(x / ctx.Size.X, y / ctx.Size.Y)
+		end,
+		Size = UDim2.fromOffset(wide, tall),
+		Rotation = function()
+			return Timing.PASSER_WAG * math.sin(2 * math.pi * Timing.PASSER_RATE * ctx.Now())
+		end,
+		BackgroundTransparency = 1,
+		Image = Backdrop.IMAGES.SeaSilhouette,
+		ImageColor3 = pass.Tint,
+		ImageTransparency = function()
+			local t = share()
+			if t < 0 then return 1 end
+			local edge = math.min(t / 0.15, (1 - t) / 0.15, 1)
+			return 1 - pass.Alpha * edge * ctx.Shown()
+		end,
+		ZIndex = 3,
+	})
+end
+
+-- A strip of the sea's blocky waves sliding across, bobbing, with its water filled in under it: the picture's size
+-- (sea.py's sea_waves.png), the grey of its foot (the water under it is the strip's colour that dark), and how far a
+-- strip starting part way across stays clear before it fades in (px).
+local WAVE = Vector2.new(256, 96)
+local WAVE_BODY = 0.47
+local WAVE_FADE = 140
+local function wave(ctx: TContext, strip: TWave): Frame
+	local top = math.round(ctx.Size.Y * strip.Top)
+	local from = strip.From or 0
+	local width = ctx.Size.X * (1 - from)
+	-- A strip that starts part way across fades in over its first px, and sways (Sway px either way) instead of
+	-- sliding: a slide would carry its fade along with the picture.
+	local sway = strip.Sway or 0
+	local function fade(): UIGradient?
+		if from <= 0 then return nil end
+		local share = WAVE_FADE / (width + 2 * sway)
+		return create("UIGradient")({
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(share, 1),
+				NumberSequenceKeypoint.new(math.min(share * 2.4, 0.9), 0),
+				NumberSequenceKeypoint.new(1, 0),
+			}),
+		})
+	end
+	local function color(): Color3
+		return tintOf(ctx, strip.Tint)
+	end
+	return create("Frame")({
+		Name = "Wave",
+		Position = function()
+			local bob = strip.Bob * math.sin(2 * math.pi * ctx.Now() / strip.Period)
+			return UDim2.fromScale(from, (top + bob) / ctx.Size.Y)
+		end,
+		Size = UDim2.new(1 - from, 0, 0, ctx.Size.Y - top + 2 * strip.Bob + 2),
+		BackgroundTransparency = 1,
+		ClipsDescendants = from > 0,
+		ZIndex = 3,
+		create("ImageLabel")({
+			Name = "Crests",
+			-- On the Position's Scale, as a tile's drift is.
+			Position = function()
+				local x = if sway > 0
+					then sway * (math.sin(2 * math.pi * ctx.Now() / strip.Period * 0.6) - 1)
+					else (strip.Speed * ctx.Now()) % WAVE.X - WAVE.X
+				return UDim2.fromScale(x / width, 0)
+			end,
+			Size = UDim2.new(1, if sway > 0 then 2 * sway else WAVE.X, 0, WAVE.Y),
+			BackgroundTransparency = 1,
+			Image = Backdrop.IMAGES.SeaWaves,
+			ScaleType = Enum.ScaleType.Tile,
+			TileSize = UDim2.fromOffset(WAVE.X, WAVE.Y),
+			ImageColor3 = color,
+			ImageTransparency = function()
+				return 1 - ctx.Shown()
+			end,
+			ZIndex = 3,
+			fade(),
+		}),
+		create("Frame")({
+			Name = "Water",
+			Position = UDim2.fromOffset(0, WAVE.Y - 1),
+			Size = UDim2.new(1, 0, 1, -WAVE.Y + 1),
+			BackgroundColor3 = function()
+				return color():Lerp(BLACK, 1 - WAVE_BODY)
+			end,
+			BackgroundTransparency = function()
+				return 1 - ctx.Shown()
+			end,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			fade(),
+		}),
+	})
+end
+
 -- ============================== BUILD ==============================
 
--- The words' side: a shade from the left (or the right), so the title and chips read on anything.
+-- The words' side: a shade from the left (or the right, or up from the foot on a centred card), so the title and
+-- chips read on anything.
 local function shade(ctx: TContext): Frame
+	if ctx.Spec.IsCentered then
+		return create("Frame")({
+			Name = "Shade",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.fromRGB(8, 6, 18),
+			BackgroundTransparency = 0,
+			BorderSizePixel = 0,
+			ZIndex = 5,
+			create("UIGradient")({
+				Rotation = 90,
+				Transparency = function()
+					local away = 1 - ctx.Shown()
+					return NumberSequence.new({
+						NumberSequenceKeypoint.new(0, 1),
+						NumberSequenceKeypoint.new(0.6, 0.92 + 0.08 * away),
+						NumberSequenceKeypoint.new(1, 0.5 + 0.5 * away),
+					})
+				end,
+			}),
+		})
+	end
+
 	return create("Frame")({
 		Name = "Shade",
 		Size = UDim2.fromScale(1, 1),
@@ -849,12 +1100,25 @@ end
 function Backdrop.Build(spec: TSpec): { Instance }
 	local set = setOf(spec)
 	local now = source(0)
+	local cheeredAt = spec.CheeredAt
+	local cheer = if cheeredAt
+		then derive(function(): number
+			local at = cheeredAt()
+			if at == -math.huge then return 0 end
+			-- Read so it is worked out again each frame the card moves; the stamp is UiClock time.
+			now()
+			return Motion.Bump((UiClock.Now() - at) / Timing.CHEER)
+		end)
+		else function(): number
+			return 0
+		end
 	local ctx: TContext = {
 		Spec = spec,
 		Size = spec.Size - Vector2.one * 2 * spec.Edge,
 		Center = spec.Center - Vector2.one * spec.Edge,
 		Now = now,
 		Shown = spec.Shown,
+		Cheer = cheer,
 	}
 
 	-- Bottom to top: the ground, its light, the brew, the words' shade.
@@ -869,6 +1133,10 @@ function Backdrop.Build(spec: TSpec): { Instance }
 		table.insert(back, tile(ctx, tex))
 	end
 	if set.Smoke then table.insert(back, smoke(ctx)) end
+	if set.Silhouette then table.insert(back, passer(ctx, set.Silhouette)) end
+	for _, strip in set.Waves or {} do
+		if not strip.IsFront then table.insert(back, wave(ctx, strip)) end
+	end
 	table.insert(back, glow(ctx))
 	if set.Flash then table.insert(back, flash(ctx)) end
 	if set.Sight then table.insert(back, sight(ctx)) end
@@ -876,6 +1144,9 @@ function Backdrop.Build(spec: TSpec): { Instance }
 	-- Over the cards in a card (the Arsenal's guns), under the words.
 	local over = {}
 	if set.Scan then table.insert(over, scan(ctx)) end
+	for _, strip in set.Waves or {} do
+		if strip.IsFront then table.insert(over, wave(ctx, strip)) end
+	end
 
 	local front = {}
 	if set.Rise then table.insert(front, drift(ctx, set.Rise, false)) end

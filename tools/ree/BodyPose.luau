@@ -99,9 +99,13 @@ return function(Context)
 	Context.StandIn(ReplicatedStorage.GlobalShared.Core.SoundsCore, "return { FindNamed = function() return nil end }")
 	Context.StandIn(ReplicatedStorage.GlobalShared.ECS.Components, "return {}")
 	Context.StandIn(ReplicatedStorage.GlobalShared.ECS.Worlds.World, "return {}")
-	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts") or Instance.new("Folder")
-	playerScripts.Name = "PlayerScripts"
-	playerScripts.Parent = Players.LocalPlayer
+	-- ree gives the player a PlayerScripts of its own since 0.22, and its Parent is locked: make one only if there is none
+	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts")
+	if not playerScripts then
+		playerScripts = Instance.new("Folder")
+		playerScripts.Name = "PlayerScripts"
+		playerScripts.Parent = Players.LocalPlayer
+	end
 	local running = scripts.GlobalClient:Clone()
 	running.Parent = playerScripts
 

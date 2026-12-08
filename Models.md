@@ -6182,3 +6182,628 @@ The MCP's `screen_capture` drew no 3D in a playtest's ViewportFrame (2026-12-07)
 
 Not yet seen in Studio by eye: a painted crystal's glow beside its own, and a painted trick in the range (the
 offline films are in each kit's `preview/painted_*` / `motion_*` folders).
+
+## 64. Where a model lives once it is in the game, and why (held weapons, worn pieces, copies, enemies, 2026-12-07)
+
+Read this before adding a weapon, a worn piece, a class mark or anything glowing that rides a body.
+
+**Why:** every part of a model that holds a Humanoid is drawn as ONE FastCluster, and so is a group of skinned meshes
+standing near each other.
+- **What rebuilds it:** a write that changes how any part looks or how big it is rebuilds all of it the next frame:
+  - a `SurfaceAppearance` `EmissiveStrength` or `EmissiveTint`
+  - `Material`
+  - `Size`
+  - `Transparency` (on a skinned mesh in a crowd, every write)
+- **What it costs:** 1.9 ms for an avatar with its worn set, ~4 ms for a crowd of enemy rigs.
+- **What is free:** `SurfaceAppearance.Color` and a Weld's `C1`.
+- **The numbers and the probe:** `performance/17-fastcluster-rebuilds.md`.
+- **The rule that follows:** whatever glows or changes moves out of the body's model, welded to it, and the glows stay
+  (the user's: a rare feature, never dropped to save a rebuild).
+
+**A weapon (a gun, a spell, a melee tool).**
+- **How the Tool is built:** `buildGunTool` builds it on the server as it always has:
+  - a `Handle`, carrying the Muzzle / Tip / Port attachments and every Weld and WeldConstraint;
+  - a `Model` with the visible parts, joined to the Handle by those welds (a piece in `GunsCore.PIECES` on a Weld of
+    its name).
+- **The client draws the Model outside the character:** `EquipmentWearController` calls `wornLooks.Hold` as a Tool
+  comes into a body in the world, and the Model moves to `Workspace.HeldLooks`. The Handle's welds keep it in the hand.
+- **The Model goes back** (`wornLooks.Release`) when the Tool leaves the body or the body leaves the world, and is
+  destroyed with a destroyed Tool.
+- **Code that looks inside a held Tool never reads `tool.Model`, `tool:GetDescendants()` or `tool:Clone()`:**
+  - `wornLooks.ModelOf(tool)` for its model;
+  - `wornLooks.ToolDescendants(tool)` for its parts and surfaces (every weapon controller's `newHeld`, `gunGrips`,
+    `gunSpin.find`, first person's hiding);
+  - `wornLooks.CloneTool(tool)` for a copy (first person, the execution's gun, the debug pistol).
+- **Never put the model back in the Tool to read or clone it.** The PlayerModule's TransparencyController sets
+  `LocalTransparencyModifier = 0` on anything added to a held Tool, a frame later. That undid first person's hiding of
+  the gun: the third-person gun showed in front of the camera. `CloneTool` clones the model apart and points the
+  copy's welds at the copy's parts.
+- **Scaling with the tools:** a `ScaleTo` that must grow the held tool with its body (Frenzy, `bodyScale`) runs inside
+  `wornLooks.WithToolsIn`, which puts the models back for it and restores each part's fade after the PlayerModule's
+  reset.
+- **Glow writes** (gunSpin's heat and crystal breath, each controller's surfaces) go to the moved model's
+  SurfaceAppearances, found through `ToolDescendants`: nothing else to do.
+- **Weld-based readers** (gunAction, crossbowAction, flareAction, harpoonAction, gunSpin's Spin and Crystal, the Boombox
+  and Dice pieces, whipLash, EyeBook's pieces, first person's mirrors) go through the Handle's welds and work
+  unchanged.
+- **Checked** (Lobby): the Laser Cannon's breath rebuilt the avatar 9 times in 60 frames inside the character and 0
+  times out; the Eye Book's 450 glow changes in 90 frames rebuilt nothing.
+
+**First person** (`ViewmodelController`).
+- The viewmodel keeps a Humanoid only so the cloned Shirt dresses the arms.
+- The Humanoid, Shirt, BodyColors and both arms go in a Model named `Arms` inside the viewmodel; the gun's parts sit
+  beside it.
+- The gun's breathing rebuilt the viewmodel 14 times in 60 frames with the gun in the Humanoid's model, and 0 times
+  apart.
+
+**A worn piece, a class mark, an aura's parts.**
+- **Where it goes:** `equipmentPieces.Attach` into the wearer's Folder (`Workspace.WornLooks/<player name>`, made by
+  `EquipmentWearController` and registered with `wornLooks.Set`), welded to the body's attachment.
+- **Hiding, fading and copying:** anything that hides, fades or copies a body covers `wornLooks.Parts(character)` as
+  well as the character: clearView, reviveFx, the execution, the heli squad.
+- **The local player's first person:** hides the folder with the head's `LocalTransparencyModifier`
+  (`EquipmentWearController`'s `hideOwn`).
+- **Copies:** `copyCharacter` puts a copy of the folder into its copy as "Equipment", every weld onto the body moved
+  onto the copy's own limb.
+- **Welds:** a new piece's welds go inside the folder (or beside the piece), never in the body: a copy of the body
+  clones the folder and moves the welds, and a weld left in the body would hold the real piece.
+
+**The lobby's back gun** (`BackGunController`).
+- The copy and its torso weld are drawn in the wearer's worn folder, side by side.
+- Not in the model: its swing-on `ScaleTo` would scale a weld inside it.
+- Not in the torso: a body's copy would weld itself to the real gun.
+
+**A copy of a body** (`copyCharacter`: the Decoy, the execution's puppet, the heli squad, the HUD).
+- It keeps its Humanoid, which the clothes need, and its worn pieces inside it.
+- Write nothing on it per frame: a `Size` write on such a copy cost 2.05 ms with the worn set in it, 0.28 ms without.
+- The Decoy, which resizes as it squeaks and swells, strips the worn pieces first (`equipmentPieces.Strip`).
+- A ViewportFrame (the classes, equipment and shop stages) rebuilds on any glow write, in a Humanoid's model or out:
+  0.38 ms in, 0.15 ms out.
+
+**A model placed in numbers, skinned** (the Gargoyle's statues, `statueFx`).
+- No `EmissiveStrength`, `EmissiveTint`, `Material` or Transparency-crossing-0 write while it is in the world: its
+  glow is a PointLight at its chest (the stone keeps its own emissive).
+- Every Bone it will ever carry is added before it is parented. A Bone added in the scene rebuilds its group of
+  statues.
+
+**An enemy rig** (`EnemiesController`).
+- **Moving and hiding it:** it moves by `Root.Transform` alone. It is parked (Root 2^24 studs away), never faded.
+- **Looks:** go through its own Highlight (flash, tints, foam, the last few's outline).
+- **Never write its mesh's `Transparency` or `Size` in the scene:** every write rebuilds the crowd. Today's arrival
+  fade does it every frame; Plan.md has the climb out of the ground that replaces it.
+- **When its body is done:** the rig is parked for the next body of its type (`retireRig`), as Ballarc's enemies are:
+  - Destroying a rig cost ~4.6 ms and a new one 3-4 rebuilds; parking it and taking it back cost nothing.
+  - A ragdoll's removed AnimationController is put back (free).
+  - Its bones go back to rest and its Highlight rests.
+  - It keeps its Highlight's slot (255 at most) and is the first to give way.
+- **Not reused:** bosses, bodies on leg IK and egg sacs are destroyed as before.
+
+## 65. A ray rifle of ours in the pack's kit, its emitter one hollow turned mesh that kicks (the Freeze Ray, 2026-12-07): uploaded and in the game
+
+Tier 3's ray rifle (PlanWeapons.md section 3): built by `Assets/models/GunSources/FreezeRay/make_freezeray.py` (its
+docstring has every part and why) and loaded into the user's Blockbench as the tab `FreezeRay`. Source file and
+previews only: no `guns.py` entry, no bake, no upload, no data. Sections 18, 21, 23, 31, 55 and 56 are the method;
+this is what a thing with no real one to copy, a fat barrel in first person and a part that slides over another added.
+
+```sh
+cd Assets/models/GunSources/FreezeRay
+python3 make_freezeray.py preview   # FreezeRay.bbmodel (+ texture), the checks, preview/*.png
+hold/check.sh                       # preview/hold_third.png, hold_first.png, and what is inside the head and torso
+```
+
+### What it is
+
+- **No pack holds a freeze ray and there is no real one**, so its parts are what the user's five pictures share: a
+  glowing lens sunk in a fat mouth, a glass chamber of glowing coolant between steel clamps, a coolant tank and the
+  line from it, icicles under the barrel, snow lying on it, a pistol grip. Nothing on it is a mechanism of mine.
+- **10 cubes and 9 meshes** (185 mesh faces), 19.75 long, 8.5 tall, 4 wide, 48 colours, a 128 x 128 texture with 88
+  rows used. Meant to be 4.0 studs (0.203 a unit; the Assault Rifle is 4.1). Three groups: `Body`, `Barrel` (the
+  emitter with its snow and five icicles: a shot shoves it `RECOIL` back over the glass, gunAction's own piece) and
+  `Spin` (the lens on its axle, about the barrel's line: gunSpin's own piece, the same turned a quarter).
+- **The emitter, the chamber, the tank and the lens are each one closed mesh turned about its own line**
+  (`turned_mesh`, the Flare Gun's with the line's height a parameter: the tank's line is a pixel row lower than the
+  barrel's). The emitter is hollow: a mouth, a throat down to a floor, the lens floating in it with dark all round.
+  The emitter is waisted (its neck thinner than the glass), and the snow lies in the waist.
+- **The tank is the stock**: a steel bottle screwed into the housing's back with the pad on its foot. The coolant
+  line comes up out of its top and runs along the housing's top into the rear clamp, so first person looks down a
+  glowing line at the target.
+- **An icicle is a mesh point** (`icicle`: four faces to a tip, its root sunk a pixel in what it hangs from and
+  closed), each face's picture standing as it hangs, the two sides sharing one.
+- **Colours**: frosted steel (`FROST`) on the emitter, the clamps and the tank, cobalt (`COBALT`) on the housing,
+  the pack's black on the rail and the trigger group, and one thing that glows, the coolant, in the Ice Hammer's own
+  ice read off its texture (`ICE`): the lens, the glass, the line. Its mask is those (`SHINE_PARTS`, `SHINE_TONES`):
+  frost does not heat, so it carries no heat on its muzzle. The skull is stencil white on each side of the housing,
+  a six-armed snowflake frozen on each side of the glass. `preview/variants.png` draws two other looks from `LOOKS`:
+  no snow or icicles, and a teal housing.
+
+### What its own rounds changed, before it was shown
+
+- **A fat barrel is measured in first person, not only against the head.** The first build's lip (2.25 units at 0.223
+  studs a unit) stood over the crosshair. What is accepted is the Grenade Launcher's top strap and the Harpoon Gun's
+  flange: about 0.4 studs over the barrel's line. The lip is 2.0 units at 0.203 now and ends under and right of the
+  crosshair (`preview/hold_first.png`).
+- **A block on top of the housing is a brick in the middle of the view, and a button** (section 21, round 3): a valve
+  block the line left was taken out. The line now comes out of the tank.
+- **A small white square with a dark pixel is an eye** (a dial on the housing's side): taken out.
+- **A part that slides over another must never bring two faces into one plane.** Kicked back half a unit, the front
+  clamp's front face was in the plane of the glass's buried front end, and the render speckled. The glass's end is
+  between the clamp's front at rest and kicked back (`GLASS_X`), which needed clamps a unit long.
+- **A mark is centred on what is SEEN of its face**: the glass's picture includes the pixel inside the front clamp,
+  so the snowflake is centred on the 17 pixels outside it (`check_marks`).
+- **Two tuples with the same numbers are one object in Python**: a check that asked which part a thing hangs under
+  by `is` took the lip for the clamp. Ask by where it is.
+
+### The hold (the Rifle hold, before it was shown)
+
+- `hold/check.sh` (the Harpoon Gun's): right hand 0.317 off its grip, left 0.492 (on, for a Rifle hold), slides 0.48
+  and 0.27; the tank 0.17 studs inside the head and the pad 0.22 inside the torso, where the Harpoon Gun prints 0.16
+  and 0.22 and the Grenade Launcher 0.18 and 0.30 with the same harness. Data, when it goes in: Hands Right (0.309,
+  0.393), Left (0.608, 0.527), Barrel 0.764.
+- **ree 0.22 gives the player a `PlayerScripts` whose Parent is locked**: `tools/ree/BodyPose.luau`, `Viewmodel.luau`
+  and `UpgradePick.luau` re-parented the one they found and failed for every gun ("Cannot change Parent of type
+  PlayerScripts"). They make one only when there is none now.
+
+### Checked, and not
+
+- Every build check (flicker between boxes at rest and with the emitter kicked back; side planes; hidden faces; the
+  meshes closed and wound outward; every mesh face flat, inside its picture, every pixel painted; the lens clear of
+  the mouth turned any way, at rest and kicked; the glass's ends, the line, the tank's mouthpiece, each icicle's
+  root and the trigger group seated; the skull and the snowflake whole, the same on both sides; every end mirrored,
+  the lens's eye the same turned a quarter); the pictures in `preview/`; the hold on a stand-in in third and first
+  person.
+- In Blockbench 5.0.5: the tab against the file (19 of 19 parts, 60 cube faces, 185 mesh faces, the texture to the
+  pixel), every mesh face looking the way it is wound by `face.getNormal`, the "shot" clip read back (the emitter
+  0.42 back a thirtieth of a second after a shot and home, the lens turning), five offscreen pictures (whole, the
+  mouth close, the icicles' roots from below, the housing's top, the line on the tank: no crack). The user's empty
+  tab was left as it was.
+- Not done: the user's review. Its rarity is open: the plan has it as tier 3's Epic, the request said Rare.
+
+### Into the game (2026-12-07, on the user's word: "Upload the freeze ray (tier 3 rarity epic) model onto the game")
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Freeze_Ray           # 502 triangles (Body 280, Barrel 182, Spin 40), maps 128 x 88, Hands R(0.309, 0.393) L(0.608, 0.527) Barrel 0.764
+python3 check_winding.py             # 0 findings in 32 guns
+blender -b --factory-startup --python export.py -- FreezeRay
+python3 upload.py FreezeRay
+./build.sh FreezeRay                 # Assets/models/Guns/Epic/FreezeRay.rbxm
+```
+
+- **Rarity Epic** (the user's, settling the open question above). `guns.py` entry `Freeze_Ray`, every number off the
+  generator's constants: `muzzle` `MUZZLE_AT` (no `IsFlipped`), no `port` (it throws no casing), `keep_winding`.
+- **Two of the game's own pieces, nothing new to code**: `Barrel` (the emitter with its snow and icicles, `slide` RECOIL:
+  gunAction kicks it back over the glass each shot) and `Spin` (the lens on its axle, `turn` 0 about x through
+  `SPIN_PIVOT`: gunSpin winds it up while the gun fires or the aim is held).
+- **Its mask is the coolant** (`shine`: the lens, the glass and the line), tint (120, 230, 255): gunSpin's heat raises it as
+  any gun's, so the coolant glows brighter the longer it fires. No heat on the muzzle.
+- Checked: `tools/ree/guns.sh "Freeze Ray"` (the muzzle on the right of the side view, both hands on their grips, the
+  barrel line down the bore, first person under and right of the crosshair), `tools/ree/bodyposeall.sh "Freeze Ray"`
+  (shouldered as the rifles are, clear of the head), `tools/ree/backgunfits.sh` (ratio 2.24, near -0.404; that run did
+  not converge on the Eye Book, which swung 0.44 degrees each pass), and in a Lobby playtest at the range (held, fired,
+  its ray drawn).
+
+| Asset | Id |
+| --- | --- |
+| Model (FBX) | 125519991650117 (MeshIds 86485437742889 Body, 90897953290527 Barrel, 73091713006269 Spin) |
+| Colour map, 128 x 88 | Image 118927811280832 (Decal 88855954675438) |
+| Shine mask, 128 x 88 | Image 73065093738356 (Decal 106316001062919) |
+
+## 66. A launcher that fires a whole shark, a tapering body as one sprite-painted mesh (the Shark Launcher, 2026-12-07): baked, uploaded and in the game, its pieces played in a Lobby playtest by probe
+
+Tier 4's Mythic, the store's exclusive (PlanWeapons.md section 5): built by
+`Assets/models/GunSources/SharkLauncher/make_sharklauncher.py` (its docstring has every part and why) and loaded into
+the user's Blockbench as the tab `SharkLauncher`. Source file and previews only: no `guns.py` entry, no bake, no upload,
+no data. Sections 18, 21, 23, 29, 31 and 55 are the method; this is what an animal, a body that tapers and a thing this
+big on the shoulder added.
+
+```sh
+cd Assets/models/GunSources/SharkLauncher
+python3 make_sharklauncher.py preview   # SharkLauncher.bbmodel (+ texture), the checks, preview/*.png
+hold/check.sh                           # preview/hold_third.png, hold_first.png, and what is inside the head and torso
+```
+
+### What it is
+
+- **The design is the concept the user pointed at**, `concepts/water_trough/raw_2.png`, with the shark of
+  `concepts/war_shark/raw_2.png` (CONCEPTS.md): a brass ramp under the open jaws, a gunmetal channel of water with
+  ribs, a brass strip and a teal plaque carrying our skull on each side, the whole shark lying in it, a brass ram plate
+  against its tail on a steel rod out of a fat teal cylinder, two plain grips. Its parts, their order and its colours are
+  the picture's. The one thing on it that is mine is five dark windows along the cylinder's top, the giant shark's
+  charge (`charge_cells`, section 26's way), where the eye behind the launcher reads them.
+- **From the other concepts, after the first round** ("What the user sent back" below): a keel under the floor, the
+  walls stepped up at the back into a cradle with teal vent slats (`water_trough/raw_3`), a raked stern, brass on the
+  grips, and on the back a pressure gauge and a red valve wheel (the torpedo tube's and the glass barrel's).
+- **101 cubes and 15 meshes** (320 mesh faces), about 1,660 triangles before the bake drops what is buried (the shark
+  600 of them), 31 long, 16.5 tall, 10 wide across the pectoral fins (6.5 across the channel), 56 colours, a 128 x 461
+  texture. Meant to be 6.2 studs (0.2 a unit, the pack's pixel; the Rocket Launcher and the Harpoon Gun are 6.0).
+  The cubes are things, not steps: 16 teeth, 15 rivets and studs, 8 ribs and their 8 straps, 6 vent slats, 6 bits of
+  foam, 10 blocks, bars and skids on the keel. It is over twice the tier's other guns in triangles (the Harpoon Gun
+  bakes to 574): to be weighed when it is baked.
+- **Five groups**: `Body`; `Ram` (the plate and its rod: it punches `RAM_SLIDE` forward, the rod's end still in the
+  cylinder); `Shark` (what leaves) and, inside it, `Jaw` (the lower jaw with its teeth and tongue, about `HINGE`: it is
+  open `JAW_OPEN` in the file) and `Tail` (the ring, its studs and the fin, about `TAIL_PIVOT`: the ring is wider than
+  the stalk, so it hides the joint however the tail swings). Two clips to look at in the Animate tab: "shot" (the ram
+  punches, the shark goes with it and on over the ramp with its jaws snapping shut, the ram comes home, the next
+  shark comes up out of the water biting) and "idle" (the tail wags, the jaw works).
+- **Colours**, the concept's: slate blue over white, gunmetal, brass, teal, the water's brighter teal, red for the
+  mouth, the scar and the trigger. **Every material is six tones and no others** (`stepped`: the pack's greys snapped
+  to the material's own ramp): painted through `ramp`, which blends between tones, the first build had 141 colours
+  where the Harpoon Gun has 58.
+
+### The kit this added
+
+- **`hull`: a body that tapers, as one closed mesh.** A ring of eight corners at each station (a rectangle with its
+  corners cut, the top's cut and the underside's given apart), a band of eight facets between each two. Cut every
+  corner at 45 degrees and every facet is flat whatever the two rings' sizes (each facet's two ring edges are
+  parallel). The shark is nine stations; its underside is the roof of the mouth as far as the mouth's corner and
+  drops to the belly in one steep band, which is the throat.
+- **A hull's pictures are level with the part, one for its whole length**: its two sides share one (u along the gun,
+  v straight down), and so do its top, its underside, its upper corners and its lower corners. So the side is drawn
+  once as a sprite (the belly's line, the white lip, the eye, the gills, the scar), a pixel is a pixel from nose to
+  tail, and no row of paint runs down a slanted edge (the crowns' lesson, section 60). What a facet's lean stretches
+  is checked (`check_bands`): where a facet is drawn more than an eighth short along the gun, its picture is one tone
+  along it there (the nose's bevel, the throat), and a corner strip whose cut changes is one tone down each column.
+- **`prism`: an outline with a thickness**, for a fin, the tail and the ramp's three pieces: each flat end its own
+  picture laid level, each edge a strip of one tone by the way it looks; `mirrored` makes the twin on the other side on
+  the same pictures, `droop` hangs a fin 10 degrees. A flat end is painted from its outline (`outlined`: a pixel the
+  outline cuts is the outline's own, what is past it takes its row's nearest), so no pixel a face touches is clear.
+  Every edge of an outline runs at a slope pixels draw cleanly (1 in 1, 1 in 2, 1 in 3).
+- **Nested groups in the file**: `GROUP_INSIDE` writes `Jaw` and `Tail` as children of `Shark` in the outliner, and
+  Blockbench 5.0.5 reads them so.
+
+### What the user sent back (two rounds)
+
+**"Looks good but it might be too straight, the lower part is just with nothing"**, with a picture from below: one
+flat dark slab with two grips on it. "Study other models and the other concept arts to make this even better."
+
+- **Every concept has a keel** and the first build had none: a narrower lower body under the main one, its ends
+  slanted, carrying teal blocks, brass bars and the grips. Seen from below beside the tier's guns (a tank, a drum, a
+  can, a stock under each: `preview/below.png` is the launcher's), the channel was a plank. The keel is one prism
+  three units wide and one tall from the ramp's chin to the stern's rake, **its slanted ends the same lines as the
+  chin and the rake**, so the profile is a hull's. Each rib runs on under the floor as a strap to the keel's side.
+- **The straight top line**: the walls step up behind the ram into a cradle for the cylinder (a prism on each rim),
+  three teal vent slats a pixel proud on each cheek, the last rib standing as high as the cradle.
+- **The straight back**: the channel's boxes stop at `STERN_X` and a stern prism closes it, its lower corner raked
+  away at 45 degrees. Its back is laid on its side in the texture (a prism's edge strip runs along the edge): the
+  painter says which end is up.
+- **Nothing on the keel is where a hand closes** (`check_shape`: an R6 hand is 2.5 units either side of a grip's
+  middle), and the keel's underside, the face the picture was taken of, carries a lit edge, seams and two brass skids.
+- **The back is what the holder's camera looks at**, and it was a dark octagon over a vent: now a gauge on the
+  cylinder's end (its needle in the red, so that end is not mirrored) over a red valve wheel on a stem.
+- My reading, not the user's words: a model is turned over in Blockbench, so its underside and its back are designed
+  as its sides are, and its outline steps on every side (section 18, "the outline carries the model").
+
+**Round 2: "The 'trigger_loop' should be grabbed on the bottom of the weapon just like all the other weapons, right
+now it ends before, it should not have top part"**, with a picture of a pistol's guard.
+
+- The guard was a closed frame of my own (a bar across its top) on a plane that stopped at the keel's underside, and
+  it is tipped with the grip, so its front top corner hung a pixel under the keel. The trigger's top was under the
+  keel too. A guard is open at the top: an upright out of the body, a foot back to the grip. Both now run
+  `LOOP_SUNK` (0.75) up into the keel, and `check_shape` fails a guard or a trigger whose top's lowest corner is not
+  a pixel or more inside it, or a guard with more than its upright in its top row.
+- **A plane's picture drawn "muzzle on the left" goes through `from_muzzle`**: the pack's own loop painter
+  (`rl.trigger_face`) flips the other way, which nobody saw on a frame that was the same both ways. The first fix
+  drew the upright inside the grip.
+- Checked: the trigger group close from both sides (the upright and the trigger out of the keel, nothing across the
+  top), the tab loaded again and against the file.
+
+### What its own rounds changed, before it was shown
+
+- **The first shark was a pike**: 25.5 long on a 4 by 4 section, its head the trunk's own section with the snout
+  sloping down. The concept's is about five times as long as it is tall with a head as tall as its body. It is 22
+  long on a 4.5 by 4.5 section now, the head's top flat under the armour, the jaw 1.25 thick.
+- **Its size was measured on the body before it was reproportioned** (`hold/check.sh`, the game's Cannon hold):
+  both hands land (0.32 each), the arms slide 0.24 and 0.50, the channel's wall is 0.18 studs inside the head and the
+  last rib 0.21 inside the torso (the Harpoon Gun prints 0.16 and 0.22, the Grenade Launcher 0.18 and 0.30). Run again
+  after the keel lowered the grips a unit and a quarter: the same.
+- **Grips further back were tried and put back**: with the right hand 2.5 units further back, first person had MORE
+  of the cylinder in it, because the view holds the hand at one place and what is behind it comes toward the eye.
+- **Two nostrils on the nose read as a second pair of eyes** (Textures.md section 4, the Tyrant set): the nose is plain.
+- **The scar carried across the top of the snout read as a painted stripe**: it runs from the back's edge down each
+  side to the lip.
+- **The throat showed red either side of the shut jaw** (the jaw is narrower than the head): the throat's outer two
+  pixels and its corner strips are skin.
+- **A painted rivet lit from one corner made a face that carries four differ left to right**: it is one tone.
+- **The ram went through the tail in the first "shot" frames**: the shark's place is the ram's shove plus its own
+  flight, so it is never behind the plate.
+
+### Open, for when it goes into the game
+
+- **First person**: on the game's Cannon hold the cylinder and the ram's plate fill the bottom right corner and the
+  dorsal fin's tip stands at the crosshair's height, to its right (`preview/hold_first.png`, a stand-in of boxes, so
+  the fin is drawn fatter than it is). It needs its own first-person numbers, as the Laser Cannon got (section 29).
+- **What the game has to code**: the `Ram`'s punch, the shark leaving and the next one coming up, the jaw and the tail
+  (one poser for all of them, as `harpoonAction` and `crossbowAction` are), the charge cells, the water as its mask
+  (`SHINE_PARTS`, `SHINE_TINT`: nothing on it heats). The `guns.py` entry takes the generator's constants and needs
+  `keep_winding`; `bake.py` has not been run on it, and pieces inside a piece are new to it.
+- **The shark that flies (it first swam under the floor; the user sent that back the same day)** is this one's `Shark`, `Jaw` and `Tail`: 600 triangles, to be counted against how
+  many are out at once before it is used as it is (section 58).
+
+### Into the game (2026-12-07, on the user's word: "upload the shark launcher ... onto the game")
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Shark_Launcher SwimShark      # out/SharkLauncher, out/SwimShark
+blender -b --factory-startup --python export.py -- SharkLauncher SwimShark
+python3 check_winding.py Shark_Launcher SwimShark
+python3 upload.py SharkLauncher SwimShark     # asset_ids.json
+./build.sh SharkLauncher SwimShark            # Assets/models/Guns/Mythic/SharkLauncher.rbxm, SwimShark.rbxm
+```
+
+- **Four pieces, none inside another**: `bake.py` has no piece in a piece, so the generator's `Shark`, `Jaw` and `Tail`
+  are three meshes, each on its own Weld off the Handle (`Shark` a slide, `SharkJaw` a turn about `HINGE` whose Peak is
+  the jaw SHUT, `SharkTail` a turn of `TAIL_WAG` about y through `TAIL_PIVOT`), and `Ram` a slide of `RAM_SLIDE`
+  forward. `Client/Utils/sharkAction` places the jaw and the tail after the shark's own move each time it writes one
+  (Animations.md section 47). Their names are in `GunsCore.PIECES`; none is one of `gunAction`'s.
+- **The charge cells**: `cells` with Charge1 the window nearest the gauge, so the light climbs forward toward the shark;
+  lit the water's colour, whiter (`CELL_COLOR`). The mask is the water and the foam by tone (`SHINE_TONES`), so it
+  heats with firing as the Freeze Ray's coolant does.
+- **The shark that flies is a model of its own**, `SwimShark` (`swim_build`: the Shark, Jaw and Tail groups alone,
+  written to `../SwimShark`), its jaw SHUT at rest and its `Jaw` Peak open `SWIM_JAW_OPEN` (40), its `Tail` Peak swung
+  `TAIL_WAG`; its Frame's `Muzzle` is the mouth and `Port` the shark's middle. 642 triangles baked (Body 410, Jaw 140,
+  Tail 92): a shot every 0.5 s, each out about 1.2 s, is two or three a player, a dozen with four players, under 8,000
+  triangles, a sixth of one wave's crowd. Kept as it is.
+- **The launcher bakes to 2,028 triangles** (Body 1,358): three and a half Harpoon Guns. One is drawn a player (and once
+  in first person), so it is kept.
+- **Its size is the data's, not the file's** (the user, the same day: "the shark should be big so the gun should be
+  bigger with it"): `LENGTH_STUDS` 8.4 (0.27 studs a unit, bigger than every other tier 4 gun), uploaded at
+  `UPLOAD_STUDS` 6.2 (0.2 a unit, what `guns.py` bakes at). `buildGunTool` scales the model to the data's Length, and
+  the engine's `Model:ScaleTo` carries the pieces with it (measured in Studio: every piece's offset from the Body grew
+  by exactly 1.355), so the change uploaded nothing. **The emulator's does not** (ree pulled the pieces apart at 1.355):
+  the offline films build the tool at the file's length and grow it by hand (`preview_action.luau`, `preview_compare.luau`).
+  The flying shark stays at 4.4 studs as uploaded; the launcher's own shark is 5.96 studs at 8.4, so a copy drawn as
+  the launcher's is grown by 8.4 / 6.2 before `SharkCore.Size`.
+- **The giant is black** (the user, the same day: "To visualize better the last shark it should be black instead of
+  blue, in the weapon and when it goes out of the weapon"). One source: `paint(groups, skin=...)` paints the shark's
+  hide from `SLATE` or `BLACK` (near black, a touch cool, so it still reads as skin; the belly, teeth, mouth, eye, scar
+  and armour are the blue one's), on the same layout, so the uploaded meshes take either picture. The generator
+  writes `SharkLauncher_black_texture.png` and `../SwimShark/SwimShark_black_texture.png`; `guns.py`'s `variants`
+  hands them to `bake.py` (`out/<Model>/color_black.png`, holes filled and flooded as the colour map is), `upload.py`
+  uploads each `color_*.png` once (`asset_ids.json`'s `color_black`: the launcher's image 108810232533898, the swimming
+  shark's 76448960973890), and `build_rbxm.luau` hangs it where `variant_pieces` says: the launcher gets a black twin
+  of each shark piece (`SharkBlack`, `SharkJawBlack`, `SharkTailBlack`: the same mesh and travel in a piece of its own,
+  unseen at rest; their names in `GunsCore.PIECES`), and a variant naming no piece is the whole model again, a file of
+  its own: `Models.Guns.Mythic.SwimSharkBlack` (the same meshes, Frame, Muzzle, Port and Jaw / Tail Pivot and Peak).
+  A gun's colour map is a SurfaceAppearance, whose map a script cannot change, hence twins and not a swap; the twins
+  are shown in place of the blue ones by sharkAction (Animations.md section 47). No new mesh was uploaded.
+- **The hold is its own, "Shark"** (Viewmodel.md section 25): the Cannon's carry did not fit the bigger launcher.
+- `preview/compare.png` (beside the Rocket Launcher, the Laser Cannon and an R6 body, at the game's sizes),
+  `swim.png` (the blue swimming shark beside the black one, its jaw on its Peak: `preview_swim.sh`), `black.png`
+  (`preview_action.sh black`: the black giant up after the 5th shot, gone with the 6th, blue after it),
+  `compare_close.png`, `stills.png` and `cells.png` (sharkAction through a shot and the windows to the giant),
+  `action/video.mp4` (six shots at a quarter speed), `hold_third.png`, `hold_first.png`.
+- **Not done**: the lobby's `backGunFits` entry (`tools/ree/backgunfits.sh` rewrites every gun's entry and measures
+  through the emulator's `ScaleTo`, which pulls this gun's pieces apart): `backGunModel` measures the launcher live
+  instead, as it does any gun without an entry.
+
+### Checked, and not
+
+- Every build check (flicker between boxes at rest, with the ram out, the jaw shut and the tail swung either way; side
+  planes; hidden faces; the meshes closed and wound outward; every mesh face flat, inside its picture, every pixel
+  painted; the bands; every fin's root, the tail's and the stalk's end seated, the jaw's hinge end in the throat, the
+  teeth clear of each other as the jaw shuts, the open jaw clear of the ramp, the fins clear of the ribs' rivets, the
+  tail clear of the walls swung, the rod's end in the cylinder, the keel's ends on the chin's and the rake's lines, the
+  grips' collars on the keel and nothing on it where a hand closes; the skull whole, the same on both plaques, two rows
+  over it and one under; every end mirrored); the pictures in `preview/` (every side, from below, the head and the ram close, the
+  joins, from behind as the cameras sit, beside the tier's guns at the game's sizes, the shot as frames, the launcher
+  with the shark out and with its jaw shut); the hold on a stand-in in third and first person.
+- In Blockbench 5.0.5, first build: the tab against the file (82 of 82 parts, the texture to the pixel on the load
+  before the last), all 274 mesh faces looking the way they are wound by `face.getNormal`, `Jaw` and `Tail` inside
+  `Shark`, the "shot" clip read back at six times (the ram and the shark forward and up, the jaw shutting, the shark
+  gone, the next one up), three offscreen pictures (whole, the head close, the ram and a fin's root close: no crack).
+  After the first round: the tab loaded again and against the file (116 of 116 parts, every cube's place and every
+  face's UVs, the texture to the pixel), all 320 mesh faces looking the way they are wound, one offscreen picture
+  from below (the keel, its straps, blocks and skids, the raked stern). After the second: loaded again, 116 of 116.
+  The clips were not read back again (they did not change). The user's `FreezeRay` tab was left as it was.
+- Not done: the user's third look.
+
+## 67. A rock in pieces, every piece a part that moves, in two models for eight sizes (the Boulder, 2026-12-07): uploaded and in the game
+
+Tier 3's Mythic, the Gargoyle bundle's (PlanWeapons.md, "The Boulder: what to build"): a rock torn out of the floor
+in pieces and held together over the open palm by the Gargoyle's amber. Built to the concept the user picked
+(`Boulder/concepts/crystal_core/raw_2.png`, held as `held/raw_2.png`) by
+`Assets/models/GunSources/Boulder/make_boulder.py`. **Two models**: `Boulder`, throws 4 to 8 (the file is the 8th
+throw's rock), and `BoulderSmall`, throws 1 to 3 ("The small rock and the eight throws" below). What follows is the
+boulder.
+
+```sh
+cd Assets/models/GunSources/Boulder
+python3 make_boulder.py preview   # Boulder.bbmodel and BoulderSmall.bbmodel (+ textures), every check, the eight throws, preview/*.png
+python3 see_through.py            # how much daylight shows through each rock, from all round and from below
+python3 make_boulder.py light     # BoulderLight.bbmodel: the boulder without its stones' bevels, to compare
+```
+
+### What it is
+
+- **19 stones**: one on top, six round the crown, six round the middle (the front and the back one carry the
+  minigun's skull, carved dark: the back one is the side its caster sees), six round the underside, which hang a
+  little lower, further out and tipped. Each is its cell of the rock (everything nearer its own way from the middle
+  than any other stone's), a gap's half taken off every side.
+- **The heart**: an amber cube with its corners cut, in the middle. **Seven crystals** grow down out of it through
+  the break underneath, the middle one longest.
+- **The debris**: four shards of rock, three pebbles and four amber shards under the break, the biggest nearest it.
+  The stones circling round it and the amber arcs of `held/raw_2` are effects, not the model.
+- 3.5 studs wide, 2.8 tall, 3.4 deep (a unit 0.2 studs, the Fireball's pixel); 4.2 tall with its crystals and debris.
+- **600 triangles** (stones 382, 18 to 22 each; heart and crystals 94; debris 124), 38 meshes, a 256 x 293 picture,
+  17 colours. Over a zombie's 500, with at most 8 out at once (4 players, one in the hand and one in flight; the
+  Skull Staff's skulls were 60). Without the bevels it is 396 and reads as a ball with lines drawn on it
+  (`preview/light.png`, close and at the size it is 25 studs away): the bevels are what make each stone a block.
+
+### Every piece is a part that moves
+
+The rock is formed from its pieces and bursts back into them, so the model is never one mesh:
+
+- **A group a piece**: `Core` (the heart), `Crystals` > `Crystal1`..`Crystal7`, `Stones` > `Stone01`..`Stone19`,
+  `Debris` > `Debris01`..`Debris11`, all inside `Boulder`, which is turned to stand the rock up on the grid (the
+  elements lie with their top toward -X, as the Fireball's, which is what the bake and the "Cast" hold read). A
+  stone's and a bit of debris' pivot is its own middle; **a crystal's is its root, inside the heart**, so scaled
+  about it the crystal grows out of the heart and stays seated. Whether a piece is a part on a Weld or a bone of one
+  skinned mesh (section 57) is the effects' call, measured; the file serves both.
+- **The stones are numbered in the order they join** (the front skull, the top, the back skull, the crown, the
+  middle, the underside), which is the order `form` brings them; the debris from the break down.
+- **Four clips in the Animate tab** (`float`, `form`, `power`, `burst`), to look at what the pieces can do, not the
+  game's motion: the stones breathing off the heart and the debris bobbing; the stones coming up from under it one
+  after another and settling, then the crystals growing out of the heart; the climb of its throws on one rock (the
+  seams opening, the crystals growing); every piece thrown out. A group inside `Boulder` moves in the lying frame,
+  its X against the model's (`SLIDE_SIGN`, section 23): read back in Blockbench.
+
+### The small rock and the eight throws (the user: "this is scalable for having different sizes and feelings of power ... depending of the rock number it is?", then "Do it")
+
+One model scaled to eight sizes was not it: at 30% the boulder is still 600 triangles and 19 stones for a thing a
+stud across, its seams hairlines and its skull three pixels on the screen. So:
+
+- **`BoulderSmall`, throws 1 to 3**, built by the same code from a second layout (`SMALL`; `use(name)` makes either
+  the rock every function builds). Drawn at its OWN size, so its pixel is the kit's at the 3rd throw (0.03, 0.04 and
+  0.05 studs): 9 big stones (one on top sunk between the sides, four round the middle leaning in toward it, four
+  hanging), seams of two pixels, a cut edge of two, a heart, five crystals (one down the middle, four out through
+  the notches of the break), a pebble and a shard. **232 triangles**, 17 meshes, a 256 x 89 picture, 1.9 studs wide
+  at the file's size. Both skulls are the minigun's at the kit's pixel: `preview/kit.png` has its three throws
+  beside the Fireball at the game's sizes.
+- **`STAGES` is the whole climb**, one row a throw: its model, its size against its file, how far its stones stand
+  off their places (the seams opening: 0 to 0.2 units), how long its crystals have grown (a share, each from its
+  root), how many of its debris hang, how bright its mask burns. `make_boulder.py` prints it; `preview/throws.png`
+  draws all eight at one scale as the game would, from the front and as the caster sees them.
+
+  | Throw | Model | Wide (studs) | Seams opened | Crystals | Debris | Glow | Triangles |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | 1 | BoulderSmall x 0.6 | 1.15 | 0 | 50% | 0 | 45% | 212 |
+  | 2 | BoulderSmall x 0.8 | 1.54 | 0 | 75% | 1 | 50% | 224 |
+  | 3 | BoulderSmall x 1 | 1.92 | 0.05 | 100% | 2 | 60% | 232 |
+  | 4 | Boulder x 0.6 | 2.12 | 0 | 55% | 3 | 65% | 516 |
+  | 5 | Boulder x 0.7 | 2.48 | 0 | 70% | 5 | 75% | 538 |
+  | 6 | Boulder x 0.8 | 2.83 | 0.05 | 80% | 7 | 85% | 558 |
+  | 7 | Boulder x 0.9 | 3.18 | 0.1 | 90% | 9 | 90% | 580 |
+  | 8 | Boulder x 1 | 3.54 | 0.2 | 100% | 11 | 100% | 600 |
+
+  Every number is a first guess for the films. The 4th throw is the step that is seen most: 9 stones become 19.
+- **A stone pushed out stays seated**: `check_apart` takes the widest opening in `STAGES` off every stone's seat in
+  the heart, so no throw opens a way through the rock.
+- **What the small rock's layout cost** (my own rounds): three hanging stones under four sides, then four set under
+  the four seams, left seams a hair long where a side, two hanging stones and the break nearly met in a point; a
+  stone may now skip a neighbour it meets only deep inside (its wedge stays in its cell); and the skull did not fit
+  its faces, which came out as shields with a pointed foot (clear by 1.4 pixels). The rock was drawn a ninth bigger
+  and the hanging stones' and the break's places searched for (160 tries, scored by the shortest seam and the
+  skull's room): shortest seam 1.4 units, the skull 3.1 pixels clear. A flat top stone on four upright sides read as
+  a lid: the sides lean 9 to 13 degrees in and the top sits 16% under the egg.
+
+### How a stone is cut (`solid`, `stone`)
+
+Nothing here is a box. A part is the closed shape inside a set of planes (`solid`: every three planes' meeting
+point that is inside all the others, then each plane's corners in order) or round a set of points (`hull`), so any
+convex block with any cut is a few lines, and its faces come out flat, closed and wound by construction
+(`check_shapes` proves it). A Blockbench mesh face has four corners at most: a face of more is a fan of
+four-cornered ones in one picture (`as_mesh`).
+
+- **A stone is a wedge**: its face (on an egg 8.25 x 7 x 7.75, flatter underneath, a share off it either way so
+  neighbours step), a cut edge along every side that meets another stone, and its sides running in from the cuts to
+  ONE point toward the heart. A wedge is `4k - 2` triangles for `k` sides (20); with an inner face and sides that
+  stay apart it was `6k - 4` (30), and 15 stones cost more than 19 do now.
+- **Every cut meets the stone's side at one depth** (`BEVEL_DEEP`): each bevel is the plane through the face's edge
+  set in (`BEVEL_IN`) and the side's line that far under the face, so the cuts meet in clean corners. Cut by an
+  angle instead, each met its side at its own depth and every corner grew a sliver (edges 0.003 long).
+- **Only a real side is cut**: the cell is built first to see which stones it really touches. A bevel plane for a
+  stone on the far side of the rock cut a whole stone away.
+- **No seam is shorter than 2 units.** Where four stones nearly meet in a point, two of them share an edge a hair
+  long and its bevels are slivers. The rings are set so each ring's seams land in the middle of the next ring's
+  stones (six, six and six, each turned half a stone), and the break's points were lowered until every hanging
+  stone's seams were long enough (`edges` in the first rounds: print every shared edge before looking at a render).
+- **The break is stones that are not there**: seven ways under the rock (`BREAK`) take their cells and leave them
+  empty, so the hanging stones end on broken faces with no bevel.
+
+### Nothing shows through (`see_through.py`)
+
+In Blockbench, from below, daylight showed through a seam's corner: the offline pictures on a grey ground hid it.
+With the stones' points 4.3 from the middle and a small heart, the sides opened into channels between the heart and
+the skin, and 3.4% of the rays shot up through the rock from below met nothing. **Every stone's point is seated in
+the heart now** (2.6 from the middle, the heart 3.2 to a face: `check_apart`), so the sides are all but the seams'
+own planes and the heart closes them: 0.03%, at no triangle. Count rays; a picture shows a hole only from the one
+camera that lines up with it.
+
+### The paint
+
+- **Every face has its own picture** (`Picture`), the whole pixels round its corners, all of them painted: a
+  stone's face with its rows level, a side with its rows running along the seam (so the light in it is clean rows),
+  a crystal's with its root at the top.
+- **Stone**: the plan's cool blue-grey (`S`: its light, mid and dark are tones 2, 4 and 6), a face's tone by how
+  much it looks up, its top rows a tone lighter, a lighter pixel along its upper edges and a darker along its lower,
+  a chip here and there, a few pits (a dark pixel over a light one). On a skull's stone the lit rows end over the
+  skull, and the carved lip is lit under the skull only, never in its holes: the mark is the minigun's, to the pixel.
+- **The seams glow because the sides do**: a side is two rows of dark stone at the skin, then a warm one, then the
+  wings' amber deepening inward; a bevel's foot row is warm, where the light reaches it. Looked into straight, a seam
+  is amber with the heart's yellow behind it; from the side, dark.
+- **Rejected on the way** (my own rounds): the rock's layers as tilted stripes across every face (noise), a face's
+  lit part as a diagonal in two-pixel steps (a saw), crystals in one flat tone a face (paper triangles: now a paler
+  heart down each face, a deeper rim and root, the lit edge white-hot), the debris' tops in warm brown with an amber
+  rim (a sawn stump: plain stone, as the picked concept's), sides that were amber from the skin (the rock read as an
+  orange ball with plates on it), a 0.5 gap with stones hung 0.8 lower (the same).
+- **The mask** is the amber by how pale it is painted (`SHINE_TONES`, `SHINE_TINT` the class's amber): the heart, the
+  crystals, the shards and the insides of the seams; the stone and the skull not at all. `preview/glow.png`.
+
+### For when it goes into the game
+
+- Both go through `BlockyPack` as a gun goes (section 21), two entries. None in `guns.py` yet: how the pieces are
+  named there (stones, crystals and debris as `pieces`, or one `skin` with a bone a piece) waits for the forming and
+  the burst. `BoulderCore` takes `STAGES` (it is the throw's look; its damage is the balance's).
+- `muzzle` is the rock's middle (the whole of it is what leaves), so it needs `IsFlipped` as the Fireball does
+  (section 30). The palm is under it: the debris falls to 2.4 studs under the rock's middle, so the hold has to put
+  the rock ahead of the fist, not over it (`preview/held.png` is a size check with it there, not the hold).
+- Its meshes are wound in the file: `keep_winding`, and `check_winding.py` before an upload.
+
+### Checked, and not
+
+- Every build check: each part closed, flat and wound outward, no edge under half a unit; no two stones nearer than
+  the seam; every stone's point and every crystal's root seated in the heart; no crystal in or within 0.1 of a stone
+  or another crystal outside the heart; the debris 1.1 clear of everything; every face's corners inside its own
+  picture and every pixel painted; both skulls whole, upright, in the middle of their faces and 2.5 pixels clear of
+  their edges, the skull's tone nowhere else.
+- The pictures in `preview/`: beside the concept from its view, from every side, above, below, apart, the glow, over
+  an R6 body's palm at the game's size, the eight throws both ways, beside itself without bevels, the file as it opens.
+- In Blockbench 5.0.5: the tab against the file (38 of 38 meshes, 393 of 393 faces), all 393 faces looking outward
+  by `face.getNormal`, the standing rock's box the same as offline, the three clips read back (`burst`, `form` at
+  both ends, `float`), two offscreen pictures (the front, and from below and behind where the hole had been: closed).
+  After the small rock and the crystals' groups: `BoulderSmall` loaded as its own tab (17 of 17 meshes, 157 of 157
+  faces, all looking outward, 5 crystal groups); the boulder's new build loaded as **`Boulder (new build)`, a tab with
+  no path**, because the user's `Boulder` tab had unsaved work in it (eleven moves, undone) and was left as it was:
+  38 of 38 meshes, 393 faces outward, 7 crystal groups; `power` and `form` read back (a crystal 0.55 to 1 and 0.05
+  to 1 about its root, never moving; a stone 0.2 out at the 8th throw's opening). The `FreezeRay` and
+  `SharkLauncher` tabs were left as they were.
+- Not done before 2026-12-07's second half: the bake, the upload, the hold, the effects, its data (below).
+
+### Into the game (2026-12-07, on the user's word: "Upload the boulder ... and make its vfx and animations")
+
+```sh
+cd Assets/models/GunSources/BlockyPack      # both rocks go in as guns go (section 21): guns.py's `Boulder` and `BoulderSmall`
+python3 bake.py Boulder BoulderSmall        # 600 triangles in 38 meshes, 232 in 17; maps 256 x 293 and 256 x 89
+python3 check_winding.py Boulder BoulderSmall
+blender -b --factory-startup --python export.py -- Boulder BoulderSmall
+python3 upload.py Boulder BoulderSmall
+./build.sh Boulder BoulderSmall             # Assets/models/Guns/Mythic/Boulder.rbxm, BoulderSmall.rbxm
+```
+
+- **What the bake reads is `make_boulder.py`'s `bake_spec(name)`**: the rock's height with its crystals and debris as
+  its length (so the bake keeps the file's 0.2 studs a unit), its heart as muzzle and port, every element in the mask
+  (`shine`: only the amber is painted in `SHINE_TONES`, so the stone takes none), and **every group but the heart a
+  piece** (a `turn` of 0 about its own pivot: each is a Model with a `Pivot`, a crystal's at its root). The heart is the
+  Body, which `build_rbxm` requires. `BoulderSmall` is not a gun (no data file, as the flaming skull): its folder
+  `GunSources/BoulderSmall` holds a link to `Boulder/BoulderSmall.bbmodel`, as the bake reads `<made>/<made>.bbmodel`.
+- **The game never draws the tool's own model.** `BoulderController` hides it, and `boulderFx` builds every rock from
+  copies of the models' pieces (`shapeOf`: each piece in rock space, X the file's Y, Y its -X, Z its Z, so the skull of
+  `Stone01` faces the holder), formed, thrown and burst piece by piece. The data's `Length` is the bake's, so the tool
+  is the file's size.
+
+| Asset | Boulder | BoulderSmall |
+| --- | --- | --- |
+| Model (FBX, a mesh a piece) | 71640290732785 | 130586789350119 |
+| Colour map | Image 70657018454081 (Decal 135725443919206) | Image 131199306733728 (Decal 79337440444584) |
+| Mask | Image 90208622087332 (Decal 136199525658078) | Image 110663789752015 (Decal 87386361040293) |
+
+- Its 55 meshes are fetched for ror by `tools/ree/gunmeshes.py` (the films: VFX.md 81), and the films draw its pieces
+  with their real SurfaceAppearances (`Assets/effects/boulder/local_rock.luau`: the colour map and mask by path), so
+  the glow and the burnt tint are seen.
+- **Its stone is burnt darker by throw in the game, not in the texture**: `boulderFx` tints the stones' and debris'
+  SurfaceAppearance `Color` (a free write: Models.md 64) and raises the mask's EmissiveStrength, so one texture serves
+  all eight throws.
+- Checked: the bake, `check_winding` (0 findings), the export's pictures, the built files (Boulder 39 children: Frame,
+  Body and 37 pieces; BoulderSmall 18), both synced into the Lobby's Studio by Rojo, held and thrown at the range in a
+  playtest (VFX.md 81). Not checked in the engine: how the mask glows (ror draws none) and the pieces' cost in a crowd
+  of throwers.

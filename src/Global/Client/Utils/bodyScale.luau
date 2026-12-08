@@ -2,11 +2,14 @@
 -- server's own scaling (GlobalServer/Utils/bodySize: a class's size, set as a body loads) writes every part's place
 -- from its copy of the body, a few frames old, which pulls a moving body back. Here nothing leaves this client: each
 -- client grows the body itself, the body's own client too, whose physics it is.
+local wornLooks = require(script.Parent.wornLooks)
+
 local bodyScale = {}
 
 -- `character` at `size` (its Model scale: GetScale times what it should grow by). Scaled about its root, so the root
 -- stays where the body's physics has it (a loaded avatar's own pivot is its Head). The walk and the jump are put back
--- as they were: ScaleTo grows those too, and TimeController is their one writer.
+-- as they were: ScaleTo grows those too, and TimeController is their one writer. A held tool's model drawn outside the
+-- body (wornLooks) goes back in to be grown with it.
 function bodyScale.Set(character: Model, size: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -16,7 +19,9 @@ function bodyScale.Set(character: Model, size: number)
 	local primary = character.PrimaryPart
 	if root and root:IsA("BasePart") then character.PrimaryPart = root end
 
-	character:ScaleTo(size)
+	wornLooks.WithToolsIn(character, function()
+		character:ScaleTo(size)
+	end)
 
 	character.PrimaryPart = primary
 	if not humanoid then return end

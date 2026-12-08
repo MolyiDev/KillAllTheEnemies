@@ -7,6 +7,11 @@ export type THold = {
 	Grip: Vector3,
 	Blade: number,
 	Drop: Vector2,
+	-- Radians the gun's tip is carried up off the aim (the Shark Launcher's: it points the way its shark leaves).
+	Tilt: number?,
+	-- Radians the head is leaned toward the left shoulder, away from a gun carried against it (a shoulder launcher's
+	-- gunner's lean).
+	HeadRoll: number?,
 }
 
 -- An arm's shoulder as the hold aims it (Aim.Shoulder).
@@ -72,6 +77,8 @@ export type TRig = {
 	-- The Tool's weld into the right hand, found once per gun.
 	GripWeld: Weld?,
 	Hold: THold?,
+	-- The held gun is the Shark Launcher (its "Shark" hold): sharkAction is told it is held.
+	IsShark: boolean,
 	Raise: number,
 	-- Smoothed aim: pitch, yaw against the body, the torso's share of the yaw.
 	Pitch: number,

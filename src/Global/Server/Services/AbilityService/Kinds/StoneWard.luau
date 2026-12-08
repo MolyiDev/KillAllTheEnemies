@@ -1,6 +1,8 @@
 -- Stone Ward: a gargoyle statue dropped out of the sky where its Gargoyle aims (Statues). It lands as a blow, hurting
 -- what it lands among and throwing it out past its reach, then stands as a wall monsters bite (the field's ward) until
--- it is bitten through or its Gargoyle's ninth replaces it. With nowhere to stand it still lands as a blow, and breaks.
+-- it is bitten through or its Gargoyle's ninth replaces it. It never stands in another statue (wings and all) or a
+-- defense: aimed at one (the client sends the crosshair's point on it), or too close, it goes to the free spot nearest
+-- the aim, on the side aimed at (TField.WardSpot). With nowhere to stand it still lands as a blow, and breaks.
 -- While Awakening empowers it, it drops at once (EmpoweredDrop) and is free and quick (AbilityService).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Empower = require(script.Parent.Parent.Empower)
@@ -71,16 +73,27 @@ function StoneWard.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint
 	local root = caster.Root
 	local now = field.Clock()
 	local feet = getCharacterFeet(root, humanoid, 0)
-	local landing = field.Landing(feet, AbilitiesCore.ClampAim(root.Position, aimPoint, ability.Range))
-	local at = field.WardSpot(Vector3.new(landing.x, landing.y, landing.z))
-
-	-- It faces away from its Gargoyle, the way the crowd comes from; dropped at their feet, the way they look.
-	local away = (at - Vector3.new(feet.x, feet.y, feet.z)) * FLAT
+	local aim = AbilitiesCore.ClampAim(root.Position, aimPoint, ability.Range)
+	-- A point on a statue is taken down to its floor as it is: a landing looked for from up its side would be pulled
+	-- back toward the caster, off the side aimed at.
+	local under = Statues.At(aim)
+	local landing: Vector3
+	if under then
+		landing = Vector3.new(aim.X, under.At.Y, aim.Z)
+	else
+		local found = field.Landing(feet, aim)
+		landing = Vector3.new(found.x, found.y, found.z)
+	end
+	-- It faces away from its Gargoyle, the way the crowd comes from; dropped at their feet, the way they look. Turned
+	-- before its spot is looked for, as its wings take up room the way it faces.
+	local away = (landing - Vector3.new(feet.x, feet.y, feet.z)) * FLAT
 	local way = if away.Magnitude > 2 then away.Unit else (root.CFrame.LookVector * FLAT).Unit
+	local yaw = GargoyleCore.Yaw(way)
+	local at = field.WardSpot(landing, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw) or landing
 	local empower = Empower.Of(caster.Player, now)
 	local isQuick = empower ~= nil and (empower.Kinds == nil or empower.Kinds.StoneWard == true)
 	local drop = if isQuick then ability.EmpoweredDrop or ability.FlightSeconds or 0.2 else ability.FlightSeconds or 0.5
-	Statues.Drop(caster.Player, caster.InstanceId, ability, at, GargoyleCore.Yaw(way), now, drop)
+	Statues.Drop(caster.Player, caster.InstanceId, ability, at, yaw, now, drop)
 end
 
 function StoneWard.Step(now: number, _: number, _: number)

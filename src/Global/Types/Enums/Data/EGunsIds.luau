@@ -34,4 +34,7 @@ return table.freeze({
 	HarpoonGun = 50,
 	SkullStaff = 51,
 	FlareGun = 52,
+	FreezeRay = 53,
+	SharkLauncher = 54,
+	Boulder = 55,
 })

@@ -417,7 +417,6 @@ local function glider(spec: TSpec, metrics: TMetrics, scales: { () -> number }, 
 
 	return Components.Slab({
 		Kind = "Pink",
-		Marks = true,
 	}, {
 		Name = "Glider",
 		AnchorPoint = Vector2.new(0.5, 0.5),

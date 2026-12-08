@@ -5,10 +5,14 @@
 -- name stamps down into its band. Then what it gave prints out from under it a line at a time, each count rolling up
 -- and stamping (the Gems line's Gems burst on into the pill), a pass bought for good slaps on its FOREVER ribbon, the
 -- finale cheers the light and sweeps the card, and AWESOME! comes in. A press during the reveal lands it all at once.
+-- Its card's face is painted as its shop card is (Backdrop's theme) and its particles are the offer card's (Motes):
+-- a field over the screen behind the card that rushes on as the card lands and on the finale, and bursts off the card
+-- as it lands and on the finale and off each line as it stamps.
 --
 -- Every beat is a curve of the receipt's own clock against its plan (Receipts.Plan), which a press replaces; the
 -- controller plays the sounds and throws the Gems on the same plan. Built once per receipt.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -18,8 +22,11 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local Backdrop = require(script.Parent.Backdrop)
+local Motes = require(script.Parent.Motes)
 local Parts = require(script.Parent.Parts)
 local Receipts = require(script.Parent.Receipts)
 local Types = require(script.Parent.Types)
@@ -162,6 +169,18 @@ local Look = table.freeze({
 	LEAVE = 0.24,
 	LEAVE_SHRINK = 0.1,
 	LEAVE_STAGGER = 0.03,
+	-- The card's face is this much painted as it falls, all of it as it lands.
+	FACE_FALLING = 0.45,
+	-- The field of motes rushes on as the card lands, then on the finale: it travels this many seconds' worth more,
+	-- most of it in the first 1 / WHOOSH_RATE s.
+	WHOOSH = 1.4,
+	FINALE_WHOOSH = 0.9,
+	WHOOSH_RATE = 4.5,
+	-- The bursts: the card's on the finale bigger and thrown further than on the landing; a line's small and short.
+	FINALE_BURST = 64,
+	FINALE_THROW = 1.3,
+	ROW_BURST = 18,
+	ROW_THROW = 0.5,
 })
 
 -- Where a line waits until it prints: off the screen, never hidden with Visible.
@@ -429,19 +448,6 @@ local function card(view: TView): Frame
 	end)
 
 	local center = Vector2.new(size.X / 2, Layout.PICTURE_Y)
-	local back, front = Showcase.Build({
-		Look = receipt.Art,
-		Diameter = Layout.ART,
-		Floor = Layout.ART_FLOOR,
-		Accent = function(): Color3
-			return receipt.ArtAccent
-		end,
-		Shown = artShown,
-		CheeredAt = view.CheeredAt,
-		IsActive = always,
-	}, { Position = UDim2.fromOffset(center.X - edge, center.Y - edge) }, {
-		Position = UDim2.fromOffset(center.X - edge, center.Y - edge),
-	})
 	local function clipped(name: string, child: Frame?, zIndex: number): Frame?
 		if not child then return nil end
 		return create("Frame")({
@@ -455,9 +461,61 @@ local function card(view: TView): Frame
 		})
 	end
 
+	-- Behind the picture and over it: the face its shop card is painted with, or (the bench's Showcase look) the
+	-- Showcase look it stood in.
+	local behind, over
+	if Parts.Looks.Art == "Showcase" then
+		local back, front = Showcase.Build({
+			Look = receipt.Art,
+			Diameter = Layout.ART,
+			Floor = Layout.ART_FLOOR,
+			Accent = function(): Color3
+				return receipt.ArtAccent
+			end,
+			Shown = artShown,
+			CheeredAt = view.CheeredAt,
+			IsActive = always,
+		}, { Position = UDim2.fromOffset(center.X - edge, center.Y - edge) }, {
+			Position = UDim2.fromOffset(center.X - edge, center.Y - edge),
+		})
+		behind, over = { clipped("Art", back, 2) }, { clipped("ArtFront", front, 4) }
+	else
+		local layers = Backdrop.Build({
+			Look = Parts.Looks.Art,
+			Offer = receipt.Theme,
+			Section = receipt.Section,
+			Accent = function(): Color3
+				return receipt.Accent
+			end,
+			Size = Vector2.new(size.X - 2 * edge, size.Y - 2 * edge - Layout.BAND),
+			Edge = 0,
+			Shown = function(): number
+				return lerp(Look.FACE_FALLING, 1, artShown())
+			end,
+			IsActive = always,
+			Center = center - Vector2.one * edge,
+			IsCentered = true,
+			CheeredAt = view.CheeredAt,
+		})
+		behind = { clipped("Art", layers[1], 2) }
+		over = { clipped("ArtFront", layers[2], 4), clipped("ArtOver", layers[3], 4) }
+	end
+
 	local lookId = receipt.Look
-	local shown = if lookId
-		then GunPicture.Build(function()
+	local gunName = receipt.Gun
+	-- A gun swings in on the landing and sways on the receipt's clock, its barrel climbing as on its shop card.
+	local gunYaw = derive(function(): number
+		local t = now()
+		return 18 * math.sin(t * 0.9) + 30 * (1 - artShown())
+	end)
+	local shown = if gunName
+		then gunOf(gunName, gunYaw, Vector2.new(Layout.PICTURE * 2.1, Layout.PICTURE * 1.3), {
+			Name = "Picture",
+			Position = UDim2.fromOffset(center.X, center.Y),
+			ZIndex = 3,
+			create("UIScale")({ Scale = punch }),
+		})
+		elseif lookId then GunPicture.Build(function()
 			return GunPicture.FromEquipment(lookId)
 		end, {}, {
 			Name = "Picture",
@@ -479,7 +537,6 @@ local function card(view: TView): Frame
 	local face = Components.Card({
 		Accent = receipt.Accent,
 		Tint = 0.45,
-		Marks = true,
 		Band = Layout.BAND,
 		Tall = true,
 		GlowTransparency = glow,
@@ -487,9 +544,9 @@ local function card(view: TView): Frame
 		Name = "Face",
 		Position = UDim2.fromOffset(margin, margin),
 		Size = UDim2.fromOffset(size.X, size.Y),
-		clipped("Art", back, 2),
+		behind,
 		shown,
-		clipped("ArtFront", front, 4),
+		over,
 		Label({
 			Name = "Name",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -823,7 +880,6 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 		Components.FadeGroup("Continue", shown, { Size = UDim2.fromScale(1, 1) }, {
 			Components.Slab({
 				Kind = "Go",
-				Marks = true,
 				Brackets = hand.Rise,
 				GlowTransparency = function()
 					return Look.BUTTON_GLOW - Look.BUTTON_GLOW_LIGHT * hand.Light()
@@ -893,6 +949,56 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 		return Vector2.new(0.9, Look.SHADOW_ALPHA * (1 - Progress(t, current.SlamAt, Look.SHADOW_OUT)))
 	end)
 
+	-- The particles' clock: UiClock time every frame while the receipt is built, as the light behind turns. The
+	-- field's runs on ahead in a rush as the card lands and on the finale.
+	local clock = source(UiClock.Now())
+	local connection = RunService.Heartbeat:Connect(function()
+		clock(UiClock.Now())
+	end)
+	vide.cleanup(function()
+		connection:Disconnect()
+	end)
+	local fieldClock = derive(function(): number
+		local current, t = plan(), clock()
+		local landed = math.max(t - current.SlamAt, 0)
+		local cheered = math.max(t - current.FinaleAt, 0)
+		return t
+			+ Look.WHOOSH * (1 - math.exp(-Look.WHOOSH_RATE * landed))
+			+ Look.FINALE_WHOOSH * (1 - math.exp(-Look.WHOOSH_RATE * cheered))
+	end)
+	local moteTheme = Motes.ThemeOf(receipt.Theme, receipt.Section)
+
+	local cardRect = place.CardCenter - Layout.CARD / 2
+	local bursts: { Motes.TBurst } = {
+		{
+			At = function(): number
+				return plan().SlamAt
+			end,
+			Position = cardRect,
+			Size = Layout.CARD,
+		},
+		{
+			At = function(): number
+				return plan().FinaleAt
+			end,
+			Position = cardRect,
+			Size = Layout.CARD,
+			Count = Look.FINALE_BURST,
+			Throw = Look.FINALE_THROW,
+		},
+	}
+	for index, home in place.Rows do
+		table.insert(bursts, {
+			At = function(): number
+				return plan().Rows[index].StampAt
+			end,
+			Position = home - Layout.ROW / 2,
+			Size = Layout.ROW,
+			Count = Look.ROW_BURST,
+			Throw = Look.ROW_THROW,
+		})
+	end
+
 	local center = place.CardCenter
 	local back, front = Showcase.Build({
 		Look = "Rays",
@@ -937,6 +1043,14 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			end,
 			Activated = actions.Press,
 		}),
+		-- Over the dim, behind the light and the card; never shrunk with them, so it fills the screen.
+		create("Frame")({
+			Name = "Field",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 2,
+			Motes.Field(moteTheme, fieldClock, dim),
+		}),
 		-- Everything else, shrunk about the place's pivot when it is taller than the room.
 		create("Frame")({
 			Name = "Stage",
@@ -944,7 +1058,7 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			Position = UDim2.fromOffset(place.Pivot.X, place.Pivot.Y),
 			Size = UDim2.fromOffset(Layout.DESIGN.X, Layout.DESIGN.Y),
 			BackgroundTransparency = 1,
-			ZIndex = 2,
+			ZIndex = 3,
 			create("UIScale")({ Scale = place.Scale }),
 			back,
 			front,
@@ -969,6 +1083,14 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 			rows,
 			card(view),
 			continueButton(view, actions),
+			-- Over everything they are thrown off.
+			create("Frame")({
+				Name = "Bursts",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 22,
+				Motes.Bursts(moteTheme, clock, bursts),
+			}),
 		}),
 	}
 end

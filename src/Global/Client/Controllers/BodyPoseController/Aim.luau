@@ -214,7 +214,7 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	local grip = if isFirstPerson then Tune.HOLD_FIRST_PERSON else hold.Grip
 	local barrel = frame * ((grip + Vector3.new(0, -lowered * Tune.RAISE_DROP, rig.Kick * Tune.KICK_BACK)) * scale)
 	local aimed = CFrame.lookAt(barrel, aimPoint, frame.UpVector)
-		* CFrame.Angles(rig.Kick * Tune.KICK_MUZZLE - lowered * Tune.RAISE_TILT, 0, 0)
+		* CFrame.Angles((hold.Tilt or 0) + rig.Kick * Tune.KICK_MUZZLE - lowered * Tune.RAISE_TILT, 0, 0)
 	local gun = aimed * CFrame.new(-grips.Barrel)
 
 	-- The gun stays where the hold puts it while both hands can reach it with their arms slid out of (or into) the

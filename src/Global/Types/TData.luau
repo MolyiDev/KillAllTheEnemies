@@ -486,6 +486,9 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- (Client/Utils/fireballMotion); a `Tip` as "Melee".
 -- "Cannon": a fat cannon on the right shoulder, its back beside the head (the Laser Cannon): the Launcher's carry with
 -- the barrel's line further out and higher, and the body turned further off the aim, so its pack clears the head.
+-- "Shark": the Shark Launcher on the right shoulder, carried as "Cannon" in third person; first person it is drawn
+-- smaller, lower and further right, so the shark's fin stands clear under the crosshair and its cylinder is cut by the
+-- corner.
 -- "Staff": held upright in the right hand, cast from its head, posed by its own code (Client/Utils/staffMotion); a
 -- `Tip` as "Melee", where its bolts leave.
 -- "Cup": a dice cup held mouth up in the right hand, shaken and slammed forward, posed by its own code
@@ -500,12 +503,16 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- (Client/Utils/axeMotion); a `Tip` as "Melee", at its spike.
 -- "Skull": a long staff carried upright in one hand and planted by its foot, its skull's jaws at the crowd, posed by its
 -- own code (Client/Utils/skullStaffMotion); a `Tip` as "Melee", between its fangs.
+-- "Rock": a rock floating over the open right palm raised beside the body, heaved down the aim, posed by its own code
+-- (Client/Utils/boulderMotion), the rock drawn by its own effects (Client/Utils/boulderFx); a `Tip` as "Melee".
 export type TGunHold =
 	"Rifle"
 	| "Pistol"
 	| "Heavy"
 	| "Launcher"
 	| "Cannon"
+	| "Shark"
+	| "Rock"
 	| "Book"
 	| "Melee"
 	| "Throw"
@@ -559,6 +566,8 @@ export type TGunSpell =
 	| "Chop"
 	| "Harpoon"
 	| "Skulls"
+	| "Shark"
+	| "Boulder"
 
 -- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
 -- lay a debuff on that kind's hits (TEquipmentMark).
@@ -691,6 +700,15 @@ export type TGunPuddle = {
 -- survivor is shoved `Knockback` studs out of it (TGun.Knockback). It flies `Speed` studs a second until it meets a body,
 -- then drags its load at HarpoonCore's DRAG_SPEED. One is out at a time: the next shot waits for it to be reeled home
 -- (HarpoonCore.HomeAfter), the gun's FireInterval being the least between two.
+-- A shark launched at the aim (TGun.Spell "Shark", the Shark Launcher's, SharkCore): it leaves at `Speed` studs a second,
+-- slowing, and arcs down nose first into the ground where it was aimed, biting every body it flies through for
+-- `PassShare` of Damage, and its dive bites everything within SplashRadius for Damage, tossing the survivors out of it by Knockback (TGun.Knockback). Every
+-- SharkCore GIANT_EVERY-th shot is the giant shark.
+export type TGunShark = {
+	Speed: number,
+	PassShare: number,
+}
+
 export type TGunHarpoon = {
 	Speed: number,
 	Most: number,
@@ -728,6 +746,10 @@ export type TGun = {
 	-- A shot's damage, split between its pellets.
 	Damage: number,
 	FireInterval: number,
+	-- Seconds a shot charges before it fires (the Freeze Ray's): the trigger held begins it, let go before it ends it
+	-- fizzles, and the client fires as it ends (WeaponController). Inside FireInterval: held, a charge begins that long
+	-- before the next shot is allowed, so the shots stay FireInterval apart.
+	Charge: number?,
 	Pellets: number,
 	SpreadDeg: number,
 	-- Degrees between neighbouring pellets laid in a flat row across the view (GunsCore.PelletDirections), each
@@ -840,11 +862,17 @@ export type TGun = {
 	-- FireballController. "Dice" is the Dice Cup's (DiceCore): two dice tossed out of the cup roll along the floor,
 	-- hitting what they roll through, and each blows where it stops by the face it shows; doubles fuse into one giant
 	-- die that drops on the spot; drawn by DiceController. "Harpoon" is the Harpoon Gun's (HarpoonCore, TGunHarpoon):
-	-- a harpoon that carries what it skewers to where it stops and slams it there; drawn by HarpoonController.
+	-- a harpoon that carries what it skewers to where it stops and slams it there; drawn by HarpoonController. "Shark" is
+	-- the Shark Launcher's (SharkCore, TGunShark): a shark launched level that bites what it flies through and dives into
+	-- the ground at the aim in a bite; drawn by SharkController. "Boulder" is the Boulder's (BoulderCore): a rock bigger
+	-- every throw up to the 8th, which goes through its first few bodies and bursts in the next; a press timed as the rock
+	-- forms throws it at once, bigger; drawn by BoulderController.
 	Spell: TGunSpell?,
 	Puddle: TGunPuddle?,
 	-- "Harpoon"'s numbers (TGunHarpoon).
 	Harpoon: TGunHarpoon?,
+	-- "Shark"'s numbers (TGunShark).
+	Shark: TGunShark?,
 	HoleDamage: number?,
 	-- Its other looks, and on a record GunsCore.Look hands out, the Name of the one it is in.
 	Skins: { TGunSkin }?,

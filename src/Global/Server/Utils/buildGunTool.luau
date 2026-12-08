@@ -2,7 +2,7 @@
 -- grip facing out of the barrel (GunsCore.FindAxes), a Muzzle attachment at its tip and a Port where its casing
 -- leaves, when the model names one. Each child Model named in GunsCore.PIECES (its PrimaryPart the piece's body) is
 -- one piece on a Weld of that name, which the clients move (Client/Utils/gunAction, gunSpin). A book (Hold "Book") is
--- built apart (buildBook). A melee weapon (Hold "Melee") or a thrown one ("Throw", "Cast") fires nothing, and a staff
+-- built apart (buildBook). A melee weapon (Hold "Melee") or a thrown one ("Throw", "Cast", "Rock") fires nothing, and a staff
 -- ("Staff", "Skull"), a box on the shoulder ("Shoulder"), a guitar ("Guitar"), a whip ("Whip") or an axe ("Axe") poses itself:
 -- its tip is a `Tip`, not a Muzzle, so no gun hold takes it (its own code poses it).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -122,6 +122,7 @@ return function(gun: TData.TGun): Tool?
 	muzzle.Name = if gun.Hold == "Melee"
 			or gun.Hold == "Throw"
 			or gun.Hold == "Cast"
+			or gun.Hold == "Rock"
 			or gun.Hold == "Staff"
 			or gun.Hold == "Cup"
 			or gun.Hold == "Shoulder"

@@ -145,8 +145,15 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		table.insert(placed, { Build = build, X = x, Top = top, Size = size, Extra = extra })
 	end
 
-	-- FEATURED: one card across the row turning through the class bundles.
+	-- FEATURED: the store's exclusive weapon on a card of its own, then one card across the row turning through the
+	-- class bundles.
 	header(1)
+	if Parts.IsShown(ShopCore.ByName.SharkLauncher) then
+		place(function(spec)
+			return Cards.Shark(state, actions, spec)
+		end, 0, y, CardLayout.FEATURED)
+		y += CardLayout.FEATURED.Y + Layout.GAP
+	end
 	place(function(spec)
 		return Cards.Hero(state, actions, spec)
 	end, 0, y, CardLayout.FEATURED)

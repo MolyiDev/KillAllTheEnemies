@@ -558,7 +558,6 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 			Kind = function()
 				return if isLive() then "Go" else "Off"
 			end,
-			Marks = true,
 			GlowTransparency = function()
 				if not isLive() then return 1 end
 				return 0.6 - 0.3 * hand.Light()

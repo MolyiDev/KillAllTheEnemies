@@ -50,9 +50,13 @@ return function(Context)
 	-- there is no bank here, so the controller's require never came back and no viewmodel was built.
 	Context.StandIn(ReplicatedStorage.GlobalShared.Core.SoundsCore, "return { FindNamed = function() return nil end }")
 	-- The camera's controller, stood in: the script below is the camera, and writes the view it would publish.
-	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts") or Instance.new("Folder")
-	playerScripts.Name = "PlayerScripts"
-	playerScripts.Parent = Players.LocalPlayer
+	-- ree gives the player a PlayerScripts of its own since 0.22, and its Parent is locked: make one only if there is none
+	local playerScripts = Players.LocalPlayer:FindFirstChild("PlayerScripts")
+	if not playerScripts then
+		playerScripts = Instance.new("Folder")
+		playerScripts.Name = "PlayerScripts"
+		playerScripts.Parent = Players.LocalPlayer
+	end
 	local running = scripts.GlobalClient:Clone()
 	running.Parent = playerScripts
 	Context.StandIn(running.Controllers.CameraController, "return { AimCFrame = CFrame.identity }")

@@ -299,7 +299,6 @@ local function claimButton(motion: TCardMotion, press: () -> ()): TextButton
 		}),
 		Components.Slab({
 			Kind = "Go",
-			Marks = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
 			end,

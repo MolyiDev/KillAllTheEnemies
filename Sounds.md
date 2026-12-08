@@ -1919,6 +1919,84 @@ round machinery is loaded by path. What it added to the method:
     wing pack is the gap (Bonson's WINGS on A Sound Effect has a designed gargoyle set of 15 single flaps, dragons in
     four sizes and 1,240 dry source flaps; Systematic Sound's Wings In Motion 01 is the dry foley alternative).
 
+### The Freeze Ray (2026-12-07, `Assets/sounds/Review/FreezeRay/`, three rounds, 7 cues and 31 files shipped)
+
+Seven moments: the charge (0.7 s, riding the gun, cut at the shot or the fizzle), the fizzle, the shot (the data's
+`Sound`), a body frozen through, thawed, shattered, and each shard into a body (`Client/Utils/freezeSounds` on
+`freezeFx`'s hooks, `OnCharge`, `OnChargeEnd` and `OnFizzle` added for it). Judged on the effect's preview scripted for
+the sounds (`scene.luau`: freezeFx's own hooks print the beats). The README has every candidate, the picks and the
+levels. What it added to the method:
+
+- **A moment within 60 ms of another is carried by it, even far away**: the ray reaches every body on its line 0.06 s
+  after the boom, so the shot carries the crack and each body plays the game's own hit; no Crack cue.
+- **A charge ends drawn in**: its take falls 26 dB over its last 0.09 s with the crystal's held breath, so the boom
+  lands out of a breath and the rise is never cut at its top (the Double Axe's "snaps at the final"). Rebuilt on the
+  liked layer: round 1's a ("good but as alone is not enough") with the ice gun's own tail reversed under it (f).
+- **A layer laid "under" can vanish by where it is cut, not its level**: the fizzle's power-down was unheard at 8, 3 and
+  0 dB under. `from_peak` cut it from its loudest 5 ms and faded it 0.1 s later, which kept only its dull low end: its
+  bright wobble sits 0.15-0.45 s into the file and its fall 0.5-0.7 s in. Played whole from its start and leading (the
+  crumble 6 dB, the puff 9 dB under it), it was picked. Before raising a layer the user cannot hear, trace its level
+  and brightness over time in the take as built.
+- **A glittering beam over an ice blast takes the ice**: "the beam takes all the ice / frost sounds" at 7 dB under the
+  head. The shot ships without it.
+- Checked in a Lobby playtest (a client probe took the gun at a booth): the charge cloned on the Handle at each press
+  and cut 0.69 s later at each shot, the shot pooled, a 0.35 s press fizzled and cut its charge; the range's dummies
+  die to one ray, so freeze, thaw, shatter and shard were driven through the real freezeFx on dummy ids (three freezes
+  at once played one Freeze, two shards one Shard). All 31 takes passed moderation (`PreloadAsync`: Success). Not
+  heard there, and not in a match.
+
+### The Shark Launcher (2026-12-08, `Assets/sounds/Review/SharkLauncher/`, three rounds, 9 cues and 34 files shipped)
+
+Ten moments: the launch, the flight (a loop riding each shark), a bite on its way, the dive, the reload and the shark's
+voice, the giant's launch, dive and voice its own (`Client/Utils/sharkSounds` on SharkController's hooks). Judged on the
+effect's own preview patched to print every beat (`patch_scene.py`: it runs `Assets/effects/shark/preview_shark.luau`
+with its hooks wrapped, so the effect session's film stays theirs). The README has every candidate, the picks and the
+levels. What it added to the method:
+
+- **A sound that follows how big the thing is**: the shark grows as it flies and its bite is `SharkCore.Power` (0.6 to
+  1.3), which the effect session passed to Pass and Dive on request. A dive's Volume and PlaybackSpeed follow it and
+  a depth layer swells in past 1.0; the review lays the same rule (`make_round1`'s POWER tables), and the film puts near
+  and far dives side by side.
+- **"Acute" is high-pitched, and it can be measured**: the spectral centroid of a voice's first 150 ms. The user sent
+  back every snarl at 2.3-4.9 kHz ("they don't need acute sounds") and a giant's roar starting at 3.1 kHz ("too acute the
+  first part"); the pick starts at 1.7 kHz. **"Like underwater" is a voice with no air**: round 2's Deep One growls held
+  0.01-0.03 of their spectrum over 4 kHz; the pick holds 0.16. Score both before offering a creature's voice.
+- **A normal thing can stay silent while its big version speaks**: the normal shark has no voice (offered as "No Voice",
+  picked), only the giant snarls; size is told by the voice, as by the slowing (the giant is its set's sounds at 0.8).
+- **A loop that rides a moving thing** is a Looped Sound on an Attachment the module moves each Step (a `getAt` from the
+  fx), started at a random point of a 20 s loop so its many short flights never repeat, faded in and out by its own
+  Volume; a voice on the same holder rings on where the thing went in, let go after a cap (an asset that never loads
+  never ends).
+- Checked in a Lobby playtest (README, "Shipped"); bites on the way and the depth layer were not played in Studio.
+
+### The Boulder (2026-12-08, `Assets/sounds/Review/Boulder/`, four rounds, 15 cues and 62 files shipped)
+
+Twelve moments (the throw in two sizes, the burst in three: one recipe played bigger): the heart lighting, each stone
+torn from the floor and snapping into the rock, the crystals growing, the timed press's window, Perfect and Crack (the
+holder's own presses), Snap (a timed rock thrown, heard by everybody), the throw riding the rock and cut where it
+bursts, a body ploughed through, the burst and each piece's bounce. boulderFx plays nothing and calls one hook,
+`boulderFx.OnCue(cue, at, stage, part)`; `Client/Utils/boulderSounds` plays the bank on it. Judged on the
+effect's preview scripted for the sounds (`scene.luau`: all eight throws, timed and early presses, the boulder
+flattening a lane). The README has every candidate, the picks and the levels. What it added to the method:
+
+- **The library's rock is spent**: the Gargoyle, the Minotaur and the Double Axe took most recorded stone. The round
+  built stone from zapsplat's brick packs (`Bricks/`, never opened before) and Epic Stock Media's Fantasy Game stone,
+  earth, lava and meteor sets; `hollow.py` kept FilmCow's rocks out (they ring 15-34 dB at one pitch).
+- **A "well done" sound must not fall in pitch.** Snap was sent back three times: designed stone was "not satisfying",
+  a sci-fi shield deflect "underwhelming", sci-fi power-ups and an anime crunch "too retroish", and 344 Audio's
+  jump-start drop "good but sounds like something bad". Measured, that drop is a downer: its brightness falls from 1.7
+  to 0.6 kHz over 1.5 s, the shape of a power failing. Taken: its first 0.3 s (the punch, level at 1.6-1.75 kHz) cut
+  before the fall, with Gamemaster's harnessed magic rising out of it at the punch's level (brightness climbing 3.6 to
+  6.6 kHz). For a reward, trace each layer's brightness over time and keep only what holds or climbs.
+- **"Missed" reads as a game's "no", not as material.** A debuff, a crumble and a trickle "doesnt hear as a missed";
+  taken: a designed low dark deny, a glass smash with an error tone under it, a lighter's spark that fails to catch
+  and a flame blown out as the glow dims.
+- **"Like the Fireball" is a pointer to its recipe, by the user's word.** The ignite was rebuilt as torch flames lit
+  on the beat and roaring 0.12 s later, with the Fireball cast's own torch family (its unshipped siblings, allowed by
+  name in `make_round2.ALLOW`) and no throw in it ("like the cast of the fireball but without a cast").
+- Checked in a Lobby playtest by a client probe logging every Boulder Sound by asset id as it played (README); not
+  heard there and not played in a match.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,
@@ -1985,5 +2063,19 @@ round machinery is loaded by path. What it added to the method:
   rattling down: the library's only teeth clacking), each zip beside its folder. zapsplat's Demonic Screeching pack
   was already `Monsters/Demonic Screeching`, byte for byte. No pack of skull or bone knocks was bought: the user, "we
   have a lot of impacts for the bone / skull hits, there is not really that much difference".
+- On 2026-12-07, for the Shark Launcher (zapsplat, the user's downloads): `Water/`, one folder a pack, each zip beside
+  it: watery whooshes (14 designed: slaps, risers, a sudden deep plunge, a heavy splash, a surface shockwave), stone
+  splashes, a large stick, a plastic bag and a metal canister in water (drops, throws, drags, submerges with bubbles,
+  lifts out), deep water moved at its surface, a bucket poured and knocked over onto grass, gravel, concrete and
+  decking, a small waterfall (12 recordings of one to two and a half minutes at 96 kHz: steady rushes that loop) and
+  underwater (an underwater explosion, heavy things set down, air let out under water, bubble rises, swims and scuba
+  passes, hydrophone splashes, designed underwater whooshes, deep ambiences). The `sp_pack_water_whooshes_and_textures`
+  zip is the seven Slava Pogorelsky files already in `Whooshes/Water`, byte for byte: only its zip was kept, beside
+  that folder. Still no recording of a shark or of a bite in water.
+- On 2026-12-07, for the Shark Launcher's voice: `Monsters/Abyssal Horror SFX Vol.1` (Ririsaurus, the user's download,
+  its rar beside it in `Monsters/`): 19 MP3s at 44.1 kHz of a "Deep One" sea creature, short grunts and growls, long
+  frothy growls, groans, rumbles (nearly all sub) and two descending calls. Commercial use allowed, no redistribution,
+  credit optional (`Ririsaurus_Asset_USAGE.txt`). The library's other fish or sea creature voices are Fusehive's
+  `FISH or REPTILE` kinds (the Large ones were T-Rex candidates) and one Vox Bestiae aquatic gurgle.
 - Local Stable Audio is not installed (the repo is absent and its weights are gated). ElevenLabs can generate loops
   up to 5 s but costs credits: ask first.

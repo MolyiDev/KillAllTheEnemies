@@ -10,6 +10,7 @@ local Conch = require(ReplicatedStorage.Packages.conch)
 local gunFx = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.gunFx)
 local pistolBenchLooks = require(script.Parent.Parent.Parent.Utils.pistolBenchLooks)
 local tracers = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.tracers)
+local wornLooks = require(script.Parent.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -118,7 +119,7 @@ local function newGun(parent: Instance): (Model, Attachment)
 	if tool and pistol and tool.Name == pistol.Name and tool:FindFirstChild("Handle") then
 		-- The whole Tool, never its Handle alone: a cloned weld keeps pointing outside the clone, so a Handle cloned on
 		-- its own stays welded to the player's gun, and anchoring and aiming it dragged the player along.
-		local copy = tool:Clone()
+		local copy = wornLooks.CloneTool(tool)
 		for _, descendant in copy:GetDescendants() do
 			if
 				descendant:IsA("JointInstance")

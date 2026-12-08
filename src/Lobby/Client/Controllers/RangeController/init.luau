@@ -37,6 +37,7 @@ local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local gunFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gunFx)
 local boltFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.boltFx)
 local flareFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flareFx)
+local freezeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.freezeFx)
 local decoyFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.decoyFx)
 local foamFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.foamFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
@@ -150,6 +151,8 @@ type TBody = {
 	-- Set in foam (Bodies.SetStiff): the colour its Flash rests lit in, over a debuff's tint (DebuffsCore.TINTS).
 	Stiff: Color3?,
 	Tint: Color3?,
+	-- The fill its tint rests at (a chill's deepens as it builds: DebuffsCore.ChillTint).
+	TintFill: number,
 	FlinchAt: number,
 	Away: Vector3,
 	DownAt: number,
@@ -193,6 +196,8 @@ local abilityColumn = Abilities.New(state)
 local bodies: { [number]: TBody } = {}
 -- Each debuffed dummy's debuffs, by name, and the os.clock each runs out at; and when they were last looked at.
 local debuffsOn: { [number]: { [TData.TDebuff]: number } } = {}
+-- Each chilled dummy's level as last told (DebuffsCore.ChillLevel, THROUGH frozen), for its tint.
+local chillLevels: { [number]: number } = {}
 local nextDebuffCheckAt = 0
 -- What the rigs are made from (nil until the stand-in's rig is in the place), the dummies killed into ragdolls, whether
 -- the range is drawn (its rigs' clips play), and when the last frame was.
@@ -310,31 +315,18 @@ local actions: Types.TRangeActions = {
 
 -- ============================== Dummies ==============================
 
--- The place's own dummy, hidden on this client: its rig is drawn in its place.
-local function hideDummy(dummy: RangeCore.TDummy)
-	for index, part in dummy.Parts do
-		if not dummy.IsBody[index] then continue end
-		part.LocalTransparencyModifier = 1
-		for _, child in part:GetDescendants() do
-			if child:IsA("SurfaceGui") then
-				child.Enabled = false
-			elseif child:IsA("Decal") then
-				child.LocalTransparencyModifier = 1
-			end
-		end
-	end
-end
-
 -- The fill the dummy's Flash rests at between hits: lit in foam's colour, a debuff's tint, or unseen.
 local function restOf(body: TBody): number
-	return if body.Stiff then Tune.STIFF_TRANSPARENCY elseif body.Tint then DebuffsCore.TINT_TRANSPARENCY else 1
+	return if body.Stiff then Tune.STIFF_TRANSPARENCY elseif body.Tint then body.TintFill else 1
 end
 
 -- A debuff's tint on the dummy's own Flash (DebuffsCore.TINTS: no new Highlight), resting lit in it under foam's
 -- colour, or taken off with nil.
-local function setTint(body: TBody, color: Color3?)
-	if body.Tint == color then return end
+local function setTint(body: TBody, color: Color3?, fill: number?)
+	local rest = fill or DebuffsCore.TINT_TRANSPARENCY
+	if body.Tint == color and body.TintFill == rest then return end
 	body.Tint = color
+	body.TintFill = rest
 	if body.Stiff then return end
 	local flash = body.Rig.Flash
 	flash.FillColor = color or Tune.FLASH_COLOR
@@ -349,16 +341,24 @@ local function refreshTint(index: number, now: number)
 		debuffsOn[index] = nil
 		return
 	end
-	local color = nil
+	local color, fill = nil, nil
 	for _, tint in DebuffsCore.TINTS do
 		local untilAt = debuffs[tint.Debuff]
 		if untilAt and untilAt > now then
 			color = tint.Color
+			-- A chill deepens as it builds (DebuffsCore.ChillTint).
+			local level = chillLevels[index]
+			if tint.Debuff == "Chill" and level then
+				color, fill = DebuffsCore.ChillTint(level, tint.Color)
+			end
 			break
 		end
 	end
-	if not color then debuffsOn[index] = nil end
-	setTint(body, color)
+	if not color then
+		debuffsOn[index] = nil
+		chillLevels[index] = nil
+	end
+	setTint(body, color, fill)
 end
 
 -- The chest of the dummy of `index` as it is drawn now; nil while it is down.
@@ -379,7 +379,6 @@ local function gather()
 	kit = made
 
 	for _, dummy in dummies do
-		hideDummy(dummy)
 		local rig = Rigs.New(made)
 		Rigs.Place(made, rig, dummy.Home)
 		Rigs.Show(made, rig, isDrawingBodies)
@@ -400,6 +399,7 @@ local function gather()
 			IsFlashing = false,
 			Stiff = nil,
 			Tint = nil,
+			TintFill = DebuffsCore.TINT_TRANSPARENCY,
 			FlinchAt = -math.huge,
 			Away = Vector3.zero,
 			DownAt = -math.huge,
@@ -417,6 +417,7 @@ local function gather()
 	gunFx.FloorParams = params
 	boltFx.FloorParams = params
 	flareFx.FloorParams = params
+	freezeFx.FloorParams = params
 	laserFx.SightParams = params
 	EnemyImpacts.SetFloorParams(params)
 	decoyFx.SetFloorParams(params)
@@ -530,13 +531,10 @@ local function drawBodies(now: number, made: Rigs.TKit)
 		local wasAtRest = body.IsAtRest
 		body.IsAtRest = isAtRest
 		if not (isAtRest and wasAtRest) then EnemyWorld:set(body.Entity, Components.CFrame, feet) end
-		-- The place's own dummy (hidden, its stand seen) keeps to its rail.
 		if dummy.SwayStuds > 0 then
-			for index, part in dummy.Parts do
-				count += 1
-				moveParts[count] = part
-				moveFrames[count] = feet * dummy.Offsets[index]
-			end
+			count += 1
+			moveParts[count] = dummy.Stand
+			moveFrames[count] = feet * dummy.StandOffset
 		end
 
 		if not isDrawn then continue end
@@ -785,7 +783,9 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 
 	-- A dummy the Spatula batted flies whole, however hard the blow was; an overkill bursts and leaves no body.
 	local launch = launches.Take(feet.Position)
-	local isOverkill = outcome == 2 and not launch
+	-- One killed frozen through comes apart in ice, however light the blow (freezeFx).
+	local isShattered = not launch and freezeFx.IsFrozen(index, TimeCore.EnemyClock)
+	local isOverkill = (outcome == 2 or isShattered) and not launch
 	local made = kit
 	local rig = body.Rig
 	bodyDown(index, body, feet.Position)
@@ -798,8 +798,10 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 		body.Rig = Rigs.New(made)
 		body.IsFlashing = false
 	end
+	if isShattered then freezeFx.Shatter(index) end
 	-- Its debuffs died with it (RangeService): it stands back up clean.
 	debuffsOn[index] = nil
+	chillLevels[index] = nil
 	setTint(body, nil)
 	if isOverkill then
 		EnemyImpacts.EmitOverkill(body.Look, chest, aim, from)
@@ -817,10 +819,11 @@ end)
 
 -- A debuff laid on these dummies, or kept up, for `seconds` more: their tint, and a burning one's flames (flareFx, on
 -- the enemy clock its flames run on).
-ServerNetworkRange.Debuffed.On(function(indices: { number }, debuffId: number, seconds: number)
+ServerNetworkRange.Debuffed.On(function(indices: { number }, debuffId: number, level: number, seconds: number)
 	local debuff = DebuffsCore.NAMES[debuffId]
 	if not debuff then return end
 	local now = os.clock()
+	local isThrough = debuff == "Chill" and level >= DebuffsCore.THROUGH
 	for _, index in indices do
 		local body = bodies[index]
 		if not body or body.IsKilled then continue end
@@ -829,19 +832,30 @@ ServerNetworkRange.Debuffed.On(function(indices: { number }, debuffId: number, s
 			debuffs = {}
 			debuffsOn[index] = debuffs
 		end
-		debuffs[debuff] = math.max(debuffs[debuff] or 0, now + seconds)
+		-- Frozen through, the chill's time is the brittle's (DebuffsController's).
+		debuffs[debuff] = if isThrough then now + seconds else math.max(debuffs[debuff] or 0, now + seconds)
+		if debuff == "Chill" then
+			chillLevels[index] = level
+			local enemyNow = TimeCore.EnemyClock
+			freezeFx.Chilled(index, DebuffsCore.LevelShare(level), enemyNow + seconds, isThrough, enemyNow)
+		end
 		refreshTint(index, now)
 		if debuff == "Burn" then flareFx.Burning(index, TimeCore.EnemyClock + seconds) end
 	end
 end)
 
 -- A full shock struck from one dummy to others (arcs between their chests), or a fire caught or passed on from it to
--- them (a ball of flame leaping onto each), as DebuffsController draws a match's. A shatter has no look of its own.
+-- them (a ball of flame leaping onto each), or a frozen one shattered into them (shards of ice), as DebuffsController
+-- draws a match's.
 ServerNetworkRange.DebuffBurst.On(function(debuffId: number, from: number, indices: { number })
 	local debuff = DebuffsCore.NAMES[debuffId]
 	-- A fire caught by dummies round a burning one comes several at once; one passed on comes alone.
 	if debuff == "Burn" then
 		flareFx.Leap(from, indices, #indices > 1)
+		return
+	end
+	if debuff == "Chill" then
+		freezeFx.Shards(from, indices)
 		return
 	end
 	if debuff ~= "Shock" then return end

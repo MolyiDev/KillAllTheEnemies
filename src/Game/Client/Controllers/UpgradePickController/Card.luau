@@ -142,7 +142,6 @@ local function front(state: TCardState): Frame
 		Accent = accent,
 		Tint = Layout.TINT,
 		Tall = true,
-		Marks = true,
 		Brackets = true,
 		-- His chosen card wears a white frame where the brackets stand: they close into it.
 		BracketsClosed = function()
@@ -264,7 +263,6 @@ local function back(state: TCardState): Frame
 		Accent = BACK_ACCENT,
 		Tint = 0.3,
 		Tall = true,
-		Marks = true,
 		Brackets = true,
 	}, {
 		Name = "Back",

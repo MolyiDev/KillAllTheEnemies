@@ -228,10 +228,12 @@ lune run tools/lobby/range_front.luau /tmp/old.rbxl Assets/models/Lobby/Range/Ra
   52-stud panel at 5.8 times the mesh. No plugin writes `MeshPart.MeshId`, so `range_front.luau` writes the whole
   front as a model, uploaded (`upload_asset`, Model) and put in with `insert_model`; the first sign was a yellow
   TextLabel on a black plate and was rejected. A Model asset cannot be archived: every upload stays in the group.
-- **Dummies stood by script** go under `Range.Targets` as copies of `Target7`, numbered on (RangeCore names a dummy by
-  the number in its name): the three hordes at the back (`range_hordes.py`, Target13 to 33) and the three biters just
-  past the counter between the booths' lanes (`range_biters.py`, Target34 to 36, `RangeCore.BITERS`), which strike at
-  a player leaning on the counter in front of them. A booth stays out of every biter's reach (13.7 against 6.5).
+- **Dummies stood by script** go under `Range.Targets` as copies of `Target7` (a Model holding only its `Stand`, whose
+  -Z the monster faces: never a body of parts, which the lobby's floor casts would hit), numbered on (RangeCore names
+  a dummy by the number in its name): the three hordes at the back (`range_hordes.py`, Target13 to 33) and the three
+  biters just past the counter between the booths' lanes (`range_biters.py`, Target34 to 36, `RangeCore.BITERS`),
+  which strike at a player leaning on the counter in front of them. A booth stays out of every biter's reach (13.7
+  against 6.5).
 - **The way in sits on the plaza's axis** and the hall is centred on the way in. The corridor is only 16 wide
   because the building south of it has its face at z = -21.18, so it is kept short instead: the hall starts at
   x = 32, just past that building, which gives 23 studs of standing room behind the counter, and a pier in each west

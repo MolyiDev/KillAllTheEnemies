@@ -10,12 +10,16 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local chargeCells = require(script.Parent.Parent.Utils.chargeCells)
 local crossbowAction = require(script.Parent.Parent.Utils.crossbowAction)
 local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
 local flareAction = require(script.Parent.Parent.Utils.flareAction)
+local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -25,6 +29,7 @@ local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Melee = true,
 	Throw = true,
 	Cast = true,
+	Rock = true,
 	Staff = true,
 	Cup = true,
 	Shoulder = true,
@@ -56,6 +61,9 @@ type THoldShape = {
 	-- Its arms this many times as long as they are thick (nil: Tune.ARM_LENGTH_RATIO), for a hand that reaches far
 	-- past its rest.
 	ArmLength: number?,
+	-- Radians its tip is carried up on top of Cant and FocusCant (nil: 0), as third person's hold (BodyPoseController's
+	-- THold): the Shark Launcher's, the way its shark leaves.
+	Tilt: number?,
 }
 
 -- Per hold: the copy's scale, where the gun's barrel line passes at its right hand's depth (Grip, off the camera:
@@ -144,6 +152,24 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		FocusCant = Vector3.new(0.02, 0.015, 0.0),
 		Back = 0.04,
 		Climb = 0.01,
+	},
+	-- The Shark Launcher: the Cannon's carry, smaller, lower and further right (Viewmodel.md section 25), its tip up the
+	-- way its shark leaves (SharkCore's LAUNCH_DEG). On the Cannon's numbers its cylinder and ram filled the bottom right
+	-- and the shark's fin stood at the crosshair.
+	Shark = {
+		Scale = 0.42,
+		Grip = Vector3.new(0.8, -1.14, -2.0),
+		Right = Vector3.new(0.95, -1.4, 0.4),
+		Left = Vector3.new(0.1, -1.3, 0.4),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.new(0.05, 0.04, 0.0),
+		FocusGrip = Vector3.new(0.62, -1.1, -1.95),
+		FocusCant = Vector3.new(0.04, 0.02, 0.0),
+		Back = 0.05,
+		Climb = 0.015,
+		Tilt = math.rad(SharkCore.Tune.LAUNCH_DEG),
 	},
 	-- The Eye Book poses itself (ViewmodelController.Posers): Grip is only where its palm rests, the point the rig turns
 	-- about and the depth its arms are sized for. Drawn at its own size where its effects are (Reach: the palm is that
@@ -254,6 +280,24 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		LeftRoll = 0,
 		Cant = Vector3.zero,
 		FocusGrip = Vector3.new(2.665, -2.2, -6),
+		FocusCant = Vector3.zero,
+		Back = 0,
+		Climb = 0,
+		Reach = 3.1,
+		ArmLength = 5,
+	},
+	-- The Boulder poses itself (boulderMotion) and its rock is drawn by its effects on the Handle: Grip is the palm at
+	-- rest in first person, low on the right, the Fireball's shoulders and reach.
+	Rock = {
+		Scale = 1,
+		Grip = Vector3.new(2.4, -2.6, -5.4),
+		Right = Vector3.new(1.9, -2.6, 0.6),
+		Left = Vector3.new(-1.8, -3.2, 0.8),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.zero,
+		FocusGrip = Vector3.new(2.4, -2.6, -5.4),
 		FocusCant = Vector3.zero,
 		Back = 0,
 		Climb = 0,
@@ -468,6 +512,8 @@ type TViewPiece = {
 	IsHarpoon: boolean,
 	-- One of the Flare Gun's, posed by flareAction the same way (the shell rides the barrel's drop).
 	IsFlare: boolean,
+	-- One of the Shark Launcher's, posed by sharkAction the same way (the jaw and tail ride the shark).
+	IsShark: boolean,
 	-- A self-posing tool's piece its own controller moves on its Weld (the Dice Cup's dice, the Boombox's cones): its
 	-- parts stay where their mirrors put them, never on the gun's travel.
 	IsWelded: boolean,
@@ -515,8 +561,13 @@ type TView = {
 	-- by the held tool's own state: its travel from gunAction, its turn from gunSpin.
 	Fixed: number,
 	Pieces: { TViewPiece },
+	-- Each moving piece's mesh in the copy, by its piece's name (GetPiece).
+	PieceBodies: { [string]: BasePart },
 	-- The piece the left hand holds and goes with (TGun.LeftHandOn), as an index into Pieces; 0 for none.
 	LeftPiece: number,
+	-- A gun's charge windows (BlockyPack's `cells`, the Shark Launcher's), each with the held tool's own and the
+	-- Transparency last written: lit as the held one is. A tool that poses itself has its own in Mirrors.
+	Cells: { { Source: BasePart, Copy: BasePart, Fade: number } },
 	-- The gun's glow (gunSpin): the copy's SurfaceAppearances and the strength last written to them.
 	Surfaces: { SurfaceAppearance },
 	Strength: number,
@@ -632,6 +683,14 @@ function ViewmodelController.GetHandlePart(): BasePart?
 	return if ViewmodelController.IsActive and current then current.Model.PrimaryPart else nil
 end
 
+-- The copy's mesh of the moving piece `name` (GunsCore.PIECES: the Shark Launcher's `Shark`, or `SharkBlack` while the
+-- giant is in the channel), while first person is drawn: for an effect that leaves it, from where and how big the player
+-- sees it (sharkFx). Its Transparency is the held piece's, written the frame it changes.
+function ViewmodelController.GetPiece(name: string): BasePart?
+	local current = view
+	return if ViewmodelController.IsActive and current then current.PieceBodies[name] else nil
+end
+
 local function quiet(part: BasePart)
 	part.Anchored = true
 	part.CanCollide = false
@@ -714,6 +773,17 @@ local function mirrorsOf(tool: Tool, parts: { BasePart }, sourceOf: { [BasePart]
 	return mirrors
 end
 
+-- A gun's charge windows in the copy `model` beside `tool`'s own, by their number.
+local function cellsOf(tool: Tool, model: Model): { { Source: BasePart, Copy: BasePart, Fade: number } }
+	local sources = chargeCells.Of(tool)
+	local cells = {}
+	for index, copy in chargeCells.Under(model) do
+		local source = sources[index]
+		if source then cells[#cells + 1] = { Source = source, Copy = copy, Fade = copy.Transparency } end
+	end
+	return cells
+end
+
 local function build(character: Model, tool: Tool): TView?
 	local handle = tool:FindFirstChild("Handle")
 	local gun = GunsCore.FromToolName(tool.Name)
@@ -722,12 +792,18 @@ local function build(character: Model, tool: Tool): TView?
 	local hold = HOLDS[gun.Hold]
 	local model = Instance.new("Model")
 	model.Name = "Viewmodel"
-	local copy = tool:Clone()
+	local copy = wornLooks.CloneTool(tool)
 	local sourceOf: { [BasePart]: BasePart }? = if POSED_HOLDS[gun.Hold] then {} else nil
 	local bones = {}
 	if sourceOf then
 		pairParts(tool, copy, sourceOf)
 		pairBones(tool, copy, bones)
+		-- A held tool's model is drawn outside it (wornLooks): CloneTool put a copy of it in the copy, paired apart.
+		local held, copied = wornLooks.ModelOf(tool), copy:FindFirstChild("Model")
+		if held and copied and held.Parent ~= tool then
+			pairParts(held, copied, sourceOf)
+			pairBones(held, copied, bones)
+		end
 	end
 	strip(copy)
 	for _, child in copy:GetChildren() do
@@ -770,6 +846,7 @@ local function build(character: Model, tool: Tool): TView?
 
 	local fixed = #parts
 	local pieces: { TViewPiece } = table.create(#pieceModels)
+	local pieceBodies: { [string]: BasePart } = {}
 	local leftPiece = 0
 	for index, piece in pieceModels do
 		local body = piece.PrimaryPart :: BasePart
@@ -783,15 +860,18 @@ local function build(character: Model, tool: Tool): TView?
 			IsCrossbow = crossbowAction.IsPiece(piece.Name),
 			IsHarpoon = harpoonAction.IsPiece(piece.Name),
 			IsFlare = flareAction.IsPiece(piece.Name),
+			IsShark = sharkAction.IsPiece(piece.Name),
 			IsWelded = sourceOf ~= nil and piece.Name ~= "Spin" and piece.Name ~= "Crystal",
 			IsGone = false,
-			Fade = 0,
+			-- A shark piece's first fade is always written: the copy may be cloned with either colour shown.
+			Fade = if sharkAction.IsPiece(piece.Name) then -1 else 0,
 			Last = #parts,
 			Frame = frame,
 			Unframe = frame:Inverse(),
 			Slide = slide,
 			Turn = turn,
 		}
+		pieceBodies[piece.Name] = body
 		if piece.Name == gun.LeftHandOn then leftPiece = index end
 	end
 
@@ -803,21 +883,26 @@ local function build(character: Model, tool: Tool): TView?
 	-- Measured before the arms and the Humanoid go in, so the box is the gun's alone.
 	local grips = gunGrips(gun, copyHandle, model)
 
-	-- A Humanoid so the cloned Shirt dresses the arms.
+	-- A Humanoid so the cloned Shirt dresses the arms, in a model of the arms alone: every part of a model holding a
+	-- Humanoid is drawn as one cluster that a glow write on any of them rebuilds (VFX.md 76), and the gun's glow moves.
+	local arms = Instance.new("Model")
+	arms.Name = "Arms"
 	local humanoid = Instance.new("Humanoid")
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	humanoid.RequiresNeck = false
-	humanoid.Parent = model
+	humanoid.Parent = arms
 	for _, className in { "Shirt", "BodyColors" } do
 		local found = character:FindFirstChildOfClass(className)
-		if found then found:Clone().Parent = model end
+		if found then found:Clone().Parent = arms end
 	end
+	arms.Parent = model
 
 	local muzzle = (copyHandle:FindFirstChild("Muzzle") or copyHandle:FindFirstChild("Tip")) :: Attachment?
 	local rightHand = grips.Right
 	local leftHand = grips.Left - Vector3.new(hold.LeftSide, hold.LeftDrop, 0)
-	local cant = CFrame.Angles(hold.Cant.X, hold.Cant.Y, hold.Cant.Z)
+	local tilt = hold.Tilt or 0
+	local cant = CFrame.Angles(hold.Cant.X + tilt, hold.Cant.Y, hold.Cant.Z)
 	local anchor = grips.Barrel
 	-- Each arm sized at its hand's depth at rest; a book's hands are its pose's, both about its palm's (Grip).
 	local rest = CFrame.new(hold.Grip) * cant
@@ -832,10 +917,10 @@ local function build(character: Model, tool: Tool): TView?
 		character,
 		"Right Arm",
 		Vector3.new(rightThickness, rightThickness * lengthRatio, rightThickness),
-		model
+		arms
 	)
 	local leftArm =
-		buildArm(character, "Left Arm", Vector3.new(leftThickness, leftThickness * lengthRatio, leftThickness), model)
+		buildArm(character, "Left Arm", Vector3.new(leftThickness, leftThickness * lengthRatio, leftThickness), arms)
 	model.Parent = Workspace.CurrentCamera
 
 	table.clear(movedParts)
@@ -861,12 +946,14 @@ local function build(character: Model, tool: Tool): TView?
 		Parts = parts,
 		Offsets = offsets,
 		Mirrors = if sourceOf then mirrorsOf(tool, parts, sourceOf) else nil,
+		Cells = if sourceOf then {} else cellsOf(tool, model),
 		Bones = bones,
 		PoseHold = gun.Hold,
 		Reach = hold.Reach or 1,
 		HandleFrame = CFrame.identity,
 		Fixed = fixed,
 		Pieces = pieces,
+		PieceBodies = pieceBodies,
 		LeftPiece = leftPiece,
 		Surfaces = surfaces,
 		Strength = 0,
@@ -874,7 +961,7 @@ local function build(character: Model, tool: Tool): TView?
 		Hold = hold,
 		Mount = CFrame.new(-anchor),
 		Cant = cant,
-		FocusCant = CFrame.Angles(hold.FocusCant.X, hold.FocusCant.Y, hold.FocusCant.Z),
+		FocusCant = CFrame.Angles(hold.FocusCant.X + tilt, hold.FocusCant.Y, hold.FocusCant.Z),
 		LeftRoll = CFrame.Angles(0, hold.LeftRoll, 0),
 		Pivot = hold.Grip + Vector3.zAxis * Tune.AIM_PIVOT_BEHIND * (hold.Reach or 1),
 		RightHand = rightHand,
@@ -902,7 +989,7 @@ local function setHidden(character: Model, tool: Tool?, amount: number)
 	end
 
 	if not tool then return end
-	for _, part in tool:GetDescendants() do
+	for _, part in wornLooks.ToolDescendants(tool) do
 		if part:IsA("BasePart") then part.LocalTransparencyModifier = amount end
 	end
 end
@@ -1160,11 +1247,13 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			local crystalPose = gunSpin.CrystalPose(tool)
 			local scaled = CFrame.new(crystalPose.Position * (current.Hold.Scale * shrink)) * crystalPose.Rotation
 			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
-		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare then
+		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare or piece.IsShark then
 			-- Its place is at the held tool's size: the copy is scaled.
 			local shift, fade
 			if piece.IsHarpoon then
 				shift, fade = harpoonAction.Shift(tool, piece.Name)
+			elseif piece.IsShark then
+				shift, fade = sharkAction.Shift(tool, piece.Name)
 			elseif piece.IsFlare then
 				shift, fade = flareAction.Shift(tool, piece.Name)
 			else
@@ -1196,6 +1285,12 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			movedFrames[index] = pieceHandle * offsets[index]
 		end
 		placed = piece.Last
+	end
+	for _, cell in current.Cells do
+		local fade = cell.Source.Transparency
+		if fade == cell.Fade then continue end
+		cell.Fade = fade
+		cell.Copy.Transparency = fade
 	end
 	if not mirrors and strength ~= current.Strength then
 		current.Strength = strength

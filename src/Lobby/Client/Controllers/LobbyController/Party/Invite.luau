@@ -580,7 +580,6 @@ local function card(
 		Components.Card({
 			Accent = accent,
 			Tint = 0.35,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.75 - 0.3 * hand.Light()

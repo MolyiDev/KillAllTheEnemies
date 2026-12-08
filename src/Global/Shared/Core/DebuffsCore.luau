@@ -67,6 +67,29 @@ DebuffsCore.TINTS = table.freeze({
 } :: { { Debuff: TData.TDebuff, Color: Color3 } })
 DebuffsCore.TINT_TRANSPARENCY = 0.7
 
+-- A debuff's level on the wire (Enemies.Debuffed, Range.Debuffed): a chill's build in steps of a 254th, THROUGH once
+-- it is chilled through (brittle), 0 for every other debuff.
+DebuffsCore.THROUGH = 255
+
+function DebuffsCore.ChillLevel(build: number): number
+	return math.clamp(math.round(build * 254), 1, 254)
+end
+
+-- The build a level says, 1 chilled through.
+function DebuffsCore.LevelShare(level: number): number
+	return if level >= DebuffsCore.THROUGH then 1 else level / 254
+end
+
+-- A chilled body's tint at `level` (ChillLevel, THROUGH frozen) over the chill's own `color`: a light frost at the
+-- first hit, deeper as it builds, and frozen through near white and nearly solid, so a player sees which bodies are
+-- about to shatter.
+DebuffsCore.FROZEN_COLOR = Color3.fromRGB(214, 244, 255)
+
+function DebuffsCore.ChillTint(level: number, color: Color3): (Color3, number)
+	if level >= DebuffsCore.THROUGH then return DebuffsCore.FROZEN_COLOR, 0.32 end
+	return color, 0.84 - 0.3 * DebuffsCore.LevelShare(level)
+end
+
 -- How long `mark` lasts once laid, its own time or its debuff's.
 function DebuffsCore.Seconds(mark: TData.TDebuffMark): number
 	if mark.Seconds then return mark.Seconds end

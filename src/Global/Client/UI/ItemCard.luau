@@ -324,7 +324,6 @@ function ItemCard.Build(spec: TSpec): TextButton
 			end,
 			Tint = Look.TINT,
 			Band = if isWide then nil else band,
-			Marks = true,
 			Brackets = hand.Rise,
 			BracketLength = Look.BRACKET_LENGTH,
 			BracketTransparency = function()

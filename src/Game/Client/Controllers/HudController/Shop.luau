@@ -124,7 +124,6 @@ local function chargeNow(state: Types.THudState, actions: Types.TActions, top: n
 		}),
 		Components.Slab({
 			Kind = "Gold",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - math.max(0.35 * hand.Light(), 0.4 * pop())

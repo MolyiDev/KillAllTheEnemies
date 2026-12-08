@@ -220,6 +220,8 @@ function abilitiesArena.Install()
 		RemoveWard = DefenseService.RemoveWard,
 		RestoreWard = DefenseService.RestoreWard,
 		WardSpot = DefenseService.WardSpot,
+		HoldWard = DefenseService.HoldWard,
+		FreeHold = DefenseService.FreeHold,
 
 		AddMaxHealth = CharacterService.AddMaxHealth,
 		Standing = standing,

@@ -229,7 +229,6 @@ local function gunSlot(state: Types.THudState): Frame
 	return Components.Card({
 		Accent = HELD,
 		Tint = 0.45,
-		Marks = true,
 		GlowTransparency = function()
 			return 0.7 - math.max(0.3 * swap(), 0.6 * landed())
 		end,

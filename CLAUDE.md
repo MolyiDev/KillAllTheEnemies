@@ -51,7 +51,16 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **Linter:** Selene (`selene.toml`, Roblox std). Excludes the generated network files, `src/PlayerModule` and the
   vendored TopbarPlus. `selene src` passes with zero warnings; keep it that way.
 - **Types:** `luau-lsp analyze` with a `rojo sourcemap` and the Roblox definitions. Package types (`jecs.*`,
-  `Ignis.*`) stay unresolved until `wally-package-types` runs: noise, not errors.
+  `Ignis.*`) stay unresolved until `wally-package-types` runs: noise, not errors. It is not on PATH here: the binary is
+  `~/.local/share/nvim/mason/packages/luau-lsp/luau-lsp`, the definitions
+  `~/.local/share/nvim/luau-lsp/globalTypes.PluginSecurity.d.luau`, and the sourcemap the place's own
+  (`rojo sourcemap game.project.json|lobby.project.json -o <scratch>`). The whole tree reports hundreds of errors, so read
+  only the lines you changed (`git diff -U0` gives them). Known noise on every file: `for _ in x or {}` ("Cannot call a
+  value ... in union"), a data file's "Expected this to be exactly 'TGun'", `DebuffsCore.IDS.X` / `NAMES` keys, a set
+  of `if c then true else nil`, a `local x = t.F; if not x then x = ... end` read as maybe-nil. **What it catches that
+  Selene cannot**: a `Tune.X` read with no `X` in `Tune` (2026-12-07: a rewrite of freezeFx's shot dropped
+  `STREAK_LIFE` and the streaks' trails were given nil); a loop over a `Tune` table needs its type cast
+  (`:: { [string]: number }`) or its keys read as unknown.
 - **Network:** `blink/generate.sh` regenerates both networks (`blink/.blink` hot gameplay, `blink/Meta.blink` cold
   menu / profile / lobby / config) into `src/Global/{Client,Server}/Network.luau`, `NetworkMeta.luau` and
   `src/Global/Types/NetworkTypes.luau` / `NetworkMetaTypes.luau`, strips `--!native` from the server files (it blows
@@ -76,6 +85,8 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `lune run tools/lune/guns.luau "$PWD"` (how fast each weapon ladder step kills, one body at a distance and a crowd of
   each round's mix, and each gun's damage a second into a boss, where no paid gun may fall under its tier's free one:
   run it after changing a ladder gun, since damage a second does not show a step down);
+  `lune run tools/lune/one_gun.luau "$PWD" "<Gun Name>" [Field=value ...]` (one gun's score as guns.luau works it out,
+  in two seconds: tune a gun with it, then run guns.luau once for the table; its scores match guns.luau's exactly);
   `lune run tools/lune/aim.luau "$PWD" "<Gun Name>"` (how many bodies a shot goes into, aimed plain and lined up, on
   flat ground, slopes, a deck and stairs: run it after changing how a shot is aimed);
   `lune run tools/lune/run.luau "$PWD" [players] [last wave]` (a whole run: each wave's seconds, the wave each gun
@@ -89,7 +100,11 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   before / after) and prices them with `Context.WorkSeconds()`. ree runs no GC, so judge allocation-bound work by
   `--profile alloc`, not its clock; rur's `benchmark.json` heartbeat times story Luau, and its layout timing only
   ranks. The Studio ones (`studio_*_bench.py`) drove a playtest through the retired Tripwire daemon with a 230-body
-  crowd: port them to `tools/studio_mcp.py` before running them again.
+  crowd: port them to `tools/studio_mcp.py` before running them again. **What a write costs the renderer** (a
+  FastCluster rebuild: glow, Material, Size, Transparency, a part or bone added or removed) is counted frame by frame
+  in a playtest with `performance/scripts/fastcluster-probe.luau` (LibMP through `execute_luau`): its header lists
+  the traps (the window drawing, the profiler's memory at 300 MB, a control write first); `performance/17` has every
+  number.
 - **Maps:** built in Studio, saved with the Game place under `ServerStorage.Maps` (a Model per `MapsCore` name:
   `PirateCove`, `GrassLands`), never mapped in Rojo. Optional `Blockers` (invisible walls round the play area: never
   floor; the nav grid covers only their footprint) and `Backdrop` (scenery moved out of the arena before the bake: the
@@ -159,6 +174,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   cookie or `ROR_STUDIO_COOKIE=1`. Workflow: VFX.md section 25. ror does not draw `ResampleMode = Pixelated` (pixel art
   guns come out blurred or untextured): judge those in Blender and in Studio. ror draws a MeshPart's mesh at
   `Size / InitialSize` of its bounds: a MeshPart built in lune sets both, or every piece comes out its own size squared.
+  ror draws a SurfaceAppearance's colour map and emissive mask from `file://` paths, and its `Color` tint: a model
+  whose glow or tint matters is filmed with them (`Assets/effects/boulder/local_rock.luau`), never as a bare
+  `TextureID` copy, which draws neither (the Boulder's glow and burnt stone were unseen for four rounds).
   A round not yet uploaded is drawn from its `.obj` files written as Roblox meshes
   (`Assets/effects/tyrant/obj_mesh.py`). A kit's burst templates are `Enabled = false`: a copy run on its `Rate` sets
   it. A film's own `print`s are in its `record/events.json`, never its log. **A body that travels is filmed with the
@@ -430,6 +448,14 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   pass told as a `DebuffBurst` of Burn and drawn by `Client/Utils/flareFx`; its barrel, shell and ring are posed by
   `Client/Utils/flareAction` (Animations.md 43); its sounds are `Client/Utils/flareSounds` on flareFx's hooks (flareFx plays
   none), the shot and its cycle the data's `Sound` and `CycleSound`.
+  A shot that charges (`TGun.Charge`, the Freeze Ray) fires as its charge ends: WeaponController begins it while the
+  trigger is held and the shot is that close to allowed, fizzles it if let go, and tells the server (`Weapons.Charge`, a
+  cosmetic relay to `Weapons.Charging`) so everybody draws it; its rate is still `FireInterval`.
+  A shot whose marks chill (the Freeze Ray) is drawn as a ray by `Client/Utils/freezeFx` (VFX.md 79), which also draws
+  every chilled body as far frozen as it is (the level rides `Debuffed`), its ice case once frozen through, and its
+  shatter: a body killed frozen through comes apart (EnemiesController and RangeController ask `freezeFx.IsFrozen`).
+  Its sounds are `Client/Utils/freezeSounds` on freezeFx's hooks (freezeFx plays none): the charge rides the gun and
+  is cut where freezeFx ends the charge (`OnChargeEnd`: the shot, the fizzle), the shot is the data's `Sound`.
   A harpoon (`TGun.Spell` "Harpoon", the Harpoon Gun) is the one spell carried in a gun hold (it kicks as a rifle):
   every body on its line takes the shot as the tip reaches it and the first few that live are carried on the shaft
   (`EnemyMovementService.Carry`; every client draws them on it through `Bodies.Drive`) to where it stops, where it
@@ -438,6 +464,21 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   hooks: harpoonFx plays none). One is out at a time: the trigger
   (`WeaponController.SpellReady`) and the server both wait for it to be home (`HarpoonCore.HomeAfter`). A carried body
   moves up to `enemiesUpdate`'s `CARRIED_SPEED_CAP` (150), not a walk's 50.
+  A shark (`TGun.Spell` "Shark", the Shark Launcher) is a flight every side traces itself from the shot
+  (`SharkCore.Run` over its own arena, from `Weapons.Sharked`'s head and aim): a little up out of the muzzle, slowing,
+  growing as it flies and biting harder the bigger it is (`SharkCore.Growth`, `Power`), then one smooth arc down nose
+  first into the ground, its nose on the curve's eased heading (`SharkCore.At`: never a pitch
+  in a step), timed by `SharkCore.Flown`; it bites what it flies through as it gets there and its dive bites and throws
+  a shockwave on `SharkCore`'s beat, then it is gone under the ground; its smart aim weighs spots as one that comes
+  down on its spot.
+  A rock (`TGun.Spell` "Boulder", the Boulder) is a throw bigger than the last up to the 8th (`BoulderCore.STAGES`),
+  going through its stage's first bodies and bursting in the next; its rock is drawn by `Client/Utils/boulderFx` from
+  the model's own pieces (formed out of stones torn from the floor, thrown, burst back into them) with the Gargoyle's kit,
+  floating over the open hand on a spring of its own (`boulderMotion`). **A timed press** is its own: the first press that
+  goes down while the rock forms is judged by the client (`BoulderCore.Judge`; `WeaponController.Press`, `OnPress`):
+  inside the window the rock rushes whole and is thrown `SNAP_SECONDS` later, bigger, its `Weapons.Fire` flag saying so
+  (a held trigger never does), and the server judges that throw again from when it took the last (the ping falls out);
+  a spell's `Weapons.Shot` flag carries the server's word on it.
   A lobbed one (`TGun.Lob`, the Grenade Launcher) comes down on the aim on an arc `GunsCore.Lob` traces on every side
   with that side's own cast: a body stops it, the arena bounces it once, then it blows (VFX.md 48).
   Its sounds are data too: `TGun.FlightSound` rides the shot until it lands and `BlastSound` plays where it lands
@@ -653,8 +694,17 @@ This is the part that makes the game: keep its rules when the enemies change.
 
 - **The cap is 255 alive, and it stays** (`EnemiesCore.MAX_ALIVE`): every living body carries its own hit-flash
   Highlight, and the engine draws at most 255 Highlights. **Nothing else may use a Highlight.** The game grows by
-  enemy TYPES (behaviours, attacks, elites, bosses) and by health / damage / mix per wave, never by more bodies. Rigs
-  are destroyed, never pooled; reserves are unparented clones.
+  enemy TYPES (behaviours, attacks, elites, bosses) and by health / damage / mix per wave, never by more bodies.
+  Reserves are unparented clones (their Highlights take no slot).
+- **A rig done with its body is parked and reused, never destroyed while it can be** (`EnemiesController`'s
+  `retireRig`, as Ballarc's enemies are): in the scene, the crowd's skinned meshes are drawn as shared FastClusters,
+  and destroying one rig or parenting a new one rebuilds its cluster (measured 2026-12-07, 60 rigs: ~4.6 ms a
+  destroy, 3-4 rebuilds a new rig), where parking it (Root far away, clips stopped at once, bones at rest, Highlight
+  resting) and taking it back for the next body of its type rebuilt nothing. A parked rig keeps its Highlight, so it
+  holds one of the 255 slots and is the first to give way (`evictParked`). Bosses, bodies on leg IK and egg sacs are
+  destroyed as before. **Never write an enemy mesh's `Transparency` or `Size`** in the scene: every write rebuilds
+  the crowd's cluster, a step that stays above 0 as well (the arrival's fade does, every frame of it: Plan.md has the
+  climb out of the ground that replaces it); a look changes through its Highlight.
 - **The rig** is an R6 shape as ONE skinned MeshPart (`TData.TEnemyModel`, Models.md section 7): bones `Root` >
   `Torso` > `Head` > `Hair` / arms / legs; Root.Transform carries the world CFrame. **Every body is drawn up to the cap
   at once, so every triangle is paid that many times**; enemies cast no shadow. Clips are a shared set
@@ -723,6 +773,23 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   Handle read at PreRender: the body's lean, the aim's turn and first person's copy move it later in the frame, and
   RunService connections fire last-connected-first, so connecting later never meant running later. Never on the tool
   itself (first person's copy is its clone). VFX.md section 6.
+- **A glow that moves never lives inside a Humanoid's model or on a skinned mesh** (VFX.md 76, measured 2026-12-07):
+  every part of a model holding a Humanoid (switched off or not) is one FastCluster, as is a skinned mesh's, and
+  a `SurfaceAppearance` `EmissiveStrength` or `EmissiveTint` write (or `Material`, `Size`, or `Transparency` crossing
+  0) rebuilds all of it (1.9 ms an avatar with a worn set, every frame it changes); `SurfaceAppearance.Color` and a
+  Weld's `C1` are free. Worn pieces, class marks and the lobby's back gun are drawn outside the character
+  (`GlobalClient/Utils/wornLooks`: welded to the body, in `Workspace.WornLooks`), and so is a held Tool's model
+  (`wornLooks.Hold`, in `Workspace.HeldLooks`, on the Handle's Welds; the Tool and Handle stay in the hand). So
+  anything that hides, fades or copies a body covers `wornLooks.Parts` too (a scene keeping a body out of view while
+  a copy stands in for it calls `GlobalClient/Utils/hiddenBodies`: everything welded to it, its emitters and lights
+  switched off, `fxBudget` throwing nothing off it, no glide cues), and `copyCharacter` puts the worn ones
+  back in a copy as its "Equipment" folder; anything that looks into a held Tool asks `wornLooks.ModelOf`,
+  `ToolDescendants` or `CloneTool`, never `tool.Model` or `tool:Clone()`, and never puts the model back in the Tool
+  to do it (the PlayerModule then shows it, undoing first person's hiding; `WithToolsIn` is the one way, for a
+  `ScaleTo`). First person's Humanoid holds only its arms (`Arms`), beside the gun. A ViewportFrame rebuilds on any
+  glow write, in a Humanoid's model or not (cheaper outside). The glows are kept (the user's: a rare feature): never
+  drop one to save the rebuild. Models.md section 64 is where each kind of model lives and why; performance/17 the
+  numbers.
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), and spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5 has the numbers.
@@ -734,6 +801,11 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   does not move is laid once, not each frame of its life (the Double Axe's slash and fissure, VFX.md 64: each write is
   an engine call), and `kitLayers.PlaceSized` keeps a copy of a template for every size it is asked for, so a size
   worked out from a moving number (a holder's health) makes copies without end: round it to a few steps.
+- **A thing of many parts (a rock of 38 pieces) rides one part of it**: every piece on a Weld to its heart, its C0
+  written only when its place in the thing changes, and only the heart placed each frame (on a held tool's Handle, or
+  anchored and moved in flight). A whole Boulder costs one write a frame where it cost 38 (`boulderFx`'s `setOffset`);
+  a piece let go is anchored where its heart and offset put it. A piece made anchored never follows its Weld: unanchor
+  it when it is taken for a hold.
 - **The floor a blow breaks** is `Client/Utils/brokenFloor` (stud chunks of the floor in its colour: a crater, left
   open on a side by its `shape`, or single slabs along a crack): reach for it when a finisher hits the floor, and for
   the rarity's bar film the weapon beside its tier's best first (VFX.md 64).
@@ -794,10 +866,13 @@ Console: `crown kills|wave|clear`.
 
 **The range's dummies are the match's zombies** (2026-12-04, the user: a grab "works bad, probably because those
 zombies are not really skinned meshes"): each is drawn as the stand-in monster's skinned rig (`RangeController/Rigs`:
-`RangeCore.STAND_IN`'s model and clips, Idle while the range is drawn, its Attack for a biter's swing), the place's part
-dummy hidden on the client, and a kill ragdolls with a match corpse's numbers (`GlobalClient/Utils/ragdoll`), the dummy
+`RangeCore.STAND_IN`'s model and clips, Idle while the range is drawn, its Attack for a biter's swing), each on the
+place's `Stand` (all a `Range.Targets` model holds: the old part zombies were taken out on 2026-12-07, as raycasts at
+the lobby took their green for debris), shot by the stand-in's own shape, and a kill ragdolls with a match corpse's numbers (`GlobalClient/Utils/ragdoll`), the dummy
 dropping back onto its stand as a match zombie arrives. A trick that works on bodies is tried there as it plays in a
-match. The rigs face their own +Z (as `EnemiesController`'s `buildTarget` has it) and their Idle keys Root: placed by
+match. The dummies have the stand-in's health (`RangeCore.HEALTH`, 33): every gun past tier 1 kills one a shot, so
+anything that builds over several hits (a chill to frozen through, a shock to its strike) never shows there; judge
+those in a film on the data's numbers or in a match. The rigs face their own +Z (as `EnemiesController`'s `buildTarget` has it) and their Idle keys Root: placed by
 their feet's frame, turned half round, and a fall starts from the frame last placed, never Root's Transform.
 
 **A gun or class Gems do not buy opens its offer card** (`ShopController.ShowOffer` / `ShowPlus`, `ShopController/Popup`:
@@ -1321,6 +1396,8 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   repo (`ListAgents`, `SendMessage`) what you patch, wrap a function and call through instead of stubbing it (a
   stubbed `CharacterService.Kill` made another session's `execute` test do nothing, 2026-11-27), and stop the playtest
   you started.
+- **A probe script that reads or kills bodies builds its jecs query each time** (or `:cached()`): an uncached query
+  object is spent after its first loop, and a fight test's kill loop killed 6 bodies in 2,400 frames (2026-12-07).
 - A server probe of the fight (2026-11-27): a hand of cards owed holds the match's time (`TimeCore.IsPaused`), and
   `EnemiesService.ClearAll` clears the open waves, so the rounds run on and deal more hands: `RoundService.Stop()`,
   `UpgradesService.ResetRun()`, then spawn. Log blows by wrapping `CharacterService.Damage` (health before and after:

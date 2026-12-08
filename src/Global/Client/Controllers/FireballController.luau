@@ -21,6 +21,7 @@ local fireballFx = require(script.Parent.Parent.Utils.fireballFx)
 local fireballMotion = require(script.Parent.Parent.Utils.fireballMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -138,7 +139,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	if not handle or not handle:IsA("BasePart") then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local parts, surfaces = {}, {}
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		-- Only what is drawn: the unseen Handle and Frame (the box the game finds the gun's axes by) stay unseen.
 		if descendant:IsA("BasePart") and descendant.Transparency < 1 then
 			parts[#parts + 1] = descendant

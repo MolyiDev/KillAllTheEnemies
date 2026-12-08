@@ -22,6 +22,7 @@ local bodyScale = require(script.Parent.Parent.Parent.Parent.Utils.bodyScale)
 local frenzyFx = require(script.Parent.Parent.Parent.Parent.Utils.frenzyFx)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local minotaurFx = require(script.Parent.Parent.Parent.Parent.Utils.minotaurFx)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local FrenzyCore = require(ReplicatedStorage.GlobalShared.Core.FrenzyCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -147,7 +148,11 @@ local function resize(casterId: number, model: Model, to: number, seconds: numbe
 				if not child:IsA("Tool") then return end
 				-- Once its parts have come with it.
 				task.defer(function()
-					if child.Parent == model and made.Size ~= 1 then child:ScaleTo(child:GetScale() * made.Size) end
+					if child.Parent ~= model or made.Size == 1 then return end
+					-- Its model is drawn outside the body (wornLooks), and grows only inside the Tool.
+					wornLooks.WithToolsIn(model, function()
+						child:ScaleTo(child:GetScale() * made.Size)
+					end)
 				end)
 			end),
 		}

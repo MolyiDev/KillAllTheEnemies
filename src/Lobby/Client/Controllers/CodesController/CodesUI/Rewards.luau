@@ -158,7 +158,6 @@ local function card(
 				return GLOW_TRANSPARENCY - 0.3 * flash()
 			end,
 			Tint = TINT,
-			Marks = true,
 			Brackets = true,
 			BracketLength = Layout.BRACKET_LENGTH,
 			BracketTransparency = 0.65,

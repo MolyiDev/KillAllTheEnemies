@@ -6,7 +6,7 @@
 -- card to a player who is no member), Member (to one who is), Joined (no member, becoming one 0.4 s in: the cheer and
 -- the button turning), Prompting (GET PLUS pressed: Roblox's prompt up over it), Enter (the Plus card opening 0.2 s in),
 -- Leave (shutting 0.2 s in), Gift (the gift list over the Minotaur's card), Colors (the COLORS pass's card, as the
--- painting's unlock opens it). The group-owned images and meshes are
+-- painting's unlock opens it), Shark (the Shark Launcher's card, landed) and SharkEnter (it opening 0.2 s in). The group-owned images and meshes are
 -- swapped for the local files they were made from, as the shop's story does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -55,6 +55,11 @@ local BACKDROP_FILES = {
 	Clovers = "pass_clovers.png",
 	Wedges = "pass_wedges.png",
 	Shafts = "pass_shafts.png",
+	SeaCaustics = "sea_caustics.png",
+	SeaShafts = "sea_shafts.png",
+	SeaWaves = "sea_waves.png",
+	SeaSilhouette = "sea_silhouette.png",
+	SeaTeeth = "sea_teeth.png",
 }
 for key, file in BACKDROP_FILES do
 	Backdrop.IMAGES[key] = BACKDROPS .. file
@@ -67,6 +72,10 @@ end
 local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
 local GUN_MAPS = {
 	["89804734248401"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/FlareGun/color.png",
+	["129464306432422"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["108810232533898"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+	["72379037451519"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color.png",
+	["76448960973890"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color_black.png",
 	["100036537405007"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ak47/color.png",
 	["123122571772995"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/AutoShotgun/color.png",
 	["79352291224943"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Boombox/color.png",
@@ -134,6 +143,8 @@ local KEYS = {
 	Starter = "StarterPack",
 	Gift = "MinotaurBundle",
 	Colors = "Colors",
+	Shark = "SharkLauncher",
+	SharkEnter = "SharkLauncher",
 }
 
 local function swapImages(root: Instance)
@@ -167,17 +178,25 @@ return {
 			"Starter",
 			"Gift",
 			"Colors",
+			"Shark",
+			"SharkEnter",
 		},
+		-- The Shark Launcher's card (Parts.SHARK).
+		Shark = { "Deep", "Surface", "Jaws" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
+		Parts.Looks.Shark = props.controls.Shark()
 		Parts.Looks.Unmade = true
 		Parts.FillHero()
 		local now = os.clock()
 		local at = now + MOMENT_AT
 		local key = KEYS[moment] or Popup.PlusKey(EGunsIds.FlareGun)
 		local isLeaving = moment == "Leave"
-		local openedAt = if moment == "Enter" then at elseif isLeaving then now - 3 else now - 3
+		local openedAt = if moment == "Enter" or moment == "SharkEnter"
+			then at
+			elseif isLeaving then now - 3
+			else now - 3
 
 		local state = {
 			Scale = source(1),

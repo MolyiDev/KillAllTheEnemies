@@ -1,27 +1,25 @@
 -- The lobby's shooting range, as both sides see it: the hall off the plaza (Workspace.Lobby.Map.Range), the box a
--- player is in it inside, the booths TRY takes a player to, and its dummies: one per Model under Range.Targets,
--- numbered by the number in their names, which is what lets the network name one with a byte. A dummy is a first-wave
--- monster's stand-in (its health, its sounds, its bursts in the dummy's own colours), some swaying side to side by the
--- server's clock so both sides have it in the same place, and down for a moment once killed.
+-- player is in it inside, the booths TRY takes a player to, and its dummies: one per Model under Range.Targets, which
+-- holds only its Stand (the monster on it is the stand-in's rig, drawn by each client), numbered by the number in its
+-- name, which is what lets the network name one with a byte. A dummy is a first-wave monster's stand-in (its health,
+-- sounds and shape), some swaying side to side by the server's clock so both sides have it in the same place, and down
+-- for a moment once killed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local TData = require(ReplicatedStorage.Types.TData)
 
 export type TDummy = {
 	-- The number in its name: what the server and every client name it by (GatherDummies).
 	Index: number,
-	Model: Model,
-	-- Every part, its rest offset from Home, and whether it is the body (which falls) or the stand (which only sways).
-	Parts: { BasePart },
-	Offsets: { CFrame },
-	IsBody: { boolean },
+	-- What a sway moves, and where it rests from Home.
+	Stand: BasePart,
+	StandOffset: CFrame,
 	-- On the stand's top, its -Z toward the firing line.
 	Home: CFrame,
 	SwayStuds: number,
 	SwayPeriod: number,
-	-- (chest height, height, half width) over the feet, as an enemy's (EnemiesCore.AimShape).
+	-- (chest height, height, half width) over the feet: the stand-in's (standInAim).
 	Aim: vector,
 	-- It strikes at whoever comes up to it (BITERS).
 	IsBiter: boolean,
@@ -36,16 +34,6 @@ local BOUNDS_MIN = Vector3.new(-102.5, -4, -45)
 local BOUNDS_MAX = Vector3.new(102.5, 30, 45)
 -- An enemy's chest share of its height (EnemiesCore's AIM_CHEST_FRACTION).
 local AIM_CHEST_FRACTION = 0.65
-local CORNERS = table.freeze({
-	Vector3.new(-1, -1, -1),
-	Vector3.new(-1, -1, 1),
-	Vector3.new(-1, 1, -1),
-	Vector3.new(-1, 1, 1),
-	Vector3.new(1, -1, -1),
-	Vector3.new(1, -1, 1),
-	Vector3.new(1, 1, -1),
-	Vector3.new(1, 1, 1),
-})
 
 -- The monster a dummy stands in for: a first wave's body takes as many shots here as in a match.
 RangeCore.STAND_IN = DataCore.Enemies.ById[EEnemiesIds.Basic]
@@ -133,21 +121,14 @@ local function numberOf(model: Instance): number
 	return tonumber(string.match(model.Name, "%d+")) or 0
 end
 
-local function measureAim(parts: { BasePart }, isBody: { boolean }, home: CFrame): vector
-	local low = Vector3.one * math.huge
-	local high = -low
-	for index, part in parts do
-		if not isBody[index] then continue end
-		local half = part.Size / 2
-		for _, corner in CORNERS do
-			local point = home:PointToObjectSpace(part.CFrame * (half * corner))
-			low = low:Min(point)
-			high = high:Max(point)
-		end
-	end
-
-	local height = high.Y
-	return vector.create(height * AIM_CHEST_FRACTION, height, math.max(high.X - low.X, high.Z - low.Z) * 0.5)
+-- The stand-in's shape over its feet, measured off its rig as a match measures an enemy's (EnemiesCore.AimShape),
+-- so a shot is scored against the body drawn; its CollisionSize while the rig is not in the place.
+local function standInAim(): vector
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local enemies = if models then models:FindFirstChild("Enemies") else nil
+	local rig = if enemies then enemies:FindFirstChild(RangeCore.STAND_IN.ModelName) else nil
+	local size = if rig and rig:IsA("Model") then rig:GetExtentsSize() else RangeCore.STAND_IN.CollisionSize
+	return vector.create(size.Y * AIM_CHEST_FRACTION, size.Y, math.max(size.X, size.Z) * 0.5)
 end
 
 -- The dummies, each at its rest pose: read before anything has moved them. Empty until the range is in the place.
@@ -158,36 +139,25 @@ function RangeCore.GatherDummies(): { [number]: TDummy }
 	local holder = if range then range:FindFirstChild("Targets") else nil
 	if not holder then return {} end
 
+	local aim = standInAim()
 	local dummies = {}
 	for _, model in holder:GetChildren() do
-		if not model:IsA("Model") or not model:FindFirstChild("Stand") or not model:FindFirstChild("Torso") then
-			continue
-		end
-		local index = numberOf(model)
-		local stand = model:FindFirstChild("Stand") :: BasePart
-		local torso = model:FindFirstChild("Torso") :: BasePart
+		local stand = if model:IsA("Model") then model:FindFirstChild("Stand") else nil
+		if not stand or not stand:IsA("BasePart") then continue end
 		local feet = stand.Position + Vector3.new(0, stand.Size.Y / 2, 0)
-		local facing = torso.CFrame.LookVector * Vector3.new(1, 0, 1)
+		-- A stand's -Z is the way its monster faces, down the hall at the booths.
+		local facing = -stand.CFrame.LookVector * Vector3.new(1, 0, 1)
 		local home = CFrame.lookAt(feet, feet + facing)
 		local sway = SWAYS[model.Name]
-		local parts, offsets, isBody = {}, {}, {}
-		for _, descendant in model:GetDescendants() do
-			if not descendant:IsA("BasePart") then continue end
-			table.insert(parts, descendant)
-			table.insert(offsets, home:ToObjectSpace(descendant.CFrame))
-			table.insert(isBody, descendant ~= stand)
-		end
-
+		local index = numberOf(model)
 		dummies[index] = {
 			Index = index,
-			Model = model,
-			Parts = parts,
-			Offsets = offsets,
-			IsBody = isBody,
+			Stand = stand,
+			StandOffset = home:ToObjectSpace(stand.CFrame),
 			Home = home,
 			SwayStuds = if sway then sway.Studs else 0,
 			SwayPeriod = if sway then sway.Period else 1,
-			Aim = measureAim(parts, isBody, home),
+			Aim = aim,
 			IsBiter = BITERS[model.Name] == true,
 		}
 	end
@@ -200,22 +170,6 @@ function RangeCore.Feet(dummy: TDummy, serverTime: number): CFrame
 	if dummy.SwayStuds == 0 then return dummy.Home end
 	local swing = math.sin(serverTime * 2 * math.pi / dummy.SwayPeriod) * dummy.SwayStuds
 	return dummy.Home * CFrame.new(swing, 0, 0)
-end
-
--- The stand-in's data in the dummy's own colours, for its bursts and sounds (EnemyImpacts).
-function RangeCore.LookOf(dummy: TDummy): TData.TEnemy
-	local model = dummy.Model
-	-- Every dummy has a Torso (GatherDummies); a missing head or leg wears the torso's colour.
-	local torso = (model:FindFirstChild("Torso") :: BasePart).Color
-	local head = model:FindFirstChild("Head") :: BasePart?
-	local leg = model:FindFirstChild("Left Leg") :: BasePart?
-	local look = table.clone(RangeCore.STAND_IN)
-	look.Colors = {
-		Skin = if head then head.Color else torso,
-		Top = torso,
-		Legs = if leg then leg.Color else torso,
-	}
-	return table.freeze(look)
 end
 
 return table.freeze(RangeCore)

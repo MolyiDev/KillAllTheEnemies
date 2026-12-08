@@ -193,7 +193,7 @@ local function slot(
 				}),
 			}),
 		}),
-		Components.Slab({ Kind = "Pink", Marks = true }, {
+		Components.Slab({ Kind = "Pink" }, {
 			Name = "Filled",
 			Size = UDim2.fromScale(1, 1),
 			Visible = filled,

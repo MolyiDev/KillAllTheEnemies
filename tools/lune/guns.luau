@@ -16,6 +16,7 @@
 -- Run from the repo root:
 --   lune run tools/lune/guns.luau "$PWD" [overrides.luau]
 -- `overrides.luau` returns { [gun Name] = { field = value } }, to try numbers before they go into Data/Guns.
+-- The Boulder is scored with every press timed; BOULDER_PLAIN=1 scores it on the plain rhythm (a held trigger).
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -33,9 +34,12 @@ local DiceCore = H.require("ReplicatedStorage/GlobalShared/Core/DiceCore")
 local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
 local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
+local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
 local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
+local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
 local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 local Crowd = require("./crowd")(H)
+Crowd.BoulderTimed = process.env.BOULDER_PLAIN == nil
 
 local SEEDS = 4
 
@@ -60,7 +64,39 @@ local function burnShare(gun): number
 	return 1
 end
 
+-- A gun's own chill (TGun.Marks) on one body it keeps hitting, as DebuffsService lays it: what the shot fired at `at`
+-- lands times (brittle, chilled through by the hits before it), and then the chill the shot lays if the body lives.
+local function chillMarkOf(gun)
+	for _, mark in gun.Marks or {} do
+		if mark.Debuff == "Chill" then return mark end
+	end
+	return nil
+end
+
+local function chillScale(state, at: number): number
+	return if at < (state.brittleUntil or 0) then DebuffsCore.Tune.BRITTLE_SCALE else 1
+end
+
+local function chillAfter(mark, state, at: number)
+	if not mark or at < (state.respiteUntil or 0) then return end
+	local tune = DebuffsCore.Tune
+	state.chill = (if at >= (state.chillUntil or 0) then 0 else state.chill) + mark.Strength
+	state.chillUntil = at + DebuffsCore.Seconds(mark)
+	if state.chill < 1 then return end
+	state.chill = 0
+	state.chillUntil = 0
+	state.brittleUntil = at + tune.BRITTLE_SECONDS
+	state.respiteUntil = state.brittleUntil + tune.CHILL_RESPITE
+end
+
 -- Seconds to kill one Basic standing `distance` away in `round`, averaged.
+-- The wait between two Boulder throws: the window's middle and the snap when every press is timed.
+local function boulderInterval(gun): number
+	if not Crowd.BoulderTimed then return gun.FireInterval end
+	local tune = BoulderCore.Tune
+	return gun.FireInterval * (tune.WINDOW_OPEN + tune.WINDOW_CLOSE) / 2 + tune.SNAP_SECONDS
+end
+
 local function timeToKill(gun, round, distance)
 	local basic = DataCore.Enemies.ById[1]
 	local healthScale = RoundCore.GetScales(round)
@@ -129,6 +165,15 @@ local function timeToKill(gun, round, distance)
 					math.max(gun.FireInterval, HarpoonCore.HomeAfter(distance + 4, distance, HarpoonCore.Speed(gun)))
 				continue
 			end
+			if gun.Spell == "Shark" then
+				-- Launched at its feet, the shark lands on it and bites.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+				local isGiant = SharkCore.IsGiant(shots, gun)
+				local _, bite = SharkCore.Bite(gun, isGiant, distance)
+				body.hp -= bite * crit
+				continue
+			end
 			if gun.Spell == "Skulls" then
 				-- Each of a cast's skulls bites it once (a skull bites a body once); the Death's Head chomps it once
 				-- and its swarm bites it once a skull. The flights' wait is not counted.
@@ -136,6 +181,14 @@ local function timeToKill(gun, round, distance)
 				local tune = SkullStaffCore.Tune
 				local bites = if SkullStaffCore.IsHead(shots) then tune.HEAD_SHARE + tune.SWARM else tune.SKULLS
 				body.hp -= gun.Damage * bites * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				continue
+			end
+			if gun.Spell == "Boulder" then
+				-- The rock bursts in it (or goes through it and on, a throw that ploughs: the same blow).
+				local isCrit = Crowd.RollCrit(critRandom)
+				local blow = BoulderCore.Blow(shots, Crowd.BoulderTimed, gun.Damage, gun.SplashRadius, gun.HitRadius)
+				body.hp -= blow * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+				harpoonCycle = boulderInterval(gun)
 				continue
 			end
 			if gun.Spell == "Flask" then
@@ -153,7 +206,9 @@ local function timeToKill(gun, round, distance)
 			end
 			local damage =
 				Crowd.Resolve(gun, crowd, Crowd.ChestOf(body), trial * 977 + shots, Crowd.RollCrit(critRandom))
-			body.hp -= (damage[body] or 0) * burnShare(gun)
+			local at = (shots - 1) * gun.FireInterval
+			body.hp -= (damage[body] or 0) * burnShare(gun) * chillScale(body, at)
+			if body.hp > 0 then chillAfter(chillMarkOf(gun), body, at) end
 		end
 		total += (shots - 1) * (harpoonCycle or gun.FireInterval)
 	end
@@ -304,6 +359,20 @@ local function bossDps(gun): number
 		end
 		return (gun.Damage + slam) / cycle * Crowd.CritFactor(gun)
 	end
+	-- Every shark flies into the boss and bites it on its way and on landing, BOSS_SCALE of each (a giant's every
+	-- GiantEvery-th).
+	if gun.Spell == "Shark" then
+		local every = SharkCore.GiantEvery(gun)
+		local cycle = 0
+		for _, distance in BOSS_DISTANCES do
+			local _, bite = SharkCore.Bite(gun, false, distance)
+			local _, giant = SharkCore.Bite(gun, true, distance)
+			local pass = SharkCore.PassDamage(gun, false, distance)
+			local giantPass = SharkCore.PassDamage(gun, true, distance)
+			cycle += ((every - 1) * (bite + pass) + giant + giantPass) / every / #BOSS_DISTANCES
+		end
+		return cycle * SharkCore.Tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+	end
 	-- Every skull bites the boss once and burns out (the boss alone in reach), the Death's Head chomps it once and its
 	-- swarm bites it once a skull: each bite BOSS_SCALE of one.
 	if gun.Spell == "Skulls" then
@@ -311,6 +380,14 @@ local function bossDps(gun): number
 		local every = tune.HEAD_EVERY
 		local bites = ((every - 1) * tune.SKULLS + tune.HEAD_SHARE + tune.SWARM) / every
 		return gun.Damage * bites * tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+	end
+	-- Every rock stops in the boss it is aimed at and bursts in it, its throw's blow: the eight throws' average.
+	if gun.Spell == "Boulder" then
+		local total = 0
+		for count = 1, #BoulderCore.STAGES do
+			total += BoulderCore.Blow(count, Crowd.BoulderTimed, gun.Damage, gun.SplashRadius, gun.HitRadius)
+		end
+		return total / #BoulderCore.STAGES / boulderInterval(gun) * Crowd.CritFactor(gun)
 	end
 	-- A flask breaks on the boss it is aimed at, and the boss stands in a puddle the whole time (one at a time).
 	if gun.Spell == "Flask" then

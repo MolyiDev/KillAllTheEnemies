@@ -13,7 +13,9 @@ local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
+local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -106,6 +108,17 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			`Where it lands it SLAMS them down, hitting everything around: the more monsters it drags (up to {gun.Harpoon.Most}), the bigger the slam.`
+	elseif gun.Spell == "Shark" then
+		count += 1
+		lines[count] = "Launches a SHARK at where you aim: it BITES every monster it flies through on its way."
+		count += 1
+		lines[count] = "Then it DIVES into the ground with a CHOMP and a shockwave, throwing the monsters into the air."
+		count += 1
+		lines[count] =
+			"The further it flies, the BIGGER it grows and the harder it bites: shoot from far to let it build up."
+		count += 1
+		lines[count] =
+			`Every {ordinal(SharkCore.GiantEvery(gun))} shot is a GIANT SHARK: black, with a huge bite that swallows what it kills.`
 	elseif gun.Spell == "Skulls" then
 		local tune = SkullStaffCore.Tune
 		count += 1
@@ -114,6 +127,17 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			`Every {ordinal(SkullStaffCore.HeadEvery(gun))} cast is the DEATH'S HEAD: a giant skull that chomps its way through the crowd, swallowing what it kills, then bursts into {tune.SWARM} more skulls.`
+	elseif gun.Spell == "Boulder" then
+		count += 1
+		lines[count] =
+			"Rips a rock out of the ground and throws it: it SMASHES into a crowd and bursts into flying stones."
+		local last = ordinal(#BoulderCore.STAGES)
+		count += 1
+		lines[count] =
+			`Every throw's rock is BIGGER than the last, up to a giant BOULDER on the {last} that FLATTENS everything in a line, then it starts small again.`
+		count += 1
+		lines[count] =
+			"Press fire again just as the ring of stones closes on your rock: it SNAPS together and flies at once, bigger. Too early and it CRACKS."
 	elseif gun.Spell == "Flask" and gun.Puddle then
 		count += 1
 		lines[count] =
@@ -134,6 +158,23 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			"The fire CATCHES every monster pressed against a burning one, and LEAPS to the next monster when a burning one dies."
+	end
+	-- A chill that freezes and shatters (TDebuffMark "Chill": the Freeze Ray's).
+	for _, mark in gun.Marks or {} do
+		if mark.Debuff ~= "Chill" or mark.Strength <= 0 then continue end
+		local tune = DebuffsCore.Tune
+		if gun.Charge then
+			count += 1
+			lines[count] = "Each shot CHARGES up, then fires a thick ray of frost through everything in its way."
+		end
+		count += 1
+		lines[count] =
+			`Frost CHILLS what it hits, slowing it down. The {ordinal(math.ceil(1 / mark.Strength - 1e-6))} hit FREEZES it solid: it takes {math.round(
+				(tune.BRITTLE_SCALE - 1) * 100
+			)}% more from every blow.`
+		count += 1
+		lines[count] =
+			`A monster killed while frozen SHATTERS, blasting ice into up to {tune.SHATTER_MOST} monsters around it.`
 	end
 	if gun.Chain then
 		count += 1

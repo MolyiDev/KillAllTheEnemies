@@ -129,7 +129,7 @@ local function row(
 			end,
 			hand.Events,
 			create("UIScale")({ Scale = hand.Scale }),
-			Components.Slab({ Kind = "Go", Marks = true, Brackets = hand.Rise }, {
+			Components.Slab({ Kind = "Go", Brackets = hand.Rise }, {
 				Name = "Slab",
 				Size = UDim2.fromScale(1, 1),
 				Hand.WashLayer(hand, 3, 3),

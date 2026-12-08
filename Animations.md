@@ -4430,3 +4430,91 @@ like the lich and witch flight"). Drawn only: the body walks, jumps and is hit a
   frame; `preview/flight/before/` and `compare_*.mp4` are round 4 beside round 5) runs the real Glide, Wingbeat, Joints, Wings and wingsFx on a stand-in wearing the
   uploaded meshes, through hovering, a flight ahead and back with stops, a jump, a turn, the three casts, a blow and
   kills.
+
+## 47. A launcher whose shark leaves and the next comes up biting, in code (the Shark Launcher, 2026-12-07, filmed in ror, fired in a Lobby playtest by probe)
+
+`Client/Utils/sharkAction`: the launcher's `Ram`, `Shark`, `SharkJaw` and `SharkTail` (Models.md section 66) posed from
+each shot (WeaponController's `Fire`, own and others', with the server's shot count) and alive while held
+(BodyPoseController's `Hold`, every frame, beside gunSpin's). Every number is its `Tune`; the cycle is done by 0.6 s,
+the next shark up by SharkCore's `RELOAD` (0.42 s, inside the launcher's 0.5 s between shots).
+
+- **The ram is a heavy plate**: out in 0.06 s, held 0.05 s, home over 0.2 s eased, knocking 6% past its seat. The shark
+  rides its punch to SharkCore's `RELEASE` and is gone (sharkFx flies its copy from where the piece is:
+  `sharkAction.Shark(tool)`).
+- **The next shark comes up out of the water nose first**: from five eighths of the ram's travel under its rest (so it
+  grows with the drawn launcher) and tipped 16 degrees up, over the last 0.2 s of `RELOAD`, bobbing past its rest and settling
+  over 0.18 s. Its jaw is thrown open to nearly twice its gape and SNAPPED shut at 70% of the rise: the shark comes up
+  biting. `sharkAction.OnRise` is called as it starts up (the splash and its sound).
+- **At rest it is alive**: the tail wags 85% of its Peak either way every 1.05 s with a second wave on top (it never
+  repeats), the jaw works between 12% and 40% shut every 2.3 s, the body breathes 1.5% of the ram's travel. The rest's
+  own life is let through again over the settle, never cut in. Past 70 studs from the camera (times the graphics
+  scale) a launcher between shots is put at rest once and left still: only its shots move it.
+- **The jaw and the tail ride the shark**: each is its own mesh on its own Weld, placed after the shark's own move each
+  time (`place`'s `by`), so first person's copy reads the composed shift for each (`sharkAction.Shift`).
+- **The windows** (`Charge1` to `Charge5`): one more lit a shot toward the giant (`SharkCore.Charge`: the share of the
+  way, so a Charge passive still fills all five, worked out on the shot); with the giant due all five breathe three
+  times a second between 0.08 and 0.5 Transparency (never through 0, which rebuilds what draws them), a step under 0.06
+  left unwritten; as it goes they flare and go out over 0.4 s. First person's copy takes each window's Transparency from the held one's
+  (ViewmodelController's `Cells`).
+- **The giant is black in the channel** (Models.md section 66): from the shark that comes up after the shot that leaves
+  the giant next (`SharkCore.Charge`'s second value) until the giant leaves; the one riding the ram out of a shot is
+  the last shot's colour. Each shark piece's black twin (`<Piece>Black`) is shown in its place: the pose is written on
+  whichever set is shown (the twins lie where the blue pieces do, so one C0 places either), and on a change of colour
+  the shown set's Welds are all written again that frame. Each set's Transparency is written when it changes (both on
+  the first step); first person's copy takes each twin's fade from `Shift`, the twin's name mapped to its blue piece's
+  shift.
+- **A launcher grown in the hands** (a body scaled with its tools in it, Frenzy's: Model:ScaleTo grows every Weld from
+  wherever its piece is): `Hold` reads the Handle's size each frame, and when it has changed every piece and twin is put
+  back at its rest grown as much and measured again. A tool seen before its model arrives (its Welds with no body yet)
+  is asked again next frame, never written off.
+- Written only when they change: a Weld's C0 when its shift moves, the shark's Transparency once a shot each way (gone,
+  back), never faded.
+- Filmed: `Assets/models/GunSources/SharkLauncher/preview_action.sh` (`stills`, `cells`, `action`). Played in the
+  Lobby's range by a probe holding the trigger through the player's own path (`WeaponController.IsTouchTriggerDown`):
+  the ram out 1.08 studs (its 0.8 grown to the 8.4-stud launcher), the shark gone and up again every shot, the jaw
+  snapping to 24 degrees, the windows lit 1 to 4, all five breathing before the 6th and flaring out after it, no error.
+  Again with the black twins (eight shots): blue up after shots 1 to 4, black up after the 5th, blue again after the
+  giant (the 6th), never both at once, no error.
+
+### On a shop card (`ShopController/Stage/Shark`, 2026-12-08)
+
+The card's launcher fires the game's own flight in a ViewportFrame. First built 9 studs long (to dive on the card) at
+a fifth of real time, blended off the launcher over 2.5 studs: the curve rose and fell inside a few studs, so the shark
+came out and swung nose down "in a snap" (the user). What the user asked and what fixed it:
+
+- **The gun's length and the gun's easing**: a 16-stud run (its arc gentle: out level, slowing, one curve down), the
+  blend over sharkFx's 7 studs, and its nose never turned faster than sharkFx's `TURN_RATE` on the flight's own clock.
+- **One steady clock, and the body never eased into place** (round 4, "the shark goes slow and then fast"): a clock
+  ramped quick out, slow over the top and quick through the card's side read as exactly that, and so did sharkFx's
+  blend of the body's PLACE off the launcher's shark (eased over 7 studs, 0.06 s in a match, a second on a slowed
+  card: logged frame by frame, the middle moved 2, 4, 6, 10 px while the nose moved 30). Now the flight runs at 0.22 of
+  real time the whole way, its only change of speed the gun's own push running out, and only its turn and size are
+  eased off the launcher: the middle moves 23 to 30 px a frame from the muzzle to the card's side.
+- **The lens stays on the gun, the shark flies the gun's line** (round 3): a lens chasing the shark on a spring read as
+  lag ("two things are moving"), and a flight turned toward the viewer off the launcher's line read as "the gun points
+  to a direction but the shark goes to another". It now leaves along the launcher's own way, bends a little down and
+  rams through the card's right side, its splash thrown back off that side.
+- **Judge a stepped clock at the game's frame rate**: the stage caps a frame's step at 0.1 s, so a 5 fps check film
+  ran it at half speed and read twice as slow as it plays (the playtest's dive came 0.76 s after the shot). Read timing
+  off a 30 fps film or a playtest.
+
+## 48. A rock held up by an earth-bender's hand, in code (the Boulder, 2026-12-07, filmed in ror, thrown in a Lobby playtest by probe)
+
+`Client/Utils/boulderMotion`, played by `BoulderController` (after the Animator, the right arm reaching for the palm
+through the Grip, as the Fireball's: section 22) and filmed by `Assets/effects/boulder/preview.sh`. The user, round 2:
+"It should be floating above / forward the hand, not held with the hand, it is constructed with like psychic powers
+just like an earth bender, that's why it has little debris underneath."
+
+- **The rock is never in the hand.** The open hand is raised ahead at the chest's height, palm up and tipped toward the
+  rock; the rock floats over it and ahead (`GAP` 1.05 studs clear over the palm under its own half height, `AHEAD`
+  0.55 plus 0.55 of its half width ahead, a little further right), its debris hanging in the gap. A bigger rock is
+  held further out and up, clear of the head.
+- **It rides a spring of its own off the hand** (rate 10, damping 0.78; the hand's is 30): it lags every move of the
+  hand, bobs 0.18 studs at half a beat a second, rocks a little and leans into its own motion (`RockTurn`), so it reads
+  as a weight held at a distance, never as a thing welded to the palm.
+- **The throw is a draw back and a push** (keys at 0.12 s, the release `BoulderCore.RELEASE` 0.24, 0.42, back by
+  0.85): the hand pulls toward the shoulder turning its palm to the rock, the rock pulled in over it and up (its own key,
+  `Rock`, added to its rest); then the arm pushes straight out down the aim, palm forward, and the rock leaves where its
+  spring has it. The first take was a heave over the shoulder with the rock on the palm: "not held with the hand".
+- First person draws the rock where the view draws its place in torso space (`FirstPerson(Rock)`), 0.85 of its size
+  and low on the right (round 5), off first person's Handle, so it sways with the viewmodel.

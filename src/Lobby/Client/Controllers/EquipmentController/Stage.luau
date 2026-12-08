@@ -556,7 +556,6 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Tint = function()
 				return if isLit() then 0.35 else 0.15
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			BracketLength = 20,
 			BracketTransparency = function()

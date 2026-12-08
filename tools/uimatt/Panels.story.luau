@@ -108,7 +108,7 @@ local function window(name: string, look: any, at: Vector2): Frame
 			row(98, "MUSIC", false),
 			row(162, "SOUND EFFECTS", true),
 			row(226, "MENU SOUNDS", false),
-			Components.Slab({ Kind = "Pink", Marks = true, Brackets = true }, {
+			Components.Slab({ Kind = "Pink", Brackets = true }, {
 				AnchorPoint = Vector2.new(0.5, 1),
 				Position = UDim2.new(0.5, 0, 1, -26),
 				Size = UDim2.fromOffset(220, 64),

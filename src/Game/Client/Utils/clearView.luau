@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
+local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -165,7 +166,8 @@ function clearView.Eye(look: Vector3, eye: Vector3, floorY: number): Vector3
 	return eye
 end
 
--- `holder`'s parts and their decals: all of a model's, or a part's own.
+-- `holder`'s parts and their decals: all of a model's (with an avatar's pieces drawn outside it, wornLooks), or a
+-- part's own.
 local function piecesOf(holder: Instance): { Instance }
 	local pieces: { Instance } = {}
 	if not holder:IsA("Model") then
@@ -179,6 +181,7 @@ local function piecesOf(holder: Instance): { Instance }
 	for _, piece in holder:GetDescendants() do
 		if piece:IsA("BasePart") or piece:IsA("Decal") then table.insert(pieces, piece) end
 	end
+	wornLooks.Parts(holder :: Model, pieces)
 
 	return pieces
 end

@@ -196,7 +196,6 @@ local function glider(props: {
 	-- No brackets of its own: the picked tile's, under it, are the ones that answer the hand.
 	return Components.Slab({
 		Kind = kind,
-		Marks = true,
 	}, {
 		Name = props.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),

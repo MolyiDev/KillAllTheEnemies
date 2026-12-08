@@ -58,6 +58,12 @@
 -- bite lands on its beat if its body still stands (a boss BOSS_SCALE of it); every HEAD_EVERY-th cast is the Death's
 -- Head, flown down the line to the nearest body on a flat floor, chomping each body it closes on, its swarm planned
 -- where it stops.
+-- The Boulder (TGun.Spell "Boulder") is dealt as WeaponService/Spells/Boulder deals it on BoulderCore's numbers: thrown
+-- at the nearest body's chest lined up, its throw's stage (a rock bigger each throw, starting again after the 8th)
+-- goes through its first Plough bodies on the line, each taking the blow as it gets there and shoved off the line, and
+-- bursts in the next, on the floor or at its Range, its stage's reach round it. Every press is timed when
+-- Crowd.BoulderTimed is set (pressed at the window's middle and thrown SNAP_SECONDS later, its rock TIMED_* bigger),
+-- the plain rhythm when not.
 -- A trigger pull is a crit as WeaponService rolls it (GunsCore.Tune.CRIT_*: every pellet, a rocket or a lob's blast
 -- doubled; a spell's bursts never), and a pellet that pulverizes a body spends no pierce on it and goes on at
 -- OVERKILL_PIERCE_KEEP. Jackpots are Gold, run.luau's.
@@ -111,8 +117,11 @@ return function(H)
 	local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
 	local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
 	local HarpoonTune = HarpoonCore.Tune
+	local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
+	local SharkTune = SharkCore.Tune
 	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 	local Skull = SkullStaffCore.Tune
+	local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
 	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local Axe = AxeCore.Tune
 	local Spatula = SpatulaCore.Tune
@@ -123,6 +132,9 @@ return function(H)
 	local directions = {}
 
 	local Crowd = {}
+
+	-- Whether every Boulder press is timed (its window's middle, the rock bigger), or none is (the plain rhythm).
+	Crowd.BoulderTimed = true
 
 	-- The damage a pellet of `gun` does on a trigger pull that is a crit or not.
 	function Crowd.PelletDamage(gun, isCrit)
@@ -313,6 +325,34 @@ return function(H)
 		end
 		local burning = {}
 		local nextBurnAt = 0
+		-- The gun's own chill (TGun.Marks), laid as DebuffsService lays it: each hit on a body that lives builds it by the
+		-- mark's Strength (none on a boss, none in its respite), walking it slower the more; built through, the body is
+		-- brittle (every blow on it times BRITTLE_SCALE) for BRITTLE_SECONDS, and one killed brittle shatters on the next
+		-- step into the SHATTER_MOST nearest within SHATTER_RADIUS for SHATTER_SHARE of its max health (a shatter lays no
+		-- marks, but what it kills brittle shatters in turn).
+		local chillMark = nil
+		for _, mark in gun.Marks or {} do
+			if mark.Debuff == "Chill" then chillMark = mark end
+		end
+		local Chill = DebuffsCore.Tune
+		local shatters = {}
+		local function chill(body)
+			if body.data.IsBoss or stepNow < (body.respiteUntil or 0) then return end
+			local seconds = DebuffsCore.Seconds(chillMark)
+			body.chill = (if stepNow >= (body.chillUntil or 0) then 0 else body.chill) + chillMark.Strength
+			body.chillUntil = stepNow + seconds
+			if body.chill < 1 then
+				body.slowUntil = stepNow + seconds
+				body.slowShare = DebuffsCore.ChillSlow(body.chill)
+				return
+			end
+			body.chill = 0
+			body.chillUntil = 0
+			body.brittleUntil = stepNow + Chill.BRITTLE_SECONDS
+			body.respiteUntil = body.brittleUntil + Chill.CHILL_RESPITE
+			body.slowUntil = body.brittleUntil
+			body.slowShare = DebuffsCore.ChillSlow(1)
+		end
 		local function ignite(body, dps, untilAt)
 			if (body.burnUntil or 0) <= stepNow or dps >= body.burnDps then body.burnDps = dps end
 			if not body.isBurning then
@@ -347,13 +387,21 @@ return function(H)
 				if body.takenScale then
 					taken *= body.takenScale
 				end
+				local isBrittle = stepNow < (body.brittleUntil or 0)
+				if isBrittle then
+					taken *= Chill.BRITTLE_SCALE
+				end
 				if burnMark and not isTrick then
 					ignite(body, taken * burnMark.Strength, stepNow + DebuffsCore.Seconds(burnMark))
 				end
 				body.hp -= taken
 				if trick and not isTrick and body.hp > 0 then trick.Hit(body, stepNow) end
+				if chillMark and not isTrick and body.hp > 0 then chill(body) end
 				if body.hp <= 0 then
 					if body.isBurning then pass(body) end
+					if isBrittle then
+						shatters[#shatters + 1] = { X = body.x, Z = body.z, Damage = body.max * Chill.SHATTER_SHARE }
+					end
 					kills += 1
 					if trick then trick.Kill(body, stepNow) end
 					if body.reached then
@@ -546,6 +594,73 @@ return function(H)
 					land(slammed, nil)
 					shoveOff(slammed, at.X, at.Z, function(distance)
 						return HarpoonCore.Shove(gun, distance, radius)
+					end)
+				end
+			end
+		end
+
+		-- The Shark Launcher's sharks out: { CastAt, Run, Crit, Flown, Passed }.
+		local sharks = {}
+
+		-- Each shark a step on: it bites the bodies it flew through since the last step (each once, shoved off its line),
+		-- and on its beat the landing's bite on everything round it, the survivors shoved out.
+		local function stepSharks(now)
+			for index = #sharks, 1, -1 do
+				local shark = sharks[index]
+				local run = shark.Run
+				local age = now - shark.CastAt
+				local flown = SharkCore.Flown(run, age, gun)
+				if flown > shark.Flown then
+					local from = SharkCore.At(run, shark.Flown)
+					local to = SharkCore.At(run, flown)
+					shark.Flown = flown
+					local radius = SharkCore.PassRadius(gun, run.IsGiant, flown)
+					local passDamage = SharkCore.PassDamage(gun, run.IsGiant, flown) * shark.Crit
+					local shove = SharkCore.PassShove(gun, run.IsGiant)
+					local damage = {}
+					for _, body in crowd do
+						if shark.Passed[body] then continue end
+						local feet = Vector3.new(body.x, 0, body.z)
+						if not SharkCore.Passes(from, to, radius, feet, body.aim.z, body.aim.y) then continue end
+						shark.Passed[body] = true
+						damage[body] = passDamage * (if body.data.IsBoss then SharkTune.BOSS_SCALE else 1)
+					end
+					if next(damage) then
+						land(damage, nil)
+						-- Shoved off the line, to the side it stands on.
+						local side = Vector3.new(-run.Way.Z, 0, run.Way.X)
+						for body in damage do
+							if body.hp <= 0 or body.data.IsBoss then continue end
+							local sign = if (body.x - to.X) * side.X + (body.z - to.Z) * side.Z >= 0 then 1 else -1
+							body.x += side.X * sign * shove / body.mass
+							body.z += side.Z * sign * shove / body.mass
+						end
+					end
+				end
+				if age < run.BiteAt then continue end
+
+				table.remove(sharks, index)
+				local radius, blow = SharkCore.Bite(gun, run.IsGiant, run.Length)
+				blow *= shark.Crit
+				local at = run.Bite
+				local bitten = {}
+				for _, body in crowd do
+					if
+						not SharkCore.Within(
+							at,
+							radius + SharkTune.GRACE,
+							Vector3.new(body.x, at.Y, body.z),
+							body.aim.z
+						)
+					then
+						continue
+					end
+					bitten[body] = blow * (if body.data.IsBoss then SharkTune.BOSS_SCALE else 1)
+				end
+				if next(bitten) then
+					land(bitten, nil)
+					shoveOff(bitten, at.X, at.Z, function(distance)
+						return SharkCore.Shove(gun, distance, radius)
 					end)
 				end
 			end
@@ -966,6 +1081,25 @@ return function(H)
 					land({ [spell.Body] = spell.Damage }, nil)
 					continue
 				end
+				-- A rock going through a body: its blow, and the survivor shoved off its line.
+				if spell.Kind == "Plough" then
+					local body = spell.Body
+					land({ [body] = spell.Damage }, nil)
+					if body.hp > 0 and gun.Knockback and not body.data.IsBoss then
+						local way = spell.Way
+						local dx, dz = body.x, body.z
+						local along = dx * way.X + dz * way.Z
+						local offX, offZ = dx - way.X * along, dz - way.Z * along
+						local off = math.sqrt(offX * offX + offZ * offZ)
+						if off < 0.1 then
+							offX, offZ, off = -way.Z, way.X, 1
+						end
+						local push = gun.Knockback * BoulderCore.Tune.PLOUGH_SHOVE / body.mass
+						body.x += offX / off * push
+						body.z += offZ / off * push
+					end
+					continue
+				end
 				if spell.Kind == "Strike" then
 					local strike = gun.Strike
 					local damage = {}
@@ -1002,7 +1136,7 @@ return function(H)
 					continue
 				end
 				if spell.Kind == "Rocket" then
-					local radius = gun.SplashRadius or 0
+					local radius = spell.Radius or gun.SplashRadius or 0
 					local damage = {}
 					for _, body in crowd do
 						local dx, dz = body.x - spell.X, body.z - spell.Z
@@ -1161,6 +1295,30 @@ return function(H)
 				end
 				land(damage, nil, true)
 			end
+			-- The shatters queued last step: the nearest bodies round each (its own is gone from the crowd).
+			if #shatters > 0 then
+				local due = shatters
+				shatters = {}
+				for _, shatter in due do
+					local near = {}
+					for _, body in crowd do
+						if body.hp <= 0 then continue end
+						local dx, dz = body.x - shatter.X, body.z - shatter.Z
+						local distanceSq = dx * dx + dz * dz
+						if distanceSq <= Chill.SHATTER_RADIUS * Chill.SHATTER_RADIUS then
+							near[#near + 1] = { Body = body, Distance = distanceSq }
+						end
+					end
+					table.sort(near, function(a, b)
+						return a.Distance < b.Distance
+					end)
+					local damage = {}
+					for index = 1, math.min(#near, Chill.SHATTER_MOST) do
+						damage[near[index].Body] = shatter.Damage
+					end
+					land(damage, nil, true)
+				end
+			end
 			if #flights > 0 then stepFlights(now) end
 			if #rings > 0 then stepRings(now) end
 			if #throws > 0 then stepThrows(now) end
@@ -1169,6 +1327,7 @@ return function(H)
 			if #chops > 0 then stepChops(now) end
 			if #harpoons > 0 then stepHarpoons(now) end
 			if #skullBites > 0 or #skullHeads > 0 then stepSkulls(now) end
+			if #sharks > 0 then stepSharks(now) end
 
 			if #crowd == 0 then
 				if
@@ -1183,6 +1342,7 @@ return function(H)
 					and #harpoons == 0
 					and #skullBites == 0
 					and #skullHeads == 0
+					and #sharks == 0
 				then
 					ran = now
 					break
@@ -1257,7 +1417,12 @@ return function(H)
 			end
 			-- Kept on the gun's own rhythm, not re-armed from this step: the game checks every frame, and re-arming at
 			-- this 20 Hz step would round a 0.1 s gun down to one shot every 0.15 s.
-			nextShotAt = math.max(nextShotAt + gun.FireInterval, now - DT)
+			local interval = gun.FireInterval
+			if gun.Spell == "Boulder" and Crowd.BoulderTimed then
+				interval = interval * (BoulderCore.Tune.WINDOW_OPEN + BoulderCore.Tune.WINDOW_CLOSE) / 2
+					+ BoulderCore.Tune.SNAP_SECONDS
+			end
+			nextShotAt = math.max(nextShotAt + interval, now - DT)
 			shots += 1
 			local isCrit = Crowd.RollCrit(critRandom)
 
@@ -1369,6 +1534,65 @@ return function(H)
 					Pile = {},
 					Damage = gun.Damage * crit,
 					Crit = crit,
+				}
+				continue
+			end
+
+			if gun.Spell == "Shark" then
+				-- Launched at the nearest body's feet: the smart aim (AreaAimCore) is not modelled, so this counts it low.
+				local run = SharkCore.Run(gun, EYE, Vector3.new(target.x, 0, target.z), shots, Crowd.FlatCast)
+				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+				sharks[#sharks + 1] = { CastAt = now, Run = run, Crit = crit, Flown = 0, Passed = {} }
+				continue
+			end
+
+			if gun.Spell == "Boulder" then
+				-- Thrown at the nearest body's chest lined up, as the aim assist aims; its line ends on the floor.
+				local isTimed = Crowd.BoulderTimed
+				local blow, radius, width =
+					BoulderCore.Blow(shots, isTimed, Crowd.PelletDamage(gun, isCrit), gun.SplashRadius, gun.HitRadius)
+				local direction = (Crowd.LineUp(gun, crowd, target) - EYE).Unit
+				local floor = Crowd.FlatCast(EYE, direction * gun.Range)
+				local reach = if floor then (floor.Position - EYE).Magnitude else gun.Range
+				bodies.Count = 0
+				for _, body in crowd do
+					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+				end
+				local indices, alongs = {}, {}
+				local met = GunsCore.CastBodiesAll(bodies, EYE, direction, reach, width + LAG_PAD, indices, alongs)
+				local ploughed, burstIn = BoulderCore.Stops(shots, met, function(k)
+					return crowd[indices[k]].data.IsBoss == true
+				end)
+				local speed = BoulderCore.Speed(shots, gun.ProjectileSpeed)
+				local flat = Vector3.new(direction.X, 0, direction.Z)
+				local way = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)
+				for k = 1, ploughed do
+					local landAt = now + BoulderCore.Seconds(speed, alongs[k])
+					spells[#spells + 1] = {
+						Kind = "Plough",
+						Body = crowd[indices[k]],
+						Damage = blow,
+						Way = way,
+						X = 0,
+						Z = 0,
+						LandAt = landAt,
+						EndAt = landAt,
+						Pulled = {},
+					}
+				end
+				local stop = if burstIn > 0 then alongs[burstIn] else reach
+				local at = EYE + direction * stop
+				local landAt = now + BoulderCore.Seconds(speed, stop)
+				spells[#spells + 1] = {
+					Kind = "Rocket",
+					Body = if burstIn > 0 then crowd[indices[burstIn]] else nil,
+					Damage = blow,
+					Radius = radius,
+					X = at.X,
+					Z = at.Z,
+					LandAt = landAt,
+					EndAt = landAt,
+					Pulled = {},
 				}
 				continue
 			end

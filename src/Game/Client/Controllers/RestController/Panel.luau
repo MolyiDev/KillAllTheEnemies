@@ -400,7 +400,6 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 			}),
 			Components.Slab({
 				Kind = option.Kind,
-				Marks = true,
 				Brackets = true,
 				BracketsClosed = isPicked,
 			}, {

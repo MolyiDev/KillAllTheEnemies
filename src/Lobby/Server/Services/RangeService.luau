@@ -30,6 +30,7 @@ local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local FireballCore = require(ReplicatedStorage.GlobalShared.Core.FireballCore)
+local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
@@ -37,6 +38,7 @@ local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local HarpoonCore = require(ReplicatedStorage.GlobalShared.Core.HarpoonCore)
+local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -80,6 +82,7 @@ local Tune = table.freeze({
 
 local EOutcome = table.freeze({ Hit = 0, Kill = 1, Overkill = 2, Knock = 3 })
 
+-- `ShotAt`, `Interval` and `IsPressSpent` judge a timed press (the Boulder's), as the match's WeaponService does.
 type TArmed = {
 	Gun: TData.TGun,
 	Tool: Tool,
@@ -88,6 +91,9 @@ type TArmed = {
 	ShotCount: number,
 	Look: Vector3,
 	LookedAt: number,
+	ShotAt: number,
+	Interval: number,
+	IsPressSpent: boolean,
 }
 
 type TProjectile = {
@@ -104,6 +110,10 @@ type TProjectile = {
 	-- hall rather than in a dummy or at the end of its range.
 	Blow: number?,
 	IsOnArena: boolean?,
+	-- A Boulder's rock (TGun.Spell "Boulder"): its burst's reach (its throw's), or none for a dummy it goes through on
+	-- its way (`IsPlough`), which takes the blow alone.
+	Radius: number?,
+	IsPlough: boolean?,
 }
 
 -- A shooter's bolts stuck in one dummy, or one in the hall (TGun.Stick): where they are (the dummy's feet while it
@@ -241,6 +251,7 @@ local nextDebuffTickAt = 0
 -- distances.
 local markedBlows: { [number]: number } = {}
 local laidDummies: { number } = {}
+local oneDummy: { number } = table.create(1)
 local executes: { [number]: true } = {}
 local tickBlows: { [number]: { [number]: number } } = {}
 local catchFrom: { number } = {}
@@ -260,6 +271,8 @@ local templates: { [string]: Tool | false } = {}
 local triedLooks: { [Player]: number } = {}
 -- Players holding the aim button (Weapons.Focus), as last relayed. Every client forgets it with the character.
 local focused: { [Player]: true } = {}
+-- The players whose shot is charging (Weapons.Charge), as last told.
+local charging: { [Player]: true } = {}
 
 -- Scratch, reused so a shot allocates nothing: the standing dummies (their index by body), each pellet's direction,
 -- and the damage per dummy.
@@ -320,6 +333,22 @@ type TRangeThrow = {
 	IsGiantDone: boolean,
 }
 local rangeThrows: { TRangeThrow } = {}
+-- The Shark Launcher's sharks out (SharkCore), as the match's Shark deals them: the shooter's id, the launcher as they
+-- hold it, its flight, the os.clock it was fired, how far along its flight it is, the dummies it has bitten on its way,
+-- and its bite (the shooter's level and the crit on it). Nothing on a stand is shoved; a survivor of the bite is knocked down.
+local rangeSharks: {
+	{
+		InstanceId: number,
+		Gun: TData.TGun,
+		Run: SharkCore.TRun,
+		CastAt: number,
+		Flown: number,
+		Passed: { [number]: true },
+		Damage: number,
+		IsCrit: boolean,
+	}
+} =
+	{}
 -- The Boombox's beats running out over the floor (BoomboxCore), as the match's Beat deals them: the shooter's id, the
 -- box as they hold it, the feet it left from, its reach and blow, the os.clock it was asked and the dummies it has passed. Nothing on a stand is
 -- slowed or shoved.
@@ -493,6 +522,9 @@ local function arm(player: Player, characterEntity: jecs.Entity<any>, gun: TData
 		ShotCount = 0,
 		Look = Vector3.xAxis,
 		LookedAt = -math.huge,
+		ShotAt = 0,
+		Interval = 0,
+		IsPressSpent = false,
 	}
 	ServerNetworkWeapons.Equipped.Fire(player, gun.Id, 0)
 end
@@ -710,8 +742,24 @@ local function layMarks(caster: number, marks: { TData.TDebuffMark }, duration: 
 		for index, blow in markedBlows do
 			if lay(caster, mark, index, blow, seconds, now) then laidDummies[#laidDummies + 1] = index end
 		end
-		if #laidDummies > 0 and mark.Debuff ~= "Execute" then
-			ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS[mark.Debuff], seconds)
+		if #laidDummies == 0 or mark.Debuff == "Execute" then continue end
+		if mark.Debuff ~= "Chill" then
+			ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS[mark.Debuff], 0, seconds)
+			continue
+		end
+		-- A chill a dummy at a time, at the level it reached (the match's tellChill): chilled through, for as long
+		-- as it is brittle.
+		for _, index in laidDummies do
+			local state = debuffsOf[index]
+			if not state then continue end
+			local isThrough = now < state.BrittleUntil
+			oneDummy[1] = index
+			ServerNetworkRange.Debuffed.FireAll(
+				oneDummy,
+				DebuffsCore.IDS.Chill,
+				if isThrough then DebuffsCore.THROUGH else DebuffsCore.ChillLevel(state.Chill),
+				if isThrough then DebuffTune.BRITTLE_SECONDS else seconds
+			)
 		end
 	end
 
@@ -916,7 +964,7 @@ function RangeService.HoldCurse(indices: { number }, stacks: number, seconds: nu
 		laidDummies[#laidDummies + 1] = index
 	end
 
-	if #laidDummies > 0 then ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS.Curse, seconds) end
+	if #laidDummies > 0 then ServerNetworkRange.Debuffed.FireAll(laidDummies, DebuffsCore.IDS.Curse, 0, seconds) end
 end
 
 -- Whether the dummy of `index` stands (not down from a kill or a knock), as shots find it.
@@ -1261,7 +1309,8 @@ local function shoot(
 	direction: Vector3,
 	aimDistance: number,
 	instanceId: number,
-	isFocused: boolean
+	isFocused: boolean,
+	isTimed: boolean
 )
 	-- As the shooter holds it, their worn pieces' passives on it, as every client draws it (PassivesCore.Shape).
 	local gun = PassivesCore.Shape(entry.Gun, function(name)
@@ -1318,6 +1367,74 @@ local function shoot(
 			Struck = {},
 			IsPyro = GuitarCore.IsPyro(entry.ShotCount, gun),
 			Burnt = {},
+		}
+		return
+	end
+	if gun.Spell == "Shark" then
+		local aimPoint = origin + direction * aimDistance
+		rangeSharks[#rangeSharks + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			Run = SharkCore.Run(gun, origin, aimPoint, entry.ShotCount, diceCast),
+			CastAt = now,
+			Flown = 0,
+			Passed = {},
+			Damage = LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
+			IsCrit = isCrit,
+		}
+		ServerNetworkWeapons.Sharked.FireAll(instanceId, entry.ShotCount, origin, aimPoint)
+		return
+	end
+	if gun.Spell == "Boulder" then
+		-- As the match's Spells/Boulder: through the first few dummies on its line, bursting in the next or on the hall.
+		local damage, radius, width = BoulderCore.Blow(
+			entry.ShotCount,
+			isTimed,
+			LoadoutCore.Damage(gun, level) * (if isCrit then GunsCore.CritMultiplier(gun) else 1),
+			gun.SplashRadius or 0,
+			gun.HitRadius
+		)
+		local wall, wallDistance = sightCast(origin, direction * gun.Range, sightParams)
+		local met = GunsCore.CastBodiesAll(
+			bodies,
+			origin,
+			direction,
+			wallDistance,
+			width + GunsTune.LAG_PAD,
+			castIndices,
+			castDistances
+		)
+		local ploughed, burstIn = BoulderCore.Stops(entry.ShotCount, met, function()
+			return false
+		end)
+		local speed = BoulderCore.Speed(entry.ShotCount, gun.ProjectileSpeed or 1)
+		local through: { number } = {}
+		for k = 1, ploughed do
+			local dummy = bodyDummies[castIndices[k]]
+			if table.find(through, dummy) then continue end
+			through[#through + 1] = dummy
+			projectiles[#projectiles + 1] = {
+				InstanceId = instanceId,
+				Gun = gun,
+				At = origin + direction * castDistances[k],
+				Body = dummy,
+				Damage = damage,
+				LandAt = now + BoulderCore.Seconds(speed, castDistances[k]),
+				IsCrit = isCrit,
+				IsPlough = true,
+			}
+		end
+		local reach = if burstIn > 0 then castDistances[burstIn] else wallDistance
+		projectiles[#projectiles + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			At = origin + direction * reach,
+			Body = if burstIn > 0 then bodyDummies[castIndices[burstIn]] else 0,
+			Damage = damage,
+			IsOnArena = burstIn == 0 and wall ~= nil,
+			LandAt = now + BoulderCore.Seconds(speed, reach),
+			IsCrit = isCrit,
+			Radius = radius,
 		}
 		return
 	end
@@ -1693,13 +1810,14 @@ local function stepProjectiles(now: number)
 		end
 		local struck = projectile.Body
 		local struckFeet = standingFeet[struck]
-		-- No blast (the Flare Gun's): the dummy it stopped in takes it, stuck in it, and its burn (payOut).
-		if not projectile.Gun.SplashRadius then
+		-- No blast (the Flare Gun's, or a Boulder's rock going through a dummy): the dummy it stopped in takes it, and
+		-- its burn (payOut).
+		if not projectile.Gun.SplashRadius or projectile.IsPlough then
 			if struckFeet then hitDamage[struck] = projectile.Damage end
 			payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
 			continue
 		end
-		local radius = projectile.Gun.SplashRadius or 0
+		local radius = projectile.Radius or projectile.Gun.SplashRadius or 0
 		if struckFeet and ((projectile.At - struckFeet) * FLAT_XZ).Magnitude <= radius then
 			hitDamage[struck] = projectile.Damage
 		end
@@ -1905,6 +2023,54 @@ local function stepHarpoons(now: number)
 	end
 end
 
+-- Each shark through the standing dummies it flew through since the last step (each once), and on its beat the bite on
+-- every dummy round where it lands, a survivor knocked down; as the match's Shark deals them.
+local function stepSharks(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	local tune = SharkCore.Tune
+	for index = #rangeSharks, 1, -1 do
+		local shark = rangeSharks[index]
+		local run, gun = shark.Run, shark.Gun
+		local level = shark.Damage / gun.Damage
+		local age = now - shark.CastAt
+		local flown = SharkCore.Flown(run, age, gun)
+		if flown > shark.Flown then
+			local from, to = SharkCore.At(run, shark.Flown), SharkCore.At(run, flown)
+			shark.Flown = flown
+			local radius = SharkCore.PassRadius(gun, run.IsGiant, flown)
+			for dummy, feet in standingFeet do
+				if shark.Passed[dummy] then continue end
+				local aim = dummies[dummy].Aim
+				if not SharkCore.Passes(from, to, radius, feet, aim.z, aim.y) then continue end
+				shark.Passed[dummy] = true
+				hitDamage[dummy] = SharkCore.PassDamage(gun, run.IsGiant, flown) * level
+			end
+			if next(hitDamage) then payOut(shark.InstanceId, now, shark.IsCrit, gun) end
+		end
+		if age < run.BiteAt then continue end
+
+		rangeSharks[index] = rangeSharks[#rangeSharks]
+		rangeSharks[#rangeSharks] = nil
+		local radius, damage = SharkCore.Bite(gun, run.IsGiant, run.Length)
+		for dummy, feet in standingFeet do
+			if not SharkCore.Within(run.Bite, radius + tune.GRACE, feet, dummies[dummy].Aim.z) then continue end
+			hitDamage[dummy] = damage * level
+		end
+		if not next(hitDamage) then continue end
+		local struck = {}
+		for dummy in hitDamage do
+			struck[#struck + 1] = dummy
+		end
+		payOut(shark.InstanceId, now, shark.IsCrit, gun)
+		-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
+		for _, dummy in struck do
+			if downUntil[dummy] ~= 0 then continue end
+			downUntil[dummy] = now + RangeCore.DOWN_SECONDS
+			ServerNetworkRange.Hit.FireAll(dummy, shark.InstanceId, 0, EOutcome.Knock, false)
+		end
+	end
+end
+
 -- Each swing's blows that are due: a sweep's on every standing dummy its slash has reached, the slam's on those its
 -- burst and its crack have reached.
 local function stepChops(now: number)
@@ -1955,7 +2121,7 @@ end
 local function tellFire(from: number, caught: { number }, untilAt: number, now: number)
 	local burnId = DebuffsCore.IDS.Burn
 	ServerNetworkRange.DebuffBurst.FireAll(burnId, from, caught)
-	ServerNetworkRange.Debuffed.FireAll(caught, burnId, untilAt - now)
+	ServerNetworkRange.Debuffed.FireAll(caught, burnId, 0, untilAt - now)
 end
 
 -- Each burning dummy with a Catch sets alight the standing dummies that close to it that are not burning (gathered
@@ -2158,18 +2324,42 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	if not instanceId then return end
 	local now = os.clock()
-	if now < entry.NextShotAt then return end
+	-- A timed press (the Boulder's), judged as the match's WeaponService judges one.
+	local isBoulder = entry.Gun.Spell == "Boulder"
+	-- A Boulder's flag is the client's word that the throw was a timed press (the aim's focus means nothing to it).
+	local tune = BoulderCore.Tune
+	local isTimed = isBoulder
+		and isFocused
+		and entry.ShotCount > 0
+		and not entry.IsPressSpent
+		and BoulderCore.Judge(now - entry.ShotAt, entry.Interval, tune.SNAP_SECONDS, tune.JUDGE_PAD) == "Timed"
+	if not isTimed and now < entry.NextShotAt then
+		if isBoulder then entry.IsPressSpent = true end
+		return
+	end
 
 	local origin = root.Position + Vector3.yAxis * GunsTune.EYE_HEIGHT
 	local toAim = aimPoint - origin
 	if toAim.Magnitude < 0.5 then return end
+	entry.Interval = entry.Gun.FireInterval
+	entry.ShotAt = now
+	entry.IsPressSpent = false
 	entry.NextShotAt = now + entry.Gun.FireInterval * Tune.RATE_TOLERANCE
 	entry.ShotCount = (entry.ShotCount + 1) % 65536
 	entry.Look = toAim.Unit
 	entry.LookedAt = now
 
-	shoot(player, entry, origin, toAim.Unit, toAim.Magnitude, instanceId, isFocused)
-	ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount, isFocused)
+	shoot(player, entry, origin, toAim.Unit, toAim.Magnitude, instanceId, isFocused, isTimed)
+	-- A charged shot ends its charge: everybody else draws the shot instead (Weapons.Charging).
+	charging[player] = nil
+	-- A spell's shot has no focus to draw: a Boulder's flag says whether it was timed (drawn bigger).
+	ServerNetworkWeapons.Shot.FireExcept(
+		player,
+		instanceId,
+		aimPoint,
+		entry.ShotCount,
+		if isBoulder then isTimed else isFocused
+	)
 end)
 
 -- A cosmetic relay (others' picture of the gun: gunSpin), so the claim is taken as said. Only a change is passed on;
@@ -2182,6 +2372,18 @@ ClientNetworkWeapons.Focus.On(function(player: Player, isFocused: boolean)
 
 	focused[player] = if isFocused then true else nil
 	ServerNetworkWeapons.Focused.FireExcept(player, instanceId, isFocused)
+end)
+
+-- A cosmetic relay (others' picture of a gun charging its shot: freezeFx), so the claim is taken as said. Only a change
+-- is passed on; the shot itself is checked on its own (Weapons.Fire), its rate whole however the charge is drawn.
+ClientNetworkWeapons.Charge.On(function(player: Player, isCharging: boolean)
+	if (charging[player] or false) == isCharging then return end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local instanceId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+	if not instanceId then return end
+
+	charging[player] = if isCharging then true else nil
+	ServerNetworkWeapons.Charging.FireExcept(player, instanceId, isCharging)
 end)
 
 -- One of the guns the range offers them, held at once.
@@ -2235,6 +2437,7 @@ RangeService.OnStart = function()
 		if #rangeCracks > 0 then stepCracks(os.clock()) end
 		if #rangeChops > 0 then stepChops(os.clock()) end
 		if #rangeHarpoons > 0 then stepHarpoons(os.clock()) end
+		if #rangeSharks > 0 then stepSharks(os.clock()) end
 		if #rangeSkullBites > 0 or #rangeHeads > 0 then stepSkulls(os.clock()) end
 		if #dummyBursts > 0 or next(debuffsOf) then stepDebuffs(os.clock()) end
 
@@ -2258,11 +2461,13 @@ RangeService.OnCharacterRemoving = function(character)
 	if not player then return end
 	armed[player] = nil
 	focused[player] = nil
+	charging[player] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 RangeService.OnPlayerDisconnected = function(player: Player)
 	armed[player] = nil
 	focused[player] = nil
+	charging[player] = nil
 	offers[player] = nil
 	chosen[player] = nil
 	pickedAt[player] = nil

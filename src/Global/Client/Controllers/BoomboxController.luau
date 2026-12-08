@@ -23,6 +23,7 @@ local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local BoomboxCore = require(ReplicatedStorage.GlobalShared.Core.BoomboxCore)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -132,7 +133,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	local surfaces = {}
 	local cells: { { BasePart } } = { {}, {}, {} }
 	local body: BasePart? = nil
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then
 			surfaces[#surfaces + 1] = descendant
 		elseif descendant:IsA("BasePart") then

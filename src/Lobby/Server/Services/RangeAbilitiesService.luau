@@ -17,6 +17,8 @@ local RangeService = require(script.Parent.RangeService)
 local RangeTricksService = require(script.Parent.RangeTricksService)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local nearestSpot = require(ServerScriptService.GlobalServer.Utils.nearestSpot)
+local outline = require(ServerScriptService.GlobalServer.Utils.outline)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -28,6 +30,12 @@ local Tune = table.freeze({
 	FLOOR_DOWN = 60,
 	-- A thrown thing lands on the floor looked for from this far over the aim.
 	LANDING_UP = 3,
+	-- A wall aimed where another stands goes to the free spot nearest the aim, on a lattice this fine, within this many
+	-- of its outline's radius, on a floor no more than STEP from the aim's and in sight of it from SIGHT_UP over it.
+	WARD_LATTICE = 1,
+	WARD_SEARCH_RADII = 2,
+	WARD_STEP = 2.5,
+	WARD_SIGHT_UP = 1.5,
 })
 
 local RangeAbilitiesService = {}
@@ -39,6 +47,8 @@ local checkAccumulator = 0
 local one: { any } = table.create(1)
 -- The hall's sight (RangeCore.SightParams), found once: each look for it rewrites its filter.
 local sightParams: RaycastParams? = nil
+-- A wall's outline turned its way, reused through a search for its spot.
+local wardTurned: { Vector3 } = {}
 
 local function sight(origin: Vector3, direction: Vector3): (RaycastResult?, number)
 	local params = sightParams or RangeCore.SightParams()
@@ -166,9 +176,26 @@ RangeAbilitiesService.OnStart = function()
 		PlaceWard = RangeTricksService.PlaceWard,
 		RemoveWard = RangeTricksService.RemoveWard,
 		RestoreWard = RangeTricksService.RestoreWard,
-		WardSpot = function(at: Vector3): Vector3
-			return at
+		WardSpot = function(at: Vector3, _: number, shape: { Vector3 }, yaw: number): Vector3?
+			local fromY = at.Y + Tune.LANDING_UP
+			local aimFloor = floorY(at.X, at.Z, fromY) or at.Y
+			local eye = Vector3.new(at.X, aimFloor + Tune.WARD_SIGHT_UP, at.Z)
+			local turned = outline.Turn(shape, yaw, wardTurned)
+			local radius = outline.Radius(shape)
+			return nearestSpot(at, at, Tune.WARD_LATTICE, radius * Tune.WARD_SEARCH_RADII, function(x, z)
+				local y = floorY(x, z, fromY)
+				if not y or math.abs(y - aimFloor) > Tune.WARD_STEP then return nil end
+				local foot = Vector3.new(x, y, z)
+				if not RangeCore.IsInside(foot) or not RangeTricksService.IsOpen(foot, turned, radius) then
+					return nil
+				end
+				local offset = foot + Vector3.yAxis * Tune.WARD_SIGHT_UP - eye
+				if offset.Magnitude > 0.01 and sight(eye, offset) then return nil end
+				return y
+			end)
 		end,
+		HoldWard = RangeTricksService.HoldWard,
+		FreeHold = RangeTricksService.FreeHold,
 
 		-- The range has a health of its own (RangeTricksService), which no ability raises.
 		AddMaxHealth = nothing,

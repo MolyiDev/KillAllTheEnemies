@@ -86,14 +86,23 @@ export type TField = {
 	-- boss that crushed it, if one did; and taken away.
 	SetLure: (id: number, feet: vector, radius: number, onStruck: (crusher: TBody?) -> ()) -> (),
 	ClearLure: (id: number) -> (),
-	-- A wall of `owner`'s standing on the floor at `at` (WardSpot's), `half` studs each way and `height` tall, with
-	-- `health`: bodies route round it and bite it, each bite told to `onBitten` with the biter (it answers how much of
-	-- the bite lands), and `onBroken` once its health is gone. Its id, or nil where it cannot stand (no flat open
-	-- floor). The match's barricades; the range's biters bite it too (RangeTricksService).
+	-- Where a wall aimed at `at` (on the floor) stands, its plinth `half` studs each way and `shape` its outline seen
+	-- from above (its corners in its own space, wound from +X toward +Z: GargoyleCore.OUTLINE) turned by `yaw`: the
+	-- spot nearest the aim where nothing else (a wall, a defense, a held spot) stands under its outline (on the
+	-- corners of the nav grid's cells in a match, so its plinth is whole cells), on the aim's floor and in sight of
+	-- it; nil where there is none near.
+	WardSpot: (at: Vector3, half: number, shape: { Vector3 }, yaw: number) -> Vector3?,
+	-- That spot held for a wall still to come (one falling onto it), so nothing else is put under its outline
+	-- meanwhile: its id, or nil where a wall could not stand; and let go.
+	HoldWard: (at: Vector3, half: number, shape: { Vector3 }, yaw: number) -> number?,
+	FreeHold: (id: number) -> (),
+	-- A wall of `owner`'s standing on the spot held as `holdId`, `height` tall, with `health`: bodies route round it
+	-- and bite it, each bite told to `onBitten` with the biter (it answers how much of the bite lands), and `onBroken`
+	-- once its health is gone. It takes the hold over: its id, or nil when the hold is gone. The match's barricades;
+	-- the range's biters bite it too (RangeTricksService).
 	PlaceWard: (
 		owner: Player,
-		at: Vector3,
-		half: number,
+		holdId: number,
 		height: number,
 		health: number,
 		onBitten: (biter: TBody, damage: number) -> number,
@@ -102,9 +111,6 @@ export type TField = {
 	RemoveWard: (id: number) -> (),
 	-- Its health back to what it stood with.
 	RestoreWard: (id: number) -> (),
-	-- Where a wall aimed at `at` (on the floor) stands: on the corners of the nav grid's cells in a match, so its
-	-- footprint is whole cells.
-	WardSpot: (at: Vector3) -> Vector3,
 
 	-- The character's max health raised by `amount` (lowered with a negative one).
 	AddMaxHealth: (characterEntity: jecs.Entity<any>, amount: number) -> (),

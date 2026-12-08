@@ -68,8 +68,8 @@ The scores on 2026-12-02, the spacing to keep, with each gun's damage a second i
 | --- | --- | --- |
 | 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Flare Gun 1.24 (55, Plus members' own), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
 | 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136) |
-| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304) |
-| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's; 6.78 until 2026-12-06), Skull Staff 6.69 (604, the Lich bundle's) |
+| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233, the Witch's), Freeze Ray 4.62 (253), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304), Boulder 4.72 (364, every press timed; 4.27 on the plain rhythm, the Gargoyle bundle's) |
+| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's; 6.78 until 2026-12-06), Skull Staff 6.69 (604, the Lich bundle's), Shark Launcher 7.21 (615, its own bundle's) |
 
 Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
 2026-11-29 ones (0.31, 1.59, 2.82, 4.70), and every boss column is about 10% over what it was, as every boss's health
@@ -143,6 +143,19 @@ Played as a rocket on its line it scored 4.29 at 140 every 0.7 s: the line stops
 At 150 every 0.7 s with a 12 stud blast and a shove of 3 it scores 4.49, between the Sniper and the Minigun with room
 either side (150 every 0.65 s was 4.67), on the flatter lob of the same day (4.53 on the first, higher one). Its worth
 is the crowd (8.1 kills a second into 45 bodies, the Sniper's 5.8); into 6 bodies it is under the Sniper (1.6 to 2.0).
+
+**A chill (the Freeze Ray, 2026-12-07)** is dealt in the tools as DebuffsService deals it (`tools/lune/crowd.luau`, the
+gun's own Chill mark): each hit on a body that lives builds it by the mark's Strength (never on a boss, never in its
+respite), walking it slower the more; built through, the body is brittle (every blow times `BRITTLE_SCALE`) and walks at
+its slowest for `BRITTLE_SECONDS`, and one killed brittle shatters on the next step into the `SHATTER_MOST` nearest within
+`SHATTER_RADIUS` for `SHATTER_SHARE` of its max health (what that kills brittle shatters in turn). `guns.luau`'s single
+body adds the brittle (`chillScale`); a boss is never chilled. **A charged ray** (`TGun.Charge` 0.7 s inside its
+`FireInterval` of 1 s: the tools count the cycle, not the first press's wait): 230 a ray through up to 8 bodies, a hit
+radius of 2, Strength 0.5 (the second ray freezes) scores **4.62** (5.26 1.60 4.50 7.50 7.38), 253 into a boss, between
+the Grenade Launcher's 4.52 and the Lightning Staff's 4.65; 4.45 with no mark. Its spread is part of it: with none it was
+4.69. A slow gun lives on its line: through 4 bodies at 200 every second it was 3.66, through 10 at 220 every 0.9 s 5.13.
+**Its first numbers**, a ray every 0.25 s through one body (66, Strength 0.34), also scored 4.62 and read as a stream of
+bolts (the user); a shot that flew and stopped in its first body scored 2.81.
 
 **A fire that travels (the Flare Gun, 2026-12-06)** is dealt in the tools as DebuffsService deals it
 (`tools/lune/crowd.luau`, the gun's own Burn mark): a flying shot with no blast takes the body it stopped in (it sticks),
@@ -340,6 +353,37 @@ What its rounds taught:
 - Not counted by the tools: the Death's Head's swallowed kills fall nowhere (they count as kills), and a body's walk
   between the plan and the bite (a skull always reaches it: it homes). Not played in a match.
 
+**A launched shark (the Shark Launcher, 2026-12-07)** is dealt in the tools as `WeaponService/Spells/Shark` deals
+it (`crowd.luau`, both on `SharkCore.Run`): launched at the nearest body's feet on a flat floor, the shark leaves at 115
+studs a second and slows evenly to 60% of it as it bends down and dives nose first into the ground on them, biting each
+body its line passes within 3.2 studs of on its way (`PassShare` of the shot, shoved off its line); its dive bites every
+body round it, the survivors shoved out. Every 6th shot the giant (2.6 times the blow, 1.85 times the reach, 0.8 of the
+speed). The user asked for the best weapon by stats, so it is the top of tier 4, 6% over the Skull Staff. What its
+rounds taught:
+
+- **Its worth is the dive's reach, and the few are found by range.** At 55 studs of range every 0.8 s with a 7 stud
+  bite it scored 4.74 (1.64 into 6 bodies: a body at 60 to 85 studs waits until it walks into range). With 90 studs
+  of range, a 9 stud bite scored 6.0 to 6.2, 10 scored 6.4 to 6.6 and 11 scored 6.8, at any damage from 230 to 300 (a
+  bite over about 230 kills every common body of the tool's crowds already).
+- **It first swam under the floor** (dived 4 then 8 studs ahead, 6.84 then 6.94). The user sent it back ("it loses the
+  shark element"): it flies now, lands sooner and bites what is at head height on its way, and scored 7.63 at the same
+  numbers; a shot every 0.55 s with `PassShare` 0.3 brings it to 7.14. Then it dove into the ground at the end of its
+  flight instead of landing (the user: "when it has no more 'power' it does a smoothly arc to the ground and goes
+  under"), slowing as it goes, at 115 leaving (95 flat before): 7.12. Then it grew as it flew and hit harder the bigger
+  it was (the user: "if the player shoots far from the enemy and lets the shark build up the size it does more damage"):
+  0.6 of the shot as it leaves to 1.3 at full size (40 studs of flight), its reach 0.8 to all of it. The tool's crowds
+  are fought near, so the score fell to 5.93 with the reach starting at 0.55; it is the reach that holds the score
+  (0.55: 6.4 to 6.5, 0.7: 6.5, 0.85: 6.8 to 6.9 at a shot every 0.55 s), so a near shark is a little smaller and a far
+  one much harder: 0.8 and a shot every 0.5 s, 7.21. What it bites on its way moves the score little
+  (0.2 or 0.3 of the shot: 0.15), since it is sent at the nearest body and few stand on its line.
+- **Its numbers**: Damage 260, a shot every 0.5 s, an 11 stud bite at full size (`SplashRadius`, which the smart aim
+  weighs by), `PassShare` 0.3, `BOSS_SCALE` 0.58, `Speed` 115 slowing to 60%, `NEAR_POWER` 0.6 to `FAR_POWER` 1.3,
+  `NEAR_REACH` 0.8. 7.21 (7.35, 3.09, 6.87, 11.55, 10.81 over the five crowds), 615 a second into a boss (at 20 and 45
+  studs) beside the Double Axe's 616 and well under the cap (about 970).
+- Not counted by the tools: the smart aim (it is sent at the nearest body), the toss (a survivor lands where it is
+  shoved, drawn in the air meanwhile) and a wall or a ledge on its way (it dives in there). Not played in
+  a match.
+
 **A throw of dice (the Dice Cup, 2026-12-03)** is dealt in the tools as `WeaponService/Spells/Dice` deals it
 (`crowd.luau`): thrown at the nearest body's feet on a flat floor (`Crowd.FlatCast`), `DiceCore.Throw` works out the
 two dice on the shot's seed, each body a die rolls through takes ROLL_SHARE once, each die blows where it stops by its
@@ -382,6 +426,18 @@ so a seed's faces in the tools differ from the game's; their odds are the same.
 again before recording any number: the Eye Book's 6.72 stayed in this table after the aim it was measured with was
 taken out of the tool, while the gun as it stood scored 5.07. A rule the tool models has to be one the game plays (the
 aim's pass is `WeaponController`'s, not a better player).
+
+**A rock that grows each throw and a timed press (the Boulder, 2026-12-07)** is dealt in the tools as
+`WeaponService/Spells/Boulder` deals it on `BoulderCore`: thrown at the nearest body's chest lined up, its line ends on
+the floor; the throw's stage (eight, then again) goes through its Plough bodies, each taking the blow as it gets there
+and shoved off the line, and bursts in the next with its stage's reach. `crowd.luau`'s `Crowd.BoulderTimed` scores it
+with every press timed (thrown at the window's middle, 0.8 of the wait, the rock `TIMED_*` bigger) or on the plain
+rhythm (`BOULDER_PLAIN=1 lune run tools/lune/guns.luau "$PWD"`); `tools/lune/one_gun.luau "$PWD" Boulder field=value`
+scores one gun in two seconds. The score is the timed one, under the next tier's starter; the plain rhythm is what a
+held trigger gets. At a throw a second, 220 and 12 studs scored 4.73 and 4.01; the user wanted it slower and harder
+(round 2), and at 1.6 s 420 and 16 studs score 4.74 and 4.11. Round 3 throws a timed rock once it is whole,
+SNAP_SECONDS (0.15) after the press, which cost 0.2 (4.53): 430 and 17.6 studs score 4.72 and 4.27. Its reach is its worth: at a throw a second 10 studs
+scored 4.20 and 14 studs 5.00, where damage past a kill moved it little (150 to 190: 4.20 to 4.37).
 
 ## 4. Which number to turn
 
@@ -849,6 +905,11 @@ every 60 s just for being there: 2 Gems (4 for a Roblox Premium member, as the o
   shown again (the client carries them), so no rate may ever be read from them.
 - A change goes in `MainConfig.json`'s `Afk` and `tools/configs/upload.py Afk`; the panel shows whatever the server
   sends.
+- **Milestones** (planned 2026-12-08, `PlanAfk.md`): a daily ladder of 600 Gems in all over 4 h (50 at 15 min, 50 at
+  30, 100 at 1 h, 150 at 2 h, 250 and a chest at 4 h) and a lifetime one (chests, VIP at 100 h, an AFK-only weapon at
+  200 h). The user's first numbers (800 Gems in the first hour) paid more than an hour of waves; with the ladder, four
+  hours pay about 270 Gems an hour, still under a third of playing. Time is counted on the server and saved in the
+  profile, never read from what a rejoin carries.
 
 ## 14. The free rewards
 

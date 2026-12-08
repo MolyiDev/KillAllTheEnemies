@@ -213,7 +213,9 @@ function Motion.Pose(rig: Types.TRig)
 		)
 		* CFrame.fromAxisAngle(
 			Vector3.zAxis,
-			(rig.LeanRoll * standing + (if glide then glide.DrawnRoll else 0)) * Tune.HEAD_LEVEL + rig.RoarRoll
+			(rig.LeanRoll * standing + (if glide then glide.DrawnRoll else 0)) * Tune.HEAD_LEVEL
+				+ rig.RoarRoll
+				+ (if rig.Hold then rig.Hold.HeadRoll or 0 else 0) * rig.Raise
 		)
 		* neckBase.Rotation
 end

@@ -24,6 +24,7 @@ local blasts = require(script.Parent.Parent.Utils.blasts)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -169,9 +170,9 @@ local ownSoundPools: { [string]: { SoundsCore.TSoundPool } } = {}
 
 -- ================================================================ Building
 
-local function surfacesOf(root: Instance): { SurfaceAppearance }
+local function surfacesOf(tool: Tool): { SurfaceAppearance }
 	local surfaces = {}
-	for _, descendant in root:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then surfaces[#surfaces + 1] = descendant end
 	end
 	return surfaces

@@ -339,6 +339,7 @@ PlayerListController.OnPlayerConnected = function(player: Player)
 	stir(now + Parts.SETTLE_SECONDS)
 
 	if entry.IsSelf then return end
+	-- Read once, on arrival: Player.FriendStatusChanged is RobloxScript only, so a friendship made here never shows.
 	task.spawn(function()
 		local ok, isFriend = pcall(LocalPlayer.IsFriendsWith, LocalPlayer, userId)
 		if ok and isFriend then entry.IsFriend(true) end
@@ -363,16 +364,6 @@ PlayerListController.OnStart = function()
 	vide.mount(function()
 		return Board.Build(state, actions)
 	end, LocalPlayer:WaitForChild("PlayerGui"))
-
-	-- A friend made or lost while both are here.
-	local ok, err = pcall(function()
-		(LocalPlayer :: any).FriendStatusChanged:Connect(function(other: Player, status: Enum.FriendStatus)
-			local held = byPlayer[other]
-			if not held then return end
-			held.Entry.IsFriend(status == Enum.FriendStatus.Friend)
-		end)
-	end)
-	if not ok then warn("[PlayerListController] FriendStatusChanged:", err) end
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, isProcessed: boolean)
 		if isProcessed or input.KeyCode ~= Enum.KeyCode.Tab then return end

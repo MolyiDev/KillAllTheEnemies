@@ -31,6 +31,7 @@ local RestController = require(script.Parent.RestController)
 local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one loads a second ProfileController, which
 -- Ignis refuses as already registered (the first playtest of the HUD).
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
@@ -1417,7 +1418,7 @@ end
 local function watchHeldTool(character: Model)
 	local function refresh()
 		local tool = character:FindFirstChildOfClass("Tool")
-		heldModel = if tool then tool:FindFirstChild("Model") :: Model? else nil
+		heldModel = if tool and tool:IsA("Tool") then wornLooks.ModelOf(tool) else nil
 	end
 
 	refresh()

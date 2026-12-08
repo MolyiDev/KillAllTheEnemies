@@ -29,7 +29,9 @@ local function bestOverall(radius: number): number
 		local count = 0
 		for other = 1, bodies.Count do
 			local dx, dz = bodies.X[other] - bodies.X[index], bodies.Z[other] - bodies.Z[index]
-			if math.sqrt(dx * dx + dz * dz) <= radius * AreaAimCore.Tune.EDGE then count += 1 end
+			if math.sqrt(dx * dx + dz * dz) <= radius * AreaAimCore.Tune.EDGE then
+				count += 1
+			end
 		end
 		best = math.max(best, count)
 	end
@@ -45,10 +47,9 @@ local function lobCast(from, offset)
 	local body, distance = GunsCore.CastBodies(bodies, from, unit, length, 0, -1)
 	local floorAt = if unit.Y < 0 then -from.Y / unit.Y else math.huge
 	if body > 0 and distance <= floorAt then return distance, nil, body end
-	if floorAt <= length then return floorAt, ({ Normal = Vector3.yAxis, Position = from + unit * floorAt } :: any), 0 end
+	if floorAt <= length then return floorAt, { Normal = Vector3.yAxis, Position = from + unit * floorAt } :: any, 0 end
 	return nil, nil, 0
 end
-
 
 local function gunNamed(name)
 	for _, candidate in DataCore.Guns.All do
@@ -72,11 +73,28 @@ local function try(label: string, aim: Vector3, aimed: number, radius: number, i
 			return vector.Magnitude
 		end,
 	})
-	print(string.format("%-44s r=%-4g %-8s -> %-13s reaches %d (if it could burst anywhere: %d)", label, radius,
-		if isStraight then "straight" elseif lob then "traced" else "on spot", if index > 0 then names[index] else "nothing", hits, bestOverall(radius)))
+	print(
+		string.format(
+			"%-44s r=%-4g %-8s -> %-13s reaches %d (if it could burst anywhere: %d)",
+			label,
+			radius,
+			if isStraight then "straight" elseif lob then "traced" else "on spot",
+			if index > 0 then names[index] else "nothing",
+			hits,
+			bestOverall(radius)
+		)
+	)
 end
 
-for _, case in { { 8, false, "Potion Toss" }, { 9, false, "Poison Flask" }, { 12, false, "Grenade Launcher" }, { 6, true, "Fireball" }, { 25, true, "Rocket Launcher" } } do
+for _, case in
+	{
+		{ 8, false, "Potion Toss" },
+		{ 9, false, "Poison Flask" },
+		{ 12, false, "Grenade Launcher" },
+		{ 6, true, "Fireball" },
+		{ 25, true, "Rocket Launcher" },
+	}
+do
 	local radius, isStraight, name = case[1], case[2], case[3]
 	local gun = gunNamed(name)
 	local lob = if gun and gun.Lob then gun else nil
@@ -94,7 +112,9 @@ local function reachedAt(at, radius)
 	local count = 0
 	for index = 1, bodies.Count do
 		local dx, dz = bodies.X[index] - at.X, bodies.Z[index] - at.Z
-		if math.sqrt(dx * dx + dz * dz) <= radius * AreaAimCore.Tune.EDGE then count += 1 end
+		if math.sqrt(dx * dx + dz * dz) <= radius * AreaAimCore.Tune.EDGE then
+			count += 1
+		end
 	end
 	return count
 end
@@ -106,29 +126,49 @@ for _, gunName in { "Grenade Launcher", "Poison Flask" } do
 		if candidate.Name == gunName then gun = candidate end
 	end
 	local radius = gun.SplashRadius
-	for _, case in {
-		{ "crosshair on the floor right of the group", Vector3.new(27, 0, 11), 0 },
-		{ "crosshair on the front-left body", Vector3.new(20, 3, -5), 1 },
-		{ "crosshair on the middle body", Vector3.new(25, 3, 0), 5 },
-	} do
+	for _, case in
+		{
+			{ "crosshair on the floor right of the group", Vector3.new(27, 0, 11), 0 },
+			{ "crosshair on the front-left body", Vector3.new(20, 3, -5), 1 },
+			{ "crosshair on the middle body", Vector3.new(25, 3, 0), 5 },
+		}
+	do
 		for _, isTraced in { false, true } do
-		local index, hits = AreaAimCore.Best({
-			Bodies = bodies, Origin = origin, Range = gun.Range, Aim = case[2], Aimed = case[3], Radius = radius,
-			IsStraight = false, Lob = if isTraced then gun else nil, CastLob = if isTraced then lobCast else nil,
-			CastWall = function(_, vector) return vector.Magnitude end,
-		})
-		if index == 0 then continue end
-		local path = GunsCore.Lob(gun, origin, AreaAimCore.Point(bodies, index), lobCast)
-		local burst = path.At
-		local real = reachedAt(burst, radius)
-		print(string.format("%-6s %-17s %-42s sent at %-12s counted %d | bursts %s, reaches %d | apex %.2f studs over its line",
-			if isTraced then "TRACED" else "flat", gunName, case[1], names[index], hits,
-			if path.Body > 0 then "on " .. names[path.Body] else "on the floor", real,
-			(function()
-				local leg = path.Legs[1]
-				local top = leg.Velocity.Y / path.Gravity
-				return leg.Velocity.Y * top - 0.5 * path.Gravity * top * top
-			end)()))
+			local index, hits = AreaAimCore.Best({
+				Bodies = bodies,
+				Origin = origin,
+				Range = gun.Range,
+				Aim = case[2],
+				Aimed = case[3],
+				Radius = radius,
+				IsStraight = false,
+				Lob = if isTraced then gun else nil,
+				CastLob = if isTraced then lobCast else nil,
+				CastWall = function(_, vector)
+					return vector.Magnitude
+				end,
+			})
+			if index == 0 then continue end
+			local path = GunsCore.Lob(gun, origin, AreaAimCore.Point(bodies, index), lobCast)
+			local burst = path.At
+			local real = reachedAt(burst, radius)
+			print(
+				string.format(
+					"%-6s %-17s %-42s sent at %-12s counted %d | bursts %s, reaches %d | apex %.2f studs over its line",
+					if isTraced then "TRACED" else "flat",
+					gunName,
+					case[1],
+					names[index],
+					hits,
+					if path.Body > 0 then "on " .. names[path.Body] else "on the floor",
+					real,
+					(function()
+						local leg = path.Legs[1]
+						local top = leg.Velocity.Y / path.Gravity
+						return leg.Velocity.Y * top - 0.5 * path.Gravity * top * top
+					end)()
+				)
+			)
 		end
 	end
 end

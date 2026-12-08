@@ -1,6 +1,7 @@
 -- The body pose's tuning, shared by its parts. Angles in radians, distances in studs, rates per second.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Types = require(script.Parent.Types)
+local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local Tune = {
@@ -114,6 +115,17 @@ Tune.HOLDS = table.freeze({
 	-- Measured on the cannon's own boxes (GunSources/LaserCannon/hold/check.sh): the Launcher's line put its pack half a
 	-- stud inside the head.
 	Cannon = { Grip = Vector3.new(1.6, 1.55, -1.0), Blade = math.rad(60), Drop = Vector2.new(0.25, 0.25) },
+	-- Measured on the launcher's own boxes (GunSources/SharkLauncher/hold/check.sh): carried with its tip up the way its
+	-- shark leaves (SharkCore's LAUNCH_DEG, 9 degrees), and the gunner's head leaned 30 degrees off it toward the left
+	-- shoulder, as a shoulder launcher's is. Both hands on their grips; its cradle a fifth of a stud into the round
+	-- head's side, as untilted, and clear of the torso. Tipped up with the head upright it was twice as deep.
+	Shark = {
+		Grip = Vector3.new(2.3, 2.2, -1.6),
+		Blade = math.rad(80),
+		Drop = Vector2.new(0.25, 0.25),
+		Tilt = math.rad(SharkCore.Tune.LAUNCH_DEG),
+		HeadRoll = math.rad(30),
+	},
 }) :: { [TData.TGunHold]: Types.THold }
 
 -- The pivots as offsets, built once.

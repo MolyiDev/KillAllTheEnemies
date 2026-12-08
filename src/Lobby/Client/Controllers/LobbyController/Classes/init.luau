@@ -693,7 +693,6 @@ local function classCard(
 				return Gesture.CARD_GLOW - Gesture.GLOW_LIT * hand.Light()
 			end,
 			Tint = Colors.CLASS_TINT,
-			Marks = true,
 			Edge = 3,
 		}, {
 			Name = "Card",
@@ -1347,7 +1346,7 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 				return shown() * hand.Scale()
 			end,
 		}),
-		Components.Slab({ Kind = spec.Kind, Marks = true, Brackets = true }, {
+		Components.Slab({ Kind = spec.Kind, Brackets = true }, {
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),

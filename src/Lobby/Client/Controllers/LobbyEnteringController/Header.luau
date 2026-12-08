@@ -417,7 +417,6 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		Accent = Palette.Gold,
 		Tint = 0.5,
 		Edge = 3,
-		Marks = true,
 		Brackets = true,
 		GlowTransparency = function()
 			return Motion.Lerp(0.6, 0.2, badgeFlash())

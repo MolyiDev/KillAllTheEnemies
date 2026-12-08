@@ -214,7 +214,6 @@ local function claimAll(state: Types.TQuestsState, actions: Types.TQuestsActions
 			Kind = function()
 				return if isLive() then "Go" else "Off"
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()

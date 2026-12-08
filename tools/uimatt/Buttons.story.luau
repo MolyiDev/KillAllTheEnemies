@@ -89,7 +89,6 @@ local function slab(kind: string, text: string, column: number, at: Vector2, she
 	local isHover = column == 2
 	return Components.Slab({
 		Kind = kind,
-		Marks = true,
 		Brackets = true,
 		BracketsClosed = function()
 			return column == 3
@@ -116,7 +115,6 @@ local function card(name: string, accent: Color3, picture: string, at: Vector2, 
 		Accent = accent,
 		Tint = 0.35,
 		Band = 44,
-		Marks = true,
 		Brackets = true,
 		BracketsClosed = function()
 			return isPicked
@@ -197,7 +195,7 @@ return {
 
 		-- CREATE at its size on the party screen, and the screens' one EXIT.
 		local bottom = TOP + #KINDS * (SLAB.Y + GAP.Y) + 10
-		pieces[#pieces + 1] = Components.Slab({ Kind = "Go", Marks = true, Brackets = true }, {
+		pieces[#pieces + 1] = Components.Slab({ Kind = "Go", Brackets = true }, {
 			Position = UDim2.fromOffset(LEFT, bottom),
 			Size = UDim2.fromOffset(600, 108),
 			create("Frame")({

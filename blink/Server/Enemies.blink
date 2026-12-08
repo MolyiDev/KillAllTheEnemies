@@ -110,12 +110,13 @@ event TypesForMatch {
 }
 
 -- To a body's subscribers: a debuff laid on these bodies, or kept up, for this many more seconds (DebuffsService), for
--- its tint. (enemies, the debuff's number in DebuffsCore.IDS, seconds)
+-- its tint. (enemies, the debuff's number in DebuffsCore.IDS, its level: a chill's build in DebuffsCore.ChillLevel's
+-- steps or chilled through, 0 for the rest, seconds)
 event Debuffed {
 	from: Server,
 	type: Unreliable,
 	call: SingleAsync,
-	data: (EnemyInstanceId.Type[], u8, f32)
+	data: (EnemyInstanceId.Type[], u8, u8, f32)
 }
 
 -- To a body's subscribers: a full shock struck from the first body to the others, or a chilled body shattered into

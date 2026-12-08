@@ -485,7 +485,6 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 		}),
 		Components.Slab({
 			Kind = "Gold",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.35 * hand.Light()

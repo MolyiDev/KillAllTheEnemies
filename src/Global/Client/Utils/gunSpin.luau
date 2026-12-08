@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
+local wornLooks = require(script.Parent.wornLooks)
 
 local gunSpin = {}
 
@@ -135,7 +136,7 @@ local function find(tool: Tool): TSpin | false
 	local handle = tool:FindFirstChild("Handle")
 	local found = if handle then handle:FindFirstChild("Spin") else nil
 	local weld = if found and found:IsA("Weld") then found else nil
-	local model = tool:FindFirstChild("Model")
+	local model = wornLooks.ModelOf(tool)
 	-- Only a surface with a mask can glow: writing one without (a minigun's body) re-renders it for nothing.
 	local surfaces = {}
 	if model then

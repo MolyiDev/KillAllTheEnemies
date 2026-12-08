@@ -18,6 +18,7 @@ local diceMotion = require(script.Parent.Parent.Utils.diceMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local DiceCore = require(ReplicatedStorage.GlobalShared.Core.DiceCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -156,7 +157,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	if not handle or not handle:IsA("BasePart") then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
 	local surfaces = {}
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then surfaces[#surfaces + 1] = descendant end
 	end
 

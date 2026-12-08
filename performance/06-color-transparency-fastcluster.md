@@ -1,5 +1,9 @@
 # Colour, transparency and FastCluster rebuilds
 
+> **Read [17-fastcluster-rebuilds.md](17-fastcluster-rebuilds.md) too (2026-12-07).** In this game, a skinned mesh in a
+> crowd of 60 enemy rigs rebuilt the crowd's cluster on EVERY `Transparency` write (1 -> 0.5 as well as across 0),
+> ~3-4 ms each, and a glow write inside a Humanoid's model rebuilt the whole avatar. The 15-19 us below was a lone mesh.
+
 **Context.** Roblox's ["Making Avatar Rendering More Performant"](https://devforum.roblox.com/t/making-avatar-rendering-more-performant/4147160)
 (12 Dec 2025) promised:
 

@@ -5,6 +5,7 @@
 -- either: a warning is the hitbox, and a thinned one would lie about where it hits.
 local Workspace = game:GetService("Workspace")
 local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
+local hiddenBodies = require(script.Parent.hiddenBodies)
 
 local fxBudget = {}
 
@@ -22,6 +23,7 @@ local BEHIND_STUDS = 40
 -- About a burst particle's life: what was emitted is taken to die away over this.
 local LIFETIME_SECONDS = 0.6
 
+local hidden = hiddenBodies.Bodies
 local alive = 0
 local aliveAt = 0
 local random = Random.new()
@@ -47,6 +49,8 @@ end
 -- burst of one or two (a flash, a core: the moment itself) still draws one while it is on screen, whatever the tier
 -- and the budget; only its distance can take it away.
 function fxBudget.Emit(emitter: ParticleEmitter, count: number, at: Vector3?)
+	-- Nothing is thrown off a body a scene hides (the aircraft's squad waiting where its copy will stop).
+	if next(hidden) ~= nil and hiddenBodies.Covers(emitter) then return end
 	local tune = BY_TIER[GraphicsQualityController.Tier()]
 	local where = at
 	if not where then

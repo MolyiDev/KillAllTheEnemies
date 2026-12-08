@@ -66,6 +66,8 @@ local Timing = table.freeze({
 -- The key a gun's Plus card is shown under (Types.TShopState.Popup); an offer's is its Name.
 local PLUS_PREFIX = "Plus:"
 -- The bundles with a card of their own (the class bundles are hero pages: Cards.Bundle), by offer Name.
+-- The store's exclusive weapon, its card the shop's own (Cards.Shark).
+local SHARK = "SharkLauncher"
 local BUNDLE_CARDS = table.freeze({
 	StarterPack = Cards.StarterPack,
 	ArsenalBundle = Cards.Arsenal,
@@ -92,7 +94,10 @@ end
 -- Whether an offer's card can be shown here: a class bundle's page, a bundle card of its own or a pass's.
 function Popup.CanShow(name: string): boolean
 	local offer = ShopCore.ByName[name]
-	return Cards.HasPage(name) or BUNDLE_CARDS[name] ~= nil or (offer ~= nil and offer.Section == "Passes")
+	return name == SHARK
+		or Cards.HasPage(name)
+		or BUNDLE_CARDS[name] ~= nil
+		or (offer ~= nil and offer.Section == "Passes")
 end
 
 -- Seconds since it opened or shut, held once its gestures are over.
@@ -195,7 +200,6 @@ local function plusButton(
 			Kind = function()
 				return if isMember() then "Go" else "Violet"
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return math.max(0.5 - 0.3 * hand.Light() - 0.4 * cheer.Flash(), 0)
@@ -247,7 +251,7 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	local elapsed = elapsedOf(state)
 	local gunId = Popup.GunOf(key)
 	local offer = if gunId then nil else ShopCore.ByName[key]
-	local isFeatured = gunId ~= nil or Cards.HasPage(key)
+	local isFeatured = gunId ~= nil or key == SHARK or Cards.HasPage(key)
 	local isPass = offer ~= nil and offer.Section == "Passes"
 	-- VIP's card is drawn across the row, as in the shop.
 	local isWidePass = isPass and key == "Vip"
@@ -277,6 +281,8 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	local card
 	if gunId then
 		card = Cards.Plus(state, actions, gunId, state.PopupClock, spec)
+	elseif key == SHARK then
+		card = Cards.Shark(state, actions, spec)
 	elseif Cards.HasPage(key) then
 		card = Cards.Bundle(state, actions, key, spec)
 	elseif isPass then
@@ -289,7 +295,7 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	-- Its particles: a gun's by how it hurts (its first damage kind), a bundle's its own; thrown off the card as it
 	-- lands, and off GET PLUS as the player becomes a member.
 	local data = if gunId then DataCore.Guns.ById[gunId] else nil
-	local theme = Motes.ThemeOf(if data then data.Kinds[1] else key)
+	local theme = Motes.ThemeOf(if data then data.Kinds[1] elseif key == SHARK then Parts.SharkLook().Motes else key)
 	local bursts: { Motes.TBurst } = {
 		{
 			At = function(): number

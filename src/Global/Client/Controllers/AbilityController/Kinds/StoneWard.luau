@@ -10,6 +10,7 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local statueFx = require(script.Parent.Parent.Parent.Parent.Utils.statueFx)
 local Bodies = require(script.Parent.Parent.Bodies)
@@ -75,6 +76,13 @@ local function call(model: Model?)
 	BodyPoseController.Kick(model, Tune.KICK)
 	EquipmentWearController.WingsCue(model, "Ward")
 	backsAt[model] = os.clock() + Tune.STANCE_SECONDS
+end
+
+-- The crosshair on a standing statue aims at its point on it, not the floor behind it (statues are in no aim's way):
+-- the server puts the new one on the side aimed at.
+function StoneWard.AimAt(_: TData.TAbility, aim: Vector3): Vector3
+	local eye, direction = WeaponController.PointerRay()
+	return statueFx.Hit(eye, direction, (aim - eye).Magnitude) or aim
 end
 
 function StoneWard.CastAhead(_: TData.TAbility, root: BasePart, _: Vector3)

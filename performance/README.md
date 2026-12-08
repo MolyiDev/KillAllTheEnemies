@@ -28,6 +28,7 @@ vacuum stretch: it is nearly free today and effectively impossible on a skinned 
 | [12-bugpack-animation.md](12-bugpack-animation.md) | Animating packed bugs: engine Animator vs bone writes in code |
 | [13-damage-flash-tint-vs-highlight.md](13-damage-flash-tint-vs-highlight.md) | The white damage flash: `SurfaceAppearance.Color` vs five ways of driving a `Highlight` |
 | [14-enemy-spawn-with-highlight.md](14-enemy-spawn-with-highlight.md) | What it costs to spawn and despawn enemies that carry a `Highlight`, and how many fit in one frame |
+| [17-fastcluster-rebuilds.md](17-fastcluster-rebuilds.md) | **What rebuilds a body's FastCluster, measured in this game (2026-12-07)**: glow inside a Humanoid's model (avatars, held tools, first person) vs outside it, ViewportFrames, size writes on copies, and an enemy crowd's destroy / spawn / park / Transparency costs; the LibMP probe's method and every trap. Why worn and held models live outside the character and enemy rigs are reused |
 | [16-shell-ripple-mechanism.md](16-shell-ripple-mechanism.md) | The Core shell's impact ripple: a panel lattice on `Motor6D` vs `EditableMesh` vertex displacement, at four resolutions. **Every EditableMesh limit worth knowing is here** |
 | [15-luau-idioms.md](15-luau-idioms.md) | **Not a rendering investigation.** Every Luau performance rule in `CLAUDE.md`, checked against [luau.org/performance](https://luau.org/performance) and then measured. Two rules were wrong |
 | [optimization-2026-11-26/](optimization-2026-11-26/RESULTS.md) | **The in-game optimization loop, measured offline** (ree, rur, ror) with every harness: a boss no longer widens the crowd's collision queries, shots skip bodies off their line and pierce in one pass, sparks stretch through a mesh, the HUD's breathing has its own clock, springs back to 0 settle. Round 2 ports Ballarc's crowd tricks: animation distance and cap (Animator step 0.34 -> 0.25 ms in Studio at ~230 bodies) and far send tiers (-75% stream bytes for a crowd away from the camera). Round 3 splits the HUD into three ScreenGuis (-64% of its relayout, rur pixel-identical) and scales the animation limits with the graphics level; round 4 delta-encodes positions (-33% bytes among a crowd, -83% away from it). Also the tools' blind spots found on the way, a Studio census of UI writes, and the maps' part counts |
@@ -46,7 +47,7 @@ vacuum stretch: it is nearly free today and effectively impossible on a skinned 
 | Position + rotation (frame @4800) | 6.09ms median | 4.59ms median | **Bone** |
 | Colour | +4.8-6.6ms per 9000 parts (~0.6us each), bounded | free (-0.6ms at 2400) | **Bone** |
 | Transparency, staying transparent | free at 4500 parts, **~1000ms stall** at 9000 | free (-0.65ms at 2400) | **Bone** |
-| Transparency, crossing 0 | same threshold cliff | +34.6ms at 2400 (~15-19us each), bounded | **Bone** |
+| Transparency, crossing 0 | same threshold cliff | +34.6ms at 2400 (~15-19us each), bounded; **in a crowd every write rebuilds it, ~3-4 ms (doc 17)** | **Bone** |
 | Uniform scale (`Model:ScaleTo`, 40) | +1.5ms engine (~73us/model) | **+42.9ms**, full rebuild | **Motor6D** |
 | Size (`Part.Size` / `MeshPart.Size`) | via ScaleTo, ~73us/model | **~43ms fixed**, for even one write | **Motor6D** |
 | Non-uniform deform (the vacuum stretch) | +0.05ms for 40 | **not possible** | **Motor6D**, decisively |

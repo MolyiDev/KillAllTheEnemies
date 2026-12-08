@@ -48,6 +48,8 @@ local TIERS = table.freeze({
 	{ Below = 800, Tier = "Legendary" },
 })
 local TOP_TIER = "Mythic"
+-- The rarities with a reveal of their own.
+local REVEAL_TIERS = table.freeze({ Epic = true, Legendary = true, Mythic = true })
 
 -- What a pass gives, a line each.
 local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
@@ -251,6 +253,8 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 
 	local receipt: Types.TReceipt = {
 		Offer = offer.Name,
+		Theme = offer.Name,
+		Section = offer.Section,
 		Tab = tab,
 		Name = if offer.Section == "Gems"
 			then "GEM PACK"
@@ -263,6 +267,22 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 		Rows = contentRows(offer, context),
 		Tier = tierOf(offer.Robux),
 	}
+
+	-- A featured weapon (the Shark Launcher) is its gun's own model on the card, painted and thrown about as its shop
+	-- card is on the look picked (Parts.SHARK), and lands with its gun's rarity.
+	local first = offer.Contents[1]
+	if offer.Section == "Featured" and first and first.Kind == "Gun" then
+		local data = LoadoutCore.ByName[first.Name :: string]
+		receipt.Gun = first.Name
+		receipt.Picture = nil
+		if data and REVEAL_TIERS[data.Rarity] then receipt.Tier = data.Rarity end
+		if offer.Name == "SharkLauncher" then
+			local shark = Parts.SharkLook()
+			receipt.Theme = shark.Theme
+			receipt.Accent = shark.Accent
+			receipt.ArtAccent = shark.Accent
+		end
+	end
 
 	-- A pass is for good; the gold one wears a pink ribbon, so the ribbon never vanishes into its card's edge.
 	if isPass and context.Refund == 0 then
@@ -280,6 +300,8 @@ end
 function Receipts.Invite(name: string, gems: number, friends: number, most: number, isGift: boolean): Types.TReceipt
 	return {
 		Offer = "",
+		Theme = "Invite",
+		Section = "Invite",
 		Tab = if isGift then "GIFT UNLOCKED!" else "FRIEND JOINED!",
 		Name = string.upper(name),
 		Accent = Palette.Green,
@@ -331,6 +353,8 @@ function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 	local hours = math.round(LeaderboardsCore.CROWN_HOLD_SECONDS / 3600)
 	return {
 		Offer = "",
+		Theme = `Crown{stat}`,
+		Section = "Crown",
 		Tab = "YOU ARE #1!",
 		Name = string.upper(cosmetic.Name),
 		Accent = accent,

@@ -544,7 +544,6 @@ local function inviteRow(
 					create("UIScale")({ Scale = hand.Scale }),
 					Components.Slab({
 						Kind = "Go",
-						Marks = true,
 						GlowTransparency = function()
 							return 0.6 - 0.3 * hand.Light()
 						end,
@@ -672,7 +671,6 @@ local function leaveButton(
 		}),
 		Components.Slab({
 			Kind = "Pink",
-			Marks = true,
 			Brackets = hand.Rise,
 			BracketsClosed = isSent,
 			GlowTransparency = function()

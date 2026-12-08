@@ -212,9 +212,10 @@ function Awakening.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vecto
 	local side = root.CFrame.RightVector * FLAT
 	local spot = root.Position + (if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis) * Tune.SIDE
 	local floor = field.FloorY(spot.X, spot.Z, spot.Y + 4) or root.Position.Y - 3
-	local at = field.WardSpot(Vector3.new(spot.X, floor, spot.Z))
 	local look = root.CFrame.LookVector * FLAT
 	local yaw = GargoyleCore.Yaw(if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis)
+	local aimed = Vector3.new(spot.X, floor, spot.Z)
+	local at = field.WardSpot(aimed, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw) or aimed
 	local statue = Statues.Drop(player, caster.InstanceId, StoneWard, at, yaw, now, Tune.DROP)
 	statue.Awakening = ability
 	statue.AwakeUntil = untilAt

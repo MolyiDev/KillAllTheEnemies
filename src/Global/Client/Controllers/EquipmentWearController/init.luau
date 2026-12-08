@@ -1,9 +1,10 @@
 -- What each player shows of their equipment (Equipment.Worn, EquipmentService: each slot's cosmetic, else the piece it
 -- holds, unless it is drawn bare), drawn on every character by every client in both places: each piece's accessories
--- welded to the body by their attachments (equipmentPieces), in a folder of their own. Put on, a piece falls onto its
--- spot and knocks; taken off, it is flicked away. The avatar's own accessories a shown piece covers (a helm over the
--- hats and hair) are hidden while it is on. The pieces are children of the character, so first person hides them with
--- the body. A piece with moving parts (a tail, a jaw: Joints) moves them on every body near the camera. A player's
+-- welded to the body by their attachments (equipmentPieces), in a folder of their own outside the character
+-- (wornLooks: a glow write inside a Humanoid's model rebuilds the whole avatar). Put on, a piece falls onto its spot
+-- and knocks; taken off, it is flicked away. The avatar's own accessories a shown piece covers (a helm over the hats
+-- and hair) are hidden while it is on. First person hides the local player's pieces with the head. A piece with moving
+-- parts (a tail, a jaw: Joints) moves them on every body near the camera. A player's
 -- class's marks (TClass.Marks: the Minotaur's horns and tail, the Lich's crown, the Gargoyle's wings, which beat on its
 -- body's wingbeat: BodyPoseController.WingbeatOf) are drawn the same way, as part of the body: over whatever is worn,
 -- hiding none of the avatar's own accessories. The Aura slot's look is no model: its aura is worn (TCosmetic.Aura: the
@@ -27,6 +28,7 @@ local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
 local doomFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomFx)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
 local Joints = require(script.Joints)
@@ -46,14 +48,13 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
+local LocalPlayer = Players.LocalPlayer
 
 local PIECES = DataCore.Equipment.ById
 
 local Tune = table.freeze({
 	-- Further from the camera than this a piece goes on and off at once and silently.
 	MOTION_RANGE = 120,
-	-- The folder each character's pieces are kept in.
-	FOLDER = "Equipment",
 	-- Moving parts move on a body this near the camera, and not on the camera's own body in first person (hidden).
 	JOINTS_RANGE = 150,
 	FIRST_PERSON = 1.5,
@@ -103,7 +104,11 @@ type TWearer = {
 	Character: Model,
 	Root: BasePart,
 	Head: BasePart,
+	-- Its pieces' folder (wornLooks); for the local player, the head's LocalTransparencyModifier its pieces were last
+	-- given, and whether a piece has come since.
 	Folder: Folder,
+	Hidden: number,
+	IsHideDue: boolean,
 	-- By look Id (EquipmentCore.TLook), and the class's marks by model name.
 	Worn: { [number]: TWorn },
 	Marks: { [string]: TWorn },
@@ -783,6 +788,21 @@ local function paintPass(now: number)
 	end
 end
 
+-- First person hides the body by its parts' LocalTransparencyModifier (the PlayerModule's TransparencyController,
+-- which covers only the character's own descendants): the local player's pieces outside it take the head's.
+local function hideOwn()
+	local character = LocalPlayer.Character
+	local wearer = if character then wearers[character] else nil
+	if not wearer then return end
+	local amount = wearer.Head.LocalTransparencyModifier
+	if amount == wearer.Hidden and not wearer.IsHideDue then return end
+	wearer.Hidden = amount
+	wearer.IsHideDue = false
+	for _, piece in wearer.Folder:GetDescendants() do
+		if piece:IsA("BasePart") or piece:IsA("Decal") then (piece :: any).LocalTransparencyModifier = amount end
+	end
+end
+
 local function frame(dt: number)
 	local now = os.clock()
 	for index = #moving, 1, -1 do
@@ -798,6 +818,7 @@ local function frame(dt: number)
 	end
 
 	followSizes(now)
+	hideOwn()
 	stepJoints(dt, now)
 	feedAuras(dt)
 	paintPass(now)
@@ -817,6 +838,21 @@ local function killed(killerId: number, at: Vector3?)
 	end
 end
 
+-- `tool`, in `wearer`'s hand, drawn outside the body once the body is in the world and the tool's model has arrived.
+local function holdTool(wearer: TWearer, tool: Tool)
+	local character = wearer.Character
+	if not character:IsDescendantOf(Workspace) or wornLooks.Hold(tool, character) then return end
+	local waiting: RBXScriptConnection
+	waiting = tool.ChildAdded:Connect(function()
+		if tool.Parent ~= character or not character:IsDescendantOf(Workspace) then
+			waiting:Disconnect()
+			return
+		end
+		if wornLooks.Hold(tool, character) then waiting:Disconnect() end
+	end)
+	table.insert(wearer.Connections, waiting)
+end
+
 EquipmentWearController.OnStart = function()
 	RunService.PreRender:Connect(frame)
 	targetHits.Killed:Connect(function(_, killerId: number, _, _, at: Vector3?)
@@ -829,14 +865,17 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 	if not player then return end
 
 	local folder = Instance.new("Folder")
-	folder.Name = Tune.FOLDER
-	folder.Parent = character
+	folder.Name = player.Name
+	folder.Parent = wornLooks.Root()
+	wornLooks.Set(character, folder)
 	local wearer: TWearer = {
 		Player = player,
 		Character = character,
 		Root = character.HumanoidRootPart,
 		Head = character.Head,
 		Folder = folder,
+		Hidden = 0,
+		IsHideDue = false,
 		Worn = {},
 		Marks = {},
 		Kept = {},
@@ -848,11 +887,43 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		Aura = nil,
 	}
 	wearers[character] = wearer
-	-- The avatar's accessories can arrive after the body: each is covered as it comes.
+	-- The avatar's accessories can arrive after the body: each is covered as it comes. A tool taken in hand draws its
+	-- model outside the body (wornLooks.Hold), and put away takes it back.
 	table.insert(
 		wearer.Connections,
 		character.ChildAdded:Connect(function(child: Instance)
 			if child:IsA("Accessory") then cover(wearer) end
+			if child:IsA("Tool") then holdTool(wearer, child) end
+		end)
+	)
+	table.insert(
+		wearer.Connections,
+		character.ChildRemoved:Connect(function(child: Instance)
+			if child:IsA("Tool") then wornLooks.Release(child) end
+		end)
+	)
+	for _, child in character:GetChildren() do
+		if child:IsA("Tool") then holdTool(wearer, child) end
+	end
+	table.insert(
+		wearer.Connections,
+		folder.DescendantAdded:Connect(function()
+			wearer.IsHideDue = true
+		end)
+	)
+	-- Out of the world with its body (a body taken out of the Workspace for a scene, or streamed out), back with it.
+	table.insert(
+		wearer.Connections,
+		character.AncestryChanged:Connect(function()
+			local isInWorld = character:IsDescendantOf(Workspace)
+			folder.Parent = if isInWorld then wornLooks.Root() else nil
+			if not isInWorld then
+				wornLooks.ReleaseAll(character)
+				return
+			end
+			for _, child in character:GetChildren() do
+				if child:IsA("Tool") then holdTool(wearer, child) end
+			end
 		end)
 	)
 	refresh(wearer, false)
@@ -882,6 +953,9 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 		destroy(worn)
 	end
 	takeOffAura(wearer)
+	wornLooks.ReleaseAll(character)
+	wornLooks.Set(character, nil)
+	wearer.Folder:Destroy()
 end :: TCharacterEvents.OnCharacterRemoving
 
 EquipmentWearController.OnPlayerDisconnected = function(player: Player)

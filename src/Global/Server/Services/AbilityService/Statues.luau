@@ -1,11 +1,14 @@
 -- The Gargoyle's statues standing on the field (PlanAbilities.md, Gargoyle): Stone Ward drops them, Shatter fires their
 -- shards, Awakening flies them, and the Stone Heart passive answers their bites. A leaf: each kind reads and changes
 -- them here, and no kind reads another. A standing statue is a ward of the field's (TField.PlaceWard: a wall with
--- health monsters bite); every client draws it from Abilities.Statue* (Utils/gargoyleFx).
+-- health monsters bite) standing on the spot held for it from the moment it is dropped (TField.HoldWard), so nothing
+-- else is put under its outline (GargoyleCore.OUTLINE: its wings, not only its plinth) while it falls; every client
+-- draws it from Abilities.Statue* (Utils/gargoyleFx).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Field = require(script.Parent.Field)
+local outline = require(ServerScriptService.GlobalServer.Utils.outline)
 local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
@@ -32,6 +35,8 @@ export type TStatue = {
 	LandsAt: number,
 	IsDown: boolean,
 	WardId: number?,
+	-- Its spot held while it falls (nil once it stands, or with nowhere to stand).
+	HoldId: number?,
 	-- Awake (Awakening's): what it is doing, since and until when, the floor point it is over (its air place) and the
 	-- spot it is going for; nil while it stands as stone.
 	Move: TMove?,
@@ -47,8 +52,16 @@ export type TStatue = {
 
 local Statues = {}
 
+local Tune = table.freeze({
+	-- A point this far outside a statue's outline or over its top is still on it (the client's hit, rounded on the
+	-- wire).
+	ON_MARGIN = 0.3,
+})
+
 local statues: { [number]: TStatue } = {}
 local nextId = 0
+-- A statue's outline turned its way, reused.
+local turned: { Vector3 } = {}
 -- Bites since the Stone Heart last looked: the statue bitten and the biter, in pairs.
 local bitten: { TStatue } = {}
 local biters: { Types.TBody } = {}
@@ -78,6 +91,18 @@ function Statues.Of(owner: Player, out: { TStatue }): { TStatue }
 	return out
 end
 
+-- The statue `point` is on (in or on its outline, its height up), if any: what a crosshair on one aims at.
+function Statues.At(point: Vector3): TStatue?
+	for _, statue in statues do
+		local offset = point - statue.At
+		if offset.Y < -Tune.ON_MARGIN or offset.Y > GargoyleCore.HEIGHT + Tune.ON_MARGIN then continue end
+		local shape = outline.Turn(GargoyleCore.OUTLINE, statue.Yaw, turned)
+		if outline.Contains(shape, statue.At, point, Tune.ON_MARGIN) then return statue end
+	end
+
+	return nil
+end
+
 -- Whether `statue` stands on its plinth as stone (landed, not awake).
 function Statues.IsStone(statue: TStatue): boolean
 	return statue.IsDown and statue.Move == nil
@@ -88,9 +113,13 @@ end
 function Statues.Remove(statue: TStatue, isQuiet: boolean)
 	if statues[statue.Id] ~= statue then return end
 	statues[statue.Id] = nil
+	local field = Field.Get()
 	local wardId = statue.WardId
 	statue.WardId = nil
-	if wardId then Field.Get().RemoveWard(wardId) end
+	if wardId then field.RemoveWard(wardId) end
+	local holdId = statue.HoldId
+	statue.HoldId = nil
+	if holdId then field.FreeHold(holdId) end
 	ServerNetworkAbilities.StatueCrumbled.FireAll(statue.Id, isQuiet)
 end
 
@@ -115,16 +144,21 @@ local function onBitten(statue: TStatue, biter: Types.TBody, damage: number): nu
 	return damage
 end
 
--- `statue` has landed on its spot: it stands as a ward from now on, or breaks at once with nowhere to stand.
+-- `statue` has landed on its spot: it stands there as a ward from now on, or breaks at once with no spot held for it.
 function Statues.Stand(statue: TStatue)
 	statue.IsDown = true
 	local field = Field.Get()
+	local holdId = statue.HoldId
+	statue.HoldId = nil
+	if not holdId then
+		Statues.Remove(statue, false)
+		return
+	end
 	-- Grown with the wave's blows, so a statue stands as long against a late crowd as an early one.
 	local health = (statue.Ability.Health or 1) * field.WaveScale()
 	statue.WardId = field.PlaceWard(
 		statue.Owner,
-		statue.At,
-		GargoyleCore.HALF,
+		holdId,
 		GargoyleCore.HEIGHT,
 		health,
 		function(biter: Types.TBody, damage: number): number
@@ -138,8 +172,9 @@ function Statues.Stand(statue: TStatue)
 	if not statue.WardId then Statues.Remove(statue, false) end
 end
 
--- A new statue of `owner`'s dropped with `ability` at `at` facing `yaw`, landing at the field's clock `landsAt`. Their
--- oldest breaks first when they already stand GargoyleCore.LIMIT. Every client sees it fall.
+-- A new statue of `owner`'s dropped with `ability` at `at` facing `yaw` (a TField.WardSpot for that turn), landing
+-- `drop` seconds after the field's clock `now`, its spot held until it lands. Their oldest breaks first when they
+-- already stand GargoyleCore.LIMIT. Every client sees it fall.
 function Statues.Drop(
 	owner: Player,
 	ownerId: number,
@@ -167,6 +202,7 @@ function Statues.Drop(
 		LandsAt = now + drop,
 		IsDown = false,
 		WardId = nil,
+		HoldId = Field.Get().HoldWard(at, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw),
 		Move = nil,
 		MoveAt = now,
 		MoveUntil = now,

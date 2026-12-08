@@ -1,0 +1,139 @@
+# FastCluster rebuilds: what makes a body redraw from scratch (2026-12-07)
+
+**Question.** The Gargoyle's Shatter lagged, and the MicroProfiler showed `updateInvalidatedFastClusters` /
+`FastCluster::updateGeometry`. What invalidates a cluster, what does it cost, and which of the game's writes did it?
+
+**Answer.**
+- **What is one cluster:**
+  - A model holding a **Humanoid** (switched off or not) is one FastCluster.
+  - So is a group of **skinned meshes** standing near each other: three statues, or a crowd of enemy rigs.
+- **What rebuilds it:** a write that changes how any part of it is shaded or shaped rebuilds all of it, on the frame
+  after the write.
+- **What it costs:** what is in the cluster.
+
+| Cluster | One rebuild |
+| --- | --- |
+| A lone glowing mesh | 0.43 ms |
+| A bare avatar | 0.23-0.46 ms |
+| An avatar with a full worn set | 1.9 ms |
+| Three statues | 1.4 ms |
+| 60 enemy rigs | ~4 ms |
+
+- **What it changed:**
+  - The game's moving glows (worn pieces, held weapons, first person's gun, the back gun, the statues) now live
+    outside any Humanoid's model.
+  - Enemy rigs are parked and reused instead of destroyed.
+
+Probe: [`scripts/fastcluster-probe.luau`](scripts/fastcluster-probe.luau). The reasoning and each fix are in VFX.md
+section 76.
+
+---
+
+## Method
+
+LibMP (`require("@rbx/LibMP")`, Studio's own MicroProfiler from Luau) is run in a playtest's Client through the
+Studio MCP's `execute_luau`:
+- Every `FastCluster::updateGeometry` exit is counted per frame.
+- 12 writes of the property under test are made, one every 10 frames.
+- A write that rebuilds shows a rebuild a fixed one or two frames after each write: 12 of 12.
+
+Each rule below cost a wrong reading first:
+
+- **Run it in a `task.spawn` and print tagged lines.** A client `execute_luau` that yields at all loses its answer
+  ("Target is not reachable"). Read the lines back with calls that never wait (`LogService:GetLogHistory()`).
+- **The Studio window must be drawing the scene.** Hidden or behind another window, Studio prepares one frame in four
+  (no `SceneUpdater::UpdatePrepare`), and nothing is rebuilt or counted. Edit mode draws no world.
+- **Window the capture by the frames asked for, from the end.** Take the last `frames + 12` the profiler kept,
+  counted back from `GetFrameIdMax()`. A window that ended on the profiler's own last frames read 3 of 12 where the
+  truth was 12 of 12.
+- **Raise the profiler's memory, and keep it small.**
+  - In the Game place a fight logs so many timers a frame that the default buffer kept 2 of 240 frames. Every window
+    read 0, with the window in front and focused.
+  - `SetMemTargetMB(1500)` hoarded frames until the place ran at 7 fps.
+  - `SetMemTargetMB(300)` kept every frame, with the profiler switched off between windows.
+  - Check `GetFrameIdMin()` against the window's first frame.
+- **Start with a control.**
+  - A glow write on a mesh in a fresh Model holding a Humanoid must read about 12 of 12. Run it before trusting a 0.
+  - The surface must have an emissive mask (`EmissiveMaskContent`).
+- **Clear the scene of steady writers.** Take worn pieces off (their folder's Parent nil) or anything else glowing
+  in a Humanoid's model, or their rebuilds every frame drown the write under test.
+- **Reading a capture stalls Studio, the server included.** A server script driving a test counts `Heartbeat`s, never
+  seconds. Its milliseconds are inflated too: with the profiler capturing a fight, the place ran at 18-20 fps against
+  150-240 without. Trust counts and ratios, not a fight's milliseconds.
+- **An uncached jecs query is spent after its first loop.** A probe script that kills or reads bodies from one query
+  object kills nothing the second time: build the query each time, or `:cached()` it.
+- **Know who else is in the Studio.** Another session can stop or restart the playtest under you (`ListAgents`).
+- **ror, ree and rur do not emulate FastCluster rebuilds.**
+
+## Glow (`SurfaceAppearance.EmissiveStrength` / `EmissiveTint`), 12 writes each
+
+| Where the glowing mesh is | Rebuilds |
+| --- | --- |
+| Loose in a Folder, or in a plain Model | 0 |
+| Welded to another part in a Folder | 0 |
+| In a Model rigged with a Motor6D, or with an AnimationController and Animator | 0 |
+| In a Model holding a Humanoid, anchored, no joints | **12** |
+| In the player's character, welded (the avatar with its worn set) | **12**, 1.9 ms each |
+| Same, the Humanoid's state machine off, or Ballarc's ControllerManager setup | **12** |
+| **Welded to the character, parented in a Workspace Folder** | **0** |
+| A held Tool's model in the character (the Laser Cannon's breath) | **9 of 10** writes, 0.23 ms each |
+| The same model moved to `Workspace.HeldLooks`, still on the Handle's Welds | **0** |
+| First person's gun inside the viewmodel's Humanoid model | **14** for 13 writes |
+| The gun beside a nested `Arms` Model that holds the Humanoid | **0** |
+| An avatar copy in a ViewportFrame's WorldModel, the glowing piece inside it | 12, 0.38 ms each |
+| The same piece beside the copy, in the WorldModel | **12**, 0.15 ms each: a viewport rebuilds anyway |
+
+Free in the character: `SurfaceAppearance.Color` and a Weld's `C1` (how worn tails, jaws and fingers move).
+
+Without a Humanoid, Roblox draws no classic Shirt, Pants or face on an R6 body (seen in Studio), so removing it is not
+an option for a player's body. Moving what glows out of the model is.
+
+## Size, 12 writes each (an avatar copy anchored in the Workspace)
+
+| Write | Rebuilds |
+| --- | --- |
+| `Size` of its Torso, the worn set copied in (copyCharacter's "Equipment") | 12, **2.05 ms** each |
+| `Size` of a worn piece inside it | 12, 2.05 ms each |
+| `Size` of its Torso, the worn set moved beside it | 12, 0.28 ms each |
+| `Size` of the worn piece beside it | **0** |
+
+## An enemy crowd: 60 Walker rigs walking, Game place, 12 actions 10 frames apart
+
+| Action on one rig | Rebuilds | Each |
+| --- | --- | --- |
+| `:Destroy()` | 13 | ~4.6 ms |
+| A new clone parented (a spawn) | 43 | 3-4 a spawn |
+| Root.Transform parked 2^24 studs away, its tracks `Stop(0)` | 1 | (the window's stray: a quiet crowd read 1) |
+| Root.Transform put back, its walk played | 0 | |
+| Highlight `FillTransparency` 1 -> 0, `Enabled` false | 0 | |
+| AnimationController destroyed, or a new one with an Animator added | 0 | |
+| **Mesh `Transparency` 0 -> 1, 1 -> 0.5, 0.5 -> 0** | **12, 15, 12** | ~3-4 ms |
+
+- **Transparency on a skinned mesh in a crowd rebuilds on every write**, not only when crossing 0. Doc 06 had it as
+  15-19 us a crossing, measured on a lone mesh. An arrival's fade rebuilds the crowd every frame it runs.
+- **An Animator whose tracks were all stopped with fade 0 writes no bone**: a bone set by hand stayed set 5 frames on.
+
+**What was done with it** (`EnemiesController`, `retireRig` / `parkRig` / `evictParked`):
+- A rig done with its body is parked and taken back by the next body of its type, as Ballarc's enemies are.
+- Checked: 60 killed, then 60 spawned, made **0 new rigs**, with no errors and the bodies whole and upright. Windows of
+  132 frames with bodies dying and none arriving read 0 rebuilds.
+- A parked rig keeps its Highlight, so it holds one of the 255 slots and gives way first.
+
+## A fight, Game place (the T-Rex, ~160 bodies, the Gargoyle's abilities)
+
+- No glow, colour or tint write rebuilt anything.
+- Every rebuild came with bodies arriving: their fade, and new rigs while the parked ones ran out.
+- With the crowd standing and nothing arriving: 0 in windows of 132 frames.
+
+## What each finding changed (the rules are in CLAUDE.md)
+
+- **Worn pieces, class marks, auras' parts, the lobby's back gun:** drawn in `Workspace.WornLooks/<player>`
+  (`GlobalClient/Utils/wornLooks`), welded to the body.
+- **A held Tool's model:** drawn in `Workspace.HeldLooks`, on the Handle's own Welds (`wornLooks.Hold`); the Tool and
+  Handle stay in the hand.
+- **First person:** the Humanoid holds only the arms, in an `Arms` Model.
+- **Statues:** their glow is a PointLight. Every Bone is added before parenting.
+- **Enemy rigs:** parked and reused. The arrival's fade is to be replaced by a climb out of the ground (Plan.md).
+- **Left as measured:**
+  - The ViewportFrame stages (0.38 ms a glow write while a screen is up).
+  - The Decoy's resizes (~0.3 ms: it strips the worn pieces first and keeps the Humanoid for the clothes).

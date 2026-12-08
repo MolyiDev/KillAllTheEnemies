@@ -27,6 +27,7 @@ local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
@@ -137,7 +138,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	for row = 1, GuitarCore.Tune.PYRO_EVERY - 1 do
 		cells[row] = {}
 	end
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then
 			surfaces[#surfaces + 1] = descendant
 		elseif descendant:IsA("BasePart") then
@@ -151,7 +152,8 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	local strings = if found and found:IsA("Weld") and found.Part1 then found else nil
 	local unit = bodyFit.Unit(tool)
 	local grips = gunGrips(gun, handle, tool)
-	local frame = tool:FindFirstChild("Frame", true)
+	local model = wornLooks.ModelOf(tool)
+	local frame = if model then model:FindFirstChild("Frame", true) else nil
 	local middle = if frame and frame:IsA("BasePart")
 		then handle.CFrame:PointToObjectSpace(frame.Position) / unit
 		else Vector3.zero

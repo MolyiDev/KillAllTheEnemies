@@ -605,7 +605,6 @@ local function plate(state: Types.THudState): Frame
 				Components.Card({
 					Accent = accent,
 					Tint = 0.5,
-					Marks = true,
 					Brackets = true,
 				}, {
 					Name = "Plate",
@@ -671,7 +670,6 @@ local function arrowButton(
 		}),
 		Components.Slab({
 			Kind = "Violet",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.35 * hand.Light()
@@ -751,7 +749,6 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 			Components.Card({
 				Accent = Palette.Violet,
 				Tint = 0.3,
-				Marks = true,
 				Brackets = true,
 			}, {
 				Name = "Card",
@@ -940,7 +937,6 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 		}),
 		Components.Slab({
 			Kind = "Go",
-			Marks = true,
 			Brackets = hand.Rise,
 			BracketsClosed = isRevived,
 			GlowTransparency = function()
@@ -1071,7 +1067,6 @@ local function chip(state: Types.THudState, actions: Types.TActions, index: numb
 					create("UIScale")({ Scale = hand.Scale }),
 					Components.Slab({
 						Kind = "Go",
-						Marks = true,
 						Brackets = hand.Rise,
 						GlowTransparency = function()
 							return 0.6 - 0.3 * hand.Light()

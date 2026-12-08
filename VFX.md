@@ -6056,6 +6056,140 @@ floor's dust out under it as each downstroke ENDS (`GargoyleCore.GUSTS`, read of
 6.3 studs up, over a crowd's heads: a giant's wings move the floor from there, a player's stop at 5. The leap's and
 the swoop's landing keep their own bursts.
 
+**The statue's glow is a light, and its bones are all there before it lands (2026-12-07, measured in a Lobby
+playtest, filmed in ror).** The user's report: Shatter lagged, the MicroProfiler full of
+`updateInvalidatedFastClusters` > `FastCluster::updateGeometry`. The glow was the stone's own `EmissiveStrength`,
+eased every frame through a Shatter's gather and back (about 120 writes a statue over 2-3 s) and after every bite.
+Measured with Studio's MicroProfiler read through `require("@rbx/LibMP")` in the MCP's `execute_luau` (the count of
+`FastCluster::updateGeometry` a frame; the bench ran on its own thread and printed, as a client call that waits loses
+its answer), six statues, each write alone:
+
+| Write on a statue in the world | Rebuilds a write | Cost a write |
+| --- | --- | --- |
+| `SurfaceAppearance.EmissiveStrength` or `EmissiveTint` | 1 a cluster | 1.40 ms (six statues at once: 2 clusters, 3.19 ms) |
+| `MeshPart.Material` (doc 13's known rebuild) | 1 | 1.40 ms |
+| `Transparency` crossing 0 | 1 | 1.48 ms |
+| a new Bone (the Gather kit: a Bone and its emitters) | 1 | 0.15 ms |
+| `SurfaceAppearance.Color`, Transparency above 0, an emitter parented to a bone, `Emit`, a plain Part parented in or out beside it | 0 | free |
+
+Eight statues (the cap) with the glow written every frame: 2 rebuilds and 3.75 ms a frame, worst 4.73. A cluster
+holds about three statues (ror's model: skinned meshes outside a Humanoid share one per 128 studs, 72 bones each), so
+one statue's write rebuilds its neighbours too. ror, ree and rur do not emulate it, and a Studio window behind another
+draws nothing to measure (no `SceneUpdater::UpdatePrepare` in the capture).
+
+- **A skinned mesh's glow that never changes is free; one that changes costs a rebuild every frame it changes.** Its
+  emissive (strength and tint), Material and the opaque/transparent boundary are set before it is parented and
+  never written again; a heat that rises and falls is drawn round it (a light, particles) or by `SurfaceAppearance.
+  Color`, which only darkens or tints.
+- The statue's glow keeps its levels (`GLOW_*` and their easing) and draws them as an amber PointLight of its own at
+  its chest (`statueFx` `HEAT_LIGHT` 0.55 of Brightness a step over stone, `HEAT_RANGE` 16), in an Attachment in
+  Terrain, outside the rig: a Shatter's 4.5 is a little over half its Fire's flash, pooling amber on the floor round
+  it through the gather. The stone's own mask stays at its resting 1. Films `preview/shatter_glow_before` and
+  `shatter_glow_after`, `shatter_glow_compare.png`, `heat_awaken_crumble.png`.
+- Its kits that add a Bone (Gather on its chest, its two Eyes) are made in `statueFx.Drop` before it is parented, with
+  Wings and Fall, and kept for its life: the eyes are fed only while it is awake (`IsEyesLit`), never destroyed and
+  made again for the next wake.
+- **It is not only skinned meshes: a Humanoid's model is one FastCluster too** (measured the same day, a Lobby
+  playtest, each write lined up with the rebuilds on the frames after it). A non-skinned MeshPart with a
+  SurfaceAppearance: its `EmissiveStrength` or `EmissiveTint` written loose in a folder (or a plain Model) rebuilt
+  nothing; welded inside the player's character, every write rebuilt the whole avatar, 1.9 ms with the worn set on
+  (12 of 12). In the character, `SurfaceAppearance.Color` and a Weld's `C1` (how worn tails, jaws and fingers move)
+  rebuilt nothing. What counts is the model the part is in: a character (its Tools, worn pieces, back gun), the
+  first-person viewmodel (it has a Humanoid for the shirt) and the leaderboards' statues pay; effect parts in a
+  folder (`flareFx`, `boltFx`) do not.
+- **The Humanoid is what makes it a cluster**, nothing else (one container changed at a time, 12 tint writes each):
+  a loose part, a part welded to another in a Folder, a plain Model, a Model rigged with a Motor6D, and one with an
+  AnimationController and Animator all rebuilt 0 times; a Model holding a Humanoid and one anchored MeshPart (no
+  joints, no root) rebuilt 12 of 12, and so did every case with a Humanoid: with a root and a Weld or a Motor6D,
+  nested in another Model, the mesh one Folder down. The whole Humanoid model is the cluster, so a write costs what
+  is in it: 0.43 ms for that lone mesh, 0.46 for a bare avatar, 1.9 with a full worn set.
+- **Switching the Humanoid off does not take it out** (each write's rebuild read frame by frame): Ballarc's setup,
+  `EvaluateStateMachine = false` with a ControllerManager and its Ground and Air controllers, rebuilt on 12 of 12, and
+  so did the player's own character with its state machine off; the same rig moved by the controllers with no
+  Humanoid rebuilt 0. Without a Humanoid, Roblox draws no classic Shirt, Pants or face on the R6 body (the player's
+  own avatar built twice in Studio, its Humanoid taken out of one: blank grey limbs).
+- **A part welded to the character but parented outside it is not in its cluster**: a Weld or WeldConstraint to the
+  Torso with the part in a Workspace Folder rebuilt 0 of 12 and stayed on its spot. A worn or held piece whose glow
+  must move can live there; what then stops applying to it is everything that finds it through the character (the
+  engine's first-person hiding, `LocalTransparencyModifier` passes, a character's removal, searches of its
+  descendants).
+- **Found that way: an avatar rebuilt every frame by the Rex Legs.** Ready, the Stomp trick holds their crystals at
+  1.5 breathing 0.35 on a sine (`Tricks/Stomp` `READY_HOLD`, `READY_PULSE`, written by `Local.StepGlows`): all eight
+  pieces' emissive changed on 29 of 30 frames, and the avatar's cluster was rebuilt on 60 of 60 (1.3-1.9 ms a frame
+  for each such player, on every client that draws them). Taken off, 4 to 6 rebuilds in 60 frames were left (the
+  worn Wings' pulse is the likely rest).
+- **Fixed the same day by drawing the worn pieces and class marks outside the character**, glows untouched
+  (`GlobalClient/Utils/wornLooks`): with the full set on and the Rex Legs still breathing (174 glow changes in 30
+  frames), the avatar was rebuilt 0 times in 60 frames, the tail where it was, and first person hid all 42 of the
+  pieces' parts with the head (Lobby playtest). The scene cameras (`clearView`), the execution, the revive crumble
+  and rebuild and the heli squad hide them with the body; `copyCharacter` copies them in.
+- **Then the held weapons, the same way** (2026-12-07, Lobby playtest, the Laser Cannon held, its crystal breathing):
+  each glow write rebuilt the avatar (9 of 10 writes in 60 frames, 0.23 ms each on a bare avatar, more with the worn
+  set); with the Tool's model drawn outside the character, welded to its Handle as built (`wornLooks.Hold`, in
+  `Workspace.HeldLooks`), 0 in 60 frames, and the Eye Book's 450 glow changes in 90 frames rebuilt nothing either.
+  The Tool and its Handle stay in the hand (the grip is the engine's); `EquipmentWearController` draws the model out
+  as a Tool comes into a body in the world and puts it back as the Tool leaves or the body leaves the world. What
+  looked into the Tool asks `wornLooks` now: `ModelOf` (gunSpin, the Guitar's frame, the HUD), `ToolDescendants`
+  (every weapon controller's held parts and surfaces, `gunGrips`, first person's hiding) and `CloneTool` (first
+  person's copy, the execution's gun, the debug pistol). **Never put the model back in the Tool to clone it**: the
+  PlayerModule shows anything added to a held Tool a frame later (`LocalTransparencyModifier = 0`), and first person's
+  hidden gun came back into view; `CloneTool` clones the model apart and points the copy's Welds at its own parts. A
+  body scaled with its tools (Frenzy, `bodyScale`) puts them back in for the `ScaleTo` and each part's fade back after
+  the PlayerModule's reset (`wornLooks.WithToolsIn`, checked: the fade stayed 1, the gun grew 1.5x with the body).
+- **First person's copy**: its Humanoid (for the shirt) now holds only the arms, in a Model `Arms` inside the
+  viewmodel, the gun's parts beside it. The same breath (13 writes in 60 frames) rebuilt it 14 times with the gun in
+  the Humanoid's model, and not once apart.
+- **The back gun** (lobby) is drawn in the worn pieces' folder with its weld to the torso beside it (not in the
+  torso: a body's copy clones the folder and moves the weld onto its own torso, where a weld left in the torso would
+  have held the real gun). The Eye Book's breathing on the back and every gun's swing-on (`ScaleTo` each frame of its
+  0.3 s) had been rebuilding the avatar.
+- **A ViewportFrame rebuilds on every glow write, inside a Humanoid's model or not**: an avatar copy with a glowing
+  piece in a WorldModel, 12 of 12 at 0.38 ms each with the piece in the model and 12 of 12 at 0.15 ms with it beside
+  the model. The stage avatars (classes and equipment pages, `classAvatar`: the Gargoyle's wings pulse there) and the
+  shop's bundle shows pay that while their screen is up; drawing the stage's worn folder beside the copy would only
+  cut it to the smaller figure.
+- **A size write is a rebuild too** (an avatar copy anchored in the Workspace, 12 writes each): `Size` on its Torso
+  or on a worn piece inside it, 2.05 ms each with the worn set copied in (copyCharacter's "Equipment"); the copy
+  alone, 0.28 ms; the worn piece moved beside it, 0. The Decoy's doll is resized on every squeak, inflate and swell,
+  but strips the worn pieces first (`equipmentPieces.Strip`), so it pays the bare avatar's ~0.3 ms on those frames
+  (the Humanoid is kept for the clothes). The execution's puppet, the heli squad and the HUD's copies are written
+  once, not per frame.
+- **The sweep for the rest** (every `EmissiveStrength` / `EmissiveTint`, `Material`, `Transparency`, `Size` and
+  `Bone` write on the client, read for what it is written on): the enemies and bosses (one skinned mesh each) take
+  only event writes (an arrival's fade, which crosses 0 once at its end; the Spider's sacs hidden until their line
+  lands; tints and flashes are Highlights); bolts, flares, skulls, the shield bubble, the Bone Shield and the Bite's
+  heads are loose parts in folders of their own; the leaderboards' crowns are in a folder of their own beside their
+  statue; the statues' kits are built before parenting (above); `lookPaint` writes a glow only on a repaint.
+- **Then a fight, measured** (Game place playtest, 2026-12-07: the T-Rex up and its moves forced in turn, 100 then 60
+  monsters spawned round a god-mode Gargoyle with the wave's own, the Gargoyle's abilities cast; a control write
+  inside a Humanoid's model read 13 rebuilds for 12 writes first. The test's own kill loop killed almost nothing: an
+  uncached jecs query is spent after its first loop, so a script that kills from one must build it again each time). No glow,
+  colour or tint write rebuilt anything: every rebuild came with bodies coming or going. 100 bodies arriving rebuilt
+  on 20 frames of one window, each body's arrival fade crossing 0 at its end (known and accepted,
+  `performance/06`) and its adding; 75 bodies removed (corpses gone, bursts) came with 22 of the 69 rebuild frames
+  in 1,848 frames, the rest scattered through the boss's moves; with the crowd standing and nothing dying, 0 in
+  windows of 132 frames. A body's coming or going is a hierarchy change, the rig's own cost (`performance/08`):
+  bodies are destroyed, never pooled, by design. The milliseconds the profiler read there (3-5 ms a rebuild) are not
+  the game's: with the profiler capturing, the place ran at 18-20 fps against 150-240 without.
+- **What a crowd's rig costs, one write at a time** (2026-12-07, Game place, 60 Walker rigs walking 40 studs ahead of
+  the camera, 12 of each action 10 frames apart): destroying one, 13 rebuilds (~4.6 ms each: the shared cluster of
+  the crowd); parenting a new clone, 43 (3-4 a spawn); its Root parked far away with its clips stopped, 1 (the
+  window's own stray, a quiet crowd read 1 too), and taken back and played, 0; a Highlight's FillTransparency or
+  Enabled, 0; its AnimationController taken out or a new one with an Animator put in, 0; **the mesh's Transparency,
+  12 to 15 for 12 writes, 0 -> 1, 1 -> 0.5 and 0.5 -> 0 alike** (~3-4 ms each: so an arrival's fade rebuilds the
+  crowd every frame it runs, far past `performance/06`'s 15-19 us). An Animator whose tracks were all stopped with
+  fade 0 left a bone set by hand alone. So rigs are now parked and reused as Ballarc's are (CLAUDE.md, enemies), and
+  the arrival's fade is to be replaced (Plan.md).
+- **Rigs reused, checked in a Game-place playtest the same day**: 60 bodies killed (a third burst), their corpses left
+  to sink, then 60 spawned: not one new rig was made (every one came off the parked rigs), none destroyed but those
+  the full Highlight budget took (about 230 rigs out), no error, and the bodies drawn whole and upright (a
+  screenshot). Windows of 132 frames with bodies dying and none arriving read 0 rebuilds.
+- **Measuring in the Game place needs the profiler's memory raised and kept small**: at its default it kept 2 of 240
+  frames of a fight (every window read 0 with the window in front); at 1,500 MB it hoarded frames until the place ran
+  at 7 fps; 300 MB, switched off between windows, kept every frame (`performance/scripts/fastcluster-probe.luau`).
+  Reading the capture stalls Studio, server included, so a server script driving a test counts frames
+  (`Heartbeat`), never seconds.
+
 ## 77. The leaderboards' champions' auras (2026-12-06, filmed in ror, played in the Lobby)
 
 Asked for: "an aura, like the one of the lich, but made for each leaderboard in a style that it's of them". Built as
@@ -6111,3 +6245,333 @@ on the Gargoyle's kit (`Assets/effects/gargoyle`).
 - The kit's snippet went into the Game place on 2026-12-07 (version 966); the Lobby and AFK places still lack
   `WingTrail` (skipped there until `tools/studio_mcp.py run lobby|afk Assets/effects/gargoyle/gargoyle_effects.luau
   --save`).
+
+## 79. Kill All The Monsters: the Freeze Ray, a charged ray of frost, a chill that builds, a freeze and a shatter (built 2026-12-07, filmed in ror, fired in a Lobby playtest by probe)
+
+`Client/Utils/freezeFx` on the kit `FreezeRayFx` (`Assets/effects/freeze`, its generator's docstring lists every template),
+asked for as "the most satisfying and juicier it can be". Ice, the weapon's element (never one of the four firing
+colours, VFX.md 46): a blue-white heart, pale ice, ice, azure, and its deep and dark blues; a cold mist that SINKS where
+smoke rises. Picked from the data: a hitscan shot whose marks chill (`freezeFx.IsFreeze`). Heard through `freezeSounds`
+on its hooks (Sounds.md, the Freeze Ray).
+
+- **The charge** (the user, on the second look: "It seems to have too much firerate to be a ray... each shot takes a
+  little to load ... like for 0.6s or more and then BOOM and it's more thicker"; built after the Doomsday ray's charge,
+  section 67): every shot charges 0.7 s (`TGun.Charge`). A crystal of ice light grows in front of the emitter (a bright
+  core turned on its corner in a paler shell, spinning faster as it fills, shivering by the end), streaks of frost
+  spiral into it from a ring round the aim (faster and faster, none launched that could not land by the boom), it glows
+  and throws motes, and at a third and two thirds it takes a step: a frost ring across the aim and the crystal jumping.
+  Over its last 0.09 s it holds its breath (it draws in and its light dims), then the boom. Let go early, it crumbles
+  into frost (`Fizzle`). Everybody else sees it through `Weapons.Charging`, a cosmetic relay, until the shot.
+- **The boom**: a blue-white heart and long bars bright and deep blue on the first frame, a fat frost ring and a thin one
+  thrown ahead, frost sparks, cold air blasted out of the emitter's sides and back, snow, mist that sinks, a cold light;
+  the camera's kick and shake (`RecoilDeg` 4, `Shake` 1.8). The emitter kicks (gunAction's `Barrel`), the lens winds up
+  (gunSpin's `Spin`) and the coolant glows hotter (the shine mask).
+- **The ray** (the user, on the first look: "It doesn't appear to be a 'ray' like the name of the weapon says, it's more
+  like freeze projectiles"; the first take flew a spinning crystal bolt down each shot): the Laser Cannon's and the
+  Doomsday ray's ribbons in ice, a white core in a pale ice body (paint) on a deep blue rim in a faint azure band, rows
+  of frost pixels racing down it at two speeds. 1.55 studs of body (the first, uncharged ray's was 0.6); it leaves the
+  crystal at 0.3 of its width and opens to all of it over 9 studs (two sets of ribbons, the neck and the rest). It
+  reaches its end in 0.06 s 1.5 times as wide, settles over 0.14 s and collapses over 0.36 s, the band of light first,
+  the core a hairline to the end. Square rings of frost slide down it, snow is left hanging along its line and frost is
+  thrown up off the floor under it. Its near end follows the muzzle each frame from Terrain, never parented to the held
+  tool. A glow 4.6 studs wide read as a slab of glass with blue rails beside a near camera: 2.3, more see-through.
+- **A crack** on each body the ray goes through (fewer) and where it ends: a flash, a square frame, frost streaks, ice
+  chips sprayed back and falling, deep blue pixels, snow, a wisp of mist; frost left lying on a wall or the floor.
+- **A chilled body** (any Chill: DebuffsController and RangeController hand every body told chilled to
+  `freezeFx.Chilled`): its own Highlight tinted deeper the further it is chilled (`DebuffsCore.ChillTint`: the level now
+  rides `Enemies.Debuffed` / `Range.Debuffed`, a chill's build in 254ths, 255 frozen through), mist falling off it and snow
+  drifting down round it, its rates by its build; the 16 nearest the camera carry them (by the graphics scale).
+- **Frozen through** (brittle): a frost ring and its echo out over the floor under it, ice shards up round it, chips,
+  glints, mist along the floor; it is cased in ice to the knees (six translucent pieces riding its ground frame, grown in
+  over 0.12 s; the 10 nearest), glinting and steaming, near white. A thaw cracks the case off where it stands.
+- **The shatter** (a body killed frozen through: EnemiesController and RangeController ask `IsFrozen` and burst it as an
+  overkill, its bricks flying): a heart, a bloom and an afterglow, rays, long bars, a fat frost ring and its echo, ice
+  chunks flung out on arcs and falling, thick frost streaks, glints, snow, mist out over the floor, a stain of rime left
+  on it, and the case flung off in pieces that bounce once and shrink away. Then shards of ice fly from it into each
+  body its shatter hits (`Enemies.DebuffBurst` with the Chill's number: `freezeFx.Shards`), each cracking on its body.
+  Drawn once, whichever reaches the client first, the kill or the shards.
+
+What the user's two rounds taught, for any weapon named for its shot:
+
+- **The name is the shape and the rhythm.** "Ray" promised a beam: a crystal bolt flying down each shot read as
+  "freeze projectiles", and then a ray every 0.25 s read as "too much firerate to be a ray". A ray is an event: a charge
+  that is seen to load, a held breath, a boom, a thick beam. Change the look first and the rate with it when the rate
+  contradicts the name; rebalance in the band after (Balance.md section 3).
+- **A charge is the Doomsday ray's at a gun's size**: something that grows at the muzzle, things that fly into it,
+  steps you can count, a gap before the shot. Its crystal is drawn at the muzzle each frame from a getter, so first
+  person's copy and a third-person gun both carry it.
+- **A thick ray beside its own camera needs a neck and a narrow glow.** The ray's ribbons face the camera: a glow band
+  three times the body read as a slab of glass with blue rails along it. The glow is 1.5 times the body, more
+  see-through, the rim a fifth wider than the body, and two sets of ribbons give it a neck at the muzzle opening over 9
+  studs (a Beam's width runs linearly between its two ends only).
+- **Each ribbon collapses on its own beat** (the band of light first, the core a hairline last, the Doomsday ray's
+  `GOES`): collapsing together they blinked out.
+- **A ray's near end lives in Terrain and follows the muzzle each frame.** Parented to the held tool's Handle it rode
+  the gun for free, but it put our attachment in the holder's character every shot.
+
+What its own rounds changed before it was shown: the cold mist first buried the crowd (a muzzle puff 1.6 studs, a chill
+1.3, the freeze 2.4, the shatter 3.2, all long-lived): every mist is about half that and more see-through. Square rings
+at 2 to 2.4 studs read as panes of glass beside the camera: 1.5 at the muzzle, 1.7 a crack, rings down the ray 1.0. The
+case in `Ice` material drew as grey slabs in ror: SmoothPlastic, pale, 0.3 see-through. The shatter's heart washed the
+frame white, more so with a crowd shattering at once: a smaller heart and bloom, ice-coloured. A film of one body
+frozen showed no case at all: the knot round it stood between it and the camera. A test's other bodies stand beside and
+behind its subject, never in front.
+
+Seen in ror on the game's own model and meshes (`Assets/effects/freeze/preview.sh`: `stills`, `close`, `side`, `play`,
+`fp`, `frozen`; the server's chill, freeze and shatter played on the data's numbers as DebuffsService deals them; `fp` is a
+stand-in eye and arm, not the game's viewmodel). In a Lobby playtest at the range with the trigger held (simulated
+input): the crystal shown 0.7 s, then the ray, a shot every 1.03 s over 3.4 s, up to 6 streaks at once; a 0.3 s press let
+go drew no ray and left nothing; no error. Others' picture of a charge (`Weapons.Charging`) needs a second player: not
+seen. The range's dummies die to one shot (33 health), so the chill, the freeze and the shatter were not seen in a
+playtest; nor the look under Studio's lighting, nor a frozen crowd's cost. The templates are in the Lobby place, saved;
+the Game and AFK places still need `python3 tools/studio_mcp.py run game|afk Assets/effects/freeze/freeze_effects.luau --save`.
+
+## 80. Kill All The Monsters: the Shark Launcher, a whole shark flung at the crowd, biting its way through and diving into the ground (built 2026-12-07, filmed in ror, fired in a Lobby playtest)
+
+`src/Global/Client/Utils/sharkFx.luau` on `SharkCore`'s beats, its templates `Assets/effects/shark` (README.md there),
+its controller `SharkController` (the view's answer, the sounds' hooks, the bodies near a point). The shooter's own shark
+is traced and drawn as they fire; everyone else's from `Weapons.Sharked`. Every side traces the same flight over its own
+arena (`SharkCore.Run`), so nothing but the shot's head, aim and count crosses the wire. Every GiantEvery-th shot is the
+giant, black: `SwimSharkBlack`, the blue one's meshes with its own colour map (a script cannot repaint those MeshParts).
+
+**Three takes, the user's words on each.** The first swam under the floor, only its fin showing, and burst up: "it
+loses the shark element for the most part of the gun, it should do an arc to its target ... it goes out of the gun mostly
+in a horizontal push, and it looks pretty strange if it goes up or down in a snap". The second flew and landed, thrashed
+and burst into water: "it looks strange how when it finishes it just floats there, it would be good that dives in the
+ground in the final part ... when it has no more 'power' it does a smoothly arc (without being a snap) to the ground and
+goes under and that also does damage and a shockwave". The third, this one, flies out of the launcher tipped up, slows,
+bends down and dives nose first into the ground, the dive its bite. Round 4 of the third: "all the sharks actually come
+a little below from where the shark in the gun actually is ... when it grows up it just goes inside the player, it would
+be good that it grows up as it is moving forward ... if the player shoots far from the enemy and lets the shark build up
+the size it does more damage": it leaves exactly where the launcher's shark is drawn and grows as it flies.
+
+### The beats
+
+- **Out of the launcher** (`RELEASE`): the ram's blow and the channel's water at the muzzle (`Launch`), a crescent of
+  that water thrown off to its side (`Sheet`), and a copy of the swimming shark (the giant's black) **exactly on the
+  launcher's own shark as it is drawn** (`TShot.Lying`: third person `sharkAction.Shark(tool)`, the shown set's body;
+  first person `ViewmodelController.GetPiece` of the same name), read every frame until it is gone with the ram: the
+  copy's frame is that body's CFrame times the inverse of the copy's body piece, its size that body's over the piece's.
+  It eases from there onto its flight over `BLEND` studs, place, turn and size together (CFrame:Lerp). Measured in
+  `preview.sh launch` and `firstperson` (`[start]`): 0.07 to 0.12 studs and 0.03 degrees off on its first frame, the
+  same size (a first round drew 3.7 studs where the gun's was 5.0: a copy's parts were cloned at the model's own size).
+- **It grows as it flies**: drawn at `SharkCore.SizeAt(isGiant, flown)`, its nose on the curve, so its tail only ever
+  moves forward (the Core grows it slower than it flies): nothing of it passes through its holder, the giant included
+  (`preview.sh behind`). As it grows its build-up shows: its tail beats faster and wider (`BUILD_BEAT`, `BUILD_WAG`),
+  its jaw works (`JAW_WORK`), its water streams harder (`Drip`, `Wake` from `BUILD_LOW` of their rate to twice it) and a
+  glow of water builds round it (`Aura`), set by tenths of its growth. Nothing streams off it while it is within
+  `CAMERA_CLEAR` (plus half its length) of the camera: in first person its water filled the view.
+- **The flight**: its nose on `SharkCore.At` (the curve is the nose's line), slowing as `SharkCore.Flown` says, its nose
+  never turned faster than `TURN_RATE` (a wall or floor met on its way leaves a last segment of its own way: a 23 degree
+  step in one frame in the range's hall before the cap); jaws open, tail beating, a little roll; water dripping off it
+  (`Drip`), spray, foam and mist shed behind its tail (`Wake`), a water ribbon dragged off the tail (`Streak`, a Trail).
+- **A body on its way** (`SharkCore.Passes`, as the server deals it): its jaws snap shut and open again, a chomp at the
+  mouth, a bite through the body's chest (`Slash`), at most `PASSES` drawn a shark; what it kills is thrown off the line.
+- **The dive** (`BiteAt`), as big as it has built up (`SharkCore.Growth` of its whole flight): bursts from `BURST_LOW`
+  of their size and `COUNT_LOW` of their counts, the crown from `JETS_LOW` fingers, the sheets from `SHEETS_LOW`, the
+  light from `LIGHT_LOW`, the kills' lift and the bricks with it, the shake (SharkController's `BUILD_LOW`; past
+  `PUNCH_GROWTH` the lens punched too); the ring stays at the dealt reach (`SharkCore.Bite(gun, isGiant, run.Length)`).
+  A point-blank shark (`preview.sh near`) is a small splash, a full-grown one (`far`) the biggest. The jaws slammed shut
+  over the last `JAW_CLOSE`; the floor breaking open round the hole (a
+  ring of its own chunks, `HOLE`); then in beats (`DIVE_STAGES`) the flash and rays, a column of spray, the crown of
+  droplets, the shell; a crown of water fingers round the hole (`Jet`, `JETS` of them leaning out), four crescents
+  arching off it (`Sheet`), foam ripples running out (`Ripple`), the bite's ring at its reach (`Ring`), the shockwave's
+  crater, bricks thrown high, the light, dust thrown flat, the ring ending as pixels. The survivors are tossed
+  (`Bodies.Drive`: a hop of `TOSS_HEIGHT` over `TOSS_SECONDS` onto where the server shoves them); what it kills is thrown
+  high (`blasts.Add` with a lift of 2.1); the giant's are swallowed into the hole (`swallows`, open `SINK` + `SWALLOW`).
+- **Under the ground** (`SINK`): on along the way it dived in at its last speed, the floor eating it from the nose back,
+  its tail flicking (`TAIL_FLICK`); each piece wholly under the floor's top is hidden, so nothing is left showing under a
+  thin floor once it is through.
+
+### Ideas taken from the water references (`~/Downloads/VFX`: WaterVFX, WaterSpell, WaterWheel)
+
+Read off their films (contact sheets, the films are Roblox captures): crescent sheets of water swept round the blow,
+splash crowns with fingers and droplets off their tips, flat swirls and rings on the floor, mist that hangs, a ribbon
+trail. Made in the house look: the crown is `Jet` (a thick streak, gone before it turns, and square droplets off its
+tip), the swirls are `Ripple` (two square foam rings, the second later), the crescents `Sheet` (a solid Beam bent by
+code, foam at its crest, deep at its ends, thinning to nothing), the ribbon `Streak`. Filmed before and after
+(`PLAIN=1 preview.sh divestills` and `divestills`: `preview/divestills_before` against `preview/divestills`): with them
+the dive reads as water thrown up and falling back round the hole; without, as a blast with blue pixels. The first
+sheets (a third of the reach, two studs wide, thinning with the square of time) were lost in the flash: they reach most
+of the bite now, three studs wide, thinning evenly over 0.6 s. The first ribbon (0.16 s, the tail's whole height) read
+as a white wedge 18 studs long: 0.08 s and half the height.
+
+### What the films and the playtest showed
+
+- **Pitch, frame by frame** (`[pitch]` in `record/events.json`): `far` 3.5, `behind` (the giant) 2.7, `ledge` 4.0
+  degrees a frame at most; `near` (a 10 stud shot, the whole flight a tenth of a second from 9 degrees up to 42 down)
+  8.6, still a step every frame and never a jump. In the
+  Lobby's range, holding the trigger for 5 s (a giant among them): at most 4.4 degrees a frame on any one shark, every
+  launch within 2 degrees of level, no error.
+- **Under the floor** (`[under]` of `side`, `ledge`, `under`: any piece still shown wholly under the floor it dove into):
+  none. Seen from under a deck a stud thick (`preview.sh under`), its nose shows under the deck while its body crosses
+  the deck: a piece is hidden only once it is wholly under the top. And the broken floor's chunks (`brokenFloor`) poke
+  through a deck that thin, as every kit's do.
+- **The ring** (`preview.sh topstill`): the Shock's sides at 7.8 studs, corners on the drawn 11, ripples and sheets out
+  to 8.5 to 10.2, the dealt reach 12.5; the light reads farther (12).
+- **Cost**: the dive takes about 470 particles at its peak (the giant's), each shark 3 parts, a Trail, 2 rated emitters
+  in flight and up to 4 Beams for 0.6 s (a pool of 24 Beams).
+
+### Its clock and its writes
+
+Every beat is on the module's own clock, run at the time scale `Step` is given (the match's, through
+`SharkController.GetDeltaTime`), so a slowed or paused match slows its flight with the server's dealing and its bricks;
+it was os.clock until 2026-12-07's review, and a dive drawn in slow motion landed before the dealt one. A long frame
+past its whole sink still draws its dive. Its parts' Size is written in steps of `PIECE_SIZE_STEP` of the launcher's
+shark (a growing shark was a Size write a piece every frame), parented once as a copy is taken; the pieces hidden under
+the floor are found from the frames it has just posed, not by reading the parts; the camera is read once a Step and the
+place's world (arena or lobby) once.
+
+### For the sound session
+
+`sharkFx.OnPass(shark, at, power)` and `OnDive(shark, at, radius, power)` carry `SharkCore.Power` of the distance flown
+there (0.6 point blank to 1.3 full grown); SharkController hands it on as `sharkSounds.Pass(at, isGiant, power)` and
+`sharkSounds.Dive(at, isGiant, power)`. The films print each beat: `SHARKBEAT <Pass|Dive> t=<seconds since the film
+began, 3 places> power=<3 places>`.
+
+### Not done
+
+- The Game place's templates: only the Lobby's Studio was connected (pasted and saved there). Run
+  `python3 tools/studio_mcp.py run game Assets/effects/shark/shark_effects.luau --save` with the Game place open.
+- Not played in a match; the range has no Drive, so its dummies are not tossed. The MCP's screen capture of the playtest
+  drew the world black: the look was judged in ror. Its sounds are the user's to make (`sharkSounds` is a silent stub).
+
+## 81. Kill All The Monsters: the Boulder, a rock formed out of the floor by an earth-bender's power, thrown through a lane and burst back into its pieces (built 2026-12-07, filmed in ror, thrown in a Lobby playtest by probe)
+
+Tier 3's Mythic, the Gargoyle bundle's (PlanWeapons.md, "The Boulder"): `Client/Utils/boulderFx` on
+`BoulderController`, the motion `boulderMotion` (Animations.md 48), the numbers `BoulderCore`. The user: "the most
+satisfying and juicier it can be"; round 2 the same day: floating "like an earth bender", "slower and smoother" to
+form, "bigger and stronger" to land, and "more effects on creating the boulder, some smoke, some parts snapping in".
+
+**The rock is its model's pieces** (Models.md 67): every rock is a rig of copies of `Boulder`'s or `BoulderSmall`'s
+pieces (stones, heart, crystals, debris), taken from a pool by model and given back once its last piece has settled.
+Held, each piece rides its holder's Handle on a Weld (`heldRide`, first person's copy too); thrown or loose, they are
+anchored and moved by one `BulkMoveTo` a frame. Every throw's look is `BoulderCore.STAGES`: its model, size, the seams
+opening (`SPREAD` times the stage's), its crystals grown, its debris hanging, its glow. **Its effects are the Gargoyle's
+kit** (`gargoyleFx` and `GargoyleFx`'s templates: Gather, Fall, Settle, Chips, Wake, Burst, ShardHit, Wings, Crumble,
+Slam, Ring, Rubble, Debris, the Shard ribbon), its weapon's class's look: no template is new, nothing to paste.
+
+- **Forming, over the wait between throws** (shares of it): the heart swells (0.18 to 0.36) with a blink of its kit's
+  Burst and a small light; the stones are torn out of the floor on the rock's side of its holder one after another in
+  their join order (0.26 to 0.62, a flight of 0.24 each), each tear throwing the floor's dust and chips and every third
+  breaking the floor round it (`gargoyleFx.Crater`), each stone flying up on a low arc, tumbling, and landing past its
+  place with a back-out ease, where it snaps in with a blink, amber pixels and grit out of its seam and a puff of dust;
+  then the crystals grow out of the heart from their roots and the debris drops in under the break; whole at the
+  window's close (0.88) with a flash out of its heart. All the while amber is drawn into the heart (the kit's Gather,
+  fed round it), dust, grit and sparks swirl off it (Fall's), and the floor under it is pressed out in dust (Settle)
+  every 0.28 s. Whole and waiting, grit trickles off its break. Too far from the camera (90 studs) its stones swell in
+  where they sit instead of flying.
+- **The stones circling it** (2 to 6 by stage, the boulder's debris meshes, each trailing the kit's Shard ribbon): on
+  its holder's own screen they are the timed press's ring, closing from 2.8 to 1.05 half widths through the window and
+  lit (their mask at 6) while a press is good; a timed press snaps them in with the rock's pop (it swells 22% and eases
+  back over 0.28 s) and the kit's Burst and a light; a press too early cracks it: its glow drops to a third, the kit's
+  Wake throws dust and chips off it and its ring falls, and it shakes its head: no (the user's, 2026-12-08: its sound
+  "sounds like an actual refuse ... it should shake the boulder"): three swings side to side over 0.5 s, 0.14 of its
+  half width across (about 0.08 studs on the 5th rock), turned 9 and rolled 4 degrees with them, fading as the time left
+  to the 1.5, so it still swings (4 degrees) as the sound's deny peaks 0.2-0.3 s in. `boulderFx` Tune CRACK_*.
+- **Thrown**: chips and pixels off its way (ShardHit), a tumble about the axis across its flight, its size grown from
+  first person's to the world's over 0.12 s, its light, a thin ribbon (a share of 0.16 of its half width either side: as
+  wide as the rock it read as a beam), its debris strung out behind it, and grit and motes shed every 3.5 studs. At each
+  body it goes through, ShardHit's chips on through it and, three times at most, a stone knocked off sideways (through a
+  lane of 14 it arrived as its heart alone).
+- **The burst**: every piece still on it flung out of its middle, falling at 90, bouncing once, sliding to a stop, lying
+  a second and shrinking away; over it the kit's Crumble and Burst at its reach, and on the floor under it the
+  Gargoyle's blow (`gargoyleFx.Blow`: its slam in beats, its square ring, the floor broken 0.7 of its reach round it and a
+  brick a stud of reach thrown) with a second ring 1.3 times as wide 0.12 s later from the 4th throw on; its kills are
+  thrown out of it (`blasts`, a little higher by its stage). The view shakes by its stage and distance.
+
+**Round 3** (the user: "The smoke is big even in the small rock. The rock build animation is only the rocks coming from
+down to up, make it more satisfying and juicier ... Where I need to click? I don't think there is any vfx like a smirk
+or a little flash on the boulder as an indicator of 'click now' and a vfx of doing it right, also doing click right
+should also fire it when it finishes building it up"):
+
+- **The kits are the rock's size**: Gather's and Fall's particles are drawn at the rock's half width over the boulder's
+  (1.8 studs, never under 0.3), and fed as many fewer.
+- **The stones swirl in** (`vortex`): each leaves the floor on the rock's side, swings round the rock out at 1.6 of its
+  half width and rising over its place, tumbling, a thin ribbon (the kit's Shard) behind it, then snaps in from the
+  circle with the back-out landing (round 4 calmed all of it, below); every snap pulses the rock (its glow up
+  1.6 and its size 3.5% for 0.14 s). The floor breaks under every 6th stone torn (every 3rd kept the floor broken).
+- **Click now**, on its holder's screen: as the window opens, a glint (the kit's Slam's long bars and rays at the
+  rock) and a light, then the rock beats 3.5 brighter six times a second until it shuts, the ring of stones closing.
+- **Done right** (`Perfect`): the Slam's whole first frame with its pops and streaks, the Burst's pixels and a big
+  light out of the rock, its ring snapping into it, the lens punched; the stones still on their way rush in over
+  `SNAP_SECONDS` (0.15) and it flies as it is whole (WeaponController throws it then), popping as it goes (`Snap`, which
+  every other client plays as its timed throw arrives).
+
+**Round 4** (the user: "too much things swirling around and they are too fast, they should be smoother. The 'shine'
+scales with the boulder size? ... harder to see it when the boulder is more big, also the swirlings and all the
+effects doesn't let me see it clearly"):
+
+- **A stone swings the short way round** to its place and 0.1 to 0.3 of a turn more (it went the long way, up to 1.5
+  turns in a third of a second), tumbles 0.6 of a turn, joins one after another over 0.2 to 0.58 of the wait with a
+  flight of 0.28 so fewer are up at once, and settles with a small overshoot (1.1). Every other stone trails a ribbon.
+- **Less over the rock**: the circling stones 1 to 4 (from 2 to 6) at half the speed; Gather, Fall and the waiting
+  trickle at about a third of their rates; the floor broken under every 9th stone torn.
+- **The glint was the kit's Slam thrown from the rock's middle at 0.45 of its half width**, so a big rock hid it: it is
+  thrown on the camera's side of the rock, past its surface, at 0.9 of its half width, again smaller on every beat of
+  the window (four a second), and the rock's light flares white with each beat.
+
+**Round 5** (the user: "When I click correctly the size change comes in a snap instead of being smoothly, the boulder
+should shine more and more the more big it is and change its color to a darker color so it's like more burnt. In first
+person the arm is too up / middle of the screen and the boulder is too tiny"):
+
+- **The timed size swells in** over 0.32 s on a back-out ease (a few percent past and back), from the press on its
+  holder's screen and from its throw's arrival on everybody else's; the old 22% pop in one frame is gone. The throw
+  then grows it on to its world size as before, so nothing jumps.
+- **Bigger burns brighter and darker**: the mask's glow is a throw's own (`GLOWS`, 1.2 for the first to 6.2 for the
+  boulder), the rock's light follows it, and the colour map is tinted darker and warmer by throw (`BURNT`, 1 to 0.58
+  on the stones and debris only, the blue going first, so the grey turns to a scorched brown-black under burning seams).
+  At 0.45 the boulder's stone was a black blot with no faces.
+- The films draw the real SurfaceAppearances now (`local_rock.luau`: colour map and mask by path), so the glow and the
+  tint are seen; ror draws both.
+- First person: the rock and the hand are placed lower and further right and the rock drawn at 0.85 of its size (0.55
+  was "too tiny", the arm at the view's middle; Viewmodel.md 26), and the floor is never broken under stones torn there
+  (its slabs filled the view).
+
+**The final pass** (the user: "this is the most optimized and readable it can be? Fix anything you find"):
+
+- **Every piece rides the rock's heart** (`holdRig`, `setOffset`): the heart is on the holder's Handle and every other
+  piece is on the heart, its C0 written only when its place in the rock changes. A whole rock waiting over the palm costs
+  one Weld write a frame (37 before, every frame, with a breathing offset that was never seen); a forming one writes
+  the stones still flying. In flight the heart is anchored and moved, its pieces ride it (placed again only while the
+  rock grows to its world size) and only its debris moves on its own: about 12 moves a frame where there were 38. A
+  piece knocked off or burst is anchored where its heart and offset put it (`looseFrom`).
+- `Held` is steps of their own (`beginRock`, `tear`, `land`, `placePieces`, `stepWindow`, `stepGlow`, `stepForming`,
+  `stepOrbit`) reading the frame's numbers off the holder's record, the controller writes one view table a holder in
+  place, and loose pieces are dropped by a swap, not `table.remove`.
+- Checked in a Lobby playtest after it: eight timed throws, up to 99 pieces drawn at once, none drifting off its rock or
+  falling through the floor, no error on either side.
+
+What this weapon taught, beyond its own numbers:
+
+- **A conjured thing floats off the hand on a spring of its own**, never on the palm, with the debris that shows the gap
+  (the user's round 2). Slower and more spectacular is paid back in the blow, never in a faster rhythm.
+- **A forming that swirls has to be calm to be read**: the short way round, a fraction of a turn more, little tumble,
+  joined one after another, a soft landing. The long way round in a third of a second was "too fast".
+- **A cue the player must catch is thrown on the camera's side of the thing and sized past it**, and repeats while it
+  is live: from the middle of a big rock the glint was hidden by the rock itself.
+- **A size change on a reward swells over a third of a second**, never in one frame, on every client.
+- **Power is shown by burning**: the glow up and the stone down (darker and warmer) together; darker than about 0.58 of
+  the stone's own colour, its faces are lost.
+
+Films (`Assets/effects/boulder/preview.sh`, README beside it): `play`, `timed`, `form` (a whole forming, its window and
+a timed press at half speed), `boulder` (the 8th first, through a lane), `hand` and `hold` (the forming up close),
+`burst_slow`, `side`, `top`, `fp`.
+
+What the rounds taught:
+
+- **A rig's pieces held on Welds must be unanchored.** The first film drew every held rock at the world's origin: a
+  copy is made anchored, and a Weld moves nothing anchored.
+- **A big thing's forming hides in its own smoke.** Fed at 14 puffs a second with Gather's glow at 4, the forming rock was
+  a pale ball from behind its holder; at 5 and 1.2 the stones flying in read.
+- **Stones torn from all round the holder fly up through the body**: they leave on the rock's side, within 70 degrees.
+- **Knock off a few, never one a body.** The boulder through a lane of 14 lost every stone on the way.
+- **The release's white square is the kit's ShardHit core at the hand**: dropped from the release; the heart lighting a
+  moment later is the next rock's.
+
+Checked: linted, the eight films rendered and read; in the Lobby's Studio (Rojo), the Boulder taken at the range and
+held (its rock drawn, 15 pieces of the small rock), then by a probe in the running client holding the real
+WeaponController's trigger: nine throws on the plain rhythm, four timed presses ("Timed", thrown at once, the casts flagged
+timed), one press too early ("Early"), no error on either side. Not judged: how it looks in the engine (the playtest's
+captures draw the world black), and every number above is a first guess for the user's look. Silent until its sound
+round.

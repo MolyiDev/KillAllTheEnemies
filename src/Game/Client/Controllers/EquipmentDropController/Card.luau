@@ -201,7 +201,6 @@ function Card.Build(spec: TSpec): ScreenGui
 						Glow = accent,
 						GlowTransparency = 0.45,
 						Tint = 0.35,
-						Marks = true,
 						Brackets = true,
 						Wide = true,
 					}, {

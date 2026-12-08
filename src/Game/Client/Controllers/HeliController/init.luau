@@ -27,6 +27,8 @@ local MatchController = require(script.Parent.MatchController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
+-- By the PlayerScripts path: fxBudget and BodyPoseController read the same copy's hidden bodies.
+local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local Shots = require(script.Shots)
 local Squad = require(script.Squad)
 local Timeline = require(script.Timeline)
@@ -175,9 +177,7 @@ local function handOver(actor: Squad.TActor)
 		root.CFrame = CFrame.new(root.Position) * actor.Root.CFrame.Rotation
 	end
 	actor.Puppet.Parent = nil
-	for _, part in actor.Hidden do
-		if part.Parent then part.LocalTransparencyModifier = 0 end
-	end
+	hiddenBodies.Show(actor.Body)
 	BodyPoseController.Draw(actor.Body)
 end
 

@@ -45,6 +45,23 @@ Bomber, Brute, elites, MiniBoss, Boss) are the first list to bring over.
 
 `EnemiesCore.MAX_ALIVE` is the ceiling; `Enemies.MaxAlive` in `MainConfig.json` lowers it live without a release.
 
+**To make later: bodies climb out of the ground instead of fading in** (the user's, 2026-12-07). Today an arriving
+body drops 6 studs over `EnemiesController` `Tune.ARRIVAL_TIME` (0.5 s) while its mesh fades from Transparency 1 to
+0, and every write of an enemy mesh's Transparency rebuilds the crowd's FastCluster, not only the one back to 0
+(measured 2026-12-07 on 60 rigs: 12 of 12 writes of 1 -> 0.5 rebuilt, ~3-4 ms each with the profiler on; VFX.md 76):
+while any body is arriving, the crowd is rebuilt every frame. Started under the floor and rising through it, a body
+is hidden by the floor itself and never needs to be seen through. The MonsterR6 set already has a `Spawn` clip (not
+looked at yet). What it needs:
+
+- The rise moved by code as the drop is now (`Root.Transform`, a negative `ARRIVAL_HEIGHT`), with a climb-out clip on
+  the shared set (rotations only, `TEnemy.AnimationSet`) and a burst of the floor's own colour as it breaks through
+  (`brokenFloor`'s chunks or a small kit).
+- A spawn spot with floor under it: a body rising under a deck is seen from below until it is through, so the nav
+  cell's floor must be the lowest one there (the layered grid knows), or that spot keeps the short drop.
+- The fade code removed (`arrivalEndsAt`, the `Transparency = 1` before parenting, the kill-mid-arrival reset).
+Reused rigs (parked, `EnemiesController.retireRig`) are already in the world, so with the fade gone an arrival
+rebuilds nothing.
+
 ## Before it plays end to end
 
 Assets the code expects (each is a missing-asset warning until it is there, never an error):

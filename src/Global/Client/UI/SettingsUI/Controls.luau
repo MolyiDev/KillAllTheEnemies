@@ -660,7 +660,6 @@ function Controls.ResetSlab(
 			Kind = function()
 				return if isEnabled() then "Red" else "Off"
 			end,
-			Marks = true,
 			Brackets = true,
 			GlowTransparency = function()
 				return Lerp(0.6, 0.35, hover())

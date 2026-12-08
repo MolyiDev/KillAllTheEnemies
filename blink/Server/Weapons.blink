@@ -51,6 +51,16 @@ event Harpooned {
 	data: (CharacterInstanceId.Type, u16, Vec.Type, Vec.Type, f32, EnemyInstanceId.Type[], f32[])
 }
 
+-- To everybody: a shark launched (TGun.Spell "Shark", SharkCore). (shooter, its shot count, the head it left from, the
+-- aim point the server dealt it at). Every side traces the same run from these (SharkCore.Run over its own arena: the
+-- dive, the swim, where it comes up) and times the fin and the bite on its beats; the count says whether it is the giant.
+event Sharked {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, Vec.Type)
+}
+
 -- To everybody: a Skull Staff's hunt (TGun.Spell "Skulls", SkullStaffCore.Plan). (shooter, its cast count, where the
 -- skulls leave from: the eye for a cast, the Death's Head's stop for its swarm; whether it is the Death's Head's swarm;
 -- every skull's bites, in order, as the bodies it bites and how many thousandths of a second after the hunt began each
@@ -88,6 +98,15 @@ event Chomped {
 -- To everybody else: a character's aim button held or let go (Weapons.Focus), so its minigun's barrels wind up before
 -- the first shot as they do in the shooter's hands. (shooter, focused)
 event Focused {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, boolean)
+}
+
+-- To everybody else: a character's shot charging or given up (Weapons.Charge), so its charge is drawn at its gun's
+-- muzzle until the shot (Weapons.Shot) ends it. (shooter, charging)
+event Charging {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,

@@ -60,6 +60,11 @@ local BACKDROP_FILES = {
 	Clovers = "pass_clovers.png",
 	Wedges = "pass_wedges.png",
 	Shafts = "pass_shafts.png",
+	SeaCaustics = "sea_caustics.png",
+	SeaShafts = "sea_shafts.png",
+	SeaWaves = "sea_waves.png",
+	SeaSilhouette = "sea_silhouette.png",
+	SeaTeeth = "sea_teeth.png",
 }
 for key, file in BACKDROP_FILES do
 	Backdrop.IMAGES[key] = BACKDROPS .. file
@@ -99,6 +104,10 @@ local GUN_MAPS = {
 	["123853532110115"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ump45/color.png",
 	["128290269736946"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Uzi/color.png",
 	["80436560515607"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Whip/color.png",
+	["129464306432422"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["108810232533898"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+	["72379037451519"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color.png",
+	["76448960973890"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color_black.png",
 }
 
 local function swapMeshes(folder: Instance, meshRoot: string, mapOf: (string) -> string)
@@ -186,11 +195,14 @@ return {
 			"Sparkle",
 		},
 		Hero = { "Show", "Film", "Picture", "Pose", "Turntable", "Move" },
+		-- The Shark Launcher's card (Parts.SHARK).
+		Shark = { "Deep", "Surface", "Jaws" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		Parts.Looks.Art = props.controls.Art()
 		Parts.Looks.Hero = props.controls.Hero()
+		Parts.Looks.Shark = props.controls.Shark()
 		-- The Lich bundle is not made on Roblox yet: the bench shows it anyway.
 		Parts.Looks.Unmade = true
 		Parts.FillHero()

@@ -171,6 +171,18 @@ local function stand(picture: TPicture, leanDeg: number, aspect: number?): (CFra
 	return CFrame.fromMatrix(center + right:Cross(top) * distance, right, top), center
 end
 
+-- A piece's black twin (the Shark Launcher's giant, "SharkBlack" beside "Shark": GunsCore.PIECES) lies exactly on its
+-- piece and is shown only while the giant is next; in a picture the piece is drawn, never both fighting in one place.
+local function hideTwins(model: Model)
+	for _, piece in model:GetChildren() do
+		local name = piece.Name
+		if string.sub(name, -5) ~= "Black" or not model:FindFirstChild(string.sub(name, 1, -6)) then continue end
+		for _, part in piece:GetDescendants() do
+			if part:IsA("BasePart") then part.Transparency = 1 end
+		end
+	end
+end
+
 -- One of the two frames. The shadow is lit by nothing and multiplied to black on the way out, so Neon, which ignores
 -- the light, is black too.
 local function layer(isShadow: boolean, ambient: Color3, light: Color3, props: { [any]: any }): ViewportFrame
@@ -278,6 +290,7 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 			for index, viewport in frames do
 				viewport.LightDirection = light
 				local copy = current.Model:Clone()
+				hideTwins(copy)
 				copy.Parent = viewport
 				copies[index] = copy
 			end

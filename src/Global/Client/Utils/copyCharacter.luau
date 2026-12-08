@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 -- By the PlayerScripts path: this module is also required from the StarterPlayerScripts copy (the UI's path), where a
 -- script.Parent chain would load a second BodyPoseController and register it twice.
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 
 -- Adds `joint` to `part`'s list of joints.
 local function link(joints: { [BasePart]: { any } }, part: BasePart?, joint: Instance)
@@ -64,12 +65,34 @@ local function rest(copy: Model)
 	hang(root, joints, was, {})
 end
 
+-- The pieces drawn on `source` outside it (wornLooks) put into `copy` as the "Equipment" folder they were before they
+-- moved out, each weld onto the body moved onto the copy's own limb of that name.
+local function copyWorn(source: Model, copy: Model)
+	local folder = wornLooks.Of(source)
+	if not folder then return end
+	local wasArchivable = folder.Archivable
+	folder.Archivable = true
+	local worn = folder:Clone()
+	folder.Archivable = wasArchivable
+	if not worn then return end
+
+	worn.Name = "Equipment"
+	for _, joint in worn:GetDescendants() do
+		if not joint:IsA("JointInstance") and not joint:IsA("WeldConstraint") then continue end
+		local part0, part1 = joint.Part0, joint.Part1
+		if part0 and part0.Parent == source then joint.Part0 = copy:FindFirstChild(part0.Name) :: BasePart? end
+		if part1 and part1.Parent == source then joint.Part1 = copy:FindFirstChild(part1.Name) :: BasePart? end
+	end
+	worn.Parent = copy
+end
+
 return function(source: Model): Model?
 	local wasArchivable = source.Archivable
 	source.Archivable = true
 	local copy = source:Clone()
 	source.Archivable = wasArchivable
 	if not copy then return nil end
+	copyWorn(source, copy)
 
 	for _, child in copy:GetDescendants() do
 		if

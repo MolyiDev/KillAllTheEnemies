@@ -255,7 +255,6 @@ local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -
 		end,
 		GlowTransparency = 0.75,
 		Tint = 0.3,
-		Marks = true,
 		Brackets = true,
 		BracketLength = 22,
 	}, {
@@ -797,7 +796,6 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Kind = function()
 				return if isOwned() or isOnSale() or isSelling() then "Go" else "Off"
 			end,
-			Marks = true,
 			Brackets = true,
 		}, {
 			Name = "Face",
@@ -932,7 +930,7 @@ local function chip(color: () -> Color3, props: { [any]: any }): () -> Instance
 	return derive(function()
 		local face = color()
 		return vide.untrack(function()
-			return Components.FlatSlab({ Face = face, Marks = false }, props)
+			return Components.FlatSlab({ Face = face }, props)
 		end)
 	end)
 end

@@ -116,6 +116,8 @@ local ids: { number } = {}
 local perPlayer: { [Player]: { number } } = {}
 local groups: { [TEntity]: { [number]: { TEntity } } } = {}
 local listPool: { { TEntity } } = {}
+-- A chill's bodies by the level each is told at (tellChill).
+local chillLevels: { [number]: { TEntity } } = {}
 -- A tick's catches, gathered over the states and laid after them (laying adds to `states`): from, then the caught.
 local catchFrom: { TEntity } = {}
 local catchTo: { TEntity } = {}
@@ -145,8 +147,9 @@ local function setVulnerable(enemyEntity: TEntity, state: TState, now: number)
 	end
 end
 
--- Tells the subscribers of `enemyEntities` that `debuff` is on them for `seconds` more.
-local function tell(debuff: TData.TDebuff, enemyEntities: { TEntity }, seconds: number)
+-- Tells the subscribers of `enemyEntities` that `debuff` is on them at `level` (DebuffsCore.ChillLevel) for `seconds`
+-- more.
+local function tell(debuff: TData.TDebuff, enemyEntities: { TEntity }, seconds: number, level: number?)
 	table.clear(ids)
 	for _, enemyEntity in enemyEntities do
 		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
@@ -156,9 +159,30 @@ local function tell(debuff: TData.TDebuff, enemyEntities: { TEntity }, seconds: 
 
 	AOIService.BuildSubscribedPerPlayerLists(ids, perPlayer)
 	for player, list in perPlayer do
-		ServerNetworkEnemies.Debuffed.Fire(player, list, IDS[debuff], seconds)
+		ServerNetworkEnemies.Debuffed.Fire(player, list, IDS[debuff], level or 0, seconds)
 	end
 	AOIService.ReleasePerPlayerLists(perPlayer)
+end
+
+-- Tells a chill laid on `enemyEntities` a level at a time, so a client draws each as far frozen as it is: a body
+-- chilled through is told brittle for as long as it is.
+local function tellChill(enemyEntities: { TEntity }, seconds: number, now: number)
+	for _, enemyEntity in enemyEntities do
+		local state = states[enemyEntity]
+		if not state then continue end
+		local level = if now < state.BrittleUntil then DebuffsCore.THROUGH else DebuffsCore.ChillLevel(state.Chill)
+		local list = chillLevels[level]
+		if not list then
+			list = {}
+			chillLevels[level] = list
+		end
+		list[#list + 1] = enemyEntity
+	end
+
+	for level, list in chillLevels do
+		tell("Chill", list, if level == DebuffsCore.THROUGH then Tune.BRITTLE_SECONDS else seconds, level)
+		table.clear(list)
+	end
 end
 
 -- Lays `mark` from `caster` on `enemyEntity` hit for `blow`. Returns whether it was laid.
@@ -213,6 +237,8 @@ local function lay(
 		state.ChillUntil = 0
 		state.BrittleUntil = now + Tune.BRITTLE_SECONDS
 		state.RespiteUntil = state.BrittleUntil + Tune.CHILL_RESPITE
+		-- Frozen through it walks its slowest while it is brittle.
+		EnemyMovementService.Slow(one, DebuffsCore.ChillSlow(1), Tune.BRITTLE_SECONDS)
 		setVulnerable(enemyEntity, state, now)
 	elseif debuff == "Shock" then
 		if now >= state.ShockUntil then
@@ -269,7 +295,12 @@ local function layAll(
 				laid[#laid + 1] = enemyEntity
 			end
 		end
-		if #laid > 0 and mark.Debuff ~= "Execute" then tell(mark.Debuff, laid, seconds) end
+		if #laid == 0 or mark.Debuff == "Execute" then continue end
+		if mark.Debuff == "Chill" then
+			tellChill(laid, seconds, now)
+		else
+			tell(mark.Debuff, laid, seconds)
+		end
 	end
 
 	-- Each executed in its layer's name.
@@ -355,7 +386,7 @@ local function tellFire(fromId: number, untilAt: number, now: number)
 	AOIService.BuildSubscribedPerPlayerLists(ids, perPlayer)
 	for player, list in perPlayer do
 		ServerNetworkEnemies.DebuffBurst.Fire(player, IDS.Burn, fromId, list)
-		ServerNetworkEnemies.Debuffed.Fire(player, list, IDS.Burn, untilAt - now)
+		ServerNetworkEnemies.Debuffed.Fire(player, list, IDS.Burn, 0, untilAt - now)
 	end
 	AOIService.ReleasePerPlayerLists(perPlayer)
 end

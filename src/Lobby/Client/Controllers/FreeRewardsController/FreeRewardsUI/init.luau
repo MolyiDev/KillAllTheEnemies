@@ -369,7 +369,6 @@ local function stepCard(
 		Components.Slab({
 			Kind = buttonKind,
 			-- No inset line: on a button this small it crowded the word.
-			Marks = false,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
@@ -569,7 +568,6 @@ local function claimButton(
 				if state.IsGrandWaiting() then return "Steel" end
 				return if isReady() then "Gold" else "Off"
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light() - 0.25 * pulse()

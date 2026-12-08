@@ -45,7 +45,9 @@ local lineDistances: { number } = {}
 -- its beat (BoomboxController), the Dice Cup's two dice rattle in it and leave it (DiceController), the Whip's `Lash`
 -- (a skinned mesh) is bent by its bones (WhipController), the Hand Crossbow's seven are posed together from its own
 -- geometry on each shot (Client/Utils/crossbowAction), the Flare Gun's `Tube`, `Shell` and `Lanyard` are posed together
--- too (Client/Utils/flareAction: the shell rides the dropped barrel), the others work on each shot
+-- too (Client/Utils/flareAction: the shell rides the dropped barrel), the Shark Launcher's `Ram`, `Shark`, `SharkJaw`
+-- and `SharkTail` too (Client/Utils/sharkAction: the jaw and tail ride the shark; each shark piece's black twin,
+-- `<Piece>Black`, shown in its place while the giant is next), the others work on each shot
 -- (Client/Utils/gunAction).
 GunsCore.PIECES = table.freeze({
 	"Slide",
@@ -79,6 +81,13 @@ GunsCore.PIECES = table.freeze({
 	"Tube",
 	"Shell",
 	"Lanyard",
+	"Ram",
+	"Shark",
+	"SharkJaw",
+	"SharkTail",
+	"SharkBlack",
+	"SharkJawBlack",
+	"SharkTailBlack",
 })
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each

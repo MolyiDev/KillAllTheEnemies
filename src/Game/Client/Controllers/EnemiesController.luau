@@ -5,8 +5,11 @@
 -- (TData.TEnemyModel), so every positional question goes through EnemiesCore's hash.
 --
 -- EVERY BODY OWNS ITS HIT-FLASH HIGHLIGHT, cloned with it and never re-aimed: re-aiming one costs +16 ms
--- (performance/13, 14). So rigs are destroyed with their enemy, never pooled, since a pooled rig would hold one of the
--- 255 slots while it waited. Reserves hold clones that were never parented, whose Highlights take no slot.
+-- (performance/13, 14). A rig done with its body is PARKED for the next of its type (Root far away, still in the
+-- folder), never destroyed while it can be reused: destroying one from a crowd rebuilt the crowd's FastCluster
+-- (~4.6 ms) and parenting a new one 3-4 times, where parking and taking one back rebuilt nothing (VFX.md 76). A parked
+-- rig keeps its Highlight, so it holds one of the 255 slots and is the first to give way. Reserves hold clones that
+-- were never parented, whose Highlights take no slot.
 local ContentProvider = game:GetService("ContentProvider")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +31,7 @@ local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local sinks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.sinks)
+local freezeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.freezeFx)
 local swallows = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.swallows)
 local flaskFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flaskFx)
 local Ragdoll = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.ragdoll)
@@ -85,6 +89,8 @@ local Tune = table.freeze({
 	MAX_RIGS_PER_FRAME = 8,
 	-- Bodies ragdolling or sinking at once. Past it a kill vanishes on the spot.
 	MAX_CORPSES = 40,
+	-- Rigs kept parked for reuse, at most, of each type.
+	PARKED_PER_TYPE = 40,
 	-- The killing blow's shove, studs/s at the shoulders; the whole body gets BASE_SHARE of it. Spread is the
 	-- random turn off straight-away-from-the-killer, so a crowd killed together does not fall in one direction.
 	KNOCK_SPEED = 12,
@@ -291,6 +297,12 @@ type TRig = TData.TEnemyModel & { Flash: Highlight }
 
 local templates: { [number]: TData.TEnemyModel } = {}
 local reserves: { [number]: { TData.TEnemyModel } } = {}
+-- Rigs parked for the next body of their type, each still holding its Highlight's slot (highlightCount), and the type
+-- each parented rig was given for.
+local parked: { [number]: { TData.TEnemyModel } } = {}
+local rigData: { [Model]: TData.TEnemy } = {}
+-- Each rig's bones, for putting a reused one back at rest.
+local rigBones: { [Model]: { Bone } } = {}
 local groundLifts: { [number]: CFrame } = {}
 local missingModelWarned: { [number]: boolean } = {}
 -- Each rigged type's clips, filled with its template.
@@ -769,8 +781,17 @@ function EnemiesController.GetTrack(instanceId: number, name: string): Animation
 	return if animation then tracks[animation] else nil
 end
 
--- A rig going for good: its tracks forgotten, the instance (and its Highlight) destroyed.
-local function destroyRig(model: TData.TEnemyModel)
+-- A rig's blend forgotten: its next body starts one of its own.
+local function forgetBlend(model: TData.TEnemyModel)
+	local blend = blends[model]
+	if not blend then return end
+	steppingBlends[blend] = nil
+	unscaledBlends[blend] = nil
+	blends[model] = nil
+end
+
+-- A rig's loaded tracks and its blend forgotten (it is going, or its Animator was).
+local function forgetTracks(model: TData.TEnemyModel)
 	local tracks = modelTracks[model]
 	if tracks then
 		for _, track in tracks do
@@ -782,16 +803,102 @@ local function destroyRig(model: TData.TEnemyModel)
 		end
 		modelTracks[model] = nil
 	end
+	forgetBlend(model)
+end
 
-	local blend = blends[model]
-	if blend then
-		steppingBlends[blend] = nil
-		unscaledBlends[blend] = nil
-		blends[model] = nil
-	end
+-- A rig going for good: its tracks forgotten, the instance (and its Highlight) destroyed.
+local function destroyRig(model: TData.TEnemyModel)
+	forgetTracks(model)
 	bossRigs[model] = nil
-
+	rigData[model] = nil
+	rigBones[model] = nil
 	model:Destroy()
+end
+
+-- The outline of the last few, seen through walls so they can be found. Off, the Flash is back to a hit flash.
+local function setMarked(highlight: Highlight, isMarked: boolean)
+	highlight.OutlineTransparency = if isMarked then Tune.LAST_OUTLINE_TRANSPARENCY else 1
+	highlight.DepthMode = if isMarked then Enum.HighlightDepthMode.AlwaysOnTop else Enum.HighlightDepthMode.Occluded
+end
+
+-- Whether a type's rigs are parked for reuse: never a boss's (its scenes hold its rig), a body on leg IK (its legs'
+-- state is its own) or one that never walks (an egg sac, hidden and shown again by its boss's scenes on a timer).
+local function isReusable(enemyData: TData.TEnemy): boolean
+	return not enemyData.IsBoss and not enemyData.Boss and not enemyData.HasLegIK and enemyData.BaseMovementSpeed > 0
+end
+
+-- A rig at rest for its next body, where it is in the hierarchy (what costs nothing): its clips stopped at once (a
+-- stopped track writes no bone), every bone back at rest, Root far away, its Highlight resting. A ragdoll took its
+-- Animator away: a new one is free to add (measured), its tracks loaded again as the next body asks for them.
+local function parkRig(model: TData.TEnemyModel)
+	stopAll(model)
+	forgetBlend(model)
+	if not model:FindFirstChild("AnimationController") then
+		forgetTracks(model)
+		local controller = Instance.new("AnimationController")
+		Instance.new("Animator").Parent = controller
+		controller.Parent = model
+	end
+
+	local bones = rigBones[model]
+	if not bones then
+		bones = {}
+		for _, item in model.PrimaryPart:GetDescendants() do
+			if item:IsA("Bone") then table.insert(bones, item) end
+		end
+		rigBones[model] = bones
+	end
+	for _, bone in bones do
+		bone.Transform = CFrame.identity
+	end
+	model.PrimaryPart.Root.Transform = FAR_AWAY_CFRAME
+
+	local highlight = (model :: TRig).Flash
+	highlight.FillColor = Tune.FLASH_COLOR
+	highlight.FillTransparency = 1
+	highlight.Enabled = true
+	setMarked(highlight, false)
+end
+
+-- A rig its body is done with: parked for the next of its type, or destroyed (a type never reused, a body still seen
+-- through, one whose Highlight gave way, a full pool). `hasFlash`: its Highlight is still parented and counted.
+local function retireRig(model: TData.TEnemyModel, hasFlash: boolean)
+	local enemyData = rigData[model]
+	local mesh = model.PrimaryPart
+	local pool = if enemyData then parked[enemyData.Id] else nil
+	local isKept = hasFlash
+		and enemyData ~= nil
+		and isReusable(enemyData)
+		and model:FindFirstChild("Flash") ~= nil
+		and mesh.Transparency == 0
+		and mesh.LocalTransparencyModifier == 0
+		and (pool == nil or #pool < Tune.PARKED_PER_TYPE)
+	if not enemyData or not isKept then
+		if hasFlash then
+			highlightCount -= 1
+		end
+		destroyRig(model)
+		return
+	end
+
+	if not pool then
+		pool = {}
+		parked[enemyData.Id] = pool
+	end
+	parkRig(model)
+	table.insert(pool, model)
+end
+
+-- A parked rig destroyed for the Highlight slot it holds: true when there was one.
+local function evictParked(): boolean
+	for _, pool in parked do
+		local model = table.remove(pool)
+		if not model then continue end
+		highlightCount -= 1
+		destroyRig(model)
+		return true
+	end
+	return false
 end
 
 -- The head of the ragdolled corpse whose torso is nearest `at` (a body's feet as the server had them), within
@@ -826,33 +933,22 @@ end
 -- caught in the air would hang there for as long as it lasts.
 function EnemiesController.ClearCorpses()
 	for _, corpse in corpses do
-		if corpse.highlight then
-			highlightCount -= 1
-		end
-		destroyRig(corpse.model)
+		retireRig(corpse.model, corpse.highlight ~= nil)
 	end
 	table.clear(corpses)
 
 	for _, corpse in clipCorpses do
-		if corpse.highlight then
-			highlightCount -= 1
-		end
-		destroyRig(corpse.model)
+		retireRig(corpse.model, corpse.highlight ~= nil)
 	end
 	table.clear(clipCorpses)
-end
-
--- The outline of the last few, seen through walls so they can be found. Off, the Flash is back to a hit flash.
-local function setMarked(highlight: Highlight, isMarked: boolean)
-	highlight.OutlineTransparency = if isMarked then Tune.LAST_OUTLINE_TRANSPARENCY else 1
-	highlight.DepthMode = if isMarked then Enum.HighlightDepthMode.AlwaysOnTop else Enum.HighlightDepthMode.Occluded
 end
 
 local function attachRig(
 	entity: jecs.Entity<any>,
 	instanceId: number,
 	enemyData: TData.TEnemy,
-	model: TData.TEnemyModel
+	model: TData.TEnemyModel,
+	isParked: boolean
 )
 	local bone = model.PrimaryPart.Root
 	local highlight = (model :: TRig).Flash
@@ -872,9 +968,14 @@ local function attachRig(
 	if arrivalEndsAt[instanceId] then model.PrimaryPart.Transparency = 1 end
 
 	-- Parented once fully built, so Workspace sees one hierarchy event carrying the highlight with it
-	-- (performance/14: attaching a Highlight to a model already rendering is the dearest order).
-	model.Parent = EnemiesFolder
-	highlightCount += 1
+	-- (performance/14: attaching a Highlight to a model already rendering is the dearest order). A parked rig is
+	-- there already, its Highlight counted; a new one takes a parked rig's slot when there is no other.
+	rigData[model] = enemyData
+	if not isParked then
+		if highlightCount >= Tune.MAX_HIGHLIGHTS then evictParked() end
+		model.Parent = EnemiesFolder
+		highlightCount += 1
+	end
 
 	-- Loaded, not played: a playing track on a parked body walks its root back to the model origin. The loop starts
 	-- them the frame the body is first shown.
@@ -917,23 +1018,28 @@ local function drainRigQueue(cloneBudget: number): number
 
 		local template = getTemplate(enemyData)
 		local reserve = reserveFor(enemyData.Id)
-		local model: TData.TEnemyModel? = nil
-		local ready = #reserve
-		if ready > 0 then
-			model = reserve[ready]
-			reserve[ready] = nil
-		elseif template and cloneBudget > 0 then
-			cloneBudget -= 1
-			model = template:Clone()
-		elseif template then
-			-- Nothing ready and no clone left this frame: the rest waits a frame.
-			break
+		-- A parked rig first: taking it back costs nothing.
+		local pool = parked[enemyData.Id]
+		local model: TData.TEnemyModel? = if pool then table.remove(pool) else nil
+		local isParked = model ~= nil
+		if not isParked then
+			local ready = #reserve
+			if ready > 0 then
+				model = reserve[ready]
+				reserve[ready] = nil
+			elseif template and cloneBudget > 0 then
+				cloneBudget -= 1
+				model = template:Clone()
+			elseif template then
+				-- Nothing ready and no clone left this frame: the rest waits a frame.
+				break
+			end
 		end
 
 		rigQueue[rigQueueHead] = nil
 		rigQueueHead += 1
 		rigs -= 1
-		if model then attachRig(entity, instanceId, enemyData, model) end
+		if model then attachRig(entity, instanceId, enemyData, model, isParked) end
 	end
 
 	return cloneBudget
@@ -1066,13 +1172,13 @@ local function startRagdoll(
 	torso.Transform = CFrame.identity
 
 	local center = torsoFrame * rig.shape.TorsoCenter
-	local blastAt, closeness, burn = blasts.Near(center)
+	local blastAt, closeness, burn, lift = blasts.Near(center)
 	local direction = knockDirection(blastAt or killerPosition, center, cframe)
 	local speed = Tune.KNOCK_SPEED * rig.scale * (0.85 + random() * 0.3)
 	local velocity, topVelocity = direction * (speed * Tune.KNOCK_BASE_SHARE), direction * speed
 	if blastAt then
 		local force = (Tune.BLAST_LEAST + (1 - Tune.BLAST_LEAST) * closeness) * (0.85 + random() * 0.3)
-		velocity = (direction * Tune.BLAST_OUT + Vector3.yAxis * Tune.BLAST_UP) * force
+		velocity = (direction * Tune.BLAST_OUT + Vector3.yAxis * (Tune.BLAST_UP * lift)) * force
 		topVelocity = direction * (Tune.BLAST_TIP * force)
 	end
 	-- A body the Spatula batted leaves on its flight (launches), tumbling head over heels along it.
@@ -1105,12 +1211,12 @@ end
 -- What both kinds of corpse carry for their Highlight.
 type TCorpseFlash = { highlight: Highlight?, flashRemaining: number, ashShare: number, ashColor: Color3? }
 
--- A corpse's Highlight: the killing blow's white flash, then the ash coming over it. Over budget it is what gives way,
--- never a living body's.
+-- A corpse's Highlight: the killing blow's white flash, then the ash coming over it. Over budget a parked rig gives way
+-- first, then this, never a living body's.
 local function stepCorpseHighlight(corpse: TCorpseFlash, dt: number)
 	local highlight = corpse.highlight
 	if not highlight then return end
-	if highlightCount > Tune.MAX_HIGHLIGHTS then
+	if highlightCount > Tune.MAX_HIGHLIGHTS and not evictParked() then
 		highlight:Destroy()
 		corpse.highlight = nil
 		highlightCount -= 1
@@ -1175,8 +1281,10 @@ local function removeEnemy(
 	local cframe = EnemyWorld:get(entity, Components.CFrame)
 	local isOnScreen = cframe ~= nil and cframe.Position.X ~= FAR_AWAY_X
 	local at = if isOnScreen then (cframe :: CFrame).Position else positions[instanceId]
-	-- A body set stiff has nothing loose to fall with: it breaks apart.
+	-- A body set stiff has nothing loose to fall with: it breaks apart. One killed frozen through shatters.
 	if stiffYaws[instanceId] and killerId then isOverkill = true end
+	local isShattered = killerId ~= nil and killerId ~= 0 and freezeFx.IsFrozen(instanceId, TimeCore.EnemyClock)
+	if isShattered then isOverkill = true end
 	if isMelt and not stiffYaws[instanceId] then isOverkill = false end
 	-- A killing blow flashes white, whatever the body was tinted (SetTint).
 	local tinted = if tints[instanceId] then flashHighlights[instanceId] else nil
@@ -1210,7 +1318,10 @@ local function removeEnemy(
 				and not stiffYaws[instanceId]
 			then launches.Take((cframe :: CFrame).Position)
 			else nil
-		if launch then isOverkill = false end
+		if launch then
+			isOverkill = false
+			isShattered = false
+		end
 		-- A body the Grasp of the Grave's palm killed is pulled under whole, as it stood (sinks).
 		local isPulled = killerId ~= nil
 			and killerId ~= 0
@@ -1262,8 +1373,7 @@ local function removeEnemy(
 			if isMelt then corpse.ashColor = Tune.MELT_COLOR end
 			corpses[#corpses + 1] = corpse
 		elseif not clipCorpse then
-			highlightCount -= 1
-			destroyRig(model)
+			retireRig(model, true)
 		end
 
 		-- The killing blow shows a hit's light with more of the body knocked off, and a body that goes on the spot a
@@ -1271,6 +1381,7 @@ local function removeEnemy(
 		if killerId and isOnScreen then
 			local aim = EnemiesCore.AimShape(enemyData)
 			local chest = (at :: Vector3) + Vector3.new(0, aim.x, 0)
+			if isShattered and isOverkill then freezeFx.Shatter(instanceId) end
 			if isOverkill then
 				EnemyImpacts.EmitOverkill(enemyData, chest, aim, killerPosition)
 			else
@@ -1601,10 +1712,7 @@ local function update(dt: number)
 		else
 			corpse.sunk = math.min(corpse.sinkDepth, corpse.sunk + Tune.SINK_SPEED * gameDt)
 			if corpse.sunk < corpse.sinkDepth then continue end
-			if corpse.highlight then
-				highlightCount -= 1
-			end
-			destroyRig(corpse.model)
+			retireRig(corpse.model, corpse.highlight ~= nil)
 			clipCorpses[i] = clipCorpses[#clipCorpses]
 			clipCorpses[#clipCorpses] = nil
 		end
@@ -1668,10 +1776,7 @@ local function update(dt: number)
 
 		if not isGone then continue end
 
-		if corpse.highlight then
-			highlightCount -= 1
-		end
-		destroyRig(corpse.model)
+		retireRig(corpse.model, corpse.highlight ~= nil)
 		corpses[i] = corpses[#corpses]
 		corpses[#corpses] = nil
 	end

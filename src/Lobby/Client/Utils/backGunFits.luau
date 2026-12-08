@@ -11,8 +11,8 @@ export type TBackGunFit = {
 
 local backGunFits: { [string]: TBackGunFit } = {
 	["Minigun"] = {
-		Barrel = Vector3.new(0.99991, -0.00328, -0.01273),
-		Top = Vector3.new(-0.00112, 0.94350, -0.33136),
+		Barrel = Vector3.new(0.99991, -0.00327, -0.01274),
+		Top = Vector3.new(-0.00113, 0.94350, -0.33137),
 		Outline = {
 			Vector2.new(2.245, 0.516),
 			Vector2.new(2.091, 0.680),
@@ -203,7 +203,7 @@ local backGunFits: { [string]: TBackGunFit } = {
 	},
 	["Machine Gun"] = {
 		Barrel = Vector3.new(0.99994, 0.00368, 0.01066),
-		Top = Vector3.new(-0.00016, 0.94964, -0.31336),
+		Top = Vector3.new(-0.00015, 0.94966, -0.31327),
 		Outline = {
 			Vector2.new(2.296, 0.302),
 			Vector2.new(0.598, 0.660),
@@ -237,7 +237,7 @@ local backGunFits: { [string]: TBackGunFit } = {
 		Near = -0.230,
 	},
 	["Eye Book"] = {
-		Barrel = Vector3.new(0.00000, -0.00738, -0.99997),
+		Barrel = Vector3.new(0.00000, -0.00775, -0.99997),
 		Top = Vector3.new(1.00000, 0.00004, -0.00000),
 		Outline = {
 			Vector2.new(0.210, 1.161),
@@ -353,7 +353,7 @@ local backGunFits: { [string]: TBackGunFit } = {
 		Near = -0.629,
 	},
 	["Lightning Staff"] = {
-		Barrel = Vector3.new(1.00000, 0.00000, 0.00028),
+		Barrel = Vector3.new(1.00000, 0.00000, 0.00029),
 		Top = Vector3.new(0.00000, 1.00000, 0.00000),
 		Outline = {
 			Vector2.new(2.777, 0.005),
@@ -390,7 +390,7 @@ local backGunFits: { [string]: TBackGunFit } = {
 		Near = -0.629,
 	},
 	["Fireball"] = {
-		Barrel = Vector3.new(0.99453, 0.00000, -0.10443),
+		Barrel = Vector3.new(0.99450, 0.00000, -0.10470),
 		Top = Vector3.new(0.00000, 1.00000, 0.00000),
 		Outline = {
 			Vector2.new(1.345, 0.199),
@@ -426,14 +426,14 @@ local backGunFits: { [string]: TBackGunFit } = {
 		Near = -0.762,
 	},
 	["Boombox"] = {
-		Barrel = Vector3.new(0.99999, -0.00008, -0.00477),
-		Top = Vector3.new(0.00030, 0.99890, 0.04682),
+		Barrel = Vector3.new(0.99999, -0.00008, -0.00501),
+		Top = Vector3.new(0.00032, 0.99886, 0.04779),
 		Outline = {
 			Vector2.new(2.091, -0.281),
 			Vector2.new(2.040, 0.332),
 			Vector2.new(1.897, 0.905),
 			Vector2.new(-1.989, 1.539),
-			Vector2.new(-2.091, 1.478),
+			Vector2.new(-2.081, 1.488),
 			Vector2.new(-2.102, 1.468),
 			Vector2.new(-1.641, -1.498),
 			Vector2.new(-1.631, -1.549),
@@ -442,8 +442,8 @@ local backGunFits: { [string]: TBackGunFit } = {
 		Near = -0.639,
 	},
 	["Electric Guitar"] = {
-		Barrel = Vector3.new(0.99991, -0.00000, 0.01363),
-		Top = Vector3.new(-0.00002, 1.00000, 0.00214),
+		Barrel = Vector3.new(0.99991, -0.00000, 0.01368),
+		Top = Vector3.new(-0.00003, 1.00000, 0.00259),
 		Outline = {
 			Vector2.new(2.746, 0.516),
 			Vector2.new(-2.746, 0.915),
@@ -574,9 +574,26 @@ local backGunFits: { [string]: TBackGunFit } = {
 		},
 		Near = -0.516,
 	},
+	["Freeze Ray"] = {
+		Barrel = Vector3.new(1.00000, 0.00000, 0.00000),
+		Top = Vector3.new(0.00000, 1.00000, 0.00000),
+		Outline = {
+			Vector2.new(1.999, 0.854),
+			Vector2.new(1.191, 0.854),
+			Vector2.new(-1.335, 0.803),
+			Vector2.new(-1.999, 0.598),
+			Vector2.new(-1.999, 0.199),
+			Vector2.new(-1.089, -0.752),
+			Vector2.new(-1.079, -0.762),
+			Vector2.new(-0.660, -0.854),
+			Vector2.new(1.928, -0.281),
+			Vector2.new(1.999, 0.056),
+		},
+		Near = -0.404,
+	},
 	["Minigun (Stylized)"] = {
-		Barrel = Vector3.new(0.99974, -0.01048, -0.02041),
-		Top = Vector3.new(-0.00263, 0.83141, -0.55564),
+		Barrel = Vector3.new(0.99974, -0.01051, -0.02048),
+		Top = Vector3.new(-0.00264, 0.83135, -0.55574),
 		Outline = {
 			Vector2.new(2.245, 0.291),
 			Vector2.new(2.235, 0.302),

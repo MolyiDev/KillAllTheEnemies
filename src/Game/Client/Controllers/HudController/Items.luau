@@ -128,7 +128,6 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 		Components.Card({
 			Accent = item.Accent,
 			Tint = 0.45,
-			Marks = true,
 			GlowTransparency = function()
 				local e = math.clamp(emphasis(), 0, 1)
 				return 0.7 - math.max(0.4 * e + 0.12 * wave(), 0.4 * hand.Light())

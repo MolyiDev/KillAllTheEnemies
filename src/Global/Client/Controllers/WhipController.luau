@@ -22,6 +22,7 @@ local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local whipFx = require(script.Parent.Parent.Utils.whipFx)
 local whipLash = require(script.Parent.Parent.Utils.whipLash)
 local whipMotion = require(script.Parent.Parent.Utils.whipMotion)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
@@ -132,9 +133,9 @@ local ownSoundPools: { [string]: { SoundsCore.TSoundPool } } = {}
 
 -- ================================================================ Building
 
-local function surfacesOf(root: Instance): { SurfaceAppearance }
+local function surfacesOf(tool: Tool): { SurfaceAppearance }
 	local surfaces = {}
-	for _, descendant in root:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then surfaces[#surfaces + 1] = descendant end
 	end
 	return surfaces

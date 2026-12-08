@@ -13,6 +13,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local chargeCells = require(script.Parent.Parent.Utils.chargeCells)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
 local staffMotion = require(script.Parent.Parent.Utils.staffMotion)
@@ -77,16 +78,6 @@ local helds: { [Model]: THeld } = {}
 -- Scratch: each third-person holder's torso frame this frame, for the arm written after the Animator.
 local torsoFrames: { [Model]: CFrame } = {}
 
--- The model's Charge<n> cells (BlockyPack's `cells`), smallest first.
-local function cellsOf(tool: Tool): { BasePart }
-	local cells = {}
-	for _, descendant in tool:GetDescendants() do
-		local index = tonumber(string.match(descendant.Name, "^Charge(%d)$"))
-		if index and descendant:IsA("BasePart") then cells[index] = descendant end
-	end
-	return cells
-end
-
 local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	local handle = tool:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then return nil end
@@ -101,7 +92,7 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Humanoid = character:FindFirstChildOfClass("Humanoid"),
 		RightShoulder = if torso then torso:FindFirstChild("Right Shoulder") :: Motor6D? else nil,
 		Grip = nil,
-		Cells = cellsOf(tool),
+		Cells = chargeCells.Of(tool),
 		CellsLit = table.create(Tune.CELLS, -1),
 		Palm = gunGrips(gun, handle, tool).Right / bodyFit.Unit(tool),
 		Scale = 1,

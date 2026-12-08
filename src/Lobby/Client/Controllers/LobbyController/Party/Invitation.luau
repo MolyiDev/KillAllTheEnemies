@@ -215,7 +215,6 @@ local function button(
 		}),
 		Components.Slab({
 			Kind = spec.Kind,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
@@ -319,7 +318,6 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local cardFrame = Components.Card({
 		Accent = Palette.Pink,
 		Tint = 0.3,
-		Marks = true,
 		Brackets = true,
 		GlowTransparency = function()
 			return 0.65 - 0.25 * Motion.Bump(call())

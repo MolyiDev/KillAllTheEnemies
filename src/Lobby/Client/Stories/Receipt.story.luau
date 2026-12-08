@@ -17,9 +17,12 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local UILabs = require(ReplicatedStorage.Packages.UILabs)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 local Receipt = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipt)
 local Receipts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipts)
+local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
 
 local source = vide.source
 local create = vide.create
@@ -37,6 +40,71 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- The card faces' pictures, local (Assets/ui/shop/backdrops), for Offline.
+local BACKDROPS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/shop/backdrops/"
+local BACKDROP_FILES = {
+	Glow = "glow_soft.png",
+	Rays = "rays.png",
+	Sight = "sight.png",
+	Bolted = "tex_bolted.png",
+	Dots = "dots.png",
+	Glint = "glint.png",
+	BrewSmoke = "brew_smoke.png",
+	BrewSwirl = "brew_swirl.png",
+	Quilt = "pass_quilt.png",
+	QuiltShine = "pass_quilt_shine.png",
+	Chevrons = "pass_chevrons.png",
+	Clovers = "pass_clovers.png",
+	Wedges = "pass_wedges.png",
+	Shafts = "pass_shafts.png",
+}
+for key: string, file: string in BACKDROP_FILES do
+	SWAPS[Backdrop.IMAGES[key]] = BACKDROPS .. file
+end
+-- The Shark Launcher's, not uploaded: pointed at their files straight away (an empty id cannot be swapped).
+for key: string, file: string in
+	{
+		SeaCaustics = "sea_caustics.png",
+		SeaShafts = "sea_shafts.png",
+		SeaWaves = "sea_waves.png",
+		SeaSilhouette = "sea_silhouette.png",
+		SeaTeeth = "sea_teeth.png",
+	}
+do
+	if Backdrop.IMAGES[key] == "" then Backdrop.IMAGES[key] = BACKDROPS .. file end
+end
+-- The Shark Launcher's model, for Offline: its MeshParts swapped for Parts reading the local meshes and maps (the
+-- shop's story does every gun's).
+local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
+local SHARK_MAPS = {
+	["129464306432422"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["108810232533898"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+}
+local function swapShark()
+	local launcher = ReplicatedStorage.Models.Guns.Mythic:FindFirstChild("SharkLauncher")
+	if not launcher then return end
+	for _, handle in launcher:GetDescendants() do
+		if not handle:IsA("MeshPart") then continue end
+		local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+		local stand = Instance.new("Part")
+		stand.Name = handle.Name
+		stand.Size = handle.Size
+		stand.CFrame = handle.CFrame
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = MODELS .. "Guns/meshes/" .. string.match(handle.MeshId, "%d+")
+		local map = if surface then surface.ColorMapContent.Uri else handle.TextureID
+		mesh.TextureId = SHARK_MAPS[string.match(map or "", "%d+") or ""] or ""
+		mesh.Parent = stand
+		for _, child in handle:GetChildren() do
+			if not child:IsA("SurfaceAppearance") then child.Parent = stand end
+		end
+		stand.Parent = handle.Parent
+		local model = handle.Parent
+		if model and model:IsA("Model") and model.PrimaryPart == nil then model.PrimaryPart = stand end
+		handle:Destroy()
+	end
+end
 local DESIGN = Vector2.new(1920, 1080)
 local MOMENT_AT = 0.3
 local HURRY_AFTER = 0.8
@@ -55,9 +123,15 @@ local OFFERS = {
 	{ Label = "Lich bundle", Offer = "LichBundle", Giver = "", Refund = 0 },
 	-- Five lines: the tallest receipt, shrunk to fit under the Gems counter.
 	{ Label = "Lich bundle, guns owned", Offer = "LichBundle", Giver = "", Refund = 26000 },
+	{ Label = "Shark Launcher", Offer = "SharkLauncher", Giver = "", Refund = 0 },
 	{ Label = "VIP", Offer = "Vip", Giver = "", Refund = 0 },
 	{ Label = "Double Gems, gift received", Offer = "DoubleGems", Giver = "Builderman", Refund = 0 },
 	{ Label = "Double Luck", Offer = "Luck", Giver = "", Refund = 0 },
+	{ Label = "Double XP", Offer = "DoubleXp", Giver = "", Refund = 0 },
+	{ Label = "Premium rewards", Offer = "LevelPass", Giver = "", Refund = 0 },
+	{ Label = "Extra spin", Offer = "ExtraSpin", Giver = "", Refund = 0 },
+	{ Label = "Potion slot", Offer = "PotionSlot", Giver = "", Refund = 0 },
+	{ Label = "Colors", Offer = "Colors", Giver = "", Refund = 0 },
 	{ Label = "Gift sent", Offer = "GemsLarge", Giver = "", Receiver = "Builderman", Refund = 0 },
 	{
 		Label = "Friend invited",
@@ -102,8 +176,9 @@ local function pickOf(label: string)
 	return OFFERS[1]
 end
 
-local function bench(target: Frame, label: string, moment: string, isOffline: boolean): Frame
+local function bench(target: Frame, label: string, moment: string, isOffline: boolean, shark: string): Frame
 	local pick = pickOf(label)
+	Parts.Looks.Shark = shark
 	local invite = pick.Invite
 	local receipt = if invite
 		then Receipts.Invite(invite.Name, invite.Gems or 1000, invite.Friends, invite.Most, invite.IsGift == true)
@@ -114,14 +189,15 @@ local function bench(target: Frame, label: string, moment: string, isOffline: bo
 			IsRestricted = false,
 		})
 
-	local start = os.clock() + MOMENT_AT
+	-- The game's clock (UiClock), which the receipt's particles run on too.
+	local start = UiClock.Now() + MOMENT_AT
 	local plan = Receipts.Plan(receipt, start)
 	-- Done and Leave start where the reveal is already over.
 	if moment == "Done" or moment == "Leave" then plan = Receipts.Plan(receipt, start - plan.ButtonAt + start - 0.5) end
 	local scale = math.min(target.AbsoluteSize.X / DESIGN.X, target.AbsoluteSize.Y / DESIGN.Y)
 	local state = {
 		Scale = source(if scale > 0 then scale else 1),
-		ReceiptNow = source(os.clock()),
+		ReceiptNow = source(UiClock.Now()),
 		Receipt = source(receipt),
 		ReceiptPlan = source(plan),
 		ReceiptLeftAt = source(if moment == "Leave" then start + 0.4 else math.huge),
@@ -130,7 +206,7 @@ local function bench(target: Frame, label: string, moment: string, isOffline: bo
 
 	local hurryAt = if moment == "Hurry" then start + HURRY_AFTER else math.huge
 	local connection = RunService.Heartbeat:Connect(function()
-		local now = os.clock()
+		local now = UiClock.Now()
 		state.ReceiptNow(now)
 		if now < hurryAt then return end
 		hurryAt = math.huge
@@ -161,6 +237,8 @@ local CONTROLS = {
 	Offer = UILabs.Ordered(UILabs.Choose(OFFER_LABELS, 3), 1),
 	Moment = UILabs.Ordered(UILabs.Choose(MOMENTS, 1), 2),
 	Offline = UILabs.Ordered(UILabs.Boolean(false), 3),
+	-- The Shark Launcher's look (Parts.SHARK).
+	Shark = UILabs.Ordered(UILabs.Choose({ "Deep", "Surface", "Jaws" }, 1), 4),
 }
 
 return {
@@ -183,7 +261,8 @@ return {
 			-- The mount frees the state, not the instances.
 			frame:ClearAllChildren()
 			unmount = vide.mount(function()
-				return bench(frame, values.Offer, values.Moment, values.Offline)
+				if values.Offline then swapShark() end
+				return bench(frame, values.Offer, values.Moment, values.Offline, values.Shark)
 			end, frame)
 		end
 		build()

@@ -49,8 +49,64 @@ Parts.GAME_LOOKS = table.freeze({
 	Art = "Themes",
 	Hero = "Show",
 	Unmade = false,
+	-- The Shark Launcher's card, the popup's and the receipt's (Parts.SHARK): on the bench until the user picks.
+	Shark = "Deep",
 })
 Parts.Looks = table.clone(Parts.GAME_LOOKS)
+
+-- The Shark Launcher's sea, the card's accent on the Deep and Surface looks (the launcher's own teal, brighter).
+Parts.SEA = Color3.fromRGB(32, 196, 220)
+
+-- The Shark Launcher's looks (the bench's Shark), each a whole of its own: the card's accent and its backdrop's theme
+-- (Backdrop's THEMES), the offer card's particles (Motes' THEMES), whether its jaws frame the card (Cards.Shark), and
+-- the stage's light. Deep: under the sea, caustics and shafts of light, a shark's shadow passing. Surface: over the
+-- sea, the shark diving into its waves. Jaws: inside a shark's mouth, its teeth snapping on every shot.
+export type TSharkLook = {
+	Accent: Color3,
+	Theme: string,
+	Motes: string,
+	HasTeeth: boolean,
+	Ambient: Color3,
+	Light: Color3,
+}
+Parts.SHARK = table.freeze({
+	Deep = table.freeze({
+		Accent = Parts.SEA,
+		Theme = "SharkDeep",
+		Motes = "SharkDeep",
+		HasTeeth = false,
+		Ambient = Color3.fromRGB(170, 205, 215),
+		Light = Color3.fromRGB(200, 236, 240),
+	}),
+	Surface = table.freeze({
+		Accent = Color3.fromRGB(40, 170, 240),
+		Theme = "SharkSurface",
+		Motes = "SharkSurface",
+		HasTeeth = false,
+		Ambient = Color3.fromRGB(205, 205, 200),
+		Light = Color3.fromRGB(255, 240, 210),
+	}),
+	Jaws = table.freeze({
+		Accent = Color3.fromRGB(230, 60, 72),
+		Theme = "SharkJaws",
+		Motes = "SharkJaws",
+		HasTeeth = true,
+		Ambient = Color3.fromRGB(215, 180, 180),
+		Light = Color3.fromRGB(255, 214, 200),
+	}),
+}) :: { [string]: TSharkLook }
+
+-- The Shark Launcher's look on show.
+function Parts.SharkLook(): TSharkLook
+	return Parts.SHARK[Parts.Looks.Shark] or Parts.SHARK.Deep
+end
+
+-- Whether `offer` is drawn: one not created on Roblox yet (EGamePasses / EProducts at 0) has nothing to sell it with,
+-- but the bench shows it (Looks.Unmade).
+function Parts.IsShown(offer: ShopCore.TOffer?): boolean
+	if not offer then return false end
+	return offer.GamePassId ~= 0 or offer.ProductId ~= 0 or Parts.Looks.Unmade
+end
 
 -- The class bundles the hero card turns through, and how long each is on show before it turns on by itself (paused while
 -- the hand is on the card). A bundle not created on Roblox yet (EGamePasses at 0) has nothing to sell it with, so it is
@@ -122,6 +178,8 @@ Parts.SECTIONS = table.freeze({
 -- Each offer's accent, its picture and the Showcase look it stands in, by offer Name. A picture is the offer's own:
 -- none is drawn for two offers.
 Parts.LOOKS = table.freeze({
+	-- Its card draws the launcher itself (Stage/Shark), its receipt the gun's model: the Picture is never drawn.
+	SharkLauncher = { Accent = Parts.SEA, Picture = EIcons.Star, Art = "Rays" },
 	MinotaurBundle = { Accent = Palette.Pink, Picture = EIcons.ClassMinotaur, Art = "Spotlight" },
 	LichBundle = { Accent = Palette.Green, Picture = EIcons.ClassLich, Art = "Spotlight" },
 	StarterPack = { Accent = Palette.Green, Picture = EIcons.StarterCrate, Art = "Rays" },

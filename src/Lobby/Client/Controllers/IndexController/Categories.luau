@@ -130,7 +130,6 @@ local function pageCard(
 				return 0.7 - 0.35 * hand.Light()
 			end,
 			Tint = 0.35,
-			Marks = true,
 			Brackets = hand.Rise,
 			BracketLength = 20,
 			BracketTransparency = function()

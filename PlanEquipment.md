@@ -310,6 +310,7 @@ exclusive things tagged as such. 50,000 Gems there is about two and a half runs 
 | --- | --- | --- | --- | --- | --- |
 | **Minotaur** | 849 | Minotaur (new) | **Double Axe** (new, below) | Trophy Belt | Gems |
 | **Lich** | 899 | Lich (new) | **Skull Staff** (new, tier 4 Mythic; the Eye Book until 2026-12-05) | Phylactery | Gems |
+| **Gargoyle** | open | Gargoyle (built, Epic) | **Boulder** (tier 3 Mythic, 2026-12-07: a bundle's weapon sits by its class's rarity, PlanWeapons.md; built and in the game the same day, no offer in `ShopCore` yet) | open | Gems |
 | **Siren** | 949 | Siren (new) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
 - **Priced inside Survive a Million Monkeys' band** (599 to 949), now each holds one piece as theirs do: the
@@ -367,8 +368,8 @@ twin: the one free twin fills the tier's Mythic.
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball | Hand Crossbow | Spatula |
 | 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup |
-| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Poison Flask | Lightning Staff | **Electric Guitar (Siren)** / free twin |
-| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open beside it) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)** |
+| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Freeze Ray (the Poison Flask is the Witch's) | Lightning Staff | **Electric Guitar (Siren)** / free twin, **Boulder (Gargoyle)**: with both bundle-only, the free twin must be built (the Prism Gun) |
+| 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open beside it) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)**, **Shark Launcher (its own bundle, 2026-12-07)** |
 
 The rest stay on Gems, some also in a bundle or a day's reward as a shortcut (the Revolver in the Starter Pack, four
 in the Arsenal Bundle (the Harpoon Gun in the Laser Cannon's place since 2026-12-05), the Heavy Sniper in the Survivor Bundle).
@@ -597,6 +598,10 @@ give shares as percentages.
 7. The Tornado Fist's pack: its price and whether anything else comes with it (2026-12-05).
 8. Tier 4's Epic: the Harpoon Gun alone, or the Ice Hammer beside it (2026-12-05).
 9. ~~Two staffs in tier 4~~: the tornado is a gauntlet with a tornado round the forearm, the Tornado Fist (2026-12-05).
+10. ~~The Shark Launcher's bundle~~: a gamepass of its own, 799 R$, the Shark Launcher and 5,000 Gems (the user's pick,
+    2026-12-08), `ShopCore`'s `SharkLauncher`, on its own card at the top of FEATURED (UI.md, the Shark Launcher's
+    card): game pass 2113346669 and its gift product 3741498231, both 799 R$ and on sale, created 2026-12-08 through
+    Open Cloud with `Assets/ui/store/pass_shark_launcher.png` / `gift_shark_launcher.png`.
 
 Found in a lobby playtest on 2026-12-04, not changed: the Hip Pack, now in the Accessory slot, is worn with the Rex
 Legs, and both hang off `WaistCenterAttachment` (the pack's belt and the Rex pelvis in one place): not looked at.

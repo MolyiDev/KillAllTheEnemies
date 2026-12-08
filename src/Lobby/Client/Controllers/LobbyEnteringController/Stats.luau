@@ -344,7 +344,6 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 		Accent = spec.Accent,
 		Tint = 0.5,
 		Edge = 2,
-		Marks = true,
 		Brackets = true,
 		GlowTransparency = function()
 			local lit = punch()
@@ -455,7 +454,6 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 		create("UIScale")({ Scale = hand.Scale }),
 		Components.Slab({
 			Kind = "Go",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return Lerp(0.5, 0.3, hand.Light())

@@ -187,7 +187,6 @@ local function slot(
 			Tint = function()
 				return 0.2 + 0.35 * held()
 			end,
-			Marks = true,
 			GlowTransparency = function()
 				return 1 - math.clamp(0.75 * held() + 0.4 * hand.Light() + 0.25 * punch(), 0, 1)
 			end,

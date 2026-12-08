@@ -219,7 +219,6 @@ local function inviteButton(state: Types.TToastState, actions: Types.TToastActio
 		}),
 		Components.Slab({
 			Kind = "Go",
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * math.max(hand.Light(), Motion.Bump(call()))
@@ -390,7 +389,6 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 	local cardFrame = Components.Card({
 		Accent = Palette.Green,
 		Tint = 0.3,
-		Marks = true,
 		Brackets = true,
 		GlowTransparency = function()
 			return 0.65 - 0.25 * Motion.Bump(call())

@@ -285,7 +285,7 @@ local function tabs(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	-- No brackets of its own: the plate's, under it, answer the hand (UI.md).
 	table.insert(
 		pieces,
-		Components.Slab({ Kind = "Pink", Marks = true }, {
+		Components.Slab({ Kind = "Pink" }, {
 			Name = "Glider",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -697,7 +697,7 @@ local function swatchCard(
 	local chip = derive(function()
 		local face = color()
 		return vide.untrack(function()
-			return Components.FlatSlab({ Face = face, Marks = false }, {
+			return Components.FlatSlab({ Face = face }, {
 				Name = "Chip",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),

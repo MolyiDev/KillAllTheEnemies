@@ -1,6 +1,7 @@
 -- The blasts this client drew a moment ago (a rocket's, gunFx; a fireball's, fireballFx), so what they kill is thrown
 -- away from them: the kill reaches this client a round trip after its own blast, so a blast is kept for HOLD_SECONDS.
--- A blast of fire also sets what it throws burning (TBurn). A leaf: the effects write it, EnemiesController reads it
+-- A blast of fire also sets what it throws burning (TBurn); a blast from under the floor (a shark coming up) throws what
+-- it kills higher (its lift: the throw's up times it). A leaf: the effects write it, EnemiesController reads it
 -- as a body falls.
 local blasts = {}
 
@@ -14,56 +15,59 @@ local Tune = table.freeze({
 -- ragdoll (the corpse's body, Client/Utils/ragdoll's) handed over to be drawn burning.
 export type TBurn = { AshColor: Color3, OnThrown: (body: any) -> () }
 
-type TBlast = { At: Vector3, Radius: number, Until: number, Burn: TBurn? }
+type TBlast = { At: Vector3, Radius: number, Until: number, Burn: TBurn?, Lift: number }
 
 -- The match's blasts (Add, Near); a scene apart from it keeps a List of its own.
 local recent: { TBlast } = {}
 
-local function add(list: { TBlast }, at: Vector3, radius: number, burn: TBurn?)
+local function add(list: { TBlast }, at: Vector3, radius: number, burn: TBurn?, lift: number?)
 	local now = os.clock()
 	for index = #list, 1, -1 do
 		if list[index].Until > now then continue end
 		list[index] = list[#list]
 		list[#list] = nil
 	end
-	list[#list + 1] = { At = at, Radius = radius, Until = now + Tune.HOLD_SECONDS, Burn = burn }
+	list[#list + 1] = { At = at, Radius = radius, Until = now + Tune.HOLD_SECONDS, Burn = burn, Lift = lift or 1 }
 end
 
-local function near(list: { TBlast }, point: Vector3): (Vector3?, number, TBurn?)
-	if #list == 0 then return nil, 0, nil end
+local function near(list: { TBlast }, point: Vector3): (Vector3?, number, TBurn?, number)
+	if #list == 0 then return nil, 0, nil, 1 end
 
 	local now = os.clock()
-	local best, closeness, burn = nil, 0, nil
+	local best, closeness, burn, lift = nil, 0, nil, 1
 	for _, blast in list do
 		if blast.Until <= now then continue end
 		local share = 1 - (point - blast.At).Magnitude / (blast.Radius * Tune.REACH)
 		if share > closeness then
-			best, closeness, burn = blast.At, share, blast.Burn
+			best, closeness, burn, lift = blast.At, share, blast.Burn, blast.Lift
 		end
 	end
 
-	return best, closeness, burn
+	return best, closeness, burn, lift
 end
 
--- A blast of `radius` studs at `at`, now; `burn` for one of fire.
-function blasts.Add(at: Vector3, radius: number, burn: TBurn?)
-	add(recent, at, radius, burn)
+-- A blast of `radius` studs at `at`, now; `burn` for one of fire, `lift` for one that throws higher (nil: 1).
+function blasts.Add(at: Vector3, radius: number, burn: TBurn?, lift: number?)
+	add(recent, at, radius, burn, lift)
 end
 
--- The nearest recent blast round `point`: its middle, how near `point` is to it (1 at its middle, 0 at its edge) and
--- its fire, or nil.
-function blasts.Near(point: Vector3): (Vector3?, number, TBurn?)
+-- The nearest recent blast round `point`: its middle, how near `point` is to it (1 at its middle, 0 at its edge), its
+-- fire, or nil, and its lift.
+function blasts.Near(point: Vector3): (Vector3?, number, TBurn?, number)
 	return near(recent, point)
 end
 
 -- Blasts of a scene apart from the match (the shop's: its bodies are none of the match's), with their own Add and Near.
-function blasts.List(): { Add: (Vector3, number, TBurn?) -> (), Near: (Vector3) -> (Vector3?, number, TBurn?) }
+function blasts.List(): {
+	Add: (Vector3, number, TBurn?, number?) -> (),
+	Near: (Vector3) -> (Vector3?, number, TBurn?, number),
+}
 	local list: { TBlast } = {}
 	return {
-		Add = function(at: Vector3, radius: number, burn: TBurn?)
-			add(list, at, radius, burn)
+		Add = function(at: Vector3, radius: number, burn: TBurn?, lift: number?)
+			add(list, at, radius, burn, lift)
 		end,
-		Near = function(point: Vector3): (Vector3?, number, TBurn?)
+		Near = function(point: Vector3): (Vector3?, number, TBurn?, number)
 			return near(list, point)
 		end,
 	}

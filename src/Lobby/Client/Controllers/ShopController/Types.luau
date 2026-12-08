@@ -25,6 +25,8 @@ export type TReceiptRow = {
 	Gun: string?,
 	-- An equipment look's Id (EquipmentCore.TLook) drawn as its own model in place of the Picture.
 	Look: number?,
+	-- A gun's Name, drawn as its own model in place of the Picture (a featured weapon's receipt).
+	Gun: string?,
 	-- A flat tag at the line's right end (a gun's rarity, CLASS).
 	Tag: { Text: string, Color: Color3, IsInk: boolean }?,
 	-- Its Gems fly on into the HUD's pill once it has rolled up.
@@ -36,12 +38,18 @@ export type TReceiptRow = {
 export type TReceipt = {
 	-- The offer's Name: its card in the shop cheers once the receipt has left. "" for none (an invite's reward).
 	Offer: string,
+	-- What its card is painted with and the particles round it (Backdrop's and Motes' themes): its offer's Name and
+	-- section, as its shop card is, or a receipt's own (Invite, a crown's).
+	Theme: string,
+	Section: string,
 	Tab: string,
 	Name: string,
 	Accent: Color3,
 	Picture: string?,
 	-- An equipment look's Id (EquipmentCore.TLook) drawn as its own model in place of the Picture.
 	Look: number?,
+	-- A gun's Name, drawn as its own model in place of the Picture (a featured weapon's receipt).
+	Gun: string?,
 	Art: string,
 	ArtAccent: Color3,
 	Rows: { TReceiptRow },

@@ -46,7 +46,15 @@ local function frame_lift(): number
 end
 
 local function beat(label: string, seconds: number, drive: (t: number) -> ())
-	local peaks = { Pitch = 0, Roll = 0, LegLeast = math.huge, LegMost = -math.huge, Lift = -math.huge, LiftLeast = math.huge, Clear = math.huge }
+	local peaks = {
+		Pitch = 0,
+		Roll = 0,
+		LegLeast = math.huge,
+		LegMost = -math.huge,
+		Lift = -math.huge,
+		LiftLeast = math.huge,
+		Clear = math.huge,
+	}
 	local cues = {}
 	local settledAt = nil
 	local t = 0
@@ -62,7 +70,21 @@ local function beat(label: string, seconds: number, drive: (t: number) -> ())
 		clock += DT
 		local cue, strength = Glide.Step(glide, root :: any, 1, DT, clock)
 		if TRACE == label and math.floor(t / 0.05 + 0.5) ~= math.floor((t - DT) / 0.05 + 0.5) then
-			print(string.format("    %.2fs h %+.2f hv %+.2f rise %+.1f gr %.2f root %+.2f lift %.2f pitch %+5.1f legs %+5.1f %+5.1f", t, glide.Height, glide.HeightVelocity, glide.Rise, clock - glide.GroundedAt, position.Y - ROOT_HEIGHT - floor, frame_lift(), math.deg(glide.DrawnPitch), math.deg(glide.LegPitch[1]), math.deg(glide.LegPitch[2])))
+			print(
+				string.format(
+					"    %.2fs h %+.2f hv %+.2f rise %+.1f gr %.2f root %+.2f lift %.2f pitch %+5.1f legs %+5.1f %+5.1f",
+					t,
+					glide.Height,
+					glide.HeightVelocity,
+					glide.Rise,
+					clock - glide.GroundedAt,
+					position.Y - ROOT_HEIGHT - floor,
+					frame_lift(),
+					math.deg(glide.DrawnPitch),
+					math.deg(glide.LegPitch[1]),
+					math.deg(glide.LegPitch[2])
+				)
+			)
 		end
 		if cue then table.insert(cues, string.format("%s %.2f at %.2fs", cue, strength, t)) end
 		local frame = glide.Frame
@@ -78,8 +100,14 @@ local function beat(label: string, seconds: number, drive: (t: number) -> ())
 		peaks.Lift = math.max(peaks.Lift, lift)
 		peaks.LiftLeast = math.min(peaks.LiftLeast, lift)
 		-- Settled: the springs' own swing (past the sways, which never stop) under a degree a second.
-		local moving = math.abs(glide.PitchVelocity) + math.abs(glide.RollVelocity) + math.abs(glide.Legs[1].PitchVelocity)
-		if moving > 0.3 then settledAt = nil elseif not settledAt then settledAt = t end
+		local moving = math.abs(glide.PitchVelocity)
+			+ math.abs(glide.RollVelocity)
+			+ math.abs(glide.Legs[1].PitchVelocity)
+		if moving > 0.3 then
+			settledAt = nil
+		elseif not settledAt then
+			settledAt = t
+		end
 		t += DT
 	end
 	print(
@@ -117,12 +145,16 @@ beat("strafe right", 1.5, walkTo(Vector3.new(WALK, 0, 0)))
 beat("stop strafe", 2, walkTo(Vector3.zero))
 beat("jump standing", 2, function(t)
 	if t == 0 then velocity = Vector3.new(0, JUMP, 0) end
-	if position.Y - ROOT_HEIGHT > floor + 1e-3 or velocity.Y > 0 then velocity -= Vector3.new(0, GRAVITY * DT, 0) end
+	if position.Y - ROOT_HEIGHT > floor + 1e-3 or velocity.Y > 0 then
+		velocity -= Vector3.new(0, GRAVITY * DT, 0)
+	end
 end)
 beat("run then jump", 2.5, function(t)
 	walkTo(Vector3.new(0, 0, -WALK))()
 	if math.abs(t - 0.6) < DT / 2 then velocity = Vector3.new(velocity.X, JUMP, velocity.Z) end
-	if position.Y - ROOT_HEIGHT > floor + 1e-3 or velocity.Y > 0 then velocity -= Vector3.new(0, GRAVITY * DT, 0) end
+	if position.Y - ROOT_HEIGHT > floor + 1e-3 or velocity.Y > 0 then
+		velocity -= Vector3.new(0, GRAVITY * DT, 0)
+	end
 end)
 beat("stop after", 2, walkTo(Vector3.zero))
 -- Stairs: a 1-stud step every 0.25 s, the root climbing it over three frames once the tread is under the body.
@@ -145,6 +177,10 @@ beat("turn on the spot", 1.5, function(t)
 end)
 beat("off a 10-stud ledge", 2.5, function(t)
 	walkTo(if t < 0.4 then Vector3.new(0, 0, -WALK) else Vector3.zero)()
-	if t < DT / 2 then floor -= 10 end
-	if position.Y - ROOT_HEIGHT > floor + 1e-3 then velocity -= Vector3.new(0, GRAVITY * DT, 0) end
+	if t < DT / 2 then
+		floor -= 10
+	end
+	if position.Y - ROOT_HEIGHT > floor + 1e-3 then
+		velocity -= Vector3.new(0, GRAVITY * DT, 0)
+	end
 end)

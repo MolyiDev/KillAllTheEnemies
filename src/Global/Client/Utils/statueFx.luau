@@ -11,6 +11,11 @@
 -- in the air is written. Every beat is timed on the receiver's own clock from the moment it hears, in game seconds,
 -- as the server times the blow. Effects are gargoyleFx's; sounds and shakes are whoever sets the hooks.
 -- No --!native: this is engine calls end to end.
+--
+-- Nothing that changes how the stone is shaded is written while it is in the world (VFX.md 76, measured 2026-12-07):
+-- an EmissiveStrength or EmissiveTint write, like Material or Transparency crossing 0, rebuilds the FastCluster it
+-- shares with about two statues near it, 1.4 ms a write, so its glow is a light at its chest; and every Bone it will
+-- ever carry is added before it is parented.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.fxBudget)
@@ -79,7 +84,9 @@ local Tune = table.freeze({
 		Sparks = NumberRange.new(2, 3),
 		Dust = NumberRange.new(1, 1),
 	},
-	-- Its glow (the SurfaceAppearance's EmissiveStrength): stone, at a bite's flick, at a Shatter's Fire, and awake.
+	-- Its glow: stone, at a bite's flick, at a Shatter's Fire, and awake, on the scale the stone's EmissiveStrength had
+	-- when it was written (1 is the stone's own, which stays). Drawn as an amber light at its chest, HEAT_LIGHT of
+	-- Brightness for each step over stone (a Shatter's 4.5 is a little over half its Fire's flash), HEAT_RANGE studs.
 	GLOW_STONE = 1,
 	GLOW_BITE = 1.8,
 	GLOW_SHATTER = 4.5,
@@ -88,6 +95,10 @@ local Tune = table.freeze({
 	GLOW_AWAKE = 3.2,
 	GLOW_ROAR = 5,
 	GLOW_STEP = 0.05,
+	HEAT_LIGHT = 0.55,
+	HEAT_RANGE = 16,
+	-- Where its Gather kit rides on its Body bone (its chest).
+	GATHER_AT = Vector3.new(0, 2.2, 1.2),
 	-- An awake statue's place over the floor follows where it is wanted on a critically damped spring of FOLLOW (its
 	-- natural rate, a second), so a flight eases off, runs on into the next and never stops dead; it settles back over
 	-- its plinth on SETTLE_FOLLOW. Its speed is held under SPEED_MOST studs a second.
@@ -218,7 +229,8 @@ type TStatue = {
 	Pose: { [string]: CFrame },
 	Model: Model,
 	Mesh: MeshPart,
-	Surface: SurfaceAppearance?,
+	-- Its glow's light, in an Attachment of its own in Terrain, outside the rig.
+	Heat: PointLight,
 	Animator: Animator?,
 	Blend: inertialBlend.TInertialBlend,
 	Joints: { Bone },
@@ -255,7 +267,7 @@ type TStatue = {
 	Pitch: number,
 	DiveFrom: Vector3?,
 	IdleAge: number,
-	-- What its glow is written at, and what it eases to; in a Shatter, held hot to HotUntil (its age then), its last
+	-- What its glow is drawn at, and what it eases to; in a Shatter, held hot to HotUntil (its age then), its last
 	-- shard's leaving.
 	Glow: number,
 	GlowWant: number,
@@ -275,13 +287,17 @@ type TStatue = {
 	-- A break heard while it still falls, kept for its landing.
 	IsCrumbleDue: boolean,
 	IsAir: boolean,
+	-- Its kits, made before it is parented and kept for its life; its eyes are fed only while IsEyesLit.
 	Eyes: { TBoneKit },
+	IsEyesLit: boolean,
 	Wings: TBoneKit?,
 	Gather: TBoneKit?,
 	Fall: TBoneKit?,
 }
 
 local statues: { [number]: TStatue } = {}
+-- How far back toward the eye statueFx.Hit sends its hit from.
+local HIT_BACK = 0.05
 local clips: { [string]: Animation } = {}
 local steppedAt = -1
 local lastScale = 1
@@ -458,15 +474,78 @@ local function restBody(statue: TStatue)
 	statue.Body.CFrame = CFrame.new(GargoyleCore.BODY_REST) * bodyTurn(statue)
 end
 
+-- Its glow as its light (the file header: never the stone's own emissive).
 local function setGlow(statue: TStatue, glow: number)
-	local surface = statue.Surface
 	local stepped = math.floor(glow / Tune.GLOW_STEP + 0.5) * Tune.GLOW_STEP
-	if not surface or stepped == statue.Glow then return end
+	if stepped == statue.Glow then return end
 	statue.Glow = stepped
-	surface.EmissiveStrength = stepped
+	local brightness = (stepped - Tune.GLOW_STONE) * Tune.HEAT_LIGHT
+	local light = statue.Heat
+	light.Enabled = brightness > 0
+	if brightness > 0 then light.Brightness = brightness end
+end
+
+local function newHeat(): PointLight
+	local holder = Instance.new("Attachment")
+	holder.Name = "StatueHeat"
+	local made = Instance.new("PointLight")
+	made.Color = gargoyleFx.AMBER
+	made.Range = Tune.HEAT_RANGE
+	made.Shadows = false
+	made.Enabled = false
+	made.Parent = holder
+	holder.Parent = Workspace.Terrain
+	return made
 end
 
 -- ================================================================ What the server says
+
+-- Where a ray from `origin` along `direction` (a unit) first meets a statue standing on its plinth, within `length`:
+-- a point on its outline (GargoyleCore.OUTLINE: wings and all, turned its way) its height up, a hair toward
+-- `origin`, or nil. Statues are in no ray's way (they are not the arena's), so an aim that should stop on one asks
+-- here: Stone Ward sends it, and the server puts its statue on the side aimed at.
+function statueFx.Hit(origin: Vector3, direction: Vector3, length: number): Vector3?
+	local best = length
+	local shape = GargoyleCore.OUTLINE
+	local count = #shape
+	for _, statue in statues do
+		local phase = statue.Phase
+		if phase ~= "Perched" and phase ~= "Land" and phase ~= "Hit" and phase ~= "Shatter" then continue end
+		local at = statue.At
+		local c, s = math.cos(statue.Yaw), math.sin(statue.Yaw)
+		-- Clipped by each side's plane (the outline's edges, its floor and its top): the ray is inside between its
+		-- latest entry and earliest exit.
+		local enter, leave = 0, best
+		local fromFloor = origin.Y - at.Y
+		if math.abs(direction.Y) < 1e-6 then
+			if fromFloor < 0 or fromFloor > GargoyleCore.HEIGHT then continue end
+		else
+			local a, b = -fromFloor / direction.Y, (GargoyleCore.HEIGHT - fromFloor) / direction.Y
+			enter, leave = math.max(enter, math.min(a, b)), math.min(leave, math.max(a, b))
+		end
+		for index, corner in shape do
+			if enter > leave then break end
+			local nextCorner = shape[index % count + 1]
+			local px, pz = corner.X * c + corner.Z * s, -corner.X * s + corner.Z * c
+			local qx, qz = nextCorner.X * c + nextCorner.Z * s, -nextCorner.X * s + nextCorner.Z * c
+			-- Wound from +X toward +Z, so (ez, -ex) points out of it.
+			local nx, nz = qz - pz, px - qx
+			local toCorner = nx * (at.X + px - origin.X) + nz * (at.Z + pz - origin.Z)
+			local along = nx * direction.X + nz * direction.Z
+			if math.abs(along) < 1e-9 then
+				if toCorner < 0 then enter = math.huge end
+			elseif along < 0 then
+				enter = math.max(enter, toCorner / along)
+			else
+				leave = math.min(leave, toCorner / along)
+			end
+		end
+		if enter <= leave and enter < best then best = enter end
+	end
+
+	if best >= length then return nil end
+	return origin + direction * math.max(best - HIT_BACK, 0)
+end
 
 -- Statue `id` drops onto `at` (its plinth's foot) facing `yaw`, standing in perched pose `poseIndex`, landing `seconds`
 -- from now as a blow reaching `reach`.
@@ -498,7 +577,7 @@ function statueFx.Drop(id: number, at: Vector3, yaw: number, poseIndex: number, 
 		Pose = GargoyleCore.POSES[poseIndex] or GargoyleCore.POSES[1],
 		Model = model,
 		Mesh = mesh,
-		Surface = mesh:FindFirstChildOfClass("SurfaceAppearance"),
+		Heat = newHeat(),
 		Animator = model:FindFirstChildWhichIsA("Animator", true),
 		Blend = inertialBlend.new(joints, false),
 		Joints = joints,
@@ -544,15 +623,19 @@ function statueFx.Drop(id: number, at: Vector3, yaw: number, poseIndex: number, 
 		IsCrumbleDue = false,
 		IsAir = false,
 		Eyes = {},
-		Wings = nil,
-		Gather = nil,
-		Fall = nil,
+		IsEyesLit = false,
+		Wings = boneKit("Wings", body),
+		Gather = boneKit("Gather", body, Tune.GATHER_AT),
+		Fall = boneKit("Fall", body),
 	}
+	for _, offset in Tune.EYES do
+		local kit = boneKit("Eyes", head, offset)
+		if kit then statue.Eyes[#statue.Eyes + 1] = kit end
+	end
 	model:PivotTo(statue.Perch + UP * GargoyleCore.Ward.DROP_HEIGHT)
 	model.Parent = gargoyleFx.Folder()
 	statues[id] = statue
 	setGlow(statue, Tune.GLOW_STONE)
-	statue.Fall = boneKit("Fall", body)
 	-- Every clip is asked for as it comes into the world: one first loaded as it is played is still being fetched.
 	for name in GargoyleCore.CLIPS do
 		trackOf(statue, name)
@@ -673,7 +756,6 @@ function statueFx.Shatter(ids: { number })
 		-- -1 while it waits its turn.
 		statue.Beat = -1
 		statue.HotUntil = BEATS.ShatterFire + Tune.HOT_AFTER
-		statue.Gather = statue.Gather or boneKit("Gather", statue.Body, Vector3.new(0, 2.2, 1.2))
 		if statue.Age >= 0 then startShatter(statue) end
 	end
 end
@@ -763,13 +845,7 @@ end
 local function startWake(statue: TStatue)
 	play(statue, "Wake", false, Tune.BLEND)
 	easePose(statue, 0, Tune.WAKE_POSE, 0)
-	if #statue.Eyes == 0 then
-		for _, offset in Tune.EYES do
-			local kit = boneKit("Eyes", statue.Head, offset)
-			if kit then statue.Eyes[#statue.Eyes + 1] = kit end
-		end
-	end
-	statue.Wings = statue.Wings or boneKit("Wings", statue.Body)
+	statue.IsEyesLit = true
 end
 
 -- An awake statue flies to over `to` in `seconds`, from where this client draws it (the server's start is where it
@@ -819,13 +895,9 @@ function statueFx.Settle(id: number)
 	statue.FaceWant = statue.Yaw
 end
 
--- Its eyes' bones let go once what they threw has lived out its life (the wings' kit stays on its Body for the next
--- wake: it is fed only while awake).
+-- Its eyes stop throwing; their bones stay for the next wake (the file header).
 local function dropEyes(statue: TStatue)
-	for _, kit in statue.Eyes do
-		task.delay(1, kit.Bone.Destroy, kit.Bone)
-	end
-	table.clear(statue.Eyes)
+	statue.IsEyesLit = false
 end
 
 -- Statue `id` breaks, on its plinth or in the air (where this client draws it says which); `isQuiet`, it only fades
@@ -836,6 +908,7 @@ function statueFx.Crumble(id: number, isQuiet: boolean)
 	if isQuiet then
 		statue.Phase = "Fading"
 		statue.Age = 0
+		statue.GlowWant = 0
 		dropEyes(statue)
 		return
 	end
@@ -872,6 +945,8 @@ function statueFx.Remove(id: number)
 	statues[id] = nil
 	statue.Blend:Cancel()
 	statue.Model:Destroy()
+	local holder = statue.Heat.Parent
+	if holder then holder:Destroy() end
 end
 
 -- ================================================================ The frame
@@ -1164,6 +1239,15 @@ local function stepKnock(statue: TStatue, dt: number)
 	statue.Body.CFrame = CFrame.new(GargoyleCore.BODY_REST + way * off) * bodyTurn(statue) * tip
 end
 
+-- Its glow eases to where it is wanted, quickly up and slowly down; its light, while lit, rides its chest.
+local function stepGlow(statue: TStatue, dt: number)
+	local glow = if statue.Glow < 0 then statue.GlowWant else statue.Glow
+	local rate = if statue.GlowWant > glow then 14 else 2.5
+	setGlow(statue, glow + (statue.GlowWant - glow) * math.min(rate * dt, 1))
+	local heat = statue.Heat
+	if heat.Enabled then (heat.Parent :: Attachment).WorldPosition = chestOf(statue) end
+end
+
 local function stepStatue(statue: TStatue, dt: number)
 	local phase = statue.Phase
 	statue.Age += dt
@@ -1219,11 +1303,17 @@ local function stepStatue(statue: TStatue, dt: number)
 		stepSettle(statue)
 	elseif phase == "Crumble" then
 		stepCrumble(statue)
+		-- Sunk away, it is gone and its light with it.
+		if statues[statue.Id] then stepGlow(statue, dt) end
 		return
 	elseif phase == "Fading" then
 		local share = math.clamp(statue.Age / Tune.FADE, 0, 1)
 		statue.Mesh.Transparency = share
-		if share >= 1 then statueFx.Remove(statue.Id) end
+		if share >= 1 then
+			statueFx.Remove(statue.Id)
+			return
+		end
+		stepGlow(statue, dt)
 		return
 	end
 
@@ -1243,15 +1333,14 @@ local function stepStatue(statue: TStatue, dt: number)
 		local speed = if phase == "Fly" or phase == "Swoop" then 1 else 0.35
 		feed(statue.Wings, Tune.WINGS_RATE, dt, speed)
 		stepFlaps(statue)
-		for _, kit in statue.Eyes do
-			feed(kit, Tune.EYES_RATE, dt, 1)
+		if statue.IsEyesLit then
+			for _, kit in statue.Eyes do
+				feed(kit, Tune.EYES_RATE, dt, 1)
+			end
 		end
 	end
 
-	-- Its glow eases to where it is wanted, quickly up and slowly down.
-	local glow = if statue.Glow < 0 then statue.GlowWant else statue.Glow
-	local rate = if statue.GlowWant > glow then 14 else 2.5
-	setGlow(statue, glow + (statue.GlowWant - glow) * math.min(rate * dt, 1))
+	stepGlow(statue, dt)
 end
 
 -- Once a frame, whichever of the kinds calls it first: `dt` is the match's seconds since the last.

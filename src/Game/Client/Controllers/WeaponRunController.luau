@@ -10,8 +10,10 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local AxeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AxeController)
 local HarpoonController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.HarpoonController)
+local SharkController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SharkController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
+local BoulderController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoulderController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DiceController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DiceController)
 local EyeBookController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EyeBookController)
@@ -129,12 +131,14 @@ WeaponRunController.OnStart = function()
 	StaffController.GetDeltaTime = TimeCore.GetDeltaTime
 	FlaskController.GetDeltaTime = TimeCore.GetDeltaTime
 	FireballController.GetDeltaTime = TimeCore.GetDeltaTime
+	BoulderController.GetDeltaTime = TimeCore.GetDeltaTime
 	BoomboxController.GetDeltaTime = TimeCore.GetDeltaTime
 	GuitarController.GetDeltaTime = TimeCore.GetDeltaTime
 	DiceController.GetDeltaTime = TimeCore.GetDeltaTime
 	WhipController.GetDeltaTime = TimeCore.GetDeltaTime
 	AxeController.GetDeltaTime = TimeCore.GetDeltaTime
 	HarpoonController.GetDeltaTime = TimeCore.GetDeltaTime
+	SharkController.GetDeltaTime = TimeCore.GetDeltaTime
 	SkullStaffController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)

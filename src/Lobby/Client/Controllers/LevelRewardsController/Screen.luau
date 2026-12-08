@@ -186,7 +186,6 @@ local function unlockButton(state: Types.TLevelsState, actions: Types.TLevelsAct
 		}),
 		Components.Slab({
 			Kind = "Gold",
-			Marks = true,
 			GlowTransparency = function()
 				return 0.5 - 0.3 * hand.Light()
 			end,
@@ -437,7 +436,6 @@ local function claimAll(state: Types.TLevelsState, actions: Types.TLevelsActions
 				if isOffer() then return "Gold" end
 				return if isLive() then "Go" else "Off"
 			end,
-			Marks = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()
 			end,

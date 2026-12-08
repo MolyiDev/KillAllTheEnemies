@@ -222,6 +222,28 @@ GargoyleCore.CHEST = Vector3.new(0, 6.6, 0.4)
 GargoyleCore.HEAD = Vector3.new(0, 7.4, 1.1)
 GargoyleCore.HOVER_BODY = Vector3.new(0, 10.18, -0.62)
 
+-- The statue seen from above in every perched pose, wings and tail and all (its plinth is only HALF each way): the
+-- corners round it in its own space (x its left, z its front), wound from +X toward +Z, a tenth of a stud out.
+-- Nothing else stands inside it (TField.WardSpot). Measured off the generator's four perched poses
+-- (Assets/models/Abilities/Gargoyle/gargoyle.py): measure again after the model changes. The Awake pose's wings
+-- (18.6 studs across) are thrown wide only as it rears off its plinth to fly, so they are left out.
+GargoyleCore.OUTLINE = table.freeze({
+	Vector3.new(-4.75, 0, -4.70),
+	Vector3.new(-4.68, 0, -4.82),
+	Vector3.new(4.83, 0, -4.87),
+	Vector3.new(4.90, 0, -4.74),
+	Vector3.new(3.49, 0, 1.38),
+	Vector3.new(2.96, 0, 1.89),
+	Vector3.new(1.55, 0, 3.10),
+	Vector3.new(1.34, 0, 3.25),
+	Vector3.new(0.66, 0, 3.51),
+	Vector3.new(-0.19, 0, 3.62),
+	Vector3.new(-1.33, 0, 3.43),
+	Vector3.new(-1.79, 0, 3.04),
+	Vector3.new(-3.50, 0, 1.37),
+	Vector3.new(-3.89, 0, -0.38),
+})
+
 -- How many statues a player stands (PlanAbilities.md: 8, from an estimate of what a match holds): a ninth breaks the
 -- oldest.
 GargoyleCore.LIMIT = 8

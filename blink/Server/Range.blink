@@ -43,12 +43,12 @@ event Swing {
 
 -- To everybody: a debuff laid on these dummies (their indices as in Hit), or kept up, for this many more seconds
 -- (RangeService, as the match's DebuffsService), for its tint and a burn's flames. (dummies, the debuff's number in
--- DebuffsCore.IDS, seconds)
+-- DebuffsCore.IDS, its level as the match's, seconds)
 event Debuffed {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8[], u8, f32)
+	data: (u8[], u8, u8, f32)
 }
 
 -- To everybody: a full shock struck from the first dummy to the others, a chilled one shattered into them, or a fire

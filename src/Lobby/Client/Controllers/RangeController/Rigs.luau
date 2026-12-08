@@ -272,13 +272,13 @@ function Rigs.Fall(kit: TKit, rig: TRig, from: Vector3?, feet: CFrame, launch: l
 	rig.Idle, rig.Attack = nil, nil
 
 	local center = torsoFrame * skin.shape.TorsoCenter
-	local blastAt, closeness, burn = blasts.Near(center)
+	local blastAt, closeness, burn, lift = blasts.Near(center)
 	local direction = knockDirection(blastAt or from, center, feet)
 	local speed = Tune.KNOCK_SPEED * skin.scale * (0.85 + math.random() * 0.3)
 	local velocity, topVelocity = direction * (speed * Tune.KNOCK_BASE_SHARE), direction * speed
 	if blastAt then
 		local force = (Tune.BLAST_LEAST + (1 - Tune.BLAST_LEAST) * closeness) * (0.85 + math.random() * 0.3)
-		velocity = (direction * Tune.BLAST_OUT + Vector3.yAxis * Tune.BLAST_UP) * force
+		velocity = (direction * Tune.BLAST_OUT + Vector3.yAxis * (Tune.BLAST_UP * lift)) * force
 		topVelocity = direction * (Tune.BLAST_TIP * force)
 	end
 	if launch then

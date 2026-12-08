@@ -25,6 +25,7 @@ local Backdrop = require(script.Parent.Backdrop)
 local Film = require(script.Parent.Film)
 local Parts = require(script.Parent.Parts)
 local Stage = require(script.Parent.Stage)
+local SharkStage = require(script.Parent.Stage.Shark)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -241,7 +242,6 @@ local function card(
 	local face = Components.Card({
 		Accent = accent,
 		Tint = tint or 0.4,
-		Marks = true,
 		Wide = size.X > 600,
 		Tall = size.Y > 300,
 		Brackets = light,
@@ -1319,6 +1319,464 @@ function Cards.Plus(
 				end,
 			}),
 		}),
+	})
+end
+
+-- ============================== THE SHARK ==============================
+
+-- The Shark Launcher's beats over its stage (Stage/Shark tells each): how long they last (s), and the bursts' pieces.
+local SharkJuice = table.freeze({
+	-- The muzzle's flash: a glow swelling and gone, and squares thrown out of the jaws.
+	FLASH = 0.28,
+	FLASH_SIZE = 220,
+	MUZZLE_BITS = 12,
+	MUZZLE_SPEED = Vector2.new(260, 620),
+	MUZZLE_LIFE = 0.32,
+	-- The hit's splash: squares flung back in a fan off where it rams through the card's side, falling under GRAVITY
+	-- px/s²; the giant's more, faster and wider.
+	SPLASH_BITS = 26,
+	SPLASH_GIANT_BITS = 40,
+	SPLASH_SPEED = Vector2.new(320, 760),
+	SPLASH_LIFE = 0.75,
+	GRAVITY = 1500,
+	-- The hit's glow, as long as it lasts.
+	HIT = 0.5,
+	-- The next shark coming up in the launcher's water: a few drops.
+	RISE_BITS = 7,
+	RISE_LIFE = 0.4,
+	-- The jaws (the Jaws look): its teeth gape GAPE px wider on a shot over GAPE_IN, hold, and snap SNAP px past shut
+	-- as the shark hits the card's side, settling back over SETTLE.
+	TEETH_TALL = 78,
+	TEETH_FROM = 760,
+	GAPE = 22,
+	GAPE_IN = 0.1,
+	SNAP = 16,
+	SNAP_IN = 0.06,
+	SETTLE = 0.35,
+	-- The card thumps as the shark hits its side (its cheer's punch, a share).
+	THUMP = 0.5,
+	THUMP_SECONDS = 0.3,
+})
+
+-- A beat as the card keeps it: when (UiClock), where on the stage (px) and whether the giant's.
+type TSharkBeat = { At: number, Point: Vector2, IsGiant: boolean }
+local NO_BEAT: TSharkBeat = table.freeze({ At = -math.huge, Point = Vector2.zero, IsGiant = false })
+
+-- Squares thrown out of `beat`'s point when it happens: `count` of them (the giant's `giantCount`), each on its own
+-- heading inside `fan` (degrees, 0 to the right, -90 up), its speed in `speed`, falling under `gravity`, shrinking and
+-- fading over `life`. Each piece's own numbers are fixed by its index, so a burst never looks the same as its neighbour
+-- yet costs no random state.
+local function sharkBits(
+	now: () -> number,
+	beat: () -> TSharkBeat,
+	count: number,
+	giantCount: number,
+	fan: Vector2,
+	speed: Vector2,
+	life: number,
+	gravity: number,
+	colors: { Color3 },
+	sizes: Vector2,
+	zIndex: number
+): { Instance }
+	local built = {}
+	for index = 1, giantCount do
+		-- Each piece's own numbers from its index on unrelated sequences, so the pieces never line up into one arc,
+		-- and a little start of its own (all thrown at once they drew a ring).
+		local spread = (index * 0.6180339) % 1
+		local pace = 0.3 + 0.7 * ((math.sin(index * 12.9898) * 43758.5453) % 1)
+		local late = 0.06 * ((index * 0.7548777) % 1)
+		local heavy = 0.75 + 0.5 * ((index * 0.5698403) % 1)
+		local angle = math.rad(fan.X + (fan.Y - fan.X) * spread)
+		local side = sizes.X + (sizes.Y - sizes.X) * ((index * 0.381966) % 1)
+		local color = colors[index % #colors + 1]
+		local function age(): number
+			local current = beat()
+			if index > count and not current.IsGiant then return -1 end
+			local t = now() - current.At - late
+			return if t >= 0 and t < life then t else -1
+		end
+		built[index] = create("Frame")({
+			Name = `Bit{index}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			ZIndex = zIndex,
+			Visible = function()
+				return age() >= 0
+			end,
+			Position = function()
+				local t = age()
+				if t < 0 then return UDim2.new() end
+				local current = beat()
+				local boost = if current.IsGiant then 1.4 else 1
+				local v = (speed.X + (speed.Y - speed.X) * pace) * boost
+				local x = current.Point.X + math.cos(angle) * v * t
+				local y = current.Point.Y + math.sin(angle) * v * t + gravity * heavy * t * t / 2
+				return UDim2.fromOffset(math.round(x), math.round(y))
+			end,
+			Size = function()
+				local t = age()
+				if t < 0 then return UDim2.new() end
+				local grown = if beat().IsGiant then 1.35 else 1
+				local d = math.max(math.round(side * grown * (1 - (t / life) ^ 2)), 1)
+				return UDim2.fromOffset(d, d)
+			end,
+			Rotation = function()
+				return 220 * math.max(age(), 0) * (if index % 2 == 0 then 1 else -1)
+			end,
+			BackgroundTransparency = function()
+				local t = age()
+				if t < 0 then return 1 end
+				return math.clamp((t / life - 0.6) / 0.4, 0, 1)
+			end,
+		})
+	end
+
+	return built
+end
+
+-- A soft glow swelling out of `beat`'s point and gone over `seconds`, `size` px across (the giant's 1.6 times).
+local function sharkGlow(
+	now: () -> number,
+	beat: () -> TSharkBeat,
+	seconds: number,
+	size: number,
+	color: Color3,
+	zIndex: number
+): ImageLabel
+	local function age(): number
+		local t = now() - beat().At
+		return if t >= 0 and t < seconds then t / seconds else -1
+	end
+	return create("ImageLabel")({
+		Name = "Glow",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Image = Backdrop.IMAGES.Glow,
+		ImageColor3 = color,
+		ZIndex = zIndex,
+		Visible = function()
+			return age() >= 0
+		end,
+		Position = function()
+			local point = beat().Point
+			return UDim2.fromOffset(math.round(point.X), math.round(point.Y))
+		end,
+		Size = function()
+			local t = age()
+			if t < 0 then return UDim2.new() end
+			local d = math.round(size * (if beat().IsGiant then 1.6 else 1) * (0.4 + 0.8 * Motion.Out(t)))
+			return UDim2.fromOffset(d, d)
+		end,
+		ImageTransparency = function()
+			local t = age()
+			if t < 0 then return 1 end
+			return 0.1 + 0.9 * t * t
+		end,
+	})
+end
+
+-- The water a flying shark sheds along its flank: a ring of WAKE_BITS squares, each taken in turn by the next "Wake"
+-- beat, drifting back from where it was shed, falling and shrinking away. `beats` holds each square's last beat (a
+-- plain table, written in place), `version` ticks as one is taken.
+local WAKE_BITS = 20
+local WAKE_LIFE = 0.7
+local function sharkWake(
+	now: () -> number,
+	beats: { TSharkBeat },
+	version: () -> number,
+	colors: { Color3 },
+	zIndex: number
+): { Instance }
+	local built = table.create(WAKE_BITS)
+	for index = 1, WAKE_BITS do
+		local side = 10 + 14 * ((index * 0.381966) % 1)
+		local drift = Vector2.new(-90 * ((index * 0.618034) % 1) - 30, (index * 0.7548777) % 1 * 220 - 140)
+		local color = colors[index % #colors + 1]
+		local function age(): (number, TSharkBeat?)
+			version()
+			local beat = beats[index]
+			if not beat then return -1, nil end
+			local t = now() - beat.At
+			return if t >= 0 and t < WAKE_LIFE then t else -1, beat
+		end
+		built[index] = create("Frame")({
+			Name = `Wake{index}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			BackgroundColor3 = color,
+			BorderSizePixel = 0,
+			ZIndex = zIndex,
+			Visible = function()
+				return (age()) >= 0
+			end,
+			Position = function()
+				local t, beat = age()
+				if t < 0 or not beat then return UDim2.new() end
+				local at = beat.Point + drift * t + Vector2.new(0, 260 * t * t)
+				return UDim2.fromOffset(math.round(at.X), math.round(at.Y))
+			end,
+			Size = function()
+				local t, beat = age()
+				if t < 0 or not beat then return UDim2.new() end
+				local grown = if beat.IsGiant then 1.5 else 1
+				local d = math.max(math.round(side * grown * (1 - t / WAKE_LIFE)), 1)
+				return UDim2.fromOffset(d, d)
+			end,
+			BackgroundTransparency = function()
+				local t = age()
+				if t < 0 then return 1 end
+				return 0.1 + 0.9 * (t / WAKE_LIFE) ^ 2
+			end,
+		})
+	end
+
+	return built
+end
+
+-- The Jaws look's two rows of teeth over the stage's side of the card (the words keep their side): they gape on a shot
+-- and snap shut past their rest as the shark hits the card's side, settling back.
+local function sharkTeeth(
+	now: () -> number,
+	shot: () -> TSharkBeat,
+	hit: () -> TSharkBeat,
+	size: Vector2,
+	shown: () -> number
+): { Instance }
+	local function open(): number
+		local t = now()
+		local lastShot, lastHit = shot(), hit()
+		-- This shot's shark has hit: snapped shut past rest, settling back with a little rebound.
+		if lastHit.At >= lastShot.At then
+			local age = t - lastHit.At
+			local giant = if lastHit.IsGiant then 1.5 else 1
+			if age < SharkJuice.SNAP_IN then
+				local share = age / SharkJuice.SNAP_IN
+				return SharkJuice.GAPE * (1 - share) - SharkJuice.SNAP * giant * share * share
+			end
+			local share = (age - SharkJuice.SNAP_IN) / SharkJuice.SETTLE
+			return if share < 3 then -SharkJuice.SNAP * giant * math.exp(-share * 4) * math.cos(share * 7) else 0
+		end
+		-- Fired and still in flight: gaping.
+		local age = t - lastShot.At
+		return if age >= 0 then SharkJuice.GAPE * Motion.Out(math.clamp(age / SharkJuice.GAPE_IN, 0, 1)) else 0
+	end
+	local wide = size.X - SharkJuice.TEETH_FROM
+	local function row(isTop: boolean): ImageLabel
+		return create("ImageLabel")({
+			Name = if isTop then "TeethTop" else "TeethBottom",
+			AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
+			Position = function()
+				local away = math.round(open() + 60 * (1 - shown()))
+				return if isTop
+					then UDim2.fromOffset(SharkJuice.TEETH_FROM, -away)
+					else UDim2.fromOffset(SharkJuice.TEETH_FROM, size.Y + away)
+			end,
+			Size = UDim2.fromOffset(wide, SharkJuice.TEETH_TALL),
+			Rotation = if isTop then 0 else 180,
+			BackgroundTransparency = 1,
+			Image = Backdrop.IMAGES.SeaTeeth,
+			ScaleType = Enum.ScaleType.Tile,
+			TileSize = UDim2.fromOffset(SharkJuice.TEETH_TALL * 128 / 112, SharkJuice.TEETH_TALL),
+			ZIndex = 4,
+			-- Faded in toward the words' side, so the row comes out of the shade rather than starting at an edge.
+			create("UIGradient")({
+				Transparency = NumberSequence.new({
+					NumberSequenceKeypoint.new(0, 1),
+					NumberSequenceKeypoint.new(0.12, 0),
+					NumberSequenceKeypoint.new(1, 0),
+				}),
+				Rotation = if isTop then 0 else 180,
+			}),
+		})
+	end
+
+	return { row(true), row(false) }
+end
+
+-- The Shark Launcher, the store's exclusive, on a card of its own at the top of FEATURED (and over another screen,
+-- Popup): its name in his two lines, STORE EXCLUSIVE, its tier and rarity, what it does and its Gems as chips, and the
+-- launcher itself over the whole face, firing a shark every few seconds the way it points, which bends a little down
+-- and rams through the card's right side (Stage/Shark), its every beat drawn over it: the muzzle's flash, its wake,
+-- the splash off the side, the jaws' teeth on the Jaws look. Its face is the look picked on the bench (Parts.Looks.Shark).
+function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec: TCardSpec): Frame
+	local offer = ShopCore.ByName.SharkLauncher
+	local look = Parts.SharkLook()
+	local accent = look.Accent
+	local size = Layout.FEATURED
+	local face = size - Vector2.one * 2 * Layout.EDGE
+	local data = LoadoutCore.ByName[offer.Contents[1].Name :: string]
+	local rarity = Parts.RARITIES[data.Rarity]
+	local hand = hover(state, actions)
+	local since = sinceSeen(state, spec)
+	local cheer = Parts.Cheer(state, offer.Name)
+	local called = call(state)
+	local shift = function(): number
+		return math.round(ScreenMotion.Title(true, since(), Timing.TITLE_DELAY))
+	end
+	local isInk = accent.R * 0.3 + accent.G * 0.59 + accent.B * 0.11 > 0.55
+
+	-- The stage's beats and the clock what is drawn over it runs on (written only while the stage moves).
+	local now = source(UiClock.Now())
+	local shot = source(NO_BEAT)
+	local hit = source(NO_BEAT)
+	local rise = source(NO_BEAT)
+	-- The wake's squares, each slot the last beat that took it.
+	local wakeBeats = table.create(WAKE_BITS) :: { TSharkBeat }
+	local wakeVersion = source(0)
+	local wakeNext = 0
+	local stage = SharkStage.Build({
+		IsActive = spec.IsActive,
+		Shown = spec.Deal,
+		Light = hand.Light,
+		Size = face,
+		Ambient = look.Ambient,
+		LightColor = look.Light,
+		OnBeat = function(beat: SharkStage.TBeat, isGiant: boolean, at: Vector2)
+			local stamped = { At = UiClock.Now(), Point = at, IsGiant = isGiant }
+			if beat == "Shot" then
+				shot(stamped)
+			elseif beat == "Hit" then
+				hit(stamped)
+			elseif beat == "Wake" then
+				wakeNext = wakeNext % WAKE_BITS + 1
+				wakeBeats[wakeNext] = stamped
+				wakeVersion(wakeVersion() + 1)
+			else
+				rise(stamped)
+			end
+		end,
+		OnStep = function()
+			now(UiClock.Now())
+		end,
+	}, {
+		Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
+		Size = UDim2.fromOffset(face.X, face.Y),
+		ZIndex = 3,
+	})
+
+	-- The card thumps as a shark hits its side, as it does on a grant.
+	local thump = derive(function(): number
+		local current = hit()
+		local t = (now() - current.At) / SharkJuice.THUMP_SECONDS
+		return SharkJuice.THUMP * (if current.IsGiant then 1.6 else 1) * Motion.Bump(t)
+	end)
+	local cardCheer = {
+		Since = cheer.Since,
+		Flash = cheer.Flash,
+		Ring = cheer.Ring,
+		Shake = cheer.Shake,
+		Punch = derive(function(): number
+			return math.max(cheer.Punch(), thump())
+		end),
+	}
+
+	local white = Palette.White
+	local light = accent:Lerp(white, 0.55)
+	local juice = create("Frame")({
+		Name = "SharkJuice",
+		Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
+		Size = UDim2.fromOffset(face.X, face.Y),
+		BackgroundTransparency = 1,
+		ClipsDescendants = true,
+		-- Over the water's front wave (the backdrop's over layer), under the words that follow it.
+		ZIndex = 4,
+		sharkGlow(now, shot, SharkJuice.FLASH, SharkJuice.FLASH_SIZE, light, 3),
+		sharkBits(
+			now,
+			shot,
+			SharkJuice.MUZZLE_BITS,
+			SharkJuice.MUZZLE_BITS + 6,
+			Vector2.new(-60, 40),
+			SharkJuice.MUZZLE_SPEED,
+			SharkJuice.MUZZLE_LIFE,
+			300,
+			{ white, light, Palette.Gold },
+			Vector2.new(6, 13),
+			3
+		),
+		sharkWake(now, wakeBeats, wakeVersion, { white, light, accent:Lerp(white, 0.25) }, 3),
+		sharkGlow(now, hit, SharkJuice.HIT, 300, light, 3),
+		sharkBits(
+			now,
+			hit,
+			SharkJuice.SPLASH_BITS,
+			SharkJuice.SPLASH_GIANT_BITS,
+			-- Thrown back off the card's right side, where it rams through: up and left, some falling away.
+			Vector2.new(-230, -120),
+			SharkJuice.SPLASH_SPEED,
+			SharkJuice.SPLASH_LIFE,
+			SharkJuice.GRAVITY,
+			{ white, light, accent, white },
+			Vector2.new(8, 20),
+			3
+		),
+		sharkBits(
+			now,
+			rise,
+			SharkJuice.RISE_BITS,
+			SharkJuice.RISE_BITS,
+			Vector2.new(-150, -30),
+			Vector2.new(120, 260),
+			SharkJuice.RISE_LIFE,
+			900,
+			{ white, light },
+			Vector2.new(5, 9),
+			3
+		),
+		if look.HasTeeth then sharkTeeth(now, shot, hit, face, spec.Deal) else nil,
+	})
+
+	local items = {
+		{ Text = "+ SHOOTS WHOLE SHARKS", Kind = "BITES", Color = accent, IsInk = isInk },
+		{
+			Text = `+ GIANT SHARK EVERY {SharkStage.GIANT_EVERY}TH SHOT`,
+			Kind = rarity.Text,
+			Color = rarity.Accent,
+			IsInk = rarity.IsInk,
+		},
+	}
+	for _, content in offer.Contents do
+		if content.Kind == "Gems" then
+			table.insert(items, {
+				Text = `+{Components.Commas(content.Amount :: number)}`,
+				Kind = "GEMS",
+				Color = Theme.Color.Gem,
+				IsInk = true,
+			})
+		end
+	end
+
+	return card(state, hand, offer.Name, cardCheer, accent, size, spec, {
+		art(state, spec, { Name = look.Theme, Section = "Featured" } :: any, size, {
+			Art = "Rays",
+			Accent = fixed(accent),
+			Center = Vector2.new(880, 170),
+			Diameter = 620,
+			Floor = 150,
+		}),
+		stage,
+		juice,
+		tagRow(Layout.LEFT, Layout.WIDE_TAG, {
+			Components.Tag({
+				Accent = EXCLUSIVE,
+				Text = "STORE EXCLUSIVE",
+				Icon = EIcons.Star,
+				Height = Layout.TAG,
+				TextSize = math.round(Layout.TAG * 0.6),
+				Pad = math.round(Layout.TAG * 0.4),
+				Flash = cheer.Flash,
+			}),
+			Parts.Tag("GAMEPASS", accent, isInk, false, nil, Layout.TAG),
+		}),
+		title("SHARK", "LAUNCHER", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, shift),
+		tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
+			Parts.Tag(`TIER {data.Tier} WEAPON`, accent, false, true, nil, Layout.TAG),
+			Parts.Tag(rarity.Text, rarity.Accent, rarity.IsInk, false, nil, Layout.TAG),
+		}),
+		chips(cardCheer, since, items, Layout.WIDE_CHIPS),
+		overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer))} GEMS`),
+		if spec.IsBare then nil else buy(state, actions, offer, size, true, since, called),
 	})
 end
 

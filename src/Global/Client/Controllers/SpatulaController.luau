@@ -24,6 +24,7 @@ local launches = require(script.Parent.Parent.Utils.launches)
 local spatulaFx = require(script.Parent.Parent.Utils.spatulaFx)
 local spatulaMotion = require(script.Parent.Parent.Utils.spatulaMotion)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
@@ -151,16 +152,16 @@ local lastKnockAt = -math.huge
 
 -- ================================================================ Building
 
-local function surfacesOf(root: Instance): { SurfaceAppearance }
+local function surfacesOf(tool: Tool): { SurfaceAppearance }
 	local surfaces = {}
-	for _, descendant in root:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("SurfaceAppearance") then surfaces[#surfaces + 1] = descendant end
 	end
 	return surfaces
 end
 
 local function bodyOf(tool: Tool): BasePart?
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		if descendant:IsA("MeshPart") then return descendant end
 	end
 	return nil
@@ -172,7 +173,7 @@ local function cellsOf(tool: Tool): { { BasePart } }
 	for row = 1, CELL_ROWS do
 		rows[row] = {}
 	end
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		local row = tonumber(string.match(descendant.Name, "^Charge(%d)$"))
 		if row and rows[row] and descendant:IsA("BasePart") then table.insert(rows[row], descendant) end
 	end

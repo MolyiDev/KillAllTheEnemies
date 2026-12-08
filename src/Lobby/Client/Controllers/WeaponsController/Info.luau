@@ -289,7 +289,6 @@ local function slab(
 			Kind = function()
 				return look().Kind
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()

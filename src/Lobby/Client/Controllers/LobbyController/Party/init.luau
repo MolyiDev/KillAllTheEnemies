@@ -223,7 +223,6 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 			Kind = function()
 				return if isLive() then "Go" else "Off"
 			end,
-			Marks = true,
 			Brackets = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light()

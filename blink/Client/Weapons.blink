@@ -19,6 +19,15 @@ event Focus {
 	data: boolean
 }
 
+-- A shot that charges (TGun.Charge) begun or given up (only on a change), for everybody else's picture of the gun: its
+-- charge drawn at the muzzle until the shot. Taken as said: it changes nothing but that picture.
+event Charge {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}
+
 -- Buy the next weapon upgrade (GunsCore.LADDER). Only the intent: the step, its price and the Gold are the server's.
 event Upgrade {
 	from: Client,

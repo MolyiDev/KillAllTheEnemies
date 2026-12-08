@@ -11,6 +11,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 
 local reviveFx = {}
@@ -195,6 +196,8 @@ type TRebuild = {
 	Hidden: { [Instance]: number },
 	Colors: { [BasePart]: Color3 },
 	HiddenConnection: RBXScriptConnection?,
+	-- The same for its pieces drawn outside it (wornLooks).
+	WornConnection: RBXScriptConnection?,
 	Swirl: Attachment?,
 	Light: PointLight?,
 	Glow: BasePart?,
@@ -610,8 +613,12 @@ local function hide(instance: Instance, hidden: { [Instance]: number })
 	end
 end
 
+-- `character` and the pieces drawn on it outside it (wornLooks).
 local function hideAll(character: Model, hidden: { [Instance]: number })
 	for _, instance in character:GetDescendants() do
+		hide(instance, hidden)
+	end
+	for _, instance in wornLooks.Parts(character) do
 		hide(instance, hidden)
 	end
 end
@@ -620,6 +627,7 @@ local function clearPile(pile: TPile)
 	local rebuild = pile.Rebuild
 	if rebuild then
 		if rebuild.HiddenConnection then rebuild.HiddenConnection:Disconnect() end
+		if rebuild.WornConnection then rebuild.WornConnection:Disconnect() end
 		if rebuild.Swirl then rebuild.Swirl:Destroy() end
 		if rebuild.Glow then rebuild.Glow:Destroy() end
 		for _, goal in rebuild.Goals do
@@ -807,6 +815,11 @@ function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onSt
 		HiddenConnection = character.DescendantAdded:Connect(function(instance)
 			-- What the body is still putting on (accessories load after it) stays hidden until the morph too.
 			hide(instance, hidden)
+		end),
+		-- Its pieces' folder may not be made yet: whatever comes into it is caught at the root of every folder.
+		WornConnection = wornLooks.Root().DescendantAdded:Connect(function(instance)
+			local worn = wornLooks.Of(character)
+			if worn and instance:IsDescendantOf(worn) then hide(instance, hidden) end
 		end),
 		Swirl = nil,
 		Light = nil,
@@ -1090,6 +1103,8 @@ local function stand(rebuild: TRebuild)
 	rebuild.IsStood = true
 	if rebuild.HiddenConnection then rebuild.HiddenConnection:Disconnect() end
 	rebuild.HiddenConnection = nil
+	if rebuild.WornConnection then rebuild.WornConnection:Disconnect() end
+	rebuild.WornConnection = nil
 	for instance, transparency in rebuild.Hidden do
 		if instance.Parent then (instance :: any).Transparency = transparency end
 		if instance:IsA("BasePart") then rebuild.Colors[instance] = instance.Color end

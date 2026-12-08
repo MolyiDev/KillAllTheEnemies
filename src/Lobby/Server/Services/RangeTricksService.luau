@@ -21,6 +21,7 @@ local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local outline = require(ServerScriptService.GlobalServer.Utils.outline)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -51,6 +52,9 @@ type TWard = {
 	Id: number,
 	At: Vector3,
 	Half: number,
+	-- Its outline turned its way, and the farthest its corners reach (TField.WardSpot).
+	Shape: { Vector3 },
+	Radius: number,
 	Height: number,
 	Health: number,
 	MaxHealth: number,
@@ -76,6 +80,10 @@ local healths: { [Player]: THealth } = {}
 local biters: { TBiter } = {}
 local nextGatherAt = 0
 local wards: { [number]: TWard } = {}
+-- Spots held for a wall still to come (HoldWard), by an id the wall keeps once it stands: its foot, half width and
+-- outline as TWard's.
+type THold = { At: Vector3, Half: number, Shape: { Vector3 }, Radius: number }
+local holds: { [number]: THold } = {}
 local lastWardId = 0
 
 -- The biter the dummy of `index` is, if it is one, starts no blow for `seconds` and drops one it is winding up (an
@@ -89,33 +97,84 @@ function RangeTricksService.Calm(index: number, seconds: number)
 	end
 end
 
--- A wall of an ability's (TField.PlaceWard: a Gargoyle's statue) standing at `at` (its foot on the floor), `half`
--- studs each way and `height` tall, with `health`: the biters bite it as they bite a body, each bite told to
--- `onBitten` (which answers what of it lands), and `onBroken` once its health is gone. It blocks nothing: the dummies
--- keep to their stands.
+-- A wall and a held spot are on one floor when their feet are no farther apart up or down than this; outlines that
+-- reach into one another by no more than SLACK only touch.
+local WARD_FLOOR_APART = 4
+local WARD_SLACK = 0.05
+
+local function takeWardId(): number
+	repeat
+		lastWardId = lastWardId % 65535 + 1
+	until not wards[lastWardId] and not holds[lastWardId]
+	return lastWardId
+end
+
+-- Whether `spot` (a wall or a hold) stands in a wall at `at` with the turned outline `shape` reaching `radius`.
+local function isIn(spot: THold | TWard, at: Vector3, shape: { Vector3 }, radius: number): boolean
+	local offset = spot.At - at
+	if math.abs(offset.Y) >= WARD_FLOOR_APART then return false end
+	local reach = spot.Radius + radius
+	if offset.X * offset.X + offset.Z * offset.Z >= reach * reach then return false end
+	return outline.Overlaps(spot.Shape, spot.At, shape, at, WARD_SLACK)
+end
+
+-- Whether a wall at `at` (its foot) with the outline `turned` (turned its way, outline.Turn) reaching `radius` would
+-- stand in no other wall or held spot.
+function RangeTricksService.IsOpen(at: Vector3, turned: { Vector3 }, radius: number): boolean
+	for _, ward in wards do
+		if isIn(ward, at, turned, radius) then return false end
+	end
+	for _, hold in holds do
+		if isIn(hold, at, turned, radius) then return false end
+	end
+
+	return true
+end
+
+-- The spot a wall will stand on at `at`, its plinth `half` studs each way and its outline `shape` turned by `yaw`,
+-- held for it (TField.HoldWard): its id, or nil where another stands.
+function RangeTricksService.HoldWard(at: Vector3, half: number, shape: { Vector3 }, yaw: number): number?
+	local turned = outline.Turn(shape, yaw, {})
+	local radius = outline.Radius(shape)
+	if not RangeTricksService.IsOpen(at, turned, radius) then return nil end
+	local id = takeWardId()
+	holds[id] = { At = at, Half = half, Shape = turned, Radius = radius }
+	return id
+end
+
+-- A held spot let go.
+function RangeTricksService.FreeHold(id: number)
+	holds[id] = nil
+end
+
+-- A wall of an ability's (TField.PlaceWard: a Gargoyle's statue) standing on the spot held as `holdId`, `height`
+-- tall, with `health`: the biters bite it as they bite a body, each bite told to `onBitten` (which answers what of it
+-- lands), and `onBroken` once its health is gone. It keeps the hold's id. It blocks nothing: the dummies keep to their
+-- stands.
 function RangeTricksService.PlaceWard(
 	_: Player,
-	at: Vector3,
-	half: number,
+	holdId: number,
 	height: number,
 	health: number,
 	onBitten: (biter: any, damage: number) -> number,
 	onBroken: () -> ()
 ): number?
-	repeat
-		lastWardId = lastWardId % 65535 + 1
-	until not wards[lastWardId]
-	wards[lastWardId] = {
-		Id = lastWardId,
-		At = at,
-		Half = half,
+	local hold = holds[holdId]
+	if not hold then return nil end
+	holds[holdId] = nil
+	wards[holdId] = {
+		Id = holdId,
+		At = hold.At,
+		Half = hold.Half,
+		Shape = hold.Shape,
+		Radius = hold.Radius,
 		Height = height,
 		Health = health,
 		MaxHealth = health,
 		OnBitten = onBitten,
 		OnBroken = onBroken,
 	}
-	return lastWardId
+	return holdId
 end
 
 -- A wall taken down by its ability (nothing is told).

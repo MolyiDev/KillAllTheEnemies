@@ -109,6 +109,20 @@ end
 
 -- In the order the screen shows them, section by section.
 ShopCore.OFFERS = table.freeze({
+	-- The store's exclusive weapon (PlanWeapons.md section 5), on a card of its own over the class bundles: the Shark
+	-- Launcher and 5,000 Gems (the user's, 2026-12-08).
+	{
+		Name = "SharkLauncher",
+		Section = "Featured",
+		Title = "SHARK",
+		Subtitle = "LAUNCHER",
+		Description = "Grants the following:\n- Shark Launcher\n- 5,000 Gems",
+		Robux = 799,
+		ProductId = 0,
+		GamePassId = EGamePasses.SharkLauncher,
+		GiftProductId = EProducts.GiftSharkLauncher,
+		Contents = { gun("Shark Launcher"), gems(5000) },
+	},
 	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems; the
 	-- Lich's its aura as well.
 	{

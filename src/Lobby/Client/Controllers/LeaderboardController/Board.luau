@@ -378,7 +378,7 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 		end,
 		hand.Events,
 		create("UIScale")({ Scale = hand.Scale }),
-		Components.Slab({ Kind = "Pink", Marks = true, Brackets = hand.Rise }, {
+		Components.Slab({ Kind = "Pink", Brackets = hand.Rise }, {
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
 			ZIndex = 4,

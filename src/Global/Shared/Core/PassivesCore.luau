@@ -243,6 +243,13 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 		more.Speed = harpoon.Speed * speed
 		shaped.Harpoon = table.freeze(more)
 	end
+	-- The bite and the fin grow by AreaScale and the toss by ShoveScale (SharkCore); the swim by ShotSpeed.
+	local shark = gun.Shark
+	if shark then
+		local more = table.clone(shark)
+		more.Speed = shark.Speed * speed
+		shaped.Shark = table.freeze(more)
+	end
 	local puddle = gun.Puddle
 	if puddle then
 		local more = table.clone(puddle)

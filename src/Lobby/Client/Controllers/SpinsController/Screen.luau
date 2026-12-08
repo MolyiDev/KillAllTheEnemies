@@ -260,7 +260,6 @@ local function spinButton(
 				if mode == "Spin" then return "Go" end
 				return if mode == "Buy" then "Violet" else "Off"
 			end,
-			Marks = true,
 			Brackets = true,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * hand.Light() - Timing.BECKON_GLOW * Motion.Bump(beckoned())

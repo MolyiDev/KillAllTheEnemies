@@ -19,6 +19,8 @@ local Wingbeat = require(script.Wingbeat)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
+local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
+local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -230,6 +232,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		GripsHandle = nil,
 		GripWeld = nil,
 		Hold = nil,
+		IsShark = false,
 		Raise = 1,
 		Pitch = 0,
 		Yaw = 0,
@@ -315,6 +318,7 @@ local function equip(rig: Types.TRig, handle: BasePart?)
 	rig.Tool = if tool and tool:IsA("Tool") then tool else nil
 	rig.LeftHandOn = if gun then gun.LeftHandOn else nil
 	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
+	rig.IsShark = gun ~= nil and gun.Hold == "Shark"
 	rig.Raise = 0
 end
 
@@ -368,7 +372,10 @@ local function render(dt: number)
 		rig.Handle = findHandle(held)
 		equip(rig, rig.Handle)
 		local tool = rig.Tool
-		if tool then gunSpin.Hold(tool) end
+		if tool then
+			gunSpin.Hold(tool)
+			if rig.IsShark then sharkAction.Hold(tool) end
+		end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
@@ -394,9 +401,11 @@ local function render(dt: number)
 		if glide then
 			local cue, strength = Glide.Step(glide, rig.Root, scale, dt, now)
 			rig.HasTool = held ~= nil
-			if cue then BodyPoseController.GlideCued:Fire(model, cue, strength) end
+			-- A body a scene hides (hiddenBodies) makes no sound or dust where it waits.
+			local isHeard = not hiddenBodies.Is(model)
+			if cue and isHeard then BodyPoseController.GlideCued:Fire(model, cue, strength) end
 			local wings = glide.Wings
-			if wings then
+			if wings and isHeard then
 				for index, told in wings.Cues do
 					BodyPoseController.GlideCued:Fire(model, told, wings.Strengths[index])
 				end

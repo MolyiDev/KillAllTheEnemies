@@ -3,6 +3,7 @@
 -- points, so a hand is on the same grip in both.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TData = require(ReplicatedStorage.Types.TData)
+local wornLooks = require(script.Parent.wornLooks)
 
 local CORNERS = table.freeze({
 	Vector3.new(-1, -1, -1),
@@ -25,7 +26,9 @@ export type TGunGrips = {
 return function(gun: TData.TGun, handle: BasePart, root: Instance): TGunGrips
 	local low, high = Vector3.one * math.huge, Vector3.one * -math.huge
 	local origin = handle.CFrame
-	for _, part in root:GetDescendants() do
+	-- A held Tool's model may be drawn outside it (wornLooks).
+	local items = if root:IsA("Tool") then wornLooks.ToolDescendants(root) else root:GetDescendants()
+	for _, part in items do
 		if not part:IsA("BasePart") or part == handle then continue end
 		local offset = origin:ToObjectSpace(part.CFrame)
 		local half = part.Size / 2

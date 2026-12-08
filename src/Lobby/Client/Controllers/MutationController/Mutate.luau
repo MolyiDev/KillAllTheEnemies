@@ -1191,7 +1191,6 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 				if current == "Brew" then return "Go" end
 				return if current == "Buy" then "Violet" else "Off"
 			end,
-			Marks = true,
 			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return if isLive() then 0.6 - 0.3 * hand.Light() else 0.85

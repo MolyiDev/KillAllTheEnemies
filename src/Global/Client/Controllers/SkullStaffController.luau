@@ -27,6 +27,7 @@ local heldRide = require(script.Parent.Parent.Utils.heldRide)
 local skullFx = require(script.Parent.Parent.Utils.skullFx)
 local skullSounds = require(script.Parent.Parent.Utils.skullSounds)
 local skullStaffMotion = require(script.Parent.Parent.Utils.skullStaffMotion)
+local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
@@ -145,7 +146,7 @@ end
 -- The model's Charge<n> cells (BlockyPack's `cells`), the lowest first.
 local function cellsOf(tool: Tool): { BasePart }
 	local cells = {}
-	for _, descendant in tool:GetDescendants() do
+	for _, descendant in wornLooks.ToolDescendants(tool) do
 		local index = tonumber(string.match(descendant.Name, "^Charge(%d)$"))
 		if index and descendant:IsA("BasePart") then cells[index] = descendant end
 	end

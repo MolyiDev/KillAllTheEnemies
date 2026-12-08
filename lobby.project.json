@@ -253,10 +253,6 @@
                     "$ignoreUnknownInstances": false,
                     "$properties": {
                         "Enabled": false
-                    },
-                    "AtomicBinding": {
-                        "$className": "LocalScript",
-                        "$ignoreUnknownInstances": false
                     }
                 },
                 "PlayerModule": {

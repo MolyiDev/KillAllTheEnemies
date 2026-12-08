@@ -28,6 +28,7 @@ local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local bodySize = require(ServerScriptService.GlobalServer.Utils.bodySize)
 local buildGunTool = require(ServerScriptService.GlobalServer.Utils.buildGunTool)
 local passives = require(script.Parent.Parent.Utils.passives)
+local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -45,6 +46,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local Beat = require(script.Spells.Beat)
+local Boulder = require(script.Spells.Boulder)
 local Chop = require(script.Spells.Chop)
 local Crack = require(script.Spells.Crack)
 local Dice = require(script.Spells.Dice)
@@ -52,6 +54,7 @@ local Eye = require(script.Spells.Eye)
 local Fireball = require(script.Spells.Fireball)
 local Flask = require(script.Spells.Flask)
 local Harpoon = require(script.Spells.Harpoon)
+local Shark = require(script.Spells.Shark)
 local Skulls = require(script.Spells.Skulls)
 local Smack = require(script.Spells.Smack)
 local Strum = require(script.Spells.Strum)
@@ -66,6 +69,7 @@ local GunsTune = GunsCore.Tune
 -- The code behind each TGunSpell: a new spell is a module in Spells/ and its line here.
 local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Beat = Beat,
+	Boulder = Boulder,
 	Chop = Chop,
 	Crack = Crack,
 	Dice = Dice,
@@ -73,6 +77,7 @@ local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Fireball = Fireball,
 	Flask = Flask,
 	Harpoon = Harpoon,
+	Shark = Shark,
 	Skulls = Skulls,
 	Smack = Smack,
 	Strum = Strum,
@@ -157,12 +162,17 @@ type TStrike = {
 	IsCrit: boolean,
 }
 
+-- `ShotAt` and `Interval` are the last shot's and the wait it set (a timed press is judged from them), and
+-- `IsPressSpent` whether a press came early for the shot being readied (only the first counts).
 type TArmed = {
 	Gun: TData.TGun,
 	Tool: Tool,
 	CharacterEntity: jecs.Entity<any>,
 	NextShotAt: number,
 	ShotCount: number,
+	ShotAt: number,
+	Interval: number,
+	IsPressSpent: boolean,
 }
 
 local WeaponService = {}
@@ -180,6 +190,8 @@ local templates: { [string]: Tool | false } = {}
 local loadouts: { [Player]: typeof((({} :: any) :: TProfile.TProfile).Loadout) } = {}
 -- Players holding the aim button (Weapons.Focus), as last relayed. Every client forgets it with the character.
 local focused: { [Player]: true } = {}
+-- The players whose shot is charging (Weapons.Charge), as last told.
+local charging: { [Player]: true } = {}
 
 -- Scratch, reused so a shot allocates nothing: the bodies near it (and their entities, by the same index), each
 -- pellet's direction, the damage per body, and the bodies grouped by damage figure (lists out of a pool).
@@ -248,7 +260,16 @@ local function equip(player: Player, characterEntity: jecs.Entity<any>, gun: TDa
 	local character = humanoid.Parent
 	if character and character:IsA("Model") then bodySize.Fit(character, tool) end
 	humanoid:EquipTool(tool)
-	armed[player] = { Gun = gun, Tool = tool, CharacterEntity = characterEntity, NextShotAt = 0, ShotCount = 0 }
+	armed[player] = {
+		Gun = gun,
+		Tool = tool,
+		CharacterEntity = characterEntity,
+		NextShotAt = 0,
+		ShotCount = 0,
+		ShotAt = 0,
+		Interval = 0,
+		IsPressSpent = false,
+	}
 	ServerNetworkWeapons.Equipped.Fire(player, gun.Id, steps[player] or 1)
 	return true
 end
@@ -842,27 +863,47 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
 	if not root or entry.Tool.Parent ~= root.Parent then return end
 	local now = TimeCore.GameClock
-	if now < entry.NextShotAt then return end
+	-- A timed press (the Boulder's): the throw the first press of a rock inside its window made, judged from when this
+	-- side took the last shot, so the ping falls out. Any other press before the shot is allowed spends the rock's one.
+	local isBoulder = entry.Gun.Spell == "Boulder"
+	-- A Boulder's flag is the client's word that the throw was a timed press (the aim's focus means nothing to it).
+	local tune = BoulderCore.Tune
+	local isTimed = isBoulder
+		and isFocused
+		and entry.ShotCount > 0
+		and not entry.IsPressSpent
+		and BoulderCore.Judge(now - entry.ShotAt, entry.Interval, tune.SNAP_SECONDS, tune.JUDGE_PAD) == "Timed"
+	if not isTimed and now < entry.NextShotAt then
+		if isBoulder then entry.IsPressSpent = true end
+		return
+	end
 
 	local origin = root.Position + Vector3.yAxis * GunsTune.EYE_HEIGHT
 	local toAim = aimPoint - origin
 	if toAim.Magnitude < 0.5 then return end
 	local rate = 1 + passives.Get(player, "FireRate")
-	entry.NextShotAt = now + entry.Gun.FireInterval / rate * Tune.RATE_TOLERANCE
+	entry.Interval = entry.Gun.FireInterval / rate
+	entry.ShotAt = now
+	entry.IsPressSpent = false
+	entry.NextShotAt = now + entry.Interval * Tune.RATE_TOLERANCE
 	entry.ShotCount = (entry.ShotCount + 1) % 65536
 
 	-- As the shooter holds it: their passives and marks on it, as every client draws it (PassivesCore.Shape).
 	local gun = passives.Shape(player, entry.Gun)
 	local spell = gun.Spell
 	if spell then
-		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount)
+		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount, isTimed)
 	else
 		shoot(characterEntity, gun, origin, toAim.Unit, toAim.Magnitude, entry.ShotCount, isFocused)
 	end
 
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	if instanceId then
-		ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount, isFocused)
+		-- A charged shot ends its charge: everybody else draws the shot instead (Weapons.Charging).
+		charging[player] = nil
+		-- A spell's shot has no focus to draw: a Boulder's flag says whether it was timed (drawn bigger).
+		local flag = if spell == "Boulder" then isTimed else isFocused
+		ServerNetworkWeapons.Shot.FireExcept(player, instanceId, aimPoint, entry.ShotCount, flag)
 	end
 end)
 
@@ -876,6 +917,18 @@ ClientNetworkWeapons.Focus.On(function(player: Player, isFocused: boolean)
 
 	focused[player] = if isFocused then true else nil
 	ServerNetworkWeapons.Focused.FireExcept(player, instanceId, isFocused)
+end)
+
+-- A cosmetic relay (others' picture of a gun charging its shot: freezeFx), so the claim is taken as said. Only a change
+-- is passed on; the shot itself is checked on its own (Weapons.Fire), its rate whole however the charge is drawn.
+ClientNetworkWeapons.Charge.On(function(player: Player, isCharging: boolean)
+	if (charging[player] or false) == isCharging then return end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local instanceId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+	if not instanceId then return end
+
+	charging[player] = if isCharging then true else nil
+	ServerNetworkWeapons.Charging.FireExcept(player, instanceId, isCharging)
 end)
 
 -- Buys the next step of the ladder. The guards are the purse's and the body's: a standing character holding a gun,
@@ -930,11 +983,13 @@ WeaponService.OnCharacterRemoving = function(character)
 	if not player then return end
 	armed[player] = nil
 	focused[player] = nil
+	charging[player] = nil
 end
 
 WeaponService.OnPlayerDisconnected = function(player: Player)
 	armed[player] = nil
 	focused[player] = nil
+	charging[player] = nil
 	chosen[player] = nil
 	steps[player] = nil
 	ladders[player] = nil

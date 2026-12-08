@@ -969,8 +969,8 @@ cards, the flat slab, the Gems counter, a plaque, CREATE and EXIT). Previews and
    kind: the user's "colors" were each button its own colour all through).
 2. An edge frame 1 px in, a vertical ramp from the kind's light edge colour to its bottom.
 3. The face 2 px in (`face()`), a ramp: light top, full colour a third down (`Mid`), deep bottom.
-4. On the face itself, up to three `UIStroke`s, all `BorderStrokePosition.Inner`: the top light (`RimLight`, white),
-   the bottom shade (`RimLight`, black), and with `Marks` a thin white line pulled `GLOSS_INSET` in by `BorderOffset`.
+4. On the face itself, two `UIStroke`s, both `BorderStrokePosition.Inner`: the top light (`RimLight`, white) and the
+   bottom shade (`RimLight`, black). No line inside it (see the rules).
 5. Brackets outside it all.
 
 A card is the same idea with a dark face (words and pictures sit on it): an edge ramp from the accent lifted toward white
@@ -982,11 +982,11 @@ to the accent's deep share, a dark face warming toward the accent at the bottom,
 - **Every light is a stroke on the face, inside its border.** `UIStroke.BorderStrokePosition = Inner` (full release
   2025-12-04, devforum "Full Release: UIStroke Improvements"; rur draws it) puts the stroke inside the frame, so it
   follows the frame's own UICorner exactly, and one frame may carry several border strokes. A UIGradient parented to
-  the stroke fades it. The inset line is another inner stroke moved in by `BorderOffset = UDim.new(0, -inset)`. Never
-  rebuild a light from extra frames: a straight bar inset from the sides left a gap at each end ("I can clearly see
-  because of that is a frame"), and a frame inset by the stroke's thickness with an outer stroke left a line of the
+  the stroke fades it. A panel's inset line is another inner stroke moved in by `BorderOffset = UDim.new(0, -inset)`.
+  Never rebuild a light from extra frames: a straight bar inset from the sides left a gap at each end ("I can clearly
+  see because of that is a frame"), and a frame inset by the stroke's thickness with an outer stroke left a line of the
   face above the light ("leaves some pixels at the top"). Count the strokes: the post asks for under 300 on screen on
-  low-end devices; a card adds 2, a slab 2 or 3, a set of brackets 4 or 5.
+  low-end devices; a card adds 2, a slab 2, a set of brackets 4 or 5.
 - **Corners round enough for the light to follow**: slab and card 6, plate and dark plate 5, panel 5. With his 3 px
   corner and a 3 px edge the face was square, and a light round it had nothing to turn.
 - **The light stays on the edge** (`GLOSS_REACH` 0.07 of the height): it turns the corners and stops. A version that
@@ -995,7 +995,12 @@ to the accent's deep share, a dark face warming toward the accent at the bottom,
 - **No dark lip at the top of a face under a light**: the card face's ramp started with his dark lip rows, which showed
   as a line under the rim light. A face under a `RimLight` starts at its top colour.
 - **A card has no line inside it**: the inset line ran behind the pictures (the rail, HEAL ALL, NUKE ALL, the weapon
-  and equipment cards) and met the name band at a line of its own. Only a slab (words on colour) keeps one.
+  and equipment cards) and met the name band at a line of its own.
+- **Nor has a button** (2026-12-08, the user: "in the panels it's good but not in the buttons"): 7 px inside a face 60
+  high, the line boxed the word in (BUY, EXIT read as a button drawn in a button), one more outline beside the rim, the
+  edge and the brackets, four nested on a picked one. The rim light and shade already make it glossy. A panel keeps
+  its inset line: on a window it stands far from what it holds and reads as the window's frame. Before / after:
+  `Assets/ui/buttons/preview/inset/compare.png`.
 - **A card's name stands on a plate** in the accent (picked over Clean, a recessed Window and a thicker Bevel, benched
   side by side; preview `card-styles.png`): lit at its top, deep at its bottom, square along its top where it meets the
   picture and round only at the card's own corners. A UICorner rounds all four corners, so the plate is the rounded
@@ -1286,7 +1291,7 @@ wave on the real hat, `harmony-12.png` for twelve RANDOM results on it).
   the swatch's (OWN COLOR for a slot's own) in gold, the slot being painted closed in its brackets; its chip swells as
   its swatch changes. Rows are 18 apart (an Operate row 472 wide reaches 10 px up at a press).
 - **A swatch card is a colour, not a picture**: `ItemCard`, compact, its accent the swatch (edge, glow, plate), a
-  `FlatSlab` chip of it with no inset line (`FlatSlab`'s `Marks = false`), ORIGINAL first with the Replay mark. Four
+  `FlatSlab` chip of it, ORIGINAL first with the Replay mark. Four
   across 22 apart and 25 down (a Take card 97 wide reaches 13 px). **No name on it**: four across, the longest names fit
   only at 13 px, far under the 20 px floor (4.7 pt on the phone); the name is written out on the row as it is picked.
   The lock is in the top right corner on every swatch but ORIGINAL until the pass is held.
@@ -1537,6 +1542,18 @@ Play / Hurry / Done / Leave, Offline); previews in `Assets/ui/shop/preview/recei
   receipt says both).
 - Not covered: the Extra Daily Spin and Extra Daily Brew products, bought from their own screens, which answer
   them there.
+- **Its card is painted as its shop card is, and its particles are the offer card's** (2026-12-08, the user: "custom
+  backgrounds and particles ... in theme with their background of the shop"). The face is `Backdrop`'s theme for the
+  receipt's `Theme` (its offer's Name, else its `Section`: every Gem pack's), `IsCentered` (Duo turned upright, the
+  shade up from the foot, glints anywhere), half painted as it falls and all of it as it lands, its glow and sunburst
+  cheering on the landing and the finale (`CheeredAt`). The receipts that sell nothing have themes of their own there,
+  `Invite` and `Crown`; the class bundles keep the Gems look their shop page is painted with (a theme of their own
+  changed the hero card too, and was sent back). Over the dim and behind the card, the
+  offer card's field of motes in the same theme (`Motes`, a theme for every offer now, the crowns' in their board's
+  colour), which rushes on as the card lands and on the finale (its clock runs `WHOOSH` seconds ahead, eased); over
+  everything, a burst off the card as it lands, a bigger one on the finale and a small one off each line as it
+  stamps. The particles run on the receipt's own Heartbeat clock of UiClock time while it is built (ReceiptNow stops
+  while it waits), so the story's plan is UiClock time too. Renders: `Assets/ui/shop/preview/receipt/themed/`.
 
 ### The boss's bar and its drops (2026-11-25, rendered in rur, not playtested)
 
@@ -14719,3 +14736,46 @@ wave' and 'most kills' are an exact copy of samm", "it should appear its actual 
   and throwing its flare at its loop's peak. The crown is `ReplicatedStorage.Models.Leaderboards.Crown` when the place
   has it (a Model, posed over the head, turning), the crown picture until then. Filmed by
   `Assets/ui/leaderboards/preview_statues.sh` (a lobby dump and a statue serialized out of a playtest).
+
+## Kill All The Monsters: the Shark Launcher's card (`Cards.Shark`, `Stage/Shark`, 2026-12-08, rendered in rur, its stage run in a Lobby playtest)
+
+Asked for: the Shark Launcher's gamepass (799 R$: the gun and 5,000 Gems, the user's pick) on a card of its own at the
+top of FEATURED, the class bundles' turning card under it, with looks for its background "and everything around it"
+to pick from, the same on its offer card and its receipt, "the most satisfying and juicier it can be". Films in
+`Assets/ui/shop/preview/shark/` (`shop_`, `giant_`, `offer_`, `receipt_` each look).
+
+- **The card** (`Cards.Shark`, `Layout.FEATURED`): the hero's words (STORE EXCLUSIVE and GAMEPASS, SHARK / LAUNCHER,
+  TIER 4 WEAPON and MYTHIC, what it does and its Gems as chips, WORTH over the price). Drawn only once the pass is made
+  on Roblox (`Parts.IsShown`, the bench's Unmade shows it).
+- **The launcher fires on the card** (`Stage/Shark`, a ViewportFrame over the whole face): the gun's own pieces posed
+  by its own curves (`sharkAction.PoseAt`, which the held launcher uses too: the ram's punch, the next shark coming up,
+  jaw and tail alive), a shot every 4.6 s, each shark on the game's own flight (`SharkCore.Run`, `At`, `Flown`,
+  `SizeAt`) drawn as the gun's are (`sharkFx`'s blend off the launcher's shark over 7 studs, its nose never turned
+  faster than 240 degrees a second, its jaw, tail and roll; only its turn and size eased off the launcher, never its
+  place), out the way the launcher points and bending a little down,
+  ramming through the card's right side (a 15-stud run, told where its nose meets the side), on one steady clock (0.22 of real time; a ramp read as "slow and then fast"), every 6th the giant,
+  black (capped at 1.95 times), the windows lit one a shot. **The lens stays on the gun** (round 3, the user): a lens
+  chasing the shark was a second thing moving and read as lag, and a flight turned off the launcher's line read as
+  wrong. The copies are anchored and placed from their rests: no weld moves a copy outside the Workspace, and a hidden
+  Tool driven through `sharkAction`'s rig list would have fired its `OnRise` splash into the lobby's world.
+- **Every beat is drawn over it** (the stage tells the card `Shot`, `Dive`, `Rise` with where it is on the frame,
+  worked out from the lens, since a viewport's camera has no ViewportSize): the muzzle's glow and squares, the lens
+  jolting, the splash thrown back up and left off the side it rams (its squares on unrelated sequences and starts:
+  thrown on one arc they drew a ring; no foam ring, the user's), the card's thump, a few drops as the next shark rises, and
+  water shed along its back and flank as it flies (the gun's water ribbon; shed at its tail root they were lost in
+  front of the launcher).
+- **The looks** (`Parts.SHARK`, the bench's `Shark`; `GAME_LOOKS.Shark` is Deep until the user picks): **Deep** (caustic
+  light over the sea floor in two layers drifting apart, shafts from the surface, the launched shark's own silhouette
+  passing far behind every 9.5 s, motes rising), **Surface** (blocky waves rolling past at their own paces, the
+  nearest over the stage so the shark plunges into it, swaying rather than sliding so its fade off the words' side
+  stays put), **Jaws** (the card is the inside of a shark's mouth: rows of blocky teeth on the stage's side gape on a
+  shot and snap past shut as it dives). Each carries its accent, its Motes theme for the offer card and receipt
+  (motes of the sea rising, spray falling, embers and tooth chips), and the stage's light. Pictures:
+  `Assets/ui/shop/backdrops/sea.py` (the silhouette from a render of `SwimShark`), **not uploaded** until one is picked.
+- **The offer card** (`Popup`, key `SharkLauncher`) is the same card over the dim; **the receipt** draws the launcher's
+  model on the look's face and lands as a Mythic (a featured weapon's receipt takes its gun's rarity).
+- **rur draws nothing inside a CanvasGroup holding a UIGradient'd child here** (the front wave vanished): fade the
+  pieces themselves. A `GunPicture` of the launcher drew the black twin over the blue shark: `GunPicture` hides a
+  `<piece>Black` beside its `<piece>`.
+- Bench: `tools/uimatt/Shop.story.luau`, `Offer.story.luau` (Shark, SharkEnter) and the Receipt story (Shark
+  Launcher), each with a `Shark` control.
