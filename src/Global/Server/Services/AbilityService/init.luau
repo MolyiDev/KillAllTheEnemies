@@ -216,19 +216,20 @@ end
 -- or level picked there). On a quick field the class and levels are read again, as they change in the lobby. With a
 -- cast still at work the slots and meter keep waiting (walking out and back in skips no wait) and only the levels
 -- change, unless the class did: nothing would ask again once the cast is done, and the old class's casts run out on
--- their own, but what it placed breaks (Withdraw).
+-- their own while what it placed breaks at once (Withdraw).
 function AbilityService.Sync(player: Player)
 	local field = Field.Current
 	local loadout = loadouts[player]
 	if field and field.QuickSeconds and loadout then
 		local class, levels, abilities = classOf(DatabaseService.Get(player))
 		local isAtWork = next(loadout.Pending) ~= nil or loadout.ChargeAt ~= nil
-		if isAtWork and class == loadout.Class then
+		local isNewClass = class ~= loadout.Class
+		if isAtWork and not isNewClass then
 			loadout.Levels, loadout.Abilities = levels, abilities
 		else
 			loadouts[player] = nil
 		end
-		if class ~= loadout.Class then AbilityService.Withdraw(player) end
+		if isNewClass then AbilityService.Withdraw(player) end
 	end
 
 	sendState(player, loadoutOf(player))
@@ -278,7 +279,7 @@ function AbilityService.BodyRemoving(body: Types.TBody)
 	for _, passive in PASSIVES do
 		if passive.BodyRemoving then passive.BodyRemoving(body) end
 	end
-	-- After the Doom passive, which reads it for the body's bones.
+	-- After the Doom passive, which reads the body's Grasp stamp to lay its bones.
 	Corpses.Forget(body)
 end
 

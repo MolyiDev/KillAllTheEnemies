@@ -534,7 +534,7 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   **What a cast does is its kind's**: one module a `TAbilityKind` in `AbilityService/Kinds` and one in
   `AbilityController/Kinds` (the contracts are each folder's `Types.luau`), so any class or a mode dealing abilities
   at random plays any ability from its data. A new ability with new behaviour is a `TAbilityKind`, a module on each
-  side and its line in both `KINDS` tables; one that only changes numbers is a data file. A Decoy is a lure
+  side and its line in both `KINDS` tables (and its family in `GlobalClient/Utils/warmAssets`, which fetches a class's models, clips, kits and sounds as it becomes someone's, and every player's guns: a clip played before it is fetched stands still for about a second; PreloadAsync skips a SurfaceAppearance and may drop what is not in the scene, so each model also gets a copy put in the scene, parked); one that only changes numbers is a data file. A Decoy is a lure
   (`EnemyMovementService.SetLure`: a target with its own flowfield that bodies in its reach prefer to any player);
   foam holds a body and makes it `Components.Brittle`; the Orbital Cannon lands where aimed, then goes after the
   nearest boss in its reach or the thickest crowd at a capped speed, and overkills what it touches. Client:

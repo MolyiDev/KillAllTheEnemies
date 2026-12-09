@@ -1,6 +1,7 @@
 import "../Types/CharacterInstanceId.blink"
 import "../Types/DataId.blink"
 import "../Types/EnemyInstanceId.blink"
+import "../Types/Player.blink"
 import "../Types/Vec.blink"
 
 -- To the owner: the gun now in hand (its shot count starts again), and the step of their ladder they are on, which
@@ -12,13 +13,14 @@ event Equipped {
 	data: (DataId.Type, u8)
 }
 
--- To the owner, as their profile loads: the gun of each step of their run's ladder, from their lobby loadout
--- (GunsCore.Ladder).
+-- To everybody, as a player's profile loads, and every other player's to one who just loaded: the gun of each step of
+-- that player's run ladder, from their lobby loadout (GunsCore.Ladder). The owner climbs it; everybody fetches its guns'
+-- assets before they are first drawn (warmAssets). (player, gun Ids)
 event Ladder {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (DataId.Type[])
+	data: (Player.Type, DataId.Type[])
 }
 
 -- To everybody else: a shot, for its tracers, flash and sound. (shooter, aim point, seed, focused). The pellets are

@@ -639,8 +639,14 @@ local function isStanding(index: number, now: number): boolean
 	if standsAt == 0 then return true end
 	if now < standsAt then return false end
 	downUntil[index] = 0
-	healths[index] = RangeCore.HEALTH
+	healths[index] = dummies[index].MaxHealth
 	return true
+end
+
+-- Whether a shove knocks the dummy of `index` flat now: one already down cannot be, nor a tough one, which a knock
+-- would make whole again as it got up.
+local function isKnockable(index: number): boolean
+	return downUntil[index] == 0 and not dummies[index].IsTough
 end
 
 -- Every standing dummy, where the shooter saw it: the sway taken back by their ping, since they aimed at the dummy as
@@ -706,7 +712,7 @@ local function lay(
 ): boolean
 	local debuff = mark.Debuff
 	if debuff == "Execute" then
-		if healths[index] > RangeCore.HEALTH * mark.Strength then return false end
+		if healths[index] > dummies[index].MaxHealth * mark.Strength then return false end
 		executes[index] = true
 		return true
 	end
@@ -829,7 +835,7 @@ local function dummyKilled(index: number, now: number)
 		Caster = state.ChillCaster,
 		From = index,
 		At = at,
-		Damage = RangeCore.HEALTH * DebuffTune.SHATTER_SHARE,
+		Damage = dummies[index].MaxHealth * DebuffTune.SHATTER_SHARE,
 		Radius = DebuffTune.SHATTER_RADIUS,
 		Most = DebuffTune.SHATTER_MOST,
 		Fire = nil,
@@ -872,7 +878,8 @@ local function payOut(instanceId: number, now: number, isCrit: boolean, gun: TDa
 			curses[index] = nil
 			curseUntil[index] = nil
 			dummyKilled(index, now)
-			outcome = if damage >= RangeCore.HEALTH * RangeCore.OVERKILL_RATIO then EOutcome.Overkill else EOutcome.Kill
+			local overkill = dummies[index].MaxHealth * RangeCore.OVERKILL_RATIO
+			outcome = if damage >= overkill then EOutcome.Overkill else EOutcome.Kill
 		elseif marks then
 			markedBlows[index] = blow
 		end
@@ -909,7 +916,7 @@ function RangeService.StrikeDummies(instanceId: number, at: Vector3, radius: num
 
 	-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
 	for index, feet in standingFeet do
-		if downUntil[index] ~= 0 or ((at - feet) * FLAT_XZ).Magnitude > radius then continue end
+		if not isKnockable(index) or ((at - feet) * FLAT_XZ).Magnitude > radius then continue end
 		downUntil[index] = now + RangeCore.DOWN_SECONDS
 		ServerNetworkRange.Hit.FireAll(index, instanceId, 0, EOutcome.Knock, false)
 	end
@@ -957,6 +964,12 @@ function RangeService.DummyFeet(index: number): Vector3?
 	return RangeCore.Feet(dummy, Workspace:GetServerTimeNow()).Position
 end
 
+-- The dummy of `index`'s whole health, 0 for no such dummy.
+function RangeService.DummyMaxHealth(index: number): number
+	local dummy = dummies[index]
+	return if dummy then dummy.MaxHealth else 0
+end
+
 -- The dummy of `index`'s shape (chest height, height, half width over its feet), nil for no such dummy.
 function RangeService.DummyAim(index: number): vector?
 	local dummy = dummies[index]
@@ -979,7 +992,7 @@ function RangeService.StrikeSome(instanceId: number, indices: { number }, damage
 
 	-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
 	for _, index in indices do
-		if not standingFeet[index] or downUntil[index] ~= 0 then continue end
+		if not standingFeet[index] or not isKnockable(index) then continue end
 		downUntil[index] = now + RangeCore.DOWN_SECONDS
 		ServerNetworkRange.Hit.FireAll(index, instanceId, 0, EOutcome.Knock, false)
 	end
@@ -2131,7 +2144,7 @@ local function stepHarpoons(now: number)
 		payOut(harpoon.InstanceId, now, harpoon.IsCrit, harpoon.Gun)
 		-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
 		for _, dummy in struck do
-			if downUntil[dummy] ~= 0 then continue end
+			if not isKnockable(dummy) then continue end
 			downUntil[dummy] = now + RangeCore.DOWN_SECONDS
 			ServerNetworkRange.Hit.FireAll(dummy, harpoon.InstanceId, 0, EOutcome.Knock, false)
 		end
@@ -2169,7 +2182,7 @@ local function stepFrogs(now: number)
 			if not frog.IsBull then continue end
 			-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
 			for _, dummy in struck do
-				if downUntil[dummy] ~= 0 then continue end
+				if not isKnockable(dummy) then continue end
 				downUntil[dummy] = now + RangeCore.DOWN_SECONDS
 				ServerNetworkRange.Hit.FireAll(dummy, frog.InstanceId, 0, EOutcome.Knock, false)
 			end
@@ -2220,7 +2233,7 @@ local function stepSharks(now: number)
 		payOut(shark.InstanceId, now, shark.IsCrit, gun)
 		-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
 		for _, dummy in struck do
-			if downUntil[dummy] ~= 0 then continue end
+			if not isKnockable(dummy) then continue end
 			downUntil[dummy] = now + RangeCore.DOWN_SECONDS
 			ServerNetworkRange.Hit.FireAll(dummy, shark.InstanceId, 0, EOutcome.Knock, false)
 		end
@@ -2404,7 +2417,9 @@ local function stepDebuffs(now: number)
 		if now < state.PoisonUntil then
 			local blows = tickBlows[state.PoisonCaster] or {}
 			tickBlows[state.PoisonCaster] = blows
-			local figure = state.PoisonShare * state.PoisonStacks * RangeCore.HEALTH * DebuffTune.TICK
+			local dummy = dummies[index]
+			local share = if dummy.IsTough then DebuffTune.POISON_BOSS_SHARE else 1
+			local figure = state.PoisonShare * state.PoisonStacks * dummy.MaxHealth * share * DebuffTune.TICK
 			blows[index] = (blows[index] or 0) + figure
 		end
 	end
@@ -2574,8 +2589,8 @@ end)
 RangeService.OnStart = function()
 	dummies = RangeCore.GatherDummies()
 	if not next(dummies) then warn("[RangeService] no dummies under Workspace.Lobby.Map.Range.Targets") end
-	for index in dummies do
-		healths[index] = RangeCore.HEALTH
+	for index, dummy in dummies do
+		healths[index] = dummy.MaxHealth
 		downUntil[index] = 0
 	end
 	sightParams = RangeCore.SightParams()

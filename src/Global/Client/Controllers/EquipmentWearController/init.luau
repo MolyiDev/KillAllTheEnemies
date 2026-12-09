@@ -24,6 +24,7 @@ local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
+local warmAssets = require(script.Parent.Parent.Utils.warmAssets)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
 local doomFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.doomFx)
@@ -1148,6 +1149,7 @@ ServerNetworkEquipment.Worn.On(
 		local isChange = drawnIds[player] ~= nil
 		drawnIds[player] = shownIds
 		drawnClasses[player] = classId
+		warmAssets.Class(classId)
 		for _, wearer in wearers do
 			if wearer.Player == player then refresh(wearer, isChange) end
 		end

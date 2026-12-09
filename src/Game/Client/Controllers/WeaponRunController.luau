@@ -31,6 +31,7 @@ local WhipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Co
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -156,8 +157,15 @@ WeaponRunController.OnStart = function()
 	end)
 end
 
-ServerNetworkWeapons.Ladder.On(function(gunIds: { number })
+-- Every player's ladder: its guns fetched before any is first drawn; this player's own is the one climbed.
+ServerNetworkWeapons.Ladder.On(function(player: Player, gunIds: { number })
 	if #gunIds ~= #GunsCore.LADDER_PRICES then return end
+
+	for _, gunId in gunIds do
+		warmAssets.Gun(gunId)
+	end
+
+	if player ~= Players.LocalPlayer then return end
 
 	local ladder = table.create(#gunIds)
 	for index, gunId in gunIds do

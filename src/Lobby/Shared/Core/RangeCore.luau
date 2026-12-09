@@ -2,8 +2,8 @@
 -- player is in it inside, the booths TRY takes a player to, and its dummies: one per Model under Range.Targets, which
 -- holds only its Stand (the monster on it is the stand-in's rig, drawn by each client), numbered by the number in its
 -- name, which is what lets the network name one with a byte. A dummy is a first-wave monster's stand-in (its health,
--- sounds and shape), some swaying side to side by the server's clock so both sides have it in the same place, and down
--- for a moment once killed.
+-- but a tough one's, sounds and shape), some swaying side to side by the server's clock so both sides have it in the
+-- same place, and down for a moment once killed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -23,6 +23,10 @@ export type TDummy = {
 	Aim: vector,
 	-- It strikes at whoever comes up to it (BITERS).
 	IsBiter: boolean,
+	-- Its whole health: HEALTH, or TOUGH_HEALTH for a tough one (TOUGH).
+	MaxHealth: number,
+	-- A tough one stands through a shove and is poisoned as a boss is.
+	IsTough: boolean,
 }
 
 local RangeCore = {}
@@ -38,6 +42,8 @@ local AIM_CHEST_FRACTION = 0.65
 -- The monster a dummy stands in for: a first wave's body takes as many shots here as in a match.
 RangeCore.STAND_IN = DataCore.Enemies.ById[EEnemiesIds.Basic]
 RangeCore.HEALTH = RangeCore.STAND_IN.BaseMaxHealth
+-- A tough dummy's health: what the best gun takes about half a minute to empty, so a debuff is seen working on it.
+RangeCore.TOUGH_HEALTH = 30000
 -- A blow worth this many times a body's health bursts it (EnemiesService's OVERKILL_DAMAGE_RATIO).
 RangeCore.OVERKILL_RATIO = 4
 
@@ -72,6 +78,10 @@ local SWAYS: { [string]: { Studs: number, Period: number } } = table.freeze({
 -- between the booths' lanes (tools/lobby/range_biters.py), so a player tries their pieces' tricks by walking up to one.
 -- Only the tricks' range health takes their blows (RangeTricksService).
 local BITERS: { [string]: true } = table.freeze({ Target34 = true, Target35 = true, Target36 = true })
+
+-- The tough dummies, by Model name: Target37, alone at the back between the hordes, to watch a debuff work on, which
+-- every other dummy dies before showing (tools/lobby/range_hordes.py).
+local TOUGH: { [string]: true } = table.freeze({ Target37 = true })
 
 -- A biter's blow, as both sides time it: it winds up once a body stands this close to its feet across the floor (a
 -- player leaning on the counter in front of it, never one at a booth), its arms come down WINDUP later on a body still
@@ -156,6 +166,7 @@ function RangeCore.GatherDummies(): { [number]: TDummy }
 		local home = CFrame.lookAt(feet, feet + facing)
 		local sway = SWAYS[model.Name]
 		local index = numberOf(model)
+		local isTough = TOUGH[model.Name] == true
 		dummies[index] = {
 			Index = index,
 			Stand = stand,
@@ -165,6 +176,8 @@ function RangeCore.GatherDummies(): { [number]: TDummy }
 			SwayPeriod = if sway then sway.Period else 1,
 			Aim = aim,
 			IsBiter = BITERS[model.Name] == true,
+			MaxHealth = if isTough then RangeCore.TOUGH_HEALTH else RangeCore.HEALTH,
+			IsTough = isTough,
 		}
 	end
 

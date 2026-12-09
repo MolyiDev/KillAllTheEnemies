@@ -338,6 +338,7 @@ export type Server_Economy_Vec_Type = Vector3
 export type Server_Weapons_CharacterInstanceId_Type = number
 export type Server_Weapons_DataId_Type = number
 export type Server_Weapons_EnemyInstanceId_Type = number
+export type Server_Weapons_Player_Type = Player
 export type Server_Weapons_Vec_Type = Vector3
 export type Server_Weapons_SkullHunt = { Ids: { number }, Beats: { number } }
 export type Server_Weapons_FrogHop = { Id: number, At: Vector3, Beat: number }
@@ -1099,14 +1100,18 @@ function SerdesFunctions.Server_Weapons_ReadEVENT_Equipped(): (number, number)
 	return Value1, Value2
 end
 
-function SerdesFunctions.Server_Weapons_ReadEVENT_Ladder(): ({ number })
+function SerdesFunctions.Server_Weapons_ReadEVENT_Ladder(): (Player, { number })
 	-- Read BLOCK: 2 bytes
 	local BLOCK_START = Read(2)
+	RecieveInstanceCursor += 1
+	local Value1 = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
+	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
-	local Value1 = table.create(Length)
+	local Value2 = table.create(Length)
 		-- Read BLOCK: 2 bytes
 	local ARRAY_START_1 = Read(2 * Length)
 	for Index = 1, Length do
@@ -1114,10 +1119,10 @@ function SerdesFunctions.Server_Weapons_ReadEVENT_Ladder(): ({ number })
 		local OPERATION_OFFSET_0 = ARRAY_START_1
 		ARRAY_START_1 += 2
 		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
-		table.insert(Value1, Item_1)
+		table.insert(Value2, Item_1)
 	end
 	-- END ARRAY
-	return Value1
+	return Value1, Value2
 end
 
 function SerdesFunctions.Server_Weapons_ReadEVENT_Shot(): (number, Vector3, number, boolean)
@@ -3341,6 +3346,8 @@ if not RunService:IsRunning() then
 			},
 			EnemyInstanceId = {
 			},
+			Player = {
+			},
 			Vec = {
 			},
 			Equipped = {
@@ -4195,14 +4202,14 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[69], {Value1, Value2} :: {any})
 			end
 		elseif Index == 70 then
-			local Value1: { number } = SerdesFunctions.Server_Weapons_ReadEVENT_Ladder()
+			local Value1: Player, Value2: { number } = SerdesFunctions.Server_Weapons_ReadEVENT_Ladder()
 			if Events.Reliable[70] ~= nil then
-				task.spawn(Events.Reliable[70], Value1)
+				task.spawn(Events.Reliable[70], Value1, Value2)
 			else
 				if #Queue.Reliable[70] > 256 then
 					warn("[Blink]: Event queue of \"Ladder\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[70], {Value1} :: {any})
+				table.insert(Queue.Reliable[70], {Value1, Value2} :: {any})
 			end
 		elseif Index == 71 then
 			local Value1: number, Value2: { number } = SerdesFunctions.Server_Weapons_ReadEVENT_Chained()
@@ -6104,6 +6111,8 @@ local Returns = table.freeze({
 			},
 			EnemyInstanceId = {
 			},
+			Player = {
+			},
 			Vec = {
 			},
 			Equipped = {
@@ -6121,7 +6130,7 @@ local Returns = table.freeze({
 				end
 			},
 			Ladder = {
-				On = function(Listener: (Value1: { number }) -> ()): () -> ()
+				On = function(Listener: (Value1: Player, Value2: { number }) -> ()): () -> ()
 					Events.Reliable[70] = Listener
 					for Index, Arguments in Queue.Reliable[70] do
 						task.spawn(Listener, table.unpack(Arguments))

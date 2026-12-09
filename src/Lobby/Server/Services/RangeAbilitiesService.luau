@@ -137,13 +137,9 @@ RangeAbilitiesService.OnStart = function()
 		IsBoss = function(): boolean
 			return false
 		end,
-		MaxHealth = function(): number
-			return RangeCore.HEALTH
-		end,
+		MaxHealth = RangeService.DummyMaxHealth,
 		-- A dummy's health is the range's own: an ability reckons with a whole one.
-		Health = function(): number
-			return RangeCore.HEALTH
-		end,
+		Health = RangeService.DummyMaxHealth,
 		Velocity = function(): vector?
 			return nil
 		end,

@@ -43,6 +43,7 @@ local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -947,6 +948,8 @@ local function equipClass(classId: number)
 
 	equipAsked = classId
 	ClientNetworkClasses.Equip.Fire(classId)
+	-- Fetched while the answer travels, so its first cast is drawn whole.
+	warmAssets.Class(classId)
 end
 
 -- A class not owned is bought with Gems (TClass.Price), checked here first only to answer at once: the server checks it

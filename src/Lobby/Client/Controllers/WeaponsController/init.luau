@@ -32,6 +32,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Specials = require(script.Specials)
@@ -645,6 +646,11 @@ ServerNetworkLoadout.Sync.On(
 		looks: { number },
 		ownedLooks: { number }
 	)
+		-- The guns the range hands over, fetched before the first is drawn.
+		for _, gunId in equipped do
+			warmAssets.Gun(gunId)
+		end
+
 		local byId, lookById, ownedLooksById = {}, {}, {}
 		for index, gunId in owned do
 			byId[gunId] = levels[index]

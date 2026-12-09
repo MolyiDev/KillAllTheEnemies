@@ -850,6 +850,15 @@ local function sendAims()
 	if count > 0 then ServerNetworkWeapons.Aims.FireAll(aims) end
 end
 
+local function gunIdsOf(ladder: { GunsCore.TLadderStep }): { number }
+	local gunIds = table.create(#ladder)
+	for index, step in ladder do
+		gunIds[index] = step.Gun
+	end
+
+	return gunIds
+end
+
 -- The intent only: where the crosshair was. The guards are this side's: a standing character holding this gun, not
 -- picking an upgrade (it cannot be hurt meanwhile), its rate, the match not paused. The shot leaves from the server's
 -- head, never a point the client names.
@@ -969,12 +978,12 @@ WeaponService.OnDataLoaded = function(player: Player)
 	local ladder = GunsCore.Ladder(profile.Loadout.Equipped)
 	ladders[player] = ladder
 	loadouts[player] = profile.Loadout
-	local gunIds = table.create(#ladder)
-	for index, step in ladder do
-		gunIds[index] = step.Gun
-	end
 
-	ServerNetworkWeapons.Ladder.Fire(player, gunIds)
+	-- Everybody hears it, so every client fetches the guns it will draw; the new client hears the others' too.
+	ServerNetworkWeapons.Ladder.FireAll(player, gunIdsOf(ladder))
+	for other, otherLadder in ladders do
+		if other ~= player then ServerNetworkWeapons.Ladder.Fire(player, other, gunIdsOf(otherLadder)) end
+	end
 
 	local entry = armed[player]
 	if not entry or chosen[player] then return end

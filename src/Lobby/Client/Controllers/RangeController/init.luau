@@ -49,6 +49,7 @@ local orbitalFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.o
 local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
 local laserFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.laserFx)
 local lightningFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.lightningFx)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -617,6 +618,7 @@ local function updateTrip(now: number, realNow: number)
 		-- The server offers only the tried gun too (Range.Offer); shown at once so the strip rises with it.
 		state.Shown({ tryGun })
 		holdAhead(tryGun)
+		warmAssets.Gun(tryGun)
 		ClientNetworkRange.Try.Fire(tryGun, tryLook)
 		return
 	end

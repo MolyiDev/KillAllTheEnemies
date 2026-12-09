@@ -211,6 +211,7 @@ export type Server_Economy_Vec_Type = Vector3
 export type Server_Weapons_CharacterInstanceId_Type = number
 export type Server_Weapons_DataId_Type = number
 export type Server_Weapons_EnemyInstanceId_Type = number
+export type Server_Weapons_Player_Type = Player
 export type Server_Weapons_Vec_Type = Vector3
 export type Server_Weapons_SkullHunt = { Ids: { number }, Beats: { number } }
 export type Server_Weapons_FrogHop = { Id: number, At: Vector3, Beat: number }
@@ -914,16 +915,17 @@ function SerdesFunctions.Server_Weapons_WriteEVENT_Equipped(Value1: number, Valu
 	buffer.writeu8(SendBuffer, BLOCK_START + 3, Value2)
 end
 
-function SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1: { number }): ()
+function SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1: Player, Value2: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 70)
+	table.insert(SendInstances, Value1 or Null)
 	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value2)
 		-- Allocate BLOCK: 2 bytes
-	local ARRAY_START_1 = Allocate(2 * #Value1)
-	for Index = 1, #Value1 do
-		local Item_1 = Value1[Index]
+	local ARRAY_START_1 = Allocate(2 * #Value2)
+	for Index = 1, #Value2 do
+		local Item_1 = Value2[Index]
 		-- Allocate 2
 		local OPERATION_OFFSET_0 = ARRAY_START_1
 		ARRAY_START_1 += 2
@@ -3135,6 +3137,8 @@ if not RunService:IsRunning() then
 			DataId = {
 			},
 			EnemyInstanceId = {
+			},
+			Player = {
 			},
 			Vec = {
 			},
@@ -6741,6 +6745,8 @@ local Returns = table.freeze({
 			},
 			EnemyInstanceId = {
 			},
+			Player = {
+			},
 			Vec = {
 			},
 			Equipped = {
@@ -6790,14 +6796,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Ladder = {
-				Fire = function(Player: Player, Value1: { number }): ()
+				Fire = function(Player: Player, Value1: Player, Value2: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1)
+					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1, Value2)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: { number }): ()
+				FireAll = function(Value1: Player, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1)
+					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -6807,9 +6813,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: { number }): ()
+				FireList = function(List: {Player}, Value1: Player, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1)
+					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -6819,9 +6825,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: { number }): ()
+				FireExcept = function(Except: Player, Value1: Player, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1)
+					SerdesFunctions.Server_Weapons_WriteEVENT_Ladder(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then

@@ -172,6 +172,7 @@ export type Server_Economy_Vec_Type = Vector3
 export type Server_Weapons_CharacterInstanceId_Type = number
 export type Server_Weapons_DataId_Type = number
 export type Server_Weapons_EnemyInstanceId_Type = number
+export type Server_Weapons_Player_Type = Player
 export type Server_Weapons_Vec_Type = Vector3
 export type Server_Weapons_SkullHunt = { Ids: { number }, Beats: { number } }
 export type Server_Weapons_FrogHop = { Id: number, At: Vector3, Beat: number }
@@ -275,6 +276,8 @@ return {
 			DataId = {
 			},
 			EnemyInstanceId = {
+			},
+			Player = {
 			},
 			Vec = {
 			},

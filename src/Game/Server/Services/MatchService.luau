@@ -358,8 +358,8 @@ local function resetRun()
 	RestService.Reset()
 	EnemyMovementService.IsRunning = false
 	EnemyAttacksService.Reset()
-	-- What the abilities placed (statues, pods, guards, cauldrons) goes with the run, not at the next one's start: the
-	-- wait for fresh bodies is long. Before the bodies and wards go, which a kind's Clear still lets go of.
+	-- What the abilities placed (statues, pods, guards, cauldrons) goes with the run, not at the next one's start after
+	-- the long wait for fresh bodies. Before the bodies and wards go: a kind's Clear lets go of the ones it holds.
 	AbilityService.ResetRun()
 	EnemiesService.ClearAll()
 	DefenseService.ClearAll()
