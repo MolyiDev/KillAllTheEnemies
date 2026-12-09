@@ -1,6 +1,7 @@
 -- Who may open the conch command console, in both places: a role by the player's rank in the studio's group, and
 -- the full role for everybody in Studio and in the test places. Also the commands both places share (gear, trick,
--- crown).
+-- crown, ...). Every command run on the server marks its runner's run (runCheats) but those in UNMARKED.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -11,6 +12,8 @@ local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
+local ShopService = require(script.Parent.ShopService)
+local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
@@ -41,6 +44,9 @@ local MIN_MODERATOR_RANK = 100
 -- `crown`'s words for each champion's crown.
 local CROWN_WORDS =
 	table.freeze({ kills = "Kills", wave = "Wave", both = "Both" } :: { [string]: LeaderboardsCore.TCrown })
+
+-- Commands that cannot change a score: they leave the runner's run on the leaderboards.
+local UNMARKED = table.freeze({ imacheater = true, kick = true, nav = true })
 
 local areRolesInitialized = false
 
@@ -120,7 +126,7 @@ local function registerGear()
 					profile.Equipment = nil
 					return true
 				end)
-				EquipmentService.Sync(player)
+				EquipmentService.Reload(player)
 				Conch.log("normal", "Equipment cleared.")
 				return
 			end
@@ -220,16 +226,131 @@ local function registerTrick()
 	})
 end
 
+-- `imacheater` lets your runs onto the leaderboards and into your records whatever commands you use, to try the boards
+-- with a big score; again, and this run no longer counts.
+local function registerCheater()
+	Conch.register("imacheater", {
+		permissions = { PERMISSION_DEV },
+		description = "Let your runs onto the leaderboards and records even with commands used (again to stop).",
+		arguments = function() end,
+		callback = function()
+			local player = getContextPlayer()
+			if not player then return end
+			if runCheats.Toggle(player) then
+				Conch.log("normal", "Cheater: this run counts for the leaderboards whatever you use.")
+			else
+				Conch.log("normal", "Not a cheater: this run no longer counts.")
+			end
+		end,
+	})
+end
+
+-- The players `who` names (a name or display name's start, any case), never the runner.
+local function findOthers(who: string): { Player }
+	local caller = getContextPlayer()
+	local wanted = string.lower(who)
+	local found = {}
+	for _, player in Players:GetPlayers() do
+		if player == caller then continue end
+		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
+		if string.sub(name, 1, #wanted) == wanted or string.sub(display, 1, #wanted) == wanted then
+			table.insert(found, player)
+		end
+	end
+
+	return found
+end
+
+-- `kick <who> [reason]`: the moderators' one command.
+local function registerKick()
+	Conch.register("kick", {
+		permissions = { PERMISSION_MOD },
+		description = "Kick a player from this server.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Kick a player",
+					arguments = {
+						args.string("who", "A player's name (its start)."),
+						args.optional(args.string("reason", "What they are told.")),
+					},
+				},
+			})
+		end,
+		callback = function(who: string, reason: string?)
+			local found = findOthers(who)
+			if #found ~= 1 then
+				Conch.log("error", if #found == 0 then `Nobody named {who}.` else `{#found} players match {who}.`)
+				return
+			end
+
+			found[1]:Kick(reason or "Kicked by a moderator.")
+			Conch.log("normal", `Kicked {found[1].Name}.`)
+		end,
+	})
+end
+
+-- `plus`, `premium` and `policy` stand in for what Roblox says of you: on, off, or reset (Roblox's word again).
+local function registerStandIn(name: string, description: string, set: (Player, boolean?) -> ())
+	Conch.register(name, {
+		permissions = { PERMISSION_DEV },
+		description = description,
+		arguments = function()
+			return args.overload({
+				{ description = "On", arguments = { args.literal("on") } },
+				{ description = "Off", arguments = { args.literal("off") } },
+				{ description = "As Roblox says", arguments = { args.literal("reset") } },
+			})
+		end,
+		callback = function(word: string)
+			local player = getContextPlayer()
+			if not player then return end
+			local value: boolean? = if word == "on" then true elseif word == "off" then false else nil
+			set(player, value)
+			Conch.log("normal", `{name}: {word}.`)
+		end,
+	})
+end
+
 Conch.initiate_default_lifecycle()
+
+-- Every server command run, after its permission check: its runner's run is off the leaderboards from now. A command
+-- that saves or ends the run inside its own callback marks first itself (this hook runs after it).
+Conch.on_command_run(function(context)
+	local player = (context.who :: any).player :: Player?
+	if not player or UNMARKED[context.command] then return end
+	runCheats.Mark(player)
+end)
 
 GlobalCommandsService.OnStart = function()
 	registerGear()
 	registerTrick()
 	registerCrown()
+	registerCheater()
+	registerKick()
+	registerStandIn(
+		"plus",
+		"Count as a Roblox Plus member or not (the Plus weapon's offer).",
+		ShopService.SetPlusOverride
+	)
+	registerStandIn(
+		"premium",
+		"Count as a Premium member or not (the AFK world's doubled Gems).",
+		ShopService.SetPremiumOverride
+	)
+	registerStandIn(
+		"policy",
+		"Paid random items off (on) or allowed (off) for you: the shop, spins and brews.",
+		ShopService.SetRestrictedOverride
+	)
 end
 
 GlobalCommandsService.OnPlayerConnected = function(player)
 	GlobalCommandsService.AssignRoles(player)
 end :: TPlayerEvents.OnPlayerConnected
+
+GlobalCommandsService.OnPlayerDisconnected = function(player)
+	runCheats.Forget(player)
+end :: TPlayerEvents.OnPlayerDisconnected
 
 return Ignis.Register(GlobalCommandsService)

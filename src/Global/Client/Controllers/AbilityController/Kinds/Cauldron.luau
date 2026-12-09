@@ -132,7 +132,7 @@ ServerNetworkAbilities.CauldronBoiled.On(function(_: number, ids: { number })
 	if chests[1] then Cues.Play("CauldronSpit", chests[1]) end
 end)
 
-ServerNetworkAbilities.CauldronHealed.On(function(_: number, ids: { number })
+ServerNetworkAbilities.CauldronHealed.On(function(_: number, ids: { number }, tops: { Vector3 })
 	local roots = {}
 	for _, id in ids do
 		local model = Cues.ModelOf(id)
@@ -140,6 +140,7 @@ ServerNetworkAbilities.CauldronHealed.On(function(_: number, ids: { number })
 		if root and root:IsA("BasePart") then roots[#roots + 1] = root end
 	end
 	cauldronFx.Healed(roots)
+	cauldronFx.Mended(tops)
 end)
 
 -- Its time out: it sinks over SINK seconds, and its bubbling goes down with it.

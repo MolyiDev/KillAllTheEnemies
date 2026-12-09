@@ -13,7 +13,7 @@ local SEEDS = 4
 
 local name = process.args[2]
 local gun = nil
-for _, data in DataCore.Guns.All do
+for _, data in DataCore.Weapons.Every do
 	if data.Name == name then gun = table.clone(data) end
 end
 assert(gun, `no gun {name}`)

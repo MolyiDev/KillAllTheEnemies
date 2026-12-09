@@ -9,7 +9,6 @@
 -- model's pivot, and its clips are its Animator's.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 local lichFx = require(script.Parent.lichFx)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 
@@ -194,6 +193,8 @@ local Tune = table.freeze({
 
 type TGuard = {
 	Index: number,
+	-- How many times the model it is drawn (DoomTune.SIZE, or its Doomsday's own).
+	Size: number,
 	Post: Vector3,
 	Model: Model?,
 	Mesh: BasePart?,
@@ -251,10 +252,12 @@ local grade: ColorCorrectionEffect? = nil
 local lastScale = 1
 
 -- A guard's model, a copy of the place's own (nil while the place lacks it), unparented until it rises.
-local function newGuardModel(): (Model?, BasePart?, Animator?)
+local function newGuardModel(size: number): (Model?, BasePart?, Animator?)
 	local source = lichFx.Model("GiantSkeleton")
 	if not source or not source:IsA("Model") then return nil, nil, nil end
 	local model = source:Clone()
+	-- Grown once as it is made, never while it is drawn (a Size write rebuilds its cluster).
+	if size ~= 1 then model:ScaleTo(size) end
 	local mesh = model:FindFirstChildWhichIsA("MeshPart", true)
 	local animator = model:FindFirstChildWhichIsA("Animator", true)
 	if mesh then
@@ -298,9 +301,9 @@ local function frameAt(at: Vector3, way: Vector3): CFrame
 end
 
 -- A point of a blow in the guard's own frame (ahead of it, to its left; studs at the size drawn), on the floor.
-local function blowPoint(at: Vector3, way: Vector3, ahead: number, left: number): Vector3
+local function blowPoint(at: Vector3, way: Vector3, ahead: number, left: number, size: number): Vector3
 	local side = Vector3.new(way.Z, 0, -way.X)
-	return lichFx.Floor(at + (way * ahead + side * left) * DoomTune.SIZE + UP * 2)
+	return lichFx.Floor(at + (way * ahead + side * left) * size + UP * 2)
 end
 
 -- Over with no piles (their Lich down, or a new run): its guards sink away and take no more word.
@@ -309,23 +312,30 @@ local function isDropped(doom: TDoom): boolean
 end
 
 -- A Doomsday begins for Lich `casterId` (`isLocal`: the local player's own), who stands at `at` facing the flat unit
--- `way`: `guards` of them rise at their posts and stand `guardSeconds` once they strike.
+-- `way`: `guards` of them rise at their posts and stand `guardSeconds` once they strike. `size`: how many times the
+-- model they are drawn (DoomTune.SIZE when nil; a show under a low ceiling draws them smaller, their posts as much
+-- nearer).
 function doomsdayFx.Call(
 	casterId: number,
 	isLocal: boolean,
 	at: Vector3,
 	way: Vector3,
 	guards: number,
-	guardSeconds: number
+	guardSeconds: number,
+	size: number?
 )
+	local drawn = size or DoomTune.SIZE
+	-- Its posts stand as far out as its size has them.
+	local postOut = DoomTune.POST * drawn / DoomTune.SIZE
 	doomsdayFx.Drop(casterId)
 	local feet = lichFx.Floor(at)
 	local list = table.create(guards)
 	for index = 1, guards do
 		local post = LichCore.PostWay(index, way)
-		local model, mesh, animator = newGuardModel()
+		local model, mesh, animator = newGuardModel(drawn)
 		local guard: TGuard = {
 			Index = index,
+			Size = drawn,
 			Post = post,
 			Model = model,
 			Mesh = mesh,
@@ -333,8 +343,8 @@ function doomsdayFx.Call(
 			Tracks = {},
 			Playing = nil,
 			Wake = nil,
-			At = lichFx.Floor(feet + post * DoomTune.POST),
-			WantAt = lichFx.Floor(feet + post * DoomTune.POST),
+			At = lichFx.Floor(feet + post * postOut),
+			WantAt = lichFx.Floor(feet + post * postOut),
 			WantWay = post,
 			ToldAge = 0,
 			Drift = Vector3.zero,
@@ -431,7 +441,7 @@ end
 
 -- A guard's chest, where it floats.
 local function chestOf(guard: TGuard): Vector3
-	return guard.At + UP * (Tune.CHEST * DoomTune.SIZE)
+	return guard.At + UP * (Tune.CHEST * guard.Size)
 end
 
 -- A blow has landed on `guard` from `to` (flat, from its spot to the blow): it is knocked back from it, out of the
@@ -451,7 +461,7 @@ local function knock(doom: TDoom, guard: TGuard, to: Vector3)
 	local chest = chestOf(guard)
 	local away = if to.Magnitude > 1e-3 then -to.Unit else -way
 	lichFx.Bones(chest, Tune.HIT_BONES, away, 60, 0.7)
-	lichFx.Burst("GuardWake", Tune.STRUCK, chest, away, lichFx.Sized(DoomTune.SIZE))
+	lichFx.Burst("GuardWake", Tune.STRUCK, chest, away, lichFx.Sized(guard.Size))
 	lichFx.Flash(chest, 0.9, lichFx.SOUL, 0.25)
 	local onHit = doomsdayFx.OnHit
 	if onHit then onHit(doom.CasterId, chest) end
@@ -469,7 +479,7 @@ function doomsdayFx.Struck(at: Vector3, reach: number)
 			local blow = guard.Blow
 			if blow and guard.BlowAge < blow.Chain then continue end
 			local to = Vector3.new(at.X - guard.At.X, 0, at.Z - guard.At.Z)
-			if to.Magnitude > reach + Tune.HIT_BODY * DoomTune.SIZE then continue end
+			if to.Magnitude > reach + Tune.HIT_BODY * guard.Size then continue end
 			knock(doom, guard, to)
 		end
 	end
@@ -507,9 +517,9 @@ end
 local function rise(doom: TDoom, guard: TGuard)
 	guard.HasRisen = true
 	local at = guard.At
-	local size = DoomTune.SIZE
+	local size = guard.Size
 	for sign = -1, 1, 2 do
-		local fist = blowPoint(at, guard.Way, Tune.FISTS_AHEAD, sign * Tune.FISTS_SIDE)
+		local fist = blowPoint(at, guard.Way, Tune.FISTS_AHEAD, sign * Tune.FISTS_SIDE, guard.Size)
 		lichFx.Burst("HandBurst", Tune.FIST, fist, UP, lichFx.Sized(size * 0.75))
 		lichFx.Crater(fist, Tune.FIST_HOLE * size, nil, DoomTune.RISE + 0.6)
 	end
@@ -539,7 +549,7 @@ end
 
 -- The beats of a guard's rise since it began: the floor where its head comes through, then its body, then its roar.
 local function stepRise(doom: TDoom, guard: TGuard, sinceRise: number)
-	local size = DoomTune.SIZE
+	local size = guard.Size
 	local mesh = guard.Mesh
 	if mesh and not guard.IsShown and sinceRise >= Tune.RISE_SHOWN then
 		-- Nor before its Rise has been fetched (the first one of a session): it would stand whole over the floor.
@@ -553,8 +563,8 @@ local function stepRise(doom: TDoom, guard: TGuard, sinceRise: number)
 
 	if guard.RiseStep == 0 and sinceRise >= Tune.RISE_HEAD then
 		guard.RiseStep = 1
-		local head = blowPoint(guard.At, guard.Way, Tune.HEAD_AHEAD, 0)
-		local hole = blowPoint(guard.At, guard.Way, Tune.BODY_AHEAD + 2, 0)
+		local head = blowPoint(guard.At, guard.Way, Tune.HEAD_AHEAD, 0, guard.Size)
+		local hole = blowPoint(guard.At, guard.Way, Tune.BODY_AHEAD + 2, 0, guard.Size)
 		lichFx.Burst("GuardRise", Tune.RISE, head, UP, lichFx.Sized(size))
 		lichFx.Crater(hole, Tune.HOLE * size, nil, DoomTune.RISE + 0.6)
 		lichFx.Bricks(head, Tune.BRICKS)
@@ -562,7 +572,7 @@ local function stepRise(doom: TDoom, guard: TGuard, sinceRise: number)
 	end
 	if guard.RiseStep == 1 and sinceRise >= Tune.RISE_BODY then
 		guard.RiseStep = 2
-		local body = blowPoint(guard.At, guard.Way, Tune.BODY_AHEAD, 0)
+		local body = blowPoint(guard.At, guard.Way, Tune.BODY_AHEAD, 0, guard.Size)
 		lichFx.Burst("HandDust", Tune.BODY, body, UP, lichFx.Sized(size * 2))
 		lichFx.Bricks(body, Tune.BRICKS)
 	end
@@ -581,25 +591,25 @@ local function rake(guard: TGuard, blow: LichCore.TBlow, share: number)
 	-- A swing left rakes from the guard's left to its right, a swing right the other way.
 	local sign = if blow.Shove < 0 then 1 else -1
 	local left = sign * halfWide * (1 - 2 * share)
-	local at = blowPoint(guard.BlowAt or guard.At, guard.BlowWay, blow.Ahead - 1.5 * share, left)
+	local at = blowPoint(guard.BlowAt or guard.At, guard.BlowWay, blow.Ahead - 1.5 * share, left, guard.Size)
 	local side = Vector3.new(guard.BlowWay.Z, 0, -guard.BlowWay.X)
 	local along = side * -sign
-	lichFx.Burst("Rake", Tune.RAKE, at + UP * 0.6, (along + UP * 0.35).Unit, lichFx.Sized(DoomTune.SIZE))
+	lichFx.Burst("Rake", Tune.RAKE, at + UP * 0.6, (along + UP * 0.35).Unit, lichFx.Sized(guard.Size))
 	lichFx.PushSlab(at - along * 1.5, along, 0.45, 0, 1.1)
-	lichFx.Print(at, Tune.FURROW * DoomTune.SIZE)
+	lichFx.Print(at, Tune.FURROW * guard.Size)
 	if share == 0 then lichFx.Flash(at, 0.8, lichFx.SOUL) end
 end
 
 -- A guard's blow lands.
 local function land(doom: TDoom, guard: TGuard, blow: LichCore.TBlow)
-	local size = DoomTune.SIZE
+	local size = guard.Size
 	local at, way = guard.BlowAt or guard.At, guard.BlowWay
-	local middle = blowPoint(at, way, blow.Ahead, 0)
+	local middle = blowPoint(at, way, blow.Ahead, 0, guard.Size)
 	local onBlow = doomsdayFx.OnBlow
 	local radius = blow.Radius
 	if radius then
 		for sign = -1, 1, 2 do
-			local fist = blowPoint(at, way, blow.Ahead, sign * (blow.Side or 0))
+			local fist = blowPoint(at, way, blow.Ahead, sign * (blow.Side or 0), guard.Size)
 			lichFx.Blow(fist, radius * size, radius * size * Tune.FIST_CRATER, Tune.FIST_BRICKS)
 		end
 		if onBlow then onBlow(doom.CasterId, middle, guard.BlowId, ((blow.Side or 0) + radius) * size) end
@@ -619,7 +629,7 @@ local function die(doom: TDoom, guard: TGuard)
 	if not IS_DEATH then return end
 
 	local chest = chestOf(guard)
-	lichFx.Burst("GuardWake", Tune.TORN, chest, UP, lichFx.Sized(DoomTune.SIZE * 2))
+	lichFx.Burst("GuardWake", Tune.TORN, chest, UP, lichFx.Sized(guard.Size * 2))
 	lichFx.Flash(chest, 1.2, lichFx.SOUL, 0.35)
 	local onDeath = doomsdayFx.OnDeath
 	if onDeath then onDeath(doom.CasterId, chest) end
@@ -647,9 +657,9 @@ end
 -- A hand's claws go into the floor `ahead` of a dying guard and `left` of it: the floor is broken under them, and
 -- stays broken `hold` seconds.
 local function clawIn(doom: TDoom, guard: TGuard, ahead: number, left: number, hold: number)
-	local at = blowPoint(guard.At, guard.Way, ahead, left)
-	lichFx.Burst("HandBurst", Tune.CLAW, at, UP, lichFx.Sized(DoomTune.SIZE * 0.6))
-	lichFx.Crater(at, Tune.CLAW_HOLE * DoomTune.SIZE, nil, hold)
+	local at = blowPoint(guard.At, guard.Way, ahead, left, guard.Size)
+	lichFx.Burst("HandBurst", Tune.CLAW, at, UP, lichFx.Sized(guard.Size * 0.6))
+	lichFx.Crater(at, Tune.CLAW_HOLE * guard.Size, nil, hold)
 	local onCatch = doomsdayFx.OnCatch
 	if onCatch then onCatch(doom.CasterId, at) end
 end
@@ -657,7 +667,7 @@ end
 -- The beats of a guard's death since it began: its claws taking its weight, its coming apart, its ribs meeting the
 -- floor, its bones a pile.
 local function stepDeath(doom: TDoom, guard: TGuard, since: number)
-	local size = DoomTune.SIZE
+	local size = guard.Size
 	-- The other way across for the clip that falls on its right.
 	local mirror = if LichCore.GuardFallsLeft(guard.Index) then 1 else -1
 	if IS_DEATH and guard.DeathStep == 0 and since >= Tune.DEATH_CATCH then
@@ -670,12 +680,12 @@ local function stepDeath(doom: TDoom, guard: TGuard, since: number)
 	end
 	if IS_DEATH and guard.DeathStep == 2 and since >= Tune.DEATH_BREAK then
 		guard.DeathStep = 3
-		local ribs = blowPoint(guard.At, guard.Way, Tune.RIBS_AHEAD, mirror * Tune.RIBS_LEFT)
+		local ribs = blowPoint(guard.At, guard.Way, Tune.RIBS_AHEAD, mirror * Tune.RIBS_LEFT, guard.Size)
 		lichFx.Bones(ribs + UP * (Tune.BREAK_HEIGHT * size), Tune.BREAK_BONES, nil, nil, 0.7)
 	end
 	if IS_DEATH and guard.DeathStep == 3 and since >= Tune.DEATH_THUD then
 		guard.DeathStep = 4
-		local ribs = blowPoint(guard.At, guard.Way, Tune.RIBS_AHEAD, mirror * Tune.RIBS_LEFT)
+		local ribs = blowPoint(guard.At, guard.Way, Tune.RIBS_AHEAD, mirror * Tune.RIBS_LEFT, guard.Size)
 		lichFx.Burst("HandDust", Tune.BODY, ribs, UP, lichFx.Sized(size * 2))
 		local onThud = doomsdayFx.OnThud
 		if onThud then onThud(doom.CasterId, ribs) end
@@ -696,7 +706,7 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 	if age < guard.RisesAt then return end
 	if not guard.HasRisen then rise(doom, guard) end
 	local sinceRise = age - guard.RisesAt
-	local size = DoomTune.SIZE
+	local size = guard.Size
 	if guard.RiseStep < 3 then stepRise(doom, guard, sinceRise) end
 
 	local endedAt = doom.EndedAt
@@ -822,7 +832,7 @@ end
 -- `dt`: the match's seconds since the last frame. `feetOf`: where a Lich stands now, nil when this client does not
 -- draw them (their guards keep the posts they had).
 function doomsdayFx.Step(dt: number, timeScale: number, feetOf: (casterId: number) -> Vector3?)
-	local eye = Workspace.CurrentCamera.CFrame.Position
+	local eye = lichFx.Eye()
 	if timeScale ~= lastScale then
 		lastScale = timeScale
 		for _, doom in dooms do
@@ -860,7 +870,8 @@ function doomsdayFx.Step(dt: number, timeScale: number, feetOf: (casterId: numbe
 		release(doom)
 	end
 
-	stepGrade(eye)
+	-- The sky's tint is this client's Lighting: none for a show drawn in a viewport.
+	if lichFx.IsInWorkspace() then stepGrade(eye) end
 	lichFx.Step(timeScale)
 end
 

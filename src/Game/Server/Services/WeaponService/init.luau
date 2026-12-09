@@ -31,6 +31,7 @@ local passives = require(script.Parent.Parent.Utils.passives)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local CrossbowCore = require(ReplicatedStorage.GlobalShared.Core.CrossbowCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -53,6 +54,7 @@ local Dice = require(script.Spells.Dice)
 local Eye = require(script.Spells.Eye)
 local Fireball = require(script.Spells.Fireball)
 local Flask = require(script.Spells.Flask)
+local Frog = require(script.Spells.Frog)
 local Harpoon = require(script.Spells.Harpoon)
 local Shark = require(script.Spells.Shark)
 local Skulls = require(script.Spells.Skulls)
@@ -64,7 +66,7 @@ local Types = require(script.Types)
 local ServerNetworkWeapons = Network.Server.Weapons
 local ClientNetworkWeapons = Network.Client.Weapons
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 local GunsTune = GunsCore.Tune
 -- The code behind each TGunSpell: a new spell is a module in Spells/ and its line here.
 local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
@@ -76,6 +78,7 @@ local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Eye = Eye,
 	Fireball = Fireball,
 	Flask = Flask,
+	Frog = Frog,
 	Harpoon = Harpoon,
 	Shark = Shark,
 	Skulls = Skulls,
@@ -888,8 +891,10 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	entry.NextShotAt = now + entry.Interval * Tune.RATE_TOLERANCE
 	entry.ShotCount = (entry.ShotCount + 1) % 65536
 
-	-- As the shooter holds it: their passives and marks on it, as every client draws it (PassivesCore.Shape).
-	local gun = passives.Shape(player, entry.Gun)
+	-- As the shooter holds it: their passives and marks on it, as every client draws it (PassivesCore.Shape), from the
+	-- shot's own record (a Potion Flask's throw is its potion's kind: FlaskCore.ShotRecord).
+	local instanceId = World:get(characterEntity, Components.InstanceId)
+	local gun = passives.Shape(player, FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId or 0))
 	local spell = gun.Spell
 	if spell then
 		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount, isTimed)
@@ -897,7 +902,6 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 		shoot(characterEntity, gun, origin, toAim.Unit, toAim.Magnitude, entry.ShotCount, isFocused)
 	end
 
-	local instanceId = World:get(characterEntity, Components.InstanceId)
 	if instanceId then
 		-- A charged shot ends its charge: everybody else draws the shot instead (Weapons.Charging).
 		charging[player] = nil

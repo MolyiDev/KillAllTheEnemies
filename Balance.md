@@ -5,9 +5,9 @@ The guns themselves changed on 2026-11-29: the old place's twenty went, and the 
 beside the Starter Minigun (Models.md section 20), each new starter with the numbers of the starter it replaced, so the
 run did not move. On 2026-12-02 the tools learned crits, the overkill pierce and jackpots, and the bodies, the bosses,
 the ladder and four guns were set again for them (section 9, "Crits and jackpots"). Read it before adding a gun or
-changing one's numbers in `src/Global/Data/Guns`. Section 7 is what abilities cost in a run, section 8 how hard a boss
-hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each gun
-step is bought, how tough a body is. Section 10 is what the daily rewards pay, section 11 what a boss's whole set of
+changing one's numbers in `src/Global/Data/Weapons`. Section 7 is what abilities cost in a run, section 8 how hard a
+boss hits and how fair its warnings are, section 9 the pace of a whole run: how long waves and bosses last, when each
+gun step is bought, how tough a body is. Section 10 is what the daily rewards pay, section 11 what a boss's whole set of
 equipment is worth in a run, section 15 how the classes are measured against each other.
 
 ## 1. The ladder a run climbs
@@ -30,7 +30,7 @@ special weapons (PlanWeapons.md).
 
 | Tier | Starter (free) | Paid guns (Uncommon) | Gems |
 | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Epic Fireball, 1,500; the Legendary Hand Crossbow, 1,750; the Mythic Spatula, 2,000) | 700-900 |
+| 1 | Pistol | UZI, Revolver (and the Rare Multi Pistol, 1,200; the Epic Fireball, 1,500; the Legendary Hand Crossbow, 1,750; the Mythic Spatula, 2,000; the Mythic Potion Flask, 2,100 as its worth, the Witch Bundle's) | 700-900 |
 | 2 | Double Barrel | SMG, Pump Shotgun (and the Rare Auto Shotgun, 3,400; the Epic Whip, 3,800; the Legendary Boombox, 4,200; the Mythic Dice Cup, 4,500) | 1,800-2,600 |
 | 3 | Assault Rifle | AK-47, Sniper (and the Rare SCAR, 7,500, the free rewards' prize, section 14; the Rare Grenade Launcher, 8,000) | 6,000-7,000 |
 | 4 | Starter Minigun | Heavy Sniper, Machine Gun | 12,000-13,000 (a Legendary or Mythic to come: 25,000-28,000) |
@@ -66,9 +66,9 @@ The scores on 2026-12-02, the spacing to keep, with each gun's damage a second i
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Flare Gun 1.24 (55, Plus members' own), Hand Crossbow 1.40 (59), Spatula 1.43 (74) |
+| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Flare Gun 1.24 (55, Plus members' own), Hand Crossbow 1.40 (59), Spatula 1.43 (74), Potion Flask 1.44 (70, the Witch's) |
 | 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136) |
-| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Poison Flask 4.60 (233, the Witch's), Freeze Ray 4.62 (253), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304), Boulder 4.72 (364, every press timed; 4.27 on the plain rhythm, the Gargoyle bundle's) |
+| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Freeze Ray 4.62 (253), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304), Boulder 4.72 (364, every press timed; 4.27 on the plain rhythm, the Gargoyle bundle's) |
 | 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's; 6.78 until 2026-12-06), Skull Staff 6.69 (604, the Lich bundle's), Shark Launcher 7.21 (615, its own bundle's) |
 
 Crits and the bodies' 10% more health (2026-12-02) cancel on the starters: their scores are within 0.05 of the
@@ -88,6 +88,18 @@ the Starter Rifle's): their numbers were carried over whole. Every score fell on
 tougher (section 9), not the guns weaker: a score only means something against the scores of the same run. That day's
 rebalance raised the rifle and the minigun (damage 18 -> 24 and 10 -> 14) so tiers 3 and 4 are a clear step over the
 shotgun, and on 2026-11-28 the guns under their free gun on a boss took more damage a shot and less pierce (section 4).
+
+**A bundle's weapon one tier a class rarity (2026-12-08)** (PlanWeapons.md's opening). The Witch's **Poison Flask**
+moved from tier 3 to tier 1, still Epic, the Starter Pack's: 1.33 (x1.07 over the Flare Gun's 1.24, x1.05 under the
+Hand Crossbow's 1.40) at 41 a second into a boss, over the Pistol's 33; the Fireball (1.15), its Gems twin, stays the
+plainer. How it got there is under "A thrown flask" below; on 2026-12-09 it became the **Potion Flask**, tier 1's
+Mythic at 1.44 ("The Potion Flask" below). The Mandrake's **Frog Launcher** (built 2026-12-09) is
+tier 2's Mythic, where there is no room over the Dice Cup: 2.83 against the Assault Rifle's 2.85. It scores level with
+the cup: **2.84 at 15 a landing** (four landings a shot, each a squash and half of it splashed within 5 studs, a shot
+every 0.7 s; 20 scored 3.21, 16 2.96), 136 a second into a boss (the cup's 136) with `FrogCore.BOSS_SCALE` 1.2 (at 1 it
+dealt 113, under its tier's free gun), its worth 5,000. The tools aim it at the nearest body's feet: the smart aim
+(AreaAimCore) is not modelled, so it counts low. Real room over the cup means raising the Assault Rifle, a whole-run
+rebalance (section 9).
 
 A new paid gun goes between its tier's starter and the next tier's starter, at the place its price gives it, with
 room on both sides: about 5-15% over the gun priced just below it.
@@ -234,6 +246,37 @@ a 7 stud puddle for 4 s scored 3.87 at 90 and 14 a tick, and no damage placed it
 scored 4.77 at 110 and 20. At 110 every 0.75 s, a 9 stud splash and a 9 stud puddle for 4 s at 18 a tick it scores
 4.60 (x1.02 over the Grenade Launcher, under the Lightning Staff's 4.67) at 233 a second into a boss: its break and a
 puddle under the boss all the while (72 a second). Its weakest crowd is the small one (1.58 into 6 bodies).
+
+**The flask in tier 1 (2026-12-08).** Its worth is the puddle more than the break: at a quarter of the tier 3 numbers
+(28 a break, 5 a tick) in the same 9 stud puddle for 4 s it still scored 2.92, and 12 and 2 there scored 1.75. Only a
+smaller puddle brings it into tier 1's band: at 5 studs for 3 s, a throw every 0.8 s, 20 a break and 3 a tick scored
+1.30 (40 into a boss), 21 scored **1.33** (41), 23 scored 1.38, and 4 a tick 1.43. The break steps the score where it
+starts to take round 4's bodies alone (26 scored 1.52). Its splash stays its puddle's radius, so what is drawn (the
+smog, grown to the radius in code) is what is dealt.
+
+**The Potion Flask (2026-12-09, Mythic).** The user made the Witch's flask her tier's Mythic (every class bundle's
+weapon is its tier's Mythic) and gave it five potions, one a throw from a shuffled bag (`FlaskCore.PotionOf`: every
+five throws hold all five, never one twice running), each laying its own debuff with its break and from its puddle
+every second tick (`FlaskCore.POTION_MARKS`), and every 8th throw the big potion (`BIG_*`: its splash 1.5 times as wide
+and its break twice as hard, its puddle 1.3 times as wide with ticks 1.5 times as hard, its debuff stronger). The tools
+deal it as the server does: `crowd.luau` now keeps every debuff a mark lays (poison's stacks, a shock's build and
+strike, a curse's stacks, each fire's own Catch and Spread) and takes a blow's marks per call, and `guns.luau` runs the
+flask's boss figure as a loop of its throws (a burn, a poison at its boss share of the boss's own health, a curse on
+every blow). What was measured on the way:
+- On the plain flask's numbers (21 a break, 3 a tick) the bag scored **3.10**, the big one alone adding about 1. Its
+  puddle is most of its worth, so the big puddle grows least: with the reach and the damage both 2.5 times, one big
+  throw in eight added 0.41 with no marks at all.
+- A shock built by the puddle as blows of the break's damage struck for the break again and again (2.98 alone): the
+  puddle lays its marks as a blow of its own ticks since the last mark tick (`TThrow.PuddleBlow`).
+- Frost through at once on the big potion shatters chains through a crowd (3.77 a big alone); it chills 0.6.
+- Alone, each potion (no big one) at the numbers kept: poison 1.18, frost 1.22, fire 1.22, shock 1.33, curse 1.16
+  (its value to the team is not scored). The bag without the big one 1.14, with it **1.44** (2.60, 0.67, 1.42, 1.76,
+  1.44), at **12 a break and 1.6 a tick**, level with the Spatula's 1.43 as a bundle's Mythic sits on its tier's Gems
+  Mythic. Into a boss **70** a second (the Pistol's 33, the Spatula's 74), most of it the poison's stacks.
+- **Each potion is its own damage kind** (2026-12-09, `FlaskCore.KINDS`: Poison, Ice, Fire, Lightning, Arcane). The
+  tools shape no passives, so the score is the same (guns.luau again: 1.44, 70, no gun flagged); in a match a piece
+  favouring a kind now boosts a fifth of the throws, where every throw counted as poison before (the Queen's Fangs'
+  +15% Poison, the Phylactery's +10% Arcane).
 
 **A bolt that jumps (the Lightning Staff, 2026-12-02)** is dealt in the tools as `WeaponService` deals it
 (`crowd.luau`): a plain shot, and from the body it stops in the bodies `GunsCore.ChainOrder` picks as it is fired (the
@@ -478,7 +521,7 @@ by what the gun is:
    (`return { ["Gun Name"] = { Damage = 40, Pierce = 2 } }`), then
    `lune run tools/lune/guns.luau "$PWD" overrides.luau`. Each run of every gun takes about 20 seconds.
 3. Turn the number its kind calls for (section 4) until its score sits between its neighbours, with no gun marked.
-4. Write the numbers into `src/Global/Data/Guns/<Gun>.luau`, set `RecoilDeg` if the derived kick is not the feel
+4. Write the numbers into `src/Global/Data/Weapons/<Gun>.luau`, set `RecoilDeg` if the derived kick is not the feel
    wanted, and run the tool once more on the real data: the table must match the overrides run.
 5. Update section 3's table here.
 6. A gun that pierces: `lune run tools/lune/aim.luau "$PWD" "<Gun Name>"` shows how many bodies its shot goes into
@@ -535,7 +578,8 @@ The two shapes come from Survive a Million Monkeys, measured in game:
 - Human: Foam Cannon has the grenade's numbers (50, 56, 62, 68, 74). Decoy has the turret's curve scaled to its 40
   price (step 16, growth 4: 40, 56, 76, 100, 128, 160).
 - Gargoyle: Stone Ward leaves a statue that works, so it climbs too, gently, for a cheap cast made often (step 8,
-  growth 1: 30, 38, 47, 57, 68).
+  growth 1: 30, 38, 47, 57, 68). The Mandrake's Spitter Pod is the same kind of cast and takes the same climb; a
+  level fed to a pod is a price of its own (`BogCore.Pod.UPGRADES`, 300 / 700 / 1,500), never climbing.
 - Check a new ladder with `AbilitiesCore.CastCost` in lune, not by hand.
 - **An ability's levels** (`Levels`, bought with Gems in the lobby, played in a run) are one entry a level past the
   first. The fifth (level 6, 2026-11-30) carries on each ability's own line, picked, not measured: Decoy pop 195 -> 270
@@ -922,14 +966,19 @@ still the prize. A player who already owned the SCAR gets the Gems alone.
 
 ## 15. The classes
 
-How the five classes are balanced against each other, worked out on 2026-12-07 with `tools/lune/classes.luau`: each
+How the six classes are balanced against each other, worked out on 2026-12-07 with `tools/lune/classes.luau`: each
 class's two abilities, ultimate and passive are played in `run.luau`'s waves beside the starter guns (crowd.luau calls
 its hooks, as it calls a worn set's), on each kind's server numbers. Run it as
 `lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run, so the whole grid
-(five classes, levels 1 and 6, three skills) is a minute on every core.
+(six classes, levels 1 and 6, three skills) is a minute on every core. `TUNE` tries numbers without editing
+data (`TUNE="Spitter Pod.Damage=18,Frenzy.ChargeKills*=0.9,Pod.LIMIT=8"`: an ability's field at the level run, `*=`
+for a share of its own value, and the pod's limit, feeding prices and `BogCore.LEVELS`): sweep with it, then write the
+pick into the data and run the grid again.
 
-**The rule** is the guns' (section 3): power follows rarity. Human (Common) < Witch (Uncommon) < Gargoyle (Epic) <
-Minotaur (Legendary) < Lich (Mythic), at level 1 and at level 6, for a normal player; a pro and a noob are checked for
+**The rule** is the guns' (section 3): power follows rarity. Human (Common) < Witch (Uncommon) < Mandrake (Rare) <
+Gargoyle (Epic) < Minotaur (Legendary) < Lich (Mythic), at level 1 and at level 6, for a normal player, each about 40 s
+or more ahead of the one below (a class must beat the one under it clearly, not tie it: the user's, on the Gargoyle and
+the Witch); a pro and a noob are checked for
 the same order as far as the measure can tell. A run is the same every time, but an unrelated change moves it by up to
 40 s (bodies' tables are walked in hash order, which follows memory), so classes closer than that are a tie. **The
 measure** is the whole run's time to wave 45 with the downs beside it: a class is stronger
@@ -976,8 +1025,68 @@ What changed:
 - **Lich**: Corpse Lance spikes 50 -> 65 (90 / 120 / 190) and +8 a cast, the Grasp 160 -> 200 (260 / 340 / 520), and
   the guards' blows level with the ray (140 -> 160, 190 at level 3, 240 at level 6; they never levelled).
 
+**2026-12-08, the Gargoyle's Shatter and Awakening reworked** (the user's): the Gargoyle always throws its own 4 shards
+with its statues', awake statues shatter where they fly, and Awakening brings the statues up to 4 (the missing ones
+dropped round the player, each a Stone Ward blow, waking as they land). No number changed. Normal player, level 1
+38:09 (29 downs) -> 36:52 (15), level 6 31:31 (6) -> 31:43 (4); pro 36:21 -> 36:02 and 30:37 -> 30:29; noob 40:25 ->
+39:07 and 32:43 -> 32:46. The gain is Awakening's (215,000 -> 262,000 dealt at level 1, normal): its own shards cut
+from 4 to 3 changed nothing measurable (36:55). Before it, more than half of a level 1 bot's Awakenings found 2
+statues or fewer (a fifth none, when one was dropped), so the old ultimate was weak early; at level 6 the bot stands
+its 8 nearly every cast and the top-up never fires. That tied the Gargoyle with the Minotaur (37:06) and the Lich
+(36:35) at level 1, so its charge went 90 -> 96 kills (levels 1 to 3; levels 4 and 6 keep 78 and 75), measured
+against the other levers at level 1, normal: the swoop's 260 -> 190 only 37:19 (early bodies die to a swoop either
+way), 10 -> 7 s nothing (36:50), charge 95 37:30, 96 37:15, 97 38:19, 100 38:31, 105 38:37, 115 40:20 (a step this
+small is inside the run's noise). **The Gargoyle must beat the Witch clearly, not tie her** (the user's): her heals on
+teammates, statues and turrets count for nothing solo, so a tie here is a Witch ahead in a party. Every class run
+again on the same code (the Witch's splash now heals herself), normal level 1: Human 39:28, Witch 38:52, Gargoyle
+37:15, Minotaur 37:06, Lich 36:17; pro 38:41, 36:54, 36:30, 36:25, 36:20; noob 39:20, 40:18, 39:09, 38:48, 36:59.
+Level 6, normal: 32:42, 32:30, 31:43, 31:26, 30:34 (the Gargoyle's charge there is its own 75, unchanged).
+
+**2026-12-08, the Mandrake placed and the ladder spaced.** The Mandrake came in at 29:12 with no downs (level 1,
+normal): twelve pods never fell, all were level 4 by wave 25 and the class then had nothing to buy (20,000 Gold spent
+where the others spend 48,000), so it outran the Lich by seven minutes. **A pod either outlives its biters or not, and
+the run jumps by three minutes between the two** (about 30:00 against 34:30 at level 6, flipped by 4 kills of charge
+or 15 health): a pod that kills its biters faster than they chew it stands for good and walls the player in, mended by
+every Overgrowth. A class balanced on that edge swings with any change, so the Mandrake sits well inside the other
+side, where pods are chewed down and planted again, as the plan has it ("health that monsters chew through", Gold the
+main limit): pod health 160 -> 80 with no level adding health, at most 8 pods (12; the statues' number: 12 gave a pro
+35:15 at level 1), feeding 60 / 120 / 220 -> 300 / 700 / 1,500 Gold, planting on the Stone Ward's climb (step 6 ->
+8, growth 1), the thorns' level line 16 / 17 / 17 / 18 / 18 / 19 (up to 32 before; 18 at level 6 was 33:00, 19 32:11, the
+steps are that coarse), spit reach 34 to 42 as before, Overgrowth 90 -> 105 kills (92 at level 4, 76 at level 6).
+The bot keeps Big Bite's next price in hand (a 1 s cooldown spent every coin on pods and Big Bite was cast 40 times
+instead of 63). Its parts at level 1 before the pods were cut: no ultimate 44:19, the ultimate alone 40:13, both
+34:53, pods that deal nothing 39:04; the giant itself is worth about a minute, mending every pod the rest.
+
+Five of the eight pairs of neighbours were under 40 s apart before (the Gargoyle and the Minotaur 9 s at level 1, the
+Human and the Witch 12 s at level 6), so the ladder was spaced from the free Human down, with the charge of each ultimate as the lever (a damage figure 20% higher moved a run 10 s;
+a charge 12% shorter 30 s to 50 s): Doomsday 100 -> 84 kills (75 at level 4, 66 at level 6) and Corpse Lance's top
+spikes 190 -> 245 (the Lich's level 6 does not go under about 30:08 by its own numbers), Frenzy 90 -> 85 (70, 55),
+Shatter's top shard 105 -> 110, the Cauldron's boil 30 -> 31 at level 1 and 45 -> 40 from level 4, the Orbital
+Cannon's level 6 charge 85 -> 96 (the Human's levels were worth the most, 6:46 from level 1 to 6).
+
+The runs, normal player (before: the day's earlier numbers above):
+
+| Class | Level 1 before | Level 1 after | Level 6 before | Level 6 after |
+| --- | --- | --- | --- | --- |
+| Human | 39:28 (99) | 39:28 (99) | 32:42 (36) | 33:53 (46) |
+| Witch | 38:52 (136) | 38:42 (124) | 32:30 (28) | 33:10 (35) |
+| Mandrake | 29:12 (0) | 38:04 (56) | 26:59 (0) | 32:11 (4) |
+| Gargoyle | 37:15 (20) | 37:15 (20) | 31:43 (4) | 31:35 (3) |
+| Minotaur | 37:06 (93) | 36:34 (87) | 31:26 (44) | 30:54 (37) |
+| Lich | 36:42 (102) | 35:34 (92) | 30:34 (39) | 30:15 (38) |
+
+Pro, level 1: 38:41, 36:47, 36:51, 36:30, 34:55, 34:39; level 6: 33:12, 30:54, 31:12, 30:25, 29:41, 29:35 (the Witch
+ties the Mandrake and the Gargoyle: a pro gets the most from the classes that aim). Noob, level 1: 39:20, 39:14,
+38:53, 39:09, 38:04, 36:44; level 6: 34:19, 34:38, 34:59, 32:45, 31:54, 32:29 (the Mandrake's noob is the weakest
+at level 6, below: the order breaks there by under 40 s but for it).
+
 ### What the tool does not show
 
+- **A noob Mandrake plants few pods**: the bot waits its 2.5 s on an ability with a 1 s cooldown, so it plants
+  about half a normal player's pods and a third of the free ones Overgrowth gives (0.35 s apart), where a real slow
+  player would still press E again and again. Its noob runs are the class's floor, not its usual play.
+- **Pods are planted 8 to 15 studs from a player who never moves.** In play the garden is left behind and chewed
+  more, or planted in a choke and chewed less; which side of the edge above a real garden is on is the player's.
 - **The player stands still**: a Bull Rush is dumped where it ends but its charger is back at the start; a Witch never
   walks into her ring; a Gargoyle never leaves its statues behind. Every class but the Gargoyle is hurt more here than
   in play, and the Gargoyle is hurt least of all: a body nearer a statue than the player bites it (the game's own rule,

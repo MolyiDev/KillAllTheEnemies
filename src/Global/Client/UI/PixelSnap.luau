@@ -16,11 +16,14 @@ type TTracker = {
 
 -- The trackers under each UIScale, so one that springs (a press's punch) updates only its own.
 local trackersUnder: { [UIScale]: { [TTracker]: boolean } } = setmetatable({}, { __mode = "k" }) :: any
+-- Each watched UIScale's Scale, read once a change: every tracker under one that springs works its product out again
+-- every frame, and a property read is an engine call (performance/18).
+local scaleValues: { [UIScale]: number } = setmetatable({}, { __mode = "k" }) :: any
 
 local function recompute(tracker: TTracker)
 	local scale = 1
 	for _, uiScale in tracker.Scales do
-		scale *= uiScale.Scale
+		scale *= scaleValues[uiScale] or uiScale.Scale
 	end
 	if scale ~= tracker.Scale() then tracker.Scale(scale) end
 end
@@ -30,8 +33,10 @@ local function watch(uiScale: UIScale): { [TTracker]: boolean }
 	if trackers then return trackers end
 	trackers = setmetatable({}, { __mode = "k" }) :: any
 	trackersUnder[uiScale] = trackers
+	scaleValues[uiScale] = uiScale.Scale
 	-- Disconnected with the UIScale when it is destroyed.
 	uiScale:GetPropertyChangedSignal("Scale"):Connect(function()
+		scaleValues[uiScale] = uiScale.Scale
 		for tracker in trackers do
 			recompute(tracker)
 		end

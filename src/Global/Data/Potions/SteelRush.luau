@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.SteelRush,
 	Name = "Steel Rush",
+	Enabled = true,
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.Heavy },
 	Description = "Cold and quick. Run faster while your skin turns to plate.",
 }

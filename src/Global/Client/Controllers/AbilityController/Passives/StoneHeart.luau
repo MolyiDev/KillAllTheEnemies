@@ -1,13 +1,12 @@
 -- The Stone Heart passive as every client sees it: a bitten statue knocked by the bite, chips of it flying into its
 -- biters' faces, and chips off a bitten Gargoyle the same way (Utils/statueFx). Steps the statues too, so they are
--- drawn with no Gargoyle kind's slot cast yet. And the class's flight: every Gargoyle showing its wings (their class
--- is the server's word: EquipmentWearController.ClassOf; SHOW / HIDE, AreMarksShown) flies on them instead of walking,
--- a stud off the floor as a Lich glides (BodyPoseController.Glide, winged: its wingbeat), its steps hushed. Every beat is
+-- drawn with no Gargoyle kind's slot cast yet. And Wing Flight: every body whose Movement look is Wing Flight (the
+-- server's word: EquipmentWearController.MovementOf) flies on its wings instead of walking, a stud off the floor as a
+-- glide goes (BodyPoseController.Glide, winged: its wingbeat), its steps hushed. Every beat is
 -- heard as its wings come down (Flap) and blows the floor's dust out under it as the stroke ends (Gust: wingsFx); a
 -- hop's or a push's hard stroke, a landing and a stop each have their cue, the statue's own wings' (Sounds.md, the
 -- Gargoyle class).
 local Players = game:GetService("Players")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
@@ -17,7 +16,6 @@ local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClie
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local statueFx = require(script.Parent.Parent.Parent.Parent.Utils.statueFx)
 local wingsFx = require(script.Parent.Parent.Parent.Parent.Utils.wingsFx)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local Cues = require(script.Parent.Parent.Cues)
 local Local = require(script.Parent.Parent.Local)
 local Types = require(script.Parent.Parent.Types)
@@ -59,15 +57,12 @@ local function wear(character: Model, isOn: boolean)
 	FootstepsController.Hush(character, isOn)
 end
 
--- The flight goes on every character whose class has this passive and shows its wings, and off one that no longer does.
+-- The flight goes on every character whose movement is Wing Flight, and off one whose movement no longer is.
 local function lookAtFlyers()
 	table.clear(seen)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		local class = DataCore.Classes.ById[EquipmentWearController.ClassOf(player)]
-		local passive = if class then class.Passive else nil
-		if not character or not passive or passive.Kind ~= "StoneHeart" then continue end
-		if not EquipmentWearController.AreMarksShown(player) then continue end
+		if not character or EquipmentWearController.MovementOf(player) ~= "WingFlight" then continue end
 		seen[character] = true
 		if flying[character] then continue end
 		flying[character] = true
@@ -89,7 +84,7 @@ local function voice(model: Model, cue: string, strength: number)
 	-- A cast holding the wings (clenched, or thrown wide over a roar): no beat is seen, so none is heard or drawn.
 	if BEATS[cue] and EquipmentWearController.AreWingsHeld(model) then return end
 	if sound then Cues.Play(sound, wingsFx.Back(root)) end
-	wingsFx.Cue(root, cue, strength)
+	wingsFx.Cue(root, cue, strength, EquipmentWearController.LookGlowOf(model, "GargoyleWings"))
 	if model == Local.Character and (cue == "Hop" or cue == "Land") then
 		GamepadController.Rumble(Tune.BUZZ * math.clamp(strength, 0.4, 1), Tune.BUZZ_SECONDS)
 	end

@@ -10,6 +10,12 @@ local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local thrownPieces = {}
 
+-- Rooms a piece thrown inside cannot leave (the lobby theatre's glass case): its sides bounce it back in, as a wall
+-- would; above and below are left to the floor. Flat boxes (X and Z), set by the place that has them; none in a match.
+-- A room IsHushed lands its bricks silently (the theatre with its sound off).
+export type TRoom = { Min: Vector2, Max: Vector2, IsHushed: boolean? }
+thrownPieces.Rooms = {} :: { TRoom }
+
 local Tune = table.freeze({
 	-- Nothing is thrown further than this from the camera.
 	RANGE = 120,
@@ -58,6 +64,8 @@ type TPiece = {
 	SinkUntil: number,
 	-- A hero's own bounce (ThrowHero; nil: Tune's), and until when it lies still before it sinks.
 	Hero: THero?,
+	-- The room it was thrown in, which it stays inside (thrownPieces.Rooms).
+	Room: TRoom?,
 	RestUntil: number,
 }
 
@@ -105,10 +113,24 @@ function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Inst
 	}
 end
 
+-- The room `position` is inside (thrownPieces.Rooms), or nil.
+local function roomAt(position: Vector3): TRoom?
+	for _, room in thrownPieces.Rooms do
+		local isInside = position.X >= room.Min.X
+			and position.X <= room.Max.X
+			and position.Z >= room.Min.Y
+			and position.Z <= room.Max.Y
+		if isInside then return room end
+	end
+	return nil
+end
+
 -- A pool of stud bricks sets this as its Landed. One bag for every pool, so SoundsCore's merge caps a wave dying
 -- together, wherever its bricks came from.
 function thrownPieces.BrickLanded(position: Vector3, bounces: number)
 	if bounces ~= 1 then return end
+	local room = roomAt(position)
+	if room and room.IsHushed then return end
 	SoundsCore.PlayWorldRandom(Tune.BRICK_SOUND_GROUP, Tune.BRICK_SOUND, position)
 end
 
@@ -141,6 +163,7 @@ local function throw(
 	local axis = random:NextUnitVector()
 	local angle = random:NextNumber(0, math.pi * 2)
 	mover.Joint.Transform = CFrame.fromAxisAngle(axis, angle) + position
+	local room = roomAt(position)
 	local size = mover.Size
 	local pieces = pool.Pieces
 	pieces[#pieces + 1] = {
@@ -159,6 +182,7 @@ local function throw(
 		SinkUntil = 0,
 		Hero = nil,
 		RestUntil = 0,
+		Room = room,
 	}
 	return pieces[#pieces]
 end
@@ -254,6 +278,21 @@ function thrownPieces.Step(pool: TPool, timeScale: number?)
 			local hero = piece.Hero
 			local velocity = piece.Velocity - fall
 			position += velocity * dt
+			local room = piece.Room
+			if room then
+				-- Off a side of its room: back on it, bounced back in.
+				local x, z = position.X, position.Z
+				local minX, maxX = room.Min.X + piece.Half, room.Max.X - piece.Half
+				local minZ, maxZ = room.Min.Y + piece.Half, room.Max.Y - piece.Half
+				if x < minX or x > maxX then
+					position = Vector3.new(math.clamp(x, minX, maxX), position.Y, z)
+					velocity = Vector3.new(-velocity.X * Tune.BOUNCE, velocity.Y, velocity.Z)
+				end
+				if z < minZ or z > maxZ then
+					position = Vector3.new(position.X, position.Y, math.clamp(z, minZ, maxZ))
+					velocity = Vector3.new(velocity.X, velocity.Y, -velocity.Z * Tune.BOUNCE)
+				end
+			end
 			-- Thrown off something tall, its floor may be further down than the last look reached.
 			if piece.Floor == -math.huge then
 				if now - piece.Born >= Tune.FALL_LIFE then

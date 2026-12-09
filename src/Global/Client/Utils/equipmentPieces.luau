@@ -53,6 +53,8 @@ local Fall = table.freeze({
 
 -- The name of the weld Attach puts on a piece's handle, by which a copy of a body tells its pieces from its own hats.
 local WELD_NAME = "EquipmentWeld"
+-- A piece whose attachment is this near its handle's middle across (studs) hangs in the middle: Spread leaves it.
+local SIDE_SLACK = 0.05
 -- The handle's attachment that says where a moving piece turns (build_models.luau), never the one it is worn by.
 local PIVOT_NAME = "Pivot"
 
@@ -65,7 +67,14 @@ export type TPiece = {
 	BodyAttachment: Attachment?,
 	-- Where a piece that turns on a joint turns (a tail bone, a jaw: EquipmentWearController's Joints), in the handle.
 	Pivot: Attachment?,
-	Weld: Weld?,
+	-- A Motor6D, its C1 the piece's rest: what moves it every frame writes its Transform (Move).
+	Weld: Motor6D?,
+	-- Where the cosmetics locker's ADJUST moves it, in its body attachment's space (EquipmentCore.AdjustFrame, its
+	-- Spread along its side in): the weld's C0 past the attachment, which code that welds a piece elsewhere (a crown or a
+	-- jar riding the root) carries on.
+	Adjust: CFrame,
+	-- Which side of the body attachment it hangs (-1 the body's left, 1 its right, 0 the middle): where Spread moves it.
+	Side: number,
 	-- The mesh's own scale, as it rests, and the handle's size (what a handle with no SpecialMesh is scaled by).
 	BaseScale: Vector3,
 	BaseSize: Vector3,
@@ -84,7 +93,7 @@ function equipmentPieces.Clone(item: TData.TEquipment): { Accessory }
 	return equipmentPieces.CloneModel(item.ModelName)
 end
 
--- The same by the model's name in ReplicatedStorage.Models.Equipment (a class's mark: TClass.Marks).
+-- The same by the model's name in ReplicatedStorage.Models.Equipment (a look's: EquipmentCore.TLook.ModelName).
 function equipmentPieces.CloneModel(modelName: string): { Accessory }
 	-- Looked up here, not waited for at require: every screen that draws a picture requires this module.
 	local models = ReplicatedStorage:FindFirstChild("Models")
@@ -147,6 +156,9 @@ local function pieceOf(accessory: Accessory): TPiece?
 		BodyAttachment = nil,
 		Pivot = pivot,
 		Weld = nil,
+		Adjust = CFrame.identity,
+		-- Its handle hangs the other way from the attachment it is worn by.
+		Side = if math.abs(attachment.Position.X) < SIDE_SLACK then 0 else -math.sign(attachment.Position.X),
 		BaseScale = if mesh then mesh.Scale else Vector3.one,
 		BaseSize = handle.Size,
 	}
@@ -178,29 +190,67 @@ local function fit(accessory: Accessory, scale: number)
 end
 
 -- Welds `accessory` to `body` by its attachment and parents it to `parent` (under the body), grown to the body's own
--- size. The weld is the handle's own child, so moving the piece is writing its C1; nil when the body has no such
--- attachment.
-function equipmentPieces.Attach(body: Model, accessory: Accessory, parent: Instance): TPiece?
-	local scale = equipmentPieces.BodyScale(body)
+-- size times `size` (ADJUST's), moved by `adjust` (ADJUST's, in the body attachment's space) and `spread` studs out to
+-- its side. The weld is the handle's own child, a Motor6D, so moving the piece is writing its Transform: a C1 write
+-- solves the whole body's assembly again (4.7 us on a dressed stage copy of 51 parts, Transform 0.23 us; a dress of
+-- 32 moving pieces spent 0.8 ms a frame on C1, performance/18). Nil when the body has no such attachment.
+function equipmentPieces.Attach(
+	body: Model,
+	accessory: Accessory,
+	parent: Instance,
+	adjust: CFrame?,
+	size: number?,
+	spread: number?
+): TPiece?
+	local scale = equipmentPieces.BodyScale(body) * (size or 1)
 	if math.abs(scale - 1) > 1e-3 then fit(accessory, scale) end
 	local piece = pieceOf(accessory)
 	if not piece then return nil end
 	local bodyAttachment = findBodyAttachment(body, piece.Attachment.Name)
 	if not bodyAttachment then return nil end
 	local bodyPart = bodyAttachment.Parent :: BasePart
+	local moved = (adjust or CFrame.identity) * CFrame.new(piece.Side * (spread or 0), 0, 0)
 
-	local weld = Instance.new("Weld")
+	local weld = Instance.new("Motor6D")
 	weld.Name = WELD_NAME
 	weld.Part0 = bodyPart
 	weld.Part1 = piece.Handle
-	weld.C0 = bodyAttachment.CFrame
+	weld.C0 = bodyAttachment.CFrame * moved
 	weld.C1 = piece.Attachment.CFrame
 	weld.Parent = piece.Handle
 	piece.BodyAttachment = bodyAttachment
 	piece.Weld = weld
+	piece.Adjust = moved
 	accessory.Parent = parent
 
 	return piece
+end
+
+-- Moves `piece` (already on a body) where ADJUST's `adjust` and `spread` put it and grows it `ratio` times (the size ADJUST asks
+-- against the size it was put on at), writing only its weld and its mesh: a slider dragged moves it every frame, where
+-- putting it on again cloned and repainted it each time.
+function equipmentPieces.Readjust(piece: TPiece, adjust: CFrame, ratio: number, spread: number)
+	local weld, bodyAttachment = piece.Weld, piece.BodyAttachment
+	if not weld or not bodyAttachment then return end
+	if math.abs(ratio - 1) > 1e-4 then
+		local handle = piece.Handle
+		if piece.Mesh then
+			piece.Mesh.Scale *= ratio
+		else
+			handle.Size *= ratio
+		end
+		piece.BaseScale *= ratio
+		piece.BaseSize *= ratio
+		for _, child in handle:GetChildren() do
+			if child:IsA("Attachment") then
+				child.Position *= ratio
+			end
+		end
+		weld.C1 = piece.Attachment.CFrame
+	end
+	local moved = adjust * CFrame.new(piece.Side * spread, 0, 0)
+	weld.C0 = bodyAttachment.CFrame * moved
+	piece.Adjust = moved
 end
 
 -- How long a piece takes to land and settle, and to leave.
@@ -222,14 +272,16 @@ local function pose(piece: TPiece, offset: Vector3, spinDeg: number, scale: Vect
 	local own = piece.Attachment.CFrame
 	local moved = CFrame.new(offset) * CFrame.Angles(0, math.rad(spinDeg), 0)
 	weld.C1 = CFrame.new(own.Position * scale) * own.Rotation * moved:Inverse()
+	-- Its way on and off is written to the C1 (a few frames, scaled about its spot): a joint's Transform is let go.
+	weld.Transform = CFrame.identity
 end
 
 -- Holds `piece` moved by `moved` (in its spot's space: the body attachment's), as a joint turns it; identity is its
--- rest. Writes its weld only.
+-- rest. Writes its weld's Transform only (its C1 stays at rest: Attach).
 function equipmentPieces.Move(piece: TPiece, moved: CFrame)
 	local weld = piece.Weld
 	if not weld then return end
-	weld.C1 = piece.Attachment.CFrame * moved:Inverse()
+	weld.Transform = moved
 end
 
 -- Holds `piece`, already drawn at `scale` (MoveScaled's), moved by `moved` about `about` as MoveScaled would, writing
@@ -237,7 +289,9 @@ end
 function equipmentPieces.MoveAt(piece: TPiece, moved: CFrame, about: Vector3, scale: Vector3)
 	local weld = piece.Weld
 	if not weld then return end
-	weld.C1 = CFrame.new(about * (scale - Vector3.one)) * piece.Attachment.CFrame * moved:Inverse()
+	-- The C1 it would take (shifted * own * moved:Inverse()) as a Transform over its rest C1 (own).
+	local own = piece.Attachment.CFrame
+	weld.Transform = moved * own:Inverse() * CFrame.new(-about * (scale - Vector3.one)) * own
 end
 
 -- Holds `piece` moved by `moved` as Move does, its mesh scaled by `scale` (per axis, in its handle's own axes) about
@@ -331,7 +385,7 @@ end
 function equipmentPieces.Strip(body: Model)
 	-- GetDescendants is a copy of the list: a piece destroyed in the loop is safe.
 	for _, weld in body:GetDescendants() do
-		if weld.Name ~= WELD_NAME or not weld:IsA("Weld") then continue end
+		if weld.Name ~= WELD_NAME or not weld:IsA("JointInstance") then continue end
 		local accessory = weld:FindFirstAncestorOfClass("Accessory")
 		if accessory then accessory:Destroy() end
 	end

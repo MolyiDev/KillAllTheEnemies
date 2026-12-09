@@ -3,9 +3,7 @@
 -- screen's middle: the class's name and rarity tag, the art behind the avatar (his two rings, or a Showcase look), the
 -- floor, and the player's own avatar standing on it as the class would draw it (its size, its marks: the Minotaur's
 -- horns and tail, and how it carries itself: the Lich's glide, the Witch's broom, the Gargoyle's flight on its beating
--- wings, each drawn off by SHOW / HIDE) in the looks it wears now (classAvatar), still until the player turns it
--- (avatarTurntable).
-local Players = game:GetService("Players")
+-- wings) in the looks it wears now (classAvatar), still until the player turns it (avatarTurntable).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -14,10 +12,11 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
-local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
 local avatarTurntable = require(script.Parent.Parent.Parent.Parent.Utils.avatarTurntable)
 local classAvatar = require(script.Parent.Parent.Parent.Parent.Utils.classAvatar)
+local EquipmentController = require(script.Parent.Parent.Parent.EquipmentController)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
@@ -70,6 +69,16 @@ export type TShown = {
 
 local Stage = {}
 
+-- What a preview of `class` wears of what it comes with: its own parts whether it is owned yet or not (the card shows
+-- what buying it gives), its bundle's looks only once owned (the class's Gems price never buys them).
+local function wearsFor(class: TData.TClass): (EquipmentCore.TLook) -> boolean
+	return function(look: EquipmentCore.TLook): boolean
+		local cosmetic = look.Cosmetic
+		if cosmetic and cosmetic.Class == class.Name then return true end
+		return EquipmentController.Owns(look)
+	end
+end
+
 -- A class rarity's colour, word, and whether its tag is lettered in ink (Theme's).
 Stage.RARITIES = Theme.Rarities
 
@@ -100,46 +109,46 @@ function Stage.Build(
 	local rarity = vide.derive(function()
 		return Stage.RARITIES[classOf().Rarity]
 	end)
-	-- The class on show's copy in the looks worn now, made again as the class, the looks or the avatar change (a look
-	-- or a piece put on from the equipment page shows here); the last one is destroyed, and so is the copy once the
-	-- screen is no longer drawn: a gliding or seated one is posed every frame (BodyPoseController, rideFx), and the
-	-- screen takes a fresh avatar each time it opens.
+	-- The class on show's avatar. On the class worn it is the equipment page's own (WornCopy), so changing tabs never
+	-- changes it; on another class a copy of its own in what is worn now as a change to that class would leave it
+	-- (EquipmentCore.ChangeClass, through wearsFor; in its saved colours: EquipmentController.FillSaved), made again as
+	-- the class, the look or the avatar change, destroyed as it is replaced and once the screen is no longer drawn: a
+	-- gliding or seated one is posed every frame (BodyPoseController, rideFx), and the screen takes a fresh avatar each
+	-- time it opens.
 	local avatar = source(nil :: Model?)
-	-- The copy's marks, kept while they are taken off it so they go with it.
-	local marks = source(nil :: Folder?)
+	-- What it wears: the worn dress, or another class's preview of it (its aura is the stage's to wear).
+	local dressed = source(nil :: EquipmentCore.TDress?)
+	-- Whether the avatar is this stage's own, to destroy (never the equipment page's).
+	local isOwn = false
 	vide.effect(function()
 		local base = if shown.Drawn() then state.Avatar() else nil
 		local class = classOf()
-		local looks = state.WornLooks()
-		-- The broom also seats the body and the wings fly it, so drawing them off takes a fresh copy (marks only come
-		-- off, below).
-		local isMountHidden = classAvatar.IsMounted(class) and state.HiddenMarks()[class.Id] == true
+		local dress = state.WornDress()
+		local worn = state.WornCopy()
+		local wornClass = DataCore.Classes.ById[state.EquippedClass()]
 		vide.untrack(function()
-			local old, oldMarks = avatar(), marks()
-			local copy, copyMarks = nil, nil
-			if base then
-				copy, copyMarks = classAvatar.Dress(base, class, isMountHidden)
-				classAvatar.PutOn(copy, looks)
+			local old, wasOwn = avatar(), isOwn
+			local copy = nil
+			isOwn = false
+			dressed(dress)
+			if base and worn and worn.Class == class.Id then
+				copy = worn.Copy
+			elseif base then
+				copy = classAvatar.Dress(base, class)
+				local shownDress = if dress then EquipmentCore.CloneDress(dress) else EquipmentCore.EmptyDress()
+				EquipmentCore.ChangeClass(shownDress, wornClass, class, wearsFor(class))
+				EquipmentController.FillSaved(shownDress)
+				classAvatar.PutOn(copy, shownDress)
+				dressed(shownDress)
+				isOwn = true
 			end
-			vide.batch(function()
-				avatar(copy)
-				marks(copyMarks)
-			end)
-			if oldMarks then oldMarks:Destroy() end
-			if old then old:Destroy() end
+			avatar(copy)
+			if old and wasOwn then old:Destroy() end
 		end)
 	end)
-	-- Drawn off the copy as the class's players' bodies draw them (TProfile.HiddenMarks), the copy and its turn kept.
-	vide.effect(function()
-		local folder, copy = marks(), avatar()
-		local isHidden = state.HiddenMarks()[classOf().Id] == true
-		if not folder or not copy then return end
-		folder.Parent = if isHidden then nil else classAvatar.WornFolder(copy)
-	end)
 	vide.cleanup(function()
-		local lastMarks, last = marks(), avatar()
-		if lastMarks then lastMarks:Destroy() end
-		if last then last:Destroy() end
+		local last = avatar()
+		if last and isOwn then last:Destroy() end
 	end)
 
 	local view, celebrateAvatar = avatarTurntable.Build({
@@ -152,8 +161,15 @@ function Stage.Build(
 			DropFrom = Arrive.AVATAR_FROM,
 		},
 		HasFloorRing = isRings,
-		Hover = function(copy: Model): number
-			return BodyPoseController.HoverOf(copy) + rideFx.HoverOf(copy)
+		Hover = classAvatar.HoverOf,
+		Accent = function(): Color3
+			return rarity().Accent
+		end,
+		Aura = function()
+			return classAvatar.AuraOf(dressed())
+		end,
+		Key = function(): string
+			return tostring(classOf().Id)
 		end,
 	})
 	local grown = function(): number

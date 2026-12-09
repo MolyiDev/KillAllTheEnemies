@@ -1,4 +1,4 @@
--- The Poison Flask's throw in code, sampled each frame (Animations.md 15 and 22: keys and a spring, nothing snaps):
+-- The Potion Flask's throw in code, sampled each frame (Animations.md 15 and 22: keys and a spring, nothing snaps):
 -- held up in the right hand before the chest, upright, its tag to the eyes, swaying a little and sloshing; each throw
 -- a snap up past the shoulder and over, the flask leaving the hand at the release key (FlaskCore RELEASE, so every side
 -- starts its flight on the same beat), the hand following through low, dropping to the hip for the next flask and

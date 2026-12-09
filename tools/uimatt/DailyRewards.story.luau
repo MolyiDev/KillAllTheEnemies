@@ -17,7 +17,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyRewardsController.Screen)
 local Shell = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DailyController.Shell)
@@ -180,7 +180,7 @@ return {
 				state.IsClaimable(false)
 				state.ClaimedDay(day)
 				state.ClaimedGems(gems)
-				state.ClaimedGun(if moment == "Prize" then EGunsIds.M107 else 0)
+				state.ClaimedGun(if moment == "Prize" then EWeaponsIds.M107 else 0)
 				state.ClaimedAt(math.max(now, at + 0.14))
 			end
 			if isAnswered and not isReleased and now >= state.ClaimedAt() and gems > 0 then

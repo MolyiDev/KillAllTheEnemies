@@ -1,6 +1,6 @@
 -- The Doom passive as every client sees it (Utils/doomFx): the crystal skull over the body each Lich has marked,
--- flying on to the next when the mark moves and bursting when its body is killed, and the glide every Lich moves on
--- instead of walking, silent (their class is the server's word: EquipmentWearController.ClassOf). Its soul fire is the
+-- flying on to the next when the mark moves and bursting when its body is killed, and the glide, silent, of every body
+-- whose Movement look is Glide (the server's word: EquipmentWearController.MovementOf). Its soul fire is the
 -- Lich Aura, worn by whoever picks it in the Aura slot (EquipmentWearController), stepped here with the rest of doomFx.
 -- The skulls of a Doomsday's line are doomFx's too, said by the Doomsday kind.
 local Players = game:GetService("Players")
@@ -12,7 +12,6 @@ local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local doomFx = require(script.Parent.Parent.Parent.Parent.Utils.doomFx)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Bodies = require(script.Parent.Parent.Bodies)
 local Cues = require(script.Parent.Parent.Cues)
@@ -38,14 +37,12 @@ local function wear(character: Model, isOn: boolean)
 	FootstepsController.Hush(character, isOn)
 end
 
--- The look goes on every character whose class has this passive, and off one that no longer does.
+-- The glide goes on every character whose movement is Glide, and off one whose movement no longer is.
 local function lookAtGliders()
 	table.clear(seen)
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
-		local class = DataCore.Classes.ById[EquipmentWearController.ClassOf(player)]
-		local passive = if class then class.Passive else nil
-		if not character or not passive or passive.Kind ~= "Doom" then continue end
+		if not character or EquipmentWearController.MovementOf(player) ~= "Glide" then continue end
 		seen[character] = true
 		if worn[character] then continue end
 		worn[character] = true

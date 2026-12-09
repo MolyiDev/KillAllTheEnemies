@@ -2,8 +2,10 @@
 
 The COLORS pass (game pass 2108415804, 199 Robux, `ColorsCore.PASS`) lets a player repaint a look's colour slots in any
 of 32 swatches. The Witch Hat was the first paintable look; on 2026-12-07 every piece of equipment followed (section 4).
-The champions' crowns followed the same day (the user's: "just like all the others accessories"); the class marks are
-left out on purpose. This plan is what was done, model by model, and what is still open (section 2's items marked
+The champions' crowns followed the same day (the user's: "just like all the others accessories"), and on 2026-12-08 the
+Minotaur's Horns and Bull Tail (the user's: "the horns and tail should be able to be changed colors"), then the Lich
+Crown and the Stone Wings ("should also be color changable"): the classes' own parts, cosmetics since the cosmetics
+rework, so they needed no save or wire of their own. This plan is what was done, model by model, and what is still open (section 2's items marked
 **open**).
 
 ## 1. How it works today (read this before touching it)
@@ -16,7 +18,7 @@ left out on purpose. This plan is what was done, model by model, and what is sti
 | The paint map | `Assets/models/Equipment/paint_map.py` -> `src/Global/Client/Utils/paintMaps/<Model>.luau` | from the UPLOADED texture: every pixel's slot and tone (or slot 0, kept: `PAINT_FIXED`), its height on the model (the paint wave), the uploaded emissive mask's id |
 | Drawing | `src/Global/Client/Utils/lookPaint.luau` | `Paint` (shared paintings for worn copies), `Live` (the classes screen's stage, the paint wave) |
 | Who is painted | `EquipmentWearController`'s paint pass | the nearest 16 x the graphics scale looks, 4x within 40 studs, 2x past, the rest in their own colours |
-| The screen | `src/Lobby/Client/Controllers/EquipmentController` (UI.md, "COLORS: painting a cosmetic on the same page") | COLORS / DONE beside OVERLAP (every look has OVERLAP, a piece's own too), the swatch grid, the slot rows, RANDOM, RESET, the try-on without the pass |
+| The screen | `src/Lobby/Client/Controllers/EquipmentController` (UI.md, "COLORS: painting a cosmetic on the same page"; since 2026-12-08 the locker's COLORS tab, `Locker/Colors`) | COLORS / DONE across its row (OVERLAP, beside it until 2026-12-08, was taken out), the swatch grid, the slot rows, RANDOM, RESET, the try-on without the pass; in the locker the picker, the gradient's MIDDLE and BLEND as fields with a reset each, and RECENT, the last colours picked, so one colour goes on every bone exactly (2026-12-09) |
 
 Engine facts that decide the design (measured 2026-12-07; CLAUDE.md has them too):
 
@@ -60,11 +62,14 @@ Engine facts that decide the design (measured 2026-12-07; CLAUDE.md has them too
    plain part): look at a painted crystal in a playtest by eye.
 5. **Tricks that write glow** (done). `EquipmentTricksController/Local` keys a glow by handle and writes it to whatever
    appearance the handle wears each frame, and `lookPaint` hands the glow on at every swap (wear and restore: a flare
-   at 3 carried onto the painting and 5 back onto the own one, measured). `Crown.luau` still caches its surfaces: it
-   is the Lich's class mark, which is not paintable.
+   at 3 carried onto the painting and 5 back onto the own one, measured). The Lich Crown's and the Stone Wings' own
+   glows (`Crown.luau`, `Wings.luau`: a breath, a flare, a pulse on every downstroke) are written the same way since
+   2026-12-08, the handle's appearance looked up at each write: they cached the surfaces they were built with, which a
+   painting takes off.
 6. **Budget** (done): the worst case at the top graphics level is 26 looks all the Spider Legs' 256 x 80 at 4x (32.5
    MiB) plus every glowing mask (4.8 MiB) and the classes screen's own (1.25 MiB): 38.6 MiB of the 78 MiB. No piece
-   needs 2x up close. Recount for a texture past 256 x 80 (`EquipmentWearController`'s Tune).
+   needs 2x up close. Recount for a texture past 256 x 80 (`EquipmentWearController`'s Tune). Recounted for the Stone
+   Wings' 256 x 112 (2026-12-08): 26 of them at 4x are 45.5 MiB, 51.7 MiB with the masks and the stage's.
 7. **Slots on the screen** (done): the Spider Legs, Silk Boots, Hip Pack and Phylactery have four; four rows fit above DONE at the phone's
    density (`PaintPiece-phone-density.png`). A look with fewer than the most no longer asks its
    hidden rows for a colour (it threw on the Rex Skull's one slot). A piece's own look has OVERLAP too (2026-12-07), so
@@ -118,8 +123,9 @@ Engine facts that decide the design (measured 2026-12-07; CLAUDE.md has them too
 Every texture below was downloaded from its upload and matched its export pixel for pixel, so no model was uploaded
 again: only `paint_map.py` was run. Slots are named in each generator's `PAINT` (`paint_slot` in `make_equipment.py`
 makes one slot of several ramps that share tones). Offline sets: each kit's `preview/<kit>/colors/<Model>.png` under
-`Assets/models/Equipment/blocky` (`knight`, `rex`, `brood`, `phylactery`, `trophy`), the Spider Legs' wave filmed on
-its meshes in `preview/brood/colors/wave/`.
+`Assets/models/Equipment/blocky` (`knight`, `rex`, `brood`, `phylactery`, `trophy`, `horns`, `tail`, `crown`,
+`wings`), the Spider Legs' wave filmed on its meshes in `preview/brood/colors/wave/`, the horns', tail's, crown's and
+wings' in `preview/<kit>/colors/wave/`.
 
 | Model | Look | Slots (key tone) | Fixed | Notes |
 | --- | --- | --- | --- | --- |
@@ -137,7 +143,10 @@ its meshes in `preview/brood/colors/wave/`.
 | ChampionCrownKills / Wave / Both | cosmetic (leaderboard) | METAL (METAL 3, the board's own), STONES (GEM 4), INLAY (ENAMEL 3), BEADS (ENAMEL 1) | none | each way's own ramps (`make_champion.py`'s WAYS), so the three maps differ only in tones; the beads are the enamel's pale pair, a slot of their own (in the inlay's, a light pick squeezed them into it); the stones glow in the picked colour. Each crown still comes in its board's colour |
 | LichAura | cosmetic (aura, no model) | FIRE (`VIOLET`: fire, wisps, smoke, mist, light, glide bursts), SOULS (`SOUL`: the soul fire's tips, motes) | none | `auraPaint`: no texture, so a slot is a colour family of its kit moved by `fxPaint` (each colour with the family of nearest hue); the card shows `passive_doom_white` tinted by FIRE (`TCosmetic.PaintPicture`). Filmed: `Assets/effects/lich/preview_glide.sh painted_*` |
 | KillsAura / WaveAura / GrandAura | cosmetic (aura, leaderboard) | Kills: FIRE (`R_RED`), EMBERS (orange); Wave: SPRAY (`B_CYAN`), SEA (`B_DEEP`: one key left the sea and its smoke blue); Grand: FIRE (`P_VIOLET`), RUNES (`P_PINK`, the motes too) | none | as the Lich's; the cards keep their emblems (a tinted trophy or flag says nothing). Filmed: `Assets/effects/leaderboards/preview_aura.sh`. The leaderboard statues' auras are never painted |
-| Horns, BullTail, LichCrown | class marks (`TClass.Marks`), not looks | none | | a mark is no look: painting one needs its own save and wire, and the Lich crown's `Crown.luau` caches its surfaces. A decision for the user |
+| Horns | cosmetic (the Minotaur's own) | HORN (HORN 1: the front by the root), BAND (GOLD 1) | none | one slot from the burr to the black point; keyed on HORN 2 a red came out salmon. A light pick (White) squeezes the whole ramp, so the point's dark goes with it, as on every slot (fixing the dark tones would leave brown shade on a painted horn) |
+| BullTail | cosmetic (the Minotaur's own) | TAIL (HIDE 1: the side that looks back, what a player sees), TUFT (HAIR 1), METAL (BRONZE 2, with the tuft's gold band) | none | keyed on the side's HIDE 2 a red was coral from behind; previews from behind (`PAINT_ANGLES`) |
+| LichCrown | cosmetic (the Lich's own) | BONE (BONE 2: the tusks), IRON (IRON 2: the band, crests, blades), GOLD (GOLD 1), SOUL (VIOLET 2: the crystal's belly, the stones, the tusks' points) | none | the soul glows in the picked colour (`PAINT_GLOWS`), and **its fire follows it** (`TCosmetic.Glow`, `EquipmentCore.GlowOf`): `Crown.Paint` moves the points' flames, the halo, the wake, the flares, the souls flying in and its light through `fxPaint` (`lichFx.VIOLET` the key), on players and on the classes screen's stage (`EquipmentWearController.Stage` / `StageGlow`). Filmed: `Assets/effects/lich/preview_crown.sh` with `PAINT=<hex>` (`preview/crown/painted_e8323c/`; the texture stays its own there). The Lich Aura round the body is its own cosmetic, painted on its own |
+| GargoyleWings (Stone Wings) | cosmetic (the Gargoyle's own) | SKIN (SLATE 3), BONES (STONE 3: arm, fingers, roots), CLAWS (HORN 1), GEM (AMBER 2: the stone in each wrist) | none | the gem glows in the picked colour, and the amber motes its strokes beat off with it (`wingsFx.Cue`'s glow, from `EquipmentWearController.LookGlowOf` in the Stone Heart passive; `gargoyleFx.Painted`); the claws' pale trails and the dust are stone and stay. Lent for a cast, the wings are in their own colours. Previews from behind (`PAINT_ANGLES`) |
 
 ## 5. What a new paintable model must never do
 

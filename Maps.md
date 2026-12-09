@@ -10,9 +10,9 @@
 How an arena map is made, learned on the Easy map (`maps/Easy.*`, 2026-10-23) in five rounds of feedback. Each rule
 below cost a round. Read it before touching `tools/arena/` or building the Hard map.
 
-Sections 8 to 10 are this game's own: the Lobby place's world (the plaza, the shooting range), how to read, render
-and build in it, the order of work that would have saved four rounds, and the AFK place's map, made from the lobby's
-by a tool. Read section 9 before changing anything under the lobby's `Workspace.Lobby.Map`, section 10 before changing
+Sections 8 to 14 are this game's own: the Lobby place's world (the plaza, the shooting range), how to read, render
+and build in it, the order of work that would have saved four rounds, the AFK place's map, made from the lobby's
+by a tool, the show rooms the classes and weapons screens' cameras go to, and the SHOP's theatre. Read section 9 before changing anything under the lobby's `Workspace.Lobby.Map`, section 10 before changing
 the AFK place's.
 
 ## 1. Where a map lives
@@ -481,3 +481,195 @@ python3 tools/lobby/leaderboards_push.py /tmp/boards.json    # Edit, no playtest
   their effects too"): the client took a champion the moment it was named, and one whose parts or joints had not
   arrived stood bare and still for good. Statue now waits for its root, head, chest, hands and six joints with both
   ends (`isComplete`), and the server sends the body Persistent, as the boards are.
+
+## 12. The dressing room (2026-12-08)
+
+Where the camera goes while the classes screen is up (its CLASSES, EQUIPMENT and COSMETICS pages), so the avatar is
+seen in the world, aura, glide, broom and all, as Survive a Million Monkeys' classes screen stands its avatar on a lit
+pedestal. The user's two rules: **the player stays in the plaza** (only the camera moves, and the avatar on the
+pedestal is a copy on that client alone), and **it is a place of its own in the map's style**, not the results
+elevator. It is in neither place's Workspace: a model Rojo maps to `ReplicatedStorage.Models.DressingRoom` (Lobby and
+AFK), which `Lobby/Client/Utils/dressingRoom` clones far from both maps (`Tune.PLACE`, y 250, z 4000) and parents only
+while the screen is up, so the AFK world has it with no change to its layout (section 10) and nothing streams.
+
+```
+python3 tools/lobby/dressing_room.py research/afk/current.json Assets/models/Lobby/DressingRoom/room.json   # "z-fights: 0, loose: 0"
+python3 Assets/effects/dressingroom/make_dressing_room_effects_rbxmx.py        # the kit (and with --local, for ror)
+lune run tools/lobby/dressing_room.luau Assets/models/Lobby/DressingRoom/room.json \
+    Assets/models/Lobby/DressingRoom/DressingRoom.rbxm Assets/effects/dressingroom/dressing_room_effects.rbxmx
+Assets/models/Lobby/DressingRoom/preview.sh                                    # offline, from the screen's camera
+```
+
+- **The camera, the cut and the lights are `Lobby/Client/Utils/showRoom`'s** (since section 13): one show room is up
+  at a time, and asked for another the cut goes to black, gives the first back and takes the second, so the classes
+  and weapons screens hand the camera between rooms. `dressingRoom` keeps only what stands on its disc, its framing
+  (with `SetCenter`, the avatar's place across the page, eased) and its drop.
+- **What it is**: a studded floor and walls in the plaza's greys, pilasters with cream strips and a blue line round
+  the walls (the range's vocabulary), the plaza's green floor lines leading from the camera to the pedestal and closing
+  behind it, a dark niche framed in blue neon behind the avatar with a square ring of the accent in it, the plaza's
+  planters lifted either side (read from a dump, never rebuilt), and a round two-tier pedestal: rings of the accent
+  round each tier, a pool of it on the floor, a studded disc the avatar stands on, which turns with it. A shaft of
+  light (two FaceCamera Beams) and a SpotLight fall on it from a truss over the top of the picture. No roof: it is lit
+  by the lobby's own noon, as the plaza is.
+- **The code finds pieces by name** (`dressing_room.py`'s header): `Origin`, `Pedestal.Disc`, the `Accent*` parts,
+  the `Run*` floor lines, `Rig.Light` (attachments `Top`, `Bottom`, the SpotLight), `Rig.Feet` (where the kit rides).
+  **Rojo's copy keeps no PrimaryPart**: the code places the room by its `Origin` (its pivot was otherwise its box's
+  middle, 15 studs off).
+- **The accent is the shown thing's rarity** (the class on CLASSES, the picked piece or look on EQUIPMENT and
+  COSMETICS), eased in with a flash; the kit's particles are recoloured to it through `fxPaint`.
+- **Nothing bright behind the UI's words**: cream strips up the niche's back corners stood behind EQUIPMENT's WEARING
+  title and were taken out. The screen's dim is off over the room (it is the stage); the panels are opaque plates.
+- **A tab change moves nothing** (round two, the user: the avatar snapped between tabs, a page's copy standing higher
+  than another's; no crossfade, one rig): the equipment page's copy of the class worn lives as long as the screen
+  (`EquipmentController.StageCopy`) and CLASSES stands that very one while it shows the class worn. Only another class
+  on CLASSES gets a copy of its own, which steps on in a puff; a copy off the disc waits on it hidden by `hiddenBodies`
+  (moved under the floor, a glide's or wings' springs read the jump as motion). Every page lets a flyer down alike
+  (`classAvatar.HoverOf`).
+- **The framing is the old stage's**: the body's feet at 830 and 380 px tall on the 1080 page
+  (`avatarTurntable.STAND`), worked out from the page's scale and the window every frame, so the screens' layouts stand
+  as they were. A flyer is let down to `FLY_CLEAR` over the disc, so the Lich's floating crown clears the class's name.
+
+## 13. The armoury (2026-12-08)
+
+The weapons screen's show room, the user's ask after the dressing room ("the weapons also have a place in the map to
+see them, just like the classes / equipment... the most satisfying and juicier it can be"; PlanCosmetics.md section
+7): the gun on show is a copy of its own model floating over a square studded plinth in a column of its rarity's light,
+in front of a wide ring of it in the niche, so its glow, its look and a skin's own model are seen in the world the
+match is played in. A room of its own (not the dressing room with a second stand), built by the same generator from the
+same kit: `ReplicatedStorage.Models.Armoury`, which `Lobby/Client/Utils/armoury` clones over `showRoom` (Lobby and AFK).
+
+```
+python3 tools/lobby/dressing_room.py research/afk/current.json <room.json> armoury   # "z-fights: 0, loose: 0"
+Assets/models/Lobby/Armoury/preview.sh [stills|film]    # builds Armoury.rbxm; stills with the game's guns; the code filmed
+```
+
+- **The pieces** (`dressing_room.py`'s `armoury` layout and `plinth()`): the dressing room's shell, pilasters and floor
+  lines in a narrower room (the niche's blue frame stands behind the screen's panels, the pilasters' cream strips past
+  them), a plinth of two studded square tiers, a band of the accent round the base and a rim of it round the tier's
+  top edge that its neon up the tier's corners runs into, flush, as one frame (round three: corners that stopped short
+  of the top and ended in nothing "look strange"; neon lines end on another line or a part's edge), a cap with a lens of the accent, a pool of it on the floor, a column
+  of it rising off the plinth (`Rig.Column`'s `Accent*` Beams, coloured by the code), the white shaft from the truss,
+  and `Rig.Heart` where the gun floats. Nothing on the plinth turns: the gun floats free.
+- **Light stands behind what is shown** (round two: "the light is going through the weapon"): a camera-facing Beam is
+  a sheet through its attachments, drawn over every piece of the gun behind it, so the Hand Crossbow's back half was
+  washed out. The column and the shaft stand `BEHIND` (2.4 studs) back of the gun's middle, past where any gun reaches
+  at rest.
+- **Every gun at its own size; the camera moves** (round two: scaled to fit, "a minigun is tiny while a revolver is
+  huge"): the camera stands back until the gun's box (its longer side and GunPicture's margin, at least `MIN_STUDS`,
+  3.4, so a pistol stands small in the room) fills 540 px round the stage's middle (960 by 530 of the 1080 page) at the
+  window's scale, easing in or out over half a second as another gun comes on; the plinth and the room say how big it
+  is, and Flight's Gems still pour into it. A long gun is lifted until its lowest point at rest clears the plinth. The
+  gun is turned on the picture's own axes (`GunPicture.FromGun`) by the stage's pose each frame: the viewport camera's
+  swing as the gun's turn the other way, the tip, the card's tilt and the hand's lean as a roll, and only the
+  purchase's pop and the hand's swell as a size (no growing in). Measured in a playtest: the gun's middle lands on the
+  box's middle at the window's scale.
+- **The moments**: the gun drops into the column as the camera comes in and is caught on a spring (the `Land` burst on
+  the lens, a flash, the camera dipping); another gun or look steps in from a hop in a puff (`Swap` at the Heart); a
+  purchase, a level or putting it on the back throws `Paid` round the gun in the moment's colour (pink, gold, green,
+  as the stage's ring was), flashes the room, dips the camera and flares the gun's own emissive glow (loose parts, so
+  the writes are free); a click on it throws `Cheer`. The room is lit in the gun's rarity.
+- **A gun's real size is its held size**: `buildGunTool` scales a Tool so its length along the barrel is the data's
+  `Length` (the Minigun's 3.6-stud model is held at 4.5), and the armoury's copy is scaled the same way before it is
+  framed. **`Model:ScaleTo` sets a scale outright**, and a gun model can carry one of its own (the lobby place's
+  Minigun, `4`, is at 1.5): a swell is `ScaleTo(own * swell)`, never `ScaleTo(swell)`, which shrank the Minigun to two
+  thirds the moment the mouse went over it (round four).
+- **A ring flat round something the camera is close to is wider in the picture than in the room**: the first `Paid`
+  rings (12 studs) ran past the planters as a band across the frame; they ring the gun at 7.
+- **A story has no room** (`armoury.IsUsed = false` in `Weapons.story.luau`): the stage draws the viewport gun on his
+  rings there. With the room the screen's dim and blur are off (the room is the stage), and blurred again behind the
+  offer card.
+- **Filming the real code offline** (`film.luau`): copies of `showRoom` and `armoury` with their requires pointed at a
+  folder holding the client's own `Motion`, `UiClock` and `fxPaint`, a budget that throws the whole burst, a cut
+  parented to StarterGui, and GunPicture's axes; the room mounted at `ReplicatedStorage.Models.Armoury`. ror records
+  the camera the module writes and films it again on `--camera-track`. It found two faults no still would: an accent
+  asked for before the room was built was dropped, and the kit's templates are Attachments, not parts.
+- **Gun models offline**: `tools/lobby/local_model.luau ids` lists a model's content, `tools/ree/gunmeshes.py` fetches
+  it (meshes and maps alike) into `Assets/models/Guns/meshes`, and the second form writes a copy reading those files.
+
+**A gun of several looks shows each in turn** (2026-12-09, the Potion Flask: its rainbow and its five potions): the
+look it is built showing for `REST_LOOK` from the catch, then each other for `LOOK_SECONDS`, lit (`LOOK_GLOW`), hopping
+into the next in the room's `Swap` burst in that look's glow colour (`armoury`'s `cycleLooks`, for any model with `Body`
+twins). Filmed with `Assets/models/Lobby/Armoury/preview.sh film_flask`.
+
+## 14. The SHOP's theatre (2026-12-08)
+
+The SHOP building's room as a glass show case (the user's: "a weaponry npc on one side and a classes npc on the
+other and leave the middle to show a theater with a random featured thing of the shop that the player doesn't
+have... like inside a cage with glass, like everything is contained"): the whole room sealed behind a glass front in
+the portico's opening, where a featured offer's scene plays in the world with the game's own effects. The keepers
+asked for first (a WEAPONS and a CLASSES figure whose reach opened their screens, inside the room's front, then on the
+plaza) were taken out in round four, the user's: the HUD's buttons open those screens. `Theatre` is generated; the room (side
+walls, the shell's back face, the lintel and pilasters at its front) is the old place's. The push takes out the
+counter and everything inside the glass: the benches and planters, the room's old back wall, every ceiling lamp.
+
+**Which show comes on** (2026-12-09, the user: "the order of the theatre is broken"): never at random. The shows go round
+in `TheatreController`'s `ALL_SHOWS` order (Minotaur, Lich, Gargoyle, Mandrake, the Shark Launcher) from the one just
+shown, skipping offers the player owns unless they own them all; the hologram's arrows put theirs on next and the round
+goes on from it. A class's show moves on 3 s after its ending (`AFTER_ENDING`). A profile that owns a bundle never sees
+its case in a playtest (the test profile owns the Minotaur, Lich and Shark offers).
+
+```
+python3 tools/lobby/theatre.py /tmp/theatre.json            # "z-fights: 0, against the room: 0"
+python3 tools/lobby/preview.py render <dump> <out> --theatre /tmp/theatre.json --cameras '[...]'
+python3 tools/lobby/theatre_push.py /tmp/theatre.json       # Edit, no playtest; then save the place
+sh Assets/models/Lobby/Theatre/film.sh front|plaza|side [seconds]   # a scene filmed on the real lobby
+```
+
+- **The room, measured with raycasts** (2026-12-08): floor top 0.981, ceiling plane 16.97, side pilaster faces
+  x -91.35 and -45.21, the portico's inner frame z 35.2, and **the building's shell at z 59.47**: the room's old back
+  wall (57.7 to 60) stood just in front of it, and the shell is solid behind (a ray from inside it hits nothing, and a
+  case built past it was drawn over by the shell's inner face: render the room with a piece removed before building
+  into the space behind it). Renders: `Assets/models/Lobby/Theatre/preview/` (`before/`, `r1/`, `r2/`).
+- **The case** (deeper twice, the user's "so it has more space to go back", then "push the wall more" so the fight
+  does not stand against the back wall): the glass at z 35.25, just behind the portico's inner frame and under the
+  room's lintel (16.09 underneath, to z 37.38), the back at the shell, faced with a back wall of its own: a stage 22.4
+  deep (14.4, then 17.4). A studded sill (1.2
+  high) and header wall to wall, two posts with cream lines either side of a 22-wide middle pane, three panes of
+  see-through plate (Transparency 0.9, never Glass material: it hides the particles behind it), two leaning glints on
+  each. The back wall carries a dark niche framed in the accent (`Backdrop`, where the client paints the offer's card
+  face) between cream lines from the floor line to the ceiling. The case has a ceiling of its own under the room's,
+  two accent lines along it and three hatches (`Hatch1..3`) where every body comes in: nothing walks in from off the
+  stage. A neon line runs round the stage's floor and along the sill and under the header (`Accent*`). The marquee's
+  face is the header's whole front, pilaster to pilaster and from that line to the lintel (round three: a band inside
+  the header was "underwhelming", and the room's lamps at its ends "don't go").
+- **What the user sent back in round one, as rules**: the room's lamps (cream panels, a blue frame) "don't go" with
+  the case's own neon: a case has one lighting language, its own; the old back wall's green pillars stood over its
+  windows; the title on a black plate was "underwhelming" (now the offer's own card face behind its name, across the
+  whole header); prompts were wrong for this: switching and buying are done on the glass like the leaderboards'
+  boards (the hologram, `TheatreController/Screens`); the sound is off until the player turns it on.
+- **What the code finds by name** (`TheatreController`): `Case.Stage` (the stage's middle on the floor: a scene's
+  origin, its +Z turned to the glass), `Case.Accent*` and each `HatchN.Rim*` (painted the show's colour),
+  `Case.Glass*` (frosted between shows), `Case.Marquee.Face`, `Case.Backdrop` and `Case.Hologram` (the three
+  SurfaceGuis; the hologram's part is invisible and queried, so it takes the clicks, in front of the middle pane),
+  `Case.Sill` and the floor lines (the room the shows' throws stay in). `Theatre` is a Persistent Model.
+- **A show coming on fades in** (round four: the hologram's and marquee's tube stutter on each change was not liked):
+  every surface from dark over 0.45 s (`Screens`' `FADE`), the glass's frost clearing under it.
+- **The scenes**: a class bundle's is the shop card's own scene code (`ShopController/Stage/Show`) with a scene of its
+  own for the case (`MinotaurCase.luau`: the stage 22.5 either side and 11.2 deep either way; the Ghost Axe given
+  shorter and Frenzy's hop lower, to stand under the ceiling), laid in the world by `Show.Placed` and run by
+  `Show.InWorld` with the real effects modules, which the lobby's own controllers step (`IsFxStepped`). The card and
+  the case end alike (the user's): Frenzy's leap turns him in the air, and the giant he stays tosses and plants the
+  axe; never a walk or a turn of the case's own, and the leap's turn spans the whole leap (round three: a turn in the
+  crouch's first fifth of a second, or a settle's late square-up, read as a robot's). The Shark Launcher's is
+  `TheatreController/SharkShow` (the game's own launcher Tool, sharkAction, sharkFx): the crowd's waves, every body
+  through the right hatch and kept in the case's right third (round three: dropped in the middle and walking up to the
+  launcher, they took each shark out of the muzzle before it was seen), then the launcher gliding to the middle, grown
+  to 2.2 times its size, firing level into the right wall on a loop with nothing left to bite, as its shop card fires
+  through its right side (round four: aimed at the wall's foot, each arc was squeezed into a few studs and the nose
+  pitched down in a snap; the aim is now far past the wall, so the flight is near level where the wall stops it). Measured offline first with the card's probe
+  (`PROBE=1 SCENE=<scene file> sh Assets/ui/shop/show/render.sh minotaur`), then filmed on the real lobby.
+- **Everything is contained** (the user's word, twice: "it disconnects me from the thinking that it is sealed"; the
+  wall side does not matter, the glass side does): the fight stands in the stage's back half; **a giant's blow lands
+  about 13 studs ahead of him and he holds the axe out there**, so in the case he lands against the back wall facing
+  half aside and squared up to the glass in the settle (a turn the user sent back as a robot's); facing the glass at
+  the landing, the axe crossed it from 5.6 and 7 back (films from the side: `film.sh side`, from inside the case's
+  front corner). With the case as deep as the room he lands 3.7 studs off the back wall already facing the glass, 18.7
+  from it. The bricks the blows throw stay in the stage (`thrownPieces.Rooms`), and so do the corpses (`Zombies`'
+  `TKit.Room`). Particles are left free.
+- **Its sound off means all of it**: the bricks' landings come from the shared pools (`thrownPieces.BrickLanded`, every
+  kit's), so the case's room says `IsHushed` while the theatre's sound is off (round three: "the debris sounds inside
+  the box" with the sound muted).
+- **A show runs only while the camera is near** (starts within 110 studs, taken down past 130), the body never
+  counts: a screen's show room takes the camera 4,000 studs off while the player still stands at the glass, and a
+  show run on there unseen cost 1.2 ms a frame (profiled 2026-12-08). The show taken down comes back from its start,
+  the same one, behind the frost, as the camera returns.

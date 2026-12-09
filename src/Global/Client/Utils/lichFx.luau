@@ -6,7 +6,8 @@
 -- README.md); the models are ReplicatedStorage.Models.Lich (Assets/models/Abilities/Lich). A template or a model the
 -- place lacks is skipped, so this ships before either is in it.
 -- A row's Beams and Attachments are written only when they change, and a sized burst comes from a small set of sizes
--- (kitLayers keeps a copy of a template for every size it is asked for).
+-- (kitLayers keeps a copy of a template for every size it is asked for). It draws in the Workspace, or in another world
+-- a copy of it is pointed at (SetWorld: a shop show's viewport, which draws the game's own pieces).
 -- No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -211,6 +212,14 @@ local calls: fxLater.TCalls = {}
 local lights: { TLight } = {}
 local partsFolder: Folder? = nil
 local steppedAt = -1
+-- Where it draws: the world its parts are in and moved through, the camera its distances are measured from, and a
+-- flat floor at a height in its colour instead of the arena's (nil: the Workspace's own).
+local drawnIn = {
+	Root = Workspace :: WorldRoot,
+	Camera = nil :: Camera?,
+	Floor = nil :: number?,
+	FloorColor = Tune.FLOOR_COLOR,
+}
 local random = Random.new()
 
 local function templates(): Instance?
@@ -230,6 +239,39 @@ function lichFx.SetFloorParams(params: RaycastParams?)
 	bones.FloorParams = params
 end
 
+-- Draws in `root` from now on (a copy of this module required for a show's viewport: its WorldModel), its distances
+-- measured from `camera`, standing on a flat floor at `floor` in `floorColor`: no light is made there (a viewport
+-- draws none) and its bricks land silent. Never called on the game's own copy.
+function lichFx.SetWorld(root: WorldRoot, camera: Camera, floor: number, floorColor: Color3)
+	drawnIn.Root, drawnIn.Camera, drawnIn.Floor, drawnIn.FloorColor = root, camera, floor, floorColor
+	slabs.Parts.Parent = root
+	slabs.FlatFloor = floor
+	bricks.Parts.Parent = root
+	bricks.FlatFloor = floor
+	bones.Parts.Parent = root
+	bones.FlatFloor = floor
+	bricks.Landed = nil
+end
+
+-- The world it draws in (the Workspace, or SetWorld's).
+function lichFx.Root(): WorldRoot
+	return drawnIn.Root
+end
+
+-- Whether it draws in the Workspace (lights, the sky's tint), not a show's viewport.
+function lichFx.IsInWorkspace(): boolean
+	return drawnIn.Root == Workspace
+end
+
+-- Where the camera its distances are measured from is, and what it looks at.
+function lichFx.Eye(): Vector3
+	return (drawnIn.Camera or Workspace.CurrentCamera).CFrame.Position
+end
+
+function lichFx.Focus(): Vector3
+	return (drawnIn.Camera or Workspace.CurrentCamera).Focus.Position
+end
+
 -- The kit's template `name`, or nil while the place lacks it.
 function lichFx.Template(name: string): Instance?
 	local folder = templates()
@@ -243,7 +285,7 @@ function lichFx.Folder(): Folder
 	if found and found.Parent then return found end
 	local made = Instance.new("Folder")
 	made.Name = "LichFx"
-	made.Parent = Workspace
+	made.Parent = drawnIn.Root
 	partsFolder = made
 	return made
 end
@@ -286,7 +328,7 @@ function lichFx.Burst(
 		return
 	end
 
-	local focus = Workspace.CurrentCamera.Focus.Position
+	local focus = lichFx.Focus()
 	for layer, range in counts do
 		local emitter = layers.Emitters[layer]
 		if emitter then fxBudget.Emit(emitter, roll(range), focus) end
@@ -295,6 +337,8 @@ end
 
 -- The floor under `at` and its colour, or `at` and a plain floor's over none.
 function lichFx.Floor(at: Vector3): (Vector3, Color3)
+	local flat = drawnIn.Floor
+	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
 	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
 	if not result then return at, Tune.FLOOR_COLOR end
 	local hit = result.Instance
@@ -304,6 +348,7 @@ end
 -- The first visible part along `direction` from `origin`, among what Floor stands on, and how far it is (nil and the
 -- whole length with none).
 function lichFx.Sight(origin: Vector3, direction: Vector3): (RaycastResult?, number)
+	if drawnIn.Floor then return nil, direction.Magnitude end
 	return sightCast(origin, direction, floorParams)
 end
 
@@ -327,7 +372,7 @@ end
 function lichFx.PushSlab(at: Vector3, facing: Vector3, width: number, delay: number, hold: number)
 	local chunks = partsOf("Rubble", rubble)
 	if #chunks == 0 then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
+	if (at - lichFx.Eye()).Magnitude > Tune.SLAB_RANGE then return end
 	local floor, color = lichFx.Floor(at)
 	local chunk = chunks[math.clamp(math.round(width * (#chunks - 1)) + 1, 1, #chunks)]
 	brokenFloor.Push(slabs, chunk, color, floor, facing, delay, hold)
@@ -337,7 +382,7 @@ end
 function lichFx.Crater(at: Vector3, radius: number, size: number?, hold: number)
 	local chunks = partsOf("Rubble", rubble)
 	if #chunks == 0 then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
+	if (at - lichFx.Eye()).Magnitude > Tune.SLAB_RANGE then return end
 	local floor, color = lichFx.Floor(at)
 	brokenFloor.Crater(slabs, chunks, floor, color, radius, hold, { Size = size })
 end
@@ -353,7 +398,7 @@ local function throwOut(
 	strength: number
 )
 	if #thrown == 0 then return end
-	local distance = (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
+	local distance = (at - lichFx.Eye()).Magnitude
 	local ahead = way or Vector3.zAxis
 	local side = Vector3.new(-ahead.Z, 0, ahead.X)
 	local fan = if way then math.rad(fanDeg or 180) else math.pi
@@ -408,7 +453,8 @@ end
 
 -- A light at `at` in `color` for `seconds` (LIGHT_SECONDS when nil), `strength` of a full blow's.
 function lichFx.Flash(at: Vector3, strength: number, color: Color3?, seconds: number?)
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LIGHT_REACH then return end
+	if drawnIn.Root ~= Workspace then return end
+	if (at - lichFx.Eye()).Magnitude > Tune.LIGHT_REACH then return end
 	local now = os.clock()
 	local light = takeLight()
 	light.Holder.WorldPosition = at + UP * Tune.LIGHT_UP
@@ -499,7 +545,7 @@ function lichFx.Later(
 	delay: number
 )
 	if #laters >= Tune.LATER then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LATER_RANGE then return end
+	if (at - lichFx.Eye()).Magnitude > Tune.LATER_RANGE then return end
 	laters[#laters + 1] = { Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = os.clock() + delay }
 end
 
@@ -731,7 +777,7 @@ function lichFx.Feed(rider: TRider, layer: string, rate: number, dt: number, isS
 	local count = math.floor(owed)
 	rider.Owed[layer] = owed - count
 	if count <= 0 then return end
-	local at = if isScenery then Workspace.CurrentCamera.Focus.Position else rider.Box.Position
+	local at = if isScenery then lichFx.Focus() else rider.Box.Position
 	fxBudget.Emit(emitter, count, at)
 end
 
@@ -833,7 +879,7 @@ function lichFx.PoseRig(rig: TRig, root: CFrame, scale: number, turns: { CFrame 
 	for index, boneIndex in rig.Indices do
 		frames[index] = world[boneIndex] * rig.Offsets[index]
 	end
-	Workspace:BulkMoveTo(rig.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	drawnIn.Root:BulkMoveTo(rig.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	if not rig.IsOut then
 		rig.IsOut = true
 		rig.Model.Parent = lichFx.Folder()

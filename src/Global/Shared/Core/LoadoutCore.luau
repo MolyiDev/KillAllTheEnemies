@@ -23,17 +23,21 @@ local LoadoutCore = {}
 LoadoutCore.TIERS = 4
 LoadoutCore.MAX_LEVEL = 6
 
--- Each tier's guns, its starter first and the rest cheapest first: the order the screen deals them in.
+-- Each tier's guns, its starter first and the rest cheapest first: the order the screen deals them in. Enabled ones
+-- only (DataCore.All).
 LoadoutCore.ByTier = {} :: { [number]: { TData.TGun } }
 -- Each tier's free gun, the one it holds until another is equipped.
 LoadoutCore.Starters = {} :: { [number]: TData.TGun }
+-- Every gun by Name, disabled ones too: a saved name and the console still find it.
 LoadoutCore.ByName = {} :: { [string]: TData.TGun }
 
 for tier = 1, LoadoutCore.TIERS do
 	LoadoutCore.ByTier[tier] = {}
 end
-for _, gun in DataCore.Guns.All do
+for _, gun in DataCore.Weapons.Every do
 	LoadoutCore.ByName[gun.Name] = gun
+end
+for _, gun in DataCore.Weapons.All do
 	table.insert(LoadoutCore.ByTier[gun.Tier], gun)
 	if gun.Price == 0 then LoadoutCore.Starters[gun.Tier] = gun end
 end
@@ -55,11 +59,12 @@ function LoadoutCore.LevelOf(owned: { [string]: number }, gun: TData.TGun): numb
 	return if gun.Price == 0 then 1 else nil
 end
 
--- The gun a tier holds. `equipped` is the profile's tier ("1".."4") -> Name; a tier never picked holds its starter.
+-- The gun a tier holds. `equipped` is the profile's tier ("1".."4") -> Name; a tier never picked holds its starter, and
+-- so does one holding a disabled gun (TGun.Enabled): no screen, range or run shows it, the console's `gun` alone.
 function LoadoutCore.EquippedOf(equipped: { [string]: string }, tier: number): TData.TGun
 	local name = equipped[tostring(tier)]
 	local gun = if name then LoadoutCore.ByName[name] else nil
-	return if gun and gun.Tier == tier then gun else LoadoutCore.Starters[tier]
+	return if gun and gun.Tier == tier and gun.Enabled then gun else LoadoutCore.Starters[tier]
 end
 
 -- Whether the loadout owns `gun`'s look number `look`: 0 is the gun's own, everybody's; 1 on are its skins in order

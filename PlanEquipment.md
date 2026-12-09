@@ -310,9 +310,11 @@ exclusive things tagged as such. 50,000 Gems there is about two and a half runs 
 | --- | --- | --- | --- | --- | --- |
 | **Minotaur** | 849 | Minotaur (new) | **Double Axe** (new, below) | Trophy Belt | Gems |
 | **Lich** | 899 | Lich (new) | **Skull Staff** (new, tier 4 Mythic; the Eye Book until 2026-12-05) | Phylactery | Gems |
-| **Gargoyle** | open | Gargoyle (built, Epic) | **Boulder** (tier 3 Mythic, 2026-12-07: a bundle's weapon sits by its class's rarity, PlanWeapons.md; built and in the game the same day, no offer in `ShopCore` yet) | open | Gems |
+| **Gargoyle** | open (799 stands in) | Gargoyle (built, Epic) | **Boulder** (tier 3 Mythic, 2026-12-07: a bundle's weapon sits by its class's rarity, PlanWeapons.md; built and in the game the same day) | open | Gems (2,000) |
 | **Siren** | 949 | Siren (new) | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
+- **Each also holds its class's movement** (the user's, 2026-12-09: the look seen the most sells it): Glide, Wing Flight
+  with the Stone Wings, Broom Ride, and the Minotaur's and Mandrake's to build (PlanCosmetics.md section 8).
 - **Priced inside Survive a Million Monkeys' band** (599 to 949), now each holds one piece as theirs do: the
   Siren, with two weapons, at the Pyromaniac's 949; one weapon less, 50 less.
 - **Gems in each: about 2,000**, two and a half runs to wave 30 at section 9's rate, the share theirs gives.
@@ -366,9 +368,9 @@ twin: the one free twin fills the tier's Mythic.
 
 | Tier | Common (free) | Uncommon (Gems) | Rare | Epic | Legendary | Mythic |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball | Hand Crossbow | Spatula |
-| 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup |
-| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Freeze Ray (the Poison Flask is the Witch's) | Lightning Staff | **Electric Guitar (Siren)** / free twin, **Boulder (Gargoyle)**: with both bundle-only, the free twin must be built (the Prism Gun) |
+| 1 | Pistol | UZI, Revolver | Multi Pistol | Fireball (the free twin), **Potion Flask (the Witch Bundle's; out of the Starter Pack 2026-12-09)**; Flare Gun (Plus members') | Hand Crossbow | Spatula |
+| 2 | Double Barrel | SMG, Pump Shotgun | Auto Shotgun | Whip | **Boombox (Siren)** / free twin | Dice Cup (the free twin), **Frog Launcher (Mandrake, planned 2026-12-08)** |
+| 3 | Assault Rifle | AK-47, SCAR, Sniper | Grenade Launcher | Freeze Ray (the Poison Flask went to tier 1, 2026-12-08) | Lightning Staff | **Electric Guitar (Siren)** / free twin, **Boulder (Gargoyle)**: with both bundle-only, the free twin must be built (the Prism Gun) |
 | 4 | Minigun | Heavy Sniper, Machine Gun | Rocket Launcher | Harpoon Gun (also the Arsenal's); Ice Hammer (planned, open beside it) | Laser Cannon | Eye Book (the free one), **Double Axe (Minotaur)**, **Skull Staff (Lich)**, **Tornado Fist (its own pack)**, **Shark Launcher (its own bundle, 2026-12-07)** |
 
 The rest stay on Gems, some also in a bundle or a day's reward as a shortcut (the Revolver in the Starter Pack, four

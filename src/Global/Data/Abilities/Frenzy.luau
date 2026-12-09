@@ -9,7 +9,7 @@ local data: TData.TAbility = {
 	Name = "Frenzy",
 	Description = "Leap into the air and land a giant, smashing a crater. For 10 seconds you hit harder and wider, take less damage and your abilities come right back.",
 	Icon = EIcons.AbilityFrenzy,
-	ChargeKills = 90,
+	ChargeKills = 85,
 	Range = 40,
 	Radius = 16,
 	Duration = 10,
@@ -25,14 +25,14 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Duration", Label = "LASTS", Value = 11 } },
 		{ { Stat = "Damage", Label = "LANDING DAMAGE", Value = 600 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 75 } },
+		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 70 } },
 		{
 			{ Stat = "Duration", Label = "LASTS", Value = 13 },
 			{ Stat = "Radius", Label = "CRATER SIZE", Value = 20 },
 		},
 		{
 			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 850 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 60 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 55 },
 		},
 	},
 }

@@ -7,7 +7,6 @@
 -- a low dark mist at the feet, and a violet light breathing on the torso; and what its glide leaves (fire and a drip at
 -- the toes, a wake behind them as it moves, the mist blown out as it settles, hops or pushes off: GlideCue).
 -- Never a Highlight: the mark is a model over the body. A skull is five pieces moved in one call a frame.
-local Workspace = game:GetService("Workspace")
 local fxPaint = require(script.Parent.fxPaint)
 local lichFx = require(script.Parent.lichFx)
 local lichRigs = require(script.Parent.lichRigs)
@@ -453,7 +452,7 @@ local function popSkull(skull: TSkull, now: number, dt: number, eye: Vector3): b
 			else CFrame.identity
 		frames[index] = CFrame.new(frame.Position + velocity * dt) * turn * frame.Rotation
 	end
-	Workspace:BulkMoveTo(rig.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	lichFx.Root():BulkMoveTo(rig.Parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 	lichFx.FadeRig(rig, (flying / Tune.SHATTER) ^ 2)
 	return true
 end
@@ -612,7 +611,7 @@ end
 
 function doomFx.Step(dt: number, timeScale: number)
 	local now = os.clock()
-	local eye = Workspace.CurrentCamera.CFrame.Position
+	local eye = lichFx.Eye()
 	for casterId, skull in marks do
 		if stepSkull(skull, now, dt, eye) then continue end
 		marks[casterId] = nil

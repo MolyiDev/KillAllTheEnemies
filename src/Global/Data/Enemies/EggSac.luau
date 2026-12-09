@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.EggSac,
 	Name = "Egg Sac",
+	Enabled = true,
 	Description = "A pulsing sac the Spider Queen leaves behind. Whatever is still inside when it comes down hatches.",
 	ModelName = "SpiderEggSac",
 	AnimationSet = "EggSac",

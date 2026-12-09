@@ -21,6 +21,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local PixelSnap = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PixelSnap)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -159,6 +160,14 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	local canvasUnits = source(0)
 	local windowUnits = source(0)
 	local scrolled = source(0)
+	-- Screen px a design px (Units) as the UIScales over the frame say, followed without reading AbsoluteSize: read
+	-- after a write anywhere in the screen, that lays the whole ScreenGui out again there and then (performance/18).
+	local uiScale = PixelSnap.Scale(frame)
+	local function units(): number
+		local current = uiScale()
+		return if current > 0 then current else 1
+	end
+	-- Everything read before anything is written, for the same reason: the sources' effects write the bar.
 	local function measure()
 		local canvas = frame.CanvasSize.Y.Offset
 		local window = frame.Size.Y.Offset
@@ -166,9 +175,12 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 			local absoluteCanvas = frame.AbsoluteCanvasSize.Y
 			window = if absoluteCanvas > 0 then canvas * frame.AbsoluteWindowSize.Y / absoluteCanvas else 0
 		end
-		canvasUnits(canvas)
-		windowUnits(window)
-		scrolled(frame.CanvasPosition.Y / Scrollbar.Units(frame))
+		local y = frame.CanvasPosition.Y / units()
+		vide.batch(function()
+			canvasUnits(canvas)
+			windowUnits(window)
+			scrolled(y)
+		end)
 	end
 
 	local range = derive(function(): number
@@ -276,7 +288,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	end)
 
 	local function onScrolled()
-		local y = frame.CanvasPosition.Y / Scrollbar.Units(frame)
+		local y = frame.CanvasPosition.Y / units()
 		scrolled(y)
 		local most = range()
 		local atEnd = if most <= 0 then 0 elseif y <= 0.5 then -1 elseif y >= most - 0.5 then 1 else 0

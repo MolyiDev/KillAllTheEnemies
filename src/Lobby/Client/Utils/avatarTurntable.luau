@@ -5,8 +5,10 @@
 -- throws it spinning, and let go it comes home to face the lens); a click makes it cheer (a hop, a whole turn, Roblox's
 -- cheer clip and a ring across the floor).
 --
--- The avatar is turned on RenderStepped, connected only while its stage is up. Its ViewportFrame spans the whole page
--- round the square it is framed in, so a tall hat or spread wings are never cut off: the UI beside it draws over it.
+-- In a place with the dressing room (dressingRoom) the copy stands on its disc in the world, where its aura and its
+-- glide or broom are seen and the room is the art; elsewhere (a story) it stands in a ViewportFrame spanning the whole
+-- page round the square it is framed in, so a tall hat or spread wings are never cut off. Either way it is turned on
+-- RenderStepped, connected only while its stage is up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -16,10 +18,15 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EquipmentWearController =
+	require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local InertialBlend = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local avatarClips = require(script.Parent.avatarClips)
+local dressingRoom = require(script.Parent.dressingRoom)
 local pageSpread = require(script.Parent.pageSpread)
 local Turntable = require(script.Parent.turntable)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local source = vide.source
@@ -46,6 +53,8 @@ local Turn = table.freeze({
 	-- The area that takes the hand: a share of the frame's width, and the body's height with this much spare.
 	GRAB_WIDTH = 0.6,
 	GRAB_SPARE = 20,
+	-- Air left under a flyer on the dressing room's disc at the lowest of its bob (studs).
+	FLY_CLEAR = 0.35,
 })
 
 -- The page the stages stand on: his 1920 x 1080, wider by pageSpread on each side.
@@ -61,12 +70,14 @@ local Colors = table.freeze({
 	FLOOR_EDGE_TRANSPARENCY = 0.55,
 })
 local FLOOR_IMAGE = "rbxasset://textures/whiteCircle.png"
--- The folder a copied body's worn pieces and class marks hang in (EquipmentWearController's).
+-- The name of the folder a stage copy's worn pieces and class marks hang in, beside it (classAvatar.WornFolder).
 local WORN_FOLDER = "Equipment"
 -- Where both stages (the CLASSES page's, the EQUIPMENT and COSMETICS pages') stand the avatar, in px of the page from
 -- its top: the square it is framed in (its top and side), where the feet stand in it, how tall the body is, and the
 -- floor's middle under the feet. One for every tab, so changing tabs never moves the avatar.
 local STAND = table.freeze({
+	-- The page's middle across, where every stage stands its avatar unless the dressing room moves it.
+	MIDDLE_X = 960,
 	VIEW_TOP = 330,
 	VIEW = 520,
 	FEET = 500,
@@ -113,8 +124,31 @@ export type TSpec = {
 	HasFloorRing: boolean,
 	-- How high a copy's pose holds it over the floor at rest at the lowest of its bob (studs: a glide, a broom), taken
 	-- off where it stands, so a flyer never sinks under where a standing body stands and only its motion says it flies.
-	-- Nil for none.
+	-- Nil for none. On the dressing room's disc a flyer keeps Turn.FLY_CLEAR of it, so it is seen to fly.
 	Hover: ((copy: Model) -> number)?,
+	-- The colour the dressing room is lit in while its stage is up (the shown thing's rarity). Nil: as it is.
+	Accent: (() -> Color3)?,
+	-- The aura the copy wears in the dressing room, and the swatches it is painted in; nil for none (a viewport draws
+	-- no particles).
+	Aura: (() -> (TData.TAuraKind?, { ColorsCore.TPaint }?))?,
+	-- What the copy is drawn as (its class): a copy drawn otherwise than the one on the dressing room's disc steps on in
+	-- a puff (dressingRoom.Stand). Nil: always otherwise.
+	Key: (() -> string)?,
+	-- How wide (px of the page) the area that takes the hand over the body is, in the dressing room; nil: the stage's own.
+	GrabWidth: (() -> number)?,
+	-- The cheer never spins the body back round: the player's turn is theirs.
+	IsTurnKept: boolean?,
+	-- While it says so, let go the body stays turned as the hand left it (turntable's KeepsTurn), until sent home.
+	KeepsTurn: (() -> boolean)?,
+}
+
+-- A copy in the dressing room: where its pivot stands over the disc's top (its root over its feet, as it stands on foot)
+-- and its clips. Made once a copy, which every tab standing it shares.
+type TRoomCopy = {
+	Over: number,
+	Cheer: AnimationTrack?,
+	Blend: InertialBlend.TInertialBlend?,
+	Idle: AnimationTrack?,
 }
 
 local avatarTurntable = {}
@@ -122,6 +156,8 @@ local avatarTurntable = {}
 avatarTurntable.FLOOR_SEGMENTS = Turn.FLOOR_SEGMENTS
 avatarTurntable.STAND = STAND
 avatarTurntable.WORN_FOLDER = WORN_FOLDER
+
+local roomCopies: { [Model]: TRoomCopy } = setmetatable({}, { __mode = "k" }) :: any
 
 -- A straight stroke from `from` to `to`, `width` px thick.
 local function stroke(from: Vector2, to: Vector2, width: number): Frame
@@ -192,6 +228,8 @@ end
 -- goes behind the avatar and what goes over it (a look's particles; nil for his rings and for a look whose particles
 -- stay behind).
 function avatarTurntable.Art(spec: TArt): ({ Instance }, Frame?)
+	-- The dressing room is the art: its disc, its lights, its rings in the accent.
+	if dressingRoom.IsAvailable() then return {}, nil end
 	if spec.Look ~= "Rings" then
 		local back, front = Showcase.Build({
 			Look = spec.Look,
@@ -271,8 +309,45 @@ local function load(animator: Animator, id: string, isLooped: boolean): Animatio
 	return track
 end
 
--- The avatar on the floor, turned by the hand. Returns the frame and the cheer.
-function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
+-- `copy` idling: its cheer, the blend it plays through and its idle (nil without an Animator).
+local function play(copy: Model): (AnimationTrack?, InertialBlend.TInertialBlend?, AnimationTrack?)
+	local humanoid = copy:FindFirstChildOfClass("Humanoid")
+	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
+	if not animator then return nil, nil, nil end
+
+	local idle = load(animator, avatarClips.IDLE, true)
+	idle:Play(0)
+	local cheerTrack = load(animator, avatarClips.CHEER, false)
+	cheerTrack.Priority = Enum.AnimationPriority.Action
+
+	return cheerTrack, InertialBlend.new(InertialBlend.JointsOf(copy), false), idle
+end
+
+-- `copy`'s root anchored and made its pivot.
+local function anchor(copy: Model)
+	local root = copy:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then return end
+	root.Anchored = true
+	-- An R6 avatar's PrimaryPart is its Head, so turning it by its pivot every frame would pin the head and swing the
+	-- body round it as the idle clip moves the head.
+	copy.PrimaryPart = root
+end
+
+-- The area that takes the hand over the body, in the avatar's square.
+local function grabProps(): { [string]: any }
+	return {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.fromOffset(STAND.VIEW / 2, STAND.FEET + Turn.GRAB_SPARE),
+		Size = UDim2.fromOffset(STAND.VIEW * Turn.GRAB_WIDTH, STAND.BODY + 2 * Turn.GRAB_SPARE),
+		ZIndex = 3,
+	}
+end
+
+-- The avatar on the floor, turned by the hand. Returns the frame, the cheer and the turntable (its turn, and Home).
+function avatarTurntable.Build(spec: TSpec): (Frame, () -> (), Turntable.TTurntable)
+	-- In a place with the dressing room the copy stands in it, in the world (dressingRoom); a story has none and draws
+	-- it in a viewport.
+	if dressingRoom.IsAvailable() then return avatarTurntable.BuildInRoom(spec) end
 	local layout = spec.Frame
 	local shown = spec.Shown
 	-- The view is centred on the square the avatar is framed in and reaches every edge of the page from there, its lens
@@ -306,16 +381,13 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 	end
 
 	-- Stands `copy` with its feet on the floor, facing the lens, and frames it so its body is STAND.BODY px tall
-	-- with the feet STAND.FEET px down the frame. Measured without what it wears: a tail, a spider's legs or a tall
-	-- hat would shrink the body to fit them in, and one body stands at one size on every stage. A body a class grows
-	-- (TClass.BodySize, Model:ScaleTo) is framed at an avatar's own size, so it stands that much taller. A hovering one
-	-- (spec.Hover) stands that much lower.
+	-- with the feet STAND.FEET px down the frame. Measured without what it wears (beside the copy, classAvatar's
+	-- WornFolder): a tail, a spider's legs or a tall hat would shrink the body to fit them in, and one body stands at
+	-- one size on every stage. A body a class grows (TClass.BodySize, Model:ScaleTo) is framed at an avatar's own size,
+	-- so it stands that much taller. A hovering one (spec.Hover) stands that much lower.
 	local function stand(copy: Model)
 		copy:PivotTo(CFrame.identity)
-		local worn = copy:FindFirstChild(WORN_FOLDER)
-		if worn then worn.Parent = nil end
 		local box, size = copy:GetBoundingBox()
-		if worn then worn.Parent = copy end
 		local height = math.max(size.Y / copy:GetScale(), 1)
 		local hover = if spec.Hover then spec.Hover(copy) else 0
 		base = CFrame.new(0, size.Y / 2 - box.Position.Y - hover, 0)
@@ -324,18 +396,6 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		local distance = height * STAND.VIEW / (2 * STAND.BODY * math.tan(math.rad(Turn.FOV / 2)))
 		local middle = (STAND.FEET - STAND.VIEW / 2) / STAND.BODY * height
 		camera.CFrame = CFrame.lookAt(Vector3.new(0, middle, -distance), Vector3.new(0, middle, 0))
-	end
-
-	local function play(copy: Model)
-		local humanoid = copy:FindFirstChildOfClass("Humanoid")
-		local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
-		if not animator then return end
-
-		load(animator, avatarClips.IDLE, true):Play(0)
-		local cheerTrack = load(animator, avatarClips.CHEER, false)
-		cheerTrack.Priority = Enum.AnimationPriority.Action
-		cheer = cheerTrack
-		blend = InertialBlend.new(InertialBlend.JointsOf(copy), false)
 	end
 
 	-- A click's cheer beside the turntable's flick, which turns it.
@@ -356,16 +416,13 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		Reset = spec.Avatar,
 		CanTip = false,
 		OnClick = cheerOn,
-	}, {
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.fromOffset(STAND.VIEW / 2, STAND.FEET + Turn.GRAB_SPARE),
-		Size = UDim2.fromOffset(STAND.VIEW * Turn.GRAB_WIDTH, STAND.BODY + 2 * Turn.GRAB_SPARE),
-		ZIndex = 3,
-	})
+		KeepsTurn = spec.KeepsTurn,
+	}, grabProps())
 
+	-- A page that keeps the turn the player left (the equipment pages: the wings turned to be painted) cheers in place.
 	local function celebrate()
 		cheerOn()
-		turntable.Flick()
+		if not spec.IsTurnKept then turntable.Flick() end
 	end
 
 	-- Placed only when the turn moves: it stands still most of the time.
@@ -381,16 +438,10 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 			cheer = nil
 			blend = nil
 			if not copy then return end
-			local root = copy:FindFirstChild("HumanoidRootPart")
-			if root and root:IsA("BasePart") then
-				root.Anchored = true
-				-- An R6 avatar's PrimaryPart is its Head, so turning it by its pivot every frame would pin the head and
-				-- swing the body round it as the idle clip moves the head.
-				copy.PrimaryPart = root
-			end
+			anchor(copy)
 			stand(copy)
 			copy.Parent = world
-			play(copy)
+			cheer, blend = play(copy)
 		end)
 	end)
 
@@ -462,7 +513,187 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> ())
 		turntable.Grab,
 	})
 
-	return frame, celebrate
+	return frame, celebrate, turntable
+end
+
+-- `copy`'s room entry, made the first time it is seen: measured at the origin, where copyCharacter stands it, before
+-- it is anywhere else.
+local function roomCopy(copy: Model): TRoomCopy
+	local entry = roomCopies[copy]
+	if entry then return entry end
+	anchor(copy)
+	local humanoid = copy:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		-- In the world a Humanoid draws its name and health over the head.
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	end
+	copy:PivotTo(CFrame.identity)
+	local over = 0
+	for _, part in copy:GetChildren() do
+		if part:IsA("BasePart") then over = math.max(over, -(part.Position.Y - part.Size.Y / 2)) end
+	end
+	local cheer, blend, idle = play(copy)
+	entry = { Over = over, Cheer = cheer, Blend = blend, Idle = idle }
+	roomCopies[copy] = entry
+
+	return entry
+end
+
+-- The avatar on the dressing room's disc, in the world. The tab on show stands its copy there (dressingRoom.Stand) and
+-- moves it; the CLASSES page on the class worn and the equipment pages stand one and the same, so changing tabs moves
+-- nothing, and a copy of another class steps on in a puff. A copy not on the disc waits on it hidden
+-- (dressingRoom.Wait). It drops in as the room comes up. The disc turns with it, the room is lit in spec.Accent and the
+-- copy wears spec.Aura. Returns the frame that takes the hand over the body, the cheer and the turntable.
+function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.TTurntable)
+	local hop, strikeHop = Hand.Kick(Turn.HOP_PERIOD, Turn.HOP_DAMPING)
+	local model: Model? = nil
+	local entry: TRoomCopy? = nil
+	local yawDeg = 0
+	local stepper: RBXScriptConnection? = nil
+	local clock = source(UiClock.Now())
+	local frame: Frame
+
+	local function key(): string
+		return if spec.Key then spec.Key() else ""
+	end
+
+	-- `copy` on the disc at rest, raised by `lift` and turned by the hand. A flyer is let down to just over the disc:
+	-- framed as a standing body is, its crown or hat clears the class's name, and the gap under its bob still shows it
+	-- flies. Its hover is read as it is put, never kept with the copy: one copy gains or loses its wings or broom as the
+	-- look changes (RESET), and a let-down kept from its wings stood it sunk in the disc.
+	local function put(copy: Model, over: number, lift: number)
+		local folder = dressingRoom.Folder()
+		if not folder then return end
+		if copy.Parent ~= folder then copy.Parent = folder end
+		local hover = if spec.Hover then spec.Hover(copy) else 0
+		over -= math.max(hover - Turn.FLY_CLEAR, 0)
+		local turn = yawDeg + dressingRoom.FaceYaw()
+		copy:PivotTo(dressingRoom.Spot() * CFrame.new(0, over + lift, 0) * CFrame.Angles(0, math.rad(turn), 0))
+	end
+
+	-- Every frame while its tab is up: the drop, the hop, the turn.
+	local function place()
+		if not model or not entry then return end
+		put(model, entry.Over, dressingRoom.Lift() - hop() * dressingRoom.BODY_STUDS / STAND.BODY)
+		dressingRoom.Turn(yawDeg + dressingRoom.FaceYaw())
+	end
+
+	local function stand()
+		if model and entry then dressingRoom.Stand(model, entry.Idle, key()) end
+	end
+
+	local function cheerOn()
+		strikeHop(Turn.HOP)
+		if entry and entry.Cheer and entry.Blend then entry.Blend:PlayOneShot(entry.Cheer, Turn.CHEER_BLEND) end
+		dressingRoom.Cheer()
+	end
+
+	local grab = grabProps()
+	-- A page with room beside the body (the locker's) takes the hand over all of it.
+	if spec.GrabWidth then
+		local width = spec.GrabWidth
+		grab.Size = function()
+			return UDim2.fromOffset(width(), STAND.BODY + 2 * Turn.GRAB_SPARE)
+		end
+	end
+	local turntable = Turntable.Build({
+		Clock = clock,
+		Scale = function(): number
+			local width = if frame then frame.AbsoluteSize.X else 0
+			return if width > 0 then width / STAND.VIEW else 1
+		end,
+		IsActive = spec.IsActive,
+		Reset = spec.Avatar,
+		CanTip = false,
+		OnClick = cheerOn,
+		KeepsTurn = spec.KeepsTurn,
+	}, grab)
+
+	-- A page that keeps the turn the player left (the equipment pages: the wings turned to be painted) cheers in place.
+	local function celebrate()
+		cheerOn()
+		if not spec.IsTurnKept then turntable.Flick() end
+	end
+
+	vide.effect(function()
+		yawDeg = turntable.Turn()
+	end)
+
+	vide.effect(function()
+		local copy = spec.Avatar()
+		vide.untrack(function()
+			model = copy
+			entry = if copy then roomCopy(copy) else nil
+			if not copy or not entry then return end
+			if spec.IsActive() then
+				stand()
+			elseif not dressingRoom.IsStanding(copy) then
+				put(copy, entry.Over, 0)
+				-- Once its page has dressed it (its pieces go on after this), so they are hidden with it.
+				task.defer(function()
+					if model == copy and not spec.IsActive() then dressingRoom.Wait(copy) end
+				end)
+			end
+		end)
+	end)
+
+	-- Lit in the shown thing's colour, wearing its aura, while its tab is up: the copy is the other tab's too.
+	vide.effect(function()
+		local isActive = spec.IsActive()
+		local color = if spec.Accent then spec.Accent() else nil
+		vide.untrack(function()
+			if isActive and color then dressingRoom.SetAccent(color) end
+		end)
+	end)
+	vide.effect(function()
+		local isActive = spec.IsActive()
+		local copy = spec.Avatar()
+		local kind, picks = nil, nil
+		if spec.Aura then
+			kind, picks = spec.Aura()
+		end
+		vide.untrack(function()
+			if isActive and copy then EquipmentWearController.StageAura(copy, kind, picks) end
+		end)
+	end)
+
+	-- The tab coming up takes the disc and moves the copy every frame while it is up.
+	vide.effect(function()
+		local isActive = spec.IsActive()
+		vide.untrack(function()
+			if isActive then stand() end
+			if isActive and not stepper then
+				stepper = RunService.RenderStepped:Connect(function()
+					clock(UiClock.Now())
+					place()
+				end)
+			elseif not isActive and stepper then
+				stepper:Disconnect()
+				stepper = nil
+			end
+		end)
+	end)
+
+	vide.cleanup(function()
+		if stepper then stepper:Disconnect() end
+	end)
+
+	-- Over the body wherever the room stands it across the page (dressingRoom.Center, eased as the camera is).
+	frame = create("Frame")({
+		Name = "Avatar",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = function()
+			clock()
+			return UDim2.new(0.5, math.round(dressingRoom.Center() - STAND.MIDDLE_X), 0, STAND.VIEW_TOP)
+		end,
+		Size = UDim2.fromOffset(STAND.VIEW, STAND.VIEW),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		turntable.Grab,
+	})
+
+	return frame, celebrate, turntable
 end
 
 return avatarTurntable

@@ -335,7 +335,7 @@ local backGunFits: { [string]: TBackGunFit } = {
 		},
 		Near = -0.148,
 	},
-	["Poison Flask"] = {
+	["Potion Flask"] = {
 		Barrel = Vector3.new(1.00000, 0.00000, 0.00220),
 		Top = Vector3.new(0.00000, 1.00000, 0.00000),
 		Outline = {

@@ -52,6 +52,9 @@ local TITLE_RIGHT = 32
 local GLYPH = Vector2.new(86, 60)
 -- An ability's model on its card: the box it is fitted to (its centre is the glyph's).
 local PICTURE = 114
+-- The model lowered by this share of its box: the card's lit top edge leaves less room over the glyph than the band
+-- under it (Assets/ui/classes/cards/measure.py sizes each picture's Zoom to the room with it).
+local PICTURE_DROP = 0.057
 -- What the model does on its card: grown with the card's rise under the pointer, punched and swung as the ability is
 -- used and as it comes ready (shares of its size, deg), and on the ULT card breathing while it waits to be fired.
 local Gesture = table.freeze({
@@ -236,6 +239,7 @@ end
 -- The model of ability `kind` where a card's glyph sits (AbilityPicture). `spec` holds sources: Rotation (a turn in
 -- the card's plane, deg), Transparency and Scale. The Decoy is the player's own avatar once `doll` has one.
 local function modelPicture(kind: string, spec: { [string]: any }, doll: (() -> Model?)?): Frame
+	spec.Drop = PICTURE_DROP
 	return AbilityPicture.Build(kind, spec, doll, {
 		Position = UDim2.fromOffset(GLYPH.X, GLYPH.Y),
 		Size = UDim2.fromOffset(PICTURE, PICTURE),

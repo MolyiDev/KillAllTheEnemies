@@ -1,5 +1,8 @@
--- The Poison Flask as it is seen, in the house look (VFX.md 30: glowing pixels, square rings), in its own poison green
--- (VFX.md 46: a special keeps its element's colour). In the hand fumes curl off the stopper and bubbles pop out of the
+-- The Potion Flask as it is seen, in the house look (VFX.md 30: glowing pixels, square rings), each throw in its
+-- potion's colour (FlaskCore.PotionOf; VFX.md 46: a special keeps its element's colour): the kit is authored in the
+-- poison's green and painted to the others (fxPaint: only the green family moves), with each potion's own extras over
+-- it (`Break<Potion>`, `Puddle<Potion>`: frost glints, flames, sparks, wisps) and the big potion's (`BreakBig`,
+-- `HeldBig`). In the hand fumes curl off the stopper and bubbles pop out of the
 -- wax. Thrown, a copy of the flask leaves the hand in a puff, tumbles end over end along its lob shaking off drops, and
 -- breaks: a flash and a ring, the glass flying apart, a crown of poison thrown up, a mist, the cork popping up and
 -- spinning down where it broke. The puddle is smog: a ring of it rolls out along the floor to the reach, a bank of it
@@ -13,18 +16,20 @@
 -- No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
-local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
+local fxBudget = require(script.Parent.fxBudget)
 local kitLayers = require(script.Parent.kitLayers)
 local burstLayers = require(script.Parent.burstLayers)
+local fxPaint = require(script.Parent.fxPaint)
 local heldRide = require(script.Parent.heldRide)
+local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local flaskFx = {}
 
 -- Called where a flask breaks, for the view's shake and the sounds (FlaskController sets it): the floor its smog was
--- laid on (nil when none was) and the flying copy Throw returned, gone now.
-flaskFx.OnBroke = nil :: ((at: Vector3, smog: Vector3?, flying: BasePart) -> ())?
+-- laid on (nil when none was), the flying copy Throw returned, gone now, and the throw.
+flaskFx.OnBroke = nil :: ((at: Vector3, smog: Vector3?, flying: BasePart, throw: FlaskCore.TThrow) -> ())?
 -- Called where a popped cork comes to rest.
 flaskFx.OnCorkLanded = nil :: ((at: Vector3) -> ())?
 
@@ -39,6 +44,21 @@ local UP = Vector3.yAxis
 -- The poison's ramp (make_poisonflask.py's L) and the wax (WAX), for the parts made here.
 local GREEN = Color3.fromRGB(120, 214, 40)
 local WAX = Color3.fromRGB(206, 88, 180)
+
+-- Each potion's colour (its ramp's middle tone in make_poisonflask.py's POTIONS): what the kit's green is painted to,
+-- its puddle's light and a melted body's ash.
+local COLORS: { [FlaskCore.TPotion]: Color3 } = table.freeze({
+	Poison = GREEN,
+	Frost = Color3.fromRGB(120, 196, 246),
+	Fire = Color3.fromRGB(236, 84, 30),
+	Shock = Color3.fromRGB(244, 222, 40),
+	Curse = Color3.fromRGB(160, 70, 220),
+} :: { [FlaskCore.TPotion]: Color3 })
+
+local PAINTS: { [FlaskCore.TPotion]: fxPaint.TPaint? } = {}
+for potion, color in COLORS do
+	PAINTS[potion] = if potion == "Poison" then nil else fxPaint.Of(GREEN, color)
+end
 
 local Tune = table.freeze({
 	-- Counts a burst throws, by template and layer (a NumberRange each, so no two match).
@@ -70,6 +90,46 @@ local Tune = table.freeze({
 		Drops = NumberRange.new(6, 9),
 		Glints = NumberRange.new(4, 6),
 	},
+	-- A potion's own extras where it breaks (`Break<Potion>`), and the big potion's over them (`BreakBig`), by
+	-- template and layer.
+	EXTRAS = {
+		BreakFrost = {
+			Ring = NumberRange.new(1, 1),
+			Shards = NumberRange.new(12, 16),
+			ShardShade = NumberRange.new(5, 7),
+			Mist = NumberRange.new(3, 4),
+			Glints = NumberRange.new(10, 14),
+		},
+		BreakFire = {
+			Ring = NumberRange.new(1, 1),
+			Flames = NumberRange.new(6, 8),
+			Sparks = NumberRange.new(8, 10),
+			Embers = NumberRange.new(10, 14),
+			Smoke = NumberRange.new(3, 4),
+		},
+		BreakShock = {
+			Ring = NumberRange.new(1, 1),
+			Bolts = NumberRange.new(5, 7),
+			BoltShade = NumberRange.new(3, 4),
+			Sparks = NumberRange.new(10, 14),
+			Crackle = NumberRange.new(10, 14),
+		},
+		BreakCurse = {
+			Ring = NumberRange.new(1, 1),
+			Wisps = NumberRange.new(5, 6),
+			Motes = NumberRange.new(12, 16),
+			Shade = NumberRange.new(5, 7),
+		},
+		BreakPoison = { Bubbles = NumberRange.new(10, 14) },
+		BreakBig = {
+			Frame = NumberRange.new(1, 1),
+			Rays = NumberRange.new(8, 10),
+			Streaks = NumberRange.new(10, 14),
+			Pops = NumberRange.new(6, 8),
+			Crown = NumberRange.new(12, 16),
+			CrownShade = NumberRange.new(5, 7),
+		},
+	} :: { [string]: { [string]: NumberRange } },
 	-- The radius the smog is drawn to (make_flask_effects_rbxmx.py's PUDDLE_RADIUS); grown in code to another.
 	FOG_DRAWN = 9,
 	-- First person draws a quarter of the size (VFX.md 46); the held fumes, born round the stopper close to the eye,
@@ -119,8 +179,12 @@ type THeld = {
 	BoxWeld: Weld,
 	Emitters: { ParticleEmitter },
 	Sizes: { NumberSequence },
+	-- The big potion's sparkle round the flask (`HeldBig`), on while a big one is held.
+	BigEmitters: { ParticleEmitter },
 	IsOn: boolean,
+	IsBigOn: boolean,
 	IsClose: boolean,
+	Potion: FlaskCore.TPotion,
 }
 
 -- A flask in the air: its copy (its drips ride it), the drawn path (its first leg from the hand), how far into it,
@@ -134,7 +198,7 @@ type TFlight = {
 	Floor: Vector3?,
 	Normal: Vector3?,
 	Way: Vector3,
-	Puddle: TData.TGunPuddle?,
+	Throw: FlaskCore.TThrow,
 }
 
 -- A puddle lying: where (its +Y up off the floor) and how wide, the part its light hangs on, the light, the box its
@@ -143,6 +207,7 @@ type TFlight = {
 type TPuddle = {
 	Frame: CFrame,
 	Radius: number,
+	Potion: FlaskCore.TPotion,
 	Core: BasePart,
 	Light: PointLight,
 	Bank: BasePart,
@@ -175,6 +240,8 @@ local flights: { TFlight } = {}
 local puddles: { TPuddle } = {}
 local corks: { TCork } = {}
 local random = Random.new()
+-- The world its parts are in: the Workspace, or a show's viewport (SetWorld).
+local root: WorldRoot = Workspace
 
 local function templates(): Instance?
 	local found = kit.Templates
@@ -197,6 +264,23 @@ local function burst(name: string, counts: { [string]: NumberRange }, at: Vector
 	for layer, range in counts do
 		emit(layers, layer, roll(range))
 	end
+end
+
+-- Template `name`'s extras thrown at `at` at its counts (EXTRAS), when the place has it.
+local function extras(name: string, at: Vector3, up: Vector3?, size: number?)
+	local counts = Tune.EXTRAS[name]
+	if counts then burst(name, counts, at, up, size) end
+end
+
+-- Draws in `world` from now on (a copy of this module required for a show's viewport: its WorldModel). Never called on
+-- the game's own copy.
+function flaskFx.SetWorld(world: WorldRoot)
+	root = world
+end
+
+-- The colour of `potion`, for its puddle's light and a melted body's ash.
+function flaskFx.ColorOf(potion: FlaskCore.TPotion): Color3
+	return COLORS[potion]
 end
 
 local function newPart(name: string): Part
@@ -244,6 +328,11 @@ local function heldOf(key: any): THeld?
 		box:Destroy()
 		return nil
 	end
+	-- The big potion's sparkle joins the fumes, sized with them in first person.
+	local bigEmitters = emittersInto("HeldBig", box) or {}
+	for _, emitter in bigEmitters do
+		emitters[#emitters + 1] = emitter
+	end
 	local sizes = table.create(#emitters)
 	for index, emitter in emitters do
 		sizes[index] = emitter.Size
@@ -253,25 +342,47 @@ local function heldOf(key: any): THeld?
 		BoxWeld = heldRide.Weld(box),
 		Emitters = emitters,
 		Sizes = sizes,
+		BigEmitters = bigEmitters,
 		IsOn = false,
+		IsBigOn = false,
 		IsClose = false,
+		Potion = "Poison",
 	}
 	helds[key] = found
 	return found
 end
 
 -- `key`'s flask (a character) is drawn on `host` (the Handle it is drawn with, where it stands as `top` is read) with
--- its stopper's top at `top`, the flask standing along `up`: its fumes and bubbles ride it while `isHolding`.
--- `isClose`: the holder's own first person, where they are drawn smaller.
-function flaskFx.Held(key: any, host: BasePart, top: Vector3, up: Vector3, isHolding: boolean, isClose: boolean)
+-- its stopper's top at `top`, the flask standing along `up`: its fumes and bubbles ride it while `isHolding`, in
+-- `potion`'s colour, and the big potion's sparkle with them while `isBig`. `isClose`: the holder's own first person,
+-- where they are drawn smaller.
+function flaskFx.Held(
+	key: any,
+	host: BasePart,
+	top: Vector3,
+	up: Vector3,
+	isHolding: boolean,
+	isClose: boolean,
+	potion: FlaskCore.TPotion,
+	isBig: boolean
+)
 	local found = heldOf(key)
 	if not found then return end
 	heldRide.Place(found.BoxWeld, host, host.CFrame:Inverse(), kitLayers.Aimed(top, up))
-	if not found.Box.Parent then found.Box.Parent = Workspace end
-	if isHolding ~= found.IsOn then
+	if not found.Box.Parent then found.Box.Parent = root end
+	if potion ~= found.Potion then
+		found.Potion = potion
+		fxPaint.Apply(found.Box, PAINTS[potion])
+	end
+	local isBigOn = isHolding and isBig
+	if isHolding ~= found.IsOn or isBigOn ~= found.IsBigOn then
 		found.IsOn = isHolding
+		found.IsBigOn = isBigOn
 		for _, emitter in found.Emitters do
 			emitter.Enabled = isHolding
+		end
+		for _, emitter in found.BigEmitters do
+			emitter.Enabled = isBigOn
 		end
 	end
 	if isClose == found.IsClose then return end
@@ -297,22 +408,26 @@ end
 
 -- ================================================================ The throw
 
--- A flask leaves the hand: `body` is the held flask's mesh (copied to fly), `bodyFrame` where it is drawn now. It flies
--- `path` (GunsCore.Lob, from the head), its first leg drawn from the hand instead: the same fall onto the same first
--- stop in the same time, so it leaves the hand and breaks where the server deals it. It breaks over `floor` (nil over
--- nothing) and leaves `puddle` there. `way` is the throw's flat way; `isClose` the holder's own first person.
+-- A flask leaves the hand: `body` is the held flask's mesh (copied to fly: the potion's look, the big one grown),
+-- `bodyFrame` where it is drawn now. It flies `path` (GunsCore.Lob, from the head), its first leg drawn from the hand
+-- instead: the same fall onto the same first stop in the same time, so it leaves the hand and breaks where the server
+-- deals it. It breaks over `floor` (nil over nothing) and leaves `throw`'s puddle there, in its potion's colours. `way`
+-- is the throw's flat way; `isClose` the holder's own first person.
 function flaskFx.Throw(
 	body: BasePart,
 	bodyFrame: CFrame,
 	path: GunsCore.TLobPath,
 	floor: Vector3?,
 	normal: Vector3?,
-	puddle: TData.TGunPuddle?,
+	throw: FlaskCore.TThrow,
 	way: Vector3,
 	isClose: boolean
 ): BasePart
 	local from = bodyFrame.Position
-	burst("Release", Tune.RELEASE, from, way, if isClose then Tune.CLOSE_SCALE else 1)
+	local paint = PAINTS[throw.Potion]
+	kitLayers.Painted(kit, paint, function()
+		burst("Release", Tune.RELEASE, from, way, if isClose then Tune.CLOSE_SCALE else 1)
+	end)
 
 	local leg = path.Legs[1]
 	local seconds = leg.Seconds
@@ -342,7 +457,7 @@ function flaskFx.Throw(
 		if not child:IsA("SurfaceAppearance") and not child:IsA("DataModelMesh") then child:Destroy() end
 	end
 	copy.CFrame = bodyFrame
-	copy.Parent = Workspace
+	copy.Parent = root
 
 	local folder = templates()
 	local template = if folder then folder:FindFirstChild("Drips") else nil
@@ -351,6 +466,7 @@ function flaskFx.Throw(
 		for _, child in drips:GetChildren() do
 			if child:IsA("ParticleEmitter") then child.Enabled = true end
 		end
+		fxPaint.Apply(drips, paint)
 		drips.Parent = copy
 	end
 
@@ -365,16 +481,17 @@ function flaskFx.Throw(
 		Floor = floor,
 		Normal = normal,
 		Way = flatWay,
-		Puddle = puddle,
+		Throw = throw,
 	}
 	return copy
 end
 
 -- ================================================================ The puddle
 
--- A puddle `puddle.Radius` wide on `floor` (its up `normal`) for its Seconds: the stain under it (one flat particle,
--- its copy given the puddle's lifetime), the roll out to its edge, its light, and the bank over it.
-local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle)
+-- A puddle `puddle.Radius` wide on `floor` (its up `normal`) for its Seconds, in `potion`'s colours (the kit's paint
+-- is set: shatter): the stain under it (one flat particle, its copy given the puddle's lifetime), the roll out to its
+-- edge, its light, and the bank over it with the potion's own extras rising out of it.
+local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle, potion: FlaskCore.TPotion)
 	local up = if normal.Magnitude > 1e-3 then normal.Unit else UP
 	local radius, seconds = puddle.Radius, puddle.Seconds
 	local size = radius / Tune.FOG_DRAWN
@@ -402,9 +519,9 @@ local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle)
 	core.Transparency = 1
 	core.Size = Vector3.one * 0.2
 	core.CFrame = frame * CFrame.new(0, 1, 0)
-	core.Parent = Workspace
+	core.Parent = root
 	local light = Instance.new("PointLight")
-	light.Color = GREEN
+	light.Color = COLORS[potion]
 	light.Brightness = 0
 	light.Range = radius * Tune.LIGHT_RANGE
 	light.Shadows = false
@@ -415,11 +532,18 @@ local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle)
 	bank.Transparency = 1
 	bank.Size = Vector3.new(across, 0.5, across)
 	bank.CFrame = frame * CFrame.new(0, Tune.BANK_LIFT, 0)
-	bank.Parent = Workspace
-	-- A Rate never passes through fxBudget: the bank is thinned here by the graphics Scale, read as each puddle is
-	-- laid, so a puddle (4 s) follows a change of the setting without a listener.
-	local scale = GraphicsQualityController.Scale()
+	bank.Parent = root
+	-- A Rate never passes through fxBudget's Emit: the bank is thinned here by the graphics Scale, read as each puddle
+	-- is laid, so a puddle (4 s) follows a change of the setting without a listener.
+	local scale = fxBudget.Scale()
 	local emitters = emittersInto("FogBank", bank) or {}
+	fxPaint.Apply(bank, PAINTS[potion])
+	-- The potion's own (frost glints, flames, sparks, wisps), in their own colours, at a rate grown with the reach's area.
+	local area = size * size
+	for _, emitter in emittersInto(`Puddle{potion}`, bank) or {} do
+		emitter.Rate *= area
+		emitters[#emitters + 1] = emitter
+	end
 	for _, emitter in emitters do
 		emitter.Rate *= scale
 		emitter.Enabled = true
@@ -428,6 +552,7 @@ local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle)
 	puddles[#puddles + 1] = {
 		Frame = frame,
 		Radius = radius,
+		Potion = potion,
 		Core = core,
 		Light = light,
 		Bank = bank,
@@ -447,7 +572,9 @@ local function curl(puddle: TPuddle)
 	local angle = random:NextNumber(0, math.pi * 2)
 	local out = frame:VectorToWorldSpace(Vector3.new(math.cos(angle), 0, math.sin(angle)))
 	local at = frame.Position + out * puddle.Radius * random:NextNumber(0.9, 1.02) + frame.UpVector * 0.8
-	burst("FogCurl", Tune.CURL, at, (-out + frame.UpVector * 0.9).Unit)
+	kitLayers.Painted(kit, PAINTS[puddle.Potion], function()
+		burst("FogCurl", Tune.CURL, at, (-out + frame.UpVector * 0.9).Unit)
+	end)
 end
 
 -- The end of `puddle`'s life: its bank stops, and every puff still in it lifts off.
@@ -495,7 +622,7 @@ local function popCork(at: Vector3, way: Vector3, floor: Vector3?, lie: number)
 	part.Color = WAX
 	part.Size = Tune.CORK_SIZE
 	part.CFrame = CFrame.new(at)
-	part.Parent = Workspace
+	part.Parent = root
 	local side = way:Cross(UP)
 	corks[#corks + 1] = {
 		Part = part,
@@ -512,21 +639,30 @@ local function popCork(at: Vector3, way: Vector3, floor: Vector3?, lie: number)
 	}
 end
 
+-- A flask breaks: its potion's shatter (the big one's grown, with its own burst over it), the potion's extras, its
+-- puddle, and its cork popped off.
 local function shatter(flight: TFlight)
 	local path = flight.Path
 	local at = path.At
 	local surface = path.Surface
 	local up = if surface then surface.Normal else UP
-	burst("Shatter", Tune.SHATTER, at, up, 1)
-	local puddle, floor, normal = flight.Puddle, flight.Floor, flight.Normal
+	local throw = flight.Throw
+	local potion = throw.Potion
+	local size = if throw.IsBig then FlaskCore.Tune.BIG_REACH else 1
+	local puddle, floor, normal = throw.Puddle, flight.Floor, flight.Normal
 	local smog: Vector3? = nil
-	if puddle and floor and normal then
-		lay(floor, normal, puddle)
-		smog = floor
-	end
+	kitLayers.Painted(kit, PAINTS[potion], function()
+		burst("Shatter", Tune.SHATTER, at, up, size)
+		if throw.IsBig then extras("BreakBig", at, up, size) end
+		if puddle and floor and normal then
+			lay(floor, normal, puddle, potion)
+			smog = floor
+		end
+	end)
+	extras(`Break{potion}`, at, up, size)
 	popCork(at + up * 0.5, flight.Way, floor, if puddle then puddle.Seconds else Tune.CORK_LIE)
 	local onBroke = flaskFx.OnBroke
-	if onBroke then onBroke(at, smog, flight.Part) end
+	if onBroke then onBroke(at, smog, flight.Part, throw) end
 end
 
 local function stepFlight(flight: TFlight, dt: number): boolean
@@ -573,14 +709,30 @@ end
 
 -- ================================================================ Bodies in it
 
--- A body standing in a puddle took its tick: a puff and spores stirred up round its `feet`.
-function flaskFx.Sizzle(feet: Vector3)
-	burst("FogStir", Tune.STIR, feet + UP * 0.8, UP, 1)
+-- The potion of the newest puddle `feet` stand in (a break's blow lands over its own new puddle), or nil.
+function flaskFx.PotionAt(feet: Vector3): FlaskCore.TPotion?
+	for index = #puddles, 1, -1 do
+		local puddle = puddles[index]
+		local center = puddle.Frame.Position
+		if FlaskCore.Stands(center, puddle.Radius, feet) then return puddle.Potion end
+	end
+	return nil
 end
 
--- A body the poison killed lies at `at`: it melts.
+-- A body standing in a puddle took its tick: a puff and spores stirred up round its `feet`, in its puddle's colours.
+function flaskFx.Sizzle(feet: Vector3)
+	local potion = flaskFx.PotionAt(feet) or "Poison"
+	kitLayers.Painted(kit, PAINTS[potion], function()
+		burst("FogStir", Tune.STIR, feet + UP * 0.8, UP, 1)
+	end)
+end
+
+-- A body a flask killed lies at `at`: it melts, in its puddle's colours.
 function flaskFx.Melt(at: Vector3)
-	burst("Melt", Tune.MELT, at, UP, 1)
+	local potion = flaskFx.PotionAt(at) or "Poison"
+	kitLayers.Painted(kit, PAINTS[potion], function()
+		burst("Melt", Tune.MELT, at, UP, 1)
+	end)
 end
 
 -- Each frame, after everything thrown that frame: `dt` is the frame's seconds on the place's clock.

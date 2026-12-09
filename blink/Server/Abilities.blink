@@ -367,6 +367,34 @@ event PotionBurned {
 	data: EnemyInstanceId.Type[]
 }
 
+-- A Potion Toss bottle leaves its Witch for a hurt structure under her crosshair (a defense, a statue), to everybody:
+-- it smashes on `spot` `seconds` later. (caster, the spot, seconds in the air, which bottle of the throw: 1 or 2, its
+-- splash's reach)
+event PotionThrownAtSpot {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, u8, f32)
+}
+
+-- A Potion Toss bottle's splash healed structures (a defense, a Gargoyle's statue) by how near (WitchCore.SplashHeal).
+-- (the top of each)
+event PotionMended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Vec.Type[]
+}
+
+-- A Potion Toss bottle's splash healed players round where it smashed, besides the one it smashed on (by how near:
+-- WitchCore.SplashHeal). (the characters)
+event PotionHealed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type[]
+}
+
 -- A Cauldron is called down, to everybody. (the cauldron, its Witch, where it lands on the floor, its ring's reach,
 -- seconds it boils once down, seconds it falls)
 event CauldronPlanted {
@@ -384,12 +412,13 @@ event CauldronBoiled {
 	data: (u8, EnemyInstanceId.Type[])
 }
 
--- A Cauldron healed teammates in its ring. (the cauldron, the characters)
+-- A Cauldron healed teammates and structures (a defense, a Gargoyle's statue) in its ring. (the cauldron, the
+-- characters, the top of each structure)
 event CauldronHealed {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, CharacterInstanceId.Type[])
+	data: (u8, CharacterInstanceId.Type[], Vec.Type[])
 }
 
 -- A Cauldron is gone: boiled dry, replaced, its Witch gone, or a new run. (the cauldron)
@@ -416,6 +445,15 @@ event RideHealed {
 	type: Reliable,
 	call: SingleAsync,
 	data: (CharacterInstanceId.Type, CharacterInstanceId.Type[], boolean)
+}
+
+-- A ride healed structures (a defense, a Gargoyle's statue): its first pass, each to full as it reaches them, or its
+-- sparks. (the top of each, whether it is the first pass)
+event RideMended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type[], boolean)
 }
 
 -- A ride is over: the Witch is down off the broom. (caster)
@@ -455,6 +493,14 @@ event StatueBitten {
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, EnemyInstanceId.Type[])
+}
+
+-- A statue's health moved a step: what is left, of 255 (its stone drawn darker the less). (the statue, its health)
+event StatueWorn {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
 }
 
 -- Monsters bit a Gargoyle, who is stone too, and broke their teeth on them (Stone Heart). (the Gargoyle, the biters)
@@ -515,4 +561,88 @@ event StatueSettled {
 	type: Reliable,
 	call: SingleAsync,
 	data: u8
+}
+
+-- The Mandrake's (AbilityService/Pods and its kinds SpitterPod, BigBite, Overgrowth). A pod is a u8 on the wire,
+-- its timing the receiver's own from the moment it hears (BogCore).
+
+-- A seed is thrown and sprouts into a pod where it lands, to everybody; at level 5 it is Overgrowth's giant pod, which
+-- erupts out of the floor there instead. (the pod, its Mandrake, where its bulb stands on the floor, the way it faces
+-- in radians, its level (1 to 5), seconds the seed flies or the floor rumbles)
+event PodSprouted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, CharacterInstanceId.Type, Vec.Type, f32, u8, f32)
+}
+
+-- A pod was fed and grows to `level`, whole again. (the pod, its level)
+event PodGrown {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- A pod's health moved a step: what is left, of 255, and whether a bite did it (it flinches) rather than a heal. (the
+-- pod, its health, isBitten)
+event PodWorn {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, boolean)
+}
+
+-- A pod withers: bitten through, replaced by its Mandrake's thirteenth, its Mandrake gone, or a new run
+-- (`isQuiet`: it only goes). (the pod, isQuiet)
+event PodWithered {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, boolean)
+}
+
+-- Pods spat this frame: thorn by thorn, the pod and the body it flies at (a pod's volley is its run of entries). Each
+-- is dealt where it lands (BogCore.Pod.THORN_SPEED, after the Spit clip's Fire). Lost now and then: a spit not drawn.
+-- (the pods, the bodies)
+event PodsSpat {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8[], EnemyInstanceId.Type[])
+}
+
+-- The giant pod lobs a glob of sap, to everybody: it lands on `at` `seconds` later. (the pod, where it lands, seconds)
+event PodGlobbed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, f32)
+}
+
+-- A Big Bite, to everybody: its times are BogCore.Bite's from the moment it is heard. (its Mandrake, the knot's
+-- middle on the floor, the reach the roots hook in, seconds its swamp lasts once spat, the bodies hooked in the order of
+-- their places in the knot, the bosses the mouth bites)
+event BiteCast {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, Vec.Type, f32, f32, EnemyInstanceId.Type[], EnemyInstanceId.Type[])
+}
+
+-- An Overgrowth, to everybody: its giant pod erupts (PodSprouted, level 5), these pods of its Mandrake's are mended and
+-- overgrown for `seconds`. (its Mandrake, seconds it lasts, the pods)
+event OvergrowthStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, f32, u8[])
+}
+
+-- An Overgrowth is over. (its Mandrake)
+event OvergrowthEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: CharacterInstanceId.Type
 }

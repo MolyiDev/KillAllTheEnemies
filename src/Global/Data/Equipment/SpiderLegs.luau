@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.SpiderLegs,
 	Name = "Spider Legs",
+	Enabled = true,
 	Slot = "Torso",
 	Rarity = "Mythic",
 	Description = "Six legs that never stop hunting. Feed them enough and they tear the ground open.",

@@ -33,7 +33,7 @@ local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 
 -- His drawn rects in px at 1080, from the panel's top left; 80 px wider than his 440, as every side panel, for three
 -- cards a row.

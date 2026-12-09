@@ -1,4 +1,4 @@
--- The beat of a body that flies on wings instead of walking (Glide's wings: every Gargoyle), read off the root's motion
+-- The beat of a body that flies on wings instead of walking (Glide's wings: Wing Flight), read off the root's motion
 -- as the glide is: one clock every client runs for every such body, which the body bobs on (Glide) and the worn wings
 -- are posed by (EquipmentWearController/Wings). It never stops beating, no two beats are the same, and what a stroke
 -- is heard and seen by is told ON its way down (Animations.md 46). Requires nothing, so a film can run it on a

@@ -32,6 +32,7 @@ local flareSounds = require(script.Parent.Parent.Utils.flareSounds)
 local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
+local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
 local laserFx = require(script.Parent.Parent.Utils.laserFx)
@@ -64,7 +65,7 @@ local ClientNetworkWeapons = Network.Client.Weapons
 -- Called per body in the walks below, so hoisted out of its module.
 local addBody = GunsCore.AddBody
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 local SOUND_GROUP = "Guns"
 -- Rendered bodies only: a parked one sits far away and is never under the crosshair.
 local DrawnEnemiesQuery = EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy):cached()
@@ -79,6 +80,7 @@ local GUN_HOLDS: { [TData.TGunHold]: true } = table.freeze({
 	Launcher = true,
 	Cannon = true,
 	Shark = true,
+	Frog = true,
 })
 
 local Tune = table.freeze({
@@ -1285,6 +1287,7 @@ local function stepEffects(now: number)
 	gunAction.Step(now)
 	harpoonAction.Step(now)
 	sharkAction.Step(now)
+	frogAction.Step(now)
 	for model in focusedOthers do
 		local tool = model:FindFirstChildOfClass("Tool")
 		if tool then gunSpin.Drive(tool) end
@@ -1470,8 +1473,9 @@ local function step(dt: number)
 				aimPoint,
 				splash :: number,
 				shaped.Range,
-				-- A shark comes up on its spot from under the floor: nothing in its way stops it.
-				shaped.Lob == nil and shaped.Spell ~= "Shark",
+				-- A shark comes up on its spot from under the floor, a toad comes down on it from above: nothing in
+				-- its way stops either.
+				shaped.Lob == nil and shaped.Spell ~= "Shark" and shaped.Spell ~= "Frog",
 				if shaped.Lob then shaped else nil
 			)
 			else nil

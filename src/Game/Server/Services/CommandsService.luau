@@ -1,5 +1,6 @@
 -- The arena's console commands. Every one needs the developer permission, which GlobalCommandsService gives by group
--- rank (everybody in Studio and the test places).
+-- rank (everybody in Studio and the test places). A command run takes its runner's run off the leaderboards
+-- (GlobalCommandsService's hook), and one aimed at other players takes theirs off too (getTargets).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -13,12 +14,16 @@ local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local MatchService = require(script.Parent.MatchService)
+local NavService = require(script.Parent.NavService)
 local QuestProgressService = require(script.Parent.QuestProgressService)
+local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local WeaponService = require(script.Parent.WeaponService)
+local navDebug = require(script.Parent.Parent.Utils.navDebug)
 local passives = require(script.Parent.Parent.Utils.passives)
+local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
@@ -31,7 +36,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -41,6 +46,10 @@ local CommandsService = {}
 
 local PERMISSION_DEV = "command.dev"
 local SPAWN_SPREAD_STUDS = 12
+-- `enemy spawn ... random`: tries at a node the caller's field reaches before one is taken anyway.
+local RANDOM_SPAWN_TRIES = 40
+local NAV_DEFAULT_RADIUS = 24
+local NAV_MAX_RADIUS = 60
 
 local function getContextPlayer(): Player?
 	return (Conch.get_command_context() :: any).executor.player
@@ -56,21 +65,50 @@ local function getIdByName(ids: any, name: string): number?
 end
 
 -- The players a command's `who` names: the caller when empty, everybody for "all", else every player whose name or
--- display name starts with it (any case).
+-- display name starts with it (any case). Each one's run is off the leaderboards from now: the command helped it.
 local function getTargets(who: string?): { Player }
 	local caller = getContextPlayer()
 	if not who or who == "" then return if caller then { caller } else {} end
 	local wanted = string.lower(who)
-	if wanted == "all" then return Players:GetPlayers() end
 	local found = {}
 	for _, player in Players:GetPlayers() do
 		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
-		if string.sub(name, 1, #wanted) == wanted or string.sub(display, 1, #wanted) == wanted then
+		if wanted == "all" or string.sub(name, 1, #wanted) == wanted or string.sub(display, 1, #wanted) == wanted then
 			table.insert(found, player)
+			runCheats.Mark(player)
 		end
 	end
 
 	return found
+end
+
+-- The caller's root and the flowfield enemies walk down to them; either nil when they have no body or none yet.
+local function getCallerField(): (BasePart?, NavService.TNavField?)
+	local player = getContextPlayer()
+	local characterEntity = if player then getCharacterEntityFromPlayer(player) else nil
+	if not characterEntity then return nil, nil end
+	local root = World:get(characterEntity, Components.HumanoidRootPart)
+	local instanceId = World:get(characterEntity, Components.InstanceId)
+	return root, if instanceId then NavService.CharacterFields[instanceId] else nil
+end
+
+-- A floor anywhere in the arena, one `field` reaches when it can find one.
+local function pickRandomFloor(field: NavService.TNavField?): vector?
+	local nav = ArenaCore.Nav
+	if not nav then return nil end
+	local fallback: vector? = nil
+	for _ = 1, RANDOM_SPAWN_TRIES do
+		local cell = math.random(0, nav.Width * nav.Depth - 1)
+		local layers = buffer.readu8(nav.CellLayerCount, cell)
+		if layers == 0 then continue end
+		local node = buffer.readu32(nav.CellFirstNode, cell * 4) + math.random(0, layers - 1)
+		local x, z = ArenaCore.NodeXZ(nav, node)
+		local at = vector.create(x, ArenaCore.NodeHeight(nav, node), z)
+		if not field or not field.IsReady or buffer.readu32(field.Dist, node * 4) ~= NavService.INF then return at end
+		fallback = fallback or at
+	end
+
+	return fallback
 end
 
 local function onOff(isOn: boolean): string
@@ -205,6 +243,7 @@ local function registerEnemy()
 						args.literal("spawn"),
 						CommandTypes.enemyName("name", "The enemy to spawn."),
 						args.optional(args.number("amount", "How many (default 1).")),
+						args.optional(args.boolean("random", "Anywhere in the arena instead of round you.")),
 					},
 				},
 				{
@@ -213,7 +252,7 @@ local function registerEnemy()
 				},
 			})
 		end,
-		callback = function(action: string, name: string?, amount: number?)
+		callback = function(action: string, name: string?, amount: number?, isRandom: boolean?)
 			if action == "clear" then
 				EnemiesService.ClearAll()
 				Conch.log("normal", "Cleared every enemy.")
@@ -225,9 +264,7 @@ local function registerEnemy()
 				Conch.log("error", `Unknown enemy: {name}`)
 				return
 			end
-			local player = getContextPlayer()
-			local characterEntity = if player then getCharacterEntityFromPlayer(player) else nil
-			local rootPart = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+			local rootPart, field = getCallerField()
 			if not rootPart then
 				Conch.log("error", "No character to spawn around.")
 				return
@@ -237,11 +274,16 @@ local function registerEnemy()
 			local origin = rootPart.Position
 			local spawned = 0
 			for _ = 1, amount or 1 do
-				local x = origin.X + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
-				local z = origin.Z + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
-				local floorY = ArenaCore.GetFloorY(x, z, origin.Y)
-				if not floorY then continue end
-				if EnemiesService.Spawn(dataId, vector.create(x, floorY, z)) then
+				local at: vector? = nil
+				if isRandom then
+					at = pickRandomFloor(field)
+				else
+					local x = origin.X + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
+					local z = origin.Z + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
+					local floorY = ArenaCore.GetFloorY(x, z, origin.Y)
+					at = if floorY then vector.create(x, floorY, z) else nil
+				end
+				if at and EnemiesService.Spawn(dataId, at) then
 					spawned += 1
 				end
 			end
@@ -251,18 +293,23 @@ local function registerEnemy()
 	})
 end
 
-local function registerGun()
-	Conch.register("gun", {
+local function registerWeapon()
+	Conch.register("weapon", {
 		permissions = { PERMISSION_DEV },
-		description = "Put a gun in your hands.",
+		description = "Put a weapon in your hands (the lobby gives, clears and skins them).",
 		arguments = function()
-			return CommandTypes.gunName("name", "The gun to hold.")
+			return args.overload({
+				{
+					description = "Hold a weapon",
+					arguments = { args.literal("hold"), CommandTypes.weaponName("name", "The weapon to hold.") },
+				},
+			})
 		end,
-		callback = function(name: string)
-			local gunId = getIdByName(EGunsIds, name)
+		callback = function(_: string, name: string)
+			local gunId = getIdByName(EWeaponsIds, name)
 			local player = getContextPlayer()
 			if not gunId or not player then
-				Conch.log("error", `Unknown gun: {name}`)
+				Conch.log("error", `Unknown weapon: {name}`)
 				return
 			end
 
@@ -620,6 +667,182 @@ local function registerDebuff()
 	})
 end
 
+-- Whether the run is on (and, for `isWaveMoving`, not in its rest), said in the console when it is not.
+local function isRunning(isWaveMoving: boolean?): boolean
+	local isOn = MatchService.State == MatchService.EMatchState.Running
+		and RoundService.State ~= RoundService.ERoundState.Idle
+	if not isOn then
+		Conch.log("error", "No run going on.")
+		return false
+	end
+	if isWaveMoving and RestService.IsResting() then
+		Conch.log("error", "Not during the rest.")
+		return false
+	end
+
+	return true
+end
+
+-- The caller's run is off the leaderboards now: for a command that saves the run inside its own callback, before
+-- GlobalCommandsService's hook would mark it.
+local function markCaller()
+	local player = getContextPlayer()
+	if player then runCheats.Mark(player) end
+end
+
+local function registerRestart()
+	Conch.register("restart", {
+		permissions = { PERMISSION_DEV },
+		description = "Start the run over from wave 1, every player on a fresh body.",
+		arguments = function() end,
+		callback = function()
+			MatchService.Restart()
+			Conch.log("normal", "Run restarted.")
+		end,
+	})
+end
+
+-- `wave <n>` goes on from wave n's countdown with no bodies up, the waves before it counted as cleared.
+local function registerWave()
+	Conch.register("wave", {
+		permissions = { PERMISSION_DEV },
+		description = "Jump to a wave's countdown, every body gone (the waves before it count as cleared, unpaid).",
+		arguments = function()
+			return args.number("wave", "The wave (1 or more).")
+		end,
+		callback = function(wave: number)
+			local round = math.floor(wave)
+			if not (round >= 1) then
+				Conch.log("error", "The wave must be 1 or more.")
+				return
+			end
+			if not isRunning(true) then return end
+
+			markCaller()
+			-- Stopped before the bodies go: a removal counts as a kill toward a clear, and a clear pays.
+			RoundService.Stop()
+			EnemiesService.ClearAll()
+			RoundService.JumpTo(round)
+			Conch.log("normal", `Wave {round}.`)
+		end,
+	})
+end
+
+local function registerNextWave()
+	Conch.register("nextwave", {
+		permissions = { PERMISSION_DEV },
+		description = "Open the next wave now, with no countdown (one being fought stays open, as a skip leaves it).",
+		arguments = function() end,
+		callback = function()
+			if not isRunning(true) then return end
+
+			markCaller()
+			RoundService.StartNext()
+			Conch.log("normal", `Wave {RoundService.Round}.`)
+		end,
+	})
+end
+
+-- `win` ends the run the way it is won: everybody extracts now, paid for the bosses beaten so far.
+local function registerWin()
+	Conch.register("win", {
+		permissions = { PERMISSION_DEV },
+		description = "Extract the whole squad now, as the rest's EXTRACT does, with the bonus for the bosses beaten.",
+		arguments = function() end,
+		callback = function()
+			if not isRunning() then return end
+			-- With no helipad the run is saved inside ExtractAll.
+			markCaller()
+			if not RestService.ExtractAll() then
+				Conch.log("error", "An extraction is already on.")
+				return
+			end
+
+			-- Nothing pours in or bites while the aircraft comes.
+			RoundService.Stop()
+			EnemiesService.ClearAll()
+			Conch.log("normal", "Extracting.")
+		end,
+	})
+end
+
+-- `nav stats`: the grid's size and the fields' state.
+local function describeNav(nav: ArenaCore.TNavGrid): string
+	local fields, ready, dirty = 0, 0, 0
+	for _, field in NavService.CharacterFields do
+		fields += 1
+		if field.IsReady then
+			ready += 1
+		end
+		if field.IsDirty then
+			dirty += 1
+		end
+	end
+
+	local blocked = 0
+	for node = 0, nav.NodeCount - 1 do
+		blocked += buffer.readu8(NavService.Blocked, node)
+	end
+
+	return `Grid {nav.Width} x {nav.Depth} cells of {nav.CellSize} studs, {nav.NodeCount} floors. Fields: {fields}`
+		.. ` ({ready} ready, {dirty} waiting to flood), wards on {blocked} floors, barricade field`
+		.. ` {if NavService.BarricadeField then "on" else "off"}.`
+end
+
+-- `nav show [radius]` draws your flowfield round you, `nav hide` takes it away, `nav stats` counts the grid and the
+-- fields, `nav rebuild` floods every field again. Seeing it changes nothing: it leaves the run on the leaderboards.
+local function registerNav()
+	Conch.register("nav", {
+		permissions = { PERMISSION_DEV },
+		description = "See the enemies' navigation: your flowfield round you (show / hide), its numbers, or flood again.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Draw the way enemies walk to you, round you",
+					arguments = {
+						args.literal("show"),
+						args.optional(args.number("radius", `Studs round you (default {NAV_DEFAULT_RADIUS}).`)),
+					},
+				},
+				{ description = "Take the drawing away", arguments = { args.literal("hide") } },
+				{ description = "The grid's and the fields' numbers", arguments = { args.literal("stats") } },
+				{ description = "Flood every field again", arguments = { args.literal("rebuild") } },
+			})
+		end,
+		callback = function(action: string, radius: number?)
+			if action == "hide" then
+				navDebug.Hide()
+				Conch.log("normal", "Hidden.")
+				return
+			end
+			local nav = ArenaCore.Nav
+			if not nav then
+				Conch.log("error", "No nav grid: the arena is not baked.")
+				return
+			end
+			if action == "rebuild" then
+				NavService.RefloodAll()
+				Conch.log("normal", "Every field floods again.")
+				return
+			end
+			if action == "stats" then
+				Conch.log("normal", describeNav(nav))
+				return
+			end
+
+			local root, field = getCallerField()
+			if not root or not field or not field.IsReady then
+				Conch.log("error", "No field of yours yet: stand on the floor a moment.")
+				return
+			end
+
+			local reach = math.clamp(radius or NAV_DEFAULT_RADIUS, 2, NAV_MAX_RADIUS)
+			local count = navDebug.Show(nav, field.Dist, NavService.Blocked, root.Position, reach)
+			Conch.log("normal", `{count} floors drawn ({reach} studs round you).`)
+		end,
+	})
+end
+
 CommandsService.OnStart = function()
 	registerPassive()
 	registerDebuff()
@@ -628,7 +851,7 @@ CommandsService.OnStart = function()
 	registerEnemy()
 	registerBoss()
 	registerBossMove()
-	registerGun()
+	registerWeapon()
 	registerGold()
 	registerGoldPack()
 	registerUlt()
@@ -641,6 +864,11 @@ CommandsService.OnStart = function()
 	registerExecute()
 	registerKillTest()
 	registerRevive()
+	registerRestart()
+	registerWave()
+	registerNextWave()
+	registerWin()
+	registerNav()
 end
 
 return Ignis.Register(CommandsService)

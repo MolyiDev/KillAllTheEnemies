@@ -1218,6 +1218,29 @@ held trigger of every gun with its hits and kills (`beds`), the boss's cues at t
 - **Save a bank's lines before rewriting them.** The first before / after render read the already-written bank for
   "before" and played the new mix twice; `Review/Mix/before.json` holds the old lines, `mix.py --before` reads them.
 
+### The bank's outliers (2026-12-08, `Assets/sounds/Review/Mix/mix.py levels`)
+
+After the Double Axe's swings were found under every gun's shot, the user asked what else in the game was too loud or
+too quiet. `mix.py levels` over the whole bank, each cue against its family, found nothing too loud (the -5 to -7 cues
+are ultimates, boss roars and the biggest blows) and these too quiet:
+
+- **A bag given another bag's Volume.** `Enemies/Kills/KillBig` (more than 8 kills in a frame) had KillHuge's 0.45,
+  but its files peak at -11 dBFS where KillHuge's peak at 0: it played at -28 under the single kills it comes with.
+  Now 2.01 (-15 to -16, between Kill and KillHuge). After copying a Volume, measure the bag.
+- **A quiet recording at Volume 4.** `Equip/Cloth` (a piece settling on the body) peaks at -30 to -37 dBFS: -30 to
+  -35 in game. Now 10, Roblox's ceiling (-22 to -27). Louder needs the files normalized.
+- **The Spatula's swing**, by the Double Axe's rule (a melee swing is its shot): -19 to -16, under the axe's first
+  sweep (-14.5).
+- **A fast gun's ring sits 9-13 dB under its shot.** The Machine Gun's two (-36, -32) went to -27 each, a Volume a
+  take.
+- **A take of near silence.** The AK-47's `AkRelease1` (0.26 s of hiss, -56) is out of the bank: its let-go rang half
+  the time. The SMG's only ring was the same (0.09 s, -58.5): the pack's bursts are dry, so the ring cut after the
+  last round held nothing. A ring cut out of a recording is measured before it ships: `PaidGuns/ship_picks.py`
+  dropped rings under 0.03 s, not rings with nothing in them.
+- **A ring may be shared by guns of one kind; a casing is never a ring.** The SMG now plays the UZI's two rings (the
+  same assets, at the SMG's level). The user turned down its own pack's shell drops: "the shells are no ring", and the
+  casings landing have their own sound (`Review/SmgRelease/`).
+
 ### The surprise gift toast (2026-11-26, `Assets/sounds/Review/InviteGift/`, D Retro Zap shipped)
 
 - **A cue the user names is reused as is, everything else gets its own.** The toast comes in on the quest card's arrive
@@ -1384,6 +1407,13 @@ added to the method:
 - **An effect module stays silent; its controller plays from hooks.** `flaskFx` hands `FlaskController` what a sound
   needs (`OnBroke`'s smog floor and flying copy, `OnCorkLanded`, `Throw`'s flying copy), so its ror previews still run
   with no bank; a tick or a kill is voiced once a volley where `EnemiesController` already finds the nearest body.
+
+**The Potion Flask (2026-12-09): a round still to make.** The flask became five potions and a big one every 8th
+(VFX.md 53). Every potion still plays the poison's bag. FlaskController already plays `ReadyBig` on the holder as a
+big flask comes up and `BreakBig` where one breaks, over the plain `Ready` and `Break`: silent until the bank has them.
+What the round needs: each potion's own layer on the break and its puddle (a frost crack and chime, a fire whoosh and
+crackle, a shock zap and buzz, a curse's low whisper), and the big one's cues. The debuffs' own sounds on bodies (a
+burn, a freeze, a shock's strike) already play as they land.
 
 ### The Laser Cannon (2026-12-03, `Assets/sounds/Review/LaserCannon/`, two rounds, shipped)
 
@@ -1567,6 +1597,9 @@ no crowd. What it added to the method:
   the files), a flame layer growing under it; the slam spends it (the first bag again).
 - **Offer the film without the crowd.** The user asked for it after round 4: with no bodies the weapon's own cues are
   heard alone (the bite and the souls do not play there), beside the crowd's version.
+- **A melee weapon's swing is its shot, levelled with the guns'.** Shipped at -19.5 to -16.5 (under the bite at
+  -14.5, as a whoosh leading into a hit), the swings were barely heard: with nothing in reach a swing is all the weapon
+  plays, and the theatre hears it from outside the glass. Raised 5 dB (2026-12-08) to -14.5 to -11.5, among the shots.
 - **A probe counting `Played` on world clones counted none.** `SoundsCore.PlayWorldSound` clones a Sound under an
   Attachment in Terrain; connecting `Played` there caught no brick landings, while counting the Sounds added under
   Workspace caught 68 of them. Pooled cues (clones under SoundService) did fire `Played`.
@@ -1755,8 +1788,9 @@ it added to the method:
   1.6-2 s "don't really fit the length of the call", 0.5-0.7 s ones did, and the user then took no voice at all.
   Offer every candidate phrase as its own file on the move (`round4/CauldronCall/voices/`) beside the four in the films.
 - **Dropped ideas are said plainly in the round**: the user rejected footstep-rhythm cues for a mount ("the broom has no
-  steps"); a mount's moving sound is a loop by speed plus a swoosh on a change of way (games' recipe: long loops, level
-  and pitch from the speed, a whoosh on a turn).
+  steps"); a mount's moving sound is a loop by speed (games' recipe: long loops, level and pitch from the speed). The
+  broom's swoosh on a turn, set-off or spin (`BroomTurn`) was taken out on 2026-12-09 at the user's word: the hover
+  loop alone.
 - **Wiring a loop**: `AbilityController/Cues.Loop(name, parent)` clones the bank's Looped Sound under what it follows
   (an Attachment where a thing stands, a root, the broom's part) and `Cues.FadeOut(sound, seconds, holder)` stops it over
   the thing's exit (the Cauldron's 0.7 s sink, the ride's 0.4 s landing). A loop whose level follows motion writes its
@@ -1997,6 +2031,58 @@ flattening a lane). The README has every candidate, the picks and the levels. Wh
 - Checked in a Lobby playtest by a client probe logging every Boulder Sound by asset id as it played (README); not
   heard there and not played in a match.
 
+### The Mandrake class (2026-12-08, `Assets/sounds/Review/BogMonster/`, five rounds, 33 cues and 116 files shipped)
+
+Thirty-three moments (the 26 cues its kinds, `podFx` and `biteFx` play, the six of the worn Spitter Shoulders, and a
+new BiteSwamp), four candidates each, judged on the class's own effect films (`film.sh`: `film/scene.luau` runs
+`Assets/effects/bog/preview_bog.luau` unchanged and prints each cue) and the shoulders' film cut from the effects
+session's (`film_spitters.py`). The README has every candidate and level. What it added to the method:
+
+- **A review's own scripts are not "another review"**: the Boulder's rule refuses any file any review names and skips
+  only its own folder, so a round loading it refused all 30 files its own `make_round1.py` named. A round's check
+  rebuilds that text without its own folder (`Review/BogMonster/shipped_check.py`).
+- **A film plays what the kind lets through**: a dozen pods spit and hit many times a second, and the SpitterPod kind
+  plays a cue again within its gap only from half as far from the camera (`CUE_GAPS`). The film wrapper applies the
+  same gaps from the film's camera, or the review hears a rattle the game never plays.
+- **A reward's layers are traced before the round**: the level-up's first build fell from 3.4 to 0.6 kHz in 0.25 s
+  (a designed plant impact under a chime), the Boulder's Snap shape. Every candidate is now built only from layers
+  whose brightness holds or climbs, the impact kept only under 1.2 kHz.
+- **A whole-round preview names its sounds by their folders.** Round 1's labels were plain descriptions ("Big Bite: the
+  swamp (new)") and the folders cue names (`BiteSwamp/d_Mud_Goo_Drips`): "difficult to match". From round 2 each label is
+  the folder it names (`BiteSwamp h: Deep Bubbles Lap`), a pick reads `BiteSnap: picked (d)`, and the README lists what
+  each folder still to pick is the sound of (`make_round2.labels_for`).
+- **A thing in the world is voiced by its own material, never a game's reward.** A seed landing built on zapsplat's
+  designed "positive warm" plant impact was "like a slot machine"; a pod's level-up on chimes and collect jingles was
+  "like an agreement in a UI rather than something in the world". A world event that is still a reward (a level bought)
+  climbs by its material: a stalk's low creak, then its leaves bursting brighter (`make_round3.pod_grow`).
+- **"I need variance to choose from"**: after two rounds of a, b and their mixes for a moment, the user wants a row of
+  versions each from its own source family, in a numbered film of the moment (`make_round4.py`, the Gargoyle round 5's
+  shape), the game's own shipped sounds included (2026-12-09: "you are not prohibited from giving me something that
+  were already in the game"). Offer the row from the start for a moment sent back once.
+
+### The Frog Launcher (2026-12-09, `Assets/sounds/Review/FrogLauncher/`, six rounds, 12 cues and 49 files shipped)
+
+Twelve moments, the bullfrog's five its own (Launch, Hop, Land, Squash, Plop, Croak, Reload; BullLaunch, BullLand,
+BullSquash, BullPlop, BullCroak), on `Client/Utils/frogSounds` (FrogController's hooks), judged on the effect's own
+preview patched to print every beat (`patch_scene.py`). The README has every candidate, pick and level. What it added
+to the method:
+
+- **A source check reads names, not patterns.** `shipped_check.py` matches file names in other reviews' text, and a
+  review that names its files as `water_spell_impact_hit_{:02d}.wav` over a range hides them: round 1's landing was
+  built on the hit the Shark Launcher's bite ships. Before a round, list each family a candidate draws from and grep
+  every review for the family's prefix with `{` after it, then read the numbers (round 2, "Swapped since round 1").
+  `Review/used_sources.json` lists shipped sources but stops at 2026-12-02.
+- **A quiet loop under busy hits is not heard**: the flight's loop at -26 under hops (-22) and landings (-18) every
+  0.3 s was "I didn't even hear it", and the frog has none. A loop earns its place on one long flight (the Shark's).
+- **"Too different takes" is answered with one sound**: Reload's packs' takes were sent back for differing; every
+  round after built each candidate on one take and copies 1.5-3% slower and faster, the plops too.
+- **A merge asked for is laid on the leader's peak, the rest a few dB under**, and a "remix" of several versions is a
+  row of different leads, balances and offsets (round 6), each one sound, each at the moment's level so none wins by
+  being louder.
+- **The library's first real frog** is OpenGameArt's CC0 croaks (Sources); the pick was Gamemaster's actor croak, the
+  bullfrog's with a monster toad's lowest croak under it.
+- Checked in a Lobby playtest (README, "Shipped"): 49 of 49 passed moderation, every bag played; not heard there.
+
 ### Sources
 
 - The library at `/mnt/HDD/Assets/Sounds` gained the user's packs on 2026-11-21: `Balloon/`, `Rubber/`, `Plastic/`,
@@ -2079,3 +2165,8 @@ flattening a lane). The README has every candidate, the picks and the levels. Wh
   `FISH or REPTILE` kinds (the Large ones were T-Rex candidates) and one Vox Bestiae aquatic gurgle.
 - Local Stable Audio is not installed (the repo is absent and its weights are gated). ElevenLabs can generate loops
   up to 5 s but costs credits: ask first.
+- On 2026-12-09, for the Frog Launcher: `Frogs/OpenGameArt Frog Croaks (CC0)` (four croaks of a real frog, MP3,
+  downloaded from opengameart.org/content/frog-croaks, `SOURCE.txt` beside them). The library's only real frog: before
+  it, an actor's impersonation (Gamemaster `Animal_Impersonations/frog_deep_croak_*`), a game's monster toad
+  (`Beasts/ToadKing_Croak*`) and frog choruses in swamp ambiences. Quiet recordings (peaks near -40 dBFS) with a low
+  floor (45 dB under). Packs with many frogs and a bullfrog are in `Review/FrogLauncher/README.md`.

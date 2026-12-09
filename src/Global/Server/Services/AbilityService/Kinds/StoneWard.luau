@@ -111,4 +111,8 @@ function StoneWard.PlayerLeft(player: Player)
 	Statues.PlayerLeft(player)
 end
 
+function StoneWard.Withdraw(player: Player)
+	Statues.RemoveOf(player, false)
+end
+
 return StoneWard :: Types.TKind

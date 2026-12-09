@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.FossilPlate,
 	Name = "Fossil Plate",
+	Enabled = true,
 	Slot = "Torso",
 	Rarity = "Legendary",
 	Description = "Ribs older than the city, and they keep growing back.",

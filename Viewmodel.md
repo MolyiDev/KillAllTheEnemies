@@ -32,7 +32,7 @@ Judge every gun against these, on the straight-ahead frame:
 
 ## 2. What each gun carries (its data file)
 
-`src/Global/Data/Guns/<Gun>.luau`, all shares of the BUILT gun's box (after `buildGunTool` scales and turns it):
+`src/Global/Data/Weapons/<Gun>.luau`, all shares of the BUILT gun's box (after `buildGunTool` scales and turns it):
 
 | Field | Meaning |
 | --- | --- |
@@ -132,7 +132,8 @@ How to move things:
   Heavy hold the shoulder went out and down (`Left` (-0.45, -1.0, 0.4) to (-0.8, -1.3, 0.3)). Moving the hand off
   the handle as well (`LeftSide` 0.3, `LeftDrop` 0.1) left it holding nothing (2026-11-29): the minigun's bar is
   0.1 studs wide on screen. On a top handle `LeftSide` and `LeftDrop` stay 0, and the arm comes over the gun.
-- A hold is shared: after moving one, render every gun that uses it (`grep -l 'Hold = "Heavy"' src/Global/Data/Guns`).
+- A hold is shared: after moving one, render every gun that uses it
+  (`grep -l 'Hold = "Heavy"' src/Global/Data/Weapons`).
 - **A fat cannon on the shoulder has its own hold, "Cannon"** (the Laser Cannon, 2026-12-02): on the Launcher hold its
   pack sat beside the eye and filled half the screen, and in third person half a stud inside the head. First person it
   is drawn smaller (0.65), further out and lower (Grip (0.6, -0.78, -2.0)), the head under and right of the crosshair

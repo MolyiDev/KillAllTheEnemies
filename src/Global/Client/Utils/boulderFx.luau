@@ -13,7 +13,6 @@
 -- it (Utils/blasts). Its look is the Gargoyle's (gargoyleFx and the GargoyleFx kit's templates), its weapon's class.
 -- No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local blasts = require(script.Parent.blasts)
 local fxBudget = require(script.Parent.fxBudget)
@@ -458,7 +457,7 @@ local function partsFolder(): Folder
 	if found and found.Parent then return found end
 	local made = Instance.new("Folder")
 	made.Name = "BoulderFx"
-	made.Parent = Workspace
+	made.Parent = gargoyleFx.Root()
 	folder = made
 	return made
 end
@@ -767,10 +766,22 @@ local function joinSpan(piece: TPiece): (number, number)
 	return from, math.min(from + 0.1, Tune.WHOLE)
 end
 
+-- The floor straight down from `from` within `length` and how much it faces up (1 flat), or nil: gargoyleFx's flat
+-- floor in a show's viewport, else what the arena holds there.
+local function floorDown(from: Vector3, length: number): (Vector3?, number)
+	local flat = gargoyleFx.FlatFloor()
+	if flat then
+		if from.Y < flat or from.Y - length > flat then return nil, 0 end
+		return Vector3.new(from.X, flat, from.Z), 1
+	end
+	local result = sightCast(from, -UP * length, floorParams)
+	if not result then return nil, 0 end
+	return result.Position, result.Normal.Y
+end
+
 -- The floor under `feet`, or nil.
 local function floorUnder(feet: Vector3): Vector3?
-	local result = sightCast(feet + UP * Tune.TEAR_LOOK_UP, -UP * (Tune.TEAR_LOOK_UP * 2 + 6), floorParams)
-	return if result then result.Position else nil
+	return (floorDown(feet + UP * Tune.TEAR_LOOK_UP, Tune.TEAR_LOOK_UP * 2 + 6))
 end
 
 -- A piece's rest in the rock (rock space, at `size` of the model): a stone pushed out along its way by the seams'
@@ -951,15 +962,9 @@ local function stepForming(found: THeld, radius: number)
 	feed(forming, forming.Smoke, Tune.SMOKE_RATES, "Smoke", amount)
 	if clock - found.FloorAt < Tune.FLOOR_EVERY then return end
 	found.FloorAt = clock
-	local floor = sightCast(rock.Position, -UP * Tune.FLOOR_REACH, floorParams)
+	local floor = floorDown(rock.Position, Tune.FLOOR_REACH)
 	if floor then
-		gargoyleFx.Burst(
-			"Settle",
-			Tune.PRESSURE,
-			floor.Position + UP * 0.3,
-			UP,
-			gargoyleFx.Sized(math.max(scale, 0.35))
-		)
+		gargoyleFx.Burst("Settle", Tune.PRESSURE, floor + UP * 0.3, UP, gargoyleFx.Sized(math.max(scale, 0.35)))
 	end
 end
 
@@ -1105,7 +1110,7 @@ local function placePieces(found: THeld, rig: TRig, view: TView)
 	local shape = rig.Shape
 	local spread = stage.Spread * Tune.SPREAD * size
 	local feet = view.Feet
-	local canTear = feet ~= nil and (feet - Workspace.CurrentCamera.CFrame.Position).Magnitude <= Tune.TEAR_RANGE
+	local canTear = feet ~= nil and (feet - gargoyleFx.Eye()).Magnitude <= Tune.TEAR_RANGE
 	local reach = shape.Radius * size
 
 	-- The heart first, on its host even unseen, or the rest fall with it.
@@ -1173,7 +1178,7 @@ local function stepWindow(found: THeld, view: TView, radius: number): number
 	local form = found.Form
 	if not view.IsRing or found.IsCracked or form < BoulderCore.Tune.WINDOW_OPEN or form >= 1 then return 0 end
 	local rock = found.Rock.Position
-	local toEye = Workspace.CurrentCamera.CFrame.Position - rock
+	local toEye = gargoyleFx.Eye() - rock
 	local front = rock + (if toEye.Magnitude > 1e-3 then toEye.Unit else UP) * (radius + 0.3)
 	local glintSize = gargoyleFx.Sized(math.max(radius * Tune.GLINT_SIZE, 0.5))
 	if not found.WindowAt then
@@ -1462,8 +1467,8 @@ local function loosen(rig: TRig, index: number, at: Vector3, turn: CFrame, veloc
 end
 
 local function floorYUnder(at: Vector3, reach: number): number
-	local result = sightCast(at + UP * Tune.BURST_LOOK_UP, -UP * (reach + Tune.BURST_LOOK_UP + 40), floorParams)
-	return if result then result.Position.Y else at.Y - reach - 20
+	local floor = floorDown(at + UP * Tune.BURST_LOOK_UP, reach + Tune.BURST_LOOK_UP + 40)
+	return if floor then floor.Y else at.Y - reach - 20
 end
 
 -- A rock gets to a body on its line: chips and pixels thrown on through, and a stone knocked off it sideways.
@@ -1507,8 +1512,8 @@ local function burst(flight: TFlight, rockAt: CFrame)
 	local radius = throw.Radius
 	local stage = BoulderCore.Stage(throw.Count)
 	local reach = radius * Tune.BURST_FLOOR_REACH
-	local floorResult = sightCast(at + UP * Tune.BURST_LOOK_UP, -UP * (reach + Tune.BURST_LOOK_UP), floorParams)
-	local floor = if floorResult and floorResult.Normal.Y > 0.6 then floorResult.Position else nil
+	local found, facing = floorDown(at + UP * Tune.BURST_LOOK_UP, reach + Tune.BURST_LOOK_UP)
+	local floor = if found and facing > 0.6 then found else nil
 	local floorY = if floor then floor.Y else floorYUnder(at, 40)
 
 	-- Every piece still on it flung out of its middle.
@@ -1668,7 +1673,7 @@ function boulderFx.Step(dt: number, timeScale: number)
 		looses[index] = looses[#looses]
 		looses[#looses] = nil
 	end
-	if #moveParts > 0 then Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
+	if #moveParts > 0 then gargoyleFx.Root():BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 	gargoyleFx.Step(timeScale)
 end
 

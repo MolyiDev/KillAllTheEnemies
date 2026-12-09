@@ -14,7 +14,7 @@ here:
 | --- | --- | --- |
 | Intro cinematic over the load ("HOLD TO SKIP"), the player's own avatar in it | - | Intro on arrival |
 | "SURVIVE WAVES 0/5", then "WAVE n", "NEXT WAVE IN", "SURVIVE 7s" | RoundService / RoundCore waves, Preparing -> Fighting, START and SKIP votes | Wave goal with a count, a final timed wave |
-| Run cash (`$`) from kills, spent on cards: Shotgun / Minigun, Health, Grenade, Barricade, Airstrike ULT | Run Gold from kills and clears; turret and barricade defenses; the old place's 20 guns (one held, `gun` command to swap) | Guns, upgrade cards (weapon tiers, health), grenade, an ultimate: from the old Game place |
+| Run cash (`$`) from kills, spent on cards: Shotgun / Minigun, Health, Grenade, Barricade, Airstrike ULT | Run Gold from kills and clears; turret and barricade defenses; the old place's 20 guns (one held, `weapon hold` command to swap) | Guns, upgrade cards (weapon tiers, health), grenade, an ultimate: from the old Game place |
 | Barricades, placed on the ground | DefenseService: placement on the nav grid, barricades block nodes and draw the crowd | Keep; new models |
 | Hordes climbing stairs and decks of a brick island, dropping in around the players | NavService flowfields over a layered nav grid; 255 alive; ring spawns that drop in and fade | More enemy types (below) |
 | Classes in the lobby: Survivor, Medic, Engineer, Juggernaut, Bomber, Pyromaniac, Outlaw; upgrade per item | - | Classes and weapon shop from the old places |

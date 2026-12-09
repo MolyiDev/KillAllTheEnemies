@@ -1,12 +1,13 @@
 -- Midnight Ride: the Witch mounts her broom and flies over the team (her own client flies the body: AbilityController's
 -- MidnightRide; the server follows the root). Its first pass is a wave of light from where she takes off, healing each
--- teammate to full as it reaches them; then her trail rains sparks that heal every teammate under her, and Potion Toss
+-- teammate and structure (a defense, a statue) to full as it reaches them; then her trail rains sparks that heal every teammate under her, and Potion Toss
 -- is free, quick and throws two bottles (Empower, the PotionToss kind alone). Its numbers are WitchCore.Ride's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Empower = require(script.Parent.Parent.Empower)
 local Field = require(script.Parent.Parent.Field)
+local Structures = require(script.Parent.Parent.Structures)
 local WitchCore = require(ReplicatedStorage.GlobalShared.Core.WitchCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
@@ -20,12 +21,15 @@ local EMPOWERED_KINDS: { [TData.TAbilityKind]: true } = table.freeze({ PotionTos
 type TRide = {
 	Caster: Types.TCaster,
 	Ability: TData.TAbility,
-	-- The field's clock the mount ends (the wave leaves) and the ride does, and the next sparks.
+	-- Where the wave leaves from, the field's clock the mount ends (it leaves) and the ride does, and the next sparks.
+	From: Vector3,
 	FlyAt: number,
 	EndsAt: number,
 	SparkAt: number,
 	-- The teammates the wave has still to reach, and the clock it reaches each.
 	Waiting: { [Player]: number },
+	-- The structures it has healed (a statue or a pod): every other one it reaches while she rides is.
+	Mended: { [any]: true },
 }
 
 local MidnightRide = {}
@@ -33,6 +37,7 @@ local MidnightRide = {}
 local rides: { [Player]: TRide } = {}
 -- Scratch, reused.
 local standing: { Types.TCaster } = {}
+local structures: { Structures.TStructure } = {}
 
 local function finish(ride: TRide)
 	local player = ride.Caster.Player
@@ -58,7 +63,24 @@ local function sweep(ride: TRide, now: number)
 	if reached then ServerNetworkAbilities.RideHealed.FireAll(ride.Caster.InstanceId, reached, true) end
 end
 
--- Its sparks: every hurt teammate but her whose feet are within Radius of the ground under her, and not far under her.
+-- The wave reaches the structures it is due at: each healed to full, once.
+local function mend(ride: TRide, now: number)
+	local reach = (now - ride.FlyAt) * RideTune.WAVE_SPEED
+	if reach < 0 then return end
+	local mended: { Vector3 }? = nil
+	for _, structure in Structures.All(structures) do
+		local key = (structure.Statue or structure.Pod) :: any
+		if ride.Mended[key] or Structures.Gap(structure, ride.From) > reach then continue end
+		ride.Mended[key] = true
+		if not Structures.Heal(structure, structure.MaxHealth - structure.Health) then continue end
+		mended = mended or {}
+		table.insert(mended :: { Vector3 }, Structures.Top(structure))
+	end
+	if mended then ServerNetworkAbilities.RideMended.FireAll(mended, true) end
+end
+
+-- Its sparks: every hurt teammate but her whose feet are within Radius of the ground under her, and not far under her,
+-- and every hurt structure whose footprint is.
 local function rain(ride: TRide, root: BasePart)
 	local field = Field.Get()
 	local ability = ride.Ability
@@ -76,6 +98,17 @@ local function rain(ride: TRide, root: BasePart)
 		table.insert(healed :: { number }, ally.InstanceId)
 	end
 	if healed then ServerNetworkAbilities.RideHealed.FireAll(ride.Caster.InstanceId, healed, false) end
+
+	local mended: { Vector3 }? = nil
+	for _, structure in Structures.All(structures) do
+		if Structures.Gap(structure, over) > ability.Radius or structure.At.Y - over.Y < -RideTune.SPARK_DOWN then
+			continue
+		end
+		if not Structures.Heal(structure, amount) then continue end
+		mended = mended or {}
+		table.insert(mended :: { Vector3 }, Structures.Top(structure))
+	end
+	if mended then ServerNetworkAbilities.RideMended.FireAll(mended, false) end
 end
 
 function MidnightRide.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector3)
@@ -93,10 +126,12 @@ function MidnightRide.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Ve
 	rides[caster.Player] = {
 		Caster = caster,
 		Ability = ability,
+		From = from,
 		FlyAt = flyAt,
 		EndsAt = endsAt,
 		SparkAt = flyAt,
 		Waiting = waiting,
+		Mended = {},
 	}
 	Empower.Set(caster.Player, {
 		Since = now,
@@ -118,6 +153,7 @@ function MidnightRide.Step(now: number, _: number, _: number)
 			continue
 		end
 		if next(ride.Waiting) then sweep(ride, now) end
+		mend(ride, now)
 		if now < ride.SparkAt then continue end
 		ride.SparkAt += RideTune.SPARK_TICK
 		rain(ride, root)

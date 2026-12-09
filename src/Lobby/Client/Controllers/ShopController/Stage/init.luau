@@ -62,6 +62,50 @@ local BUNDLES = table.freeze({
 		Frame = 13.5,
 		LookAt = Vector3.new(0, 1.9, 0),
 	},
+	GargoyleBundle = {
+		Worn = { "GargoyleWings" },
+		Weapon = "Boulder",
+		Hand = "Right Arm",
+		-- The rock in the fist as a weapon's model would be held (the Pose looks only: the show floats it over the palm).
+		Base = CFrame.fromMatrix(Vector3.zero, Vector3.yAxis, Vector3.xAxis, -Vector3.zAxis),
+		Point = Vector3.zero,
+		UseAxes = true,
+		Light = Color3.fromRGB(255, 226, 190),
+		Ambient = Color3.fromRGB(96, 92, 104),
+		-- The height framed: the wings stand over the shoulders.
+		Frame = 12,
+		LookAt = Vector3.new(0, 1.2, 0),
+	},
+	BogMonsterBundle = {
+		Worn = { "SpitterShoulders" },
+		Weapon = "Frog Launcher",
+		Hand = "Right Arm",
+		-- The launcher hanging from the fist by its grip, its barrel ahead (the bench's still looks only: the show carries
+		-- it on the shoulder as a character does).
+		Base = CFrame.identity,
+		Point = Vector3.zero,
+		UseAxes = true,
+		Light = Color3.fromRGB(226, 255, 200),
+		Ambient = Color3.fromRGB(86, 100, 90),
+		-- The height framed: the pods stand on the shoulders.
+		Frame = 12,
+		LookAt = Vector3.new(0, 1.2, 0),
+	},
+	WitchBundle = {
+		Worn = { "WitchHat" },
+		Weapon = "Potion Flask",
+		Hand = "Right Arm",
+		-- The flask stood up in the fist by its belly, its stopper on top (its model lies along X, the stopper at -X;
+		-- the bench's still looks only: the show holds it as FlaskController does, on her broom).
+		Base = CFrame.fromMatrix(Vector3.zero, -Vector3.yAxis, Vector3.xAxis, Vector3.zAxis),
+		Point = Vector3.zero,
+		UseAxes = true,
+		Light = Color3.fromRGB(255, 220, 228),
+		Ambient = Color3.fromRGB(100, 84, 110),
+		-- The height framed: the hat stands tall over the head.
+		Frame = 12,
+		LookAt = Vector3.new(0, 1.4, 0),
+	},
 })
 
 -- The lens: its FOV (deg).

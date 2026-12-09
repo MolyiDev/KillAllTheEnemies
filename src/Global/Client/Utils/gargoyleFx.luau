@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
 local burstLayers = require(script.Parent.burstLayers)
 local fxLater = require(script.Parent.fxLater)
+local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -182,6 +183,14 @@ local spareShards: { BasePart } = {}
 local trailOf: { [BasePart]: Trail } = {}
 local steppedAt = -1
 local lastStepAt = -1
+-- Where it draws: the world its parts are in, the camera its distances are measured from, and a flat floor at a height
+-- in its colour instead of the arena's (nil: the Workspace's own).
+local drawnIn = {
+	Root = Workspace :: WorldRoot,
+	Camera = nil :: Camera?,
+	Floor = nil :: number?,
+	FloorColor = Tune.FLOOR_COLOR,
+}
 local random = Random.new()
 
 local function templates(): Instance?
@@ -201,6 +210,38 @@ function gargoyleFx.SetFloorParams(params: RaycastParams?)
 	bricks.FloorParams = params
 end
 
+-- Draws in `root` from now on (a copy of this module required for a show's viewport: its WorldModel), its distances
+-- measured from `camera`, standing on a flat floor at `floor` in `floorColor`: no light is made there (a viewport
+-- draws none) and its bricks land silent. Never called on the game's own copy.
+function gargoyleFx.SetWorld(root: WorldRoot, camera: Camera, floor: number, floorColor: Color3)
+	drawnIn.Root, drawnIn.Camera, drawnIn.Floor, drawnIn.FloorColor = root, camera, floor, floorColor
+	slabs.Parts.Parent = root
+	slabs.FlatFloor = floor
+	bricks.Parts.Parent = root
+	bricks.FlatFloor = floor
+	bricks.Landed = nil
+end
+
+-- The world it draws in (the Workspace, or SetWorld's).
+function gargoyleFx.Root(): WorldRoot
+	return drawnIn.Root
+end
+
+-- Whether it draws in the Workspace (lights), not a show's viewport.
+function gargoyleFx.IsInWorkspace(): boolean
+	return drawnIn.Root == Workspace
+end
+
+-- The flat floor's height it stands on in a show's viewport (SetWorld's), nil in the Workspace.
+function gargoyleFx.FlatFloor(): number?
+	return drawnIn.Floor
+end
+
+-- Where the camera its distances are measured from is.
+function gargoyleFx.Eye(): Vector3
+	return (drawnIn.Camera or Workspace.CurrentCamera).CFrame.Position
+end
+
 -- The kit's template `name`, or nil while the place lacks it.
 function gargoyleFx.Template(name: string): Instance?
 	local folder = templates()
@@ -214,7 +255,7 @@ function gargoyleFx.Folder(): Folder
 	if found and found.Parent then return found end
 	local made = Instance.new("Folder")
 	made.Name = "GargoyleFx"
-	made.Parent = Workspace
+	made.Parent = drawnIn.Root
 	partsFolder = made
 	return made
 end
@@ -229,6 +270,12 @@ function gargoyleFx.Sized(size: number): number
 		end
 	end
 	return best
+end
+
+-- Runs `run` (calls of this kit's, for the Stone Wings' painted gem: wingsFx) with the copies it hands out in `paint`
+-- (nil: as authored). The abilities' never are.
+function gargoyleFx.Painted(paint: fxPaint.TPaint?, run: () -> ())
+	kitLayers.Painted(kit, paint, run)
 end
 
 -- Throws template `name` at `at` (+Y along `up`), each layer as many as `counts` says, grown to `size` (one of SIZES).
@@ -251,7 +298,7 @@ function gargoyleFx.Later(
 	delay: number
 )
 	if #laters >= Tune.LATER then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LATER_RANGE then return end
+	if (at - gargoyleFx.Eye()).Magnitude > Tune.LATER_RANGE then return end
 	laters[#laters + 1] = { Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = os.clock() + delay }
 end
 
@@ -262,6 +309,8 @@ end
 
 -- The floor under `at` and its colour, or `at` and a plain floor's over none.
 function gargoyleFx.Floor(at: Vector3): (Vector3, Color3)
+	local flat = drawnIn.Floor
+	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
 	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
 	if not result then return at, Tune.FLOOR_COLOR end
 	local hit = result.Instance
@@ -287,7 +336,7 @@ end
 function gargoyleFx.Crater(at: Vector3, radius: number, hold: number)
 	local chunks = partsOf("Rubble", rubble)
 	if #chunks == 0 then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
+	if (at - gargoyleFx.Eye()).Magnitude > Tune.SLAB_RANGE then return end
 	local floor, color = gargoyleFx.Floor(at)
 	brokenFloor.Crater(slabs, chunks, floor, color, radius, hold, {})
 end
@@ -297,7 +346,7 @@ function gargoyleFx.Bricks(at: Vector3, count: number)
 	local thrown = partsOf("Debris", debris)
 	if #thrown == 0 then return end
 	local _, color = gargoyleFx.Floor(at)
-	local distance = (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
+	local distance = (at - gargoyleFx.Eye()).Magnitude
 	for _ = 1, thrownPieces.Allowed(bricks, count, distance) do
 		local turn = random:NextNumber(-math.pi, math.pi)
 		local out = Vector3.new(math.cos(turn), 0, math.sin(turn))
@@ -335,7 +384,8 @@ end
 
 -- A light at `at` in `color` (amber when nil) for `seconds` (LIGHT_SECONDS when nil), `strength` of a full blow's.
 function gargoyleFx.Flash(at: Vector3, strength: number, color: Color3?, seconds: number?)
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LIGHT_REACH then return end
+	if drawnIn.Root ~= Workspace then return end
+	if (at - gargoyleFx.Eye()).Magnitude > Tune.LIGHT_REACH then return end
 	local now = os.clock()
 	local light = takeLight()
 	light.Holder.WorldPosition = at + UP * Tune.LIGHT_UP
@@ -464,7 +514,7 @@ function gargoyleFx.Shard(
 )
 	local start = from()
 	if not start then return end
-	if (start - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SHARD_RANGE then
+	if (start - gargoyleFx.Eye()).Magnitude > Tune.SHARD_RANGE then
 		if not onLand then return end
 		local target = to() or start
 		fxLater.Add(calls, os.clock() + delay + seconds, function()

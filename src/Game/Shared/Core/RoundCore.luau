@@ -142,7 +142,9 @@ function RoundCore.GetBoss(
 	local ready: { TData.TEnemy } = {}
 	for _, id in map.Bosses do
 		local enemyData = byId[id]
-		if enemyData and (not isReady or isReady(enemyData)) then ready[#ready + 1] = enemyData end
+		if enemyData and enemyData.Enabled and (not isReady or isReady(enemyData)) then
+			ready[#ready + 1] = enemyData
+		end
 	end
 
 	if #ready == 0 then return nil end

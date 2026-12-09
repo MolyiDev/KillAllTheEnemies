@@ -15,6 +15,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.SpiderQueen,
 	Name = "Spider Queen",
+	Enabled = true,
 	Description = "A spider of bone and steel the size of a house. It chops with its blades, pounces and spits web.",
 	IndexTags = { "SLASHES", "POUNCES", "SPITS WEB" },
 	ModelName = "SpiderQueen",

@@ -29,7 +29,7 @@ function LoadoutService.Sync(player: Player)
 	local loadout = profile.Loadout
 	local owned, levels, looks, ownedLooks = {}, {}, {}, {}
 	local count = 0
-	for _, gun in DataCore.Guns.All do
+	for _, gun in DataCore.Weapons.All do
 		local level = LoadoutCore.LevelOf(loadout.Owned, gun)
 		if not level then continue end
 		local has = 0
@@ -89,10 +89,11 @@ end :: TPlayerEvents.OnDataLoaded
 -- The handlers need no character: the loadout is the player's own, changed from the menu whatever his body is doing.
 -- Each check is made again inside the write, on the profile as it is then.
 ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	-- A gun kept for a shop bundle (TGun.Bundle), the daily rewards (TGun.IsDailyPrize), Plus members (TGun.IsPlus) or
-	-- the free rewards (TGun.IsFreeReward) is never sold for Gems.
+	-- the free rewards (TGun.IsFreeReward) is never sold for Gems, nor is a disabled one.
 	local hasBought = gun ~= nil
+		and gun.Enabled
 		and gun.Bundle == nil
 		and not gun.IsDailyPrize
 		and not gun.IsPlus
@@ -112,8 +113,9 @@ end)
 
 -- A gun Roblox Plus members get for free, claimed by a member: kept for good once claimed, as a gun bought is.
 ClientNetworkLoadout.Claim.On(function(player: Player, gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	local hasClaimed = gun ~= nil
+		and gun.Enabled
 		and gun.IsPlus == true
 		and ShopService.IsPlusMember(player)
 		and DatabaseService.Update(player, function(profile)
@@ -128,8 +130,9 @@ ClientNetworkLoadout.Claim.On(function(player: Player, gunId: number)
 end)
 
 ClientNetworkLoadout.Equip.On(function(player: Player, gunId: number, look: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	local hasEquipped = gun ~= nil
+		and gun.Enabled
 		and DatabaseService.Update(player, function(profile)
 			local loadout = profile.Loadout
 			if not LoadoutCore.LevelOf(loadout.Owned, gun) then return false end
@@ -155,7 +158,7 @@ ClientNetworkLoadout.Equip.On(function(player: Player, gunId: number, look: numb
 end)
 
 ClientNetworkLoadout.Upgrade.On(function(player: Player, gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	if gun then
 		DatabaseService.Update(player, function(profile)
 			local level = LoadoutCore.LevelOf(profile.Loadout.Owned, gun)
@@ -173,8 +176,8 @@ end)
 
 -- 0 takes the gun off the back.
 ClientNetworkLoadout.Show.On(function(player: Player, gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
-	if gun or gunId == 0 then
+	local gun = DataCore.Weapons.ById[gunId]
+	if (gun and gun.Enabled) or gunId == 0 then
 		DatabaseService.Update(player, function(profile)
 			if gun and not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 			local name = if gun then gun.Name else nil

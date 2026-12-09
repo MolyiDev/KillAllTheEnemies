@@ -38,7 +38,7 @@ local nextFlushAt = 0
 -- Per player: the Ids of the potions drunk this run and not spent yet.
 local unspent: { [Player]: { number } } = {}
 local potionsByName: { [string]: TData.TPotion } = {}
-for _, potion in DataCore.Potions.All do
+for _, potion in DataCore.Potions.Every do
 	potionsByName[potion.Name] = potion
 end
 

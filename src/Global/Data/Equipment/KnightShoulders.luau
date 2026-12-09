@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.KnightShoulders,
 	Name = "Knight Shoulders",
+	Enabled = true,
 	Slot = "Torso",
 	Rarity = "Rare",
 	Description = "Steel plates bolted over both shoulders. Claws skid right off them.",

@@ -39,6 +39,8 @@ local TData = require(ReplicatedStorage.Types.TData)
 local Flight = require(script.Flight)
 local Passive = require(script.Passive)
 local Stage = require(script.Stage)
+local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
+local dressingRoom = require(script.Parent.Parent.Parent.Utils.dressingRoom)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Parent.Utils.pageSpread)
 local Types = require(script.Parent.Types)
@@ -93,17 +95,20 @@ local Layout = table.freeze({
 	TAG = Vector2.new(317, 8),
 	TAG_SIZE = Vector2.new(126, 28),
 	TAG_TEXT = 20,
-	-- A class not owned: the lock and where it comes from, right of its name.
-	BUNDLE_RIGHT = 16,
-	BUNDLE_Y = 45,
-	BUNDLE_TEXT = 22,
-	LOCK = 26,
+	-- A class not owned: its Gems price, right of its name.
+	PRICE_RIGHT = 16,
+	PRICE_Y = 45,
+	PRICE_TEXT = 22,
+	GEM = 26,
 	-- The ability cards, from the info panel's corner, and inside one its picture's box.
 	-- 22 apart rather than his 12, over the panel's span: two cards' brackets crossed at his.
 	ABILITY_LEFTS = { 23, 188, 353 },
 	ABILITY_TOP = 88,
 	ABILITY_SIZE = Vector2.new(143, 128),
 	PICTURE_SIZE = 92,
+	-- The picture lowered by this share of it: its card's lit top edge leaves less room over its middle than the band
+	-- under it (Assets/ui/classes/cards/measure.py sizes each picture's Zoom to the room with it).
+	PICTURE_DROP = 0.0435,
 	-- The picked ability's name, ?, stars, stat rows and the two slabs, from the info panel's corner.
 	ABILITY_NAME = Vector2.new(24, 240),
 	-- Every details panel's name: 56, shrinking to fit its width.
@@ -115,25 +120,21 @@ local Layout = table.freeze({
 	STAR_STEP = 32,
 	STAR_GLYPH = 23,
 	-- The stat rows (StatParts.Meter), their width and tops: as close under the stars and as far apart as the weapons
-	-- panel's, so the cost and UPGRADE stand clear over the SHOW row.
+	-- panel's.
 	STAT_X = 24,
 	STAT_TOPS = { 336, 398 },
 	STAT_WIDTH = 472,
 	-- The next level's price over UPGRADE, every details panel's cost block (DetailParts.Cost), 14 over the slab: clear
 	-- of its brackets at a press.
-	COST = Vector2.new(24, 459),
+	COST = Vector2.new(24, 542),
 	DESCRIPTION = Vector2.new(24, 296),
 	DESCRIPTION_WIDTH = 472,
 	DESCRIPTION_TEXT = 21,
 	DESCRIPTION_PAD = 16,
-	-- UPGRADE 19 over the SHOW row, as the row is over EQUIP: an Operate slab's brackets reach 11 px out at a press.
-	UPGRADE = Vector2.new(22, 569),
+	-- UPGRADE 19 over EQUIP: an Operate slab's brackets reach 11 px out at a press.
+	UPGRADE = Vector2.new(22, 652),
 	EQUIP = Vector2.new(22, 749),
 	SLAB_SIZE = Vector2.new(474, 78),
-	-- SHOW / HIDE on a class with marks: the weapons panel's TRY / SHOW row (its height), alone there, so the slab's
-	-- width.
-	MARKS = Vector2.new(22, 666),
-	MARKS_SIZE = Vector2.new(474, 64),
 	-- Room round the page in a fade group for the panels' glow and brackets.
 	GROUP_MARGIN = 48,
 })
@@ -163,8 +164,6 @@ local Colors = table.freeze({
 	GLYPH_BOX_EDGE = 0.65,
 	CLASS_TINT = 0.12,
 	DIM_TRANSPARENCY = 0.7,
-	-- SHOW / HIDE's words on a class not owned.
-	MARKS_LOCKED = 0.5,
 })
 
 -- What each ability's card wears, by kind (the HUD's colours for the same abilities, his gold for every ultimate).
@@ -215,8 +214,7 @@ local Timing = table.freeze({
 	ROW_STARS = 3,
 	ROW_STATS = { 4, 5 },
 	ROW_COST = 6,
-	ROW_SLABS = { 7, 9 },
-	ROW_MARKS = 8,
+	ROW_SLABS = { 7, 8 },
 	-- Each star grows in this long, STAR_STEP after the one before.
 	STAR = 0.3,
 	-- How fast the ?'s description comes and goes.
@@ -229,7 +227,8 @@ local Timing = table.freeze({
 	SETTLE = Shared.SETTLED,
 })
 
--- What a card and a picture do under the hand: the picture grows this share with the rise, and a pick swings it (deg) and pops it.
+-- What a card and a picture do under the hand: the picture grows this share with the rise, and a pick swings it (deg),
+-- turns the camera round its model (deg) and pops it.
 local Gesture = table.freeze({
 	-- A class card's glow at rest (the ?'s description's as the ability cards' was), and how much the hand lights it.
 	CARD_GLOW = 0.85,
@@ -239,6 +238,7 @@ local Gesture = table.freeze({
 	STAMP = 0.6,
 	PICTURE_RISE = 0.1,
 	PICK_SWING = 18,
+	PICK_TURN = 34,
 	PICK_POP = 0.18,
 	PICK_SECONDS = 0.5,
 })
@@ -373,12 +373,24 @@ local function pageGroup(name: string, shown: () -> number, content: { any }): {
 	})
 end
 
--- A panel's way in (ScreenMotion), `delay` after the screen opens: how much of it shows and how far under its place it
--- is. Both hold still while the screen shuts, when the whole screen lifts and fades as one (`Classes.Build`). Derived,
--- so they are written only while they move.
+-- Whether CLASSES came up from COSMETICS (since the screen opened): its panels come in again then, as the locker's are
+-- not these to the px (EQUIPMENT's are, and cover them at once).
+local function isBackFromLocker(state: Types.TLobbyState): boolean
+	return state.ClassesPage() == "Classes"
+		and state.ClassesPageFrom() == "Cosmetics"
+		and state.ClassesPageAt() > state.ClassesToggledAt()
+end
+
+-- A panel's way in (ScreenMotion), `delay` after the screen opens or it comes back from COSMETICS: how much of it shows
+-- and how far under its place it is; left for COSMETICS, it lifts off and fades under the locker coming in. Both hold
+-- still while the screen shuts, when the whole screen lifts and fades as one (`Classes.Build`). Derived, so they are
+-- written only while they move.
 local function panelShown(state: Types.TLobbyState, delay: number): () -> number
 	return derive(function(): number
 		if not state.IsClassesOpen() then return 1 end
+		local sincePage = state.Now() - state.ClassesPageAt()
+		if state.ClassesPage() == "Cosmetics" then return ScreenMotion.Shown(false, sincePage) end
+		if isBackFromLocker(state) then return ScreenMotion.Shown(true, sincePage, delay) end
 		return ScreenMotion.Shown(true, elapsedOf(state), delay)
 	end)
 end
@@ -386,6 +398,9 @@ end
 local function panelDrop(state: Types.TLobbyState, delay: number): () -> number
 	return derive(function(): number
 		if not state.IsClassesOpen() then return 0 end
+		local sincePage = state.Now() - state.ClassesPageAt()
+		if state.ClassesPage() == "Cosmetics" then return ScreenMotion.Drop(false, sincePage) end
+		if isBackFromLocker(state) then return ScreenMotion.Drop(true, sincePage, delay) end
 		return ScreenMotion.Drop(true, elapsedOf(state), delay)
 	end)
 end
@@ -749,19 +764,19 @@ local function classCard(
 				end,
 				Text = string.upper(class.Name),
 			}),
-			-- Where a class not owned comes from, on his price's line.
-			if class.Bundle
+			-- What a class not owned costs, on his price's line.
+			if class.Price
 				then create("Frame")({
-					Name = "Bundle",
+					Name = "Price",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = function()
 						return UDim2.fromOffset(
-							size.X + wider() - Layout.BUNDLE_RIGHT,
-							Layout.BUNDLE_Y + Layout.CLASS_NAME_TEXT / 2
+							size.X + wider() - Layout.PRICE_RIGHT,
+							Layout.PRICE_Y + Layout.CLASS_NAME_TEXT / 2
 						)
 					end,
 					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.LOCK),
+					Size = UDim2.fromOffset(0, Layout.GEM),
 					BackgroundTransparency = 1,
 					Visible = function()
 						return not isOwned()
@@ -774,20 +789,20 @@ local function classCard(
 						SortOrder = Enum.SortOrder.LayoutOrder,
 						Padding = UDim.new(0, 6),
 					}),
-					Components.Picture(EIcons.Lock, {
-						Name = "Lock",
+					Components.Picture(EIcons.Gem, {
+						Name = "Gem",
 						LayoutOrder = 1,
-						Size = Components.PictureBox(Layout.LOCK),
+						Size = Components.PictureBox(Layout.GEM),
 						ZIndex = 4,
 					}),
 					label({
-						Name = "Where",
+						Name = "Amount",
 						LayoutOrder = 2,
 						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, Layout.BUNDLE_TEXT),
-						TextSize = Layout.BUNDLE_TEXT,
+						Size = UDim2.fromOffset(0, Layout.PRICE_TEXT),
+						TextSize = Layout.PRICE_TEXT,
 						TextYAlignment = Enum.TextYAlignment.Center,
-						Text = "BUNDLE",
+						Text = Components.Commas(class.Price),
 					}),
 				})
 				else nil,
@@ -934,6 +949,10 @@ local function abilityCard(
 				Scale = function(): number
 					return 1 + Gesture.PICK_POP * Motion.Bump(picked())
 				end,
+				Turn = function(): number
+					return Gesture.PICK_TURN * Motion.Swing(picked())
+				end,
+				Drop = Layout.PICTURE_DROP,
 				Icon = ability.Icon,
 			},
 			state.Doll,
@@ -1356,43 +1375,6 @@ local function infoSlab(state: Types.TLobbyState, spec: TInfoSlab): TextButton
 	})
 end
 
--- SHOW / HIDE (DetailParts.Show, the weapons panel's SHOW) for `class`, one with parts of its own
--- (AbilitiesCore.HasMarks: the Minotaur's horns and tail, the Lich's crown, the Witch's broom on foot): draws them on
--- its players' bodies, or draws them off, the avatar on the stage with them. Only the class the answer was for rolls.
-local function marksButton(state: Types.TLobbyState, actions: Types.TLobbyActions, class: TData.TClass): TextButton
-	local row = Timing.ROW_MARKS
-	local shown = infoArrival(state, rowAt(row), classRowAt(row), Timing.DEAL)
-	local isOwned = derive(function(): boolean
-		return state.OwnedClasses()[class.Id] == true
-	end)
-	local size = Layout.MARKS_SIZE
-
-	return DetailParts.Show({
-		Name = "Marks",
-		Size = size,
-		IsWorn = function(): boolean
-			return state.HiddenMarks()[class.Id] ~= true
-		end,
-		IsAnswered = function(): boolean
-			return state.MarksChangedFor() == class.Id
-		end,
-		AnsweredAt = state.MarksChangedAt,
-		Now = state.Now,
-		IsLive = function(): boolean
-			return isOwned() and state.MarksAsked() == 0
-		end,
-		Dim = function(): number
-			return if isOwned() then 0 else Colors.MARKS_LOCKED
-		end,
-		OnPress = function()
-			actions.ToggleMarks(class.Id)
-		end,
-	}, {
-		Position = UDim2.fromOffset(Layout.MARKS.X + size.X / 2, Layout.MARKS.Y + size.Y / 2),
-		create("UIScale")({ Scale = shown }),
-	})
-end
-
 -- The next level's price over UPGRADE, every details panel's cost block: it flashes pink and shakes its head when a
 -- press is refused, and reads the top level once there is nothing left to buy.
 local function costLine(state: Types.TLobbyState, cost: () -> number?): { Instance }
@@ -1538,22 +1520,28 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local canWear = derive(function(): boolean
 		return isOwned() and not isEquipped()
 	end)
-	-- A class a bundle gives is sold on its slab as a gun a bundle gives is (the weapons screen's): its bundle's card.
+	-- A class not owned is sold on its slab as a gun is (the weapons screen's): its Gems price, gold while the Gems held
+	-- reach it.
+	local price = class.Price
+	local priceWord = if price then Components.Commas(price) else "LOCKED"
+	local priceGlyph = if price then EIcons.Gem else EIcons.Lock
+	local canBuy = derive(function(): boolean
+		return price ~= nil and state.Gems() >= price
+	end)
 	local wearKind = derive(function(): string
 		if isEquipped() then return "Go" end
 		if isOwned() then return "Violet" end
-		return if class.Bundle then "Go" else "Off"
+		return if canBuy() then "Gold" else "Off"
 	end)
 	local wearWord = derive(function(): string
 		if isEquipped() then return "EQUIPPED" end
 		if isOwned() then return "EQUIP" end
-		return if class.Bundle then string.upper(class.Bundle) else "LOCKED"
+		return priceWord
 	end)
 	local wearGlyph = derive(function(): string?
 		if isEquipped() then return EIcons.Check end
 		if isOwned() then return nil end
-		-- The shop's bag, never the gift box: a bundle is bought, and the box reads as free.
-		return if class.Bundle then EIcons.ShoppingBag else EIcons.Lock
+		return priceGlyph
 	end)
 	-- Each level's Gems fly from the counter into the star it lights, on that star's own stamp, so levels pressed one
 	-- after another fly at once.
@@ -1614,14 +1602,13 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 					actions.UpgradeAbility(class.Id, state.ShownAbility())
 				end,
 			}),
-			if AbilitiesCore.HasMarks(class) then marksButton(state, actions, class) else nil,
 			infoSlab(state, {
 				Index = 2,
 				At = Layout.EQUIP,
 				Kind = wearKind,
 				Content = { DetailParts.SlabWords(wearGlyph, wearWord) },
 				IsLive = function(): boolean
-					return canWear() or (not isOwned() and class.Bundle ~= nil)
+					return canWear() or (not isOwned() and price ~= nil)
 				end,
 				OnPress = function()
 					actions.GetClass(class.Id)
@@ -1669,10 +1656,12 @@ local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions
 	end, actions.CloseClasses, { ZIndex = 5 })
 end
 
--- The world behind the screen, darkened as his lobby screens darken it. The dim takes every click, so nothing behind
--- the screen is pressed through it.
+-- The world behind the screen, darkened as his lobby screens darken it; the dressing room behind it is the stage and
+-- stays as lit as it is (dressingRoom). The dim takes every click, so nothing behind the screen is pressed through it.
 local function backdrop(state: Types.TLobbyState): Frame
+	local isInRoom = dressingRoom.IsAvailable()
 	local shown = derive(function(): number
+		if isInRoom then return 0 end
 		return ScreenMotion.Shown(state.IsClassesOpen(), elapsedOf(state))
 	end)
 
@@ -1687,6 +1676,22 @@ local function backdrop(state: Types.TLobbyState): Frame
 		Active = true,
 		ZIndex = 0,
 	})
+end
+
+-- Whether this place has the dressing room the screen stands the avatar in (a story has none).
+function Classes.HasRoom(): boolean
+	return dressingRoom.IsAvailable()
+end
+
+-- Takes the camera into the dressing room as the screen opens, framing the avatar where its stages stand it, and out
+-- as it shuts. Whether it went in: false where there is none, and the world behind is blurred instead.
+function Classes.SetInRoom(state: Types.TLobbyState, isIn: boolean): boolean
+	if not isIn then
+		dressingRoom.Leave()
+		return false
+	end
+	local stand = avatarTurntable.STAND
+	return dressingRoom.Enter(state.PageScale, stand.VIEW_TOP + stand.FEET, stand.BODY)
 end
 
 -- The EQUIPMENT page as the screen holds it: its pieces, and how long it takes to fade in over this page.

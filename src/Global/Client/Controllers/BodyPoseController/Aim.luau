@@ -256,7 +256,9 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 		rig.GripWeld = found
 	end
 
-	weld.C0 = rightArmFrame:Inverse() * gun * weld.C1
+	-- Written when it moves: a joint write solves the body's whole assembly again (performance/18).
+	local held = rightArmFrame:Inverse() * gun * weld.C1
+	if not weld.C0:FuzzyEq(held, 1e-4) then weld.C0 = held end
 end
 
 return Aim

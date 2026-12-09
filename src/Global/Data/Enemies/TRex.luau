@@ -15,6 +15,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.TRex,
 	Name = "Skeleton T-Rex",
+	Enabled = true,
 	Description = "An ancient king of bones, still on the hunt. It bites, sweeps its tail, charges and dives under the ground.",
 	-- Every move but the charge and the dive is a Slam, a word that names none of them.
 	IndexTags = { "BITES", "CHARGES", "DIVES" },

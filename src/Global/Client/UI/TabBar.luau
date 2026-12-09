@@ -202,9 +202,10 @@ function TabBar.Metrics(tabs: { TTab }, scale: number?): TMetrics
 	}
 end
 
--- Where tab `index`'s left edge stands from the header's left.
+-- Where tab `index`'s left edge stands from the header's left. Filled tabs are centred too: a bar too narrow for its
+-- tabs at their least width (the locker panel's three in 700 px) keeps that width and stays even, never left-heavy.
 local function tabLeft(spec: TSpec, metrics: TMetrics, index: number): number
-	if not spec.Centered then return Layout.TAB_X + metrics.Step * (index - 1) end
+	if not spec.Centered and not spec.Fill then return Layout.TAB_X + metrics.Step * (index - 1) end
 	local span = metrics.Step * (#spec.Tabs - 1) + metrics.Size.X
 	return math.round((spec.Width - span) / 2) + metrics.Step * (index - 1)
 end

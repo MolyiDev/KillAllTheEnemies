@@ -311,7 +311,9 @@ def action_for(model, rig, anim):
     return action
 
 
-def export(path, start, end):
+def export(path, start, end, all_bones=True):
+    """`all_bones`: False for a clip that keys only some bones (the Giant Pod's vine lobs): the bones that do not move
+    get no curve, so the clip leaves them to whatever plays under it in the game."""
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.fbx(
         filepath=path,
@@ -333,7 +335,7 @@ def export(path, start, end):
         primary_bone_axis="Y",
         secondary_bone_axis="X",
         bake_anim=start is not None,
-        bake_anim_use_all_bones=True,
+        bake_anim_use_all_bones=all_bones,
         bake_anim_use_nla_strips=False,
         bake_anim_use_all_actions=False,
         bake_anim_force_startend_keying=True,

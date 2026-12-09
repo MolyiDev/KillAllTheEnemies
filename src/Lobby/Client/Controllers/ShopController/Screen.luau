@@ -154,10 +154,11 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		end, 0, y, CardLayout.FEATURED)
 		y += CardLayout.FEATURED.Y + Layout.GAP
 	end
+	local hero = Cards.HeroSize()
 	place(function(spec)
 		return Cards.Hero(state, actions, spec)
-	end, 0, y, CardLayout.FEATURED)
-	y += CardLayout.FEATURED.Y + Layout.SECTION_GAP
+	end, 0, y, hero)
+	y += hero.Y + Layout.SECTION_GAP
 
 	-- BUNDLES.
 	local bestSaving = 0

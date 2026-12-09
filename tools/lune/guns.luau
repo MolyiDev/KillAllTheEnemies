@@ -15,7 +15,7 @@
 -- The crowd fight itself is crowd.luau's, shared with run.luau.
 -- Run from the repo root:
 --   lune run tools/lune/guns.luau "$PWD" [overrides.luau]
--- `overrides.luau` returns { [gun Name] = { field = value } }, to try numbers before they go into Data/Guns.
+-- `overrides.luau` returns { [gun Name] = { field = value } }, to try numbers before they go into Data/Weapons.
 -- The Boulder is scored with every press timed; BOULDER_PLAIN=1 scores it on the plain rhythm (a held trigger).
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -35,6 +35,7 @@ local WhipCore = H.require("ReplicatedStorage/GlobalShared/Core/WhipCore")
 local AxeCore = H.require("ReplicatedStorage/GlobalShared/Core/AxeCore")
 local HarpoonCore = H.require("ReplicatedStorage/GlobalShared/Core/HarpoonCore")
 local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
+local FrogCore = H.require("ReplicatedStorage/GlobalShared/Core/FrogCore")
 local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
 local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
@@ -47,7 +48,7 @@ local overrides = {}
 if process.args[2] then overrides = luau.load(luau.compile(fs.readFile(process.args[2])))() end
 
 local function gunOf(step)
-	local gun = table.clone(DataCore.Guns.ById[step.Gun])
+	local gun = table.clone(DataCore.Weapons.ById[step.Gun])
 	for field, value in overrides[gun.Name] or {} do
 		gun[field] = value
 	end
@@ -172,6 +173,14 @@ local function timeToKill(gun, round, distance)
 				local isGiant = SharkCore.IsGiant(shots, gun)
 				local _, bite = SharkCore.Bite(gun, isGiant, distance)
 				body.hp -= bite * crit
+				continue
+			end
+			if gun.Spell == "Frog" then
+				-- The toad lands on it, and with no other body in reach on it again, every landing. The flights' wait
+				-- is not counted.
+				local isCrit = Crowd.RollCrit(critRandom)
+				local _, squash = FrogCore.Splash(gun, FrogCore.IsBull(shots, gun))
+				body.hp -= squash * FrogCore.Tune.HOPS * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
 				continue
 			end
 			if gun.Spell == "Skulls" then
@@ -373,6 +382,14 @@ local function bossDps(gun): number
 		end
 		return cycle * SharkCore.Tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
 	end
+	-- Every toad lands on the boss every landing (nothing else in reach), BOSS_SCALE of each; the bullfrog's every
+	-- BullEvery-th.
+	if gun.Spell == "Frog" then
+		local tune = FrogCore.Tune
+		local every = FrogCore.BullEvery(gun)
+		local landings = tune.HOPS * ((every - 1) + tune.BULL_DAMAGE) / every
+		return gun.Damage * landings * tune.BOSS_SCALE / gun.FireInterval * Crowd.CritFactor(gun)
+	end
 	-- Every skull bites the boss once and burns out (the boss alone in reach), the Death's Head chomps it once and its
 	-- swarm bites it once a skull: each bite BOSS_SCALE of one.
 	if gun.Spell == "Skulls" then
@@ -389,9 +406,90 @@ local function bossDps(gun): number
 		end
 		return total / #BoulderCore.STAGES / boulderInterval(gun) * Crowd.CritFactor(gun)
 	end
-	-- A flask breaks on the boss it is aimed at, and the boss stands in a puddle the whole time (one at a time).
+	-- A flask breaks on the boss it is aimed at, and the boss stands in its puddle the whole time (the newest): its
+	-- throws' potions in their bag, the big one every BigEvery-th, and what their marks do
+	-- to a boss as DebuffsService deals them (a burn, a poison at its boss share of the boss's own health, a curse on
+	-- every blow; no chill holds on a boss, and a shock strikes the bodies round it, none here).
 	if gun.Spell == "Flask" then
-		return gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) + gun.Puddle.Damage / FlaskCore.Tune.TICK
+		local tune, debuffs = FlaskCore.Tune, DebuffsCore.Tune
+		local health = 0
+		for _, enemyData in bossBodies do
+			health += enemyData.BaseMaxHealth / #bossBodies
+		end
+		local total, seconds = 0, 0
+		for seed = 1, 4 do
+			local state = {
+				burnDps = 0,
+				burnUntil = 0,
+				poisonStacks = 0,
+				poisonShare = 0,
+				poisonUntil = 0,
+				curse = 0,
+				curseUntil = 0,
+			}
+			local puddle, puddleUntil, ticks, nextTick = nil, 0, 0, 0
+			local function curseScale(now)
+				return if now < state.curseUntil then 1 + debuffs.CURSE_PER_STACK * state.curse else 1
+			end
+			local function lay(mark, blow, now)
+				local seconds = DebuffsCore.Seconds(mark)
+				if mark.Debuff == "Burn" then
+					local isOut = now >= state.burnUntil
+					if isOut or blow * mark.Strength >= state.burnDps then state.burnDps = blow * mark.Strength end
+					state.burnUntil = math.max(state.burnUntil, now + seconds)
+				elseif mark.Debuff == "Poison" then
+					if now >= state.poisonUntil then
+						state.poisonStacks, state.poisonShare = 0, 0
+					end
+					state.poisonStacks = math.min(state.poisonStacks + 1, debuffs.POISON_MAX_STACKS)
+					state.poisonShare = math.max(state.poisonShare, mark.Strength)
+					state.poisonUntil = now + seconds
+				elseif mark.Debuff == "Curse" then
+					if now >= state.curseUntil then state.curse = 0 end
+					state.curse =
+						math.min(state.curse + math.max(math.floor(mark.Strength + 0.5), 1), debuffs.CURSE_MAX_STACKS)
+					state.curseUntil = now + seconds
+				end
+			end
+			local dealt, now, count, nextThrow = 0, 0, 0, 0
+			local dt = debuffs.TICK
+			local finish = 120
+			while now < finish do
+				if now >= nextThrow then
+					count += 1
+					nextThrow += gun.FireInterval
+					local throw = FlaskCore.Throw(gun, count, seed)
+					local blow = throw.Damage * Crowd.CritFactor(gun)
+					dealt += blow * curseScale(now)
+					for _, mark in throw.Marks do
+						lay(mark, blow, now)
+					end
+					puddle, puddleUntil, ticks = throw, now + throw.Puddle.Seconds, 0
+				end
+				if puddle and now < puddleUntil and now >= nextTick then
+					ticks += 1
+					dealt += puddle.Puddle.Damage * curseScale(now)
+					if (ticks - 1) % tune.MARK_EVERY == 0 then
+						for _, mark in puddle.PuddleMarks do
+							lay(mark, puddle.PuddleBlow, now)
+						end
+					end
+				end
+				nextTick = now + dt
+				if now < state.burnUntil then
+					dealt += state.burnDps * dt * curseScale(now)
+				end
+				if now < state.poisonUntil then
+					dealt += state.poisonShare * state.poisonStacks * health * debuffs.POISON_BOSS_SHARE * dt * curseScale(
+						now
+					)
+				end
+				now += dt
+			end
+			total += dealt
+			seconds += finish
+		end
+		return total / seconds
 	end
 	-- A spell's every burst lands on the boss it is aimed at. A fireball is a shot that flies, scored as one.
 	if gun.Spell and gun.Spell ~= "Fireball" then
@@ -427,7 +525,7 @@ print(
 )
 local CROWDS = { { 4, 20 }, { 8, 6 }, { 8, 20 }, { 8, 45 }, { 12, 45 } }
 local all = {}
-for _, data in DataCore.Guns.All do
+for _, data in DataCore.Weapons.Every do
 	all[#all + 1] = gunOf({ Gun = data.Id })
 end
 table.sort(all, function(a, b)

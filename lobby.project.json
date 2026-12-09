@@ -201,6 +201,21 @@
                 "Gargoyle": {
                     "$path": "Assets/models/Abilities/gargoyle_models.rbxm"
                 },
+                // The Mandrake class's Spitter Pod (four levels), its seed and the giant mouth's roots
+                // (Assets/models/Abilities/SpitterPod, build_model.luau).
+                "Bog": {
+                    "$path": "Assets/models/Abilities/bog_models.rbxm"
+                },
+                // The dressing room the classes screen's camera goes to, cloned by the client only while the screen is
+                // up (tools/lobby/dressing_room.py, Maps.md section 12). Rojo's too.
+                "DressingRoom": {
+                    "$path": "Assets/models/Lobby/DressingRoom/DressingRoom.rbxm"
+                },
+                // The armoury the weapons screen's camera goes to, the same way (tools/lobby/dressing_room.py's armoury
+                // layout, Maps.md section 13). Rojo's too.
+                "Armoury": {
+                    "$path": "Assets/models/Lobby/Armoury/Armoury.rbxm"
+                },
                 // The equipment's accessories, worn on every avatar and drawn on the equipment screen
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.
                 "Equipment": {

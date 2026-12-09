@@ -56,11 +56,10 @@ local Tune = table.freeze({
 	-- The menu sounds slider is heard as it moves: one click each time it crosses this many percent.
 	TICK_PERCENT = 10,
 	-- The pad's left or right on a slider's row moves it this many percent, again after a beat while held and then
-	-- steadily; the left stick counts past this tilt.
+	-- steadily (GamepadController.HeldDirection).
 	PAD_STEP = 5,
 	PAD_REPEAT_DELAY = 0.35,
 	PAD_REPEAT_EVERY = 0.06,
-	PAD_STICK = 0.5,
 	-- A slot pressed waits for a key: a press this soon after is the one that pressed it, and a slot that just took a
 	-- key does not wait again this soon (the pad's A both binds and presses the row).
 	LISTEN_GRACE = 0.08,
@@ -490,22 +489,6 @@ local function pickedRow(): (Types.TVolumeRow?, Types.TToggleRow?, Types.TKeybin
 	return nil, nil, state.Keybinds[index - volumes - toggles]
 end
 
--- Which way the pad is held: the d-pad's left or right, or the left stick tilted past PAD_STICK.
-local function padDirection(): number
-	for _, gamepad in UserInputService:GetConnectedGamepads() do
-		for _, input in UserInputService:GetGamepadState(gamepad) do
-			local key = input.KeyCode
-			if key == Enum.KeyCode.DPadLeft and input.UserInputState == Enum.UserInputState.Begin then return -1 end
-			if key == Enum.KeyCode.DPadRight and input.UserInputState == Enum.UserInputState.Begin then return 1 end
-			if key == Enum.KeyCode.Thumbstick1 and math.abs(input.Position.X) >= Tune.PAD_STICK then
-				return math.sign(input.Position.X)
-			end
-		end
-	end
-
-	return 0
-end
-
 -- The slider the pad held is let go: saved once, not at every step.
 local function releaseNudge()
 	nudgeDirection = 0
@@ -539,7 +522,7 @@ end
 -- Each frame while a pad is on a row: held, a direction steps once, then again after a beat and then steadily.
 local function stepNudge(now: number)
 	local isOnRow = state.IsOpen() and not state.IsConfirmOpen() and state.PickedRow() ~= 0 and not listening
-	local direction = if isOnRow and GamepadController.IsGamepad() then padDirection() else 0
+	local direction = if isOnRow and GamepadController.IsGamepad() then GamepadController.HeldDirection() else 0
 	if direction == 0 then
 		if nudgeDirection ~= 0 then releaseNudge() end
 		return

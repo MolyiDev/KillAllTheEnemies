@@ -1,18 +1,18 @@
 --!nonstrict
--- The equipment page's middle (UIMatt.md, Equipment › Stage Container and Wearing Container), on his drawn rects at
+-- The equipment pages' middle (UIMatt.md, Equipment › Stage Container and Wearing Container), on his drawn rects at
 -- 1080 with x from the screen's middle: the art behind the avatar (his rings, or the classes stage's Showcase look in
--- the picked thing's rarity), the floor, the player's avatar drawn as the page says each slot is (avatarTurntable),
--- and one column of slots down its left, level with the grid's title row: WEARING (what each slot holds) on EQUIPMENT,
--- COSMETICS (what each slot is drawn as, the Aura last) on COSMETICS. An aura is not drawn on the avatar: a
--- ViewportFrame draws no particles, so its slot and its card show its picture.
+-- the picked thing's rarity, Parts.Accent), the floor, the player's avatar in what the page's dress draws
+-- (avatarTurntable), and on EQUIPMENT one column of slots down its left, level with the grid's title row: WEARING (what
+-- each slot holds). The avatar stands in the dressing room (dressingRoom) wearing its aura; in a story it stands in a
+-- ViewportFrame, which draws no particles, so there an aura is not seen.
 --
--- The avatar is a bare copy (init's takeAvatar) drawn as the class worn (classAvatar) and dressed here, so a look put
--- on drops onto it the moment the server answers, as EquipmentWearController drops it onto the body in the world, and
--- the avatar cheers as it lands. A piece put in a
--- slot that draws something else (a cosmetic, or bare) drops on as a ghost in its rarity's colour, which melts away as
--- the look already there settles again under it: the stats changed, the look did not. The pieces' motion runs on
--- PreRender only while one moves. A look with colour slots is painted in its swatches (lookPaint.Live) and repainted
--- with the paint wave the moment a colour is picked (COLORS), the look knocked.
+-- The avatar is a bare copy (init's takeAvatar) grown as the class worn (classAvatar) and dressed here in
+-- `state.Dress` on every tab, so a look put on drops onto it the moment it changes, as EquipmentWearController drops it
+-- onto the body in the world, and the avatar cheers as it lands. A piece put in a slot whose look is not drawn drops on
+-- as a ghost in its rarity's colour, which melts away as the look already there settles again under it: the stats
+-- changed, the look did not. The pieces' motion runs on PreRender only while one moves. A painted look is drawn in its
+-- paints (lookPaint.Live) and repainted with the paint wave the moment they change, the look knocked.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -27,9 +27,12 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.lookPaint)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local avatarTurntable = require(script.Parent.Parent.Parent.Utils.avatarTurntable)
 local classAvatar = require(script.Parent.Parent.Parent.Utils.classAvatar)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
@@ -43,9 +46,6 @@ local Palette = Theme.Palette
 local Progress = Motion.Progress
 local Label = Parts.Label
 local PIECES = DataCore.Equipment.ById
-local LOOKS = EquipmentCore.LookById
--- A dressed look's key is its slot's name, and the piece drawn under an overlaid cosmetic's is that with this after it.
-local UNDER = "Under"
 local STAND = avatarTurntable.STAND
 
 -- His drawn rects, x from the screen's middle: the rings' middle and radii, the floor's size (the avatar and its floor
@@ -57,34 +57,39 @@ local Layout = table.freeze({
 	OUTER_RADIUS = 250,
 	INNER_RADIUS = 180,
 	SHOWCASE = 560,
+	-- What takes the hand over the body: the stage's own (avatarTurntable's), and on COSMETICS the room from the rail's
+	-- right to the panel's left round the body at x 682 (the rail ends at 190, the panel starts at 1180).
+	GRAB = 312,
+	LOCKER_GRAB = 880,
 	FLOOR_SIZE = Vector2.new(440, 80),
 	EDGE = 2,
-	-- WEARING or COSMETICS (a section title, Heading) over the grid's title row, as high as four slots need, its rule
+	-- WEARING (a section title, Heading) over the grid's title row, as high as four slots need, its rule
 	-- SECTION_RULE_GAP under its top. The column stands between the grid and the avatar, clear of both; under a press a
 	-- slot's brackets reach 13 px up, stopping 2 px under the rule.
 	WEARING_Y = 214,
 	COLUMN_LEFT = -366,
 	-- Slots from 40 under the title, 22 apart: an Operate slot's brackets reach 11 px out at a press's peak, past the
-	-- next one's at rest (UI.md, "Brackets, picked and side by side"). WEARING's four end at 776; COSMETICS' fifth (the
-	-- Aura) at 912, still left of EXIT and its brackets.
-	SLOT_TOPS = { 254, 390, 526, 662, 798 },
+	-- next one's at rest (UI.md, "Brackets, picked and side by side"). The four end at 776.
+	SLOT_TOPS = { 254, 390, 526, 662 },
 	SLOT = Vector2.new(140, 114),
 	SLOT_WORD_Y = 10,
 	SLOT_WORD_TEXT = 21,
 	SLOT_PICTURE = Vector2.new(70, 67),
 	SLOT_PICTURE_BOX = 72,
 	SLOT_EMPTY_TEXT = 20,
+	-- The rect WEARING and its slots stand in (from over its title to under its last slot's brackets), what its fade's
+	-- CanvasGroup covers.
+	COLUMN_TOP = 160,
+	COLUMN_HEIGHT = 660,
 })
+-- His page, and how far past the column its fade reaches (a slot's brackets at a press).
+local PAGE = Vector2.new(1920, 1080)
+local COLUMN_MARGIN = 30
 
--- A column's slots: WEARING's four (the pieces' slots) or COSMETICS' five (the looks', the Aura last).
-local function slotsOf(isCosmetic: boolean): { string }
-	return if isCosmetic then EquipmentCore.LOOK_SLOTS else EquipmentCore.SLOTS
-end
-
--- An empty slot's edge: his violet, this much of it kept. A COSMETICS slot drawing what its slot holds shows it this
--- faded, under its own word.
+-- An empty slot's edge: his violet, this much of it kept.
 local EMPTY_SHARE = 0.6
-local AS_WORN_TRANSPARENCY = 0.55
+-- The avatar turned further off the front than this (degrees) lights FRONT.
+local FRONT_DEG = 1
 
 local Timing = table.freeze({
 	-- The rings grow from this share of their size as the page comes up, the avatar drops from this far above (px), as
@@ -110,17 +115,9 @@ local Timing = table.freeze({
 	RING_REACH = 22,
 	LIFT = 0.24,
 	LIFT_TO = 26,
-	-- A piece put in a slot whose look stays: that look's slot answers with a kick, a faint flash and one ring.
-	KEEP_KICK = 0.12,
-	KEEP_PERIOD = 0.3,
-	KEEP_DAMPING = 0.4,
-	KEEP_FLASH = 0.45,
-	-- HIDDEN is stamped down from this much bigger as the flicked piece goes.
-	STAMP_FROM = 1.7,
-	STAMP = 0.26,
 })
 
--- The ghost of a piece put in a slot that draws something else: as see-through as this while it falls, then gone over
+-- The ghost of a piece put in a slot whose look is not drawn: as see-through as this while it falls, then gone over
 -- MELT once it lands, this much bigger than the look it lands on so the two never share a face.
 local Ghost = table.freeze({
 	TRANSPARENCY = 0.4,
@@ -130,18 +127,31 @@ local Ghost = table.freeze({
 
 local Stage = {}
 
+-- Each equipment slot's look slot: the one that draws its piece while the save never set it (EquipmentCore.FOLLOWS).
+local FOLLOWED_BY: { [string]: string } = {}
+for lookSlot, slotName in EquipmentCore.FOLLOWS do
+	FOLLOWED_BY[slotName] = lookSlot
+end
+table.freeze(FOLLOWED_BY)
+
 type TDressed = {
-	Item: any,
+	Look: EquipmentCore.TLook,
 	Parts: { equipmentPieces.TPiece },
 	At: number,
 	IsLeaving: boolean,
 	HasLanded: boolean,
-	-- A ghost lands, melts and goes; the slot it lands on, whose look settles again under it.
+	-- A ghost lands, melts and goes; the look Id it lands on, which settles again under it (0 for none).
 	IsGhost: boolean,
-	Slot: string,
-	-- A repaintable look's painting and the swatches it is drawn in.
+	Under: number,
+	-- Whether it hides the avatar's own accessories where it is worn (EquipmentCore.Covers).
+	Covers: boolean,
+	-- The ADJUST values it was put on with, and its painting and the paints it is drawn in.
+	Adjust: { number },
 	Live: lookPaint.TLive?,
-	Picks: { number }?,
+	Paints: { ColorsCore.TPaint }?,
+	-- Its moving parts moved as a player's are (EquipmentWearController.Stage): once it has landed, never while it
+	-- falls on or is flicked off (the rig writes the same welds: a wing stood there while one piece of it fell).
+	IsStaged: boolean,
 }
 
 -- A ghost's parts drawn in one colour, its textures gone, and a touch bigger than the piece they copy.
@@ -162,18 +172,44 @@ local function haunt(entry: TDressed, color: Color3)
 	end
 end
 
--- Dresses the avatar copy as the page says each slot is drawn, and keeps it dressed: a look put on by the hand drops on
--- and the avatar cheers as it lands; one taken off is flicked away, and one changed is both. A piece put in a slot that
--- draws something else drops on as a ghost (haunt) that melts as the look under it settles again. A copy just taken is
--- dressed at once. `avatar` is the copy as the class worn draws it (Stage.Build).
+local function isSameAdjust(one: { number }, other: { number }): boolean
+	for index, value in one do
+		if other[index] ~= value then return false end
+	end
+
+	return #one == #other
+end
+
+-- A deep copy of `paints`, so a dress changed in place still reads as a change.
+local function copyPaints(paints: { ColorsCore.TPaint }): { ColorsCore.TPaint }
+	local copy = table.create(#paints)
+	for index, paint in paints do
+		copy[index] = table.clone(paint)
+	end
+
+	return copy
+end
+
+-- Dresses the avatar copy in what `state.Dress` draws, on every tab, and keeps it dressed: a look put on by the hand
+-- (TChange On, Whole, or an EQUIPMENT answer) drops on and the avatar cheers as it lands; one taken off is flicked away,
+-- and one replaced is both. A look moved (ADJUST) is put on again where it now sits, and one repainted is repainted with
+-- the paint wave and knocked (TChange Paint). A piece put in a slot whose look is not drawn drops on as a ghost (haunt)
+-- that melts as the look under it settles again. A copy just taken is dressed at once. `avatar` is the copy as the class
+-- worn draws it (Stage.Build).
 local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebrate: () -> ())
-	local dressed: { [string]: TDressed } = {}
+	-- By look Id.
+	local dressed: { [number]: TDressed } = {}
 	local moving: { TDressed } = {}
 	local model: Model? = nil
 	local folder: Folder? = nil
 	local stepper: RBXScriptConnection? = nil
-	-- The answer the last ghost was for: an answer drops one ghost, however often the dressing runs after it.
+	-- The movement the copy was last set to (classAvatar.Move); NO_MOVEMENT before a copy's first.
+	local NO_MOVEMENT = "None"
+	local movement: string? = NO_MOVEMENT
+	-- The answer the last ghost was for, and the change the last knock was for: each plays once, however often the
+	-- dressing runs after it.
 	local hauntedAt = -math.huge
+	local knockedAt = -math.huge
 
 	local function destroy(entry: TDressed)
 		if entry.Live then entry.Live:Destroy() end
@@ -182,12 +218,13 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		end
 	end
 
-	-- The avatar's own accessories under the looks on and still flicking off are hidden: a hat comes back once the
-	-- helm that hid it is gone.
+	-- The avatar's own accessories under the looks on and still flicking off are hidden, where those looks cover them:
+	-- a hat comes back once the helm that hid it is gone.
 	local function cover()
 		if not model then return end
 		local attachments = {}
 		local function mark(entry: TDressed)
+			if not entry.Covers then return end
 			for _, part in entry.Parts do
 				attachments[part.Attachment.Name] = true
 			end
@@ -199,6 +236,19 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 			if entry.IsLeaving then mark(entry) end
 		end
 		equipmentPieces.CoverAvatar(model, attachments)
+	end
+
+	-- `entry`'s moving parts (a tail, a jaw, wings, a crown, a jar) moved as a player's are, a rig of its own; or no
+	-- longer (`isOn` false), as it goes.
+	local function stage(entry: TDressed, isOn: boolean)
+		if not model or entry.IsGhost or entry.IsStaged == isOn then return end
+		entry.IsStaged = isOn
+		EquipmentWearController.Stage(
+			model,
+			entry.Look.Id,
+			if isOn then entry.Parts else nil,
+			EquipmentCore.GlowOf(entry.Look, entry.Paints)
+		)
 	end
 
 	local function frame()
@@ -214,7 +264,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 				entry.HasLanded = true
 				celebrate()
 				-- The look the ghost lands on takes the knock as if it had just landed itself.
-				local under = if entry.IsGhost then dressed[entry.Slot] else nil
+				local under = if entry.IsGhost then dressed[entry.Under] else nil
 				if under and not table.find(moving, under) then
 					under.At = now - equipmentPieces.ARRIVE_SECONDS
 					table.insert(moving, under)
@@ -231,7 +281,10 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 			if not isDone then continue end
 			moving[index] = moving[#moving]
 			moving[#moving] = nil
-			if not entry.IsLeaving and not entry.IsGhost then continue end
+			if not entry.IsLeaving and not entry.IsGhost then
+				stage(entry, true)
+				continue
+			end
 			destroy(entry)
 			cover()
 		end
@@ -254,37 +307,33 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		entry.HasLanded = true
 	end
 
-	-- Each repaintable look on the avatar painted as the page draws it: with the wave once it has been drawn
-	-- (`isWaved`), at once as it goes on.
-	local function paint(entry: TDressed, isWaved: boolean)
-		local look = entry.Item
-		if entry.IsGhost or entry.IsLeaving or not Parts.CanPaint(look) then return end
-		local picks = Parts.DrawnPaint(state, look.Id)
-		local drawn = entry.Picks
-		if drawn and #drawn == #picks then
-			local isSame = true
-			for index, swatch in picks do
-				if drawn[index] ~= swatch then isSame = false end
-			end
-			if isSame then return end
+	-- `entry` painted in `paints` (nil: its own colours): with the wave once it has been drawn (`isWaved`), at once as it
+	-- goes on. A look in its own colours with no painting yet keeps the model's own texture.
+	local function paint(entry: TDressed, paints: { ColorsCore.TPaint }?, isWaved: boolean)
+		local drawn = entry.Paints
+		if ColorsCore.SamePaints(drawn or {}, paints or {}) then return end
+		entry.Paints = if paints then copyPaints(paints) else nil
+		if entry.IsStaged and model then
+			EquipmentWearController.StageGlow(model, entry.Look.Id, EquipmentCore.GlowOf(entry.Look, entry.Paints))
 		end
-		entry.Picks = table.clone(picks)
 		if entry.Live then
-			entry.Live:Set(picks, isWaved)
+			entry.Live:Set(paints or {}, isWaved)
 			return
 		end
+		if not paints or ColorsCore.IsAllOwn(paints) then return end
 		local handles = table.create(#entry.Parts)
 		for _, part in entry.Parts do
 			table.insert(handles, part.Handle)
 		end
-		entry.Live = lookPaint.Live(handles, look.ModelName, picks)
+		entry.Live = lookPaint.Live(handles, entry.Look.ModelName, paints)
 	end
 
-	local function putOn(look: EquipmentCore.TLook, slotName: string, isMoved: boolean): TDressed?
+	local function putOn(look: EquipmentCore.TLook, values: { number }, isMoved: boolean): TDressed?
 		if not model or not folder then return nil end
+		local adjust, size, spread = EquipmentCore.AdjustFrame(values, equipmentPieces.BodyScale(model))
 		local parts = {}
 		for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
-			local part = equipmentPieces.Attach(model, accessory, folder)
+			local part = equipmentPieces.Attach(model, accessory, folder, adjust, size, spread)
 			if part then
 				table.insert(parts, part)
 			else
@@ -293,13 +342,16 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		end
 
 		local entry: TDressed = {
-			Item = look,
+			Look = look,
 			Parts = parts,
 			At = 0,
 			IsLeaving = false,
 			HasLanded = not isMoved,
 			IsGhost = false,
-			Slot = slotName,
+			Under = 0,
+			Covers = EquipmentCore.Covers(look),
+			Adjust = table.clone(values),
+			IsStaged = false,
 		}
 		if isMoved then
 			for _, part in parts do
@@ -313,6 +365,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 
 	local function clear()
 		for _, entry in dressed do
+			stage(entry, false)
 			destroy(entry)
 		end
 		for _, entry in moving do
@@ -325,81 +378,109 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 
 	vide.effect(function()
 		local copy = avatar()
-		-- What each slot is drawn as (a look), and the piece under an overlaid cosmetic by its slot's UNDER key: read
-		-- here, so any change dresses the copy again.
-		local wanted: { [string]: EquipmentCore.TLook } = {}
-		for _, slotName in EquipmentCore.SLOTS do
-			local look = LOOKS[Parts.DrawnOf(state, slotName)]
-			if look then wanted[slotName] = look end
-			local under = LOOKS[Parts.DrawnUnder(state, slotName)]
-			if under then wanted[slotName .. UNDER] = under end
-		end
+		local now = state.Dress()
+		debug.profilebegin("LockerDress")
+		-- An EQUIPMENT answer: what it changes is the hand's, and its ghost is read here.
+		local answeredAt = state.ChangedAt()
 		vide.untrack(function()
 			if copy ~= model then
 				clear()
 				model = copy
 				folder = nil
+				movement = NO_MOVEMENT
 				-- The class's marks hang in it too: one folder, which the turntable leaves out when it measures the body.
 				if copy then folder = classAvatar.WornFolder(copy) :: Folder end
 			end
 			if not model then return end
 
-			-- A look changed by the hand moves; anything else (a copy just taken, a Sync) is set straight there.
-			local changedAt = state.ChangedAt()
-			local isByHand = UiClock.Now() - changedAt < Timing.BY_HAND
-			for key, entry in dressed do
-				if wanted[key] == entry.Item then continue end
-				dressed[key] = nil
-				if isByHand then
+			local looks = EquipmentCore.DressLooks(now)
+			local wanted: { [number]: EquipmentCore.TLook } = {}
+			for _, look in looks do
+				if look.ModelName ~= "" then wanted[look.Id] = look end
+			end
+			-- A look put on or taken off by the hand moves; a move (ADJUST), a repaint and anything else (a copy just
+			-- taken, a Sync) are set straight there.
+			local changed = state.Changed()
+			local clock = UiClock.Now()
+			local isChangeByHand = changed ~= nil and clock - changed.At < Timing.BY_HAND
+			local kind = if changed and isChangeByHand then changed.Kind else nil
+			local isAnswerByHand = clock - answeredAt < Timing.BY_HAND
+			local isMoved = kind == "On" or kind == "Off" or kind == "Whole" or isAnswerByHand
+			-- A colour dragged on the picker repaints at once: the wave and the knock wait for it to be let go.
+			local isDone = changed == nil or changed.IsDone
+			local isWaved = state.IsShown() and kind ~= "Adjust" and isDone
+
+			local scale = equipmentPieces.BodyScale(model)
+			for lookId, entry in dressed do
+				local values = now.Adjusts[lookId] or EquipmentCore.RestAdjust()
+				if wanted[lookId] and isSameAdjust(entry.Adjust, values) then continue end
+				if wanted[lookId] then
+					-- Moved by ADJUST: its welds and its size written where it now sits.
+					local adjust, size, spread = EquipmentCore.AdjustFrame(values, scale)
+					local _, wasSize = EquipmentCore.AdjustFrame(entry.Adjust, scale)
+					for _, part in entry.Parts do
+						equipmentPieces.Readjust(part, adjust, size / wasSize, spread)
+					end
+					entry.Adjust = table.clone(values)
+					-- Its moving parts are measured as its rig is made: a new size makes it again.
+					if math.abs(size - wasSize) > 1e-4 and entry.IsStaged then
+						stage(entry, false)
+						stage(entry, true)
+					end
+					continue
+				end
+				dressed[lookId] = nil
+				stage(entry, false)
+				if isMoved then
 					entry.IsLeaving = true
 					move(entry)
 				else
 					destroy(entry)
 				end
 			end
-			for key, look in wanted do
-				if dressed[key] then continue end
-				local entry = putOn(look, look.Slot, isByHand)
-				dressed[key] = entry
-				if entry then paint(entry, false) end
+			for lookId, look in wanted do
+				local entry = dressed[lookId]
+				if not entry then
+					local values = now.Adjusts[lookId] or EquipmentCore.RestAdjust()
+					-- One put on again for ADJUST is not new: it is set straight there.
+					entry = putOn(look, values, isMoved and kind ~= "Adjust")
+					if not entry then continue end
+					dressed[lookId] = entry
+					paint(entry, now.Paints[lookId], false)
+					-- One falling on is moved once it has landed (frame).
+					if not table.find(moving, entry) then stage(entry, true) end
+					continue
+				end
+				paint(entry, now.Paints[lookId], isWaved)
 			end
 			cover()
+			local wantedMovement = EquipmentCore.MovementOf(looks)
+			if wantedMovement ~= movement then
+				movement = wantedMovement
+				classAvatar.Move(model, wantedMovement)
+			end
 
-			-- A piece put in a slot that draws something else.
+			-- A repaint by the hand knocks the look it paints; the avatar does not cheer for it (the user's, 2026-12-07).
+			if changed and kind == "Paint" and isDone and changed.At ~= knockedAt then
+				knockedAt = changed.At
+				local entry = dressed[changed.Look]
+				if entry and not entry.IsLeaving then knock(entry) end
+			end
+
+			-- A piece put in a slot whose look is not drawn.
 			local put = PIECES[state.ChangedItem()]
-			if not isByHand or state.Change() ~= "Equip" or not put or changedAt == hauntedAt then return end
+			if not isAnswerByHand or state.Change() ~= "Equip" or not put or answeredAt == hauntedAt then return end
 			local putLook = EquipmentCore.LookOfPiece[put.Id]
-			if wanted[put.Slot] == putLook or wanted[put.Slot .. UNDER] == putLook then return end
-			hauntedAt = changedAt
-			local ghost = putOn(putLook, put.Slot, true)
+			if table.find(looks, putLook) then return end
+			hauntedAt = answeredAt
+			local ghost = putOn(putLook, EquipmentCore.RestAdjust(), true)
 			if not ghost then return end
 			ghost.IsGhost = true
+			local followed = FOLLOWED_BY[put.Slot]
+			ghost.Under = if followed then now.Slots[followed] or 0 else 0
 			haunt(ghost, Parts.RARITIES[put.Rarity].Accent)
 		end)
-	end)
-
-	-- Repainted as what the page draws them in changes: a throw's paint landing, painting left, a Sync.
-	vide.effect(function()
-		state.IsPainting()
-		state.SelectedLook()
-		state.Brushed()
-		state.Paints()
-		local isWaved = state.IsShown()
-		vide.untrack(function()
-			for _, entry in dressed do
-				paint(entry, isWaved)
-			end
-		end)
-	end)
-	-- A pick knocks the look it paints; the avatar does not cheer for it (the user's, 2026-12-07).
-	vide.effect(function()
-		local at = state.BrushedAt()
-		vide.untrack(function()
-			if UiClock.Now() - at > Timing.BY_HAND then return end
-			local look = Parts.PaintedLook(state)
-			local entry = if look then dressed[look.Slot] else nil
-			if entry and entry.Item == look then knock(entry) end
-		end)
+		debug.profileend()
 	end)
 
 	vide.cleanup(function()
@@ -408,30 +489,20 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 	end)
 end
 
--- One slot of WEARING (the piece it holds) or of COSMETICS (what it is drawn as): his card in the shown thing's rarity
--- (his dim violet empty), its slot's word, its picture or EMPTY. A COSMETICS slot drawing what its slot holds shows it
--- faded; one drawn bare says HIDDEN. A piece or look put in falls into it, the slot flashes and throws one ring; one
--- taken out is flicked up. A COSMETICS slot whose look stays as a piece goes in under it answers with a kick and a
--- faint flash. Pressing a slot picks what it shows, or its slot's cards when it is empty, and a double press takes it
--- out (WEARING) or off (COSMETICS), as the grid's cards and the slab do. Each column is drawn only on its own tab.
-local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActions, index: number, isCosmetic: boolean)
-	local slotName = slotsOf(isCosmetic)[index]
+-- One slot of WEARING (the piece it holds): his card in the piece's rarity (his dim violet empty), its slot's word, its
+-- picture or EMPTY. A piece put in falls into it, the slot flashes and throws one ring; one taken out is flicked up.
+-- Pressing a slot picks what it holds, or its slot's cards when it is empty, and a double press takes it out, as the
+-- grid's cards and the slab do.
+local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActions, index: number)
+	local slotName = EquipmentCore.SLOTS[index]
 	local hand = Hand.React("Operate")
 	local isDoubled = Hand.Doubled()
 	local delay = Timing.SLOT + Timing.SLOT_STAGGER * (index - 1)
 	local dealt = Parts.Dealt(state, delay, Timing.SLOT_IN)
 	local landed = Parts.Landing(state, delay)
-	local isHidden = derive(function(): boolean
-		return isCosmetic and state.Hidden()[slotName] == true
-	end)
-	-- A COSMETICS slot with no look of its own, drawing what the slot holds.
-	local isAsWorn = derive(function(): boolean
-		return isCosmetic and not isHidden() and Parts.LookOf(state, slotName) == 0
-	end)
-	-- What it shows: a piece's Id (WEARING) or a look's (COSMETICS; a piece's Id is its own look's), 0 for nothing.
+	-- The piece's Id it holds, 0 for nothing.
 	local shown = derive(function(): number
-		if not isCosmetic then return state.Equipped()[slotName] or 0 end
-		return Parts.DrawnOf(state, slotName)
+		return state.Equipped()[slotName] or 0
 	end)
 	-- What was last shown, held while its picture is flicked away.
 	local held = source(shown())
@@ -441,20 +512,11 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			if key ~= 0 then held(key) end
 		end)
 	end)
-	-- What the last answer did to this slot: "Drop" (a piece fell in), "Lift" (flicked out), "Keep" (a piece went in
-	-- under a look that stays), or "" for nothing.
+	-- What the last answer did to this slot: "Drop" (a piece fell in), "Lift" (flicked out), or "" for nothing.
 	local gesture = derive(function(): string
 		if state.ChangedSlot() ~= slotName then return "" end
 		local change = state.Change()
-		if not isCosmetic then
-			return if change == "Equip" then "Drop" elseif change == "Unequip" then "Lift" else ""
-		end
-		if change == "Equip" then return if isAsWorn() then "Drop" else "Keep" end
-		if change == "Unequip" then return if isAsWorn() then "Lift" else "" end
-		if change == "Hide" then return "Lift" end
-		-- The slot's picture stays the cosmetic: the piece going under it or coming out is a kick.
-		if change == "Overlap" or change == "Replace" then return "Keep" end
-		return if shown() ~= 0 then "Drop" else "Lift"
+		return if change == "Equip" then "Drop" elseif change == "Unequip" then "Lift" else ""
 	end)
 	local since = function(seconds: number): number
 		return Progress(state.Now(), state.ChangedAt(), seconds)
@@ -469,41 +531,19 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		return if gesture() == "Lift" then since(Timing.LIFT) else 1
 	end)
 	local flash = derive(function(): number
-		local current = gesture()
-		if current == "Drop" then return Motion.Fade(state.Now(), state.ChangedAt(), Timing.FLASH) end
-		if current == "Keep" then
-			return Timing.KEEP_FLASH * Motion.Fade(state.Now(), state.ChangedAt(), Timing.FLASH)
-		end
-		return 0
+		if gesture() ~= "Drop" then return 0 end
+		return Motion.Fade(state.Now(), state.ChangedAt(), Timing.FLASH)
 	end)
 	local ring = derive(function(): number
-		local current = gesture()
-		return if current == "Drop" or current == "Keep" then since(Timing.RING) else 1
-	end)
-	-- 0 to 1 as HIDDEN is stamped down once the piece is flicked out; 1 otherwise.
-	local stamped = derive(function(): number
-		if not isHidden() or gesture() ~= "Lift" then return 1 end
-		return Progress(state.Now(), state.ChangedAt() + Timing.LIFT * 0.6, Timing.STAMP)
-	end)
-	local kick, strikeKick = Hand.Kick(Timing.KEEP_PERIOD, Timing.KEEP_DAMPING)
-	-- Struck once on the answer's stamp: never as the page is built.
-	vide.effect(function()
-		local at = state.ChangedAt()
-		vide.untrack(function()
-			if gesture() == "Keep" and UiClock.Now() - at < Timing.BY_HAND then strikeKick(Timing.KEEP_KICK) end
-		end)
+		return if gesture() == "Drop" then since(Timing.RING) else 1
 	end)
 	local accent = derive(function(): Color3
-		local look = LOOKS[shown()]
-		if not look or isAsWorn() then return Parts.Shade(Palette.Violet, EMPTY_SHARE) end
-		return Parts.RARITIES[look.Rarity].Accent
+		local piece = PIECES[shown()]
+		if not piece then return Parts.Shade(Palette.Violet, EMPTY_SHARE) end
+		return Parts.RARITIES[piece.Rarity].Accent
 	end)
-	-- The ring of a look that stays is the cosmetics' violet: the slot's own look answering.
-	local ringColor = function(): Color3
-		return if gesture() == "Keep" then Palette.Violet else accent()
-	end
 	local isLit = function(): boolean
-		return shown() ~= 0 and not isAsWorn()
+		return shown() ~= 0
 	end
 	local size = Layout.SLOT
 	local left = Layout.COLUMN_LEFT
@@ -514,9 +554,6 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		Position = UDim2.new(0.5, left + size.X / 2, 0, Layout.SLOT_TOPS[index] + size.Y / 2),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
-		Visible = function()
-			return Parts.IsLooks(state) == isCosmetic
-		end,
 		ZIndex = 4,
 		Activated = function()
 			hand.Commit()
@@ -527,7 +564,7 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return Motion.Decelerate(dealt()) * (hand.Scale() + kick())
+				return Motion.Decelerate(dealt()) * hand.Scale()
 			end,
 		}),
 		create("Frame")({
@@ -543,7 +580,7 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				return ring() < 1
 			end,
 			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-			create("UIStroke")({ Color = ringColor, Thickness = 3, Transparency = ring }),
+			create("UIStroke")({ Color = accent, Thickness = 3, Transparency = ring }),
 		}),
 		Components.Card({
 			Accent = function()
@@ -578,14 +615,14 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				end,
 				Text = string.upper(slotName),
 			}),
-			-- Faded out with the flick, eased so it is all but gone before Visible cuts it.
+			-- Faded out with the flick, eased so it is all but gone before Visible cuts it. The piece's own look (a
+			-- piece's Id is its look's), painted as it is saved.
 			Parts.Picture(held, {
-				Paint = Parts.PaintOf(held, function(lookId: number): { number }
-					return Parts.DrawnPaint(state, lookId)
+				Paint = Parts.PaintOf(held, function(lookId: number)
+					return state.SavedPaints()[lookId]
 				end),
 				Transparency = function()
-					local base = if isAsWorn() then AS_WORN_TRANSPARENCY else 0
-					return 1 - (1 - base) * (1 - Motion.Out(lifted()))
+					return Motion.Out(lifted())
 				end,
 			}, {
 				Name = "Picture",
@@ -615,17 +652,10 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				TextXAlignment = Enum.TextXAlignment.Center,
 				TextSize = Layout.SLOT_EMPTY_TEXT,
 				TextColor3 = Palette.Lavender,
-				Text = function()
-					return if isHidden() then "HIDDEN" else "EMPTY"
-				end,
+				Text = "EMPTY",
 				Visible = function()
-					return shown() == 0 and lifted() >= 0.6 and stamped() > 0
+					return shown() == 0 and lifted() >= 0.6
 				end,
-				create("UIScale")({
-					Scale = function()
-						return 1 + (Timing.STAMP_FROM - 1) * (1 - Motion.Decelerate(stamped()))
-					end,
-				}),
 			}),
 			create("Frame")({
 				Name = "Flash",
@@ -645,24 +675,21 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	}) :: TextButton
 end
 
--- A column's section title (Heading) and its rule over the slots: WEARING, or COSMETICS on its own tab.
-local function columnTitle(state: Types.TEquipmentState, isCosmetic: boolean): Frame
+-- WEARING (a section title, Heading) and its rule over the slots.
+local function columnTitle(state: Types.TEquipmentState): Frame
 	local titleIn = Parts.Dealt(state, Timing.WEARING, ScreenMotion.Timing.FADE)
 	local titleSlid = Parts.Dealt(state, Timing.WEARING, ScreenMotion.Timing.TITLE)
 	local ruleDrawn = Parts.Dealt(state, Timing.WEARING + ScreenMotion.Timing.RULE_LAG, ScreenMotion.Timing.RULE)
 	local left = Layout.COLUMN_LEFT
 
 	return create("Frame")({
-		Name = if isCosmetic then "CosmeticsTitle" else "WearingTitle",
+		Name = "WearingTitle",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Visible = function()
-			return Parts.IsLooks(state) == isCosmetic
-		end,
 		ZIndex = 3,
 		Heading.Title("Section", {
-			Text = if isCosmetic then "COSMETICS" else "WEARING",
-			Glyph = if isCosmetic then EIcons.Hanger else EIcons.Player,
+			Text = "WEARING",
+			Glyph = EIcons.Player,
 			Align = "Left",
 			Slide = function()
 				return -math.round(ScreenMotion.Timing.TITLE_SLIDE * (1 - Motion.Decelerate(titleSlid())))
@@ -671,7 +698,7 @@ local function columnTitle(state: Types.TEquipmentState, isCosmetic: boolean): F
 				return Motion.Out(titleIn())
 			end,
 		}, {
-			Name = if isCosmetic then "Cosmetics" else "Wearing",
+			Name = "Wearing",
 			Position = UDim2.new(0.5, left, 0, Layout.WEARING_Y),
 		}),
 		Heading.Rule({
@@ -700,19 +727,22 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 	local isActive = function(): boolean
 		return state.IsShown()
 	end
-	-- The copy as the class worn draws it (its size, its marks, its glide or broom), made again as the class, its SHOW
-	-- / HIDE or the avatar change, and destroyed once the page is no longer drawn: a gliding or seated one is posed
-	-- every frame (BodyPoseController, rideFx).
-	local isDrawn = Parts.IsDrawn(state)
-	local avatar = source(nil :: Model?)
+	-- The copy as the class worn draws it (its size, its marks, its glide or broom), made again as the class or the
+	-- avatar change, and destroyed once the screen is no longer drawn: a gliding or seated one is posed every frame
+	-- (BodyPoseController, rideFx). It lives as long as the screen, whatever its tab: the CLASSES page stands it too
+	-- on the class worn (StageCopy), so changing tabs never changes the avatar.
+	local isDrawn = derive(function(): boolean
+		if state.IsScreenUp() then return true end
+		return state.Now() - state.ScreenAt() < Parts.Timing.CLOSE
+	end)
+	local avatar = state.StageCopy
 	vide.effect(function()
 		local base = if isDrawn() then state.Avatar() else nil
 		local class = DataCore.Classes.ById[state.BodyClass()]
-		local areMarksHidden = state.AreMarksHidden()
 		vide.untrack(function()
 			local old = avatar()
 			local copy = nil
-			if base then copy = if class then (classAvatar.Dress(base, class, areMarksHidden)) else base:Clone() end
+			if base then copy = if class then classAvatar.Dress(base, class) else base:Clone() end
 			avatar(copy)
 			if old then old:Destroy() end
 		end)
@@ -721,7 +751,10 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 		local last = avatar()
 		if last then last:Destroy() end
 	end)
-	local view, celebrate = avatarTurntable.Build({
+	local accent = function(): Color3
+		return Parts.Accent(state)
+	end
+	local view, celebrate, turntable = avatarTurntable.Build({
 		Avatar = avatar,
 		IsActive = isActive,
 		Shown = body,
@@ -731,24 +764,51 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 			DropFrom = Timing.AVATAR_FROM,
 		},
 		HasFloorRing = isRings,
+		Hover = classAvatar.HoverOf,
+		Accent = accent,
+		-- The aura the page's dress draws, in its paints.
+		Aura = function()
+			return classAvatar.AuraOf(state.Dress())
+		end,
+		Key = function(): string
+			return tostring(state.BodyClass())
+		end,
+		-- On COSMETICS the body stands between the rail and the panel, and all of that takes the hand.
+		GrabWidth = function(): number
+			return if state.Mode() == "Cosmetics" then Layout.LOCKER_GRAB else Layout.GRAB
+		end,
+		-- Whatever is put on or painted, the body stays turned as the player left it (the wings turned to be seen).
+		IsTurnKept = true,
+		-- On COSMETICS it stays turned once let go too, to see a look's back while fitting it, until FRONT.
+		KeepsTurn = function(): boolean
+			return state.Mode() == "Cosmetics"
+		end,
 	})
 	dress(state, avatar, celebrate)
+	-- FRONT, and whether it has anything to do.
+	vide.effect(function()
+		state.FrontAt()
+		vide.untrack(turntable.Home)
+	end)
+	-- A source skips a write of its own value, so this tells FRONT only as the body crosses the line.
+	vide.effect(function()
+		local turnDeg = turntable.Turn()
+		state.IsTurned(math.abs(turnDeg - 360 * math.round(turnDeg / 360)) > FRONT_DEG)
+	end)
 
 	local art = shown
 	local grown = function(): number
 		return Timing.RINGS_FROM + (1 - Timing.RINGS_FROM) * art()
 	end
-	-- The art cheers as a piece or a look is put on: a reveal, as the weapons stage's does for a purchase.
+	-- The art cheers as a piece or a look is put on or repainted: a reveal, as the weapons stage's does for a purchase.
 	local cheeredAt = derive(function(): number
-		local change = state.Change()
-		local changed = if change == "Equip" or change == "Cosmetic" then state.ChangedAt() else -math.huge
-		return math.max(changed, state.BrushedAt())
+		local equipped = if state.Change() == "Equip" then state.ChangedAt() else -math.huge
+		local changed = state.Changed()
+		local isCheered = changed ~= nil
+			and changed.IsDone
+			and (changed.Kind == "On" or changed.Kind == "Whole" or changed.Kind == "Paint")
+		return math.max(equipped, if changed and isCheered then changed.At else -math.huge)
 	end)
-	local accent = function(): Color3
-		local subject = Parts.Subject(state)
-		return if subject then Parts.RARITIES[subject.Rarity].Accent else Palette.Grey
-	end
-
 	local back, front = avatarTurntable.Art({
 		Look = look,
 		RingsY = Layout.RINGS_Y,
@@ -764,12 +824,15 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 		IsActive = isActive,
 	})
 
-	local slots = table.create(#EquipmentCore.SLOTS + #EquipmentCore.LOOK_SLOTS)
-	for _, isCosmetic in { false, true } do
-		for index in slotsOf(isCosmetic) do
-			table.insert(slots, slot(state, actions, index, isCosmetic))
-		end
+	-- WEARING's gestures run only while EQUIPMENT's panels are drawn (Parts.ForMode).
+	local columnState = Parts.ForMode(state, "Equipment")
+	local slots = table.create(#EquipmentCore.SLOTS)
+	for index in EquipmentCore.SLOTS do
+		slots[index] = slot(columnState, actions, index)
 	end
+	local arePanelsUp = Parts.ArePanelsUp(state)
+	-- WEARING fades and drops as EQUIPMENT comes and goes (Parts.ModeShown).
+	local fade, drop = Parts.ModeShown(state, "Equipment")
 
 	return {
 		-- Under the grid and the panels: the avatar's view spans the whole page (avatarTurntable).
@@ -782,22 +845,41 @@ function Stage.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActi
 			view,
 			front,
 		}),
-		-- The slots are the pad's to walk (LobbyController's List names this frame), and only theirs: their titles and
-		-- rules stand beside them.
+		-- The slots are the pad's to walk (LobbyController's List names this frame), and only theirs: their title and
+		-- rule stand beside them. EQUIPMENT's alone: the locker draws its own.
 		create("Frame")({
 			Name = "Columns",
 			BackgroundTransparency = 1,
-			Visible = Parts.ArePanelsUp(state),
-			Size = UDim2.fromScale(1, 1),
+			Visible = function()
+				return arePanelsUp() and fade() > 0
+			end,
+			Position = function()
+				return UDim2.new(0.5, Layout.COLUMN_LEFT - COLUMN_MARGIN, 0, Layout.COLUMN_TOP + drop())
+			end,
+			Size = UDim2.fromOffset(Layout.SLOT.X + 2 * COLUMN_MARGIN, Layout.COLUMN_HEIGHT),
 			ZIndex = 3,
-			columnTitle(state, false),
-			columnTitle(state, true),
-			create("Frame")({
-				Name = "EquipmentSlots",
+			-- Its own rect only, so the fade's CanvasGroup is no bigger than the column; inside it the page's px.
+			create("CanvasGroup")({
+				Name = "Fade",
 				BackgroundTransparency = 1,
 				Size = UDim2.fromScale(1, 1),
-				ZIndex = 3,
-				slots,
+				GroupTransparency = function()
+					return 1 - fade()
+				end,
+				create("Frame")({
+					Name = "Page",
+					BackgroundTransparency = 1,
+					Position = UDim2.fromOffset(-(PAGE.X / 2 + Layout.COLUMN_LEFT - COLUMN_MARGIN), -Layout.COLUMN_TOP),
+					Size = UDim2.fromOffset(PAGE.X, PAGE.Y),
+					columnTitle(columnState),
+					create("Frame")({
+						Name = "EquipmentSlots",
+						BackgroundTransparency = 1,
+						Size = UDim2.fromScale(1, 1),
+						ZIndex = 3,
+						slots,
+					}),
+				}),
 			}),
 		}),
 	}

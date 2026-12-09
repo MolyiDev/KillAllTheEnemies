@@ -9,6 +9,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Spiderling,
 	Name = "Spiderling",
+	Enabled = true,
 	Description = "A Spider Queen's hatchling, quick on its blade legs and hungry from the start.",
 	ModelName = "Spiderling",
 	AnimationSet = "Spiderling",

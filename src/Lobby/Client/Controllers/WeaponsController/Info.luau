@@ -37,7 +37,7 @@ local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 -- What each gun that does more than shoot does, by gun Id: the ? is only on these.
 local SPECIALS = Specials.ByGunId
 local STARS = LevelStars.Count(LoadoutCore.MAX_LEVEL)

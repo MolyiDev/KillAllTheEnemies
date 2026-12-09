@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.Juggernaut,
 	Name = "Juggernaut",
+	Enabled = true,
 	Energies = { EEnemiesIds.Exploding, EEnemiesIds.Heavy },
 	Description = "Heavy as a brick. Hit harder, take less: walk straight through them.",
 }

@@ -1,10 +1,11 @@
 --!nonstrict
 -- A thing on a stage taken in the hand, or the pad's right stick: the weapons screen's gun, the classes screen's
 -- avatar. A drag turns it round its up and tips it toward or away (held in by a rubber band), a quick one throws it
--- spinning, and a press that barely moved flicks it a whole turn away from the side it poked. Let go, it always comes
--- home: a throw coasts on and lands on the whole turn nearest where it would have stopped, a still release holds a
--- beat and eases back. Angles are the thing's own, in degrees: a positive turn takes its near side to the right, a
--- positive tip brings its top toward the viewer.
+-- spinning, and a press that barely moved flicks it a whole turn away from the side it poked. Let go, it comes home: a
+-- throw coasts on and lands on the whole turn nearest where it would have stopped, a still release holds a beat and
+-- eases back. A stage that keeps the turn (the locker's avatar, turned to see its back) leaves it where the hand let
+-- go, a throw coasting to a stop, until it is sent home (Home). Angles are the thing's own, in degrees: a positive
+-- turn takes its near side to the right, a positive tip brings its top toward the viewer.
 --
 -- Stepped by the stage's clock, which runs only while the screen is drawn; its drag listens to the whole screen only
 -- while it holds.
@@ -93,11 +94,14 @@ export type TTurntable = {
 	Grab: TextButton,
 	-- A flick from outside: a whole turn and home.
 	Flick: () -> (),
+	-- Glides it home from wherever it stands: the shortest way round to face the way it always does.
+	Home: () -> (),
 }
 
 -- `Clock` is the stage's (UiClock time, ticking while it is drawn), `Scale` the screen's UIScale (pointer px to design
 -- px), `IsActive` whether the screen is open and `Reset` changes when another thing comes on: each lets go and puts it
--- home at once. `CanTip` false keeps it upright (a body); `OnClick` runs on a click as well as its flick.
+-- home at once. `CanTip` false keeps it upright (a body); `OnClick` runs on a click as well as its flick. While
+-- `KeepsTurn` says so, let go it stays turned and a click does not flick it; once it says otherwise it glides home.
 export type TSpec = {
 	Clock: () -> number,
 	Scale: () -> number,
@@ -105,6 +109,7 @@ export type TSpec = {
 	Reset: () -> any,
 	CanTip: boolean?,
 	OnClick: (() -> ())?,
+	KeepsTurn: (() -> boolean)?,
 }
 
 local Turntable = {}
@@ -123,6 +128,7 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 	local tipPerPx = if spec.CanTip == false then 0 else Drag.TIP_PER_PX
 	local stickTip = if spec.CanTip == false then 0 else Stick.TIP
 	local onClick = spec.OnClick
+	local keepsTurn = spec.KeepsTurn
 	local turn = source(0)
 	local tip = source(0)
 	local lean = source(0)
@@ -161,20 +167,26 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		end)
 	end
 
-	-- Home: a whole turn is the same pose as 0, so the turn is wound back there. The lean is left to settle on its own.
-	local function land()
-		turnDeg, tipDeg, rawTip, turnSpeed, tipSpeed = 0, 0, 0, 0, 0
+	-- At rest on `toDeg`, wound back within half a turn of 0 (a whole turn is the same pose), so the way home is the
+	-- shortest. The lean is left to settle on its own.
+	local function land(toDeg: number)
+		turnDeg = toDeg - 360 * math.round(toDeg / 360)
+		tipDeg, rawTip, turnSpeed, tipSpeed = 0, 0, 0, 0
 		glide = nil
 	end
 
 	local function home()
-		land()
+		land(0)
 		leanDeg = 0
 		publish()
 	end
 
-	-- Sends it home from where it stands at its own speed, after `waitSeconds`. The turn lands on a whole turn, so the
-	-- thing faces the way it always does, and is wound back to 0 there.
+	local function isKept(): boolean
+		return keepsTurn ~= nil and keepsTurn()
+	end
+
+	-- Glides it from where it stands to `target` at its own speed, after `waitSeconds`, the tip home. Home, the target is
+	-- a whole turn, so the thing faces the way it always does (land winds it back to 0 there).
 	local function sendHome(target: number, seconds: number, waitSeconds: number)
 		local tipSlope = math.clamp(tipSpeed * seconds, -Drag.TIP_LIMIT, Drag.TIP_LIMIT)
 		glide = {
@@ -190,8 +202,23 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		return math.min(Glide.BACK + offDeg * Glide.BACK_PER_DEG, Glide.BACK_MAX)
 	end
 
+	-- Kept, a throw coasts to a stop where it would have stopped, leaving at its own speed; anything else stops it where
+	-- it stands (its speed zeroed, or the lean, which follows it, would hold).
+	local function coast(isThrow: boolean)
+		if not isThrow or turnSpeed == 0 then
+			turnSpeed, tipSpeed = 0, 0
+			if tipDeg ~= 0 then sendHome(turnDeg, back(math.abs(tipDeg)), 0) end
+			return
+		end
+		sendHome(turnDeg + turnSpeed * Glide.CARRY, 3 * Glide.CARRY, 0)
+	end
+
 	local function throw()
 		local isStill = UiClock.Now() - dragAt > Drag.STILL_SECONDS
+		if isKept() then
+			coast(not isStill)
+			return
+		end
 		if isStill then
 			turnSpeed, tipSpeed = 0, 0
 			local target = 360 * math.round(turnDeg / 360)
@@ -207,6 +234,14 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 			then math.clamp(3 * ahead / turnSpeed, Glide.MIN_SECONDS, Glide.MAX_SECONDS)
 			else back(math.max(math.abs(ahead), math.abs(tipDeg)))
 		sendHome(target, seconds, 0)
+	end
+
+	local function goHome()
+		if dragFrom or isSticking then return end
+		local target = 360 * math.round(turnDeg / 360)
+		local off = math.max(math.abs(target - turnDeg), math.abs(tipDeg))
+		if off == 0 then return end
+		sendHome(target, back(off), 0)
 	end
 
 	local function flick()
@@ -231,7 +266,12 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		local wasClick = dragMoved < Drag.CLICK_PX
 		release()
 		if wasClick then
-			flick()
+			-- Kept, the turn is the player's: a click cheers where it stands.
+			if isKept() then
+				coast(false)
+			else
+				flick()
+			end
 			if onClick then onClick() end
 		else
 			throw()
@@ -295,7 +335,12 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		if tilt == Vector2.zero then
 			if not isSticking then return end
 			isSticking = false
-			throw()
+			-- Kept, it stops where the stick let go: the stick springs back through small tilts, no throw meant.
+			if isKept() then
+				coast(false)
+			else
+				throw()
+			end
 			return
 		end
 		if not isSticking then
@@ -329,7 +374,7 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		elseif current then
 			local s = (now - current.At) / current.Seconds
 			if s >= 1 then
-				land()
+				land(current.Turn.To)
 			elseif s > 0 then
 				local slope
 				turnDeg, slope = along(current.Turn, s)
@@ -364,6 +409,16 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		end)
 	end)
 
+	-- No longer kept (the locker's tab left for another), it goes home.
+	if keepsTurn then
+		vide.effect(function()
+			local isKeeping = keepsTurn()
+			vide.untrack(function()
+				if not isKeeping then goHome() end
+			end)
+		end)
+	end
+
 	vide.cleanup(release)
 
 	local button: TextButton
@@ -396,6 +451,7 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		IdleClock = idleClock,
 		Grab = button,
 		Flick = flick,
+		Home = goHome,
 	}
 end
 

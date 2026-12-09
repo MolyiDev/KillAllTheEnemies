@@ -6,7 +6,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.Shatter,
 	Kind = "Shatter",
 	Name = "Shatter",
-	Description = "Every statue of yours rears up and blasts stone shards into the monsters around it.",
+	Description = "You and every statue of yours burst open, blasting stone shards into the monsters around you, even while your statues fly.",
 	Cost = 40,
 	CostStep = 10,
 	Cooldown = 8,
@@ -23,7 +23,7 @@ local data: TData.TAbility = {
 			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 6 },
 			{ Stat = "Shards", Label = "SHARDS", Value = 9 },
 		},
-		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 105 } },
+		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 110 } },
 	},
 }
 

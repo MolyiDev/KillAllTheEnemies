@@ -17,6 +17,16 @@ export type TKit = {
 	Rigs: { [string]: any },
 	-- False: the flash's Highlight is left out of the world (the shop's: Highlights are the match's bodies').
 	IsFlashed: boolean?,
+	-- A body coming in falls this far instead (the lobby's theatre: out of a hatch in its case's ceiling), under
+	-- gravity and never faded (a fade writes the mesh's Transparency every frame), and Landed is told as it lands.
+	Fall: number?,
+	Landed: ((zombie: any) -> ())?,
+	-- Told of every blow a body takes, and whether it killed (a world show's hit and kill sounds).
+	Struck: ((zombie: any, isKilled: boolean) -> ())?,
+	-- Told as a body starts a swing (a world show's snarl).
+	Swung: ((zombie: any) -> ())?,
+	-- The walls round a world show (flat, X and Z): a corpse thrown at them stops on them (the theatre's glass case).
+	Room: { Min: Vector2, Max: Vector2 }?,
 }
 
 local UP = Vector3.yAxis
@@ -44,8 +54,29 @@ local Corpse = table.freeze({
 	ASH_SECONDS = 0.3,
 	-- The ragdoll's own step (seconds).
 	STEP = 1 / 60,
+	-- A wall (TKit.Room) keeps a corpse's points this far off it, sending them back at this share of their speed.
+	WALL_PAD = 0.5,
+	WALL_BOUNCE = 0.3,
 	-- A sinking body is gone from sight by this share of the way under (the stage's floor does not hide it).
 	FADE_BY = 0.4,
+})
+-- How a body walks: its velocity eases toward what it wants at EASE a second (so it starts and stops over a few
+-- tenths), and it slows ARRIVE studs a second for each stud short of its goal; it stands once within ARRIVED of it
+-- and under STOPPED studs a second. It turns toward its way at TURN a second once going faster than TURN_LEAST. Its
+-- walk clip plays at its speed over its data's BaseMovementSpeed (BASE when it has none), held between CLIP_LEAST and
+-- CLIP_MOST.
+local Walk = table.freeze({
+	EASE = 5,
+	ARRIVE = 3,
+	ARRIVED = 0.3,
+	STOPPED = 0.8,
+	TURN = 5,
+	TURN_LEAST = 0.4,
+	BASE = 12,
+	CLIP_LEAST = 0.3,
+	CLIP_MOST = 1.4,
+	-- The clip's speed is written again once it has moved this far.
+	RATE_STEP = 0.04,
 })
 
 export type TZombie = {
@@ -77,13 +108,42 @@ export type TZombie = {
 	Dead: number,
 	Owed: number,
 	Arrived: number,
+	IsLanded: boolean,
+	-- How far over the floor its feet are as it comes in (0 once down): the crowd's spacing takes it in near the floor.
+	Over: number,
+	-- Its body id in the show (Director's), and the health a move has left it (LichMoves': nil until first struck).
+	Id: number,
+	Health: number?,
+	-- How it walks: its velocity across the floor (eased toward where it is going, so it never starts or stops in a
+	-- frame), the share of its speed it goes at now (a creep into reach), what it turns to while it stands, and how long
+	-- it waits between swings.
+	Velocity: Vector3,
+	Pace: number,
+	LookAt: Vector3?,
+	SwingEvery: number,
+	-- The walk clip's speed last written.
+	WalkRate: number,
+	-- Walking after the hero (Chase), its goal kept on where the hero is now; a scene's own goal is kept as given.
+	IsChasing: boolean,
+	-- What a move sends it at instead of the hero (a Gargoyle's statue it bites) and how near it walks first; whether
+	-- its swing's bite was told, and whether a shard is already on its way to kill it (GargoyleMoves').
+	Prey: Vector3?,
+	PreyNear: number?,
+	BiteTold: boolean?,
+	Shard: boolean?,
+	-- Where a Mandrake's effect draws it while it carries it (biteFx's drag, frogFx's toss: their Drive), and
+	-- whether the show throws it itself (Big Bite's spit), which the effect that held it does not give back (BogMoves').
+	Driver: (() -> CFrame?)?,
+	IsThrown: boolean?,
 }
 
 local function play(zombie: TZombie, name: string, fade: number?)
 	if zombie.Playing == name then return end
 	if zombie.Playing then zombie.Tracks[zombie.Playing]:Stop(fade or 0.2) end
 	zombie.Playing = name
+	-- Played at its own speed: the walk's written speed starts again from it.
 	zombie.Tracks[name]:Play(fade or 0.2)
+	if name == "Walk" then zombie.WalkRate = 1 end
 end
 
 -- Each kind's rest shape for the ragdoll, measured off its template once.
@@ -185,10 +245,21 @@ function Zombies.New(
 		Resting = nil,
 		LimbsResting = nil,
 		Owed = 0,
-		Arrived = if isArriving then 0 else ARRIVAL_TIME,
+		Arrived = if isArriving then 0 else math.huge,
+		IsLanded = not isArriving,
+		Over = 0,
 		Sunk = 0,
 		SinkDepth = -1,
 		Dead = 0,
+		Id = 0,
+		Health = nil,
+		Velocity = Vector3.zero,
+		Pace = 1,
+		LookAt = nil,
+		IsChasing = false,
+		WalkRate = 1,
+		-- Each body swings on its own beat, so a crowd round the hero never swings as one.
+		SwingEvery = 1.05 + (feet.X * 0.37 + feet.Z * 0.23) % 0.6,
 	}
 	play(zombie, if goal then "Walk" else "Idle", 0)
 	place(zombie, onGround(zombie, groundFrame(feet, zombie.Facing), CFrame.identity))
@@ -217,6 +288,7 @@ end
 -- A blow that leaves it standing: the flash.
 function Zombies.Hit(zombie: TZombie, clock: number)
 	zombie.HitAt = clock
+	if zombie.Kit.Struck then zombie.Kit.Struck(zombie, false) end
 end
 
 -- Killed by a blow from `killer`: it falls as a match corpse does (EnemiesController's startRagdoll), from the pose
@@ -224,6 +296,7 @@ end
 -- it whole instead, as a body batted away flies.
 function Zombies.Kill(zombie: TZombie, killer: Vector3?, launch: Vector3?)
 	if not Zombies.IsAlive(zombie) then return end
+	if zombie.Kit.Struck then zombie.Kit.Struck(zombie, true) end
 	local rig = rigOf(zombie.Kit, zombie.Kind)
 	local root = zombie.Root
 	local torso = root:FindFirstChild("Torso") :: Bone
@@ -283,9 +356,26 @@ function Zombies.Burst(zombie: TZombie, impacts, from: Vector3)
 		Zombies.Kill(zombie, from)
 		return
 	end
+	if zombie.Kit.Struck then zombie.Kit.Struck(zombie, true) end
 	impacts.EmitOverkill(zombie.Data, Zombies.Chest(zombie), Zombies.Aim(zombie), from)
 	zombie.State = "Burst"
 	zombie.Model.Parent = nil
+end
+
+-- Pulled under the floor where it stands (the Grasp of the Grave's palm: Utils/sinks): it stands `delay` seconds as
+-- it died, flashing, then goes straight down at `speed` studs a second and is gone once under.
+function Zombies.Sink(zombie: TZombie, delay: number, speed: number)
+	if not Zombies.IsAlive(zombie) then return end
+	if zombie.Kit.Struck then zombie.Kit.Struck(zombie, true) end
+	for _, track in zombie.Tracks do
+		track:Stop(0.05)
+	end
+	zombie.Playing = nil
+	zombie.State = "Pulled"
+	zombie.Dead = 0
+	zombie.Sunk = 0
+	zombie.SinkDepth = speed
+	zombie.Owed = delay
 end
 
 -- Carried by a move that places it itself each frame (Bull Rush's heap): `frame` its ground frame (its feet at the
@@ -302,6 +392,19 @@ function Zombies.Carry(zombie: TZombie, frame: CFrame, clock: number, tumble: CF
 	zombie.Tumble = tumble or CFrame.identity
 end
 
+-- A carried body set down where it was last carried (a toss it lived through), standing and idle again.
+function Zombies.Release(zombie: TZombie)
+	if zombie.State ~= "Carried" then return end
+	zombie.State = "Idle"
+	zombie.Since = 0
+	zombie.Goal = nil
+	zombie.Tumble = CFrame.identity
+	local look = zombie.Turn.LookVector * Vector3.new(1, 0, 1)
+	-- The rig faces its own +Z: its ground frame's look is its back.
+	if look.Magnitude > 1e-3 then zombie.Facing = -look.Unit end
+	play(zombie, "Idle", 0.2)
+end
+
 -- Turns it to face `point` and makes it swing at it.
 function Zombies.Attack(zombie: TZombie, point: Vector3)
 	if not Zombies.IsUp(zombie) then return end
@@ -310,20 +413,34 @@ function Zombies.Attack(zombie: TZombie, point: Vector3)
 	zombie.State = "Attack"
 	zombie.Since = 0
 	zombie.Tracks.Attack:Play(0.1)
+	if zombie.Kit.Swung then zombie.Kit.Swung(zombie) end
 end
 
--- Goes after `point` as a match's zombie goes after its player: walks to `near` studs short of it, and within REACH
--- swings at it now and then (further off, it waits there). Only a body standing idle is sent off (one walking keeps to
--- its goal).
+-- Goes after `point` as a match's zombie goes after its player, never standing to wait: walks to `near` studs short of
+-- it, creeps on from there at CREEP of its pace into REACH, and within it turns to it and swings at it on its own beat
+-- (SwingEvery). Only a body standing idle is sent off (one walking keeps to its goal).
 local REACH = 5
+local CREEP = 0.45
 function Zombies.Chase(zombie: TZombie, point: Vector3, near: number)
-	if zombie.State ~= "Idle" then return end
 	local off = (point - zombie.Feet) * Vector3.new(1, 0, 1)
-	if off.Magnitude > near + 0.5 then
-		zombie.Goal = point - off.Unit * near
+	local distance = off.Magnitude
+	-- Already walking after it: its goal kept on where it is now, at the pace it set off at.
+	if zombie.State == "Walk" and zombie.IsChasing and distance > 1e-3 then
+		local keep = if zombie.Pace < 1 then REACH - 1.2 else near
+		-- Come as near as it goes: it stops where it is (never steps back from what it is after).
+		zombie.Goal = if distance <= keep + 0.3 then zombie.Feet else point - off.Unit * keep
+		return
+	end
+	if zombie.State ~= "Idle" then return end
+	zombie.LookAt = point
+	if distance > REACH then
+		local isFar = distance > near + 0.5
+		zombie.Pace = if isFar then 1 else CREEP
+		zombie.Goal = point - off.Unit * (if isFar then near else REACH - 1.2)
 		zombie.State = "Walk"
+		zombie.IsChasing = true
 		play(zombie, "Walk", 0.3)
-	elseif off.Magnitude <= REACH and zombie.Since > 1.4 then
+	elseif zombie.Since > zombie.SwingEvery then
 		Zombies.Attack(zombie, point)
 	end
 end
@@ -352,6 +469,22 @@ local function stepCorpse(zombie: TZombie, dt: number)
 		while zombie.Owed >= Corpse.STEP do
 			zombie.Owed -= Corpse.STEP
 			zombie.Kit.Ragdoll.Step(body, Corpse.STEP, zombie.Kit.Gravity * Corpse.GRAVITY_SCALE)
+			local room = zombie.Kit.Room
+			if room then
+				-- Met a wall: kept on it, knocked back off it a little.
+				for index, point in body.points do
+					local x = math.clamp(point.X, room.Min.X + Corpse.WALL_PAD, room.Max.X - Corpse.WALL_PAD)
+					local z = math.clamp(point.Z, room.Min.Y + Corpse.WALL_PAD, room.Max.Y - Corpse.WALL_PAD)
+					if x == point.X and z == point.Z then continue end
+					body.points[index] = Vector3.new(x, point.Y, z)
+					local v = body.velocities[index]
+					body.velocities[index] = Vector3.new(
+						if x ~= point.X then -v.X * Corpse.WALL_BOUNCE else v.X,
+						v.Y,
+						if z ~= point.Z then -v.Z * Corpse.WALL_BOUNCE else v.Z
+					)
+				end
+			end
 		end
 		local torsoFrame = zombie.Kit.Ragdoll.TorsoFrame(body)
 		zombie.Placed = torsoFrame
@@ -383,9 +516,9 @@ local function stepCorpse(zombie: TZombie, dt: number)
 		bone.Transform = zombie.LimbsResting[limb]
 	end
 	-- The stage's floor is a picture on an unseen part, so what goes under it would show through where the picture
-	-- fades: the body fades as it goes, as a match's floor hides it.
+	-- fades: the body fades as it goes, as a match's floor hides it. A real floor (a world show's) hides it itself.
 	local under = math.min(zombie.Sunk / (zombie.SinkDepth * Corpse.FADE_BY), 1)
-	zombie.Model.PrimaryPart.Transparency = under
+	if not zombie.Kit.Fall then zombie.Model.PrimaryPart.Transparency = under end
 	highlight.FillTransparency = math.max(highlight.FillTransparency, under)
 	if zombie.Sunk >= zombie.SinkDepth then
 		zombie.State = "Gone"
@@ -400,19 +533,60 @@ function Zombies.Step(zombie: TZombie, dt: number, clock: number)
 		stepCorpse(zombie, dt)
 		return
 	end
+	if state == "Pulled" then
+		-- Its delay and speed are kept in Owed and SinkDepth (Sink's).
+		zombie.Dead += dt
+		zombie.Highlight.FillColor = Color3.new(1, 1, 1)
+		zombie.Highlight.FillTransparency = math.min(zombie.Dead / Corpse.FLASH_TIME, 1)
+		if zombie.Dead >= zombie.Owed then
+			zombie.Sunk += zombie.SinkDepth * dt
+		end
+		place(zombie, onGround(zombie, groundFrame(zombie.Feet - UP * zombie.Sunk, zombie.Facing), CFrame.identity))
+		if not zombie.Kit.Fall then
+			zombie.Model.PrimaryPart.Transparency = math.min(zombie.Sunk / (zombie.Height * Corpse.FADE_BY), 1)
+		end
+		if zombie.Sunk >= zombie.Height + 1 then
+			zombie.State = "Gone"
+			zombie.Model.Parent = nil
+		end
+		return
+	end
 	zombie.Since += dt
 
-	if state == "Walk" and zombie.Goal then
+	-- One still falling in walks once it is down: its velocity eased toward its goal at its pace, slowing as it
+	-- arrives (Walk's numbers), its walk played at the speed it goes (a match's body walks at its clip's own speed at
+	-- its data's BaseMovementSpeed), turned the way it goes.
+	if state == "Walk" and zombie.Goal and zombie.IsLanded then
 		local to = (zombie.Goal - zombie.Feet) * Vector3.new(1, 0, 1)
-		if to.Magnitude < 0.3 then
+		local distance = to.Magnitude
+		local want = if distance > 1e-3
+			then to.Unit * math.min(zombie.Speed * zombie.Pace, distance * Walk.ARRIVE)
+			else Vector3.zero
+		zombie.Velocity += (want - zombie.Velocity) * (1 - math.exp(-Walk.EASE * dt))
+		zombie.Feet += zombie.Velocity * dt
+		local speed = zombie.Velocity.Magnitude
+		if speed > Walk.TURN_LEAST then
+			zombie.Facing = zombie.Facing:Lerp(zombie.Velocity / speed, math.min(dt * Walk.TURN, 1)).Unit
+		end
+		-- Written only as it changes (an engine call a body a frame otherwise).
+		local walk = zombie.Tracks.Walk
+		local base = (zombie.Data and zombie.Data.BaseMovementSpeed) or Walk.BASE
+		local rate = math.clamp(speed / base, Walk.CLIP_LEAST, Walk.CLIP_MOST)
+		if walk and math.abs(rate - zombie.WalkRate) > Walk.RATE_STEP then
+			zombie.WalkRate = rate
+			walk:AdjustSpeed(rate)
+		end
+		if distance < Walk.ARRIVED and speed < Walk.STOPPED then
 			zombie.State = "Idle"
 			zombie.Since = 0
+			zombie.Velocity = Vector3.zero
 			play(zombie, "Idle", 0.35)
-		else
-			-- Turned toward its goal over a few frames, never in one.
-			local want = to.Unit
-			zombie.Facing = zombie.Facing:Lerp(want, math.min(dt * 8, 1)).Unit
-			zombie.Feet += want * math.min(zombie.Speed * dt, to.Magnitude)
+		end
+	elseif state == "Idle" and zombie.LookAt then
+		-- Standing in reach between swings: turned to what it goes after.
+		local to = (zombie.LookAt - zombie.Feet) * Vector3.new(1, 0, 1)
+		if to.Magnitude > 1e-3 then
+			zombie.Facing = zombie.Facing:Lerp(to.Unit, math.min(dt * Walk.TURN * 0.6, 1)).Unit
 		end
 	elseif state == "Attack" and zombie.Since > 0.9 then
 		zombie.State = "Idle"
@@ -423,13 +597,29 @@ function Zombies.Step(zombie: TZombie, dt: number, clock: number)
 	-- Placed as EnemiesController places it: on its ground frame, standing on its feet; coming in, dropped onto them
 	-- and faded in, eased on the share left so it comes to rest instead of landing with a jolt.
 	zombie.Arrived += dt
-	local left = math.max(1 - zombie.Arrived / ARRIVAL_TIME, 0)
-	zombie.Model.PrimaryPart.Transparency = left
+	local kit = zombie.Kit
+	local height = 0
+	if kit.Fall then
+		-- Dropped from rest: the fall's whole time is how long gravity takes over it.
+		local seconds = math.sqrt(2 * kit.Fall / kit.Gravity)
+		local share = math.min(zombie.Arrived / seconds, 1)
+		height = kit.Fall * (1 - share * share)
+	elseif zombie.Arrived < ARRIVAL_TIME then
+		local left = 1 - zombie.Arrived / ARRIVAL_TIME
+		zombie.Model.PrimaryPart.Transparency = left
+		height = ARRIVAL_HEIGHT * left * left
+	elseif not zombie.IsLanded then
+		zombie.Model.PrimaryPart.Transparency = 0
+	end
+	zombie.Over = height
+	if height <= 0 and not zombie.IsLanded then
+		zombie.IsLanded = true
+		if kit.Landed then kit.Landed(zombie) end
+	end
 	if state == "Carried" then
 		place(zombie, onGround(zombie, CFrame.new(zombie.Feet) * zombie.Turn, zombie.Tumble))
 	else
-		local ground = groundFrame(zombie.Feet + UP * ARRIVAL_HEIGHT * left * left, zombie.Facing)
-		place(zombie, onGround(zombie, ground, CFrame.identity))
+		place(zombie, onGround(zombie, groundFrame(zombie.Feet + UP * height, zombie.Facing), CFrame.identity))
 	end
 
 	-- The flash of a blow it stood.

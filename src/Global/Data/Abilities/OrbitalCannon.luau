@@ -25,7 +25,7 @@ local data: TData.TAbility = {
 		},
 		{
 			{ Stat = "Radius", Label = "BEAM SIZE", Value = 12 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 85 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 96 },
 		},
 	},
 }

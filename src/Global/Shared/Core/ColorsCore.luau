@@ -1,20 +1,46 @@
--- Repainting what a player wears (the COLORS pass): the swatches a colour slot can be painted, and how one swatch
--- becomes a whole shaded ramp in place of the slot's own. A painted thing's texture is drawn from its paint map
--- (GlobalClient/Utils/paintMaps, generated with its upload), every pixel a tone of one slot's ramp, so a ramp worked
--- out here repaints it pixel for pixel and the slot's own ramp gives back exactly what was uploaded.
+-- Repainting what a player wears (the COLORS pass): what a colour slot is painted (a TPaint: its own colour, any colour,
+-- or a fade between two), and how a colour becomes a whole shaded ramp in place of the slot's own. A painted thing's
+-- texture is drawn from its paint map (GlobalClient/Utils/paintMaps, generated with its upload), every pixel a tone of
+-- one slot's ramp, so a ramp worked out here repaints it pixel for pixel and the slot's own ramp gives back exactly
+-- what was uploaded.
 -- No requires: lune loads it as it is to repaint a model offline (Assets/models/Equipment/paint_preview.py).
 export type TSwatch = {
-	-- The profile's key (TEquipmentSave.Colors): renaming one renames it in every save.
+	-- An old save's key (a swatch Name a slot, before colours were free): Decode still reads it.
 	Name: string,
 	Color: Color3,
+}
+
+-- One colour slot's paint. Its colours are whole bytes (Flat, Decode and Unpack make them so): the save and the wire
+-- carry 8 bits a channel.
+export type TPaint = {
+	-- Nil: the slot's own colour (Bottom then ignored).
+	Top: Color3?,
+	-- Nil: Top all over; set: a fade from Top (the top of the slot's height on the model) to Bottom.
+	Bottom: Color3?,
+	-- Where the fade's middle sits down the slot's height, 0 to 100.
+	Middle: number,
+	-- How wide the fade is, 0 to 100: 0 a hard line at Middle, 100 over the slot's whole height.
+	Blend: number,
 }
 
 local ColorsCore = {}
 
 -- The pass that unlocks every swatch (ShopCore.OFFERS, TProfile.Entitlements). A slot's own colour is free.
 ColorsCore.PASS = "Colors"
--- A slot left in its own colour: the wire's 0 and the profile's "".
+-- The swatch-id API (ORIGINAL, IsValid, IsPlain, SaveName, IdOf), kept for RANDOM's Harmony, which still draws swatch
+-- ids (FromSwatch turns one into a paint). A slot left in its own colour: id 0.
 ColorsCore.ORIGINAL = 0
+
+local DEFAULT_MIDDLE = 50
+local DEFAULT_BLEND = 100
+-- A gradient's fade as it comes: half way, over the slot's whole height (COLORS' resets go back to them).
+ColorsCore.DEFAULT_MIDDLE = DEFAULT_MIDDLE
+ColorsCore.DEFAULT_BLEND = DEFAULT_BLEND
+
+-- A slot in its own colour.
+ColorsCore.OWN = table.freeze({ Top = nil, Bottom = nil, Middle = DEFAULT_MIDDLE, Blend = DEFAULT_BLEND }) :: TPaint
+-- The bytes one paint takes on the wire (Pack): flags, Top's r, g, b, Bottom's r, g, b, Middle, Blend.
+ColorsCore.PAINT_BYTES = 9
 
 -- The wire's swatch is its place here: append only (SHOWN is the grid's order). Bright, kid-plain names, the UI's own pink, gold, green, blue and
 -- violet among them.
@@ -122,6 +148,225 @@ for index, name in SHOWN_NAMES do
 	ColorsCore.SHOWN[index] = id
 end
 table.freeze(ColorsCore.SHOWN)
+
+-- `color` rounded to whole bytes, as the save and the wire carry it.
+local function whole(color: Color3): Color3
+	return Color3.fromRGB(
+		math.clamp(math.round(color.R * 255), 0, 255),
+		math.clamp(math.round(color.G * 255), 0, 255),
+		math.clamp(math.round(color.B * 255), 0, 255)
+	)
+end
+
+-- A slot painted `color` all over.
+function ColorsCore.Flat(color: Color3): TPaint
+	return { Top = whole(color), Bottom = nil, Middle = DEFAULT_MIDDLE, Blend = DEFAULT_BLEND }
+end
+
+-- Swatch `id` as a paint (Harmony's picks): OWN for ORIGINAL or an id the list does not have.
+function ColorsCore.FromSwatch(id: number): TPaint
+	local swatch = ColorsCore.SWATCHES[id]
+	return if swatch then ColorsCore.Flat(swatch.Color) else ColorsCore.OWN
+end
+
+-- Whether `paint` leaves its slot its own colour.
+function ColorsCore.IsOwn(paint: TPaint): boolean
+	return paint.Top == nil
+end
+
+-- Whether `paints` leave every slot its own colour: free without the pass, and drawn as the look is.
+function ColorsCore.IsAllOwn(paints: { TPaint }): boolean
+	for _, paint in paints do
+		if paint.Top ~= nil then return false end
+	end
+
+	return true
+end
+
+-- Whether two colours save the same (in whole bytes, as Encode and Pack write them).
+function ColorsCore.SameColor(one: Color3, other: Color3): boolean
+	return math.round(one.R * 255) == math.round(other.R * 255)
+		and math.round(one.G * 255) == math.round(other.G * 255)
+		and math.round(one.B * 255) == math.round(other.B * 255)
+end
+
+-- Whether two paints draw the same (and save the same: a flat paint's Middle and Blend are not part of it).
+function ColorsCore.SamePaint(one: TPaint, other: TPaint): boolean
+	local top, otherTop = one.Top, other.Top
+	if not top or not otherTop then return top == nil and otherTop == nil end
+	if not ColorsCore.SameColor(top, otherTop) then return false end
+	local bottom, otherBottom = one.Bottom, other.Bottom
+	if not bottom or not otherBottom then return bottom == nil and otherBottom == nil end
+
+	return ColorsCore.SameColor(bottom, otherBottom) and one.Middle == other.Middle and one.Blend == other.Blend
+end
+
+-- Whether two lists of paints draw the same, slot by slot (a missing slot is its own colour).
+function ColorsCore.SamePaints(one: { TPaint }, other: { TPaint }): boolean
+	for slot = 1, math.max(#one, #other) do
+		if not ColorsCore.SamePaint(one[slot] or ColorsCore.OWN, other[slot] or ColorsCore.OWN) then return false end
+	end
+
+	return true
+end
+
+local function isPercent(value: any): boolean
+	return type(value) == "number" and value >= 0 and value <= 100 and math.floor(value) == value
+end
+
+-- Whether `paint` is one the save and the wire can carry: Middle and Blend whole numbers from 0 to 100, its colours
+-- Color3s.
+function ColorsCore.IsValidPaint(paint: TPaint): boolean
+	if type(paint) ~= "table" then return false end
+	if paint.Top ~= nil and typeof(paint.Top) ~= "Color3" then return false end
+	if paint.Bottom ~= nil and typeof(paint.Bottom) ~= "Color3" then return false end
+
+	return isPercent(paint.Middle) and isPercent(paint.Blend)
+end
+
+local function hexOf(color: Color3): string
+	return string.format(
+		"%02X%02X%02X",
+		math.clamp(math.round(color.R * 255), 0, 255),
+		math.clamp(math.round(color.G * 255), 0, 255),
+		math.clamp(math.round(color.B * 255), 0, 255)
+	)
+end
+
+-- What `paint` is saved as (TEquipmentSave.Colors): "" for its own colour, "RRGGBB" flat, "RRGGBB>RRGGBB/MM/BB" a fade
+-- (Top>Bottom/Middle/Blend, Middle and Blend in decimal).
+function ColorsCore.Encode(paint: TPaint): string
+	local top = paint.Top
+	if not top then return "" end
+	local bottom = paint.Bottom
+	if not bottom then return hexOf(top) end
+
+	return `{hexOf(top)}>{hexOf(bottom)}/{paint.Middle}/{paint.Blend}`
+end
+
+local function colorOfHex(hex: string): Color3?
+	if not string.match(hex, "^%x%x%x%x%x%x$") then return nil end
+	return Color3.fromRGB(
+		tonumber(string.sub(hex, 1, 2), 16) :: number,
+		tonumber(string.sub(hex, 3, 4), 16) :: number,
+		tonumber(string.sub(hex, 5, 6), 16) :: number
+	)
+end
+
+-- A saved paint (Encode's), OWN for nil, "" or anything it cannot read. An old save's swatch Name reads as that
+-- swatch's colour, flat.
+function ColorsCore.Decode(code: string?): TPaint
+	if type(code) ~= "string" or code == "" then return ColorsCore.OWN end
+	local swatch = ColorsCore.ByName[code]
+	if swatch then return ColorsCore.Flat(ColorsCore.SWATCHES[swatch].Color) end
+
+	local flat = colorOfHex(code)
+	if flat then return ColorsCore.Flat(flat) end
+	local topHex, bottomHex, middle, blend = string.match(code, "^(%x+)>(%x+)/(%d+)/(%d+)$")
+	if not topHex then return ColorsCore.OWN end
+	local top, bottom = colorOfHex(topHex), colorOfHex(bottomHex :: string)
+	if not top or not bottom then return ColorsCore.OWN end
+
+	return {
+		Top = top,
+		Bottom = bottom,
+		Middle = math.clamp(tonumber(middle) :: number, 0, 100),
+		Blend = math.clamp(tonumber(blend) :: number, 0, 100),
+	}
+end
+
+-- Appends each of `paints` to `into` as PAINT_BYTES bytes: flags (1 has Top, 2 has Bottom), Top's r, g, b, Bottom's
+-- r, g, b, Middle, Blend.
+function ColorsCore.Pack(paints: { TPaint }, into: { number })
+	local count = #into
+	for _, paint in paints do
+		local top = paint.Top
+		local bottom = if top then paint.Bottom else nil
+		into[count + 1] = (if top then 1 else 0) + (if bottom then 2 else 0)
+		local topColor = top or Color3.new(0, 0, 0)
+		into[count + 2] = math.clamp(math.round(topColor.R * 255), 0, 255)
+		into[count + 3] = math.clamp(math.round(topColor.G * 255), 0, 255)
+		into[count + 4] = math.clamp(math.round(topColor.B * 255), 0, 255)
+		local bottomColor = bottom or Color3.new(0, 0, 0)
+		into[count + 5] = math.clamp(math.round(bottomColor.R * 255), 0, 255)
+		into[count + 6] = math.clamp(math.round(bottomColor.G * 255), 0, 255)
+		into[count + 7] = math.clamp(math.round(bottomColor.B * 255), 0, 255)
+		into[count + 8] = math.clamp(math.round(paint.Middle), 0, 100)
+		into[count + 9] = math.clamp(math.round(paint.Blend), 0, 100)
+		count += ColorsCore.PAINT_BYTES
+	end
+end
+
+-- A byte of `bytes`, nil when it is missing or not one.
+local function byteAt(bytes: { number }, at: number): number?
+	local value = bytes[at]
+	if type(value) ~= "number" or value ~= value then return nil end
+	return math.clamp(math.floor(value), 0, 255)
+end
+
+-- `count` paints read from `bytes` (Pack's) from index `at`, and the index after them. A slot whose bytes are missing
+-- is its own colour; Middle and Blend are held to 0-100.
+function ColorsCore.Unpack(bytes: { number }, at: number, count: number): ({ TPaint }, number)
+	local paints = table.create(count)
+	for slot = 1, count do
+		local start = at + (slot - 1) * ColorsCore.PAINT_BYTES
+		local values = table.create(ColorsCore.PAINT_BYTES)
+		local isWhole = true
+		for offset = 0, ColorsCore.PAINT_BYTES - 1 do
+			local value = byteAt(bytes, start + offset)
+			if not value then
+				isWhole = false
+				break
+			end
+			values[offset + 1] = value
+		end
+		local flags = values[1]
+		if not isWhole or flags % 2 == 0 then
+			paints[slot] = ColorsCore.OWN
+			continue
+		end
+		local hasBottom = flags // 2 % 2 == 1
+		paints[slot] = {
+			Top = Color3.fromRGB(values[2], values[3], values[4]),
+			Bottom = if hasBottom then Color3.fromRGB(values[5], values[6], values[7]) else nil,
+			Middle = math.min(values[8], 100),
+			Blend = math.min(values[9], 100),
+		}
+	end
+
+	return paints, at + count * ColorsCore.PAINT_BYTES
+end
+
+-- A short key for `paints` (a painting's cache key): their saves joined.
+function ColorsCore.KeyOf(paints: { TPaint }): string
+	local codes = table.create(#paints)
+	for slot, paint in paints do
+		codes[slot] = ColorsCore.Encode(paint)
+	end
+
+	return table.concat(codes, ",")
+end
+
+-- How far toward Bottom a texel of a slot painted `paint` is drawn (0 to 1), `share` of the way down the slot's height
+-- (0 its top, 1 its bottom): half way at Middle, the fade running Blend's share of the way from Middle to each end
+-- and eased at both ends. 0 for a flat paint.
+function ColorsCore.FadeAt(paint: TPaint, share: number): number
+	if not paint.Top or not paint.Bottom then return 0 end
+	local middle = math.clamp(paint.Middle, 0, 100) / 100
+	local blend = math.clamp(paint.Blend, 0, 100) / 100
+	if blend <= 0 then return if share < middle then 0 else 1 end
+
+	local t
+	if share < middle then
+		local span = blend * middle
+		t = 0.5 * math.clamp((share - (middle - span)) / span, 0, 1)
+	else
+		local span = blend * (1 - middle)
+		t = if span <= 0 then 1 else 0.5 + 0.5 * math.clamp((share - middle) / span, 0, 1)
+	end
+
+	return t * t * (3 - 2 * t)
+end
 
 -- Whether `id` is a swatch the wire may carry (ORIGINAL or one of SWATCHES).
 function ColorsCore.IsValid(id: number): boolean
@@ -273,6 +518,26 @@ function ColorsCore.Ramp(tones: { Color3 }, key: number, color: Color3): { Color
 	end
 
 	return ramp
+end
+
+-- A slot's ramps under `paint`: Top's (Ramp) and, for a fade, Bottom's; its own `tones` and nil for its own colour.
+function ColorsCore.Ramps(tones: { Color3 }, key: number, paint: TPaint): ({ Color3 }, { Color3 }?)
+	local top = paint.Top
+	if not top then return tones, nil end
+	local bottom = paint.Bottom
+
+	return ColorsCore.Ramp(tones, key, top), if bottom then ColorsCore.Ramp(tones, key, bottom) else nil
+end
+
+-- `one` mixed toward `other` by `t` (0 to 1) in OKLab, where a step looks the same at any hue.
+function ColorsCore.MixLab(one: Color3, other: Color3, t: number): Color3
+	if t <= 0 then return one end
+	if t >= 1 then return other end
+	local lightness, a, b = toLab(one)
+	local otherLightness, otherA, otherB = toLab(other)
+	local r, g, bl = fromLab(lightness + (otherLightness - lightness) * t, a + (otherA - a) * t, b + (otherB - b) * t)
+
+	return Color3.new(toGamma(math.clamp(r, 0, 1)), toGamma(math.clamp(g, 0, 1)), toGamma(math.clamp(bl, 0, 1)))
 end
 
 -- How an effect authored in one colour family (a boss kit's toxic green, its neon red, the soul's blue) is moved to a

@@ -18,20 +18,6 @@ export type TPhase = "Waiting" | "Preparing" | "Fighting" | "Resting" | "Ended"
 -- action has none there.
 export type TKey = () -> Enum.KeyCode?
 
-export type TDefenseCard = {
-	-- nil past DefensePlacementController.KEYS: placed from its card only.
-	Key: Enum.KeyCode?,
-	Name: string,
-	Cost: number,
-	Limit: number,
-	DataId: number,
-	Count: Source<number>,
-	IsPlacing: Source<boolean>,
-	-- UiClock time of the last placement, and of the last click refused for want of Gold.
-	PlacedAt: Source<number>,
-	DeniedAt: Source<number>,
-}
-
 -- The weapon card and the show of a bought upgrade (WeaponUpgrade.Timing).
 export type TWeaponUpgrade = {
 	-- The step on offer (nil once the last is bought) and the step in hand.
@@ -329,7 +315,6 @@ export type THudState = {
 	-- The shock of going down, 0 to 1 (DownedController.Shock): the screen dimmed under the HUD.
 	Shock: Source<number>,
 
-	Defenses: { TDefenseCard },
 	-- Everyone in the run, the local player first.
 	Squad: Source<{ TSquadMember }>,
 	IsSquadOpen: Source<boolean>,
@@ -395,9 +380,8 @@ export type THudState = {
 	Down: TDown,
 	-- The squadmates down, for a player standing to buy their revive (the chips by the boss strip).
 	Downed: Source<{ Player }>,
-	-- The bindings the HUD draws caps for, the player's own (the defenses' keys live on their own entries, and their
-	-- turn is fixed).
-	Keys: { Skip: TKey, Turn: Enum.KeyCode, Upgrade: TKey, Health: TKey, Gun: TKey },
+	-- The bindings the HUD draws caps for, the player's own.
+	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Gun: TKey },
 	-- The same on a pad, and the two that turn the hotbar.
 	PadKeys: {
 		Skip: TKey,
@@ -414,7 +398,6 @@ export type THudState = {
 export type TActions = {
 	VoteStart: () -> (),
 	ToggleAutoSkip: () -> (),
-	PlaceDefense: (dataId: number) -> (),
 	UpgradeWeapon: () -> (),
 	UpgradeHealth: () -> (),
 	CastAbility: (slot: number) -> (),

@@ -28,7 +28,7 @@ return function(Context)
 	guns.Parent = models
 	local folders = {}
 
-	local order = table.clone(DataCore.Guns.All)
+	local order = table.clone(DataCore.Weapons.All)
 	table.sort(order, function(a, b)
 		return a.Id < b.Id
 	end)

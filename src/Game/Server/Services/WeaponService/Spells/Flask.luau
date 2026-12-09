@@ -1,9 +1,11 @@
--- The Poison Flask's throw, dealt on FlaskCore's numbers: it leaves the hand FlaskCore RELEASE after the shot and
+-- The Potion Flask's throw, dealt on FlaskCore's numbers: it leaves the hand FlaskCore RELEASE after the shot and
 -- flies its lob (GunsCore.Lob) from the head onto the aim, breaking in the first body or on the first surface it
--- meets; everything standing within SplashRadius of the floor under the break takes the shot's Damage (a crit as a
--- gun's), and a puddle lies there for its Puddle's Seconds, every body standing in it taking its Damage each FlaskCore
--- TICK (one puddle's, however many it stands in), a blow that staggers nothing. Damage is DamageMultiple. The clients
--- trace the same lob from the same aim (FlaskController), so the break, the puddle and its damage land together.
+-- meets; everything standing within its splash of the floor under the break takes its damage (a crit as a gun's) and
+-- its potion's marks (FlaskCore.Throw: the potion is the throw's count's, the big one every few), and a puddle lies
+-- there, every body standing in it taking its damage each FlaskCore TICK (one puddle's, however many it stands in), a
+-- blow that staggers nothing, and its potion's puddle marks every MARK_EVERY-th tick. The clients trace the same lob
+-- from the same aim and know the same potion from the same count (FlaskController), so the break, the puddle and its
+-- damage land together.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
@@ -17,6 +19,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local DebuffsService = require(script.Parent.Parent.Parent.DebuffsService)
 local Hit = require(script.Parent.Parent.Hit)
 local Types = require(script.Parent.Parent.Types)
 
@@ -34,24 +37,30 @@ local Tune = table.freeze({
 	OVERRUN = 30,
 })
 
--- A flask in the air: who threw it, the gun, where it breaks (the floor under it, nil over nothing), the body it
--- broke on, and when on TimeCore.GameClock.
+-- A flask in the air: who threw it, the gun, its potion's numbers, where it breaks (the floor under it, nil over
+-- nothing), and when on TimeCore.GameClock.
 type TThrown = {
 	Caster: jecs.Entity<any>,
 	Gun: TData.TGun,
+	Throw: FlaskCore.TThrow,
 	At: Vector3,
 	Floor: Vector3?,
 	BreakAt: number,
 	IsCrit: boolean,
 }
 
--- A puddle lying: who threw it, its floor's middle, its radius, what it deals a tick, and until when.
+-- A puddle lying: who threw it, its floor's middle, its radius, what it deals a tick, and until when; the record its
+-- mark ticks deal through (the gun with the potion's puddle marks), the blow they lay them as (TThrow.PuddleBlow) and
+-- how many ticks it has dealt.
 type TPuddle = {
 	Caster: jecs.Entity<any>,
 	Center: Vector3,
 	Radius: number,
 	Damage: number,
 	EndAt: number,
+	Marked: TData.TGun,
+	Blow: number,
+	Ticks: number,
 }
 
 local Flask = {}
@@ -123,7 +132,9 @@ local function floorCast(origin: Vector3, direction: Vector3): (RaycastResult?, 
 end
 
 -- Throw number `count` of `gun` from the head at `origin` onto `aimPoint`: traced now, broken when it gets there.
-function Flask.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vector3, aimPoint: Vector3, _: number)
+function Flask.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vector3, aimPoint: Vector3, count: number)
+	local seed = World:get(casterEntity, Components.InstanceId)
+	if not seed then return end
 	lobPad = gun.HitRadius + GunsTune.LAG_PAD
 	gatherBodies(origin, aimPoint)
 	local path = GunsCore.Lob(gun, origin, aimPoint, lobCast)
@@ -131,6 +142,7 @@ function Flask.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vec
 	thrown[#thrown + 1] = {
 		Caster = casterEntity,
 		Gun = gun,
+		Throw = FlaskCore.Throw(gun, count, seed),
 		At = path.At,
 		Floor = floor,
 		BreakAt = TimeCore.GameClock + FlaskTune.RELEASE + path.Seconds,
@@ -138,11 +150,13 @@ function Flask.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vec
 	}
 end
 
--- A flask breaks: its splash on everything standing round the floor under it, and its puddle there.
+-- A flask breaks: its splash and its potion's marks on everything standing round the floor under it, and its puddle
+-- there.
 local function breakFlask(flask: TThrown, now: number)
 	local gun = flask.Gun
+	local throw = flask.Throw
 	local center = flask.Floor or flask.At
-	local radius = gun.SplashRadius or 0
+	local radius = throw.Splash
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(center.X, center.Z, radius, collect)
 	table.clear(struck)
@@ -151,11 +165,11 @@ local function breakFlask(flask: TThrown, now: number)
 		if position and FlaskCore.Stands(center, radius, position :: any) then struck[#struck + 1] = enemyEntity end
 	end
 	if #struck > 0 then
-		local damage = gun.Damage * (if flask.IsCrit then GunsCore.CritMultiplier(gun) else 1)
-		Hit.Multiple(flask.Caster, gun, struck, damage, flask.IsCrit)
+		local damage = throw.Damage * (if flask.IsCrit then GunsCore.CritMultiplier(gun) else 1)
+		Hit.Multiple(flask.Caster, FlaskCore.Marked(gun, throw.Marks), struck, damage, flask.IsCrit)
 	end
 
-	local puddle = gun.Puddle
+	local puddle = throw.Puddle
 	local floor = flask.Floor
 	if not puddle or not floor then return end
 	if #puddles == 0 then nextTickAt = now + FlaskTune.TICK end
@@ -165,10 +179,15 @@ local function breakFlask(flask: TThrown, now: number)
 		Radius = puddle.Radius,
 		Damage = puddle.Damage,
 		EndAt = now + puddle.Seconds,
+		Marked = FlaskCore.Marked(gun, throw.PuddleMarks, true),
+		Blow = throw.PuddleBlow,
+		Ticks = 0,
 	}
 end
 
--- One beat of every puddle: each body standing in one takes its damage once, from the first puddle that has it.
+-- One beat of every puddle: each body standing in one takes its damage once, from the first puddle that has it, and
+-- on a puddle's mark tick its potion's puddle marks (a mark tick dealt as a plain tick and then laid, so a body the
+-- tick kills is passed over, as Hit lays marks).
 local function tick(now: number)
 	table.clear(dealt)
 	for index = #puddles, 1, -1 do
@@ -190,7 +209,12 @@ local function tick(now: number)
 			dealt[enemyEntity] = true
 			struck[#struck + 1] = enemyEntity
 		end
-		if #struck > 0 then EnemiesService.DamageMultiple(puddle.Caster, struck, puddle.Damage, false, true) end
+		puddle.Ticks += 1
+		if #struck == 0 then continue end
+		EnemiesService.DamageMultiple(puddle.Caster, struck, puddle.Damage, false, true)
+		if (puddle.Ticks - 1) % FlaskTune.MARK_EVERY == 0 then
+			DebuffsService.Mark(puddle.Caster, puddle.Marked, struck, puddle.Blow)
+		end
 	end
 end
 

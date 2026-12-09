@@ -1,10 +1,11 @@
 --!nonstrict
 -- The player's avatar on a screen's stage as a class draws it and in the looks it wears: the classes screen's stage (the
--- class on show) and the equipment page's (the class worn). Each dresses a copy taken bare (no worn pieces, no marks),
--- so a look, a piece or a class changed on one page shows on the other.
+-- class on show) and the equipment pages' (the class worn). Each dresses a copy taken bare (no worn looks), so a look
+-- or a class changed on one page shows on the other. How the copy moves is its Movement look's (Move), not the class's.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.lookPaint)
@@ -12,110 +13,117 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local avatarTurntable = require(script.Parent.avatarTurntable)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- A look the avatar is drawn in, and the swatches it is painted (a colour slot each; empty for one that cannot be).
-export type TWornLook = {
-	Look: EquipmentCore.TLook,
-	Picks: { number },
-}
-
 local classAvatar = {}
 
--- The folder `copy`'s worn pieces hang in, which a stage leaves out when it measures the body (avatarTurntable).
-function classAvatar.WornFolder(copy: Model): Instance
-	local folder = copy:FindFirstChild(avatarTurntable.WORN_FOLDER)
-	if folder then return folder end
+-- The folder `copy`'s worn pieces hang in: beside the copy, never in it, as a player's are (wornLooks, whose folder it
+-- is, so whatever covers a body's worn looks covers it). Every part of a model holding a Humanoid is one FastCluster:
+-- in the copy, the Phylactery's flame (a Size write a frame) rebuilt the whole dressed avatar every frame the stage
+-- was up (2.2 ms each, LibMP, 2026-12-08; performance/17). It follows the copy's Parent and goes with it.
+function classAvatar.WornFolder(copy: Model): Folder
+	local found = wornLooks.Of(copy)
+	if found then return found end
 	local made = Instance.new("Folder")
 	made.Name = avatarTurntable.WORN_FOLDER
-	made.Parent = copy
+	made.Parent = copy.Parent
+	wornLooks.Set(copy, made)
+
+	local isGone = false
+	local follow = copy:GetPropertyChangedSignal("Parent"):Connect(function()
+		if not isGone then made.Parent = copy.Parent end
+	end)
+	copy.Destroying:Once(function()
+		isGone = true
+		follow:Disconnect()
+		wornLooks.Set(copy, nil)
+		made:Destroy()
+	end)
+
 	return made
 end
 
--- `copy` (copyCharacter's of the body) bare for a stage: without the pieces and marks the body wears, which the stage
--- puts on itself.
+-- `copy` (copyCharacter's of the body) bare for a stage: without the looks the body wears, which the stage puts on
+-- itself.
 function classAvatar.Bare(copy: Model): Model
 	local worn = copy:FindFirstChild(avatarTurntable.WORN_FOLDER)
 	if worn then worn:Destroy() end
 	return copy
 end
 
--- Whether `class`'s players carry themselves on a mount its SHOW / HIDE takes away (the Witch's broom, the Gargoyle's
--- wings): drawing it off takes a fresh copy, not only its marks off.
-function classAvatar.IsMounted(class: TData.TClass): boolean
-	return class.Ultimate.Kind == "MidnightRide" or (class.Passive ~= nil and class.Passive.Kind == "StoneHeart")
-end
-
--- A copy of `base` (a bare avatar) as `class` draws it: grown to its BodySize, wearing its marks (in a folder of their
--- own, returned, which SHOW / HIDE takes off the copy and puts back), and gliding, flying or seated on a broom as its
--- players' bodies are. Those follow what the match keys them on (the Doom passive's client glides a Lich, the Stone
--- Heart's flies a Gargoyle on its wings, the Midnight Ride kind's seats a Witch, unless `isMountHidden`: drawn off, she
--- walks on foot and the Gargoyle walks without wings, and a class with no mount wears no marks), so a class gets them by
--- its abilities.
-function classAvatar.Dress(base: Model, class: TData.TClass, isMountHidden: boolean): (Model, Folder?)
+-- A copy of `base` (a bare avatar) grown to `class`'s BodySize, posed by BodyPoseController so a movement can be set
+-- on it (Move), with its worn folder (WornFolder) made at once: a copy waiting hidden watches it (dressingRoom.Wait).
+function classAvatar.Dress(base: Model, class: TData.TClass): Model
 	local copy = base:Clone()
 	local size = class.BodySize or 1
 	if math.abs(copy:GetScale() - size) > 1e-3 then copy:ScaleTo(size) end
-
-	local marks: Folder? = nil
-	local pieces = {}
-	if class.Marks and not isMountHidden then
-		local folder = Instance.new("Folder")
-		folder.Name = "Marks"
-		folder.Parent = classAvatar.WornFolder(copy)
-		for _, modelName in class.Marks do
-			for _, accessory in equipmentPieces.CloneModel(modelName) do
-				local piece = equipmentPieces.Attach(copy, accessory, folder)
-				if piece then
-					table.insert(pieces, piece)
-				else
-					accessory:Destroy()
-				end
-			end
-		end
-		marks = folder
-	end
-
-	local isGliding = class.Passive ~= nil and class.Passive.Kind == "Doom"
-	local isFlying = class.Passive ~= nil and class.Passive.Kind == "StoneHeart" and not isMountHidden
-	local isRiding = class.Ultimate.Kind == "MidnightRide" and not isMountHidden
-	if not isGliding and not isFlying and not isRiding then return copy, marks end
 	BodyPoseController.Adopt(copy)
-	if isGliding then BodyPoseController.Glide(copy, true) end
-	if isFlying then
-		BodyPoseController.Glide(copy, true, true)
-		EquipmentWearController.Stage(copy, pieces)
-	end
-	if isRiding then rideFx.Stage(copy, classAvatar.WornFolder(copy)) end
+	classAvatar.WornFolder(copy)
 
-	return copy, marks
+	return copy
 end
 
--- Puts `looks` on `copy` (a stage's dressed avatar) where they are worn, each painted in its swatches, the avatar's own
--- accessories under them hidden. Their paintings go with the copy.
-function classAvatar.PutOn(copy: Model, looks: { TWornLook })
+-- Moves `copy` (a Dress) as `movement` does, as players' bodies do (BodyPoseController's glide, winged for Wing
+-- Flight; rideFx's broom), nil for the plain walk. Changed on the same copy, a glide eases in or out and a broom goes
+-- in a puff.
+function classAvatar.Move(copy: Model, movement: TData.TMovement?)
+	BodyPoseController.Glide(copy, movement == "Glide" or movement == "WingFlight", movement == "WingFlight")
+	if movement == "BroomRide" then
+		rideFx.Stage(copy, classAvatar.WornFolder(copy))
+	else
+		rideFx.Unwear(copy)
+	end
+end
+
+-- How high `copy`'s pose holds it over the floor at the lowest of its bob (studs: a glide, a broom), which every stage
+-- frames alike (avatarTurntable's Hover), so a tab change never moves it.
+function classAvatar.HoverOf(copy: Model): number
+	return BodyPoseController.HoverOf(copy) + rideFx.HoverOf(copy)
+end
+
+-- Puts on `copy` (a Dress) everything `dress` draws, each look painted and moved as it says, the avatar's own
+-- accessories under them hidden, its moving looks moved (EquipmentWearController.Stage), and moves it as its Movement
+-- does (Move). Its paintings go with the copy. With `pictureScale` it is a still picture (an outfit's card): painted at
+-- that scale (lookPaint.THUMB_SCALE), nothing moved.
+function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScale: number?)
 	local folder = classAvatar.WornFolder(copy)
+	local scale = equipmentPieces.BodyScale(copy)
 	local covered = {}
 	local paintings = {}
-	for _, worn in looks do
-		local look = worn.Look
+	local looks = EquipmentCore.DressLooks(dress)
+	for _, look in looks do
+		if look.ModelName == "" then continue end
+		local adjust, size, spread =
+			EquipmentCore.AdjustFrame(dress.Adjusts[look.Id] or EquipmentCore.RestAdjust(), scale)
 		local handles = {}
+		local pieces = {}
 		for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
-			local piece = equipmentPieces.Attach(copy, accessory, folder)
+			local piece = equipmentPieces.Attach(copy, accessory, folder, adjust, size, spread)
 			if not piece then
 				accessory:Destroy()
 				continue
 			end
-			covered[piece.Attachment.Name] = true
+			if EquipmentCore.Covers(look) then covered[piece.Attachment.Name] = true end
 			table.insert(handles, piece.Handle)
+			table.insert(pieces, piece)
 		end
 		-- Live paints a model with no paint map as nil.
-		local isPainted = #worn.Picks > 0 and #handles > 0
-		local painting = if isPainted then lookPaint.Live(handles, look.ModelName, worn.Picks) else nil
+		local paints = dress.Paints[look.Id]
+		if not pictureScale then
+			EquipmentWearController.Stage(copy, look.Id, pieces, EquipmentCore.GlowOf(look, paints))
+		end
+		local isPainted = paints ~= nil and not ColorsCore.IsAllOwn(paints) and #handles > 0
+		if isPainted and pictureScale then
+			lookPaint.Paint(handles, look.ModelName, paints :: any, pictureScale)
+			continue
+		end
+		local painting = if isPainted then lookPaint.Live(handles, look.ModelName, paints :: any) else nil
 		if painting then table.insert(paintings, painting) end
 	end
 	equipmentPieces.CoverAvatar(copy, covered)
+	if not pictureScale then classAvatar.Move(copy, EquipmentCore.MovementOf(looks)) end
 
 	if #paintings == 0 then return end
 	copy.Destroying:Once(function()
@@ -125,15 +133,23 @@ function classAvatar.PutOn(copy: Model, looks: { TWornLook })
 	end)
 end
 
--- Whether two lists of worn looks draw the same: the same looks in the same swatches.
-function classAvatar.IsSame(a: { TWornLook }, b: { TWornLook }): boolean
-	if #a ~= #b then return false end
-	for index, worn in a do
-		local other = b[index]
-		if other.Look ~= worn.Look or #other.Picks ~= #worn.Picks then return false end
-		for at, swatch in worn.Picks do
-			if other.Picks[at] ~= swatch then return false end
-		end
+-- The aura `dress` draws and its paint, nil for none: what a dressing room's copy wears (avatarTurntable's Aura).
+function classAvatar.AuraOf(dress: EquipmentCore.TDress?): (TData.TAuraKind?, { ColorsCore.TPaint }?)
+	local look = if dress then EquipmentCore.LookById[dress.Slots.Aura or 0] else nil
+	local cosmetic = if look then look.Cosmetic else nil
+	if not dress or not look or not cosmetic or not cosmetic.Aura then return nil, nil end
+	return cosmetic.Aura, dress.Paints[look.Id]
+end
+
+-- Whether two dresses draw the same: the same looks in the same slots, painted and moved the same.
+function classAvatar.IsSame(a: EquipmentCore.TDress?, b: EquipmentCore.TDress?): boolean
+	if a == nil or b == nil then return a == b end
+	local packedA, packedB = {}, {}
+	EquipmentCore.PackDress(a, packedA)
+	EquipmentCore.PackDress(b, packedB)
+	if #packedA ~= #packedB then return false end
+	for index, byte in packedA do
+		if packedB[index] ~= byte then return false end
 	end
 
 	return true

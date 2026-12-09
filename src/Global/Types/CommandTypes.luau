@@ -9,7 +9,7 @@ local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -25,13 +25,13 @@ table.sort(enemyNames)
 local enemyTargets = table.clone(enemyNames)
 table.insert(enemyTargets, 1, "all")
 
-local gunNames = {}
-for name in EGunsIds :: { [string]: number } do
-	gunNames[#gunNames + 1] = string.lower(name)
+local weaponNames = {}
+for name in EWeaponsIds :: { [string]: number } do
+	weaponNames[#weaponNames + 1] = string.lower(name)
 end
-table.sort(gunNames)
-local gunTargets = table.clone(gunNames)
-table.insert(gunTargets, 1, "all")
+table.sort(weaponNames)
+local weaponTargets = table.clone(weaponNames)
+table.insert(weaponTargets, 1, "all")
 
 local classNames = {}
 for name in EClassesIds :: { [string]: number } do
@@ -112,8 +112,8 @@ return {
 	mapOrAll = Conch.register_type("map_or_all", args.enum_new(mapTargets, "map_or_all")),
 	rarityOrRandom = Conch.register_type("rarity_or_random", args.enum_new(rarityTargets, "rarity_or_random")),
 	upgradeName = Conch.register_type("upgrade_name", args.enum_new(upgradeNames, "upgrade_name")),
-	gunName = Conch.register_type("gun_name", args.enum_new(gunNames, "gun_name")),
-	gunOrAll = Conch.register_type("gun_or_all", args.enum_new(gunTargets, "gun_or_all")),
+	weaponName = Conch.register_type("weapon_name", args.enum_new(weaponNames, "weapon_name")),
+	weaponOrAll = Conch.register_type("weapon_or_all", args.enum_new(weaponTargets, "weapon_or_all")),
 	className = Conch.register_type("class_name", args.enum_new(classNames, "class_name")),
 	classOrAll = Conch.register_type("class_or_all", args.enum_new(classTargets, "class_or_all")),
 	equipmentName = Conch.register_type("equipment_name", args.enum_new(equipmentNames, "equipment_name")),

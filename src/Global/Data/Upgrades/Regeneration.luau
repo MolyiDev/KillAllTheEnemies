@@ -7,6 +7,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local data: TData.TUpgrade = {
 	Id = EUpgradesIds.Regeneration,
 	Name = "Regeneration",
+	Enabled = true,
 	Icon = EIcons.UpgradeRegeneration,
 	Value = 2,
 	MaxLevel = 4,

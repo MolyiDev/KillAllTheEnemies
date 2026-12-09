@@ -1,11 +1,12 @@
 -- The Cauldron: called down where its Witch aims, it crashes onto the floor (hurting and throwing out what it lands
--- among), then boils for its Duration: teammates in its ring heal, and monsters that wander into it are boiled and
+-- among), then boils for its Duration: teammates and structures (a defense, a statue) in its ring heal, and monsters that wander into it are boiled and
 -- spat back out past it (a boss is boiled where it stands). One cauldron a Witch: the last one goes as the next is
 -- called. Its numbers are WitchCore.Cauldron's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Field = require(script.Parent.Parent.Field)
+local Structures = require(script.Parent.Parent.Structures)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local WitchCore = require(ReplicatedStorage.GlobalShared.Core.WitchCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -46,6 +47,7 @@ local candidates: { Types.TBody } = {}
 local struck: { Types.TBody } = {}
 local one: { Types.TBody } = {}
 local standing: { Types.TCaster } = {}
+local structures: { Structures.TStructure } = {}
 
 local function remove(cauldron: TCauldron)
 	if cauldrons[cauldron.Id] ~= cauldron then return end
@@ -98,7 +100,8 @@ local function land(cauldron: TCauldron)
 	spit(cauldron, radius, CauldronTune.LAND_SHOVE, CauldronTune.SPIT_UP)
 end
 
--- Every hurt teammate whose feet stand in the ring is healed a tick's worth.
+-- Every hurt teammate whose feet stand in the ring, and every hurt structure whose footprint (a statue's plinth) is
+-- in it, is healed a tick's worth.
 local function heal(cauldron: TCauldron)
 	local field = Field.Get()
 	local ability = cauldron.Ability
@@ -117,7 +120,16 @@ local function heal(cauldron: TCauldron)
 		healed = healed or {}
 		table.insert(healed :: { number }, ally.InstanceId)
 	end
-	if healed then ServerNetworkAbilities.CauldronHealed.FireAll(cauldron.Id, healed) end
+
+	local mended: { Vector3 }? = nil
+	for _, structure in Structures.All(structures) do
+		if Structures.Gap(structure, at) > ability.Radius then continue end
+		if math.abs(structure.At.Y - at.Y) > CauldronTune.HEIGHT then continue end
+		if not Structures.Heal(structure, amount) then continue end
+		mended = mended or {}
+		table.insert(mended :: { Vector3 }, Structures.Top(structure))
+	end
+	if healed or mended then ServerNetworkAbilities.CauldronHealed.FireAll(cauldron.Id, healed or {}, mended or {}) end
 end
 
 -- The monsters in the ring are boiled and spat back out past it.

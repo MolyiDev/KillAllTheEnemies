@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.Phylactery,
 	Name = "Phylactery",
+	Enabled = true,
 	Slot = "Accessory",
 	Rarity = "Mythic",
 	Description = "A lich's soul, locked in a lantern. It drinks the souls of everything that dies near you, and when it is full it lets them loose.",

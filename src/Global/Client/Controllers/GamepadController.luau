@@ -48,6 +48,8 @@ local CATCHERS = table.freeze({
 })
 -- A focus that will not take (its screen still being built, still sliding in) is tried this many frames.
 local MAX_APPLY_FRAMES = 30
+-- The left stick is held left or right (HeldDirection) once tilted this far that way.
+local STICK_TILT = 0.5
 -- The ticks in the hands as the selection moves and as A presses it.
 local Ticks = table.freeze({
 	MOVE = 0.12,
@@ -188,6 +190,23 @@ local Sticker = table.freeze({
 
 function GamepadController.IsGamepad(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+end
+
+-- Which way the pad is held across: -1 or 1 for the d-pad's left or right or the left stick tilted past STICK_TILT
+-- that way, 0 for neither.
+function GamepadController.HeldDirection(): number
+	for _, gamepad in UserInputService:GetConnectedGamepads() do
+		for _, input in UserInputService:GetGamepadState(gamepad) do
+			local key = input.KeyCode
+			if key == Enum.KeyCode.DPadLeft and input.UserInputState == Enum.UserInputState.Begin then return -1 end
+			if key == Enum.KeyCode.DPadRight and input.UserInputState == Enum.UserInputState.Begin then return 1 end
+			if key == Enum.KeyCode.Thumbstick1 and math.abs(input.Position.X) >= STICK_TILT then
+				return math.sign(input.Position.X)
+			end
+		end
+	end
+
+	return 0
 end
 
 -- A buzz on the pad (a phone's motor too), `amplitude` 0 to 1 for `seconds`. Feedback, not play: real time.

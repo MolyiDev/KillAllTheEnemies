@@ -2,9 +2,10 @@
 -- copy of ReplicatedStorage.Models.Gargoyle.Gargoyle, one skinned mesh on 18 bones, its clips its Animator's
 -- (GargoyleCore.CLIPS). It falls out of the sky holding its Land clip's first frame and slams down; stands as stone in
 -- one of four perched poses, laid on its bones' rest frames so every clip plays on top of it; is knocked by bites with
--- chips flying off it; gathers and throws itself open for a Shatter, its shards flown at bodies; and in an Awakening
--- comes alive, its eyes blazing, and flies (on springs), swoops and settles as the server says. It crumbles when it
--- breaks, and sinks away.
+-- chips flying off it, its stone darker the less health it has; gathers and throws itself open for a Shatter, its
+-- shards flown at bodies (in the air, hunched on a spring and thrown open over its flight's clip); and in an
+-- Awakening comes alive, its eyes blazing, and flies (on springs), swoops and settles as the server says. It crumbles
+-- when it breaks, and sinks away.
 --
 -- An awake statue's plinth stays where it stood (the Root bone, the model's pivot) and its flight is laid on its Body
 -- bone's CFrame (the clip keys only its Transform): the "air place" is the floor point under it, about which every clip
@@ -15,7 +16,8 @@
 -- Nothing that changes how the stone is shaded is written while it is in the world (VFX.md 76, measured 2026-12-07):
 -- an EmissiveStrength or EmissiveTint write, like Material or Transparency crossing 0, rebuilds the FastCluster it
 -- shares with about two statues near it, 1.4 ms a write, so its glow is a light at its chest; and every Bone it will
--- ever carry is added before it is parented.
+-- ever carry is added before it is parented. Its SurfaceAppearance's Color is the one write that is free (the same
+-- measure), so its wear is drawn there, written only when its step changes.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.fxBudget)
@@ -97,6 +99,46 @@ local Tune = table.freeze({
 	GLOW_STEP = 0.05,
 	HEAT_LIGHT = 0.55,
 	HEAT_RANGE = 16,
+	-- A Shatter in the air (awake, its clip its flight's): it hunches AIR_HUNCH radians forward and AIR_SINK studs down
+	-- as it gathers, and on Fire is kicked back AIR_KICK radians a second and up AIR_LIFT studs a second on springs of
+	-- AIR_SPRING (a second) damped AIR_DAMP, so it swings past upright and rings back; its wings and arms thrown open
+	-- by AIR_FLARE of the Shatter card's pose over AIR_FLARE_IN, held AIR_FLARE_HOLD and let go over AIR_FLARE_OUT. Its
+	-- downwash's AIR_GUST puffs blow the floor under it as it throws, and a shock reaching AIR_SHOCK.
+	AIR_HUNCH = 0.32,
+	AIR_SINK = 0.9,
+	AIR_KICK = 9,
+	AIR_LIFT = 14,
+	AIR_SPRING = 15,
+	AIR_DAMP = 0.42,
+	AIR_FLARE = 0.75,
+	AIR_FLARE_IN = 0.07,
+	AIR_FLARE_HOLD = 0.18,
+	AIR_FLARE_OUT = 0.5,
+	AIR_FLARE_BONES = {
+		"Wing_L",
+		"WingHand_L",
+		"Wing_R",
+		"WingHand_R",
+		"UpperArm_L",
+		"Forearm_L",
+		"UpperArm_R",
+		"Forearm_R",
+		"Head",
+		"Jaw",
+		"Tail1",
+		"Tail2",
+	},
+	AIR_GUST = 5,
+	AIR_SHOCK = 7,
+	-- Its wear: the stone's colour at no health left (whole: WORN_WHOLE), eased to each step told at WORN_EASE a second
+	-- (down) and WORN_HEAL (back up: an Awakening, a Witch's heal), written in WORN_WRITE steps. Healed by more than a
+	-- step, it sheds its dark crust as HEAL dust and grit off its chest.
+	WORN_DARK = Color3.new(0.4, 0.37, 0.36),
+	WORN_WHOLE = Color3.new(1, 1, 1),
+	WORN_EASE = 6,
+	WORN_HEAL = 2.2,
+	WORN_WRITE = 48,
+	HEAL = { Dust = NumberRange.new(3, 4), Grit = NumberRange.new(10, 14), Chips = NumberRange.new(6, 9) },
 	-- Where its Gather kit rides on its Body bone (its chest).
 	GATHER_AT = Vector3.new(0, 2.2, 1.2),
 	-- An awake statue's place over the floor follows where it is wanted on a critically damped spring of FOLLOW (its
@@ -287,6 +329,20 @@ type TStatue = {
 	-- A break heard while it still falls, kept for its landing.
 	IsCrumbleDue: boolean,
 	IsAir: boolean,
+	-- Its stone's tint (nil in a model with none), its health drawn (1 whole) and told, and the step last written.
+	Surface: SurfaceAppearance?,
+	Worn: number,
+	WornWant: number,
+	WornWritten: number,
+	-- A Shatter in the air: its age (math.huge: none; below 0, waiting its turn), whether it has fired, its springs'
+	-- pitch and lift and their speeds, and its wings' flare share as last written (0: none).
+	AirAge: number,
+	IsAirFired: boolean,
+	Kick: number,
+	KickVel: number,
+	Lift: number,
+	LiftVel: number,
+	Flare: number,
 	-- Its kits, made before it is parented and kept for its life; its eyes are fed only while IsEyesLit.
 	Eyes: { TBoneKit },
 	IsEyesLit: boolean,
@@ -462,10 +518,10 @@ end
 local HOVER_TO_REST = CFrame.new(GargoyleCore.BODY_REST - GargoyleCore.HOVER_BODY)
 local function placeBody(statue: TStatue)
 	local localAt = statue.Perch:PointToObjectSpace(statue.Air)
-	statue.Body.CFrame = CFrame.new(localAt)
+	statue.Body.CFrame = CFrame.new(localAt + UP * statue.Lift)
 		* CFrame.Angles(0, statue.Face - statue.Yaw, 0)
 		* CFrame.new(GargoyleCore.HOVER_BODY)
-		* CFrame.Angles(statue.Pitch, 0, statue.Roll)
+		* CFrame.Angles(statue.Pitch + statue.Kick, 0, statue.Roll)
 		* HOVER_TO_REST
 		* bodyTurn(statue)
 end
@@ -502,15 +558,17 @@ end
 
 -- Where a ray from `origin` along `direction` (a unit) first meets a statue standing on its plinth, within `length`:
 -- a point on its outline (GargoyleCore.OUTLINE: wings and all, turned its way) its height up, a hair toward
--- `origin`, or nil. Statues are in no ray's way (they are not the arena's), so an aim that should stop on one asks
--- here: Stone Ward sends it, and the server puts its statue on the side aimed at.
-function statueFx.Hit(origin: Vector3, direction: Vector3, length: number): Vector3?
+-- `origin`, or nil; `isWornOnly` passes over the statues drawn whole. Statues are in no ray's way (they are not the
+-- arena's), so an aim that should stop on one asks here: Stone Ward sends it, and the server puts its statue on the
+-- side aimed at; Potion Toss heals a worn one aimed at.
+function statueFx.Hit(origin: Vector3, direction: Vector3, length: number, isWornOnly: boolean?): Vector3?
 	local best = length
 	local shape = GargoyleCore.OUTLINE
 	local count = #shape
 	for _, statue in statues do
 		local phase = statue.Phase
 		if phase ~= "Perched" and phase ~= "Land" and phase ~= "Hit" and phase ~= "Shatter" then continue end
+		if isWornOnly and statue.WornWant >= 1 then continue end
 		local at = statue.At
 		local c, s = math.cos(statue.Yaw), math.sin(statue.Yaw)
 		-- Clipped by each side's plane (the outline's edges, its floor and its top): the ray is inside between its
@@ -622,6 +680,17 @@ function statueFx.Drop(id: number, at: Vector3, yaw: number, poseIndex: number, 
 		Rests = {},
 		IsCrumbleDue = false,
 		IsAir = false,
+		Surface = mesh:FindFirstChildWhichIsA("SurfaceAppearance"),
+		Worn = 1,
+		WornWant = 1,
+		WornWritten = Tune.WORN_WRITE,
+		AirAge = math.huge,
+		IsAirFired = false,
+		Kick = 0,
+		KickVel = 0,
+		Lift = 0,
+		LiftVel = 0,
+		Flare = 0,
 		Eyes = {},
 		IsEyesLit = false,
 		Wings = boneKit("Wings", body),
@@ -716,7 +785,7 @@ function statueFx.Bitten(id: number, ids: { number })
 	local now = os.clock()
 	if statue.Phase ~= "Perched" and statue.Phase ~= "Hit" then return end
 	if now - statue.HitAt < Tune.HIT_AGAIN then return end
-	if (chest - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.CLIP_RANGE then return end
+	if (chest - gargoyleFx.Eye()).Magnitude > Tune.CLIP_RANGE then return end
 	statue.HitAt = now
 	local way = GargoyleCore.Way(statue.Yaw)
 	local to = (first - statue.At) * FLAT
@@ -737,27 +806,71 @@ function statueFx.CharacterBitten(characterId: number, ids: { number })
 	if chest then throwChips(chest, ids) end
 end
 
+-- The Shatter card's pose laid over its wings, arms, head and tail by `flare` of it, on their rest frames with its
+-- perched pose's share (layPose's), the clip's Transform riding on top. Written only while it or that share changes
+-- (layPose writes the same bones).
+local SHATTER_CARD = GargoyleCore.CARDS.Shatter
+local function layFlare(statue: TStatue, flare: number, isPosing: boolean)
+	if flare == statue.Flare and not isPosing then return end
+	statue.Flare = flare
+	local weight = statue.PoseWeight
+	for _, name in Tune.AIR_FLARE_BONES do
+		local bone = statue.ByName[name]
+		local turn = SHATTER_CARD[name]
+		if not bone or not turn then continue end
+		local rest = statue.Rests[bone]
+		if not rest then
+			rest = bone.CFrame
+			statue.Rests[bone] = rest
+		end
+		local posed = statue.Pose[name]
+		local perched = if posed and weight > 0 then CFrame.identity:Lerp(posed, weight) else CFrame.identity
+		bone.CFrame = rest * perched * CFrame.identity:Lerp(turn, flare * Tune.AIR_FLARE)
+	end
+end
+
 local function startShatter(statue: TStatue)
 	play(statue, "Shatter", false, Tune.BLEND)
 	statue.Beat = 0
 	cue("StatueGather", chestOf(statue))
 end
 
--- Statues `ids` gather and throw themselves open (their shards come with ShardsThrown), in that order, each
--- GargoyleCore.Shatter.STATUE_GAP after the last: the server fires their volleys as far apart.
+-- Statues `ids` gather and throw themselves open (their shards come with ShardsThrown), in that order, the first
+-- GargoyleCore.Shatter.STATUE_GAP after their Gargoyle and each that long after the last: the server fires their
+-- volleys as far apart. One on its plinth plays its clip; one awake does it over its flight's (stepAirShatter).
 function statueFx.Shatter(ids: { number })
 	for index, id in ids do
 		local statue = statues[id]
-		if not statue or (statue.Phase ~= "Perched" and statue.Phase ~= "Hit" and statue.Phase ~= "Land") then
+		if not statue then continue end
+		local phase = statue.Phase
+		local startAge = -index * GargoyleCore.Shatter.STATUE_GAP
+		if phase == "Wake" or phase == "Hover" or phase == "Fly" or phase == "Swoop" or phase == "Settle" then
+			statue.AirAge = startAge
+			statue.IsAirFired = false
+			statue.HotUntil = BEATS.ShatterFire + Tune.HOT_AFTER
 			continue
 		end
+		if phase ~= "Perched" and phase ~= "Hit" and phase ~= "Land" then continue end
 		statue.Phase = "Shatter"
-		statue.Age = -(index - 1) * GargoyleCore.Shatter.STATUE_GAP
+		statue.Age = startAge
 		-- -1 while it waits its turn.
 		statue.Beat = -1
 		statue.HotUntil = BEATS.ShatterFire + Tune.HOT_AFTER
-		if statue.Age >= 0 then startShatter(statue) end
 	end
+end
+
+-- Statue `id` has `share` of its health left: its stone drawn that much darker.
+function statueFx.Worn(id: number, share: number)
+	local statue = statues[id]
+	if not statue then return end
+	share = math.clamp(share, 0, 1)
+	-- Healed (an Awakening, a Witch): it sheds its dark crust as it lightens.
+	if share - statue.WornWant > 0.05 and statue.Phase ~= "Falling" then
+		local chest = chestOf(statue)
+		gargoyleFx.Burst("Wake", Tune.HEAL, chest, UP)
+		cue("StatueShake", chest)
+	end
+	statue.WornWant = share
 end
 
 -- A shard's stone hitting something: heard at most once every HIT_CUE_GAP across every volley, so a barrage rattles
@@ -815,7 +928,8 @@ function statueFx.Shards(id: number, ownerId: number, ids: { number }, spots: { 
 	end
 	if statue then
 		local throwing = (#ids + #spots - 1) * gap
-		statue.HotUntil = math.max(statue.HotUntil, statue.Age + throwing + Tune.HOT_AFTER)
+		local age = if statue.AirAge < math.huge then statue.AirAge else statue.Age
+		statue.HotUntil = math.max(statue.HotUntil, age + throwing + Tune.HOT_AFTER)
 	end
 	cue("ShardsThrown", from)
 end
@@ -916,6 +1030,9 @@ function statueFx.Crumble(id: number, isQuiet: boolean)
 		statue.IsCrumbleDue = true
 		return
 	end
+	statue.AirAge = math.huge
+	statue.Kick, statue.KickVel, statue.Lift, statue.LiftVel = 0, 0, 0, 0
+	layFlare(statue, 0, false)
 	local phase, age = statue.Phase, statue.Age
 	statue.IsAir = phase == "Hover"
 		or phase == "Fly"
@@ -1239,6 +1356,84 @@ local function stepKnock(statue: TStatue, dt: number)
 	statue.Body.CFrame = CFrame.new(GargoyleCore.BODY_REST + way * off) * bodyTurn(statue) * tip
 end
 
+-- A Shatter in the air, over whatever clip it flies on: it hunches and sinks as it gathers (its Gather kit drawing in,
+-- its glow climbing), and on Fire is kicked back and up on its springs as its burst goes off, its wings thrown open,
+-- the air it throws blowing the floor under it; then it rings back into its flight.
+local function stepAirShatter(statue: TStatue, dt: number, isPosing: boolean)
+	local age = statue.AirAge
+	if age == math.huge and statue.Kick == 0 and statue.Lift == 0 then return end
+	if age < math.huge then
+		age += dt
+		statue.AirAge = age
+	end
+
+	local fire = BEATS.ShatterFire
+	local kickWant, liftWant = 0, 0
+	if age >= 0 and age < fire then
+		local share = age / fire
+		local eased = share * share * (3 - 2 * share)
+		kickWant, liftWant = Tune.AIR_HUNCH * eased, -Tune.AIR_SINK * eased
+		feed(statue.Gather, Tune.GATHER_RATE, dt, 1)
+		statue.GlowWant = Tune.GLOW_STONE + (Tune.GLOW_SHATTER - Tune.GLOW_STONE) * share
+	elseif age >= fire and age < math.huge then
+		if not statue.IsAirFired then
+			statue.IsAirFired = true
+			statue.KickVel -= Tune.AIR_KICK
+			statue.LiftVel += Tune.AIR_LIFT
+			local chest = chestOf(statue)
+			gargoyleFx.Burst("Burst", Tune.BURST, chest, UP)
+			gargoyleFx.Flash(chest, 1.2)
+			local floor = gargoyleFx.Floor(statue.Air)
+			wingsFx.Downwash(statue.Air, Tune.AIR_GUST, Tune.GUST_SIZE)
+			gargoyleFx.Shock(floor, Tune.AIR_SHOCK, 0.06)
+			gargoyleFx.Burst("Wings", Tune.GUST_GRIT, chest, UP)
+			shake(chest, 1.6, 0.35)
+			cue("StatueShatter", chest)
+		end
+		statue.GlowWant = if age < statue.HotUntil
+			then Tune.GLOW_SHATTER
+			elseif statue.IsEyesLit then Tune.GLOW_AWAKE
+			else Tune.GLOW_STONE
+		local after = age - fire
+		local flare = if after < Tune.AIR_FLARE_IN
+			then after / Tune.AIR_FLARE_IN
+			elseif after < Tune.AIR_FLARE_IN + Tune.AIR_FLARE_HOLD then 1
+			else 1 - (after - Tune.AIR_FLARE_IN - Tune.AIR_FLARE_HOLD) / Tune.AIR_FLARE_OUT
+		flare = math.clamp(flare, 0, 1)
+		layFlare(statue, flare * flare * (3 - 2 * flare), isPosing)
+		if flare <= 0 then statue.AirAge = math.huge end
+	end
+
+	-- Sprung, so the hunch eases in, the kick swings past upright and rings back; at rest once both are spent.
+	local omega = Tune.AIR_SPRING
+	local step = math.min(dt, 1 / 30)
+	statue.KickVel += ((kickWant - statue.Kick) * omega * omega - statue.KickVel * 2 * Tune.AIR_DAMP * omega) * step
+	statue.Kick += statue.KickVel * step
+	statue.LiftVel += ((liftWant - statue.Lift) * omega * omega - statue.LiftVel * 2 * Tune.AIR_DAMP * omega) * step
+	statue.Lift += statue.LiftVel * step
+	local motion = math.abs(statue.Kick)
+		+ math.abs(statue.Lift)
+		+ (math.abs(statue.KickVel) + math.abs(statue.LiftVel)) * 0.05
+	if statue.AirAge == math.huge and motion < 1e-3 then
+		statue.Kick, statue.KickVel, statue.Lift, statue.LiftVel = 0, 0, 0, 0
+	end
+end
+
+-- Its wear eased to what it was told, darker the less health is left, written in steps.
+local function stepWorn(statue: TStatue, dt: number)
+	local want, worn = statue.WornWant, statue.Worn
+	if want == worn then return end
+	local rate = if want > worn then Tune.WORN_HEAL else Tune.WORN_EASE
+	worn += (want - worn) * math.min(rate * dt, 1)
+	if math.abs(want - worn) < 1e-3 then worn = want end
+	statue.Worn = worn
+	local step = math.floor(worn * Tune.WORN_WRITE + 0.5)
+	local surface = statue.Surface
+	if step == statue.WornWritten or not surface then return end
+	statue.WornWritten = step
+	surface.Color = Tune.WORN_DARK:Lerp(Tune.WORN_WHOLE, step / Tune.WORN_WRITE)
+end
+
 -- Its glow eases to where it is wanted, quickly up and slowly down; its light, while lit, rides its chest.
 local function stepGlow(statue: TStatue, dt: number)
 	local glow = if statue.Glow < 0 then statue.GlowWant else statue.Glow
@@ -1319,6 +1514,7 @@ local function stepStatue(statue: TStatue, dt: number)
 
 	-- Its pose's ease, every phase it can run in; the Body takes it with whatever places it.
 	local isPosing = stepPose(statue, dt)
+	stepAirShatter(statue, dt, isPosing)
 	if phase == "Perched" or phase == "Hit" or phase == "Land" or phase == "Shatter" or phase == "Settle" then
 		if statue.KnockAge < Tune.KNOCK_SECONDS then
 			stepKnock(statue, dt)
@@ -1340,6 +1536,7 @@ local function stepStatue(statue: TStatue, dt: number)
 		end
 	end
 
+	stepWorn(statue, dt)
 	stepGlow(statue, dt)
 end
 

@@ -1,36 +1,39 @@
--- What the equipment page's pieces read and what they may ask for. init.luau owns every source and writes them from
--- the network and the hand; the pieces only read them and call the actions.
+-- What the equipment pages' pieces read and what they may ask for. init.luau owns every source and writes them from
+-- the network and the hand; the pieces only read them and call the actions. EQUIPMENT (Grid, Stage, Info) puts pieces
+-- in their slots; COSMETICS is the locker (Locker/: a rail of body places, one panel, the stage's buttons) over the same
+-- stage.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 
 export type Source<T> = vide.Source<T>
 
--- The grid's filter: every piece, or one slot's (EquipmentCore.SLOTS; on COSMETICS the Aura too, LOOK_SLOTS).
-export type TFilter = "All" | "Head" | "Torso" | "Legs" | "Accessory" | "Aura"
+-- EQUIPMENT's grid filter: every piece, or one slot's (EquipmentCore.SLOTS).
+export type TFilter = "All" | "Head" | "Torso" | "Legs" | "Accessory"
 
--- Which tab the page is on: EQUIPMENT (pieces, what each slot holds, which counts) or COSMETICS (looks, what each slot
--- is drawn as).
+-- Which tab the page is on: EQUIPMENT (pieces, what each slot holds, which counts) or COSMETICS (the locker: what is
+-- drawn).
 export type TMode = "Equipment" | "Cosmetics"
 
--- What a press is waiting on the server for, and what its answer did: a piece put in its slot or taken out, a slot
--- drawn again or drawn bare, a look put on a slot or taken off it, a cosmetic worn over the piece or replacing it. A
--- slot drawn again answers as a look put on (Cosmetic).
-export type TRequest = "Equip" | "Unequip" | "Show" | "Hide" | "Cosmetic" | "Uncosmetic" | "Overlap" | "Replace"
+-- What a press on EQUIPMENT is waiting on the server for: a piece put in its slot or taken out.
+export type TRequest = "Equip" | "Unequip"
 
--- A press that paints the avatar's look (COLORS): a swatch card picked, RANDOM's roll landing, or RESET; the look is
--- painted at once, and the card or button pressed plays its own gesture off it.
-export type TStroke = {
-	Kind: "Pick" | "Random" | "Reset",
-	-- The swatch picked (a Pick's).
-	Swatch: number,
-	At: number,
-}
+-- The locker's rail, by place on the body: each section's look places (EquipmentCore.PLACES), OUTFITS none.
+export type TSection = "Head" | "Body" | "Extras" | "Aura" | "Movement" | "Outfits"
 
--- RANDOM's roll: what each colour slot shows at each step (UiClock times, closing up like a reel slowing down), the
--- last its landing.
-export type TRoll = {
+-- The locker panel's tabs under the slot row: what is worn in the picked slot, how it is painted, where it sits.
+export type TTab = "Items" | "Colors" | "Adjust"
+
+-- A change to what is worn, for the gestures it plays: a look put on in a slot or taken off it, a look repainted or
+-- moved, a whole look changed at once (UNDO, REDO, RANDOM, RESET, an outfit), and when. IsDone is false on a drag's
+-- steps (the picker, a slider): its gestures wait for the drag to be let go.
+export type TChange = {
+	Kind: "On" | "Off" | "Paint" | "Adjust" | "Whole",
+	Slot: string,
+	Look: number,
 	At: number,
-	Steps: { { At: number, Picks: { number } } },
+	IsDone: boolean,
 }
 
 export type TEquipmentState = {
@@ -46,90 +49,148 @@ export type TEquipmentState = {
 	-- stays.
 	Mode: Source<TMode>,
 	ModeAt: Source<number>,
+	-- EQUIPMENT: the grid's filter, the piece in the info panel, and when each was last picked.
 	Filter: Source<TFilter>,
 	FilterAt: Source<number>,
-	-- The piece in the info panel on EQUIPMENT (a piece Id) and the look on COSMETICS (a look Id, EquipmentCore.TLook),
-	-- and when either was last picked.
 	Selected: Source<number>,
-	SelectedLook: Source<number>,
 	SelectedAt: Source<number>,
-	-- From Equipment.Sync: the pieces owned (Id -> true), the cosmetics owned (look Id -> true), the piece each slot
-	-- holds (slot -> Id, absent for none), the slots drawn bare (slot -> true), each slot's look (slot -> look Id,
-	-- absent for none: it draws what it holds) and the slots whose cosmetic is drawn over what they hold (slot ->
-	-- true: both drawn, EquipmentCore.IsOverlaid).
+	-- From Equipment.Sync: the pieces owned (Id -> true) and the piece each slot holds (slot -> Id, absent for none).
 	Owned: Source<{ [number]: boolean }>,
-	OwnedLooks: Source<{ [number]: boolean }>,
 	Equipped: Source<{ [string]: number }>,
-	Hidden: Source<{ [string]: boolean }>,
-	Looks: Source<{ [string]: number }>,
-	Overlaid: Source<{ [string]: boolean }>,
-	-- The press waiting on the server, nil for none.
+	-- The EQUIPMENT press waiting on the server, nil for none.
 	Pending: Source<TRequest?>,
-	-- The last answer worth a gesture: the piece or look (a piece's Id is its own look's; a slot drawn bare names the
-	-- look it was drawn as) and the slot, what happened, and when.
+	-- The last EQUIPMENT answer worth a gesture: the piece and its slot, what happened, and when.
 	ChangedItem: Source<number>,
 	ChangedSlot: Source<string>,
 	Change: Source<TRequest>,
 	ChangedAt: Source<number>,
 	-- A press the server turned down, or one the page knew it would (a piece not owned).
 	RefusedAt: Source<number>,
-	-- The ?'s word on where the piece or look comes from: open or not, and when that last changed.
+	-- The ?'s word on where the piece comes from: open or not, and when that last changed.
 	IsHelpOpen: Source<boolean>,
 	HelpAt: Source<number>,
-	-- COLORS on a cosmetic with colour slots (the COSMETICS tab's third state): on or not, and when that last changed
-	-- (the panels' contents swap); the colour slot the swatches paint (an index of EquipmentCore.ColorSlotsOf) and when
-	-- it was picked.
-	IsPainting: Source<boolean>,
-	PaintingAt: Source<number>,
-	PaintSlot: Source<number>,
-	PaintSlotAt: Source<number>,
-	-- From Equipment.Sync: every repaintable look's saved swatches (look Id -> a swatch a colour slot).
-	Paints: Source<{ [number]: { number } }>,
-	-- The painted look's swatches as the screen shows them: sent (with the pass), or tried on (without it). Brushed is
-	-- what the stage and the preview draw of it, painted at BrushedAt: Picks at once, but RANDOM's only as its roll
-	-- stops.
-	Picks: Source<{ number }>,
-	Brushed: Source<{ number }>,
-	BrushedAt: Source<number>,
-	-- The last press that painted the look, and RANDOM's roll while it turns.
-	Stroke: Source<TStroke?>,
-	Roll: Source<TRoll?>,
+
+	-- From Equipment.Looks: the cosmetics owned (look Id -> true; a piece's look is owned with the piece), what the
+	-- save wears, how every owned look is saved painted and moved (by look Id), the outfit slots open
+	-- (EquipmentCore.OutfitSlotsOf) and the outfits (1 to those, nil for an empty one).
+	OwnedLooks: Source<{ [number]: boolean }>,
+	Saved: Source<EquipmentCore.TDress>,
+	SavedPaints: Source<{ [number]: { ColorsCore.TPaint } }>,
+	SavedAdjusts: Source<{ [number]: { number } }>,
+	Outfits: Source<{ [number]: EquipmentCore.TDress }>,
+	OutfitSlots: Source<number>,
+	-- OUTFITS' slots for sale: when each slot opened while the page was up (its padlock breaks then; a slot open
+	-- before is not in it), whether Roblox's purchase dialog is up for one, and the call the slot for sale makes now
+	-- and then (its padlock rattles, a light crosses it).
+	OpenedAt: Source<{ [number]: number }>,
+	IsBuyingSlot: Source<boolean>,
+	SlotCallAt: Source<number>,
+	-- DELETE pressed once on the picked outfit (a second press within Outfits' ARM empties it), and the outfits
+	-- emptied while the page was up: the look each held and when, for its picture to go.
+	DeleteArmedAt: Source<number>,
+	Deleted: Source<{ [number]: { Dress: EquipmentCore.TDress, At: number } }>,
+	-- What the avatar wears on every page: the save's, or the locker's look being made (sent as it changes; a paint
+	-- tried on without the COLORS pass is shown and never sent). The last change made to it, for its gestures.
+	Dress: Source<EquipmentCore.TDress>,
+	Changed: Source<TChange?>,
+	-- The locker: the rail's section and the panel's tab, the slot picked in the slot row, the look the hand is on in
+	-- the grid (a look Id, 0 for NONE / WALK), the colour slot COLORS paints and which stop of a gradient its picker
+	-- sets, the outfit picked, and when each last changed.
+	Section: Source<TSection>,
+	SectionAt: Source<number>,
+	Tab: Source<TTab>,
+	TabAt: Source<number>,
+	Slot: Source<string>,
+	PlaceAt: Source<number>,
+	Picked: Source<number>,
+	PickedAt: Source<number>,
+	ColorSlot: Source<number>,
+	IsBottom: Source<boolean>,
+	ColorSlotAt: Source<number>,
+	Outfit: Source<number>,
+	OutfitAt: Source<number>,
+	-- UNDO and REDO have something to go back or forward to.
+	CanUndo: Source<boolean>,
+	CanRedo: Source<boolean>,
+	-- RANDOM's roll while it turns (the stage's button and the slots flicker), nil at rest.
+	RollUntil: Source<number>,
+	-- On COSMETICS the avatar stays turned as the player left it: whether it is off the front now (FRONT lights), and
+	-- when FRONT last sent it home.
+	IsTurned: Source<boolean>,
+	FrontAt: Source<number>,
 	-- The COLORS pass held (ShopController.Owns), and when it arrived while the page was up.
 	HasPass: Source<boolean>,
+	-- COLORS' RECENT: the colours picked last this visit to the game, newest first, begun with the colours saved on the
+	-- looks owned.
+	RecentColors: Source<{ Color3 }>,
 	UnlockedAt: Source<number>,
-	-- A copy of the player's avatar for the stage, bare (the stage dresses it), taken each time the page comes up.
+
+	-- A copy of the player's avatar for the stage, bare (the stage dresses it), taken each time the classes screen comes
+	-- up.
 	Avatar: Source<Model?>,
-	-- The class the stage draws the avatar as (the one worn; 0 before it is known), and whether its marks are drawn off.
+	-- The class the stage draws the avatar as (the one worn; 0 before it is known).
 	BodyClass: Source<number>,
-	AreMarksHidden: Source<boolean>,
+	-- Whether the classes screen is up, whatever its page, and when that last changed: the stage's avatar lives as
+	-- long as the screen does, the one avatar every tab stands (the CLASSES page's too, on the class worn).
+	IsScreenUp: Source<boolean>,
+	ScreenAt: Source<number>,
+	-- That avatar dressed as the class worn, nil while the screen is not drawn (Stage).
+	StageCopy: Source<Model?>,
 }
 
 export type TEquipmentActions = {
+	-- EQUIPMENT.
 	Filter: (filter: TFilter) -> (),
-	-- Picks a piece (EQUIPMENT) or a look (COSMETICS) for the info panel.
+	-- Picks a piece for the info panel.
 	Select: (id: number) -> (),
-	-- The info panel's slab: on EQUIPMENT puts the piece in its slot or takes it out, on COSMETICS draws its slot as the
-	-- look or takes it off (a look set leaves, so the slot draws what it holds; the piece's own is drawn bare); for one
-	-- not owned shows the bundle that gives it, or says where it comes from.
+	-- The info panel's slab: puts the piece in its slot or takes it out; for one not owned shows the bundle that gives
+	-- it, or says where it comes from.
 	Press: () -> (),
-	-- OVERLAP on a cosmetic: wears it over what its slot holds, both drawn, or (REPLACE) as the slot's look alone.
-	Overlap: () -> (),
-	-- A WEARING or COSMETICS slot pressed: picks what it shows (on COSMETICS, what a slot drawn bare would draw), its
-	-- slot's cards on the grid unless every slot's are; a slot with nothing shows its slot's cards.
+	-- A WEARING slot pressed: picks what it holds, its slot's cards on the grid unless every slot's are.
 	PickSlot: (slot: string) -> (),
-	-- A slot pressed twice: on WEARING takes out the piece it holds; on COSMETICS takes off the look it is drawn as, as
-	-- the slab's TAKE OFF does.
+	-- A WEARING slot pressed twice: takes out the piece it holds.
 	TakeOffSlot: (slot: string) -> (),
 	ToggleHelp: () -> (),
-	-- COLORS (DONE while painting): paints the picked cosmetic, or leaves painting; on one not got, its bundle.
-	TogglePaint: () -> (),
-	-- While painting: the colour slot the swatches paint, a swatch for it (ColorsCore's wire id), a harmonious roll of
-	-- every slot, every slot back to its own colour, and the pass's offer card (UNLOCK COLORS).
-	PickPaintSlot: (slot: number) -> (),
-	PickSwatch: (swatch: number) -> (),
-	Randomize: () -> (),
-	ResetPaint: () -> (),
+
+	-- COSMETICS, the locker.
+	Section: (section: TSection) -> (),
+	Tab: (tab: TTab) -> (),
+	-- A slot of the slot row picked: the grid shows its place's looks.
+	PickLookSlot: (slot: string) -> (),
+	-- A card of the grid pressed (a look Id, 0 for NONE / WALK): worn at once in the picked slot, taken off if it was
+	-- the one there; a look not owned is picked only, the foot saying how it is got.
+	PressLook: (lookId: number) -> (),
+	-- The foot's slab on ITEMS: WEAR, WORN (takes it off), or the way to get it (its offer card).
+	PressFoot: () -> (),
+	-- COLORS: the colour slot painted, the gradient on or off, which stop the picker sets, a colour for it (from the
+	-- picker, `isDone` false while it is dragged), the fade's MIDDLE and BLEND (0 to 100), every colour slot rolled
+	-- into a set that goes together, every slot back to its own colour, and the pass's offer card.
+	PickColorSlot: (slot: number) -> (),
+	SetGradient: (isOn: boolean) -> (),
+	PickStop: (isBottom: boolean) -> (),
+	SetColor: (color: Color3?, isDone: boolean) -> (),
+	SetFade: (key: "Middle" | "Blend", value: number, isDone: boolean) -> (),
+	RandomColors: () -> (),
+	ResetColors: () -> (),
 	BuyPass: () -> (),
+	-- ADJUST: one value (an index of EquipmentCore.ADJUSTS, 0 to 100) as a slider moves it (`isDone` false while
+	-- dragged), and every value back at rest.
+	SetAdjust: (index: number, value: number, isDone: boolean) -> (),
+	ResetAdjust: () -> (),
+	-- OUTFITS: an outfit picked, worn, saved over with what is worn, or emptied (DELETE twice); a slot not open
+	-- bought (Roblox's purchase dialog for the next one).
+	PickOutfit: (index: number) -> (),
+	WearOutfit: () -> (),
+	SaveOutfit: () -> (),
+	DeleteOutfit: () -> (),
+	BuyOutfitSlot: () -> (),
+	-- The stage's buttons.
+	Undo: () -> (),
+	Redo: () -> (),
+	RandomLook: () -> (),
+	ResetLook: () -> (),
+	-- Turns the avatar back to face the front.
+	FaceFront: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),
 }

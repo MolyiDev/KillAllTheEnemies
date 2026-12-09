@@ -191,7 +191,9 @@ type TSide = {
 	-- The wrist and the crease the hand folds on (in its spot's space, at rest).
 	Wrist: Vector3,
 	Crease: Vector3,
-	Surface: SurfaceAppearance?,
+	-- The arm, which carries the amber: its glow is written to whatever appearance it wears when it is (a painting
+	-- replaces it).
+	Handle: BasePart,
 	Trail: Trail?,
 	-- What it is drawn at this frame (degrees: open, sweep, fold, then each finger's open), for Angles.
 	Shown: { number },
@@ -292,14 +294,14 @@ function Wings.Rig(parts: { equipmentPieces.TPiece }): TRig?
 			Fingers = fingers,
 			Wrist = if last then last.Pivot.Position else Vector3.zero,
 			Crease = crease,
-			Surface = wing.Handle:FindFirstChildOfClass("SurfaceAppearance"),
+			Handle = wing.Handle,
 			Trail = if fingers[1] then trailOf(fingers[1].Piece) else nil,
 			Shown = table.create(3 + FINGERS, 0),
 		})
 	end
 	if #sides == 0 then return nil end
 
-	local surface = sides[1].Surface
+	local surface = sides[1].Handle:FindFirstChildOfClass("SurfaceAppearance")
 	local glow = if surface then surface.EmissiveStrength else 0
 	return {
 		Sides = sides,
@@ -634,7 +636,7 @@ local function stepShine(rig: TRig, dt: number, now: number, beat: TBeat?, flyin
 	if math.abs(glow - rig.GlowShown) >= Tune.GLOW_STEP then
 		rig.GlowShown = glow
 		for _, side in rig.Sides do
-			local surface = side.Surface
+			local surface = side.Handle:FindFirstChildOfClass("SurfaceAppearance")
 			if surface then surface.EmissiveStrength = glow end
 		end
 	end

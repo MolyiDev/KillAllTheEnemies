@@ -1,8 +1,9 @@
 -- The Minotaur bundle's show (show.luau plays it, render.sh films it): the class's moves across the shop's hero card.
 -- Bull Rush in from the right through a line of zombies, the heap dumped with a roar; the Double Axe's combo (two
 -- sweeps and the slam) into a group coming from the right; the Ghost Axe rising over the crowd on the right in its
--- jumps and brought down on it; Frenzy's leap into a giant landing in the crowd come round the middle; back to his own size, the axe swung onto his
--- shoulder, tossed, flipped and caught, close up to the end.
+-- jumps and brought down on it; Frenzy's leap into a giant landing in the crowd come round the middle, turned to the
+-- lens in the air; and the giant he stays (the user's: tiny does not sell) swings the axe onto his shoulder, tosses,
+-- flips and plants it, close up to the end. The lobby theatre's scene (MinotaurCase.luau) plays the same beats.
 --
 -- Everything here is data: change a beat's time or place, a zombie, a lens key, and render again. Positions are
 -- studs on the floor (the lens looks from +Z toward -Z, so +X is the card's right); times are seconds of the scene.
@@ -16,7 +17,7 @@ local KINDS = {
 	Bomber = "Exploding",
 }
 -- Once at its goal it goes after the hero, as a match's zombie goes after its player, unless `isStill`; `near` is how
--- far short of the hero it stops (a crowd waiting for a blow to come down on it).
+-- far short of the hero it walks before it creeps on into reach (a crowd a blow is to come down on).
 local function zombie(
 	kind: string,
 	at: Vector3,
@@ -42,6 +43,12 @@ end
 
 local RUSH_FROM, RUSH_TO = V(22, 0, -10), V(2, 0, -3)
 local LANDING = V(0, 0, 2)
+-- The giant's size against his own (Frenzy's default Grown), and a lens look `x` across and `y` up from his feet, as
+-- the shots framed him at his own size, grown with him.
+local GIANT = 2
+local function giant(x: number, y: number): Vector3
+	return LANDING + V(x * GIANT, y * GIANT, 0)
+end
 
 return {
 	-- Seconds the film runs (wall time: each blow's hit-stop holds the scene's clock, which the beats and lens keys
@@ -71,11 +78,11 @@ return {
 		Tint = Color3.fromRGB(86, 58, 92),
 	},
 	Zombies = {
-		-- The line the charge runs through, standing facing it.
-		zombie("Walker", V(15, 0, -7.6), nil, nil, nil, V(1, 0, -0.35), true),
-		zombie("Runner", V(12, 0, -6.7), nil, nil, nil, V(1, 0, -0.35), true),
-		zombie("Walker", V(9.5, 0, -5.8), nil, nil, nil, V(1, 0, -0.35), true),
-		zombie("Brute", V(7, 0, -4.9), nil, nil, nil, V(1, 0, -0.35), true),
+		-- The line the charge runs through, coming at him along its path.
+		zombie("Walker", V(15, 0, -7.6), nil, 5, nil, V(1, 0, -0.35)),
+		zombie("Runner", V(12, 0, -6.7), nil, 7, nil, V(1, 0, -0.35)),
+		zombie("Walker", V(9.5, 0, -5.8), nil, 5, nil, V(1, 0, -0.35)),
+		zombie("Brute", V(7, 0, -4.9), nil, 4, nil, V(1, 0, -0.35)),
 		-- In from the right behind the charge, walking into the axe's combo.
 		zombie("Runner", V(34, 0, -6), V(13, 0, -4), 10, 1.0),
 		zombie("Walker", V(36, 0, -1), V(15, 0, 0), 9, 1.1),
@@ -122,8 +129,6 @@ return {
 			Flight = 0.85,
 			Face = V(0, 0, 1),
 			Hold = 1.4,
-			Shrink = 0.85,
-			ShrinkSeconds = 0.5,
 		},
 		-- The end: the axe onto the shoulder, tossed, planted head first in the floor by his right foot and leant on
 		-- (Moves.Flourish: seconds into its round).
@@ -151,15 +156,15 @@ return {
 		{ At = 6.2, Look = V(10, 3.5, -15), Distance = 36, Height = 9, Turn = -0.12 },
 		{ At = 6.9, Look = V(2, 10, -2), Distance = 44, Height = 6, Turn = 0 },
 		{ At = 7.7, Look = V(0, 9, 1), Distance = 40, Height = 5, Turn = 0.06 },
-		{ At = 8.6, Look = V(0, 7, 1.5), Distance = 28, Height = 4, Turn = 0.08 },
+		{ At = 8.6, Look = V(0, 10, 1.5), Distance = 36, Height = 5, Turn = 0.08 },
 		-- Close from mid-thigh up, as the shop's bundle cards show their character, from his front left (the axe is
 		-- planted on his right, clear of him), tipped up after the tossed axe and down with it; then low, looking up at
-		-- him leant on it, the frame tilted a little (a hero shot).
-		{ At = 9.5, Look = V(-0.4, 4.6, 2), Distance = 16, Height = 0.5, Turn = 0.3 },
-		{ At = 10.3, Look = V(-0.6, 4.8, 2), Distance = 16, Height = 0.3, Turn = 0.3 },
-		{ At = 10.8, Look = V(-1.4, 8, 2), Distance = 20, Height = -0.5, Turn = 0.32 },
-		{ At = 11.15, Look = V(-1.2, 5.6, 2), Distance = 17.5, Height = 0, Turn = 0.32 },
-		{ At = 11.65, Look = V(-0.9, 4, 2), Distance = 16.5, Height = -1, Turn = 0.34, Roll = 0.03 },
-		{ At = 13.4, Look = V(-0.8, 4, 2), Distance = 15.5, Height = -1.2, Turn = 0.38, Roll = 0.04 },
+		-- him leant on it, the frame tilted a little (a hero shot). Framed for the giant: GIANT times his own size.
+		{ At = 9.5, Look = giant(-0.4, 4.6), Distance = 16 * GIANT, Height = 0.5 * GIANT, Turn = 0.3 },
+		{ At = 10.3, Look = giant(-0.6, 4.8), Distance = 16 * GIANT, Height = 0.3 * GIANT, Turn = 0.3 },
+		{ At = 10.8, Look = giant(-1.4, 8), Distance = 20 * GIANT, Height = -0.5 * GIANT, Turn = 0.32 },
+		{ At = 11.15, Look = giant(-1.2, 5.6), Distance = 17.5 * GIANT, Height = 0, Turn = 0.32 },
+		{ At = 11.65, Look = giant(-0.9, 4), Distance = 16.5 * GIANT, Height = -1 * GIANT, Turn = 0.34, Roll = 0.03 },
+		{ At = 13.4, Look = giant(-0.8, 4), Distance = 15.5 * GIANT, Height = -1.2 * GIANT, Turn = 0.38, Roll = 0.04 },
 	},
 }

@@ -79,6 +79,8 @@ export type TRig = {
 	Hold: THold?,
 	-- The held gun is the Shark Launcher (its "Shark" hold): sharkAction is told it is held.
 	IsShark: boolean,
+	-- The held gun is the Frog Launcher (its "Frog" hold): frogAction is told it is held.
+	IsFrog: boolean,
 	Raise: number,
 	-- Smoothed aim: pitch, yaw against the body, the torso's share of the yaw.
 	Pitch: number,

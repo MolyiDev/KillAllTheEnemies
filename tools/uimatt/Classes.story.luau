@@ -80,6 +80,7 @@ end
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local dressingRoom = require(StarterPlayer.StarterPlayerScripts.Client.Utils.dressingRoom)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 
@@ -170,7 +171,6 @@ return {
 			"Spam",
 			"Refused",
 			"Equipped",
-			"MarksHidden",
 		},
 		Class = { "Human", "Minotaur", "Lich", "Witch", "Gargoyle" },
 		Owned = false,
@@ -184,12 +184,14 @@ return {
 		local moment = props.controls.Moment()
 		local look = props.controls.Look()
 		Showcase.Looks.Classes = if look == "Game" then Showcase.GAME_LOOKS.Classes else look
+		-- No world here: the avatar stands in its viewport.
+		dressingRoom.IsUsed = false
 		local level = props.controls.Level()
 		local at = os.clock() + MOMENT_AT
 		local levels = { level, level, level }
 		local classId = EClassesIds[props.controls.Class()]
 		local owned = { [EClassesIds.Human] = true }
-		if props.controls.Owned() or moment == "Equipped" or moment == "MarksHidden" then owned[classId] = true end
+		if props.controls.Owned() or moment == "Equipped" then owned[classId] = true end
 		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
 		local paid = if moment == "Upgraded" then { at } elseif moment == "Spam" then { at, at + 0.15, at + 0.3 } else {}
 		local key = Classes.UpgradeKey(EClassesIds.Human, 1)
@@ -210,16 +212,13 @@ return {
 			ClassesToggledAt = source(if moment == "Open" or moment == "Close" then at else -math.huge),
 			ClassesPage = source("Classes"),
 			ClassesPageAt = source(-math.huge),
+			ClassesPageFrom = source("Classes"),
 			ClassesTabAt = source(-math.huge),
 			ShownClass = source(if moment == "PickClass" then EClassesIds.Human else classId),
 			ClassPickedAt = source(-math.huge),
 			OwnedClasses = source(owned),
 			EquippedClass = source(if moment == "Equipped" then classId else EClassesIds.Human),
 			ClassEquippedAt = source(if moment == "Equipped" then at else -math.huge),
-			HiddenMarks = source(if moment == "MarksHidden" then { [classId] = true } else {}),
-			MarksAsked = source(0),
-			MarksChangedFor = source(if moment == "MarksHidden" then classId else 0),
-			MarksChangedAt = source(if moment == "MarksHidden" then at else -math.huge),
 			ShownAbility = source(if moment == "Pick" then 3 else 1),
 			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
@@ -231,7 +230,8 @@ return {
 			GemsGlyph = source(gemsGlyph),
 			Avatar = source(dummy()),
 			Doll = source(dummy()),
-			WornLooks = source({}),
+			WornDress = source(nil),
+			WornCopy = source(nil),
 		}
 
 		-- Each press answered as it is made: the first ability's level rises and its Gems set off.
@@ -255,7 +255,6 @@ return {
 			UpgradeAbility = noop,
 			EquipClass = noop,
 			GetClass = noop,
-			ToggleMarks = noop,
 			PickClassesPage = noop,
 			Stir = noop,
 			PickClass = function(id: number)

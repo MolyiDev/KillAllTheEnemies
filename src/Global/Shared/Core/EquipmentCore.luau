@@ -1,9 +1,10 @@
 -- The equipment's rules, the same on both sides: one piece a slot, the EarlyUnlock pieces owned by everybody and worn
 -- until a slot is emptied by hand, what the worn pieces and a whole set add, and how each piece's numbers and origin
--- are written. What a slot is drawn as is its own choice: the piece it holds, a look (any owned piece of that slot or
--- an owned cosmetic, Data/Cosmetics, whatever the slot holds; a cosmetic can be worn over the piece, both drawn) or
--- nothing; only the piece it holds counts. The Aura is a look slot no piece fills: an aura cosmetic or nothing. The
--- profile keeps pieces and cosmetics by Name (TProfile.Equipment); the wire carries piece Ids and look Ids (TLook.Id).
+-- are written. What is drawn is apart from what counts (the cosmetics locker, PlanCosmetics.md): each look slot
+-- (LOOK_SLOTS, by body place) draws an owned look of its place, a piece's own or a cosmetic (Data/Cosmetics: a class's
+-- own parts and movement, a bundle's, a champion's), painted (the COLORS pass, ColorsCore) and moved (ADJUST) by the
+-- look. The profile keeps pieces and looks by Name (TProfile.Equipment); the wire carries piece Ids and look Ids
+-- (TLook.Id), a look's paint and adjustment packed into bytes (PackLooks).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ColorsCore = require(script.Parent.ColorsCore)
 local DataCore = require(script.Parent.DataCore)
@@ -15,19 +16,27 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 type TEquipment = TData.TEquipment
 type TSave = TProfile.TEquipmentSave
 
--- Something a slot can be drawn as: a piece's own look, or a cosmetic.
+-- Something a look slot can draw: a piece's own look, or a cosmetic.
 export type TLook = {
 	-- The wire's: the piece's Id, or LOOK_IDS past the cosmetic's Id.
 	Id: number,
 	-- The profile's key: the piece's or the cosmetic's Name, never the same for two looks.
 	Name: string,
-	Slot: TData.TLookSlot,
+	Place: TData.TLookPlace,
 	Rarity: TData.TRarity,
-	-- "" for an aura, which has no model (TCosmetic.Picture is its card's).
+	-- "" for an aura or a movement, which have no model of their own (TCosmetic.Picture is the card's).
 	ModelName: string,
 	-- The piece it is the look of, or the cosmetic it is: one of the two.
 	Piece: TEquipment?,
 	Cosmetic: TData.TCosmetic?,
+}
+
+-- A whole look as the locker edits it and the wire carries it (PackDress): what each look slot draws (a look Id, 0 for
+-- none), and how each of those is painted (a paint a colour slot) and adjusted (ADJUSTS' values), by look Id.
+export type TDress = {
+	Slots: { [string]: number },
+	Paints: { [number]: { ColorsCore.TPaint } },
+	Adjusts: { [number]: { number } },
 }
 
 local EquipmentCore = {}
@@ -36,9 +45,44 @@ local EquipmentCore = {}
 -- back wait for it (UpgradesService).
 EquipmentCore.DROP_SHOW_SECONDS = 4.6
 EquipmentCore.SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory" } :: { TData.TEquipmentSlot })
--- The slots a look is drawn in, the pieces' first (an index here is a slot's number on the wire, the same as in SLOTS
--- for those four), then the Aura, which only cosmetics fill.
-EquipmentCore.LOOK_SLOTS = table.freeze({ "Head", "Torso", "Legs", "Accessory", "Aura" } :: { TData.TLookSlot })
+-- The places a look is worn, in the locker rail's order, and the look slots of each: HEAD and EXTRAS three, the
+-- others one. LOOK_SLOTS is every slot in that order: an index there is a slot's number on the wire.
+EquipmentCore.PLACES = table.freeze({ "Head", "Torso", "Legs", "Extra", "Aura", "Movement" } :: { TData.TLookPlace })
+EquipmentCore.SlotsOf = table.freeze({
+	Head = table.freeze({ "Head1", "Head2", "Head3" }),
+	Torso = table.freeze({ "Torso" }),
+	Legs = table.freeze({ "Legs" }),
+	Extra = table.freeze({ "Extra1", "Extra2", "Extra3" }),
+	Aura = table.freeze({ "Aura" }),
+	Movement = table.freeze({ "Movement" }),
+}) :: { [string]: { string } }
+EquipmentCore.LOOK_SLOTS = {} :: { string }
+EquipmentCore.PlaceOf = {} :: { [string]: TData.TLookPlace }
+for _, place in EquipmentCore.PLACES do
+	for _, slot in EquipmentCore.SlotsOf[place] do
+		table.insert(EquipmentCore.LOOK_SLOTS, slot)
+		EquipmentCore.PlaceOf[slot] = place :: TData.TLookPlace
+	end
+end
+table.freeze(EquipmentCore.LOOK_SLOTS)
+table.freeze(EquipmentCore.PlaceOf)
+-- A look slot a save never set draws the piece this equipment slot holds, in its own look: a new player sees what they
+-- wear until they dress themselves.
+EquipmentCore.FOLLOWS = table.freeze({ Head1 = "Head", Torso = "Torso", Legs = "Legs", Extra1 = "Accessory" })
+-- ADJUST (a look moved where it sits, to take it out of another it goes through): its values in their saved order
+-- (Spread came last: never reorder them), each 0 to 100 with REST its own place, and how far 0 or 100 takes it (studs
+-- at an avatar's own size, degrees about the body's up, a share of its size; Spread moves a look's left and right pieces
+-- apart, a pair of horns or of wings, by that many studs each). Reach enough to lift a hat over the Rex Skull (the user,
+-- 2026-12-08: 0.75 studs of height was not). Only a look worn on the head or as an extra is moved.
+EquipmentCore.ADJUSTS = table.freeze({ "Height", "Forward", "Sideways", "Turn", "Size", "Spread" })
+EquipmentCore.ADJUST_REST = 50
+EquipmentCore.ADJUST_REACH =
+	table.freeze({ Height = 2.5, Forward = 1.5, Sideways = 1.5, Turn = 60, Size = 0.6, Spread = 1 })
+-- How many saved looks a player can keep (OUTFITS): the first slot is everybody's, the rest are bought one at a time,
+-- each the same developer product (EProducts.OutfitSlot) at the Robux set on it.
+EquipmentCore.OUTFITS = 9
+EquipmentCore.FREE_OUTFITS = 1
+EquipmentCore.OUTFIT_SLOT_ROBUX = 49
 -- The slots a set fills: a set is whole with one of its pieces in each, whatever the accessory.
 EquipmentCore.SET_SLOTS = table.freeze({ "Head", "Torso", "Legs" } :: { TData.TEquipmentSlot })
 -- The sets, by the key a piece names (TEquipment.Set): what one of its pieces in every slot adds on top of theirs.
@@ -60,9 +104,10 @@ EquipmentCore.SETS = table.freeze({
 EquipmentCore.EMPTY = table.freeze({
 	Owned = table.freeze({}),
 	Equipped = table.freeze({}),
-	Hidden = table.freeze({}),
 }) :: TSave
 
+-- Every piece by Name, disabled ones too (TEquipment.Enabled): a save and the console still find it. The lists below
+-- (All, BySlot, Looks, LooksByPlace, a class's and a boss's) hold enabled pieces and cosmetics only.
 EquipmentCore.ByName = {} :: { [string]: TEquipment }
 -- Every piece in the order the screen deals them: by rarity, a set's pieces together, then by slot, then by Id.
 EquipmentCore.All = table.clone(DataCore.Equipment.All) :: { TEquipment }
@@ -83,72 +128,104 @@ end)
 for _, slot in EquipmentCore.SLOTS do
 	EquipmentCore.BySlot[slot] = {}
 end
-for _, item in EquipmentCore.All do
+for _, item in DataCore.Equipment.Every do
 	EquipmentCore.ByName[item.Name] = item
+end
+for _, item in EquipmentCore.All do
 	table.insert(EquipmentCore.BySlot[item.Slot], item)
 	if item.EarlyUnlock and not EquipmentCore.Starters[item.Slot] then EquipmentCore.Starters[item.Slot] = item end
 end
 -- A cosmetic's look Id is its own past this, so one byte names a piece's look or a cosmetic: both stay under it.
 EquipmentCore.LOOK_IDS = 128
--- Every look in the order the COSMETICS tab deals them: by rarity, then by slot, the pieces' before the cosmetics'.
+-- Every look in the order the locker deals them: by rarity, then by place, the pieces' before the cosmetics'.
 EquipmentCore.Looks = {} :: { TLook }
-EquipmentCore.LooksBySlot = {} :: { [string]: { TLook } }
+EquipmentCore.LooksByPlace = {} :: { [string]: { TLook } }
 EquipmentCore.LookById = {} :: { [number]: TLook }
 EquipmentCore.LookByName = {} :: { [string]: TLook }
 -- Each piece's own look, by the piece's Id.
 EquipmentCore.LookOfPiece = {} :: { [number]: TLook }
-for _, item in EquipmentCore.All do
+-- The looks each class's players own with it (TCosmetic.Class), by the class's Name.
+local classLooks: { [string]: { TLook } } = {}
+local PLACE_OF_PIECE: { [string]: TData.TLookPlace } =
+	table.freeze({ Head = "Head", Torso = "Torso", Legs = "Legs", Accessory = "Extra" }) :: any
+local function placeIndex(place: string): number
+	return table.find(EquipmentCore.PLACES, place :: any) or 0
+end
+for _, item in DataCore.Equipment.Every do
 	assert(item.Id < EquipmentCore.LOOK_IDS, `EquipmentCore: piece Id {item.Id} past LOOK_IDS`)
 	local look: TLook = table.freeze({
 		Id = item.Id,
 		Name = item.Name,
-		Slot = item.Slot,
+		Place = PLACE_OF_PIECE[item.Slot],
 		Rarity = item.Rarity,
 		ModelName = item.ModelName,
 		Piece = item,
 	})
-	table.insert(EquipmentCore.Looks, look)
+	EquipmentCore.LookById[look.Id] = look
+	EquipmentCore.LookByName[look.Name] = look
 	EquipmentCore.LookOfPiece[item.Id] = look
+	if item.Enabled then table.insert(EquipmentCore.Looks, look) end
 end
-for _, cosmetic in DataCore.Cosmetics.All do
+for _, cosmetic in DataCore.Cosmetics.Every do
 	assert(cosmetic.Id < EquipmentCore.LOOK_IDS, `EquipmentCore: cosmetic Id {cosmetic.Id} past LOOK_IDS`)
 	assert(not EquipmentCore.ByName[cosmetic.Name], `EquipmentCore: cosmetic {cosmetic.Name} has a piece's Name`)
 	assert(
-		(cosmetic.Slot == "Aura") == (cosmetic.Aura ~= nil),
-		`EquipmentCore: {cosmetic.Name}: the Aura slot holds auras, and only it`
+		(cosmetic.Place == "Aura") == (cosmetic.Aura ~= nil),
+		`EquipmentCore: {cosmetic.Name}: the Aura place holds auras, and only it`
 	)
-	table.insert(
-		EquipmentCore.Looks,
-		table.freeze({
-			Id = EquipmentCore.LOOK_IDS + cosmetic.Id,
-			Name = cosmetic.Name,
-			Slot = cosmetic.Slot,
-			Rarity = cosmetic.Rarity,
-			ModelName = cosmetic.ModelName or "",
-			Cosmetic = cosmetic,
-		}) :: TLook
+	assert(
+		(cosmetic.Place == "Movement") == (cosmetic.Movement ~= nil),
+		`EquipmentCore: {cosmetic.Name}: the Movement place holds movements, and only it`
 	)
+	local look: TLook = table.freeze({
+		Id = EquipmentCore.LOOK_IDS + cosmetic.Id,
+		Name = cosmetic.Name,
+		Place = cosmetic.Place,
+		Rarity = cosmetic.Rarity,
+		ModelName = cosmetic.ModelName or "",
+		Cosmetic = cosmetic,
+	})
+	EquipmentCore.LookById[look.Id] = look
+	EquipmentCore.LookByName[look.Name] = look
+	if not cosmetic.Enabled then continue end
+	table.insert(EquipmentCore.Looks, look)
+	local class = cosmetic.Class
+	if class then
+		classLooks[class] = classLooks[class] or {}
+		table.insert(classLooks[class], look)
+	end
 end
 table.sort(EquipmentCore.Looks, function(a: TLook, b: TLook): boolean
 	if a.Rarity ~= b.Rarity then return ERarities[a.Rarity] < ERarities[b.Rarity] end
-	if a.Slot ~= b.Slot then return slotIndex(a.Slot) < slotIndex(b.Slot) end
+	if a.Place ~= b.Place then return placeIndex(a.Place) < placeIndex(b.Place) end
 	return a.Id < b.Id
 end)
-for _, slot in EquipmentCore.LOOK_SLOTS do
-	EquipmentCore.LooksBySlot[slot] = {}
+for _, place in EquipmentCore.PLACES do
+	EquipmentCore.LooksByPlace[place] = {}
 end
 for _, look in EquipmentCore.Looks do
-	EquipmentCore.LookById[look.Id] = look
-	EquipmentCore.LookByName[look.Name] = look
-	table.insert(EquipmentCore.LooksBySlot[look.Slot], look)
+	table.insert(EquipmentCore.LooksByPlace[look.Place], look)
 end
-for _, class in DataCore.Classes.All do
-	local aura = if class.Aura then EquipmentCore.LookByName[class.Aura] else nil
-	assert(not class.Aura or (aura and aura.Slot == "Aura"), `EquipmentCore: {class.Name}'s Aura names no aura`)
+for _, look in EquipmentCore.LookById do
+	local brings = if look.Cosmetic then look.Cosmetic.Brings else nil
+	assert(not brings or EquipmentCore.LookByName[brings], `EquipmentCore: {look.Name} brings no look`)
+end
+for _, class in DataCore.Classes.Every do
+	for _, name in class.Looks or {} do
+		assert(EquipmentCore.LookByName[name], `EquipmentCore: {class.Name} comes with no look {name}`)
+	end
+end
+local classNames: { [string]: true } = {}
+for _, class in DataCore.Classes.Every do
+	classNames[class.Name] = true
+end
+for class, looks in classLooks do
+	assert(classNames[class], `EquipmentCore: a cosmetic's Class {class} names no class`)
+	table.freeze(looks)
 end
 -- Each leaderboard prize's aura (TCosmetic.Leaderboard), by the stat: a crown brings its board's.
 local leaderboardAuras: { [string]: TLook } = {}
-for _, look in EquipmentCore.LooksBySlot.Aura do
+for _, look in EquipmentCore.LooksByPlace.Aura do
 	local board = if look.Cosmetic then look.Cosmetic.Leaderboard else nil
 	if board then leaderboardAuras[board] = look end
 end
@@ -173,6 +250,7 @@ for _, list in dropsByEnemy do
 	table.freeze(list)
 end
 local NO_DROPS: { TEquipment } = table.freeze({})
+local NO_LOOKS: { TLook } = table.freeze({})
 local NO_COLORS: { string } = table.freeze({})
 local NO_BONUSES: { TData.TEquipmentBonus } = table.freeze({})
 local IS_SET_SLOT: { [string]: true } = {}
@@ -185,7 +263,7 @@ table.freeze(EquipmentCore.ByName)
 table.freeze(EquipmentCore.BySlot)
 table.freeze(EquipmentCore.Starters)
 table.freeze(EquipmentCore.Looks)
-table.freeze(EquipmentCore.LooksBySlot)
+table.freeze(EquipmentCore.LooksByPlace)
 table.freeze(EquipmentCore.LookById)
 table.freeze(EquipmentCore.LookByName)
 table.freeze(EquipmentCore.LookOfPiece)
@@ -231,45 +309,92 @@ function EquipmentCore.IsEquipped(save: TSave, item: TEquipment): boolean
 	return EquipmentCore.EquippedOf(save, item.Slot) == item
 end
 
--- Whether the save draws slot `slot` bare (what it holds still counts).
-function EquipmentCore.IsSlotHidden(save: TSave, slot: string): boolean
-	return save.Hidden[slot] == true
+-- The look place a piece's look is worn in: its slot's, the Accessory's an Extra.
+function EquipmentCore.PlaceOfPiece(slot: TData.TEquipmentSlot): TData.TLookPlace
+	return PLACE_OF_PIECE[slot]
 end
 
--- Whether the save owns `look`: a piece's with the piece, a cosmetic once given.
+-- Whether the save owns `look`: a piece's with the piece, a cosmetic once given (a class's own with the class:
+-- ClassLooks).
 function EquipmentCore.OwnsLook(save: TSave, look: TLook): boolean
 	if look.Piece then return EquipmentCore.IsOwned(save, look.Piece) end
 	local owned = save.CosmeticsOwned
 	return owned ~= nil and owned[look.Name] == true
 end
 
--- The look slot `slot` is set to, whatever it holds; nil when it has none, or names one the save no longer owns or the
--- data no longer has (then the slot draws what it holds).
-function EquipmentCore.LookOf(save: TSave, slot: string): TLook?
-	local name = if save.Cosmetics then save.Cosmetics[slot] else nil
-	local look = if name then EquipmentCore.LookByName[name] else nil
-	if not look or look.Slot ~= slot or not EquipmentCore.OwnsLook(save, look) then return nil end
+-- The looks a player of `class` owns with it (TCosmetic.Class: its own parts), given as the class is.
+function EquipmentCore.ClassLooks(class: TData.TClass): { TLook }
+	return classLooks[class.Name] or NO_LOOKS
+end
+
+-- What look slot `slot` draws: the look set on it while it is owned and of the slot's place; a slot never set, the
+-- piece it follows (FOLLOWS) in its own look. Nil for none.
+function EquipmentCore.LookIn(save: TSave, slot: string): TLook?
+	local names = save.Looks
+	local name = if names then names[slot] else nil
+	if name == nil then
+		local follows = EquipmentCore.FOLLOWS[slot]
+		local item = if follows then EquipmentCore.EquippedOf(save, follows) else nil
+		return if item then EquipmentCore.LookOfPiece[item.Id] else nil
+	end
+	local look = EquipmentCore.LookByName[name]
+	if not look or look.Place ~= EquipmentCore.PlaceOf[slot] or not EquipmentCore.OwnsLook(save, look) then
+		return nil
+	end
+
 	return look
 end
 
--- The aura `look` comes with, put on with it when no aura is (EquipmentService): a leaderboard crown's is its board's.
--- Nil for none.
+-- What each look slot draws, by slot (none missing): a look in two (one set, one followed) only in its first.
+function EquipmentCore.DrawnOf(save: TSave): { [string]: TLook }
+	local drawn: { [string]: TLook } = {}
+	local seen: { [TLook]: true } = {}
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookIn(save, slot)
+		if not look or seen[look] then continue end
+		seen[look] = true
+		drawn[slot] = look
+	end
+
+	return drawn
+end
+
+-- The looks `slots` (slot -> look) draw on a body, in slot order, then what its movement brings while no slot wears it
+-- (TCosmetic.Brings: Wing Flight's wings).
+function EquipmentCore.DrawnList(slots: { [string]: TLook }): { TLook }
+	local list = {}
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = slots[slot]
+		if look then table.insert(list, look) end
+	end
+
+	local movement = slots.Movement
+	local brings = if movement and movement.Cosmetic then movement.Cosmetic.Brings else nil
+	local brought = if brings then EquipmentCore.LookByName[brings] else nil
+	if brought and not table.find(list, brought) then table.insert(list, brought) end
+	return list
+end
+
+-- How a body drawing `looks` moves (the first movement among them), nil for the plain walk.
+function EquipmentCore.MovementOf(looks: { TLook }): TData.TMovement?
+	for _, look in looks do
+		local movement = if look.Cosmetic then look.Cosmetic.Movement else nil
+		if movement then return movement :: TData.TMovement end
+	end
+
+	return nil
+end
+
+-- The aura `look` comes with, put on with it when no aura is: a leaderboard crown's is its board's. Nil for none.
 function EquipmentCore.AuraOf(look: TLook): TLook?
-	local board = if look.Cosmetic and look.Slot ~= "Aura" then look.Cosmetic.Leaderboard else nil
+	local board = if look.Cosmetic and look.Place ~= "Aura" then look.Cosmetic.Leaderboard else nil
 	return if board then leaderboardAuras[board] else nil
 end
 
--- Whether slot `slot`'s look (a cosmetic or another piece's own) is worn over what the slot holds
--- (TEquipmentSave.Overlaid): both are drawn.
-function EquipmentCore.IsOverlaid(save: TSave, slot: string): boolean
-	local look = EquipmentCore.LookOf(save, slot)
-	local overlaid = save.Overlaid
-	return look ~= nil and overlaid ~= nil and overlaid[look.Name] == true
-end
-
--- Whether a look can be worn over what slot `slot` holds (OVERLAP): only in a piece's slot, as the Aura holds none.
-function EquipmentCore.CanOverlap(slot: string): boolean
-	return table.find(EquipmentCore.SLOTS, slot :: any) ~= nil
+-- Whether `look` hides the avatar's own accessories where it is worn (a helm over the hats and hair): a part of the
+-- body (TCosmetic.OverAccessories: horns, a tail, wings) is worn with them.
+function EquipmentCore.Covers(look: TLook): boolean
+	return not (look.Cosmetic and look.Cosmetic.OverAccessories)
 end
 
 -- The colour slots `look` can be repainted (TCosmetic.Colors or the piece's TEquipment.Colors, the COLORS pass): none
@@ -279,38 +404,398 @@ function EquipmentCore.ColorSlotsOf(look: TLook): { string }
 	return if owner and owner.Colors then owner.Colors else NO_COLORS
 end
 
--- What `save` paints each of `look`'s colour slots, a swatch's wire id a slot (ColorsCore.ORIGINAL: its own colour).
-function EquipmentCore.PaintOf(save: TSave, look: TLook): { number }
+-- The paint of `look`'s glowing slot (TCosmetic.Glow, or its piece's TEquipment.Glow) among `paints`, which the effects
+-- it throws follow; nil for a look with no glow or one in its own colour.
+function EquipmentCore.GlowOf(look: TLook, paints: { ColorsCore.TPaint }?): ColorsCore.TPaint?
+	local owner = look.Cosmetic or look.Piece
+	local glow = if owner then owner.Glow else nil
+	if not glow or not paints then return nil end
+	local slot = table.find(EquipmentCore.ColorSlotsOf(look), glow)
+	local paint = if slot then paints[slot] else nil
+
+	return if paint and paint.Top then paint else nil
+end
+
+-- How `save` paints each of `look`'s colour slots (ColorsCore.OWN: its own colour).
+function EquipmentCore.PaintOf(save: TSave, look: TLook): { ColorsCore.TPaint }
 	local slots = EquipmentCore.ColorSlotsOf(look)
 	local saved = if save.Colors then save.Colors[look.Name] else nil
-	local picks = table.create(#slots, ColorsCore.ORIGINAL)
+	local paints = table.create(#slots, ColorsCore.OWN)
 	for index in slots do
-		picks[index] = ColorsCore.IdOf(if saved then saved[index] else nil)
+		paints[index] = ColorsCore.Decode(if saved then saved[index] else nil)
 	end
 
-	return picks
+	return paints
 end
 
--- What slot `slot` is drawn as on the avatar: nothing when it is hidden, its look, else the piece it holds in its own
--- look (nil for none). An overlaid look has the piece's own under it too (DrawnUnder).
-function EquipmentCore.DrawnOf(save: TSave, slot: string): TLook?
-	if EquipmentCore.IsSlotHidden(save, slot) then return nil end
-	local look = EquipmentCore.LookOf(save, slot)
-	if look then return look end
-	local item = EquipmentCore.EquippedOf(save, slot)
-
-	return if item then EquipmentCore.LookOfPiece[item.Id] else nil
+-- Whether `look` can be moved where it sits (ADJUST): one with a model, worn on the head or as an extra.
+function EquipmentCore.CanAdjust(look: TLook): boolean
+	return look.ModelName ~= "" and (look.Place == "Head" or look.Place == "Extra")
 end
 
--- The look drawn under slot `slot`'s overlaid look (IsOverlaid): the piece it holds in its own look; nil when it is
--- hidden, holds nothing, its look replaces the piece or is the piece's own (drawn once).
-function EquipmentCore.DrawnUnder(save: TSave, slot: string): TLook?
-	if EquipmentCore.IsSlotHidden(save, slot) or not EquipmentCore.IsOverlaid(save, slot) then return nil end
-	local item = EquipmentCore.EquippedOf(save, slot)
-	local under = if item then EquipmentCore.LookOfPiece[item.Id] else nil
-	if under == EquipmentCore.LookOf(save, slot) then return nil end
+-- ADJUST's values at rest: `look` where its model puts it.
+function EquipmentCore.RestAdjust(): { number }
+	return table.create(#EquipmentCore.ADJUSTS, EquipmentCore.ADJUST_REST)
+end
 
-	return under
+-- How `save` moves `look` (ADJUSTS' values in order); at rest when it never moved it.
+function EquipmentCore.AdjustOf(save: TSave, look: TLook): { number }
+	local saved = if save.Adjust then save.Adjust[look.Name] else nil
+	local values = EquipmentCore.RestAdjust()
+	if not saved then return values end
+	for index in values do
+		local value = saved[index]
+		if type(value) == "number" then values[index] = math.clamp(math.round(value), 0, 100) end
+	end
+
+	return values
+end
+
+-- Whether ADJUST's `values` leave a look where its model puts it.
+function EquipmentCore.IsAtRest(values: { number }): boolean
+	for _, value in values do
+		if value ~= EquipmentCore.ADJUST_REST then return false end
+	end
+
+	return true
+end
+
+-- Where ADJUST's `values` put a look, in its body attachment's space (Y up, -Z the body's front) on a body `scale`
+-- times an avatar's size, how many times its own size it is drawn, and how far (studs) each of its side pieces moves
+-- out to its side (equipmentPieces' Side).
+function EquipmentCore.AdjustFrame(values: { number }, scale: number): (CFrame, number, number)
+	local reach = EquipmentCore.ADJUST_REACH
+	local function share(index: number): number
+		return ((values[index] or EquipmentCore.ADJUST_REST) - EquipmentCore.ADJUST_REST) / EquipmentCore.ADJUST_REST
+	end
+	local offset = Vector3.new(share(3) * reach.Sideways, share(1) * reach.Height, -share(2) * reach.Forward)
+
+	local turn = CFrame.Angles(0, math.rad(share(4) * reach.Turn), 0)
+	return CFrame.new(offset * scale) * turn, 1 + share(5) * reach.Size, share(6) * reach.Spread * scale
+end
+
+-- Appends how `looks` are painted and moved to `into` (u8s), look by look: its paint (ColorsCore.Pack) when it has
+-- colour slots, then its ADJUST values when it can be adjusted. UnpackLooks reads it back given the same looks.
+function EquipmentCore.PackLooks(
+	looks: { TLook },
+	paintOf: (TLook) -> { ColorsCore.TPaint },
+	adjustOf: (TLook) -> { number },
+	into: { number }
+)
+	for _, look in looks do
+		if #EquipmentCore.ColorSlotsOf(look) > 0 then ColorsCore.Pack(paintOf(look), into) end
+		if not EquipmentCore.CanAdjust(look) then continue end
+		for _, value in adjustOf(look) do
+			table.insert(into, math.clamp(math.round(value), 0, 100))
+		end
+	end
+end
+
+-- Reads PackLooks' bytes for `looks` from `bytes` at `at`: each look's paint and ADJUST values by look Id (none for one
+-- that has none), and the index after them.
+function EquipmentCore.UnpackLooks(
+	looks: { TLook },
+	bytes: { number },
+	at: number
+): ({ [number]: { ColorsCore.TPaint } }, { [number]: { number } }, number)
+	local paints, adjusts = {}, {}
+	for _, look in looks do
+		local count = #EquipmentCore.ColorSlotsOf(look)
+		if count > 0 then
+			paints[look.Id], at = ColorsCore.Unpack(bytes, at, count)
+		end
+		if not EquipmentCore.CanAdjust(look) then continue end
+		local values = table.create(#EquipmentCore.ADJUSTS)
+		for index in EquipmentCore.ADJUSTS do
+			values[index] = math.clamp(bytes[at] or EquipmentCore.ADJUST_REST, 0, 100)
+			at += 1
+		end
+		adjusts[look.Id] = values
+	end
+
+	return paints, adjusts, at
+end
+
+-- The looks `dress` draws, slot by slot in LOOK_SLOTS' order (none for an empty slot), then what its movement brings
+-- (DrawnList: Wing Flight's wings), so a brought look is painted and moved as saved wherever the dress is drawn.
+function EquipmentCore.DressLooks(dress: TDress): { TLook }
+	local slots = {}
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookById[dress.Slots[slot] or 0]
+		if look then slots[slot] = look end
+	end
+
+	return EquipmentCore.DrawnList(slots)
+end
+
+-- Appends `dress` to `into` (u8s): a look Id a slot in LOOK_SLOTS' order (0 for none), then how each of those is
+-- painted and moved (PackLooks). UnpackDress reads it back.
+function EquipmentCore.PackDress(dress: TDress, into: { number })
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		table.insert(into, dress.Slots[slot] or 0)
+	end
+	EquipmentCore.PackLooks(EquipmentCore.DressLooks(dress), function(look)
+		return dress.Paints[look.Id] or table.create(#EquipmentCore.ColorSlotsOf(look), ColorsCore.OWN)
+	end, function(look)
+		return dress.Adjusts[look.Id] or EquipmentCore.RestAdjust()
+	end, into)
+end
+
+-- Reads PackDress' bytes from `bytes` at `at`: the dress (a slot naming no look is empty) and the index after it.
+function EquipmentCore.UnpackDress(bytes: { number }, at: number): (TDress, number)
+	local slots = {}
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookById[bytes[at] or 0]
+		slots[slot] = if look then look.Id else 0
+		at += 1
+	end
+	local dress: TDress = { Slots = slots, Paints = {}, Adjusts = {} }
+	dress.Paints, dress.Adjusts, at = EquipmentCore.UnpackLooks(EquipmentCore.DressLooks(dress), bytes, at)
+
+	return dress, at
+end
+
+-- What `save` draws as a dress: each slot's look (LookIn, a followed piece's too) and how each is painted and moved.
+function EquipmentCore.DressOf(save: TSave): TDress
+	local dress: TDress = { Slots = {}, Paints = {}, Adjusts = {} }
+	for slot, look in EquipmentCore.DrawnOf(save) do
+		dress.Slots[slot] = look.Id
+	end
+	for _, look in EquipmentCore.DressLooks(dress) do
+		if #EquipmentCore.ColorSlotsOf(look) > 0 then dress.Paints[look.Id] = EquipmentCore.PaintOf(save, look) end
+		if EquipmentCore.CanAdjust(look) then dress.Adjusts[look.Id] = EquipmentCore.AdjustOf(save, look) end
+	end
+
+	return dress
+end
+
+-- Whether `save` may wear `dress`: every look owned and in a slot of its place, none in two slots, every paint and
+-- ADJUST value valid, and any paint other than a look's own colours only with the COLORS pass (`hasPass`).
+function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): boolean
+	local seen: { [number]: true } = {}
+	for slot, lookId in dress.Slots do
+		if lookId == 0 then continue end
+		local look = EquipmentCore.LookById[lookId]
+		local place = EquipmentCore.PlaceOf[slot]
+		if not look or not place or look.Place ~= place or seen[lookId] then return false end
+		if not EquipmentCore.OwnsLook(save, look) then return false end
+		seen[lookId] = true
+	end
+	for lookId, paints in dress.Paints do
+		local look = EquipmentCore.LookById[lookId]
+		if not look or #paints ~= #EquipmentCore.ColorSlotsOf(look) then return false end
+		for _, paint in paints do
+			if not ColorsCore.IsValidPaint(paint) then return false end
+		end
+		if not hasPass and not ColorsCore.IsAllOwn(paints) then return false end
+	end
+	for lookId, values in dress.Adjusts do
+		local look = EquipmentCore.LookById[lookId]
+		if not look or not EquipmentCore.CanAdjust(look) or #values ~= #EquipmentCore.ADJUSTS then return false end
+		for _, value in values do
+			if value ~= math.floor(value) or value < 0 or value > 100 then return false end
+		end
+	end
+
+	return true
+end
+
+-- Writes `dress` into `save` (checked first: CanWear): every slot set by hand from now on, and each look it draws
+-- painted and moved as it says (its own colours and its rest kept as no entry).
+function EquipmentCore.Wear(save: TSave, dress: TDress)
+	local names = {}
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookById[dress.Slots[slot] or 0]
+		names[slot] = if look then look.Name else ""
+	end
+	save.Looks = names
+
+	local colors = save.Colors or {}
+	for lookId, paints in dress.Paints do
+		local look = EquipmentCore.LookById[lookId]
+		if not look then continue end
+		if ColorsCore.IsAllOwn(paints) then
+			colors[look.Name] = nil
+			continue
+		end
+		local codes = table.create(#paints)
+		for index, paint in paints do
+			codes[index] = ColorsCore.Encode(paint)
+		end
+		colors[look.Name] = codes
+	end
+	save.Colors = if next(colors) then colors else nil
+
+	local adjusts = save.Adjust or {}
+	for lookId, values in dress.Adjusts do
+		local look = EquipmentCore.LookById[lookId]
+		if look then adjusts[look.Name] = if EquipmentCore.IsAtRest(values) then nil else table.clone(values) end
+	end
+	save.Adjust = if next(adjusts) then adjusts else nil
+end
+
+-- How many outfit slots `save` has open: the free ones and every one bought.
+function EquipmentCore.OutfitSlotsOf(save: TSave): number
+	return math.min(EquipmentCore.FREE_OUTFITS + (save.OutfitSlots or 0), EquipmentCore.OUTFITS)
+end
+
+-- `dress` as an outfit is saved (TOutfit: by Name).
+function EquipmentCore.OutfitOf(dress: TDress): TProfile.TOutfit
+	local outfit: TProfile.TOutfit = { Looks = {} }
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookById[dress.Slots[slot] or 0]
+		outfit.Looks[slot] = if look then look.Name else ""
+	end
+
+	local colors, adjusts = {}, {}
+	for _, look in EquipmentCore.DressLooks(dress) do
+		local paints = dress.Paints[look.Id]
+		if paints and not ColorsCore.IsAllOwn(paints) then
+			local codes = table.create(#paints)
+			for index, paint in paints do
+				codes[index] = ColorsCore.Encode(paint)
+			end
+			colors[look.Name] = codes
+		end
+		local values = dress.Adjusts[look.Id]
+		if values and not EquipmentCore.IsAtRest(values) then adjusts[look.Name] = table.clone(values) end
+	end
+	outfit.Colors = if next(colors) then colors else nil
+	outfit.Adjust = if next(adjusts) then adjusts else nil
+
+	return outfit
+end
+
+-- The dress outfit `outfit` is, as `save` can wear it now: a look it no longer owns left out (its slot empty).
+function EquipmentCore.DressOfOutfit(save: TSave, outfit: TProfile.TOutfit): TDress
+	local dress: TDress = { Slots = {}, Paints = {}, Adjusts = {} }
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		local look = EquipmentCore.LookByName[outfit.Looks[slot] or ""]
+		local isWearable = look ~= nil
+			and look.Place == EquipmentCore.PlaceOf[slot]
+			and EquipmentCore.OwnsLook(save, look)
+		dress.Slots[slot] = if look and isWearable then look.Id else 0
+	end
+
+	for _, look in EquipmentCore.DressLooks(dress) do
+		local count = #EquipmentCore.ColorSlotsOf(look)
+		if count > 0 then
+			local codes = if outfit.Colors then outfit.Colors[look.Name] else nil
+			local paints = table.create(count, ColorsCore.OWN)
+			for index = 1, count do
+				paints[index] = ColorsCore.Decode(if codes then codes[index] else nil)
+			end
+			dress.Paints[look.Id] = paints
+		end
+		if EquipmentCore.CanAdjust(look) then
+			local saved = if outfit.Adjust then outfit.Adjust[look.Name] else nil
+			local values = EquipmentCore.RestAdjust()
+			for index in values do
+				local value = if saved then saved[index] else nil
+				if type(value) == "number" then values[index] = math.clamp(math.round(value), 0, 100) end
+			end
+			dress.Adjusts[look.Id] = values
+		end
+	end
+
+	return dress
+end
+
+-- The first empty look slot of `place` in `slots` (slot -> look Id, 0 or nil for none), nil when every one is taken.
+function EquipmentCore.EmptySlotOf(slots: { [string]: number }, place: string): string?
+	for _, slot in EquipmentCore.SlotsOf[place] or {} do
+		if (slots[slot] or 0) == 0 then return slot end
+	end
+
+	return nil
+end
+
+-- Puts `look` on in `dress`: in `slot` (one of its place's) if given, else the first empty slot of its place, else its
+-- place's first (what was there taken off); out of any other slot it was in (one copy of a look at a time). A crown
+-- brings its aura (AuraOf) onto an empty Aura slot when `canWear` says it may; a crown it replaces takes its own off.
+-- Returns the slot it went in.
+function EquipmentCore.PutOn(dress: TDress, look: TLook, slot: string?, canWear: (TLook) -> boolean): string
+	local slots = dress.Slots
+	local at = slot or EquipmentCore.EmptySlotOf(slots, look.Place) or EquipmentCore.SlotsOf[look.Place][1]
+	local was = EquipmentCore.SlotWith(slots, look.Id)
+	if was then slots[was] = 0 end
+	local replaced = EquipmentCore.LookById[slots[at] or 0]
+	if replaced then EquipmentCore.TakeOff(dress, at) end
+	slots[at] = look.Id
+
+	local aura = EquipmentCore.AuraOf(look)
+	if aura and (slots.Aura or 0) == 0 and canWear(aura) then slots.Aura = aura.Id end
+	return at
+end
+
+-- Empties look slot `slot` in `dress`; the aura its crown brought (AuraOf) goes with it while still on.
+function EquipmentCore.TakeOff(dress: TDress, slot: string)
+	local slots = dress.Slots
+	local look = EquipmentCore.LookById[slots[slot] or 0]
+	slots[slot] = 0
+	local aura = if look then EquipmentCore.AuraOf(look) else nil
+	if aura and slots.Aura == aura.Id then slots.Aura = 0 end
+end
+
+-- `dress` as a change of class from `old` to `new` leaves it: what the old one came with (TClass.Looks) taken off while
+-- still on, unless the new one comes with it too, and what the new one comes with that `canWear` allows put into an
+-- empty slot of its place (a movement into the Movement slot while it is the plain walk). Returns whether it changed.
+function EquipmentCore.ChangeClass(
+	dress: TDress,
+	old: TData.TClass?,
+	new: TData.TClass,
+	canWear: (TLook) -> boolean
+): boolean
+	local newLooks: { [string]: true } = {}
+	for _, name in new.Looks or {} do
+		newLooks[name] = true
+	end
+
+	local isChanged = false
+	for _, name in if old then old.Looks or {} else {} do
+		local look = EquipmentCore.LookByName[name]
+		local slot = if look and not newLooks[name] then EquipmentCore.SlotWith(dress.Slots, look.Id) else nil
+		if not slot then continue end
+		EquipmentCore.TakeOff(dress, slot)
+		isChanged = true
+	end
+	for _, name in new.Looks or {} do
+		local look = EquipmentCore.LookByName[name]
+		if not look or not canWear(look) or EquipmentCore.SlotWith(dress.Slots, look.Id) then continue end
+		local slot = EquipmentCore.EmptySlotOf(dress.Slots, look.Place)
+		if not slot then continue end
+		EquipmentCore.PutOn(dress, look, slot, canWear)
+		isChanged = true
+	end
+
+	return isChanged
+end
+
+-- A copy of `dress` another can change without changing it.
+function EquipmentCore.CloneDress(dress: TDress): TDress
+	local paints, adjusts = {}, {}
+	for lookId, list in dress.Paints do
+		paints[lookId] = table.clone(list)
+	end
+	for lookId, values in dress.Adjusts do
+		adjusts[lookId] = table.clone(values)
+	end
+
+	return { Slots = table.clone(dress.Slots), Paints = paints, Adjusts = adjusts }
+end
+
+-- A dress that wears nothing.
+function EquipmentCore.EmptyDress(): TDress
+	return { Slots = {}, Paints = {}, Adjusts = {} }
+end
+
+-- The look slot in `slots` drawing look `lookId`, nil for none.
+function EquipmentCore.SlotWith(slots: { [string]: number }, lookId: number): string?
+	for _, slot in EquipmentCore.LOOK_SLOTS do
+		if slots[slot] == lookId then return slot end
+	end
+
+	return nil
 end
 
 -- The set `pieces` (the worn ones, at most one a slot) make whole: one of its pieces in every one of SET_SLOTS. Nil

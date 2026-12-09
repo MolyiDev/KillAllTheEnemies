@@ -52,7 +52,7 @@ local function lobCast(from, offset)
 end
 
 local function gunNamed(name)
-	for _, candidate in DataCore.Guns.All do
+	for _, candidate in DataCore.Weapons.Every do
 		if candidate.Name == name then return candidate end
 	end
 	return nil
@@ -89,7 +89,7 @@ end
 for _, case in
 	{
 		{ 8, false, "Potion Toss" },
-		{ 9, false, "Poison Flask" },
+		{ 9, false, "Potion Flask" },
 		{ 12, false, "Grenade Launcher" },
 		{ 6, true, "Fireball" },
 		{ 25, true, "Rocket Launcher" },
@@ -120,9 +120,9 @@ local function reachedAt(at, radius)
 end
 
 print("\n-- lobs as they really fly (aimed where the smart aim sends them)")
-for _, gunName in { "Grenade Launcher", "Poison Flask" } do
+for _, gunName in { "Grenade Launcher", "Potion Flask" } do
 	local gun
-	for _, candidate in DataCore.Guns.All do
+	for _, candidate in DataCore.Weapons.Every do
 		if candidate.Name == gunName then gun = candidate end
 	end
 	local radius = gun.SplashRadius

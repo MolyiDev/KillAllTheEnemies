@@ -7,14 +7,15 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TCosmetic = {
 	Id = ECosmeticsIds.KillsAura,
 	Name = "Kills Aura",
-	Slot = "Aura",
+	Enabled = true,
+	Place = "Aura",
 	Rarity = "Mythic",
-	Description = "Blood fire off the body and both hands. Only the player with the most kills in a run wears it.",
+	Description = "A heart of rage that beats, stabbing spikes of light out of the body and thorns out of the floor, blood dripping into a pool. Only the player with the most kills in a run wears it.",
 	Aura = "Kills",
 	Picture = EIcons.SkullBurning,
 	Leaderboard = "Kills",
-	-- auraPaint's Kills families: the blood fire, then the embers.
-	Colors = { "Fire", "Embers" },
+	-- auraPaint's Kills families: the blood, then the rage crackling round it.
+	Colors = { "Blood", "Rage" },
 }
 
 return table.freeze(data)

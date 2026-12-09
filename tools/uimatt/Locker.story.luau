@@ -433,7 +433,7 @@ local SECTIONS: { [string]: TSection } = {
 	Aura = { Word = "AURA", Glyph = EIcons.Soul, Slots = { false :: any }, Items = {} },
 	Movement = {
 		Word = "MOVEMENT",
-		Glyph = EIcons.XpWings,
+		Glyph = EIcons.Footprints,
 		Slots = { "Glide" },
 		Items = { "Walk", "Glide", "WingFlight", "BroomRide" },
 		Plain = true,
@@ -521,44 +521,90 @@ local function stage(moment: string): Instance
 	})
 end
 
--- UNDO, REDO, RANDOM, RESET under the stage.
-local function tools(): Frame
-	local words = {
-		{ "UNDO", EIcons.Replay },
-		{ "REDO", EIcons.Replay },
-		{ "RANDOM", EIcons.Dice },
-		{ "RESET", EIcons.Replay },
-	}
-	local width = #words * Layout.TOOL.X + (#words - 1) * Layout.TOOL_GAP
-	local left = Layout.STAGE.X + Layout.STAGE_SIZE.X / 2 - width / 2
-	local pieces = {}
-	for index, pair in words do
-		local isIdle = pair[1] == "REDO"
-		pieces[index] = Components.DarkPlate({ Brackets = true }, {
-			Name = pair[1],
-			Position = UDim2.fromOffset(left + (index - 1) * (Layout.TOOL.X + Layout.TOOL_GAP), Layout.TOOLS_Y),
-			Size = UDim2.fromOffset(Layout.TOOL.X, Layout.TOOL.Y),
-			create("Frame")({
-				BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1),
-				ZIndex = 4,
-				create("UIListLayout")({
-					FillDirection = Enum.FillDirection.Horizontal,
-					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					VerticalAlignment = Enum.VerticalAlignment.Center,
-					Padding = UDim.new(0, 10),
-				}),
-				Components.Picture(pair[2], {
-					Size = UDim2.fromOffset(28, 28),
-					ImageTransparency = if isIdle then 0.55 else 0,
-					-- REDO is UNDO's arrow the other way round.
-					create("UIScale")({ Scale = 1 }),
-					Rotation = if pair[1] == "REDO" then 180 else 0,
-					ZIndex = 5,
-				}),
-				label(pair[1], 24, { TextTransparency = if isIdle then 0.55 else 0, ZIndex = 5 }),
+-- What is under the stage (the Bar control): Now (the locker's five worded plates as built, UNDO | REDO | RANDOM |
+-- RESET | FRONT), Grouped (UNDO and REDO a pair of square marks, RANDOM and RESET worded apart from them, FRONT only
+-- while the avatar is turned, at the disc's edge: GroupedTurned) and Corner (UNDO and REDO up at the stage's top left,
+-- RANDOM and RESET under the avatar) and WithFront (Grouped with FRONT a square mark of its own at the row's end,
+-- always there, dim until the avatar is turned: WithFrontTurned). The new marks are drawn from their local takes (BAR_MARKS) until they are uploaded.
+local BAR_MARKS = REPO .. "Assets/ui/equipment/preview/locker/bar/"
+local SQUARE = 64
+local GROUP_GAP = 64
+
+local function mark(glyph: string, size: number, props: { [any]: any }?): Instance
+	local isFile = string.sub(glyph, 1, 5) == "file:"
+	if not isFile then return Components.Picture(glyph, { Size = UDim2.fromOffset(size, size), ZIndex = 5, props }) end
+	return create("ImageLabel")({
+		BackgroundTransparency = 1,
+		Image = glyph,
+		Size = UDim2.fromOffset(size, size),
+		ZIndex = 5,
+		props,
+	})
+end
+
+local function toolPlate(word: string?, glyph: string, x: number, y: number, width: number, isIdle: boolean?): Instance
+	local fade = if isIdle then 0.55 else 0
+	return Components.DarkPlate({ Brackets = true }, {
+		Name = word or glyph,
+		Position = UDim2.fromOffset(x, y),
+		Size = UDim2.fromOffset(width, Layout.TOOL.Y),
+		create("Frame")({
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 10),
 			}),
-		})
+			mark(glyph, if word then 28 else 34, { ImageTransparency = fade }),
+			if word then label(word, 24, { TextTransparency = fade, ZIndex = 5 }) else nil,
+		}),
+	})
+end
+
+local function tools(bar: string): Frame
+	local middle = Layout.STAGE.X + Layout.STAGE_SIZE.X / 2
+	local y = Layout.TOOLS_Y
+	local undo, redo, reset = BAR_MARKS .. "undo.png", BAR_MARKS .. "redo.png", BAR_MARKS .. "reset.png"
+	local pieces = {}
+	if bar == "Now" then
+		local width, gap = 164, 22
+		local words = {
+			{ "UNDO", undo },
+			{ "REDO", redo, true },
+			{ "RANDOM", EIcons.Dice },
+			{ "RESET", reset },
+			{ "FRONT", EIcons.Player, true },
+		}
+		local left = middle - (#words * width + (#words - 1) * gap) / 2
+		for index, entry in words do
+			pieces[index] = toolPlate(entry[1], entry[2], left + (index - 1) * (width + gap), y, width, entry[3])
+		end
+	else
+		local randomWidth, resetWidth = 190, 170
+		local looks = randomWidth + Layout.TOOL_GAP + resetWidth
+		local history = 2 * SQUARE + Layout.TOOL_GAP
+		local hasFront = bar == "WithFront" or bar == "WithFrontTurned"
+		local front = if hasFront then GROUP_GAP + SQUARE else 0
+		local left = if bar == "Corner" then middle - looks / 2 else middle - (history + GROUP_GAP + looks + front) / 2
+		local historyX = if bar == "Corner" then Layout.STAGE.X + 24 else left
+		local historyY = if bar == "Corner" then Layout.STAGE.Y + 40 else y
+		local looksX = if bar == "Corner" then left else left + history + GROUP_GAP
+		table.insert(pieces, toolPlate(nil, undo, historyX, historyY, SQUARE))
+		table.insert(pieces, toolPlate(nil, redo, historyX + SQUARE + Layout.TOOL_GAP, historyY, SQUARE, true))
+		table.insert(pieces, toolPlate("RANDOM", EIcons.Dice, looksX, y, randomWidth))
+		table.insert(pieces, toolPlate("RESET", reset, looksX + randomWidth + Layout.TOOL_GAP, y, resetWidth))
+		if hasFront then
+			-- Always there, dim until the avatar is turned.
+			local frontX = looksX + looks + GROUP_GAP
+			table.insert(pieces, toolPlate(nil, EIcons.Player, frontX, y, SQUARE, bar == "WithFront"))
+		end
+		if bar == "GroupedTurned" then
+			-- A map's recentre button: there only while the view is off its rest.
+			table.insert(pieces, toolPlate(nil, EIcons.Player, middle + 250, Layout.TOOLS_Y - 150, SQUARE))
+		end
 	end
 	return create("Frame")({ Name = "Tools", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), pieces })
 end
@@ -1233,7 +1279,7 @@ local function panel(moment: string, sectionKey: string, numbered: boolean): Ins
 		Heading.Title("Panel", { Text = section.Word, Glyph = section.Glyph }, {
 			Position = UDim2.fromOffset(Layout.HEADER.X, Layout.HEADER.Y),
 		}),
-		Heading.Info({ Text = if isOutfits then `{#OUTFIT.SAVED} / 10 SAVED` else `{owned} / {total} OWNED` }, {
+		Heading.Info({ Text = if isOutfits then `{#OUTFIT.SAVED} / 9 SAVED` else `{owned} / {total} OWNED` }, {
 			Position = UDim2.fromOffset(Layout.PANEL_SIZE.X - 24, Layout.HEADER.Y + 2),
 		}),
 		Heading.Rule({ Width = Layout.PANEL_SIZE.X - 48, Drawn = always }, {
@@ -1323,6 +1369,7 @@ return {
 	controls = {
 		Moment = { "Head", "Extras", "Colors", "Adjust", "Movement", "Outfits" },
 		Slots = { "Pictures", "Numbers" },
+		Bar = { "Now", "Grouped", "GroupedTurned", "Corner", "WithFront", "WithFrontTurned" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -1350,7 +1397,7 @@ return {
 			band("Middle", spread, {
 				topTabs(),
 				stage(moment),
-				tools(),
+				tools(props.controls.Bar()),
 				Components.Exit(never, function() end),
 			}),
 			band("Right", 2 * spread, { panel(moment, sectionKey, numbered) }),

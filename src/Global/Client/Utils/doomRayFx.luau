@@ -9,7 +9,6 @@
 -- on the server's word on everybody else's.
 -- Only the streaks and the circles step: what glows (the ball, its light) rises smoothly on the charge's own clock.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 local lichFx = require(script.Parent.lichFx)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 
@@ -1275,7 +1274,7 @@ end
 -- `dt`: the match's seconds since the last frame. `standOf`: where a Lich's feet are now and the flat way they aim,
 -- nil for one this client does not draw (their charge stays where it was).
 function doomRayFx.Step(dt: number, standOf: (casterId: number) -> (Vector3?, Vector3?))
-	local eye = Workspace.CurrentCamera.CFrame.Position
+	local eye = lichFx.Eye()
 	for casterId, charge in charges do
 		charge.Age += dt
 		local firedAt = charge.FiredAt

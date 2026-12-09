@@ -29,7 +29,7 @@ local SEEDS = tonumber(process.env.SEEDS) or 40
 
 local gunName = process.args[2] or "AWP The Prince"
 local gun
-for _, candidate in DataCore.Guns.All do
+for _, candidate in DataCore.Weapons.Every do
 	if candidate.Name == gunName then gun = candidate end
 end
 assert(gun, "no gun named " .. gunName)

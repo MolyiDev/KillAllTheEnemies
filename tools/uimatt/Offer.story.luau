@@ -11,11 +11,18 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+-- The shop's stage loads enemyImpacts, which waits for the place's effect templates; Rojo does not serve them, so
+-- offline a stand-in folder lets the requires below finish (the effects draw nothing here).
+if not ReplicatedStorage:FindFirstChild("Effects") then
+	local effects = Instance.new("Folder")
+	effects.Name = "Effects"
+	effects.Parent = ReplicatedStorage
+end
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Popup = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Popup)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 
@@ -72,8 +79,8 @@ end
 local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
 local GUN_MAPS = {
 	["89804734248401"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/FlareGun/color.png",
-	["129464306432422"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
-	["108810232533898"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+	["138614586414316"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["72671176072449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
 	["72379037451519"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color.png",
 	["76448960973890"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color_black.png",
 	["100036537405007"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ak47/color.png",
@@ -191,7 +198,7 @@ return {
 		Parts.FillHero()
 		local now = os.clock()
 		local at = now + MOMENT_AT
-		local key = KEYS[moment] or Popup.PlusKey(EGunsIds.FlareGun)
+		local key = KEYS[moment] or Popup.PlusKey(EWeaponsIds.FlareGun)
 		local isLeaving = moment == "Leave"
 		local openedAt = if moment == "Enter" or moment == "SharkEnter"
 			then at

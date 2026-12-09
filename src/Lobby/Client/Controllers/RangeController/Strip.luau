@@ -75,7 +75,7 @@ local HELD_PERIOD = 0.24
 local HELD_DAMPING = 0.55
 local DIM = Color3.fromRGB(176, 172, 190)
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 -- A slot's step along the strip.
 local PITCH = Layout.SLOT + Layout.GAP
 

@@ -4,5 +4,6 @@ return table.freeze({
 	Minotaur = 2,
 	Lich = 3,
 	Witch = 4,
+	BogMonster = 5,
 	Gargoyle = 6,
 })

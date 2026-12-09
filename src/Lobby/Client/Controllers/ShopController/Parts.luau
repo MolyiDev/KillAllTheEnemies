@@ -2,6 +2,7 @@
 -- What the shop's pieces share: the clock every entrance reads, his section headers, tags and "+ ITEM" chips, the Robux
 -- price slab and the gift button beside it, and a card's cheer when what it sells becomes the player's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -13,6 +14,10 @@ local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Types = require(script.Parent.Types)
+local BogMonsterShow = require(script.Parent.Stage.Show.BogMonster)
+local WitchShow = require(script.Parent.Stage.Show.Witch)
+local GargoyleShow = require(script.Parent.Stage.Show.Gargoyle)
+local LichShow = require(script.Parent.Stage.Show.Lich)
 local MinotaurShow = require(script.Parent.Stage.Show.Minotaur)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -44,11 +49,12 @@ Parts.STAMP_SECONDS = 1.2
 -- The bench's switches, one an element still being picked (the user picks off the shop story, which writes them
 -- before it builds the screen); the game draws GAME_LOOKS. Art: what a card's face is painted with (Backdrop). Hero:
 -- what a class bundle's page shows (Show: its scene played live, without its effects; Film: its film where it has
--- one, else its Picture). Unmade: the bench shows offers not created on Roblox yet.
+-- one, else its Picture). Unmade: offers not created on Roblox yet are shown (the bench, and Studio, so one can be
+-- looked at before its pass exists; a purchase of one there fails).
 Parts.GAME_LOOKS = table.freeze({
 	Art = "Themes",
 	Hero = "Show",
-	Unmade = false,
+	Unmade = RunService:IsStudio(),
 	-- The Shark Launcher's card, the popup's and the receipt's (Parts.SHARK): on the bench until the user picks.
 	Shark = "Deep",
 })
@@ -114,7 +120,7 @@ end
 Parts.HERO = {} :: { string }
 function Parts.FillHero()
 	table.clear(Parts.HERO)
-	for _, key in { "MinotaurBundle", "LichBundle" } do
+	for _, key in { "LichBundle", "MinotaurBundle", "GargoyleBundle", "BogMonsterBundle", "WitchBundle" } do
 		local offer = ShopCore.ByName[key]
 		local isUnmade = offer and offer.GamePassId == 0 and offer.ProductId == 0
 		if isUnmade and not Parts.Looks.Unmade then continue end
@@ -138,6 +144,10 @@ Parts.FILM_IDLE = 4
 -- Loop.From on the scene's clock, which its blows' hit-stops hold about SHOW_HELD seconds behind real time.
 Parts.SHOWS = table.freeze({
 	MinotaurBundle = MinotaurShow,
+	LichBundle = LichShow,
+	GargoyleBundle = GargoyleShow,
+	BogMonsterBundle = BogMonsterShow,
+	WitchBundle = WitchShow,
 }) :: { [string]: any }
 Parts.SHOW_HELD = 1
 
@@ -167,6 +177,36 @@ Parts.GLIDE_SECONDS = 0.45
 
 Parts.RARITIES = Theme.Rarities
 
+-- What a thing is, said after its rarity beside its name (the convention: "T4 MYTHIC WEAPON", "MYTHIC ACCESSORY",
+-- "MYTHIC CLASS"): a piece by its slot, a cosmetic by its place where the place says what it is (wings and hats stay
+-- COSMETIC).
+local SLOT_WORDS = table.freeze({
+	Head = "HEAD GEAR",
+	Torso = "ARMOR",
+	Legs = "LEG GEAR",
+	Accessory = "ACCESSORY",
+}) :: { [string]: string }
+local PLACE_WORDS = table.freeze({
+	Aura = "AURA",
+	Movement = "MOVEMENT",
+}) :: { [string]: string }
+
+function Parts.GunKind(gun: { Rarity: string, Tier: number }): string
+	return `T{gun.Tier} {Parts.RARITIES[gun.Rarity].Text} WEAPON`
+end
+
+function Parts.PieceKind(piece: { Rarity: string, Slot: string }): string
+	return `{Parts.RARITIES[piece.Rarity].Text} {SLOT_WORDS[piece.Slot]}`
+end
+
+function Parts.LookKind(look: { Rarity: string, Place: string }): string
+	return `{Parts.RARITIES[look.Rarity].Text} {PLACE_WORDS[look.Place] or "COSMETIC"}`
+end
+
+function Parts.ClassKind(class: { Rarity: string }): string
+	return `{Parts.RARITIES[class.Rarity].Text} CLASS`
+end
+
 -- Each section: its tab's word and glyph, its header's accent.
 Parts.SECTIONS = table.freeze({
 	table.freeze({ Key = "Featured", Word = "FEATURED", Glyph = EIcons.Star, Accent = Palette.Pink }),
@@ -182,6 +222,12 @@ Parts.LOOKS = table.freeze({
 	SharkLauncher = { Accent = Parts.SEA, Picture = EIcons.Star, Art = "Rays" },
 	MinotaurBundle = { Accent = Palette.Pink, Picture = EIcons.ClassMinotaur, Art = "Spotlight" },
 	LichBundle = { Accent = Palette.Green, Picture = EIcons.ClassLich, Art = "Spotlight" },
+	-- Its class's emblem is still to draw: the Human's stands in, as on the classes screen.
+	GargoyleBundle = { Accent = Palette.Gold, Picture = EIcons.ClassHuman, Art = "Spotlight" },
+	-- Its emblem too (the Human's stands in); the bullfrog's plum.
+	BogMonsterBundle = { Accent = Palette.Violet, Picture = EIcons.ClassHuman, Art = "Spotlight" },
+	-- Its emblem too (the Human's stands in); the Healing Potion's rose.
+	WitchBundle = { Accent = Palette.Pink, Picture = EIcons.ClassHuman, Art = "Spotlight" },
 	StarterPack = { Accent = Palette.Green, Picture = EIcons.StarterCrate, Art = "Rays" },
 	ArsenalBundle = { Accent = Palette.Violet, Picture = EIcons.ArsenalCase, Art = "Dots" },
 	GemsSmall = { Accent = Palette.Steel, Picture = EIcons.GemTrio, Art = "Dots" },

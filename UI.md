@@ -239,7 +239,11 @@ to these:
 - **A word never touches its stroke**: a tile's word keeps 10 px off its edge and shrinks to fit (the party's
   NIGHTMARE). A chip's padding is the same both sides: size it to its measured word (the party's BEST WAVE).
 - **Scaled text wraps whenever two lines come out bigger**, whatever `TextWrapped` says: a one-line title's box is one
-  line tall (`ItemCard`'s wide and compact titles, INVITE FRIENDS).
+  line tall (INVITE FRIENDS).
+- **Words on something that scales (a press, a deal) never re-wrap**: a `UITextSizeConstraint` bounds the size AFTER
+  the UIScales, so a card shrinking under a press kept its title's size and wrapped it onto another line (2026-12-08).
+  `ItemCard` cuts its title's lines once at rest (`layOut`: measured, `\n` between lines) and draws them unwrapped at a
+  fixed size, so the card's scale only makes them smaller.
 - **Small cards whose picture matters** (the classes screen's abilities) take `ItemCard`'s `IsCompact`: a slim band,
   a one-line 16 px name, small chips, as SAMM's; the name is written out beside them. A line across a grid's columns
   takes `IsWide` (picture left, word beside it).
@@ -684,6 +688,27 @@ setting does). Rendered by `tools/uimatt/Settings.story.luau`; previews in `Asse
 - **One element moves rather than two swapping**: the white ring glides between the ability cards on a spring.
 - **An ability is drawn the same on every card** (`GlobalClient/UI/AbilityPicture`): its model, its angle, and for the
   Decoy the player's avatar in the doll's pose (`AbilityPicture.Doll`). A screen only says where and how big.
+  **A class's cards are its own models, never new ones** (the user's, 2026-12-08: "I don't want to make even more
+  models"): one model where it says the move (the Witch's, the Gargoyle's statue, the Mandrake's), or a scene of
+  several posed in one moment of the move (`GlobalClient/UI/AbilityScenes`: the Minotaur's horns and Double Axe, the
+  Lich's hand, spikes, pile and giant skeleton, and every passive: Doom's skull, the Minotaur's horns, the Gargoyle's
+  statue's head alone, its body being on all three of its ability cards) with plain card pieces round
+  them (floor slabs, chips, speed lines, ghosts, a glow on the floor). A card is about 100 px: one subject filling it,
+  its pieces close and few, or the frame grows to fit them and the subject shrinks (Bull Rush took four rounds of
+  it). A passive with a scene draws it in its box, inside the box's stroke (a viewport fills its whole frame, so a
+  picture the box's size drew over it). A wide model in a square box is a thin band: draw its pieces together (the
+  horns pulled in); pieces beside it that cannot be told apart at that size are left out (the Horns' shove arcs). The
+  box's stroke is drawn over the picture (its shadow sits a little lower). **A picture fills its card's room**: fitted
+  to a square box with air round it, most left half their card empty, so each view's `Zoom` grows it to the room over
+  the band (the tighter of the classes screen's and the match's), clear of the card's lit top edge with the picture
+  lowered into the room under it (each screen's `Drop`) and room for a picked card's picture to grow, measured from a
+  render
+  (`Assets/ui/classes/cards/measure.py <round>` after `render.sh <round>`; run it again after changing a view or a
+  scene). **A textured material (Slate, Rock) in a viewport blanks the whole viewport in rur** (Shatter's shards, until
+  they were made plain): a card piece is SmoothPlastic or Neon. A pick swings the camera round the model (`Turn`), so the
+  scene's depth shows. Judged offline on the local copies of the models (`Assets/ui/classes/cards/harness.py`, then
+  `render.sh <round>`: every card at 170 and 92 px through `tools/uimatt/AbilityCards.story.luau`, and the classes
+  story runs on its `cards.project.json` too).
 - **An ellipse is not a UICorner** (that rounds a box into a pill): the fill is Roblox's own
   `rbxasset://textures/whiteCircle.png` stretched, the edge short strokes in a CanvasGroup that fades as one, so their
   joins never double up.
@@ -1273,7 +1298,7 @@ Rendered by `tools/uimatt/Equipment.story.luau` and `EquipmentDrop.story.luau`; 
 ### COLORS: painting a cosmetic on the same page (2026-12-07, rendered in rur, not playtested)
 
 A look with colour slots (`TCosmetic.Colors`, the Witch Hat's HAT, RIBBON, TRIM; or a piece's own, `TEquipment.Colors`,
-on COSMETICS beside the cosmetics, with OVERLAP as a cosmetic has since 2026-12-07: COLORS is always OVERLAP's other half) is repainted on the COSMETICS tab
+on COSMETICS beside the cosmetics) is repainted on the COSMETICS tab
 (the COLORS pass, `ColorsCore`). Painting is a third state of that tab on the same three panels, the panels' contents
 swapping, never the panels: `state.IsPainting`, stamped `PaintingAt`, which the grid's tools and title, the info
 panel's rows and the description deal in again from. Code: `EquipmentController` (init: the picks, the throws, the
@@ -1283,8 +1308,8 @@ Paint, PaintLocked, PaintPick, Random, Unlocked, PieceColors and PaintPiece (`to
 in so the swatches have dealt); renders, films and strips in `Assets/ui/equipment/preview/colors/` (`renders/`, `films/`, `stage_wave/` for the
 wave on the real hat, `harmony-12.png` for twelve RANDOM results on it).
 
-- **COLORS sits beside OVERLAP as TRY | SHOW does** (`DetailParts.Show`, two halves 22 apart), alone across the row
-  on a look nothing overlaps (an aura), as OVERLAP is on one with no colours; it reads DONE while painting, and on a cosmetic not got opens its bundle as the slab does. On the pad X is COLORS / DONE and B leaves
+- **COLORS spans the TRY / SHOW row** (`DetailParts.Show`; it shared the row with OVERLAP until OVERLAP was taken out on
+  2026-12-08); it reads DONE while painting, and on a cosmetic not got opens its bundle as the slab does. On the pad X is COLORS / DONE and B leaves
   painting before it shuts the screen (`LobbyController`'s classes `GamepadController.Screen`: the selection lands on
   the slot's swatch, the list walks the swatches, `PaintTools` and `PaintSlots`, and A presses what it is on there).
 - **A row a colour slot in the words' place**: a `DarkPlate` row with a gloss chip of its colour, the slot's name and
@@ -14262,8 +14287,8 @@ they do to a crowd and to a boss**, so the panel says what the bullets do that i
   which rur draws), and two rows stay clear of both buttons' brackets under a press.
 - **Left out, on purpose:** the snipers' wide `HitRadius` (0.8 and 2.0 against 0.45) is real but reads as nothing to
   a player; offered as "BIG BULLETS" if it is wanted. `Range` and fire rate are numbers, not traits.
-- **Seeing it:** `tools/uimatt/Weapons.story.luau` takes a `Gun` control (EGunsIds key) on the Rest moment. A gun with
-  no splash yet: give one a `SplashRadius` for the render and put it back.
+- **Seeing it:** `tools/uimatt/Weapons.story.luau` takes a `Gun` control (EWeaponsIds key) on the Rest moment. A gun
+  with no splash yet: give one a `SplashRadius` for the render and put it back.
 
 ## Kill All The Monsters: enemies drawn in their rigs (`IndexController`, 2026-11-22, playtested in the Lobby)
 
@@ -14477,19 +14502,40 @@ the Minotaur's; this is what they settled, so the next bundle's (the Lich's) is 
 
 ### Order of work for a new bundle's show
 
-1. The scene module beside `Minotaur.luau` (and its `Parts.SHOWS` line, its `Worn` sets). Positions are studs on the
-   floor, the lens looks from +Z toward -Z; times are the scene's seconds.
-2. Any move it needs in `Moves`, through the class's own effects modules and Cores, and a `Silent` stand-in for every
-   effects function it calls (timing the same callbacks: an effect that calls `OnLanded` must still call it). **Every
-   piece of an effect that is a part goes into the live scene too** (the user: "those are parts so they can be in the
-   viewportframe"): the kind's floor breaking is one exported function taking where to put it (`minotaurFx.BreakFloor`,
-   `axeFx.BreakFloor`, `ghostAxeFx.BreakFloor`, the blow a kind lands as `frenzyFx.LandBlow`, `bullRushFx.DumpBlow`),
-   called from `Silent` with pools made in the WorldModel on its flat floor (`minotaurFx.NewRubble`: `brokenFloor` and
-   `thrownPieces` pools take a `TPlace`, `motorParts` a parent); a floor warning is `floorWarning.NewFlat` in the
-   world's folder with the kind's own draw calls. A new class exports its own the same way, never copies the numbers.
-3. `PROBE=1 sh render.sh <bundle>` and read every line of `out/probe.txt` before anything else (below).
-4. `LIVE=1 sh render.sh <bundle>`: the film of what the card plays. Show that; the full film only if a video is wanted.
-5. Lint, compile, `tools/uimatt/sweep.py Shop ShopStage`.
+1. **Two scene modules**, the card's (`<Class>.luau`) and the theatre's (`<Class>Case.luau`), data only, with their
+   `Parts.SHOWS` and `TheatreController` `SHOWS` lines and their `Worn` sets. Card: positions are studs on the floor,
+   the lens looks from +Z toward -Z, times the scene's seconds. Case: the stage's frame (+Z the glass), every body in
+   through a hatch, a negative `CasterId` (Routes), and everything under the case's ~16 stud ceiling (a giant drawn
+   smaller: `doomsdayFx.Call`'s `size`; the Gargoyle's later rocks, whose bursts are wider than the case: its case
+   throws the first three). A scene's `Class` picks its moves table and its effects set (`Show/init`'s `gameFx`,
+   `show.luau`, the Director's `classMoves`). A bundle whose pass is not created yet (0 in `EGamePasses`) is drawn,
+   card and theatre show alike, only on the shop's bench (`Parts.IsShown`).
+2. **The moves**, one function a move in the class's own moves module (`Moves` is the Minotaur's, `LichMoves` the
+   Lich's), each drawing through the class's own effects modules and Cores, and playing the server's part from the
+   kind's own preview harness (`Assets/effects/<class>/preview_*.luau` plays who is hit, where things slide, what
+   hunts what): copy that logic, never invent it. The effects find the show's bodies through their own callbacks
+   (`BodyFrame`, `Bodies.GetCFrame`), routed by each zombie's negative body id (`show.On`, which hands back what an
+   answer returns); a hook that carries no caster (sound, shake) is taken near the hero with `show.Hook`, and voiced
+   only while the world show is heard (`show.IsHeard`). The hero's weapon is posed by its hold's own motion module
+   (`Hero`'s `AXE`, `STAFF`, `ROCK`: a new hold is one adapter there); a gliding or floating class says so
+   (`Hero.Glide`), a winged one wears its wings and flies on the game's own `Wingbeat`, `Joints` and `Wings`.
+3. **The card's live scene draws every part an effect has**: either a `Silent` stand-in timing the same callbacks with
+   each kind's exported part code (the Minotaur's), or, for a class whose look is mostly parts, fresh copies of the
+   game's own modules pointed at the viewport (`LichCard`, `GargoyleCard`: `lichFx.SetWorld`, `gargoyleFx.SetWorld`,
+   `CardCopies` making the copies beside `CardBudget`, which stands in for `fxBudget`, the scene laid far off at
+   `Show.CARD_FAR`). A new family copied that way gets the same world hook (its folder, distances, floor,
+   lights and sky tint), never a copy of its numbers.
+4. **Stage the crowds by when each blow lands** (the rules below): each crowd is on its way through its blow at that
+   moment, none stands waiting, the moves before it have not eaten it, and it drops in on the floor picture's opaque
+   middle (`show_floor.png` is opaque over its middle 40% each way, stretched over `Floor.Size`).
+5. `PROBE=1` and read every line of `out/probe.txt`, then `staging.py` on the probe (every card and case); `QUICK=1`
+   and read the film as contact sheets (`sheet.sh`);
+   `smooth.py` before and after any smoothing; the theatre on `Assets/models/Lobby/Theatre/film.sh` with `SCENE=`.
+   `LIVE=1` films what the card plays. The full film (the card's face moving behind it) only for the last round, or
+   for a video.
+6. Lint, compile, `tools/uimatt/sweep.py Shop ShopStage`, and a Lobby playtest: the theatre's show and a probe that
+   mounts `Show.Bundle` (simulated clicks did not open the shop) read for errors through `LogService`; Studio's capture
+   does not show a ViewportFrame or the world during a playtest, so the look is judged offline.
 
 ### What the user asked for, round by round (the rules)
 
@@ -14527,6 +14573,10 @@ the Minotaur's; this is what they settled, so the next bundle's (the Lich's) is 
   reach, the body rising and arching through it, the spin the way the arm turned it); nothing left over from the fight
   in the ending (below); the film's background moves as the live card's does; "the most satisfying and juicier it can
   be": the live scene draws every part an effect has.
+- **Round 8** (2026-12-08, from the lobby theatre): the Minotaur stays the giant to the end ("being tiny doesn't sell
+  much"): Frenzy's leap turns him to the lens in the air and the flourish (toss, plant, lean) is played at the giant's
+  size, the ending's lens keys grown with him (`Minotaur.luau`'s `giant`); the axe's plant throws off any zombie still
+  standing. The theatre's case scene (`MinotaurCase.luau`) ends the same way: the two stay nearly identical.
 
 ### Engine and tool facts this cost
 
@@ -14571,6 +14621,161 @@ the Minotaur's; this is what they settled, so the next bundle's (the Lich's) is 
   `Show/init`; no sky, shadows or tone mapping), which ror cannot film from a recording (VFX.md 25): tune those three
   numbers in a playtest beside `live_v2.mp4`. "Add it to the game" means the code in `Stage/Show`, which Rojo already
   serves to the Lobby place; the film is never uploaded unless asked (2,000 Robux).
+
+- **The Lich's (round 1, 2026-12-09)**: the same pipeline, one pass (`Lich.luau`, `LichCase.luau`, `LichMoves`). What it
+  settled: every crowd stands on the picture's side and the Lich left of the middle (the card's words cover its left);
+  bodies drop in near where they stand, as match spawns do (walked in from off the floor's picture, they read as
+  floating); a crowd a later move needs drops in once the moves before it are spent (the Death's Head's swarm ate the
+  Grasp's crowd); Doomsday is cast back into the field so its two guards flank the Lich, and its ray is swept away from
+  the guards' crowd (the game's guards keep clear of the ray, and swept at them the near one was shoved at the lens); the
+  crowds a guard should hunt stand still, back in the field, or the guards hunt in front of the Lich. The card draws
+  the Lich's parts through copies of the game's own modules (`LichCard`), not a stand-in look. Playtested in the
+  Lobby: the theatre's show and the card's scene ran end to end with no error; neither was seen there (Studio's
+  capture drew the UI over a black world), only in the offline films.
+
+- **Staging that the Lich's rounds settled** (each found in a film, then fixed in the data):
+  - The card's words cover its left: the hero stands a little left of `FocusX`, every crowd and every throw to its
+    right; a giant ability is cast back into the field so what flanks the hero (Doomsday's guards) stands either side
+    of it as the lens sees it, never between it and the lens.
+  - A move that bursts into more (the Death's Head's swarm: eight skulls each picking a body first) needs as many
+    bodies of its own round where it bursts, or it reaches the next move's crowd.
+  - What hunts on its own (the guards) hunts the field, never what has reached the hero (`Keep`), and the crowd it is
+    for marches across the back of the field, so its fight and its deaths stay out of the ending's close shot; a
+    sweep is turned away from what keeps clear of it (the game's guards are shoved out of the ray's way).
+  - The ending's close shot has nothing of the fight in it: whatever still stands is thrown by the ending's blow, and a
+    crowd held off the hero turns on it once its hunters are gone (`ChaseAt`), never left standing at its goal.
+  - The theatre's ending is in the middle of the case, as the Minotaur's is, turned to the glass.
+- **The Gargoyle's (round 1, 2026-12-09)**, one pass on the same pipeline (`Gargoyle.luau`, `GargoyleCase.luau`,
+  `GargoyleMoves`), offline only (the Lobby's Studio was half synced). What it settled:
+  - **A class with things that stand in the field gives the crowds something to do**: bodies walking past a statue
+    stop to bite it (`TZombie.Prey`), so no one waits for its blow; a body's first swing comes a beat after it stops,
+    so a crowd meant to be seen biting arrives 1.5 s before the blow that ends it.
+  - **Measure a blow's reach before staging round it** (`BoulderCore.Blow` printed in lune: 17 to 23 studs): a burst
+    ate the next crowds and the biters until each crowd came in after the burst before it, 25 studs off.
+  - **What a move leaves standing goes behind the ending**: the Awakening's extra statue lands on the lens's far side,
+    and the hero flies to the field's front for the ending, the statues settling behind it (it settled between the
+    lens and the hero first, and a plinth stood at the picture's edge).
+  - **A cast's hard wingstroke restarts the wings' beat**: its lift taken straight jumped the body a third of a stud in
+    a frame (`smooth.py` found it); the hero follows the lift on a short spring.
+  - The ending's close shot frames what floats over the head (the boulder over the palm): its Look is raised to it.
+- **The Mandrake's (round 1, 2026-12-09)**, one pass on the same pipeline (`BogMonster.luau`, `BogMonsterCase.luau`,
+  `BogMoves`; `Assets/ui/shop/show/README.md` has the details). What it settled:
+  - **A held weapon's carry seen from the front**: the game's two-handed carry (the torso turned so the left hand
+    reaches a grip far up the gun) put the left arm and then a shoulder piece across the face. The ending takes the
+    left hand off (`Hero.FrogFree`): the torso squares up and the launcher rides the right shoulder, aimed up and out
+    to the hero's right so its side reads beside the head. Render the hero's ending from the lens close up before
+    judging the card's frame: in the card it was a clump.
+  - **Anything that switches a hand on or off is blended**, the arm's reach too: a switch jumped the launcher a stud.
+  - **What reaches the whole case kills a crowd as it drops in**: the pods (34 studs) left Big Bite nothing, so the
+    case's bodies are a later wave's, and nothing targets a body still falling through its hatch.
+  - **An ultimate ends before the ending, as the game ends it** (the Giant Pod collapsing, the pods wilting back): left
+    standing it flashed through the closing loop. A giant too tall for the case is drawn smaller (`podFx.Sprout`'s
+    `size`), and what a move throws is kept on the case's floor (one body went through the glass).
+  - The hero keeps firing while its summons fight (launcher shots through the Big Bite and Overgrowth gaps).
+- **The Witch's (round 1, 2026-12-09)**, on the same pipeline (`Witch.luau`, `WitchCase.luau`, `WitchMoves`,
+  `WitchCard`; `Assets/ui/shop/show/README.md` has the details), for a **Witch Bundle** of her own in FEATURED (the
+  user's: the Starter Pack then held all of it and more, far cheaper; later that day it became a head start with nothing
+  a bundle sells). What it settled:
+  - **A rider is seated by the broom's own code**: the hero sits on `rideFx`'s broom as BodyPoseController seats a
+    Witch (its hover's frame, the thighs lifted, the hands to the stick), so the bank into a turn, the bob and the idle
+    are the game's. Her root is placed before the broom reads it, or the hands trail the stick by a frame's travel.
+  - **An ending is turned to show the face and the weapon together**: straight on, the stick pointed at the lens and
+    the flask at rest covered the face; side on, the flask covered it. Three quarters from her right, the flask raised
+    out past the shoulder as a toast (its tag to the lens), the head turned to it.
+  - **A ride's circle ends on the heading it started with**: started away from the lens, it landed with her back to
+    it. Flown the other way round, she comes home toward the lens.
+  - **A flight eases off and onto the floor**: the climb's curve left at full speed and jumped the body two thirds of
+    a stud in a frame (`smooth.py` found it); it is eased, never faster than the ride's own climb.
+  - **A weapon with a splash aims as the game aims it** (the body near the aim whose splash reaches the most, led a
+    little): fixed aims missed a crowd walking up to her in the case, and it swung at her for eight seconds.
+  - **A big area is staged for its crowd**: the bottle's splash took the big potion's crowd too, and the case's
+    Cauldron ring (14 studs, most of the case) boiled the ride's crowd as it dropped in. Each blow gets a crowd of its
+    own, and a long blow (the ride) a trickle of bodies dropping in under it to the end.
+- **Round 2 of both (2026-12-09, the user: "most of the zombies stay still and wait to be killed, I don't like
+  that"; "make the animations smoother")**: no zombie stands waiting. A body goes after the hero from where it drops in
+  (`Zombies.Chase`: to `near`, then a creep into reach, then swings on its own beat, its goal kept on where the hero
+  is now); a crowd meant for a blow is put where it is *on its way through* that blow when the blow comes, and a move
+  aimed at a crowd follows it (the Grasp looks for its crowd again as the server does). A crowd that must not reach the
+  hero (Doomsday's, so its guards fight away from the ending's close shot) marches across the field, never stands. A
+  body walks on a velocity eased toward its goal (it never starts or stops in a frame), its walk clip at its speed over
+  its data's `BaseMovementSpeed` as the match plays it, turned the way it goes. One hit-stop a blow, never one a body
+  struck (a spike volley's or a sweep's read as stutter). Measured, not judged by eye: the hero's parts' change of speed
+  frame to frame and each zombie's, from the probe's log; a jump left is an impact (a landing, a weapon biting the
+  floor), never a start or a stop. The Lich's theatre scene ends in the middle of the case, as the Minotaur's does.
+
+- **Round 3 (2026-12-09, the user: the Gargoyle "stays still when the gargoyles do all the job and after that he
+  moves way too robotic in to be in the middle of the camera"; the Lich's ending "moves too much the head up and down
+  in its breath animation, it looks robotic", and its free arm should point at the ground "so the two are opened and
+  he is just floating"; "the Minotaur ghost axe hits the enemies but doesn't do anything to them")**:
+  - **The hero is never idle while what it summoned works**: the Gargoyle commands its woken statues (`Awaken`:
+    drifting out over the field and home, turned toward each crowd a statue is sent at, its free arm thrust at it), the
+    Lich strains against its burning ray (`Doomsday`: surges, a shiver, a sway, the head after the ray's far part).
+    Every scene was checked for stretches of 2 s or more with the hero still (the probe's log, limbs against the torso
+    plus the body's travel and turn).
+  - **A move that carries the hero is a flight, never a slide**: `Flight` (the Gargoyle's `Fly`, the Lich's `Glide`)
+    eases with no jerk at either end, rises and bows over an arc (`Rise`, `Bow`), leans into its acceleration and banks
+    into its speed sideways, and turns from early in a short hop (`TurnFrom`). **A move that ends writes where the hero
+    stops and faces** even when its last frame fell short of its end: `Fly` and `Glide` returned before writing the
+    way, so the ending turned the body back to the old way and round again (yaw 25 to 56 to 38 degrees in half a
+    second).
+  - **An ending's breath is in the chest, the head held near level against it** (the Lich's: one breath every 3 s, a
+    look every 6, a laugh in the shoulders; head pitch in the world within about 6 degrees, from a nod of 10 degrees
+    each laugh on a chest thrown back 6 more), with no jolt on a beat; both arms open, the free hand out and down at
+    the floor as the staff's arm is.
+  - **A show clears only the answers it gave** (`Routes.Off`, `Director.Clear`): every card show draws under caster id
+    1 and its zombies' -1001 on, and clearing an id on every module took the next page's answers when its show began
+    before the last page's stopped. The Minotaur's ghost axe landed with no `OnLanded` heard: nothing died.
+
+- **Round 4 (2026-12-09, the user: the Lich and Gargoyle "fly outside in a snap of the theatre and then come back to
+  the middle"; "the enemies in the theatre have no sounds, no hit, no growl"; a statue "keeps flying with nothing to
+  do"; "the Lich leaves a zombie get too close and hit him"; the ray fired "straight at a zombie and he just walks
+  through it nonchalant"; the Lich's shoulders "too much disconnected"; its left arm "just slides to where it should
+  be")**:
+  - **A scene's offset vector is listed with the ways** (`Show/init`'s `WAYS`): `Show.Placed` moves every other
+    Vector3 to the case's or the card's place, so a flight's `Bow` became a world position and threw the hero out and
+    back. Offline films do not place a scene: check a new key in the theatre (a client probe of the hero's distance from
+    the stage's middle) or by reading `Show.Placed`.
+  - **A world show's zombies are voiced as the match's are** (`TheatreController`'s `struck`, `swung`, `groan`, on
+    EnemiesController's numbers): `EnemyImpacts.PlayHit` / `PlayDeath` / `AddKills`, the data's own `Sounds` for the
+    idle groan and the swing's snarl (`TKit.Swung`), one hit and one death cry a frame. The old `"Enemies", "Kills"` was
+    a folder of bags and played nothing, and there was no cry, groan or snarl at all.
+  - **What a caster summoned never circles with nothing to do**: an awake statue with no crowd of its own goes home and
+    sits (joining another statue's crowd was tried: two coming down on one spot read as a mistake, round 5).
+  - **A blow deals what the game deals**: the ray hurts everything on its line and Dooms only what lives (a third Doomed
+    and unhurt walked on through the beam). **A crowd for the opening drops through the far hatch**: one through the
+    middle one reached the Lich before its first blow; and no body the hunters cannot finish is left for the ending.
+  - **R6 arms opened out leave a gap under the shoulder**: a hero that opens its arms says `ArmsIn` (`Hero`'s `armIn`:
+    the arm slid along the torso's side axis until its top's inner corner meets the torso, its turn kept).
+  - **A limb reaches its pose with the beat that puts the body there** (the free arm flung out and down with the
+    staff's drive, open by the bite), never eased in after it.
+
+- **Round 5 (2026-12-09, the user: the Lich's giant skeletons "have no zombies to kill"; the theatre's ending stays
+  "too long looking at the front, it should just change like 3s after it finished"; "the gargoyles at the final attack
+  at the same place"; at the Lich's end "some zombies spawn and they go in the opposite direction"; the Minotaur's axe
+  plant wants floor effects "just like the Lich's")**:
+  - **Every summoned hunter has its own crowd for all its time, measured** (the probe logs each guard's prey and each
+    statue's target; a guard with none, or two statues on one spot, is a staging bug): a guard pinned behind a ray
+    cannot cross it, so its crowd comes in once the ray is out, by its post; the case's ray is aimed into the back
+    corner so the front stays the other guard's; a statue per crowd, waves until the Awakening ends.
+  - **A crowd always comes the hero's way**: one marching off along the back read as lost. One meant to stay off the
+    hero comes in slowly and stops well short (`Near`), or walks across toward its side.
+  - **The theatre moves on 3 s after a class's ending** (`TheatreController`'s `AFTER_ENDING`, from `scene.Loop.From`);
+    the shark keeps its `AFTER_LOOP`. The theatre plays only offers the player does not own: a profile that owns a
+    bundle never sees its case show in a playtest.
+  - **A weapon planted in the floor at the ending lands as a blow** (the Minotaur's `minotaurFx.Blow`, sized for the body
+    as the Lich's staff's `lichFx.Blow`): each class's ending is checked against the others'.
+
+- **Round 6 (2026-12-09, the user: at the Lich's end "it stays alive one giant skeleton", the ray "aims too much at the
+  corner", the theatre's order is broken)**: a move whose summons outlive its caster's part runs on until the last of
+  them is done (the Doomsday move let go with the body, and a guard due to die a second later stood to the end); in a
+  small case a ray is drawn and dealt narrower (`Doomsday`'s `Half`) instead of turned off its line to clear room; the
+  theatre goes round its shows in order (Maps.md 14).
+
+- **Round 7 (2026-12-09, the user: a giant skeleton "slides onto the zombies and never reaches them to attack, it looks
+  too goofy")**: a hunter that cannot reach its prey (a guard behind its Lich's ray, which it keeps clear of) is never
+  sent after it: in the case each guard hunts its own side of the ray's line (`Doomsday`'s `OwnSide`) and each side has
+  crowds of its own, the back guard's in behind the line before the ray fires and through the left hatch after it. The
+  probe logs each guard's place, prey and blows: a guard moving for seconds with no blow is the fault.
 
 Not yet: the live scene has not been playtested (its lighting and a phone's cost with ~25 animated
 bodies in a ViewportFrame); the game's own `axeMotion` puts the pommel 0.65 into the chest after a slam (reported, not
@@ -14666,7 +14871,7 @@ the weapons screen's `Weapons.story.luau` with Gun FlareGun / DoubleAxe / Fireba
 - **Only the card is up**: the Gems counter goes too (the card sells for Robux), and comes back with the screen.
 - **Roblox's own marks stay flat** (Robux, and now Plus: U+E003 of Roblox's emoji font, `icons.py`'s `plus()`).
   `Components.Mark` draws either a Picture or a flat mark, so a chip, a tag or a slab's glyph can name "Plus".
-- The classes screen's slab of a class a bundle gives (MINOTAUR BUNDLE, STARTER PACK) opens the same card.
+- The classes screen's slab of a class a bundle gives (MINOTAUR BUNDLE, WITCH BUNDLE) opens the same card.
 - **A pass opens its own shop card the same way** (`Cards.Pass`, `IsBare`; VIP's across the row), set lower than a
   bundle's (`PASS_CARD_TOP`) so its price stands where theirs does: the painting's unlock opens the COLORS pass's
   (`ShopController.ShowOffer("Colors")`, 2026-12-07). Its face is paint chips in the swatches' colours rising through
@@ -14689,16 +14894,18 @@ DAILY, "the most satisfying and juicier it can be"; not Ballarc's kind (its own 
 | Screen | `LeaderboardController/Board` | the glass panel, `TabBar`, the rows in a `Scrollbar.Window`, the pinned own row |
 | Sign | `LeaderboardController/Sign` | the title running across the sign, lit over the bloom |
 | Statue | `LeaderboardController/Statue` | the #1's avatar on the plinth, its crown, the plaque |
-| Bench | `tools/uimatt/Leaderboard.story.luau` | Rest, Wake, Change, Weekly, Find, Empty, Loading; renders in `Assets/ui/leaderboards/preview` |
+| Bench | `tools/uimatt/Leaderboard.story.luau` | Rest, Change, Weekly, Find, Empty, Loading; renders in `Assets/ui/leaderboards/preview` |
 
 - **Built from the shared parts**: the board is a screen like any other (`Components.Panel` in the board's colour,
   `TabBar` with HALL OF FAME or RESETS IN at its right, the podium on `FlatSlab`s, the pinned row a pink `Slab` under
   the hand), drawn on a SurfaceGui in PlayerGui so its tabs and pinned row take clicks and touches.
-- **A board wakes as a player comes near** (the camera within 75 studs of the room): the sign flickers on as a neon
-  tube does (the tubes through `LocalTransparencyModifier`, the words through the SurfaceGui's Enabled), the tabs come
-  in as a screen's do, and the rows deal in from the right one after another, each number counting up as it lands,
-  ticking (rising in pitch) for the first ten on the board nearer the camera only, the podium landing with a small pop.
-  A pick deals again. Past 95 studs it sleeps and nothing on it is written.
+- **A board stands open, its rows settled; only a pick deals them in**: the rows slide in from the right one after
+  another, each number counting up as it lands, ticking (rising in pitch) for the first ten on the board nearer the
+  camera only, the podium landing with a small pop. Walking up to it plays nothing (2026-12-08, the user: it "does
+  its entrance animation every time I go around and it has sounds, it should not do that"; it used to wake with the
+  camera within 75 studs, the sign flickering on as a neon tube, the tabs coming in and the rows dealing in). The
+  camera within 75 studs of the room only runs its clocks (the countdown, the sign's light, the ticks); past 95 nothing
+  on it is written, and a deal that landed meanwhile plays no ticks late.
 - **A slide in is a decelerate with a fixed overshoot** (16 px): OutBack over 1100 px of travel threw every row a
   tenth of the board past its place and cut off its rank. A pop on a row 960 px wide is a few percent, never the 16%
   a card takes.
@@ -14713,8 +14920,6 @@ DAILY, "the most satisfying and juicier it can be"; not Ballarc's kind (its own 
   again every 9 to 15 s while near; a crown bobs over its head and pixels rise off the plinth.
 - **Everything drawn is made inside a `vide.mount`**: a board built outside one fails at its first derive ("cannot use
   derive() outside a stable or reactive scope"). The plaque is made in the same mount and parented by it.
-- **A flicker's last step is written however the frames fall**: stepped only inside its window, the frame after the
-  last dark step could land past it and left both signs dark (seen in the first playtest).
 
 ### Round 2 (2026-12-06): readable from the room, our own title, living statues
 
@@ -14779,3 +14984,115 @@ to pick from, the same on its offer card and its receipt, "the most satisfying a
   `<piece>Black` beside its `<piece>`.
 - Bench: `tools/uimatt/Shop.story.luau`, `Offer.story.luau` (Shark, SharkEnter) and the Receipt story (Shark
   Launcher), each with a `Shark` control.
+
+## Kill All The Monsters: the cosmetics locker (`EquipmentController/Locker`, 2026-12-08, rendered in rur, played in a Lobby playtest)
+
+The classes screen's COSMETICS tab, built from the approved mock (`tools/uimatt/Locker.story.luau`, PlanCosmetics.md
+section 4) out of the shared parts: the rail's cards and the grid's are `ItemCard`s, the slots too, the tabs a
+`TabBar`, ADJUST's rows the settings rows (`Controls.Slider`, `Reset`, `ResetSlab`), the stops and quick colours the
+gloss plates. Its rects are the mock's (`Locker/Bits.Layout`); the story of the built page is
+`tools/uimatt/Cosmetics.story.luau`, its renders `Assets/ui/equipment/preview/cosmetics/` (`render.sh [phone]`).
+
+- **One rig, and the avatar slides**: the tab change never swaps the avatar; on COSMETICS the dressing room's camera
+  eases so the avatar stands at the mock's stage middle (x 682), between the rail and the panel, and back to 960 on the
+  other tabs. The bar under it stands centred in three groups (`Locker/StageBar`): UNDO and REDO as 64 px square
+  marks, RANDOM and RESET worded, FRONT a square mark always there and dim while the avatar faces front; 22 px apart
+  in a group (a press's brackets), 64 between groups, about 710 px in all, clear of the rail's and the panel's
+  brackets (the user's pick of the mock's `Bar` variants, 2026-12-08: the old row of five worded plates was "a lot and
+  not really organized").
+- **The panel is never raised under the top bar** as the other pages' panels are (`panelTop.Lift`): it stands under
+  the COSMETICS tab, which a raised panel ran into at 1080.
+- **A gesture a change**: a look worn falls into its slot tile (flash, ring), the card's hanger is struck in from big,
+  the foot flashes, the avatar's piece drops on and it cheers; taken off, the tile's picture is flicked up and its +
+  stamps in (the + stands outside the moving picture, or it rose with it); a whole look changed (UNDO, RANDOM, RESET, an
+  outfit) falls into every tile and puffs the room (`dressingRoom.Swap`); RANDOM's dice tumble while every tile
+  flickers through what is owned; a paint pops its colour slot's chip and a quick colour throws a ring.
+- **A drag is shown every step and sent once** (the picker, MIDDLE, BLEND, ADJUST's sliders): the history takes the look
+  the drag started from as it ends.
+- **The worn hanger marks a look worn in any slot**; the brackets mark the picked one.
+- **Two colour slots a line**: a look has four colour slots at most, so the chips stand two across (138 x 44, 18 and
+  24 apart) and GRADIENT, TOP | BOTTOM, MIDDLE and BLEND fit over the foot; a chip shows a gradient's two colours.
+- TabBar's `Fill` now centres its tabs: three in a 700 px panel keep the 186 px least width, centred, never
+  left-heavy.
+- A module the locker requires that reaches a controller (witchFx, through fxBudget, GraphicsQualityController) is
+  required by the `PlayerScripts` path: by the `StarterPlayer` path the client failed to ignite ("already
+  registered").
+- **A change costs 3 ms, not 118** (LibMP, `performance/scripts/locker-spike-probe.luau`): a server answer writes a
+  source only when its bytes changed (a new owned table rebuilt the six ITEMS grids on every answer), and ADJUST moves
+  a look on the stage in place (`equipmentPieces.Readjust`: its weld and its size) instead of putting it on again,
+  which cloned and repainted it on every step of a drag.
+- **The hand turns the body anywhere between the rail and the panel** on COSMETICS (880 px round it, the stage's own
+  312 elsewhere: avatarTurntable's `GrabWidth`), the area following the body as it slides (`dressingRoom.Center`).
+- **The body turns to face the camera** as the camera slides aside for the locker (`dressingRoom.FaceYaw`, eased with
+  the slide: about 11 degrees at x 682), so it is never seen from its side.
+- **A page tab's own panels come and go** (`Parts.ModeShown`, `Parts.FadeGroup`): between EQUIPMENT and COSMETICS the old
+  panels lift off and fade, the new ones drop in and fade, each in a CanvasGroup no bigger than itself (its margin for
+  the glow and brackets); COSMETICS to and from CLASSES the same (`ClassesPageFrom`), while EQUIPMENT to and from
+  CLASSES stays at once (those panels are the classes page's to the px).
+- **A drag's gestures wait for the release** (`TChange.IsDone`): the picker repaints the look at once, but the chip's
+  pop, the slot's flash, the paint wave and the knock come as the colour is let go.
+- **The turn the player left is kept**: the stage's cheer never flicks the body back round (`IsTurnKept`), and on
+  COSMETICS the body stays where the hand lets it go (turntable's `KeepsTurn`, the user's, 2026-12-08: "I want to see
+  the back of the player ... to make better the fit, but it still goes back"): a throw coasts to a stop, a click cheers
+  without the whole turn, the pad's stick stops where let go. FRONT (lit only while the body is turned off the front)
+  glides it back the shortest way (`turntable.Home`), and so does leaving COSMETICS for EQUIPMENT.
+- **A double press on a slot tile takes off what it wears**, as a second press on its card does.
+- **One rig a look on a stage** (`EquipmentWearController.Stage(copy, lookId, pieces)`), made once the look has landed:
+  one rig over every piece let the Phylactery weld the horns to the root (into the body), let a rig hold the wings in
+  place while one piece fell, and changing anything restarted every idle.
+- **An outfit's picture stands its copy in a WorldModel** (welds solved; in a bare viewport every piece stayed where it
+  was cloned) and is framed on the body, never its bounds, inside the card's room.
+- **Exact numbers, a reset each, the colours picked last, an outfit pressed twice** (2026-12-09, the user: "what if I
+  want to put an exact number ... reset the gradient middle / blend ... make all bone the exact same colour ... save on
+  an empty slot and wear with a double tap", all to work on a phone and a pad). Renders: `Assets/ui/equipment/preview/
+  locker/fields/` (Colors, Adjust, Outfits, each `-phone` at 0.566).
+  - **A value is a field** (`Locker/Bits.NumberField`: ADJUST's rows, MIDDLE and BLEND): its number on a small dark
+    plate with a faint pink edge, a TextBox over it. A click, a tap (the phone's keyboard) or the pad's A (a console's
+    keyboard) types it, the number picked whole; Enter or leaving sets it, held to 0-100; anything but digits is
+    refused as it is typed and an empty field keeps the value. No brackets: in a 56 px row they stood over its edges.
+    The settings slider writes no value of its own beside it (`Controls.Slider`'s `hasValue`).
+  - **On a pad the field is the row's stop**: a TextBox is no GuiButton, so the List never takes it out of reach; its
+    left and right are its own (`NextSelectionLeft` / `Right` itself) and step it by one, a beat and then 20 a second
+    while held (`GamepadController.HeldDirection`, which SettingsController's slider rows read too), shown every step
+    and sent once let go; Y sends it home (`EquipmentController.ResetPicked`, the reset beside it wearing Y), and the
+    slider's knob grows while the field is picked. GRADIENT's switch and TOP | BOTTOM are in the pad's list
+    (`GradientRows`); before this a pad could not turn a gradient on.
+  - **MIDDLE and BLEND have their reset**, ADJUST's own at 0.8, gold while the value is off its default (50 and 100:
+    `ColorsCore.DEFAULT_MIDDLE` / `DEFAULT_BLEND`). Their row: the word 84 px, the track what is left, the field 52 x 36,
+    the reset; rows 50 apart.
+  - **RECENT**: a third row under the quick colours, the stopwatch and the last five colours picked (a drag let go,
+    a quick colour, a recent one), newest first; one picked again keeps its place, so a chip never moves under the
+    finger. Before any pick it starts with the colours the looks owned are saved in, so the bone of one look is one
+    press away on the next. Kept for the visit to the game, not saved (`EquipmentController`'s `RecentColors`). The
+    square came down 196 -> 176 to fit the row over the foot.
+  - **An outfit card pressed twice** (a double click or tap, the pad's A twice, `Hand.Doubled`) wears its outfit, or
+    on an empty one saves the look worn into it; it never saves over a saved one, which only the foot's SAVE OVER does
+    (the user's "the wear has priority").
+
+## Kill All The Monsters: the theatre's hologram and marquee (`TheatreController/Screens`, 2026-12-08)
+
+The SHOP theatre's surfaces (Maps.md section 14), one vide mount of three SurfaceGuis in PlayerGui. The user's round
+one: prompts were wrong for switching and buying ("more like the leaderboard"), the UI belongs on the glass "like
+holographic", the title on a black plate was "underwhelming", and the show's sound must be off until asked.
+
+- **The hologram** (the middle pane's invisible `Hologram` part, 60 design px a stud): arrows either side switch shows
+  (frosting the glass first), BUY with the Robux price under the show (OWNED once it is, unpressable), dots for which
+  show of how many, and the sound toggle in the top right corner (the Music picture struck through while off: the
+  rendered speaker icons, `sound_on` and `sound_off` in STYLE.md, wait for Codex's login). Lit as a projection in the
+  house's shapes (round three: rounded panes and round dots were "too rounded" for the UI's style): square panes of the
+  show's colour at 0.74 rimmed bright, each button in the UI's own corner brackets (`Components.Brackets`, opening
+  with the hand's rise) and the whole projection in a big set of them, square dots, a scan line down it, a CanvasGroup
+  fading in from dark with each show (0.45 s, the marquee and backdrop under a cover of ink: round four, the user did
+  not like a tube's stutter on each change). Each piece presses as the leaderboard's own row does (`Hand.React("Operate")`,
+  `Components.ButtonSounds`).
+- **The marquee** is the header's whole front (round three: "take all horizontal and vertical space of the bar"): the
+  offer's own shop card face (the card's theme, moving) under a shade, the offer's name alone in one size, 0.7 of the
+  face's height (no "BUNDLE", and "SHARK LAUNCHER" both words alike), white rimmed in the show's colour with the class's
+  mark either side and a light crossing it. NOW SHOWING and FEATURED were taken off.
+- **Drawn offline** by `tools/uimatt/Theatre.story.luau` (the marquee and the hologram laid flat at their canvases;
+  renders in `Assets/ui/theatre/preview/`): Screens takes the shop's card faces as an argument (`TFaces`), so the story
+  needs no shop controller. **The backdrop** in the back wall's niche is the same face, dimmed
+  (Brightness 0.7: at full light it was a flat sheet the show was lost against), the offer's mark faint and bobbing.
+- **Simulated input never reaches a SurfaceGui** (the leaderboard's own row did not take it either, 2026-12-08), so the
+  hologram's presses are checked by a player's hand, not by the Studio MCP.
+

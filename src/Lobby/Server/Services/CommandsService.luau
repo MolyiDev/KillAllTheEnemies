@@ -19,7 +19,7 @@ local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -73,13 +73,13 @@ end
 -- The gives and clears below change the profile's draft only: `commit` writes and saves them, so a command that does
 -- several is still one write and one save.
 
--- Owns `target`'s guns (a lowercased EGunsIds key, or all) at the top level. Returns how many changed.
+-- Owns `target`'s guns (a lowercased EWeaponsIds key, or all) at the top level. Returns how many changed.
 local function giveGuns(profile: TProfile.TProfile, target: string): number
 	local owned = profile.Loadout.Owned
 	local given = 0
-	for name, gunId in EGunsIds :: { [string]: number } do
+	for name, gunId in EWeaponsIds :: { [string]: number } do
 		if target ~= ALL and string.lower(name) ~= target then continue end
-		local gun = DataCore.Guns.ById[gunId]
+		local gun = DataCore.Weapons.ById[gunId]
 		if not gun or owned[gun.Name] == LoadoutCore.MAX_LEVEL then continue end
 		owned[gun.Name] = LoadoutCore.MAX_LEVEL
 		given += 1
@@ -93,13 +93,13 @@ local function clearGuns(profile: TProfile.TProfile)
 	profile.Loadout = { Owned = {}, Equipped = {} }
 end
 
--- Owns the skin named `look`, whatever its case, of the gun named `target` (a lowercased EGunsIds key) and holds the
+-- Owns the skin named `look`, whatever its case, of the gun named `target` (a lowercased EWeaponsIds key) and holds the
 -- gun in it; for nil, holds it in its own look again.
 local function skinGun(target: string, look: string?)
 	local player = getContextPlayer()
 	local gun: TData.TGun? = nil
-	for name, gunId in EGunsIds :: { [string]: number } do
-		if string.lower(name) == target then gun = DataCore.Guns.ById[gunId] end
+	for name, gunId in EWeaponsIds :: { [string]: number } do
+		if string.lower(name) == target then gun = DataCore.Weapons.ById[gunId] end
 	end
 	if not player or not gun then return end
 
@@ -157,7 +157,7 @@ end
 local function giveEquipment(profile: TProfile.TProfile): number
 	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
 	local given = 0
-	for _, item in DataCore.Equipment.All do
+	for _, item in DataCore.Equipment.Every do
 		if EquipmentCore.IsOwned(save, item) then continue end
 		save.Owned[item.Name] = true
 		given += 1
@@ -185,7 +185,7 @@ end
 local function syncAll(player: Player)
 	syncGuns(player)
 	syncClasses(player)
-	EquipmentService.Sync(player)
+	EquipmentService.Reload(player)
 end
 
 -- Runs `mutate` on the command player's profile as one write and one save, then `sync` (when the change needs one)
@@ -227,36 +227,36 @@ local function clearAll(profile: TProfile.TProfile)
 	clearEquipment(profile)
 end
 
--- `weapons give <gun|all>` owns guns at the top level; `weapons clear` takes the loadout back to a new player's;
--- `weapons skin <gun> [look]` owns one of a gun's skins (TData.TGunSkin) and holds the gun in it, or holds it in its
+-- `weapon give <weapon|all>` owns weapons at the top level; `weapon clear` takes the loadout back to a new player's;
+-- `weapon skin <weapon> [look]` owns one of a weapon's skins (TData.TGunSkin) and holds the weapon in it, or holds it in its
 -- own look without one.
-local function registerWeapons()
-	Conch.register("weapons", {
+local function registerWeapon()
+	Conch.register("weapon", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself guns at the top level, or clear the loadout back to a new player's.",
+		description = "Give yourself weapons at the top level, clear the loadout, or wear a skin (the match holds them).",
 		arguments = function()
 			return args.overload({
 				{
-					description = "Give a gun, or all",
-					arguments = { args.literal("give"), CommandTypes.gunOrAll("gun", "The gun, or all.") },
+					description = "Give a weapon, or all",
+					arguments = { args.literal("give"), CommandTypes.weaponOrAll("weapon", "The weapon, or all.") },
 				},
 				{
-					description = "Clear your guns",
+					description = "Clear your weapons",
 					arguments = { args.literal("clear") },
 				},
 				{
-					description = "Own one of a gun's skins and hold it in it, or hold it in its own look",
+					description = "Own one of a weapon's skins and hold it in it, or hold it in its own look",
 					arguments = {
 						args.literal("skin"),
-						CommandTypes.gunName("gun", "The gun."),
-						args.optional(args.string("look", "The skin's name (the gun's own look without one).")),
+						CommandTypes.weaponName("weapon", "The weapon."),
+						args.optional(args.string("look", "The skin's name (the weapon's own look without one).")),
 					},
 				},
 			})
 		end,
 		callback = function(verb: string, target: string?, look: string?)
 			if verb == "clear" then
-				if commit(clearGuns, syncGuns) then Conch.log("normal", "Guns cleared.") end
+				if commit(clearGuns, syncGuns) then Conch.log("normal", "Weapons cleared.") end
 				return
 			end
 
@@ -269,7 +269,7 @@ local function registerWeapons()
 			local isDone = commit(function(profile)
 				given = giveGuns(profile, target or ALL)
 			end, syncGuns)
-			if isDone then Conch.log("normal", `Gave {given} gun(s).`) end
+			if isDone then Conch.log("normal", `Gave {given} weapon(s).`) end
 		end,
 	})
 end
@@ -328,11 +328,11 @@ local function registerClasses()
 	})
 end
 
--- `unlock all` gives every gun, class and piece of equipment; `unlock clear` takes all three back to a new player's.
+-- `unlock all` gives every weapon, class and piece of equipment; `unlock clear` takes all three back to a new player's.
 local function registerUnlock()
 	Conch.register("unlock", {
 		permissions = { PERMISSION_DEV },
-		description = "Unlock every gun, class and piece of equipment, or clear them back to a new player's.",
+		description = "Unlock every weapon, class and piece of equipment, or clear them back to a new player's.",
 		arguments = function()
 			return args.overload({
 				{
@@ -347,7 +347,7 @@ local function registerUnlock()
 		end,
 		callback = function(verb: string)
 			if verb == "clear" then
-				if commit(clearAll, syncAll) then Conch.log("normal", "Guns, classes and equipment cleared.") end
+				if commit(clearAll, syncAll) then Conch.log("normal", "Weapons, classes and equipment cleared.") end
 				return
 			end
 
@@ -358,7 +358,7 @@ local function registerUnlock()
 				pieces = giveEquipment(profile)
 			end, syncAll)
 			if isDone then
-				Conch.log("normal", `Gave {guns} gun(s), {classes} class(es) and {pieces} piece(s) of equipment.`)
+				Conch.log("normal", `Gave {guns} weapon(s), {classes} class(es) and {pieces} piece(s) of equipment.`)
 			end
 		end,
 	})
@@ -563,7 +563,7 @@ end
 
 CommandsService.OnStart = function()
 	registerGems()
-	registerWeapons()
+	registerWeapon()
 	registerClasses()
 	registerUnlock()
 	registerQuest()

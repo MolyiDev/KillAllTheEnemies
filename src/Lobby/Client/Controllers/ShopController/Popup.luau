@@ -255,8 +255,9 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	local isPass = offer ~= nil and offer.Section == "Passes"
 	-- VIP's card is drawn across the row, as in the shop.
 	local isWidePass = isPass and key == "Vip"
-	local size = if isFeatured
-		then Cards.Layout.FEATURED
+	local size = if Cards.HasPage(key)
+		then Cards.HeroSize()
+		elseif isFeatured then Cards.Layout.FEATURED
 		elseif isWidePass then Cards.Layout.PASS_WIDE
 		elseif isPass then Cards.Layout.PASS
 		else Cards.Layout.BUNDLE
@@ -294,7 +295,7 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	local row = Vector2.new(Layout.WIDTH / 2, top + size.Y + Layout.ROW_GAP)
 	-- Its particles: a gun's by how it hurts (its first damage kind), a bundle's its own; thrown off the card as it
 	-- lands, and off GET PLUS as the player becomes a member.
-	local data = if gunId then DataCore.Guns.ById[gunId] else nil
+	local data = if gunId then DataCore.Weapons.ById[gunId] else nil
 	local theme = Motes.ThemeOf(if data then data.Kinds[1] elseif key == SHARK then Parts.SharkLook().Motes else key)
 	local bursts: { Motes.TBurst } = {
 		{

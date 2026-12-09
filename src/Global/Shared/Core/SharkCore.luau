@@ -101,6 +101,10 @@ export type TRun = {
 	Along: { number },
 	Length: number,
 	Bite: Vector3,
+	-- Stopped by a wall: the point it met on the wall's face and the face's normal (toward where it came from), which
+	-- its nose goes on into; nil for a dive into the floor.
+	WallAt: Vector3?,
+	WallNormal: Vector3?,
 	IsGiant: boolean,
 	LeaveAt: number,
 	BiteAt: number,
@@ -232,6 +236,7 @@ function SharkCore.Run(gun: TData.TGun, origin: Vector3, aimPoint: Vector3, coun
 	points[1], along[1] = start, 0
 	local length = 0
 	local bite = entry
+	local wallAt, wallNormal = nil, nil
 	for index = 1, Tune.SAMPLES do
 		local t = index / Tune.SAMPLES
 		local u = 1 - t
@@ -252,6 +257,7 @@ function SharkCore.Run(gun: TData.TGun, origin: Vector3, aimPoint: Vector3, coun
 			length += (stop - last).Magnitude
 			points[index + 1], along[index + 1] = stop, length
 			bite = floorUnder(cast, stop, stop.Y + 1) or Vector3.new(stop.X, stop.Y - 1, stop.Z)
+			wallAt, wallNormal = hit.Position, hit.Normal
 			break
 		end
 		length += (point - last).Magnitude
@@ -265,6 +271,8 @@ function SharkCore.Run(gun: TData.TGun, origin: Vector3, aimPoint: Vector3, coun
 		Along = along,
 		Length = length,
 		Bite = bite,
+		WallAt = wallAt,
+		WallNormal = wallNormal,
 		IsGiant = isGiant,
 		LeaveAt = Tune.RELEASE,
 		BiteAt = biteAt,

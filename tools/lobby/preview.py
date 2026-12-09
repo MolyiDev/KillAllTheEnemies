@@ -3,7 +3,8 @@
     python3 tools/lobby/preview.py render lobby.json out/          the place as dumped, from the cameras below
     python3 tools/lobby/preview.py render lobby.json out/ --range range.json --cameras '[{...}]' --size 1280x720
 `--range` swaps Range.Hall and Range.Door for tools/lobby/range.py's output, and `--leaderboards` the LEADERBOARDS
-room's boards for tools/lobby/leaderboards.py's, so a change is seen before it is pushed. Meshes and textures are fetched once through Open Cloud (ROBLOX_OPEN_CLOUD_KEY in .env) into
+room's boards for tools/lobby/leaderboards.py's, and `--theatre` the SHOP room's counter and dressing for
+tools/lobby/theatre.py's case and keepers, so a change is seen before it is pushed. Meshes and textures are fetched once through Open Cloud (ROBLOX_OPEN_CLOUD_KEY in .env) into
 research/LobbyAssets: ror cannot download a private asset itself. SurfaceGui text is not drawn. The dump reads the
 playtest's server through Studio's MCP server (tools/studio_mcp.py); it never starts one."""
 import glob
@@ -66,6 +67,46 @@ def with_leaderboards(entries, generated):
     return with_swap(entries, "Lobby.Map.Buildings.LEADERBOARDS", ("leaderboards", "Boards"), generated)
 
 
+# The dump with the SHOP room's counter and the dressing behind its glass replaced by tools/lobby/theatre.py's
+# Theatre (theatre_push.py takes the same pieces out of the place).
+def with_theatre(entries, generated):
+    shop = "Lobby.Map.Buildings.SHOP"
+    entries = with_swap(entries, shop, ("counter", "Theatre"), [])
+    behind = set()
+    for i, entry in enumerate(entries):
+        parent = entry["p"]
+        if parent and entries[parent - 1]["n"] == "extra" and "cf" not in entry:
+            parts = [e for e in entries if e["p"] == i + 1 and "cf" in e]
+            if parts and parts[0]["cf"][2] > THEATRE_GLASS_Z:
+                entry["n"] = "behind_glass"
+    entries = with_swap(entries, shop + ".extra", ("behind_glass",), [])
+    # The room's back wall (the case runs on past it) and the ceiling lamps over the stage.
+    for i, entry in enumerate(entries):
+        parent = entry["p"]
+        if not parent or "cf" in entry:
+            continue
+        holder = entries[parent - 1]["n"]
+        inside, zs = {i + 1}, []
+        for k, e in enumerate(entries):
+            if e["p"] in inside:
+                inside.add(k + 1)
+                if "cf" in e:
+                    zs.append(e["cf"][2])
+        middle = sum(zs) / len(zs) if zs else 0
+        if holder == "Building" and entry["n"] == "wall" and middle > THEATRE_BACK_WALL_Z:
+            entry["n"] = "behind_glass"
+        elif holder == "Lamps" and middle > THEATRE_GLASS_Z:
+            entry["n"] = "behind_glass"
+    entries = with_swap(entries, shop + ".Building", ("behind_glass",), [])
+    entries = with_swap(entries, shop + ".Building.Lamps", ("behind_glass",), [])
+    return with_swap(entries, shop, (), generated)
+
+
+# What theatre_push.py removes from the SHOP's dressing: anything standing behind the case's glass (z over it).
+THEATRE_GLASS_Z = 35.6
+THEATRE_BACK_WALL_Z = 57.0
+
+
 # The dump with `holder`'s children named in `names` (and theirs) dropped and `generated` (parents 0 = holder) added.
 def with_swap(entries, holder_path, names, generated):
     def path(index):
@@ -111,6 +152,8 @@ def render(source, out, options):
     data = json.load(open(source))
     if "--range" in options:
         data["list"] = with_range(data["list"], json.load(open(options["--range"])))
+    if "--theatre" in options:
+        data["list"] = with_theatre(data["list"], json.load(open(options["--theatre"])))
     if "--leaderboards" in options:
         data["list"] = with_leaderboards(data["list"], json.load(open(options["--leaderboards"])))
     fetch(data["list"])

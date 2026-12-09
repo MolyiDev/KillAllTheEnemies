@@ -37,12 +37,19 @@ export type TStatue = {
 	WardId: number?,
 	-- Its spot held while it falls (nil once it stands, or with nowhere to stand).
 	HoldId: number?,
+	-- Its ward's health as it stands and what it stood with (the field takes each bite's share off its own copy: this
+	-- one is kept by the same bites, for what every client draws), and the step of it they were last told.
+	Health: number,
+	MaxHealth: number,
+	WornStep: number,
 	-- Awake (Awakening's): what it is doing, since and until when, the floor point it is over (its air place) and the
 	-- spot it is going for; nil while it stands as stone.
 	Move: TMove?,
 	MoveAt: number,
 	MoveUntil: number,
 	Air: Vector3,
+	-- Where its flight left from (a Fly's Air is where it goes).
+	AirFrom: Vector3,
 	Target: Vector3?,
 	-- The Awakening it wakes for: its ability, when it ends, and its caster's character.
 	Awakening: TData.TAbility?,
@@ -56,6 +63,8 @@ local Tune = table.freeze({
 	-- A point this far outside a statue's outline or over its top is still on it (the client's hit, rounded on the
 	-- wire).
 	ON_MARGIN = 0.3,
+	-- Every client is told its health in this many steps (each a darker stone).
+	WORN_STEPS = 20,
 })
 
 local statues: { [number]: TStatue } = {}
@@ -68,6 +77,8 @@ local biters: { Types.TBody } = {}
 -- The pair handed out by the last TakeBites, swapped with the live pair each call.
 local takenStatues: { TStatue } = {}
 local takenBiters: { Types.TBody } = {}
+-- Each owner's last Stone Ward (at its level), for statues an Awakening drops for them.
+local lastWard: { [Player]: TData.TAbility } = {}
 
 -- Statue `id`, if it stands (or falls).
 function Statues.Get(id: number): TStatue?
@@ -108,6 +119,63 @@ function Statues.IsStone(statue: TStatue): boolean
 	return statue.IsDown and statue.Move == nil
 end
 
+-- The floor point `statue` is over at the field's clock `now`: its plinth's foot as stone, and in the air where its
+-- move has it (a flight eased from where it left, a swoop on the clip's own travel, a settle coming down onto its
+-- plinth), as every client draws it give or take its springs.
+function Statues.Where(statue: TStatue, now: number): Vector3
+	local move = statue.Move
+	if not move or move == "Wake" then return statue.At end
+	if move == "Fly" then
+		local share = math.clamp((now - statue.MoveAt) / math.max(statue.MoveUntil - statue.MoveAt, 1e-3), 0, 1)
+		return statue.AirFrom:Lerp(statue.Air, share)
+	elseif move == "Swoop" then
+		local target = statue.Target
+		if not target or statue.HasStruck then return statue.Air end
+		return statue.Air:Lerp(target, GargoyleCore.SwoopTravel(now - statue.MoveAt))
+	elseif move == "Settle" then
+		local share = math.clamp((now - statue.MoveAt) / GargoyleCore.BEATS.SettleTouch, 0, 1)
+		return statue.Air:Lerp(statue.At, share)
+	end
+
+	return statue.Air
+end
+
+-- `owner`'s last Stone Ward, at the level they cast it; nil before their first.
+function Statues.WardOf(owner: Player): TData.TAbility?
+	return lastWard[owner]
+end
+
+-- Every client told `statue`'s health when it has moved a step (StatueWorn: what is left, of 255).
+local function tellWorn(statue: TStatue)
+	local share = if statue.MaxHealth > 0 then math.clamp(statue.Health / statue.MaxHealth, 0, 1) else 1
+	local step = math.ceil(share * Tune.WORN_STEPS)
+	if step == statue.WornStep then return end
+	statue.WornStep = step
+	ServerNetworkAbilities.StatueWorn.FireAll(statue.Id, math.floor(step / Tune.WORN_STEPS * 255 + 0.5))
+end
+
+-- `statue`'s health back to what it stood with.
+function Statues.Restore(statue: TStatue)
+	local wardId = statue.WardId
+	if not wardId then return end
+	Field.Get().RestoreWard(wardId)
+	statue.Health = statue.MaxHealth
+	tellWorn(statue)
+end
+
+-- `amount` of `statue`'s health given back, never past what it stood with (a Witch's heal). False when it stands
+-- whole, or not at all.
+function Statues.Heal(statue: TStatue, amount: number): boolean
+	local wardId = statue.WardId
+	if not wardId or statues[statue.Id] ~= statue or statue.Health >= statue.MaxHealth or amount <= 0 then
+		return false
+	end
+	Field.Get().HealWard(wardId, amount)
+	statue.Health = math.min(statue.Health + amount, statue.MaxHealth)
+	tellWorn(statue)
+	return true
+end
+
 -- A statue breaks (`isQuiet`: it only goes, a new run's or a leaver's): its ward comes down and every client sees it
 -- crumble where it draws it, on its plinth or in the air.
 function Statues.Remove(statue: TStatue, isQuiet: boolean)
@@ -141,6 +209,8 @@ local function onBitten(statue: TStatue, biter: Types.TBody, damage: number): nu
 		bitten[#bitten + 1] = statue
 		biters[#biters + 1] = biter
 	end
+	statue.Health = math.max(statue.Health - damage, 0)
+	if statue.Health > 0 then tellWorn(statue) end
 	return damage
 end
 
@@ -156,8 +226,9 @@ function Statues.Stand(statue: TStatue)
 	end
 	-- Grown with the wave's blows, so a statue stands as long against a late crowd as an early one.
 	local health = (statue.Ability.Health or 1) * field.WaveScale()
+	statue.Health = health
+	statue.MaxHealth = health
 	statue.WardId = field.PlaceWard(
-		statue.Owner,
 		holdId,
 		GargoyleCore.HEIGHT,
 		health,
@@ -191,6 +262,7 @@ function Statues.Drop(
 	repeat
 		nextId = nextId % IDS + 1
 	until not statues[nextId]
+	lastWard[owner] = ability
 
 	local statue: TStatue = {
 		Id = nextId,
@@ -203,10 +275,14 @@ function Statues.Drop(
 		IsDown = false,
 		WardId = nil,
 		HoldId = Field.Get().HoldWard(at, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw),
+		Health = 0,
+		MaxHealth = 0,
+		WornStep = Tune.WORN_STEPS,
 		Move = nil,
 		MoveAt = now,
 		MoveUntil = now,
 		Air = at,
+		AirFrom = at,
 		Target = nil,
 		Awakening = nil,
 		AwakeUntil = 0,
@@ -234,11 +310,17 @@ function Statues.Clear()
 	table.clear(biters)
 end
 
+-- `owner`'s statues break (`isQuiet`: they only go).
+function Statues.RemoveOf(owner: Player, isQuiet: boolean)
+	for _, statue in statues do
+		if statue.Owner == owner then Statues.Remove(statue, isQuiet) end
+	end
+end
+
 -- `player`'s statues go (they left).
 function Statues.PlayerLeft(player: Player)
-	for _, statue in statues do
-		if statue.Owner == player then Statues.Remove(statue, true) end
-	end
+	Statues.RemoveOf(player, true)
+	lastWard[player] = nil
 end
 
 return Statues

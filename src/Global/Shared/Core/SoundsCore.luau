@@ -38,7 +38,7 @@ local MUFFLE_OUT = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirectio
 -- water (an execution's slow beats, a boss's fall; the previews they were picked from, 2026-11-28).
 local DULLED = table.freeze({ HighGain = -20, MidGain = -4, LowGain = -2 })
 
-type TSoundPool = {
+export type TSoundPool = {
 	Sounds: { Sound },
 	Index: number,
 	Size: number,

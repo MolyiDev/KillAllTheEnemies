@@ -13,6 +13,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local BossIntroService = require(script.Parent.BossIntroService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -252,7 +253,7 @@ local function fight()
 	-- Reaching a round is recorded too: the hard map's gate may be set on reaching rather than clearing (GDD 8).
 	local key = RoundService.RecordKey
 	for _, player in Players:GetPlayers() do
-		if lateJoiners[player] then continue end
+		if lateJoiners[player] or runCheats.IsMarked(player) then continue end
 		DatabaseService.Update(player, function(profile)
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			if record.HighestReached >= round then return false end
@@ -303,6 +304,13 @@ end
 function RoundService.EndRest()
 	if RoundService.State ~= ERoundState.Resting then return end
 	RoundService.Prepare(RoundService.Round)
+end
+
+-- The console's `nextwave`: the next wave opens now, with no countdown. One being fought stays open beside it, as a
+-- skip leaves it.
+function RoundService.StartNext()
+	if RoundService.State == ERoundState.Fighting then RoundService.Prepare(RoundService.Round + 1) end
+	if RoundService.State == ERoundState.Preparing then fight() end
 end
 
 -- The next countdown waits `seconds` longer than its own length, for whatever a clear's listener has put in front of
@@ -383,6 +391,23 @@ function RoundService.Stop()
 	wayDoneRound = 0
 	prepareHoldSeconds = 0
 	setRestOwed(false)
+end
+
+-- The console's `wave`: the run goes on from `round`'s countdown, every wave before it counted as cleared (unpaid) and
+-- its kills made on the way to the next boss. The caller clears the bodies first (EnemiesService.ClearAll).
+function RoundService.JumpTo(round: number)
+	RoundService.Stop()
+	RoundService.LastCleared = round - 1
+	local bossRound = RoundCore.BossRoundOf(round)
+	wayDoneRound = bossRound - RoundCore.BOSS_EVERY
+	local playerCount = #Players:GetPlayers()
+	for skipped = wayDoneRound + 1, round - 1 do
+		local size = RoundCore.GetCount(skipped, playerCount)
+		roundSizes[skipped] = size
+		wayKills[bossRound] = (wayKills[bossRound] or 0) + size
+	end
+
+	RoundService.Prepare(round)
 end
 
 -- The highest floor at (x, z) the player's field reaches: a roof, a canopy or a ledge nothing climbs to would hold the
@@ -508,6 +533,8 @@ local function payClear(round: number)
 		local paidGems = EconomyService.AddGameplayGems(player, gems)
 		local paidXp = xpPercent
 		local isLate = lateJoiners[player] == true
+		-- A run with console commands in it opens difficulties as any does, but writes no record.
+		local isMarked = runCheats.IsMarked(player)
 		DatabaseService.Update(player, function(profile)
 			paidXp = xpPercent * ShopCore.RunXpScale(profile)
 			profile.Xp += paidXp
@@ -517,10 +544,12 @@ local function payClear(round: number)
 			end
 			if isLate then return true end
 
-			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
-			record.HighestCompleted = math.max(record.HighestCompleted, round)
-			record.HighestReached = math.max(record.HighestReached, round)
-			profile.Records[key] = record
+			if not isMarked then
+				local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
+				record.HighestCompleted = math.max(record.HighestCompleted, round)
+				record.HighestReached = math.max(record.HighestReached, round)
+				profile.Records[key] = record
+			end
 
 			local difficultyBest = profile.DifficultyBest or {}
 			difficultyBest[difficultyKey] = math.max(difficultyBest[difficultyKey] or 0, round)

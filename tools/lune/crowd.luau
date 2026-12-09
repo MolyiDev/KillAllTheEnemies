@@ -25,7 +25,7 @@
 -- The Hand Crossbow's bolt (TGun.Stick) is a shot that flies and sticks in the body it stops in, dealt as WeaponService's
 -- stuck bolts are on CrossbowCore's numbers: the body takes the shot's Damage when it gets there, and Fuse seconds after
 -- the first bolt went into it every bolt in it blows as one, where it stands or where it fell.
--- The Poison Flask (TGun.Spell "Flask") is dealt as WeaponService/Spells/Flask deals it on FlaskCore's numbers: thrown
+-- The Potion Flask (TGun.Spell "Flask") is dealt as WeaponService/Spells/Flask deals it on FlaskCore's numbers: thrown
 -- at the nearest body, it breaks where that body stood after its release and flight, everything within SplashRadius
 -- takes Damage, and its puddle lies there, every body standing in any puddle taking one tick each FlaskCore TICK.
 -- The Boombox (TGun.Spell "Beat") is dealt as WeaponService/Spells/Beat deals it on BoomboxCore's numbers: the player
@@ -79,6 +79,8 @@ local Vector3 = roblox.Vector3
 local KNOCKBACK_MIN_SHARE = 0.25
 local BLAST_SHOVE_EDGE = 0.5
 local OVERKILL_RATIO = 4
+-- A Potion Flask's thrower (FlaskCore.PotionOf's seed), its run's seed added so each run throws its own bag.
+local FLASK_SEED = 1000
 local HURT_WINDOW = 0.35
 -- The Harpoon Gun is aimed this far past the body nearest: the crosshair on a body meets the floor behind it.
 local AIM_PAST = 4
@@ -119,6 +121,8 @@ return function(H)
 	local HarpoonTune = HarpoonCore.Tune
 	local SharkCore = H.require("ReplicatedStorage/GlobalShared/Core/SharkCore")
 	local SharkTune = SharkCore.Tune
+	local FrogCore = H.require("ReplicatedStorage/GlobalShared/Core/FrogCore")
+	local FrogTune = FrogCore.Tune
 	local SkullStaffCore = H.require("ReplicatedStorage/GlobalShared/Core/SkullStaffCore")
 	local Skull = SkullStaffCore.Tune
 	local BoulderCore = H.require("ReplicatedStorage/GlobalShared/Core/BoulderCore")
@@ -309,7 +313,7 @@ return function(H)
 		local spells = {}
 		-- The Hand Crossbow's stacks by the body their bolts are in (each also in spells, as Kind "Stack").
 		local stacks = {}
-		-- The Poison Flask's puddles lying ({ X, Z, EndAt }), all dealing on one beat.
+		-- The Potion Flask's puddles lying ({ X, Z, EndAt, Radius, Damage, Marks, Blow, Ticks }), all dealing on one beat.
 		local puddles = {}
 		local nextTickAt = 0
 		local stepNow = 0
@@ -319,10 +323,8 @@ return function(H)
 		-- TICK. A fire that travels is the same fire with the time it has left: each tick it catches the bodies within
 		-- the mark's Catch of a burning one (gathered first: one body a tick, as the server's), and a body that dies
 		-- burning passes it to the nearest body within its Spread that is not burning.
-		local burnMark = nil
-		for _, mark in gun.Marks or {} do
-			if mark.Debuff == "Burn" then burnMark = mark end
-		end
+		-- Each fire keeps its own reach (a body's burnCatch, burnSpread), as DebuffsService's state does, since a Potion
+		-- Flask's marks change throw to throw.
 		local burning = {}
 		local nextBurnAt = 0
 		-- The gun's own chill (TGun.Marks), laid as DebuffsService lays it: each hit on a body that lives builds it by the
@@ -330,13 +332,16 @@ return function(H)
 		-- brittle (every blow on it times BRITTLE_SCALE) for BRITTLE_SECONDS, and one killed brittle shatters on the next
 		-- step into the SHATTER_MOST nearest within SHATTER_RADIUS for SHATTER_SHARE of its max health (a shatter lays no
 		-- marks, but what it kills brittle shatters in turn).
-		local chillMark = nil
-		for _, mark in gun.Marks or {} do
-			if mark.Debuff == "Chill" then chillMark = mark end
-		end
 		local Chill = DebuffsCore.Tune
 		local shatters = {}
-		local function chill(body)
+		-- A poison's stacks (each its share of the body's max health a second, a boss's POISON_BOSS_SHARE of it), a
+		-- shock's build (full, a strike from it on the next step into the SHOCK_MOST nearest within SHOCK_RADIUS for
+		-- SHOCK_SHARE of the blows that built it) and a curse's stacks (each CURSE_PER_STACK more from every blow), as
+		-- DebuffsService keeps them.
+		local poisoned = {}
+		local nextPoisonAt = 0
+		local strikes = {}
+		local function chill(body, chillMark)
 			if body.data.IsBoss or stepNow < (body.respiteUntil or 0) then return end
 			local seconds = DebuffsCore.Seconds(chillMark)
 			body.chill = (if stepNow >= (body.chillUntil or 0) then 0 else body.chill) + chillMark.Strength
@@ -353,8 +358,11 @@ return function(H)
 			body.slowUntil = body.brittleUntil
 			body.slowShare = DebuffsCore.ChillSlow(1)
 		end
-		local function ignite(body, dps, untilAt)
-			if (body.burnUntil or 0) <= stepNow or dps >= body.burnDps then body.burnDps = dps end
+		local function ignite(body, dps, untilAt, catch, spread)
+			local isOut = (body.burnUntil or 0) <= stepNow
+			if isOut or dps >= body.burnDps then body.burnDps = dps end
+			body.burnCatch = math.max(if isOut then 0 else body.burnCatch or 0, catch or 0)
+			body.burnSpread = math.max(if isOut then 0 else body.burnSpread or 0, spread or 0)
 			if not body.isBurning then
 				body.isBurning = true
 				burning[#burning + 1] = body
@@ -362,8 +370,8 @@ return function(H)
 			body.burnUntil = math.max(body.burnUntil or 0, untilAt)
 		end
 		local function pass(from)
-			local spread = burnMark and burnMark.Spread
-			if not spread or (from.burnUntil or 0) <= stepNow then return end
+			local spread = from.burnSpread
+			if not spread or spread <= 0 or (from.burnUntil or 0) <= stepNow then return end
 			local nearest, best = nil, spread * spread
 			for _, body in crowd do
 				if body == from or body.hp <= 0 or (body.burnUntil or 0) > stepNow then continue end
@@ -373,12 +381,51 @@ return function(H)
 					nearest, best = body, distanceSq
 				end
 			end
-			if nearest then ignite(nearest, from.burnDps, from.burnUntil) end
+			if nearest then ignite(nearest, from.burnDps, from.burnUntil, from.burnCatch, from.burnSpread) end
+		end
+
+		-- Lays `mark` on a `body` still standing, hit for `blow` (a burn is lit before the blow: `land`).
+		local function lay(body, mark, blow)
+			local debuff = mark.Debuff
+			local seconds = DebuffsCore.Seconds(mark)
+			if debuff == "Burn" then
+				ignite(body, blow * mark.Strength, stepNow + seconds, mark.Catch, mark.Spread)
+			elseif debuff == "Chill" then
+				chill(body, mark)
+			elseif debuff == "Poison" then
+				local isOut = stepNow >= (body.poisonUntil or 0)
+				body.poisonStacks = math.min((if isOut then 0 else body.poisonStacks) + 1, Chill.POISON_MAX_STACKS)
+				body.poisonShare = math.max(if isOut then 0 else body.poisonShare, mark.Strength)
+				body.poisonUntil = stepNow + seconds
+				if not body.isPoisoned then
+					body.isPoisoned = true
+					poisoned[#poisoned + 1] = body
+				end
+			elseif debuff == "Shock" then
+				if stepNow >= (body.shockUntil or 0) then
+					body.shock, body.shockStored = 0, 0
+				end
+				body.shock += mark.Strength
+				body.shockStored += blow
+				body.shockUntil = stepNow + seconds
+				if body.shock >= 1 then
+					strikes[#strikes + 1] =
+						{ From = body, X = body.x, Z = body.z, Damage = body.shockStored * Chill.SHOCK_SHARE }
+					body.shock, body.shockStored = 0, 0
+				end
+			elseif debuff == "Curse" then
+				local isOut = stepNow >= (body.curseUntil or 0)
+				local added = math.max(math.floor(mark.Strength + 0.5), 1)
+				body.curse = math.min((if isOut then 0 else body.curse) + added, Chill.CURSE_MAX_STACKS)
+				body.curseUntil = stepNow + seconds
+			end
 		end
 
 		-- The damage a shot or a spell dealt, taken off the bodies: a kill counted (and replaced while holding a
-		-- count), a survivor shoved by a shoving gun. `isTrick`: a worn set's own blow, which lays no gun marks.
-		local function land(damage, direction, isTrick)
+		-- count), a survivor shoved by a shoving gun. `isTrick`: a worn set's own blow, which lays no gun marks. `marks`:
+		-- what this blow lays instead of the gun's own (a Potion Flask's throw's).
+		local function land(damage, direction, isTrick, marks)
+			marks = if isTrick then nil else marks or gun.Marks
 			for index = #crowd, 1, -1 do
 				local body = crowd[index]
 				local taken = damage[body]
@@ -391,12 +438,21 @@ return function(H)
 				if isBrittle then
 					taken *= Chill.BRITTLE_SCALE
 				end
-				if burnMark and not isTrick then
-					ignite(body, taken * burnMark.Strength, stepNow + DebuffsCore.Seconds(burnMark))
+				if stepNow < (body.curseUntil or 0) then
+					taken *= 1 + Chill.CURSE_PER_STACK * body.curse
+				end
+				if marks then
+					for _, mark in marks do
+						if mark.Debuff == "Burn" then lay(body, mark, taken) end
+					end
 				end
 				body.hp -= taken
 				if trick and not isTrick and body.hp > 0 then trick.Hit(body, stepNow) end
-				if chillMark and not isTrick and body.hp > 0 then chill(body) end
+				if marks and body.hp > 0 then
+					for _, mark in marks do
+						if mark.Debuff ~= "Burn" then lay(body, mark, taken) end
+					end
+				end
 				if body.hp <= 0 then
 					if body.isBurning then pass(body) end
 					if isBrittle then
@@ -663,6 +719,87 @@ return function(H)
 						return SharkCore.Shove(gun, distance, radius)
 					end)
 				end
+			end
+		end
+
+		-- The Frog Launcher's toads out: { Landings = { { Body, At, DueAt } }, Next, Squash, Splash, Radius, IsBull }.
+		local frogs = {}
+
+		-- Plans a toad from the eye at the nearest body's feet (the smart aim is not modelled, so this counts it low)
+		-- over the living bodies, as WeaponService/Spells/Frog plans it.
+		local function frogShot(target, shots, now, isCrit)
+			local coming = {}
+			for _, frog in frogs do
+				for index = frog.Next, #frog.Landings do
+					local body = frog.Landings[index].Body
+					if body then coming[body] = (coming[body] or 0) + frog.Squash end
+				end
+			end
+			local prey, byId = {}, {}
+			for _, body in crowd do
+				if body.hp <= 0 then continue end
+				local id = #prey + 1
+				prey[id] = {
+					Id = id,
+					At = Vector3.new(body.x, 0, body.z),
+					Height = body.aim.y,
+					Radius = body.aim.z,
+					IsBoss = body.data.IsBoss == true,
+					Left = body.hp - (coming[body] or 0),
+				}
+				byId[id] = body
+			end
+			local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+			local plan = { Start = EYE, Landings = {}, PlopAt = EYE, PlopBeat = 0, IsBull = false }
+			FrogCore.Plan(prey, EYE, Vector3.new(target.x, 0, target.z), shots, gun, nil, plan, crit)
+			local radius, squash, splash = FrogCore.Splash(gun, plan.IsBull)
+			squash *= crit
+			splash *= crit
+			local landings = {}
+			for index, landing in plan.Landings do
+				landings[index] = { Body = byId[landing.Id], At = landing.At, DueAt = now + landing.Beat }
+			end
+			frogs[#frogs + 1] = {
+				Landings = landings,
+				Next = 1,
+				Squash = squash,
+				Splash = splash,
+				Radius = radius,
+				IsBull = plan.IsBull,
+			}
+		end
+
+		-- Each toad's landings that are due: its body squashed where it stands now, every body round it splashed, the
+		-- survivors shoved out.
+		local function stepFrogs(now)
+			for index = #frogs, 1, -1 do
+				local frog = frogs[index]
+				while frog.Next <= #frog.Landings and now >= frog.Landings[frog.Next].DueAt do
+					local landing = frog.Landings[frog.Next]
+					frog.Next += 1
+					local target = landing.Body
+					local isStanding = target ~= nil and target.hp > 0 and table.find(crowd, target) ~= nil
+					local at = if isStanding then Vector3.new(target.x, 0, target.z) else landing.At
+					local damage = {}
+					for _, body in crowd do
+						if body.hp <= 0 then continue end
+						local scale = if body.data.IsBoss then FrogTune.BOSS_SCALE else 1
+						if body == target then
+							damage[body] = frog.Squash * scale
+							continue
+						end
+						if FrogCore.Within(at, frog.Radius, Vector3.new(body.x, at.Y, body.z), body.aim.z) then
+							damage[body] = frog.Splash * scale
+						end
+					end
+					if next(damage) then
+						land(damage, nil)
+						shoveOff(damage, at.X, at.Z, function(distance)
+							return FrogCore.Shove(gun, frog.IsBull, distance, frog.Radius)
+						end)
+					end
+				end
+				if frog.Next > #frog.Landings then table.remove(frogs, index) end
 			end
 		end
 
@@ -1119,15 +1256,26 @@ return function(H)
 				end
 				-- A flask breaks where it was thrown: its splash, then its puddle there.
 				if spell.Kind == "Flask" then
-					local radius = gun.SplashRadius or 0
+					local throw = spell.Throw
+					local radius = throw.Splash
 					local damage = {}
 					for _, body in crowd do
 						local dx, dz = body.x - spell.X, body.z - spell.Z
 						if dx * dx + dz * dz <= radius * radius then damage[body] = spell.Damage end
 					end
-					land(damage, nil)
+					land(damage, nil, false, FlaskCore.Marked(gun, throw.Marks).Marks)
+					local puddle = throw.Puddle
 					if #puddles == 0 then nextTickAt = now + FlaskCore.Tune.TICK end
-					puddles[#puddles + 1] = { X = spell.X, Z = spell.Z, EndAt = now + gun.Puddle.Seconds }
+					puddles[#puddles + 1] = {
+						X = spell.X,
+						Z = spell.Z,
+						EndAt = now + puddle.Seconds,
+						Radius = puddle.Radius,
+						Damage = puddle.Damage,
+						Marks = throw.PuddleMarks,
+						Blow = throw.PuddleBlow,
+						Ticks = 0,
+					}
 					continue
 				end
 				if spell.Kind == "Rocket" and not gun.SplashRadius then
@@ -1248,20 +1396,73 @@ return function(H)
 			-- Every puddle's beat: a body standing in any takes one puddle's tick (WeaponService/Spells/Flask).
 			if #puddles > 0 and now >= nextTickAt then
 				nextTickAt = math.max(nextTickAt + FlaskCore.Tune.TICK, now)
-				local radius = gun.Puddle.Radius
 				local damage = {}
+				-- Each body's first puddle (the newest, as the server walks them), whose marks it takes on a mark tick.
+				local markedBy = {}
 				for index = #puddles, 1, -1 do
 					local puddle = puddles[index]
 					if now >= puddle.EndAt then
 						table.remove(puddles, index)
 						continue
 					end
+					puddle.Ticks += 1
+					local isMarkTick = (puddle.Ticks - 1) % FlaskCore.Tune.MARK_EVERY == 0
+					local radius = puddle.Radius
 					for _, body in crowd do
+						if damage[body] then continue end
 						local dx, dz = body.x - puddle.X, body.z - puddle.Z
-						if dx * dx + dz * dz <= radius * radius then damage[body] = gun.Puddle.Damage end
+						if dx * dx + dz * dz > radius * radius then continue end
+						damage[body] = puddle.Damage
+						if isMarkTick then markedBy[body] = puddle end
 					end
 				end
-				land(damage, nil)
+				land(damage, nil, true)
+				for body, puddle in markedBy do
+					if body.hp <= 0 then continue end
+					for _, mark in puddle.Marks do
+						lay(body, mark, puddle.Blow)
+					end
+				end
+			end
+			-- Every poisoned body's tick, on the debuffs' beat (DebuffsService's tick).
+			if #poisoned > 0 and now >= nextPoisonAt then
+				nextPoisonAt = math.max(nextPoisonAt + DebuffsCore.Tune.TICK, now)
+				local damage = {}
+				for index = #poisoned, 1, -1 do
+					local body = poisoned[index]
+					if body.hp <= 0 or body.poisonUntil <= now then
+						body.isPoisoned = false
+						table.remove(poisoned, index)
+						continue
+					end
+					local share = if body.data.IsBoss then Chill.POISON_BOSS_SHARE else 1
+					damage[body] = body.poisonShare * body.poisonStacks * body.max * share * DebuffsCore.Tune.TICK
+				end
+				land(damage, nil, true)
+			end
+			-- The shock strikes queued last step: the nearest bodies round each, never the body it went from.
+			if #strikes > 0 then
+				local due = strikes
+				strikes = {}
+				for _, strike in due do
+					local near = {}
+					for _, body in crowd do
+						if body.hp <= 0 or body == strike.From then continue end
+						local dx, dz = body.x - strike.X, body.z - strike.Z
+						local distanceSq = dx * dx + dz * dz
+						if distanceSq <= Chill.SHOCK_RADIUS * Chill.SHOCK_RADIUS then
+							near[#near + 1] = { Body = body, Distance = distanceSq }
+						end
+					end
+					table.sort(near, function(a, b)
+						return a.Distance < b.Distance
+					end)
+					local damage = {}
+					for index = 1, math.min(#near, Chill.SHOCK_MOST) do
+						damage[near[index].Body] = strike.Damage
+					end
+					land(damage, nil, true)
+				end
 			end
 			-- Every burning body's tick, one beat for all (DebuffsService's tick): a tick lays no marks.
 			if #burning > 0 and now >= nextBurnAt then
@@ -1278,20 +1479,18 @@ return function(H)
 				end
 				-- A catching fire (the mark's Catch) sets alight the bodies pressed against a burning one, with the time
 				-- it has left.
-				local catch = burnMark and burnMark.Catch
-				if catch then
-					local caught = {}
-					for _, from in burning do
-						if from.hp <= 0 or from.burnUntil <= now then continue end
-						for _, body in crowd do
-							if caught[body] or body.hp <= 0 or (body.burnUntil or 0) > now then continue end
-							local dx, dz = body.x - from.x, body.z - from.z
-							if dx * dx + dz * dz <= catch * catch then caught[body] = from end
-						end
+				local caught = {}
+				for _, from in burning do
+					local catch = from.burnCatch or 0
+					if catch <= 0 or from.hp <= 0 or from.burnUntil <= now then continue end
+					for _, body in crowd do
+						if caught[body] or body.hp <= 0 or (body.burnUntil or 0) > now then continue end
+						local dx, dz = body.x - from.x, body.z - from.z
+						if dx * dx + dz * dz <= catch * catch then caught[body] = from end
 					end
-					for body, from in caught do
-						ignite(body, from.burnDps, from.burnUntil)
-					end
+				end
+				for body, from in caught do
+					ignite(body, from.burnDps, from.burnUntil, from.burnCatch, from.burnSpread)
 				end
 				land(damage, nil, true)
 			end
@@ -1328,6 +1527,7 @@ return function(H)
 			if #harpoons > 0 then stepHarpoons(now) end
 			if #skullBites > 0 or #skullHeads > 0 then stepSkulls(now) end
 			if #sharks > 0 then stepSharks(now) end
+			if #frogs > 0 then stepFrogs(now) end
 
 			if #crowd == 0 then
 				if
@@ -1343,6 +1543,7 @@ return function(H)
 					and #skullBites == 0
 					and #skullHeads == 0
 					and #sharks == 0
+					and #frogs == 0
 				then
 					ran = now
 					break
@@ -1546,6 +1747,11 @@ return function(H)
 				continue
 			end
 
+			if gun.Spell == "Frog" then
+				frogShot(target, shots, now, isCrit)
+				continue
+			end
+
 			if gun.Spell == "Boulder" then
 				-- Thrown at the nearest body's chest lined up, as the aim assist aims; its line ends on the floor.
 				local isTimed = Crowd.BoulderTimed
@@ -1678,10 +1884,12 @@ return function(H)
 					+ FlaskCore.Tune.RELEASE
 					+ gun.Lob.Hang
 					+ math.min(flat, gun.Range) / gun.ProjectileSpeed
+				local throw = FlaskCore.Throw(gun, shots, FLASK_SEED + seed)
 				spells[#spells + 1] = {
 					Kind = "Flask",
+					Throw = throw,
 					Body = target,
-					Damage = Crowd.PelletDamage(gun, isCrit),
+					Damage = Crowd.PelletDamage(gun, isCrit) * throw.Damage / gun.Damage,
 					X = target.x,
 					Z = target.z,
 					LandAt = landAt,

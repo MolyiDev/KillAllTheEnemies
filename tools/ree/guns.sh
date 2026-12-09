@@ -1,7 +1,7 @@
 #!/bin/sh
 # Every gun (or the ones named) as it is held in first person and from its side with its hand marks, for checking a
 # gun's `Hands`, `Barrel` and hold after adding or changing one (Viewmodel.md). From the repo root:
-#   tools/ree/guns.sh                      all of src/Global/Data/Guns
+#   tools/ree/guns.sh                      all of src/Global/Data/Weapons
 #   tools/ree/guns.sh "Starter Rifle" ...  those guns, by Name
 # Writes Assets/models/Guns/preview/viewmodel/check/<Name>.png (side view over two first-person frames: looking
 # round, and straight ahead with a red cross on the crosshair). A gun's model is found by its data:
@@ -11,7 +11,7 @@ MOUNTS="--mount ReplicatedStorage/Packages=Packages --mount ReplicatedStorage/Ty
 	--mount ReplicatedStorage/Data=src/Global/Data --mount ReplicatedStorage/GlobalShared=src/Global/Shared
 	--mount ReplicatedStorage/Shared=src/Game/Shared --mount ReplicatedStorage/ServerUtils=src/Global/Server/Utils"
 mkdir -p "$OUT" "$MESHES"
-for data in src/Global/Data/Guns/*.luau; do
+for data in src/Global/Data/Weapons/*.luau; do
 	name=$(sed -n 's/^\tName = "\(.*\)",$/\1/p' "$data"); model=$(sed -n 's/^\tModelName = "\(.*\)",$/\1/p' "$data")
 	rarity=$(sed -n 's/^\tRarity = "\(.*\)",$/\1/p' "$data")
 	if [ $# -gt 0 ]; then

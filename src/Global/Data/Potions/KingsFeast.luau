@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.KingsFeast,
 	Name = "King's Feast",
+	Enabled = true,
 	Energies = { EEnemiesIds.Slammer, EEnemiesIds.TRex },
 	Description = "The Bone Tyrant's own cup. Kills heal you, fill your pockets and charge your ultimate.",
 }

@@ -13,6 +13,7 @@ local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
@@ -119,6 +120,16 @@ local function words(gun: TData.TGun): string?
 		count += 1
 		lines[count] =
 			`Every {ordinal(SharkCore.GiantEvery(gun))} shot is a GIANT SHARK: black, with a huge bite that swallows what it kills.`
+	elseif gun.Spell == "Frog" then
+		count += 1
+		lines[count] =
+			"Launches a TOAD at where you aim: it lands on a monster's head, SQUASHES it and splashes bog water on everything around."
+		count += 1
+		lines[count] =
+			`Then it HOPS on from monster to monster, deeper into the crowd: {FrogCore.Tune.HOPS} landings every shot.`
+		count += 1
+		lines[count] =
+			`Every {ordinal(FrogCore.BullEvery(gun))} shot is a GIANT BULLFROG: huge and purple, its landings SLAM the ground and throw monsters into the air.`
 	elseif gun.Spell == "Skulls" then
 		local tune = SkullStaffCore.Tune
 		count += 1
@@ -193,7 +204,7 @@ end
 -- Each gun's words by its Id as anybody holds it, worked out once: only the guns that do more than shoot are in it,
 -- whatever is worn.
 Specials.ByGunId = {} :: { [number]: string }
-for _, gun in DataCore.Guns.All do
+for _, gun in DataCore.Weapons.All do
 	Specials.ByGunId[gun.Id] = words(gun)
 end
 table.freeze(Specials.ByGunId)
@@ -201,7 +212,7 @@ table.freeze(Specials.ByGunId)
 -- Each gun's words by its Id as the local player holds it now, by what they wear.
 function Specials.Worn(): { [number]: string }
 	local texts = {}
-	for _, gun in DataCore.Guns.All do
+	for _, gun in DataCore.Weapons.All do
 		texts[gun.Id] = words(wornEquipment.Shape(gun, LocalPlayer))
 	end
 

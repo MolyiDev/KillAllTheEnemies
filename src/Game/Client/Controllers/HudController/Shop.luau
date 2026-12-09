@@ -1,6 +1,6 @@
 --!nonstrict
 -- The ABILITIES column on the right (the shared AbilityColumn: the class's two abilities, then its ULT card and charge
--- bar), and CHARGE NOW under them, the match's own. The run's defenses are not offered for now.
+-- bar), and CHARGE NOW under them, the match's own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

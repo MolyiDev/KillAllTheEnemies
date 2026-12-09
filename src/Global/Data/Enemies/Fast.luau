@@ -7,6 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Fast,
 	Name = "Fast Zombie",
+	Enabled = true,
 	Description = "Lean, fragile and always hungry. It sprints straight at you and strikes before you can blink.",
 	ModelName = "Runner",
 	AnimationSet = "MonsterR6",

@@ -2,35 +2,47 @@
 -- An ability as it is drawn on its card, the same everywhere a card shows it (the run's ABILITIES column, the lobby's
 -- classes screen): its model from ReplicatedStorage.Models.Abilities (Rojo's, made by Assets/models/Abilities), looked
 -- at from its own angle through GunPicture. The Decoy is the player's own avatar in the doll's pose once there is a
--- copy of it (Doll), as the doll thrown in a run is. A kind with no model draws its rendered icon when it has one (an
--- ability designed and not built yet), or nothing, as a gun with none does.
+-- copy of it (Doll), as the doll thrown in a run is. A scene of several of a class's models posed (the Minotaur's, the
+-- Lich's, a passive's: AbilityScenes) is drawn the same way. A kind with no model draws its rendered icon when it has
+-- one (an ability designed and not built yet, a passive with no scene), or nothing, as a gun with none does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AbilityScenes = require(script.Parent.AbilityScenes)
 local AvatarPose = require(script.Parent.AvatarPose)
 local Components = require(script.Parent.Components)
 local GunPicture = require(script.Parent.GunPicture)
 local copyCharacter = require(script.Parent.Parent.Utils.copyCharacter)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
 local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 
 local create = vide.create
 local derive = vide.derive
 
--- By kind, how its model is looked at: the camera's turn round it from its front and its height over it (deg), and
--- how far the picture leans.
+-- By kind, how its model is looked at: the camera's turn round it from its front and its height over it (deg), how
+-- far the picture leans, and how much bigger than its box it is drawn (Zoom): a picture is fitted to its box with air
+-- round it and its long side, so most leave room on their card. Each Zoom fills the room over the card's band, the
+-- tighter of the classes screen's and the match's, with room for a picked card's picture to grow, clear of the card's
+-- lit top edge, measured from a render of what it draws (Assets/ui/classes/cards/measure.py); a tall one is a little
+-- under 1.
 local VIEWS = table.freeze({
-	Decoy = { Yaw = 28, Pitch = 13, Lean = 0 },
-	FoamCannon = { Yaw = 26, Pitch = 14, Lean = 14 },
-	OrbitalCannon = { Yaw = 28, Pitch = 10, Lean = -12 },
+	Decoy = { Yaw = 28, Pitch = 13, Lean = 0, Zoom = 0.9 },
+	FoamCannon = { Yaw = 26, Pitch = 14, Lean = 14, Zoom = 1.5 },
+	OrbitalCannon = { Yaw = 28, Pitch = 10, Lean = -12, Zoom = 0.95 },
 	-- The Witch's, from her own models: the bottle with its heart's point down, the pot, the broom flying tip up.
-	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90 },
-	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0 },
-	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25 },
+	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90, Zoom = 0.95 },
+	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0, Zoom = 0.95 },
+	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25, Zoom = 1.55 },
 	-- The Gargoyle's, its statue in three moments (CARD_POSES): on its plinth from its front three quarters, thrown
 	-- open with its shards flying from a little higher, and flying from below and to its side.
 	StoneWard = { Yaw = 30, Pitch = 10, Lean = 0 },
-	Shatter = { Yaw = -26, Pitch = 14, Lean = 0 },
+	Shatter = { Yaw = -26, Pitch = 14, Lean = 0, Zoom = 1.1 },
 	Awakening = { Yaw = 34, Pitch = -6, Lean = 0 },
+	-- The Mandrake's (the user's, 2026-12-08): the seed, point down; the Giant Pod's head alone filling the card,
+	-- looking out of it with its jaws thrown open (BogCore.CARDS); the Giant Pod roaring.
+	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 1.2 },
+	BigBite = { Yaw = 16, Pitch = 6, Lean = 0 },
+	Overgrowth = { Yaw = 30, Pitch = 6, Lean = 0, Zoom = 0.95 },
 })
 
 -- A kind whose card is a class's own model (ReplicatedStorage.Models.<folder>.<name>) rather than one of the
@@ -42,6 +54,9 @@ local CLASS_MODELS = table.freeze({
 	StoneWard = { "Gargoyle", "Gargoyle" },
 	Shatter = { "Gargoyle", "Gargoyle" },
 	Awakening = { "Gargoyle", "Gargoyle" },
+	SpitterPod = { "Bog", "Seed" },
+	BigBite = { "Bog", "BiteHead" },
+	Overgrowth = { "Bog", "Giant" },
 })
 
 -- Stone shards flung out of the statue's chest on Shatter's card: where each sits in the statue's space, its size and
@@ -108,7 +123,7 @@ local function posedStatue(kind: string, source: Model): Model
 	if kind == "Shatter" then
 		for _, shard in SHARDS do
 			local turn = CFrame.Angles(math.rad(shard.Turn.X), math.rad(shard.Turn.Y), math.rad(shard.Turn.Z))
-			cardPart("Shard", shard.Size, pivot * CFrame.new(shard.At) * turn, STONE, Enum.Material.Slate).Parent =
+			cardPart("Shard", shard.Size, pivot * CFrame.new(shard.At) * turn, STONE, Enum.Material.SmoothPlastic).Parent =
 				model
 		end
 		for _, at in CHIPS do
@@ -135,6 +150,29 @@ local function posedStatue(kind: string, source: Model): Model
 	return model
 end
 
+-- A copy of the Mandrake's model posed for card `kind` (BogCore.CARDS), framed on the box its pieces fill (its
+-- skinned mesh's own box does not follow the bones: GunPicture passes over a part named Unframed).
+local function posedPod(kind: string, source: Model): Model
+	local model = source:Clone()
+	local pose = BogCore.CARDS[kind]
+	local mesh = model:FindFirstChildWhichIsA("MeshPart", true)
+	if not pose or not mesh then return model end
+	for _, bone in mesh:GetDescendants() do
+		local turn = if bone:IsA("Bone") then (pose :: any)[bone.Name] else nil
+		if turn then
+			(bone :: Bone).CFrame *= turn
+		end
+	end
+	mesh.Name = "Unframed"
+
+	local box = pose.Box
+	local reach = cardPart("Reach", box.Size, model:GetPivot() * CFrame.new(box.At), STONE, Enum.Material.Plastic)
+	reach.Transparency = 1
+	reach.CastShadow = false
+	reach.Parent = model
+	return model
+end
+
 local AbilityPicture = {}
 
 local pictures: { [string]: GunPicture.TPicture | false } = {}
@@ -150,6 +188,17 @@ function AbilityPicture.Doll(character: Model): Model?
 	return copy
 end
 
+-- Whether `kind` (an ability's or a passive's) is drawn as a scene of its class's models (AbilityScenes) rather than
+-- one model or its icon, which a box sized for an icon would draw too small.
+function AbilityPicture.HasScene(kind: string): boolean
+	return AbilityScenes.VIEWS[kind] ~= nil
+end
+
+-- How `kind`'s model or scene is looked at, or nil for a kind drawn as its icon.
+local function viewOf(kind: string): { [string]: number }?
+	return VIEWS[kind] or AbilityScenes.VIEWS[kind]
+end
+
 -- The picture of the model of ability `kind`, or nil when the place has none.
 local function pictureOf(kind: string): GunPicture.TPicture?
 	local cached = pictures[kind]
@@ -158,10 +207,14 @@ local function pictureOf(kind: string): GunPicture.TPicture?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local owned = CLASS_MODELS[kind]
 	local folder = if models then models:FindFirstChild(if owned then owned[1] else "Abilities") else nil
-	local model = if folder then folder:FindFirstChild(if owned then owned[2] else kind) else nil
-	local view = VIEWS[kind]
+	local model = if AbilityPicture.HasScene(kind)
+		then AbilityScenes.Build(kind)
+		elseif folder then folder:FindFirstChild(if owned then owned[2] else kind)
+		else nil
+	local view = viewOf(kind)
 	local picture: GunPicture.TPicture | false = false
 	if model and model:IsA("Model") and GargoyleCore.CARDS[kind] then model = posedStatue(kind, model) end
+	if model and model:IsA("Model") and (BogCore.CARDS :: any)[kind] then model = posedPod(kind, model) end
 	if model and model:IsA("Model") and view then picture = GunPicture.FromModel(model, view.Yaw, view.Pitch) end
 
 	pictures[kind] = picture
@@ -182,8 +235,10 @@ local function avatarPicture(avatar: Model): GunPicture.TPicture?
 end
 
 -- Ability `kind`'s picture. `spec` holds sources, each optional: Rotation (a turn in the card's plane, deg),
--- Transparency and Scale; and Icon, the EIcons name drawn when the kind has no model. `doll` is a source of the
--- player's Doll, for the Decoy. `props` are the box's own (its place and size: the picture is fitted to it).
+-- Transparency, Scale and Turn (the camera swung round a model this many degrees, so a pick shows its depth; nothing
+-- on an icon); Drop, how far a model is lowered in its box (a share of it, as drawn: a card has more room under its
+-- picture's middle than over it, where its lit edge is); and Icon, the EIcons name drawn when the kind has no model.
+-- `doll` is a source of the player's Doll, for the Decoy. `props` are the box's own (its place and size: the picture is fitted to it).
 function AbilityPicture.Build(
 	kind: string,
 	spec: { [string]: any },
@@ -191,11 +246,17 @@ function AbilityPicture.Build(
 	props: { [any]: any }
 ): Frame
 	local picture = pictureOf(kind)
-	local view = VIEWS[kind]
+	local view = viewOf(kind)
 	-- Derived, so the frames a gesture is not running write nothing: a screen's clock may tick for other things, and
 	-- these hold one value at rest.
 	local rotation = if spec.Rotation then derive(spec.Rotation) else 0
-	local scale = if spec.Scale then derive(spec.Scale) else 1
+	local yaw = if spec.Turn then derive(spec.Turn) else nil
+	local zoom = if picture and view and view.Zoom then view.Zoom else 1
+	local scale = if spec.Scale
+		then derive(function(): number
+			return zoom * spec.Scale()
+		end)
+		else zoom
 
 	if not picture and spec.Icon then
 		return Components.Picture(spec.Icon, {
@@ -214,6 +275,9 @@ function AbilityPicture.Build(
 	end, {
 		Lean = if view then view.Lean else 0,
 		Rotation = rotation,
+		Yaw = yaw,
+		-- Through the zoom's UIScale, which grows the drop with the picture.
+		Drop = if spec.Drop then spec.Drop / zoom else nil,
 		Transparency = spec.Transparency,
 		Ambient = GunPicture.FLAT_AMBIENT,
 		Light = GunPicture.FLAT_LIGHT,

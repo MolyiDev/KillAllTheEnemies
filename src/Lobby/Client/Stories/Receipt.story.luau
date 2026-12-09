@@ -77,8 +77,8 @@ end
 -- shop's story does every gun's).
 local MODELS = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/"
 local SHARK_MAPS = {
-	["129464306432422"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color.png",
-	["108810232533898"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+	["138614586414316"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["72671176072449"] = MODELS .. "GunSources/BlockyPack/out/SharkLauncher/color_black.png",
 }
 local function swapShark()
 	local launcher = ReplicatedStorage.Models.Guns.Mythic:FindFirstChild("SharkLauncher")
@@ -119,7 +119,7 @@ local OFFERS = {
 	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
 	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
 	{ Label = "Arsenal bundle", Offer = "ArsenalBundle", Giver = "", Refund = 0 },
-	{ Label = "Starter pack, gun owned", Offer = "StarterPack", Giver = "", Refund = 1500 },
+	{ Label = "Starter pack, gun owned", Offer = "StarterPack", Giver = "", Refund = 900 },
 	{ Label = "Lich bundle", Offer = "LichBundle", Giver = "", Refund = 0 },
 	-- Five lines: the tallest receipt, shrunk to fit under the Gems counter.
 	{ Label = "Lich bundle, guns owned", Offer = "LichBundle", Giver = "", Refund = 26000 },

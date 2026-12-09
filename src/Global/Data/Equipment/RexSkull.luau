@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.RexSkull,
 	Name = "Rex Skull",
+	Enabled = true,
 	Slot = "Head",
 	Rarity = "Epic",
 	Description = "The king's own skull. It still remembers how to roar.",

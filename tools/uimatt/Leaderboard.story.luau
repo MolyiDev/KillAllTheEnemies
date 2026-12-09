@@ -3,8 +3,7 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Leaderboard.story.luau --viewport 2160x1060 --scale 1 --background 20,20,28 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (both dealt and settled, the player 7th on MOST KILLS and past the rows on HIGHEST WAVE), Wake (a
--- player walking up 0.2 s in: the tabs come in and the rows deal in), Change (rows 2 and 3 of MOST KILLS trading places
+-- Moment: Rest (both dealt and settled, the player 7th on MOST KILLS and past the rows on HIGHEST WAVE), Change (rows 2 and 3 of MOST KILLS trading places
 -- and row 5's number rising 0.2 s in), Weekly (WEEKLY picked 0.2 s in), Find (the pinned row pressed 0.2 s in), Empty
 -- (no rows yet this period), Loading (nothing read yet), for `rur-native sequence`. Headshots draw nothing offline.
 local Players = game:GetService("Players")
@@ -98,8 +97,6 @@ local function newBoard(stat: string, accent: Color3): any
 		Now = source(os.clock()),
 		Period = source(1),
 		PickedAt = source(-math.huge),
-		IsAwake = source(true),
-		WokeAt = source(-math.huge),
 		DealtAt = source(-math.huge),
 		Rows = rows,
 		Own = own,
@@ -125,7 +122,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Wake", "Change", "Weekly", "Find", "Empty", "Loading" },
+		Moment = { "Rest", "Change", "Weekly", "Find", "Empty", "Loading" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -148,8 +145,7 @@ return {
 			wave.Own[1]({ Rank = 0, Value = 44 })
 		end
 		for _, board in boards do
-			board.DealtAt(if moment == "Wake" then at else start - 10)
-			board.WokeAt(if moment == "Wake" then at else start - 10)
+			board.DealtAt(start - 10)
 			fill(board, true, start)
 		end
 

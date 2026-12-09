@@ -1,14 +1,17 @@
--- The Poison Flask in every hand, in the match and the lobby's range (PlanWeapons.md, the tier 3 Epic): held up in the
--- right hand and thrown (Client/Utils/flaskMotion), the poison in it breathing light and fuming, the flask gone from the
--- hand from its release until the next comes up from the hip, and every throw drawn (Client/Utils/flaskFx): the flask
--- flying its lob, breaking, the puddle it leaves. The throws come from WeaponController (SpellCasters.Flask), own and
--- others'; each is traced here as the server traces it (WeaponController.TraceLob, FlaskCore), so the break and the
--- puddle are drawn where its damage is dealt (WeaponService's Spells/Flask, RangeService). In first person
--- ViewmodelController draws it, posed from here (Posers.Throw), its copy following the held tool's transparency and
--- glow. The arm and the grip are written after the Animator, on each client, for every flask it sees. Its sounds are
--- played here (Sounds.Guns.PoisonFlask, Assets/sounds/Review/PoisonFlask): the throw and the next flask on the thrower,
--- the flight riding the flask, the break, the smog and the cork where they happen; a body stirring the smog and one it
--- melts are EnemiesController's, once a volley.
+-- The Potion Flask in every hand, in the match and the lobby's range (PlanWeapons.md, the Witch's tier 1 Mythic): held
+-- up in the right hand and thrown (Client/Utils/flaskMotion), the potion in it breathing light and fuming, the flask
+-- gone from the hand from its release until the next comes up from the hip, and every throw drawn
+-- (Client/Utils/flaskFx): the flask flying its lob, breaking, the puddle it leaves. The flask in the hand is the next
+-- throw's potion (FlaskCore.PotionOf, from the holder's throws counted as the server counts them and their character's
+-- InstanceId), drawn as its look (the model's `Body<Potion>` twins, one shown at a time) and grown for the big one. The
+-- throws come from WeaponController (SpellCasters.Flask), own and others'; each is traced here as the server traces it
+-- (WeaponController.TraceLob, FlaskCore), so the break and the puddle are drawn where its damage is dealt
+-- (WeaponService's Spells/Flask, RangeService). In first person ViewmodelController draws it, posed from here
+-- (Posers.Throw), its copy following the held tool's transparency and glow. The arm and the grip are written after the
+-- Animator, on each client, for every flask it sees. Its sounds are played here (Sounds.Guns.PoisonFlask,
+-- Assets/sounds/Review/PoisonFlask): the throw and the next flask on the thrower, the flight riding the flask, the
+-- break, the smog and the cork where they happen; a body stirring the smog and one it melts are EnemiesController's,
+-- once a volley.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -26,6 +29,10 @@ local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local LocalPlayer = Players.LocalPlayer
@@ -40,12 +47,16 @@ FlaskController.GetDeltaTime = function(dt: number): number
 end
 
 local Tune = table.freeze({
-	-- The poison's light is written when it moves this much.
+	-- The potion's light is written when it moves this much; the big one's is this many times as bright.
 	GLOW_STEP = 0.04,
+	BIG_GLOW = 1.8,
 	-- The view's answer to a break: a shake fading to nothing BREAK_SHAKE_REACH studs off (the holder's own breaks
 	-- and anybody's near).
 	BREAK_SHAKE = 0.9,
 	BREAK_SHAKE_REACH = 45,
+	-- The big potion's break shakes this many times as hard, from this many times as far.
+	BIG_SHAKE = 2.2,
+	BIG_SHAKE_REACH = 1.6,
 	SHAKE_ROUGHNESS = 0.08,
 	SHAKE_SECONDS = 0.2,
 	-- First person's left hand, hanging out of the view (view space).
@@ -56,12 +67,23 @@ local Tune = table.freeze({
 
 local SOUND_GROUP = "Guns.PoisonFlask"
 
+-- Each potion's look in the model (make_poisonflask.py's POTIONS, BlockyPack's variants): the poison's is `Body`.
+local BODY_NAMES: { [FlaskCore.TPotion]: string } = table.freeze({
+	Poison = "Body",
+	Frost = "BodyFrost",
+	Fire = "BodyFire",
+	Shock = "BodyShock",
+	Curse = "BodyCurse",
+} :: { [FlaskCore.TPotion]: string })
+
 local HAND_END = CFrame.new(0, -1, 0)
 
--- A throw asked and not yet out of the hand: its gun, its lob (traced as the server traces it, at the ask), the floor
--- its puddle lies on, and the throw's flat way.
+-- A throw asked and not yet out of the hand: its gun, its count and numbers (FlaskCore.Throw), its lob (traced as the
+-- server traces it, at the ask), the floor its puddle lies on, and the throw's flat way.
 type TThrow = {
 	Gun: TData.TGun,
+	Count: number,
+	Stats: FlaskCore.TThrow,
 	Path: GunsCore.TLobPath,
 	Floor: Vector3?,
 	Normal: Vector3?,
@@ -79,13 +101,26 @@ type THeld = {
 	Humanoid: Humanoid?,
 	RightShoulder: Motor6D?,
 	Grip: Weld?,
-	-- The flask's mesh (what a throw copies to fly) and every part of it that is drawn, hidden while it is out of the
-	-- hand, and its surfaces, whose poison this lights.
-	Body: BasePart?,
-	Parts: { BasePart },
-	Surfaces: { SurfaceAppearance },
+	-- Each potion's look (a mesh of the flask, one shown at a time: what a throw copies to fly), its surface, whose
+	-- potion this lights, and its size as built; the look shown now (nil while the flask is out of the hand). Every
+	-- look's Transparency as built (the rainbow `BodyMix`, the look at rest everywhere else, is hidden in the hand),
+	-- put back when the flask is put away.
+	Bodies: { [FlaskCore.TPotion]: BasePart },
+	Rests: { [BasePart]: number },
+	Surfaces: { [BasePart]: SurfaceAppearance },
+	Sizes: { [BasePart]: Vector3 },
+	Shown: BasePart?,
 	Glow: number,
-	IsShown: boolean,
+	-- The throws counted as the server counts them (the last let go of) and the holder's character's InstanceId: the
+	-- flask in the hand is throw Count + 1's potion, and grown by Grow while it is the big one.
+	Count: number,
+	Seed: number,
+	Potion: FlaskCore.TPotion,
+	IsBig: boolean,
+	Grow: number,
+	-- The looks' middle in the Handle's space at the tool's unit size: the big one grows about the palm, so the hand
+	-- holds its belly, and the Handle is drawn off by what that moves its middle.
+	Middle: Vector3,
 	-- Where the palm closes, in its Handle's space at the tool's unit size, and how many times an avatar's own size
 	-- the holder's body is this frame (bodyFit: the motion is keyed for an avatar, and grown as it is written).
 	Palm: Vector3,
@@ -110,16 +145,32 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 	local handle = tool:FindFirstChild("Handle")
 	if not handle or not handle:IsA("BasePart") then return nil end
 	local torso = character:FindFirstChild("Torso") :: BasePart?
-	local parts, surfaces, body = {}, {}, nil
+	local byName: { [string]: BasePart } = {}
+	local rests: { [BasePart]: number } = {}
 	for _, descendant in wornLooks.ToolDescendants(tool) do
-		-- Only what is drawn: the unseen Handle and Frame (the box the game finds the gun's axes by) stay unseen.
-		if descendant:IsA("BasePart") and descendant.Transparency < 1 then
-			parts[#parts + 1] = descendant
-			if not body and descendant:IsA("MeshPart") then body = descendant end
-		elseif descendant:IsA("SurfaceAppearance") then
-			surfaces[#surfaces + 1] = descendant
-		end
+		if not descendant:IsA("MeshPart") then continue end
+		byName[descendant.Name] = descendant
+		if string.sub(descendant.Name, 1, 4) == "Body" then rests[descendant] = descendant.Transparency end
 	end
+	local bodies, surfaces, sizes = {}, {}, {}
+	for potion, name in BODY_NAMES do
+		-- A model built before the potions' looks has the poison's alone: every potion is drawn in it.
+		local body = byName[name] or byName.Body
+		if not body then continue end
+		bodies[potion] = body
+		sizes[body] = body.Size
+		local surface = body:FindFirstChildOfClass("SurfaceAppearance")
+		if surface then surfaces[body] = surface end
+	end
+	local poison = bodies.Poison
+	if not poison then return nil end
+	-- A look that is no potion's (the rainbow) is never in the hand.
+	for look in rests do
+		if not sizes[look] then look.Transparency = 1 end
+	end
+	local unit = bodyFit.Unit(tool)
+	local player = Players:GetPlayerFromCharacter(character)
+	local entity = if player then getCharacterEntityFromPlayer(player) else nil
 	return {
 		Character = character,
 		Tool = tool,
@@ -131,12 +182,19 @@ local function newHeld(character: Model, tool: Tool, gun: TData.TGun): THeld?
 		Humanoid = character:FindFirstChildOfClass("Humanoid"),
 		RightShoulder = if torso then torso:FindFirstChild("Right Shoulder") :: Motor6D? else nil,
 		Grip = nil,
-		Body = body,
-		Parts = parts,
+		Bodies = bodies,
+		Rests = rests,
 		Surfaces = surfaces,
+		Sizes = sizes,
+		Shown = nil,
 		Glow = -1,
-		IsShown = true,
-		Palm = gunGrips(gun, handle, tool).Right / bodyFit.Unit(tool),
+		Count = 0,
+		Seed = if entity then World:get(entity, Components.InstanceId) or 0 else 0,
+		Potion = "Poison",
+		IsBig = false,
+		Grow = 1,
+		Middle = handle.CFrame:ToObjectSpace(poison.CFrame).Position / unit,
+		Palm = gunGrips(gun, handle, tool).Right / unit,
 		Scale = 1,
 		Throw = nil,
 	}
@@ -147,11 +205,12 @@ local function drop(character: Model)
 	if not held then return end
 	helds[character] = nil
 	torsoFrames[character] = nil
-	-- A tool handed back (a revive, the range) shows its flask again.
-	if not held.IsShown then
-		for _, part in held.Parts do
-			part.Transparency = 0
-		end
+	-- A tool handed back (a revive, the range) shows its looks as built again, at their own size.
+	for look, transparency in held.Rests do
+		look.Transparency = transparency
+	end
+	for _, body in held.Bodies do
+		body.Size = held.Sizes[body]
 	end
 	flaskFx.Drop(character)
 end
@@ -179,38 +238,74 @@ local function drawnHandle(held: THeld, isOwn: boolean): (CFrame?, BasePart?)
 	return held.Handle.CFrame, held.Handle
 end
 
+-- The look in the hand lit as the motion has it (none out of the hand: the next is lit afresh as it comes up).
 local function setGlow(held: THeld)
-	local glow = flaskMotion.Glow(held.State)
+	local shown = held.Shown
+	local surface = if shown then held.Surfaces[shown] else nil
+	if not surface then return end
+	local glow = flaskMotion.Glow(held.State) * (if held.IsBig then Tune.BIG_GLOW else 1)
 	if math.abs(glow - held.Glow) < Tune.GLOW_STEP then return end
 	held.Glow = glow
-	for _, surface in held.Surfaces do
-		surface.EmissiveStrength = glow
-	end
+	surface.EmissiveStrength = glow
 end
 
--- The flask in the hand or not: first person's copy takes the held parts' Transparency (ViewmodelController's mirrors).
+-- The next throw's potion for the flask out of the hand: its look, grown when it is the big one. Only while hidden,
+-- so a look never changes in the hand.
+local function readyNext(held: THeld)
+	local count = held.Count + 1
+	local potion = FlaskCore.PotionOf(count, held.Seed)
+	local isBig = FlaskCore.IsBig(count, held.Gun)
+	held.Potion = potion
+	held.IsBig = isBig
+	held.Grow = if isBig then FlaskCore.Tune.BIG_SIZE else 1
+	local body = held.Bodies[potion]
+	local size = held.Sizes[body] * held.Grow
+	if body.Size ~= size then body.Size = size end
+end
+
+-- `character`'s flask in `tool` taken up, the first throw's potion ready.
+local function hold(character: Model, tool: Tool, gun: TData.TGun): THeld?
+	local made = newHeld(character, tool, gun)
+	if not made then return nil end
+	helds[character] = made
+	readyNext(made)
+	return made
+end
+
+-- The flask in the hand or not, the next throw's look: first person's copy takes the held parts' Transparency and Size
+-- (ViewmodelController's mirrors).
 local function setShown(held: THeld, isShown: boolean)
-	if held.IsShown == isShown then return end
-	held.IsShown = isShown
-	for _, part in held.Parts do
-		part.Transparency = if isShown then 0 else 1
+	local body = if isShown then held.Bodies[held.Potion] else nil
+	if held.Shown == body then return end
+	local wasShown = held.Shown ~= nil
+	for _, look in held.Bodies do
+		local transparency = if look == body then 0 else 1
+		if look.Transparency ~= transparency then look.Transparency = transparency end
 	end
+	held.Shown = body
+	held.Glow = -1
 	-- The next flask comes up into the hand. A flask held from the start never was hidden, so nothing sounds on load.
-	if isShown and held.Root then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Ready", held.Root) end
+	-- The big one's own cue over it, once its bank has one (silent until then).
+	local root = held.Root
+	if not isShown or wasShown or held.Count == 0 or not root then return end
+	SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Ready", root)
+	if held.IsBig then SoundsCore.PlayNamedOnPart(SOUND_GROUP, "ReadyBig", root) end
 end
 
 -- The flask leaves the hand: drawn flying from where it is drawn now (its Handle at `handle`) on the lob traced at the
--- ask.
+-- ask, and the next potion readied out of sight.
 local function release(held: THeld, handle: CFrame, isOwn: boolean)
 	local throw = held.Throw
 	held.Throw = nil
-	local body = held.Body
+	local body = held.Shown or held.Bodies[held.Potion]
 	if not throw or not body then return end
 	-- The body's place off the held Handle is the grown tool's: first person's copy is at its unit size.
 	local offset = held.Handle.CFrame:ToObjectSpace(body.CFrame)
 	local bodyFrame = handle * (if isOwn then bodyFit.Sized(offset, 1 / held.Scale) else offset)
-	local flying =
-		flaskFx.Throw(body, bodyFrame, throw.Path, throw.Floor, throw.Normal, throw.Gun.Puddle, throw.Way, isOwn)
+	local flying = flaskFx.Throw(body, bodyFrame, throw.Path, throw.Floor, throw.Normal, throw.Stats, throw.Way, isOwn)
+	held.Count = throw.Count
+	setShown(held, false)
+	readyNext(held)
 	local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "Flight", flying.Position)
 	local holder = if sound then sound.Parent else nil
 	if sound and holder and holder:IsA("Attachment") then
@@ -231,9 +326,10 @@ local function stepHeld(held: THeld, dt: number)
 	if handle and host then
 		if isReleased then release(held, handle, isOwn) end
 		-- First person's copy is drawn at the flask's unit size.
-		local top = handle * ((held.Palm - Vector3.zAxis * MotionTune.TOP) * (if isOwn then 1 else held.Scale))
+		local top = handle
+			* ((held.Palm - Vector3.zAxis * MotionTune.TOP * held.Grow) * (if isOwn then 1 else held.Scale))
 		-- The stopper is the Handle's -Z: up the flask.
-		flaskFx.Held(held.Character, host, top, handle.LookVector, state.IsHolding, isOwn)
+		flaskFx.Held(held.Character, host, top, handle.LookVector, state.IsHolding, isOwn, held.Potion, held.IsBig)
 	end
 	setShown(held, state.IsHolding)
 end
@@ -250,10 +346,7 @@ local function track()
 			drop(character)
 			held = nil
 		end
-		if not held and tool and gun and gun.Hold == "Throw" then
-			local made = newHeld(character, tool, gun)
-			if made then helds[character] = made end
-		end
+		if not held and tool and gun and gun.Hold == "Throw" then hold(character, tool, gun) end
 	end
 
 	for character, held in helds do
@@ -295,6 +388,12 @@ local function render(frameDt: number)
 	stepVoices(os.clock())
 end
 
+-- The palm's place off the Handle as the flask is drawn, at the tool's unit size: the big one is grown about its own
+-- middle, so the Handle is set off by what that moved the palm.
+local function palmOf(held: THeld): Vector3
+	return held.Palm + (held.Palm - held.Middle) * (held.Grow - 1)
+end
+
 -- After the Animator: the right arm on the palm and the flask in its hand, through the tool's grip weld, turned as
 -- the motion has it.
 local function animate()
@@ -316,7 +415,7 @@ local function animate()
 		end
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the flask never floats off it.
-		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
+		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-palmOf(held) * scale)
 		grip.C0 = arm:Inverse() * handle * grip.C1
 	end
 end
@@ -328,24 +427,24 @@ local function pose(tool: Tool): (CFrame?, Vector3?, Vector3?)
 	local held = if character and character:IsA("Model") then helds[character] else nil
 	if not held or held.Tool ~= tool then return nil, nil, nil end
 	local palm = flaskMotion.HeldFirstPerson(held.State)
-	return palm * CFrame.new(-held.Palm), palm.Position, Tune.FIRST_PERSON_LEFT
+	return palm * CFrame.new(-palmOf(held)), palm.Position, Tune.FIRST_PERSON_LEFT
 end
 
 local function floorCast(origin: Vector3, direction: Vector3): (RaycastResult?, number)
 	return sightCast(origin, direction, WeaponController.SightParams)
 end
 
--- A throw of `gun` by `shooter` onto `target`: traced now from the head, as the server traces it, and drawn from the
--- hand when the motion lets it go.
-local function cast(gun: TData.TGun, shooter: Model, target: Vector3, _: number, _: boolean)
-	local held = helds[shooter]
+-- Throw number `count` of `gun` by `shooter` onto `target`: traced now from the head, as the server traces it, and
+-- drawn from the hand when the motion lets it go.
+local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: number, _: boolean)
+	local held: THeld? = helds[shooter]
 	if not held then
 		local tool = shooter:FindFirstChildOfClass("Tool")
-		local made = if tool then newHeld(shooter, tool, gun) else nil
-		if not made then return end
-		held = made
-		helds[shooter] = made
+		held = if tool then hold(shooter, tool, gun) else nil
 	end
+	if not held then return end
+	-- As its holder holds it (their Charge brings the big one sooner), for the next flask readied.
+	held.Gun = gun
 	local root = held.Root
 	if not root then return end
 
@@ -362,6 +461,8 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, _: number,
 	local flat = Vector3.new(toTarget.X, 0, toTarget.Z)
 	held.Throw = {
 		Gun = gun,
+		Count = count,
+		Stats = FlaskCore.Throw(gun, count, held.Seed),
 		Path = path,
 		Floor = floor,
 		Normal = normal,
@@ -371,9 +472,11 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, _: number,
 	SoundsCore.PlayNamedOnPart(SOUND_GROUP, "Throw", root)
 end
 
--- A break: its sound and its smog's where they are, its flight's sound faded out, and the view shaken by how near it is.
-local function broke(at: Vector3, smog: Vector3?, flying: BasePart)
+-- A break: its sound and its smog's where they are, its flight's sound faded out, and the view shaken by how near it is
+-- (the big potion's harder and from further).
+local function broke(at: Vector3, smog: Vector3?, flying: BasePart, throw: FlaskCore.TThrow)
 	SoundsCore.PlayWorldNamed(SOUND_GROUP, "Break", at)
+	if throw.IsBig then SoundsCore.PlayWorldNamed(SOUND_GROUP, "BreakBig", at) end
 	if smog then SoundsCore.PlayWorldNamed(SOUND_GROUP, "Smog", smog) end
 	local voice = flightVoices[flying]
 	if voice then
@@ -383,9 +486,11 @@ local function broke(at: Vector3, smog: Vector3?, flying: BasePart)
 	end
 
 	local distance = (Workspace.CurrentCamera.CFrame.Position - at).Magnitude
-	local share = 1 - distance / Tune.BREAK_SHAKE_REACH
+	local isBig = throw.IsBig
+	local share = 1 - distance / (Tune.BREAK_SHAKE_REACH * (if isBig then Tune.BIG_SHAKE_REACH else 1))
 	if share <= 0 then return end
-	CameraController.Shake(Tune.BREAK_SHAKE * share * share, Tune.SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS)
+	local shake = Tune.BREAK_SHAKE * (if isBig then Tune.BIG_SHAKE else 1)
+	CameraController.Shake(shake * share * share, Tune.SHAKE_ROUGHNESS, Tune.SHAKE_SECONDS)
 end
 
 local function corkLanded(at: Vector3)

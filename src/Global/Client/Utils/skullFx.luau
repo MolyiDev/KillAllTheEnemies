@@ -353,7 +353,7 @@ local function folder(): Folder
 	if found and found.Parent then return found end
 	local made = Instance.new("Folder")
 	made.Name = "SkullFx"
-	made.Parent = Workspace
+	made.Parent = lichFx.Root()
 	partsFolder = made
 	return made
 end
@@ -369,7 +369,7 @@ end
 
 -- A light at `at`, `brightness` reaching `range` studs, fading out over FLASH_SECONDS.
 local function flash(at: Vector3, brightness: number, range: number)
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.FLASH_REACH then return end
+	if not lichFx.IsInWorkspace() or (at - lichFx.Eye()).Magnitude > Tune.FLASH_REACH then return end
 	-- A light that is out, a new one while fewer than FLASHES are made, or else the one lit longest ago.
 	local free, oldest = nil, nil
 	for _, candidate in flashes do
@@ -1180,7 +1180,7 @@ function skullFx.Step(dt: number, timeScale: number)
 		moveParts[index] = nil
 		moveFrames[index] = nil
 	end
-	if moveCount > 0 then Workspace:BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
+	if moveCount > 0 then lichFx.Root():BulkMoveTo(moveParts, moveFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 	kitLayers.EndFrame(kit)
 end
 

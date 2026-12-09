@@ -95,6 +95,23 @@ event Chomped {
 	data: (CharacterInstanceId.Type, u16, EnemyInstanceId.Type[])
 }
 
+-- To everybody, the shooter too: a Frog Launcher's shot as planned (TGun.Spell "Frog", FrogCore.Plan). (shooter, its
+-- shot count, where the toad leaves from, each landing in order: the body it lands on (0: the floor), where it was
+-- planned to land and how many thousandths of a second after the press it lands; then where it plops into the floor and
+-- when). In the lobby's range the ids are its dummies' indices.
+struct FrogHop {
+	Id: EnemyInstanceId.Type,
+	At: Vec.Type,
+	Beat: u16,
+}
+
+event Frogged {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CharacterInstanceId.Type, u16, Vec.Type, FrogHop[], Vec.Type, u16)
+}
+
 -- To everybody else: a character's aim button held or let go (Weapons.Focus), so its minigun's barrels wind up before
 -- the first shot as they do in the shooter's hands. (shooter, focused)
 event Focused {

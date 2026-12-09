@@ -1,7 +1,8 @@
 -- The local camera on top of the PlayerModule: the mouse lock (Left Shift, and always on a pad and in first person), the
 -- pad's zoom steps (R3, down into first person and back out), the dot drawn
 -- in place of the mouse pointer, cosmetic layers (shake, recoil, first-person motion) laid on whatever it framed
--- this frame, and held shots (HoldShot) that take the view off it for a while and give it back.
+-- this frame, and held shots (HoldShot) that take the view off it for a while and give it back. Its console commands
+-- (`camera`, `zoom`, `freelook`) are for looking at things from every side.
 --
 -- COSMETIC LAYERS ONLY TRANSLATE AND ROLL: the PlayerModule seeds each frame's aim from the camera's LookVector, so a
 -- pitch or yaw laid on here would come back as real aim and walk the view away. AimCFrame is the camera before them,
@@ -12,6 +13,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Conch = require(ReplicatedStorage.Packages.conch)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GamepadController = require(script.Parent.GamepadController)
 local KeybindsController = require(script.Parent.KeybindsController)
@@ -25,6 +27,7 @@ local CameraModule = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("Pla
 local ZoomController = require(CameraModule:WaitForChild("ZoomController") :: ModuleScript) :: any
 local CameraInput = require(CameraModule:WaitForChild("CameraInput") :: ModuleScript) :: any
 
+local args = Conch.args
 local clamp = math.clamp
 local sin = math.sin
 local sqrt = math.sqrt
@@ -33,9 +36,13 @@ local rad = math.rad
 -- The distances ZOOM (R3 by default) steps through, each press to the next one in: far, the usual (the PlayerModule's
 -- start), first person, then out again.
 local PAD_ZOOMS = table.freeze({ 22, 12.5, 0.5 })
--- What the place lets the wheel do, read before R3 pins it for a frame.
-local NATURAL_MIN_ZOOM = LocalPlayer.CameraMinZoomDistance
-local NATURAL_MAX_ZOOM = LocalPlayer.CameraMaxZoomDistance
+-- What the place lets the wheel do, read before R3 pins it for a frame; the console's `zoom free` widens it.
+local PLACE_MIN_ZOOM = LocalPlayer.CameraMinZoomDistance
+local PLACE_MAX_ZOOM = LocalPlayer.CameraMaxZoomDistance
+local FREE_MIN_ZOOM = 0.5
+local FREE_MAX_ZOOM = 1000
+local naturalMinZoom = PLACE_MIN_ZOOM
+local naturalMaxZoom = PLACE_MAX_ZOOM
 
 local Tune = table.freeze({
 	-- Where the locked view sits off the head, and how fast it slides there and back (per second).
@@ -139,6 +146,8 @@ CameraController.ShakeMultiplier = 1
 CameraController.AimCFrame = CFrame.identity
 -- A gun is in the local player's living hands (WeaponController, each frame).
 CameraController.IsArmed = false
+-- The console's `freelook`: the body holds the way it faces, so the camera can go round it.
+CameraController.IsFreeLook = false
 
 local accumulatedTime = 0
 local activeShakes: { TShake } = {}
@@ -556,13 +565,15 @@ local function faceAim(look: Vector3, dt: number)
 	if not humanoid or not root then return end
 
 	local way = if isBodyDead then nil else Steer.Face
-	local shouldFaceAim = (isMouseLocked or way ~= nil) and not isBodyDead
+	-- Free look owns the body as facing the aim does (WeaponController leaves it alone), but never turns it.
+	local isHeld = CameraController.IsFreeLook and way == nil
+	local shouldFaceAim = (isMouseLocked or way ~= nil or isHeld) and not isBodyDead
 	if shouldFaceAim ~= CameraController.IsFacingAim then
 		CameraController.IsFacingAim = shouldFaceAim
 		humanoid.AutoRotate = not shouldFaceAim
 	end
 	isTurningBack = shouldFaceAim and (way ~= nil or isTurningBack)
-	if not shouldFaceAim then return end
+	if not shouldFaceAim or isHeld then return end
 
 	-- The view's pitch is clamped short of straight down, so the flat look never vanishes.
 	local flatLook = Vector3.new(look.X, 0, look.Z)
@@ -612,8 +623,20 @@ local function isFirstPersonZoom(): boolean
 	return ZoomController.GetTargetZoom() <= Tune.FIRST_PERSON_ZOOM
 end
 
--- R3: the next distance in from the one dialed, and from first person back out to the farthest. The PlayerModule
--- takes a distance only through the zoom limits, so both are pinned to it for a frame and let go again.
+-- Dials `goal` (held to what the place allows), and returns it. The PlayerModule takes a distance only through the
+-- zoom limits, so both are pinned to it for a frame and let go again.
+local function pinZoom(goal: number): number
+	goal = math.clamp(goal, naturalMinZoom, naturalMaxZoom)
+	LocalPlayer.CameraMinZoomDistance = goal
+	LocalPlayer.CameraMaxZoomDistance = goal
+	task.defer(function()
+		LocalPlayer.CameraMinZoomDistance = naturalMinZoom
+		LocalPlayer.CameraMaxZoomDistance = naturalMaxZoom
+	end)
+	return goal
+end
+
+-- R3: the next distance in from the one dialed, and from first person back out to the farthest.
 local function stepPadZoom()
 	local dialed = ZoomController.GetTargetZoom()
 	local goal = PAD_ZOOMS[1]
@@ -623,14 +646,7 @@ local function stepPadZoom()
 			break
 		end
 	end
-	goal = math.clamp(goal, NATURAL_MIN_ZOOM, NATURAL_MAX_ZOOM)
-
-	LocalPlayer.CameraMinZoomDistance = goal
-	LocalPlayer.CameraMaxZoomDistance = goal
-	task.defer(function()
-		LocalPlayer.CameraMinZoomDistance = NATURAL_MIN_ZOOM
-		LocalPlayer.CameraMaxZoomDistance = NATURAL_MAX_ZOOM
-	end)
+	goal = pinZoom(goal)
 	SoundsCore.PlayClick()
 	local isFirstPerson = goal <= Tune.FIRST_PERSON_ZOOM
 	GamepadController.Rumble(
@@ -915,7 +931,58 @@ CameraController.OnSelfCharacterRemoving = function()
 	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
+local function registerCommands()
+	Conch.register("camera", {
+		permissions = {},
+		description = "Go into first person or out to third.",
+		arguments = function()
+			return args.overload({
+				{ description = "First person", arguments = { args.literal("first") } },
+				{ description = "Third person, at the usual distance", arguments = { args.literal("third") } },
+			})
+		end,
+		callback = function(view: string)
+			pinZoom(if view == "first" then PAD_ZOOMS[3] else PAD_ZOOMS[2])
+		end,
+	})
+
+	Conch.register("zoom", {
+		permissions = {},
+		description = "Let the wheel zoom from inside the head to far out (free), or back to the place's limits (reset).",
+		arguments = function()
+			return args.overload({
+				{ description = "No limits", arguments = { args.literal("free") } },
+				{ description = "The place's limits", arguments = { args.literal("reset") } },
+			})
+		end,
+		callback = function(word: string)
+			local isFree = word == "free"
+			naturalMinZoom = if isFree then FREE_MIN_ZOOM else PLACE_MIN_ZOOM
+			naturalMaxZoom = if isFree then FREE_MAX_ZOOM else PLACE_MAX_ZOOM
+			LocalPlayer.CameraMinZoomDistance = naturalMinZoom
+			LocalPlayer.CameraMaxZoomDistance = naturalMaxZoom
+			Conch.log("normal", `Zoom {naturalMinZoom} to {naturalMaxZoom}.`)
+		end,
+	})
+
+	Conch.register("freelook", {
+		permissions = {},
+		description = "Stop the body turning (on), so the camera goes round it, or let it turn again (off).",
+		arguments = function()
+			return args.overload({
+				{ description = "Hold the body still", arguments = { args.literal("on") } },
+				{ description = "Let it turn again", arguments = { args.literal("off") } },
+			})
+		end,
+		callback = function(word: string)
+			CameraController.IsFreeLook = word == "on"
+			Conch.log("normal", `Free look {word}.`)
+		end,
+	})
+end
+
 CameraController.OnStart = function()
+	registerCommands()
 	if not isRobloxMouse then createDot() end
 	KeybindsController.Bind(EKeybinds.ShoulderLock, function(isDown: boolean)
 		-- First person is always locked, so the lock key there does nothing; nor with Roblox's own pointer.

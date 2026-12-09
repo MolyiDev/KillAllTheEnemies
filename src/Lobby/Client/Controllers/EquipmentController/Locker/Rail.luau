@@ -1,0 +1,122 @@
+--!nonstrict
+-- The locker's rail at the page's far left (PlanCosmetics.md section 4): a card a section, by place on the body, each
+-- with its mark and word, the picked one pink with its brackets closed and its mark lifted. The cards deal in down the
+-- rail as the locker comes up; a card picked pops.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local pageSpread = require(script.Parent.Parent.Parent.Parent.Utils.pageSpread)
+local Bits = require(script.Parent.Bits)
+local Parts = require(script.Parent.Parent.Parts)
+local Sections = require(script.Parent.Sections)
+local Types = require(script.Parent.Parent.Types)
+
+local create = vide.create
+local derive = vide.derive
+local Palette = Theme.Palette
+local Layout = Bits.Layout
+
+local Timing = table.freeze({
+	-- The cards come down the rail one after another.
+	STAGGER = 0.045,
+})
+
+-- How far past the cards the rail's fade reaches: a picked card's glow and its brackets at a press.
+local MARGIN = 30
+
+local Rail = {}
+
+local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActions, index: number): TextButton
+	local section = Sections.Of(Sections.RAIL[index])
+	local isPicked = derive(function(): boolean
+		return state.Section() == section.Key
+	end)
+	local dealt = Parts.Dealt(state, Timing.STAGGER * (index - 1), Bits.Timing.DEAL, state.ModeAt)
+	local lifted = Hand.Spring(function(): number
+		return if isPicked() then 1 else 0
+	end, 0.3)
+
+	return ItemCard.Build({
+		Name = section.Key,
+		Size = Layout.RAIL_CARD,
+		Position = UDim2.fromOffset(
+			MARGIN + Layout.RAIL_CARD.X / 2,
+			MARGIN + (index - 1) * Layout.RAIL_STEP + Layout.RAIL_CARD.Y / 2
+		),
+		Hand = Hand.React("Take", function(): boolean
+			return not isPicked()
+		end),
+		Accent = function(): Color3
+			return if isPicked() then Palette.Pink else Palette.Violet
+		end,
+		Title = section.Word,
+		IsSelected = isPicked,
+		Grown = function()
+			return Motion.Decelerate(dealt())
+		end,
+		Sheen = dealt,
+		Picture = Components.Picture(section.Glyph, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(Layout.RAIL_GLYPH, Layout.RAIL_GLYPH),
+			ZIndex = 5,
+			create("UIScale")({
+				Scale = function()
+					return 1 + 0.12 * lifted()
+				end,
+			}),
+		}),
+		Activated = function()
+			actions.Section(section.Key)
+		end,
+		OnSelected = function()
+			actions.Section(section.Key)
+		end,
+	})
+end
+
+function Rail.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions): Frame
+	local cards = table.create(#Sections.RAIL)
+	for index in Sections.RAIL do
+		cards[index] = card(state, actions, index)
+	end
+	local arePanelsUp = Parts.ArePanelsUp(state)
+	local fade, drop = Parts.ModeShown(state, "Cosmetics")
+	local height = (#Sections.RAIL - 1) * Layout.RAIL_STEP + Layout.RAIL_CARD.Y
+
+	return create("Frame")({
+		Name = "RailPanel",
+		BackgroundTransparency = 1,
+		Visible = function()
+			return arePanelsUp() and fade() > 0
+		end,
+		Position = function()
+			return UDim2.fromOffset(Layout.RAIL_X - MARGIN - pageSpread.Spread(), Layout.RAIL_TOP - MARGIN + drop())
+		end,
+		Size = UDim2.fromOffset(Layout.RAIL_CARD.X + 2 * MARGIN, height + 2 * MARGIN),
+		ZIndex = 4,
+		create("CanvasGroup")({
+			Name = "Fade",
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			GroupTransparency = function()
+				return 1 - fade()
+			end,
+			-- The pad walks its cards by this name (LobbyController's List).
+			create("Frame")({
+				Name = "Rail",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				cards,
+			}),
+		}),
+	})
+end
+
+return Rail

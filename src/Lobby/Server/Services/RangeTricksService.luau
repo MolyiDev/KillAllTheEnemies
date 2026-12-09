@@ -152,7 +152,6 @@ end
 -- lands), and `onBroken` once its health is gone. It keeps the hold's id. It blocks nothing: the dummies keep to their
 -- stands.
 function RangeTricksService.PlaceWard(
-	_: Player,
 	holdId: number,
 	height: number,
 	health: number,
@@ -186,6 +185,12 @@ end
 function RangeTricksService.RestoreWard(id: number)
 	local ward = wards[id]
 	if ward then ward.Health = ward.MaxHealth end
+end
+
+-- `amount` of a wall's health given back, never past what it stood with.
+function RangeTricksService.HealWard(id: number, amount: number)
+	local ward = wards[id]
+	if ward then ward.Health = math.min(ward.Health + amount, ward.MaxHealth) end
 end
 
 -- The root of the character while it stands in the range (alive, not held on a pad), or nil: where the range's

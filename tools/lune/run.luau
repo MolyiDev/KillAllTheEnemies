@@ -182,7 +182,7 @@ for round = 1, LAST_WAVE do
 	local cards = round - 1
 	local damage, rate = AVERAGE.Of(cards)
 	local step = ladder[tier]
-	local base = DataCore.Guns.ById[step.Gun]
+	local base = DataCore.Weapons.ById[step.Gun]
 	local gun = gunWith(base, damage, rate)
 	local count = RoundCore.GetCount(round, PLAYERS)
 	-- A party shares the wave: each fights their share of it.
@@ -251,7 +251,7 @@ for round = 1, LAST_WAVE do
 	local boss = RoundCore.GetBoss(round, MAP, DataCore.Enemies.ById)
 	if not boss then continue end
 	-- The gun held as the boss arrives: what the wave just bought counts.
-	local held = DataCore.Guns.ById[ladder[tier].Gun]
+	local held = DataCore.Weapons.ById[ladder[tier].Gun]
 	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
 	local row = { Round = round, Boss = boss, Gun = held, Way = sinceBoss, Health = health, Hands = {} }
 	for index, hand in HANDS do

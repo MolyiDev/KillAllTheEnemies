@@ -4,10 +4,12 @@
 -- were still going up). A hop off the floor and a push off from a stand are hard strokes: their bigger rings wait for
 -- that stroke's Gust. A landing and a stop are drawn at once, a landing's weight squeezing dust out flat. The Stone
 -- Heart passive's client hands it every cue and plays the sounds; a film can call it on a stand-in. Drawn with the
--- Gargoyle's kit (gargoyleFx: DustFlat, Wings, Settle).
+-- Gargoyle's kit (gargoyleFx: DustFlat, Wings, Settle). The wings' amber motes take their gem's painted colour.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
+local fxPaint = require(script.Parent.fxPaint)
 local gargoyleFx = require(script.Parent.gargoyleFx)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local wingsFx = {}
@@ -73,6 +75,10 @@ end
 
 -- The floor under `at`, or nil with none near.
 local function floorUnder(at: Vector3): Vector3?
+	local flat = gargoyleFx.FlatFloor()
+	if flat then
+		return if at.Y >= flat and at.Y - Tune.FLOOR_SEARCH <= flat then Vector3.new(at.X, flat, at.Z) else nil
+	end
 	local world = Workspace:FindFirstChild("Arena") or Workspace:FindFirstChild("Lobby")
 	if not world then return nil end
 	if world ~= floorWorld then
@@ -90,13 +96,21 @@ local function ringWay(start: number, index: number, puffs: number): Vector3
 	return Vector3.new(math.cos(angle), Tune.DUST_RISE, math.sin(angle))
 end
 
--- The look of `cue` under the body whose root is `root`, worth `strength` (0 to 1, a hard stroke past it).
-local function draw(root: BasePart, cue: string, strength: number)
+-- The look of `cue` under the body whose root is `root`, worth `strength` (0 to 1, a hard stroke past it), its motes
+-- in `paint`.
+local function draw(root: BasePart, cue: string, strength: number, paint: fxPaint.TPaint?)
 	local look = Tune.CUES[cue]
 	if not look then return end
 	local frame = root.CFrame
 	local scale = root.Size.Y / 2
-	gargoyleFx.Burst("Wings", look.Grit, wingsFx.Back(root), UP, gargoyleFx.Sized(scale))
+	local back, gritSize = wingsFx.Back(root), gargoyleFx.Sized(scale)
+	if paint then
+		gargoyleFx.Painted(paint, function()
+			gargoyleFx.Burst("Wings", look.Grit, back, UP, gritSize)
+		end)
+	else
+		gargoyleFx.Burst("Wings", look.Grit, back, UP, gritSize)
+	end
 
 	local floor = floorUnder(frame.Position)
 	if not floor then return end
@@ -137,23 +151,25 @@ function wingsFx.Downwash(floor: Vector3, puffs: number, size: number)
 	end
 end
 
--- Cue `cue` of the body whose root is `root` (every one its Glide and Wingbeat tell), worth `strength`.
-function wingsFx.Cue(root: BasePart, cue: string, strength: number)
+-- Cue `cue` of the body whose root is `root` (every one its Glide and Wingbeat tell), worth `strength`; `glow` its
+-- wings' gem's painted colour (EquipmentCore.GlowOf; nil: its own amber).
+function wingsFx.Cue(root: BasePart, cue: string, strength: number, glow: ColorsCore.TPaint?)
 	if cue == "Hop" or cue == "Push" then
 		hardStrokes[root] = { Cue = cue, Strength = strength, At = os.clock() }
 		return
 	end
+	local paint = if glow then fxPaint.Of(gargoyleFx.AMBER, glow.Top, glow.Bottom) else nil
 	if cue ~= "Gust" then
-		draw(root, cue, strength)
+		draw(root, cue, strength, paint)
 		return
 	end
 
 	local hard = hardStrokes[root]
 	hardStrokes[root] = nil
 	if hard and os.clock() - hard.At <= Tune.HARD_STROKE_WAIT then
-		draw(root, hard.Cue, hard.Strength)
+		draw(root, hard.Cue, hard.Strength, paint)
 	else
-		draw(root, cue, strength)
+		draw(root, cue, strength, paint)
 	end
 end
 

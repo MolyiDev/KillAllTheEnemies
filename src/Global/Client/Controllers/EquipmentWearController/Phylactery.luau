@@ -491,6 +491,9 @@ function Phylactery.Step(rig: TRig, dt: number, now: number)
 	dt = math.min(dt, Tune.MAX_DT)
 	if dt <= 0 then return end
 	if not rig.Root.Parent then return end
+	-- Read off its weld each frame: ADJUST moves it there in place (equipmentPieces.Readjust).
+	local weld = rig.Lantern.Weld
+	if weld then rig.Spot = weld.C0 end
 	local spot = rig.Root.CFrame * rig.Spot
 	rig.Shown += (rig.Fill - rig.Shown) * (1 - math.exp(-Tune.FILL_EASE * dt))
 

@@ -1,5 +1,5 @@
--- The equipment screen's requests (EquipmentService): whether a piece or a look is owned and the slot a piece goes in
--- are the server's.
+-- The classes screen's requests (EquipmentService): whether a piece or a look is owned, where it may go and whether a
+-- paint needs the COLORS pass are the server's.
 
 -- Put an owned piece in its slot, taking out whatever was there. (piece Id)
 event Equip {
@@ -9,7 +9,7 @@ event Equip {
 	data: u8
 }
 
--- Take a piece out of its slot, leaving the slot empty and without a cosmetic.
+-- Take a piece out of its slot, leaving the slot empty.
 event Unequip {
 	from: Client,
 	type: Reliable,
@@ -17,39 +17,34 @@ event Unequip {
 	data: u8
 }
 
--- Draw a slot bare on the avatar or draw it again; what it holds still counts. (slot's number in EquipmentCore.SLOTS,
--- shown)
-event Show {
+-- Wear a whole look (the cosmetics locker: a pick, a paint, an ADJUST, UNDO, RANDOM, an outfit): what each look slot
+-- draws and how each of those is painted and moved. (EquipmentCore.PackDress)
+event Dress {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, boolean)
+	data: u8[]
 }
 
--- Draw a slot as an owned look of that slot (EquipmentCore's TLook: a piece's own or a cosmetic), whatever it holds, or
--- as what it holds again. (slot's number in EquipmentCore.SLOTS, look Id or 0 for what it holds)
-event Cosmetic {
+-- Take every look owned back to its own colours, worn or not (the locker's RESET, after its Dress). Outfits keep theirs.
+event ClearColors {
 	from: Client,
 	type: Reliable,
-	call: SingleAsync,
-	data: (u8, u8)
+	call: SingleAsync
 }
 
--- Wear an owned cosmetic (TCosmetic) over what its slot holds, both drawn, or as the slot's look alone again; kept for
--- the cosmetic whenever it is worn. (the cosmetic's look Id, overlaid)
-event Overlap {
+-- Save what is worn now as outfit number n (1 to the slots open, EquipmentCore.OutfitSlotsOf), over what it held. (n)
+event SaveOutfit {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, boolean)
+	data: u8
 }
 
--- Repaint an owned look's colour slots (a cosmetic's or a piece's own: EquipmentCore.ColorSlotsOf, the COLORS pass): a
--- swatch a slot in order, 0 for the slot's own colour, which needs no pass. (the look Id, a swatch id a slot:
--- ColorsCore.SWATCHES)
-event Paint {
+-- Empty outfit number n, its slot kept open. (n)
+event DeleteOutfit {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u8[])
+	data: u8
 }

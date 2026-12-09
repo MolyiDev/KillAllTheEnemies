@@ -36,7 +36,7 @@ local states: { [Player]: TState } = {}
 
 -- The poison the Fangs' hits leave (the first mark of the piece that bites), for the set's stabs.
 local function fangsPoison(): TData.TDebuffMark?
-	for _, item in DataCore.Equipment.All do
+	for _, item in DataCore.Equipment.Every do
 		if item.Trick ~= "Bite" or not item.Marks then continue end
 		local first = item.Marks[1]
 		if first then return first.Debuff end

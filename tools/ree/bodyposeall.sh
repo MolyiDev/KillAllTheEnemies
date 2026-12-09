@@ -1,13 +1,13 @@
 #!/bin/bash
 # Every gun (or the ones named) held in third person (tools/ree/bodypose.sh), one row each: the rest pose from the
 # front-right, the right and behind on the left. From the repo root:
-#   tools/ree/bodyposeall.sh                      all of src/Global/Data/Guns
+#   tools/ree/bodyposeall.sh                      all of src/Global/Data/Weapons
 #   tools/ree/bodyposeall.sh "Starter Rifle" ...  those guns, by Name
 # Writes Assets/models/Guns/preview/bodypose/<Name>/views.png and the rows together in .../bodypose/all.png. The
 # meshes must already be in Assets/models/Guns/meshes (tools/ree/guns.sh fetches them).
 G=Assets/models/Guns; OUT=$G/preview/bodypose
 ROWS=()
-for data in src/Global/Data/Guns/*.luau; do
+for data in src/Global/Data/Weapons/*.luau; do
 	name=$(sed -n 's/^\tName = "\(.*\)",$/\1/p' "$data"); model=$(sed -n 's/^\tModelName = "\(.*\)",$/\1/p' "$data")
 	rarity=$(sed -n 's/^\tRarity = "\(.*\)",$/\1/p' "$data")
 	if [ $# -gt 0 ]; then

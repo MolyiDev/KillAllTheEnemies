@@ -15,8 +15,19 @@ WitchCore.Potion = table.freeze({
 	TWIN_DELAY = 0.12,
 	-- A teammate counts as hurt below this share of their health: at or over it the press picks the nearest instead.
 	HURT_BELOW = 0.995,
-	-- How far over a body's root the bottle smashes (its chest).
+	-- The aim point on the floor within SELF_REACH of the Witch's feet (looking down at them, SELF_HEIGHT over or under
+	-- them at most) throws the bottle at her.
+	SELF_REACH = 3.5,
+	SELF_HEIGHT = 2.5,
+	-- Its smash heals every player and structure in its splash (BlastRadius) by how near: all of the ability's Heal
+	-- within FULL_REACH of where it smashes (a structure's edge), falling evenly to EDGE_SHARE of it at the splash's
+	-- edge (the user's, 2026-12-08).
+	FULL_REACH = 1.5,
+	EDGE_SHARE = 0.25,
+	-- How far over a body's root the bottle smashes (its chest), and over a structure's foot at most (its middle if
+	-- lower).
 	CHEST = 0.6,
+	STRUCTURE_UP = 3,
 	-- Its splash burns no monster whose feet are further than SPLASH_HEIGHT over or under the teammate's root, and
 	-- shoves each it burns SPLASH_SHOVE studs back from them.
 	SPLASH_HEIGHT = 8,
@@ -79,6 +90,16 @@ WitchCore.Ride = table.freeze({
 function WitchCore.PotionFlight(distance: number): number
 	local tune = WitchCore.Potion
 	return math.clamp(tune.FLIGHT_MIN + distance * tune.FLIGHT_PER_STUD, tune.FLIGHT_MIN, tune.FLIGHT_MAX)
+end
+
+-- What a bottle's smash heals out of `heal` on something `distance` studs (flat) from where it smashes, its splash
+-- reaching `reach`: all of it close in, less farther out, nothing past the splash.
+function WitchCore.SplashHeal(heal: number, distance: number, reach: number): number
+	local tune = WitchCore.Potion
+	if distance > reach then return 0 end
+	if distance <= tune.FULL_REACH or reach <= tune.FULL_REACH then return heal end
+	local share = (distance - tune.FULL_REACH) / (reach - tune.FULL_REACH)
+	return heal * (1 - share * (1 - tune.EDGE_SHARE))
 end
 
 -- Where a bottle is `share` of the way from `from` to `to` (0 to 1), on its arc.

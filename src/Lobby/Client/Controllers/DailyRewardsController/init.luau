@@ -259,7 +259,7 @@ end
 local function release(now: number)
 	releaseAt = math.huge
 	impactAt = now + Screen.IMPACT_SECONDS
-	local gun = DataCore.Guns.ById[state.ClaimedGun()]
+	local gun = DataCore.Weapons.ById[state.ClaimedGun()]
 	if gun then
 		SoundsCore.PlayUINamed("UI.UpgradePick", REVEALS[gun.Rarity] or "RevealEpic")
 	else

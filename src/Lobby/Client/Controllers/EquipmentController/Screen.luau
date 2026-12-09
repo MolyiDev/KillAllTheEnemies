@@ -1,6 +1,7 @@
 --!nonstrict
--- The equipment page on his 1920 x 1080, inside the classes screen's root: the grid on the left (Grid), the avatar's
--- stage and WEARING in the middle (Stage), the picked piece on the right (Info). Drawn only while on show or leaving.
+-- The equipment pages on his 1920 x 1080, inside the classes screen's root: the avatar's stage (Stage) under both,
+-- EQUIPMENT's grid on the left (Grid), WEARING beside the avatar and the picked piece on the right (Info), and
+-- COSMETICS' locker (Locker). Drawn only while on show or leaving.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -8,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Grid = require(script.Parent.Grid)
 local Info = require(script.Parent.Info)
+local Locker = require(script.Parent.Locker)
 local Parts = require(script.Parent.Parts)
 local Stage = require(script.Parent.Stage)
 local Types = require(script.Parent.Types)
@@ -19,13 +21,16 @@ local Screen = {}
 
 function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActions): { Instance }
 	local isDrawn = Parts.IsDrawn(state)
+	-- Each tab's panels on a clock that runs only while they are drawn (Parts.ForMode).
+	local equipmentState, isEquipmentDrawn = Parts.ForMode(state, "Equipment")
+	local lockerState = Parts.ForMode(state, "Cosmetics")
 
-	-- The preview's own clock: seconds since the page came up, written every frame only while it is up, for the sway of
-	-- the piece on show. Its own, so the sway never keeps the gestures' clock ticking.
+	-- The preview's own clock: seconds since the page came up, written every frame only while EQUIPMENT is drawn, for
+	-- the sway of the piece on show. Its own, so the sway never keeps the gestures' clock ticking.
 	local sway = source(0)
 	local ticker: RBXScriptConnection? = nil
 	vide.effect(function()
-		local isShown = state.IsShown()
+		local isShown = isEquipmentDrawn()
 		vide.untrack(function()
 			if isShown and not ticker then
 				local from = UiClock.Now()
@@ -49,8 +54,9 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			BackgroundTransparency = 1,
 			Visible = isDrawn,
 			Stage.Build(state, actions),
-			Grid.Build(state, actions),
-			Info.Build(state, actions, sway),
+			Grid.Build(equipmentState, actions),
+			Info.Build(equipmentState, actions, sway),
+			Locker.Build(lockerState, actions),
 		}),
 	}
 end

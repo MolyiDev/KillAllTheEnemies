@@ -1,13 +1,15 @@
 --!nonstrict
 -- A class's passive on the classes screen (PlanAbilities.md: a class above Rare has one): a plate on the front of the
--- stage's floor, under the avatar, in the class's rarity: its picture in a box, PASSIVE, its name and its line. The
--- passive is the class itself, always on and never bought, so it stands with the class on its stage rather than among
--- the abilities, whose panel is for picking and levelling. It is read, never pressed: no hover and no press. It acts as
+-- stage's floor, under the avatar, in the class's rarity: its picture in a box (AbilityPicture: a scene of its class's
+-- models where it has one), PASSIVE, its name and its line. The passive is the class itself, always on and never
+-- bought, so it stands with the class on its stage rather than among the abilities, whose panel is for picking and
+-- levelling. It is read, never pressed: no hover and no press. It acts as
 -- it lands (its picture thumps and a ring goes out of its box), as the passive will each time it goes off in a match.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
@@ -29,6 +31,8 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(600, 76),
 	BOX_X = 10,
 	BOX_SIZE = 58,
+	-- The box's stroke: a model's picture is drawn inside it (a viewport fills its whole frame, over the stroke).
+	BOX_EDGE = 2,
 	GLYPH = 44,
 	TEXT_X = 84,
 	TAG_Y = 11,
@@ -50,8 +54,8 @@ local Colors = table.freeze({
 })
 
 -- Seconds and sizes of its gestures: it rises this far (px) and grows from this share as it comes in, the tag stamps
--- down from this much bigger this long after, and as it acts the picture thumps by this share and swings (deg), and the
--- ring grows to this many times the box as it fades.
+-- down from this much bigger this long after, and as it acts the picture thumps by this share, swings and turns round
+-- its model (deg), and the ring grows to this many times the box as it fades.
 local Gesture = table.freeze({
 	RISE = 26,
 	GROW_FROM = 0.9,
@@ -63,6 +67,7 @@ local Gesture = table.freeze({
 	ACT = 0.6,
 	THUMP = 0.35,
 	SWING = 14,
+	TURN = 40,
 	RING = 0.7,
 	RING_GROWTH = 2.6,
 	RING_PX = 3,
@@ -196,24 +201,36 @@ function Passive.Build(spec: TSpec): Frame?
 					BorderSizePixel = 0,
 					ZIndex = 4,
 					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-					Components.Border(2, {
-						{ Name = "Edge", Px = 2, Color = shade(accent, Colors.BOX_EDGE) },
-					}),
-					Components.Picture(passive.Icon, {
-						Name = "Glyph",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = Components.PictureBox(Layout.GLYPH),
-						ZIndex = 6,
-						Rotation = function()
-							return Gesture.SWING * Motion.Swing(acting())
-						end,
-						create("UIScale")({
-							Scale = function()
+					-- Over the picture: a model's shadow is drawn a little under it, across the stroke.
+					Components.Border(Layout.BOX_EDGE, {
+						{ Name = "Edge", Px = Layout.BOX_EDGE, Color = shade(accent, Colors.BOX_EDGE) },
+					}, 8),
+					-- Its scene of the class's own models when it has one (the Gargoyle's statue), filling the box,
+					-- else its rendered icon.
+					AbilityPicture.Build(
+						passive.Kind or "",
+						{
+							Rotation = function(): number
+								return Gesture.SWING * Motion.Swing(acting())
+							end,
+							Scale = function(): number
 								return 1 + Gesture.THUMP * Motion.Bump(acting())
 							end,
-						}),
-					}),
+							Turn = function(): number
+								return Gesture.TURN * Motion.Swing(acting())
+							end,
+							Icon = passive.Icon,
+						},
+						nil,
+						{
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromScale(0.5, 0.5),
+							Size = if AbilityPicture.HasScene(passive.Kind or "")
+								then UDim2.fromOffset(box - 2 * Layout.BOX_EDGE, box - 2 * Layout.BOX_EDGE)
+								else Components.PictureBox(Layout.GLYPH),
+							ZIndex = 6,
+						}
+					),
 					-- The act's ring, out of the box and away.
 					create("Frame")({
 						Name = "Ring",

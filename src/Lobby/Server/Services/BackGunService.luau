@@ -21,11 +21,11 @@ local BackGunService = {}
 local LOOKS = 256
 local sent: { [Player]: number } = {}
 
--- The gun `profile` wears, nil for none. A gun no longer owned, or no longer in the data, is not worn.
+-- The gun `profile` wears, nil for none. A gun no longer owned, no longer in the data or disabled is not worn.
 function BackGunService.ShownOf(profile: TProfile.TProfile): TData.TGun?
 	local name = profile.Loadout.Shown
 	local gun = if name then LoadoutCore.ByName[name] else nil
-	if not gun or not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return nil end
+	if not gun or not gun.Enabled or not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return nil end
 	return gun
 end
 

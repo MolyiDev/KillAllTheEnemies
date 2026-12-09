@@ -15,10 +15,12 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
+local EquipmentService = require(script.Parent.EquipmentService)
 local PurchasesService = require(script.Parent.PurchasesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -53,9 +55,15 @@ local lastState: { [Player]: string } = {}
 local vips: { [Player]: boolean } = {}
 local isClaiming: { [Player]: boolean } = {}
 local isDelivering: { [Player]: boolean } = {}
+-- The console's stand-ins for what Roblox says of a player (`plus`, `premium`, `policy`); none keeps Roblox's word.
+local plusOverrides: { [Player]: boolean? } = {}
+local premiumOverrides: { [Player]: boolean? } = {}
+local restrictedOverrides: { [Player]: boolean? } = {}
 
 -- Whether paid random items (the spins' extras and luck) are off for this player.
 function ShopService.IsRandomRestricted(player: Player): boolean
+	local override = restrictedOverrides[player]
+	if override ~= nil then return override end
 	return restricted[player] ~= false
 end
 
@@ -63,32 +71,32 @@ end
 -- still says Premium for a Plus member, for old code, and is deprecated. Read through pcall: an engine without the
 -- property counts nobody.
 function ShopService.IsPlusMember(player: Player): boolean
+	local override = plusOverrides[player]
+	if override ~= nil then return override end
 	local ok, isMember = pcall(function()
 		return (player :: any).HasRobloxSubscription
 	end)
 	return ok and isMember == true
 end
 
--- Puts cosmetic `name` into `profile`'s equipment. An aura is put on too while the Aura slot draws none: every Lich
--- wore its soul fire before auras were picked, and a new aura is what its buyer came for.
-local function giveCosmetic(profile: TProfile.TProfile, name: string)
-	local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
-	local owned = save.CosmeticsOwned or {}
-	owned[name] = true
-	save.CosmeticsOwned = owned
-	local look = EquipmentCore.LookByName[name]
-	local cosmetics = save.Cosmetics or {}
-	if look and look.Slot == "Aura" and cosmetics.Aura == nil then
-		cosmetics.Aura = name
-		save.Cosmetics = cosmetics
-	end
-	profile.Equipment = save
+-- Whether `player` has Roblox Premium (the AFK world's doubled Gems).
+function ShopService.IsPremium(player: Player): boolean
+	local override = premiumOverrides[player]
+	if override ~= nil then return override end
+	return player.MembershipType == Enum.MembershipType.Premium
 end
 
 -- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun already owned is paid as
--- its price in Gems. `isGift`: a pass the receiver got meanwhile is paid as its Robux in Gems, so a gift is never
--- wasted. Returns the Gems paid in place of what was held already, for the receipt to say.
-local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift: boolean): number
+-- its price in Gems, and so is an outfit slot past the last at its Robux. `isGift`: a pass the receiver got meanwhile
+-- is paid as its Robux in Gems, so a gift is never wasted. `isRandomRestricted`: spins and brews are paid as
+-- ShopCore.RANDOM_ITEM_GEMS each (the receipt words them so, not as a refund). Returns the Gems paid in place of what
+-- was held already, for the receipt to say.
+local function grant(
+	profile: TProfile.TProfile,
+	offer: ShopCore.TOffer,
+	isGift: boolean,
+	isRandomRestricted: boolean
+): number
 	local refund = 0
 	if offer.GamePassId ~= 0 then
 		if ShopCore.HasPass(profile, offer.Name) then
@@ -105,6 +113,7 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift:
 		if content.Kind == "Gems" then
 			profile.Gems += content.Amount :: number
 		elseif content.Kind == "Class" then
+			-- EquipmentService gives the class's looks as the profile's class count changes.
 			local classId = content.ClassId :: number
 			if not table.find(profile.OwnedClasses, classId) then table.insert(profile.OwnedClasses, classId) end
 		elseif content.Kind == "Equipment" then
@@ -113,7 +122,27 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift:
 			save.Owned[content.Name :: string] = true
 			profile.Equipment = save
 		elseif content.Kind == "Cosmetic" then
-			giveCosmetic(profile, content.Name :: string)
+			EquipmentService.GiveCosmetic(profile, content.Name :: string)
+		elseif content.Kind == "Spins" or content.Kind == "Brews" then
+			local count = content.Amount :: number
+			if isRandomRestricted then
+				profile.Gems += count * ShopCore.RANDOM_ITEM_GEMS
+			elseif content.Kind == "Spins" then
+				local spins = profile.Spins or { Day = 0, Used = 0, Bought = 0 }
+				spins.Bought += count
+				profile.Spins = spins
+			else
+				local mutation = profile.Mutation or PotionsCore.Empty()
+				mutation.BrewsBought = (mutation.BrewsBought or 0) + count
+				profile.Mutation = mutation
+			end
+		elseif content.Kind == "OutfitSlots" then
+			for _ = 1, content.Amount :: number do
+				if EquipmentService.OpenOutfitSlot(profile) then continue end
+				local gems = ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
+				profile.Gems += gems
+				refund += gems
+			end
 		else
 			local name = content.Name :: string
 			local gun = LoadoutCore.ByName[name]
@@ -127,6 +156,15 @@ local function grant(profile: TProfile.TProfile, offer: ShopCore.TOffer, isGift:
 	end
 
 	return refund
+end
+
+-- The locker hears of an outfit slot an offer opened (EquipmentService sends its slots with the looks).
+local function syncSlots(player: Player, offer: ShopCore.TOffer)
+	for _, content in offer.Contents do
+		if content.Kind ~= "OutfitSlots" then continue end
+		EquipmentService.SyncLooks(player)
+		return
+	end
 end
 
 local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean)
@@ -171,10 +209,11 @@ local function grantPass(player: Player, offer: ShopCore.TOffer)
 	local refund = 0
 	local isNew = DatabaseService.Update(player, function(profile)
 		if ShopCore.HasPass(profile, offer.Name) then return false end
-		refund = grant(profile, offer, false)
+		refund = grant(profile, offer, false, ShopService.IsRandomRestricted(player))
 		return true
 	end)
 	if not isNew then return end
+	syncSlots(player, offer)
 
 	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
 end
@@ -199,7 +238,7 @@ local function keepBundles(player: Player)
 
 	DatabaseService.Update(player, function(draft)
 		for _, name in missing do
-			giveCosmetic(draft, name)
+			EquipmentService.GiveCosmetic(draft, name)
 		end
 		return true
 	end)
@@ -236,7 +275,7 @@ local function claim(player: Player)
 		for _, entry: TInboxEntry in entries do
 			local offer = ShopCore.ByName[entry.Offer]
 			if not offer or not DatabaseService.ClaimReceipt(profile, `gift:{entry.Id}`) then continue end
-			table.insert(refunds, grant(profile, offer, true))
+			table.insert(refunds, grant(profile, offer, true, ShopService.IsRandomRestricted(player)))
 			table.insert(taken, entry)
 		end
 		return true
@@ -256,9 +295,9 @@ local function claim(player: Player)
 		end)
 
 		for index, entry in taken do
-			if player.Parent then
-				ServerNetworkShop.Granted.Fire(player, offerIndex[entry.Offer], entry.From, refunds[index])
-			end
+			if not player.Parent then continue end
+			syncSlots(player, ShopCore.ByName[entry.Offer])
+			ServerNetworkShop.Granted.Fire(player, offerIndex[entry.Offer], entry.From, refunds[index])
 		end
 	end
 
@@ -316,9 +355,10 @@ local function registerProducts()
 		local offer = entry.Offer
 		if not entry.IsGift then
 			PurchasesService.Register(productId, function(player, profile)
-				local refund = grant(profile, offer, false)
+				local refund = grant(profile, offer, false, ShopService.IsRandomRestricted(player))
 				return true,
 					function()
+						syncSlots(player, offer)
 						ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
 					end
 			end)
@@ -329,9 +369,10 @@ local function registerProducts()
 		PurchasesService.Register(productId, function(player, profile, receiptId)
 			local pending = profile.PendingGift
 			if not pending or pending.Offer ~= offer.Name or pending.UserId == player.UserId then
-				local refund = grant(profile, offer, true)
+				local refund = grant(profile, offer, true, ShopService.IsRandomRestricted(player))
 				return true,
 					function()
+						syncSlots(player, offer)
 						ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
 					end
 			end
@@ -350,6 +391,25 @@ end
 -- Tells `player` whether they are a Plus member: the weapons screen's Plus gun and its card read it.
 local function sendPlus(player: Player)
 	ServerNetworkShop.Plus.Fire(player, ShopService.IsPlusMember(player))
+end
+
+-- The console's `plus`: `player` counts as a Plus member (true), not (false), or as Roblox says (nil).
+function ShopService.SetPlusOverride(player: Player, isMember: boolean?)
+	plusOverrides[player] = isMember
+	sendPlus(player)
+end
+
+-- The console's `premium`, as SetPlusOverride.
+function ShopService.SetPremiumOverride(player: Player, isPremium: boolean?)
+	premiumOverrides[player] = isPremium
+end
+
+-- The console's `policy`: paid random items off for `player` (true), on (false), or as PolicyService says (nil). What
+-- depends on it is sent again, as when PolicyService answers.
+function ShopService.SetRestrictedOverride(player: Player, isRestricted: boolean?)
+	restrictedOverrides[player] = isRestricted
+	local profile = DatabaseService.Get(player)
+	if profile then DatabaseService.OnProfileChanged:Fire(player, profile) end
 end
 
 ShopService.OnStart = function()
@@ -389,6 +449,9 @@ end :: TPlayerEvents.OnDataLoaded
 
 ShopService.OnPlayerDisconnected = function(player: Player)
 	restricted[player] = nil
+	plusOverrides[player] = nil
+	premiumOverrides[player] = nil
+	restrictedOverrides[player] = nil
 	lastState[player] = nil
 	isClaiming[player] = nil
 	isDelivering[player] = nil
@@ -418,7 +481,7 @@ end)
 -- Roblox's Plus prompt, asked from the card of a gun members claim for free (TGun.IsPlus): only such a gun asks, and a
 -- member is only told so. Prompted from the server, as Roblox's own examples do.
 ClientNetworkShop.GetPlus.On(function(player: Player, gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	if not gun or not gun.IsPlus then return end
 	if ShopService.IsPlusMember(player) then
 		sendPlus(player)
@@ -440,8 +503,13 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 	local receiver = Players:GetPlayerByUserId(userId)
 	local receiverProfile = if receiver then DatabaseService.Get(receiver) else nil
 	local name = if receiver then receiver.DisplayName else ""
-	local isRandomRefused = offer.IsRandomItem
-		and (ShopService.IsRandomRestricted(player) or (receiver ~= nil and ShopService.IsRandomRestricted(receiver)))
+	-- A paid random item is refused if either side may not have one. A bundle holding spins or brews is refused only if
+	-- the giver may not: they would be buying random items for somebody else, and a restricted receiver is paid Gems
+	-- in their place (grant).
+	local isGiverRestricted = ShopService.IsRandomRestricted(player)
+	local isRandomRefused = if offer.IsRandomItem
+		then isGiverRestricted or (receiver ~= nil and ShopService.IsRandomRestricted(receiver))
+		else ShopCore.HasRandomContent(offer) and isGiverRestricted
 	if
 		not receiver
 		or receiver == player

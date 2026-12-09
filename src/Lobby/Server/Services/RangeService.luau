@@ -38,6 +38,7 @@ local GuitarCore = require(ReplicatedStorage.GlobalShared.Core.GuitarCore)
 local WhipCore = require(ReplicatedStorage.GlobalShared.Core.WhipCore)
 local AxeCore = require(ReplicatedStorage.GlobalShared.Core.AxeCore)
 local HarpoonCore = require(ReplicatedStorage.GlobalShared.Core.HarpoonCore)
+local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -55,7 +56,7 @@ local ClientNetworkWeapons = Network.Client.Weapons
 local ServerNetworkRange = Network.Server.Range
 local ClientNetworkRange = Network.Client.Range
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 local GunsTune = GunsCore.Tune
 local DebuffTune = DebuffsCore.Tune
 local SpatulaTune = SpatulaCore.Tune
@@ -104,8 +105,9 @@ type TProjectile = {
 	Damage: number,
 	LandAt: number,
 	IsCrit: boolean,
-	-- A Poison Flask's (TGun.Spell "Flask"): the floor its puddle lies on, nil over nothing.
+	-- A Potion Flask's (TGun.Spell "Flask"): the floor its puddle lies on, nil over nothing, and its potion's numbers.
 	Floor: Vector3?,
+	Throw: FlaskCore.TThrow?,
 	-- A bolt that sticks (TGun.Stick): its blow at the gun's level (a crit's doubled), and whether it stopped on the
 	-- hall rather than in a dummy or at the end of its range.
 	Blow: number?,
@@ -129,8 +131,17 @@ type TRangeStuck = {
 	BlowAt: number,
 }
 
--- A Poison Flask's puddle (TGun.Puddle) lying on the range: the thrower's id, its floor's middle, and until when.
-type TRangePuddle = { InstanceId: number, Gun: TData.TGun, Center: Vector3, EndAt: number }
+-- A Potion Flask's puddle lying on the range: the thrower's id, its floor's middle, its numbers (FlaskCore.Throw's
+-- Puddle), until when, the record its mark ticks lay through, the blow they lay them as and how many ticks it has dealt.
+type TRangePuddle = {
+	InstanceId: number,
+	Center: Vector3,
+	Stats: TData.TGunPuddle,
+	EndAt: number,
+	Marked: TData.TGun,
+	Blow: number,
+	Ticks: number,
+}
 
 -- A dummy the Spatula batted, flying (SpatulaCore.TFlight): the shooter's id, when it left, how far its line is swept, the swing's damage figure and gun (whose reaches the chain keeps), its chain's generation, whether a flip's, and the dummies it has bowled.
 type TRangeFlight = {
@@ -290,7 +301,7 @@ local projectiles: { TProjectile } = {}
 local rangeStuck: { TRangeStuck } = {}
 -- Each shooter's stacks (by their character's id) by the dummy their bolts are in.
 local stacksOf: { [number]: { [number]: TRangeStuck } } = {}
--- The Poison Flask's puddles, all dealing on one beat (FlaskCore TICK), as the match's.
+-- The Potion Flask's puddles, all dealing on one beat (FlaskCore TICK), as the match's.
 local rangePuddles: { TRangePuddle } = {}
 local nextPuddleTickAt = 0
 -- Scratch: the dummies a beat has dealt.
@@ -333,6 +344,33 @@ type TRangeThrow = {
 	IsGiantDone: boolean,
 }
 local rangeThrows: { TRangeThrow } = {}
+-- The Frog Launcher's toads out (FrogCore), as the match's Frog deals them: the shooter's id, the launcher as they hold
+-- it, its squash and splash (the shooter's level and the crit on them), whether it is the bullfrog, and its landings to
+-- come (the dummy it lands on, 0 for the floor; where it was planned; its os.clock). Nothing on a stand is shoved; a
+-- survivor of a bullfrog's landing is knocked down.
+local rangeFrogs: {
+	{
+		InstanceId: number,
+		Gun: TData.TGun,
+		Squash: number,
+		Splash: number,
+		Radius: number,
+		IsCrit: boolean,
+		IsBull: boolean,
+		Landings: { { Dummy: number, At: Vector3, DueAt: number } },
+		Next: number,
+	}
+} =
+	{}
+local frogPrey: { FrogCore.TPrey } = {}
+-- The range's floor under (x, z) near `nearY` (FrogCore.TFloorAt).
+local function frogFloorAt(x: number, z: number, nearY: number): number?
+	local hit = sightCast(Vector3.new(x, nearY + 15, z), Vector3.new(0, -45, 0), sightParams)
+	return if hit then hit.Position.Y else nil
+end
+local frogPlan: FrogCore.TPlan =
+	{ Start = Vector3.zero, Landings = {}, PlopAt = Vector3.zero, PlopBeat = 0, IsBull = false }
+
 -- The Shark Launcher's sharks out (SharkCore), as the match's Shark deals them: the shooter's id, the launcher as they
 -- hold it, its flight, the os.clock it was fired, how far along its flight it is, the dummies it has bitten on its way,
 -- and its bite (the shooter's level and the crit on it). Nothing on a stand is shoved; a survivor of the bite is knocked down.
@@ -802,12 +840,13 @@ end
 -- (HoldCurse, a Curse mark) and a chill's brittle laid on: down it goes when that empties it. `gun`, as its holder holds
 -- it (PassivesCore.Shape), lays its marks as the match's Hit does: a fire that travels lit unseen before the blow, so
 -- a dummy it kills dies burning and passes it on, then every mark on the dummies left standing, each told to every
--- client. What a blow sets off (a tick, a burst, a bowl, a puddle's beat) is paid with no gun: no debuff lays another.
-local function payOut(instanceId: number, now: number, isCrit: boolean, gun: TData.TGun?)
+-- client. What a blow sets off (a tick, a burst, a bowl, a puddle's beat) is paid with no gun: no debuff lays another,
+-- save a Potion Flask's puddle on its mark ticks, its potion's own marks laid as blows of `markBlow` (TThrow.PuddleBlow).
+local function payOut(instanceId: number, now: number, isCrit: boolean, gun: TData.TGun?, markBlow: number?)
 	local marks = if gun then gun.Marks else nil
 	local duration = PassivesCore.Duration(gun)
 	for index, damage in hitDamage do
-		local blow = damage
+		local blow = markBlow or damage
 		if marks then
 			for _, mark in marks do
 				if mark.Debuff ~= "Burn" or not mark.Spread then continue end
@@ -1312,8 +1351,9 @@ local function shoot(
 	isFocused: boolean,
 	isTimed: boolean
 )
-	-- As the shooter holds it, their worn pieces' passives on it, as every client draws it (PassivesCore.Shape).
-	local gun = PassivesCore.Shape(entry.Gun, function(name)
+	-- As the shooter holds it, their worn pieces' passives on it, as every client draws it (PassivesCore.Shape), from the
+	-- shot's own record (a Potion Flask's throw is its potion's kind: FlaskCore.ShotRecord).
+	local gun = PassivesCore.Shape(FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId), function(name)
 		return EquipmentService.StatOf(player, name) + Empower.Stat(player, name)
 	end)
 	local profile = DatabaseService.Get(player)
@@ -1368,6 +1408,65 @@ local function shoot(
 			IsPyro = GuitarCore.IsPyro(entry.ShotCount, gun),
 			Burnt = {},
 		}
+		return
+	end
+	if gun.Spell == "Frog" then
+		local aimPoint = origin + direction * aimDistance
+		-- The shooter's level and the crit on every blow.
+		local damageScale = LoadoutCore.Damage(gun, level)
+			/ gun.Damage
+			* (if isCrit then GunsCore.CritMultiplier(gun) else 1)
+		gatherBodies(Workspace:GetServerTimeNow(), now)
+		local coming: { [number]: number } = {}
+		for _, frog in rangeFrogs do
+			for landingIndex = frog.Next, #frog.Landings do
+				local dummy = frog.Landings[landingIndex].Dummy
+				if dummy > 0 then coming[dummy] = (coming[dummy] or 0) + frog.Squash end
+			end
+		end
+		table.clear(frogPrey)
+		for index, feet in standingFeet do
+			local aim = dummies[index].Aim
+			frogPrey[#frogPrey + 1] = {
+				Id = index,
+				At = feet,
+				Height = aim.y,
+				Radius = aim.z,
+				IsBoss = false,
+				Left = healths[index] - (coming[index] or 0),
+			}
+		end
+		FrogCore.Plan(frogPrey, origin, aimPoint, entry.ShotCount, gun, frogFloorAt, frogPlan, damageScale)
+		local radius, squash, splash = FrogCore.Splash(gun, frogPlan.IsBull)
+		squash *= damageScale
+		splash *= damageScale
+		local landings = {}
+		local sent = {}
+		for index, landing in frogPlan.Landings do
+			landings[index] = { Dummy = landing.Id, At = landing.At, DueAt = now + landing.Beat }
+			-- Sent as the match sends it: thousandths of a second (Weapons.Frogged).
+			sent[index] =
+				{ Id = landing.Id, At = landing.At, Beat = math.clamp(math.round(landing.Beat * 1000), 0, 65535) }
+		end
+		rangeFrogs[#rangeFrogs + 1] = {
+			InstanceId = instanceId,
+			Gun = gun,
+			Squash = squash,
+			Splash = splash,
+			Radius = radius,
+			IsCrit = isCrit,
+			IsBull = frogPlan.IsBull,
+			Landings = landings,
+			Next = 1,
+		}
+		ServerNetworkWeapons.Frogged.FireAll(
+			instanceId,
+			entry.ShotCount,
+			frogPlan.Start,
+			sent,
+			frogPlan.PlopAt,
+			math.clamp(math.round(frogPlan.PlopBeat * 1000), 0, 65535)
+		)
 		return
 	end
 	if gun.Spell == "Shark" then
@@ -1627,6 +1726,7 @@ local function shoot(
 				LandAt = now + path.Seconds + (if isFlask then FlaskCore.Tune.RELEASE else 0),
 				IsCrit = isCrit,
 				Floor = if isFlask then FlaskCore.Floor(path, floorCast) else nil,
+				Throw = if isFlask then FlaskCore.Throw(gun, entry.ShotCount, instanceId) else nil,
 			}
 			continue
 		end
@@ -1693,22 +1793,32 @@ local function shoot(
 	payOut(instanceId, now, isCrit, gun)
 end
 
--- A Poison Flask breaks (WeaponService's Spells/Flask): every dummy standing round the floor under it takes its
--- damage, and its puddle lies there.
+-- A Potion Flask breaks (WeaponService's Spells/Flask): every dummy standing round the floor under it takes its
+-- damage and its potion's marks, and its puddle lies there.
 local function breakFlask(projectile: TProjectile, now: number)
 	local gun = projectile.Gun
+	local throw = projectile.Throw :: FlaskCore.TThrow
 	local center = projectile.Floor or projectile.At
-	local radius = gun.SplashRadius or 0
+	-- The range's damage is the gun's level's; the big potion's is that many times it.
+	local damage = projectile.Damage * throw.Damage / gun.Damage
 	for index, feet in standingFeet do
-		if FlaskCore.Stands(center, radius, feet) then hitDamage[index] = projectile.Damage end
+		if FlaskCore.Stands(center, throw.Splash, feet) then hitDamage[index] = damage end
 	end
-	payOut(projectile.InstanceId, now, projectile.IsCrit, projectile.Gun)
+	payOut(projectile.InstanceId, now, projectile.IsCrit, FlaskCore.Marked(gun, throw.Marks))
 
 	local floor = projectile.Floor
-	if not gun.Puddle or not floor then return end
+	local puddle = throw.Puddle
+	if not puddle or not floor then return end
 	if #rangePuddles == 0 then nextPuddleTickAt = now + FlaskCore.Tune.TICK end
-	rangePuddles[#rangePuddles + 1] =
-		{ InstanceId = projectile.InstanceId, Gun = gun, Center = floor, EndAt = now + gun.Puddle.Seconds }
+	rangePuddles[#rangePuddles + 1] = {
+		InstanceId = projectile.InstanceId,
+		Center = floor,
+		Stats = puddle,
+		EndAt = now + puddle.Seconds,
+		Marked = FlaskCore.Marked(gun, throw.PuddleMarks, true),
+		Blow = throw.PuddleBlow,
+		Ticks = 0,
+	}
 end
 
 -- A bolt that sticks gets there (WeaponService's stickBolt): the dummy it stopped in takes its hit and the bolt joins the
@@ -1839,14 +1949,19 @@ local function stepPuddles(now: number)
 			rangePuddles[#rangePuddles] = nil
 			continue
 		end
-		local stats = puddle.Gun.Puddle :: TData.TGunPuddle
+		local stats = puddle.Stats
 		for dummy, feet in standingFeet do
 			if not puddleDealt[dummy] and FlaskCore.Stands(puddle.Center, stats.Radius, feet) then
 				puddleDealt[dummy] = true
 				hitDamage[dummy] = stats.Damage
 			end
 		end
-		payOut(puddle.InstanceId, now, false)
+		puddle.Ticks += 1
+		if (puddle.Ticks - 1) % FlaskCore.Tune.MARK_EVERY == 0 then
+			payOut(puddle.InstanceId, now, false, puddle.Marked, puddle.Blow)
+		else
+			payOut(puddle.InstanceId, now, false)
+		end
 	end
 end
 
@@ -2025,6 +2140,47 @@ end
 
 -- Each shark through the standing dummies it flew through since the last step (each once), and on its beat the bite on
 -- every dummy round where it lands, a survivor knocked down; as the match's Shark deals them.
+-- Each toad's landings that are due: its dummy squashed (where it stands now, or where it was planned once it is
+-- down), every standing dummy round it splashed.
+local function stepFrogs(now: number)
+	gatherBodies(Workspace:GetServerTimeNow(), now)
+	for index = #rangeFrogs, 1, -1 do
+		local frog = rangeFrogs[index]
+		while frog.Next <= #frog.Landings and now >= frog.Landings[frog.Next].DueAt do
+			local landing = frog.Landings[frog.Next]
+			frog.Next += 1
+			local target = landing.Dummy
+			local targetFeet = if target > 0 then standingFeet[target] else nil
+			local at = if targetFeet then targetFeet + Vector3.yAxis * dummies[target].Aim.y else landing.At
+			for dummy, feet in standingFeet do
+				if dummy == target then
+					hitDamage[dummy] = frog.Squash
+					continue
+				end
+				if not FrogCore.Within(at, frog.Radius, feet, dummies[dummy].Aim.z) then continue end
+				hitDamage[dummy] = frog.Splash
+			end
+			if not next(hitDamage) then continue end
+			local struck = {}
+			for dummy in hitDamage do
+				struck[#struck + 1] = dummy
+			end
+			payOut(frog.InstanceId, now, frog.IsCrit, frog.Gun)
+			if not frog.IsBull then continue end
+			-- payOut gave every dummy it killed a time down: one still at 0 was left standing.
+			for _, dummy in struck do
+				if downUntil[dummy] ~= 0 then continue end
+				downUntil[dummy] = now + RangeCore.DOWN_SECONDS
+				ServerNetworkRange.Hit.FireAll(dummy, frog.InstanceId, 0, EOutcome.Knock, false)
+			end
+			gatherBodies(Workspace:GetServerTimeNow(), now)
+		end
+		if frog.Next <= #frog.Landings then continue end
+		rangeFrogs[index] = rangeFrogs[#rangeFrogs]
+		rangeFrogs[#rangeFrogs] = nil
+	end
+end
+
 local function stepSharks(now: number)
 	gatherBodies(Workspace:GetServerTimeNow(), now)
 	local tune = SharkCore.Tune
@@ -2403,7 +2559,7 @@ ClientNetworkRange.Try.On(function(player: Player, gunId: number, look: number)
 	local gun = GUNS[gunId]
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	local root = if characterEntity then getStandingRoot(characterEntity) else nil
-	if not gun or not characterEntity or not root or root.Anchored then return end
+	if not gun or not gun.Enabled or not characterEntity or not root or root.Anchored then return end
 	local character = World:get(characterEntity, Components.Model)
 	if not character then return end
 
@@ -2438,6 +2594,7 @@ RangeService.OnStart = function()
 		if #rangeChops > 0 then stepChops(os.clock()) end
 		if #rangeHarpoons > 0 then stepHarpoons(os.clock()) end
 		if #rangeSharks > 0 then stepSharks(os.clock()) end
+		if #rangeFrogs > 0 then stepFrogs(os.clock()) end
 		if #rangeSkullBites > 0 or #rangeHeads > 0 then stepSkulls(os.clock()) end
 		if #dummyBursts > 0 or next(debuffsOf) then stepDebuffs(os.clock()) end
 

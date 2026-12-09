@@ -7,10 +7,14 @@
 -- What its Lich does moves it: a cast hops and twirls it ablaze, the Doom mark landing nods it that way, a Doomsday
 -- lifts it high, spinning and ablaze until it is over, the ray kicks it back (Cue); every kill sends the body's soul
 -- into the crystal (Soul); a blow knocks it (Flinch); it forms as the body comes in. Every motion is a spring that
--- settles, and what is drawn (a size, a glow) is written only when it changes.
+-- settles, and what is drawn (a size, a glow) is written only when it changes. Its soul painted (the COLORS pass), its
+-- fire, light and souls are drawn in that colour (Paint).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local equipmentPieces = require(script.Parent.Parent.Parent.Utils.equipmentPieces)
+local fxPaint = require(script.Parent.Parent.Parent.Utils.fxPaint)
 local lichFx = require(script.Parent.Parent.Parent.Utils.lichFx)
+local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 
 local RAD = math.pi / 180
 local TAU = 2 * math.pi
@@ -243,8 +247,11 @@ export type TRig = {
 	Neck: Motor6D?,
 	-- How many times an avatar's own size it was put on at.
 	Scale: number,
-	Surfaces: { SurfaceAppearance },
+	-- Its pieces' handles: the glow is written to whatever appearance each wears when it is (a painting replaces it).
+	Handles: { BasePart },
 	Light: PointLight,
+	-- Its fire's colours as its soul is painted (fxPaint), nil for its own.
+	Paint: fxPaint.TPaint?,
 	Phase: number,
 	-- All in the root's space: where it floats and that spring's speed; the body's eased speed; its lean either way;
 	-- a kick's push; its turn off the body, pitch and roll and their speeds; the body's eased turning.
@@ -328,19 +335,18 @@ function Crown.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		return nil
 	end
 
-	local spot = root.CFrame:ToObjectSpace(hat.WorldCFrame)
+	local spot = root.CFrame:ToObjectSpace(hat.WorldCFrame) * crown.Adjust
 	local waist = root:FindFirstChild("RootJoint")
 	local torso = (body :: Model):FindFirstChild("Torso")
 	local neck = if torso then torso:FindFirstChild("Neck") else nil
-	local surfaces = {}
+	local handles = table.create(#parts)
 	for _, piece in parts do
 		local held = piece.Weld
 		if held then
 			held.Part0 = root
 			held.C0 = spot
 		end
-		local surface = piece.Handle:FindFirstChildOfClass("SurfaceAppearance")
-		if surface then table.insert(surfaces, surface) end
+		table.insert(handles, piece.Handle)
 	end
 	local light = Instance.new("PointLight")
 	light.Name = "CrownLight"
@@ -359,8 +365,9 @@ function Crown.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Waist = if waist and waist:IsA("Motor6D") then waist else nil,
 		Neck = if neck and neck:IsA("Motor6D") then neck else nil,
 		Scale = scale,
-		Surfaces = surfaces,
+		Handles = handles,
 		Light = light,
+		Paint = nil,
 		Phase = random:NextNumber(0, 100),
 		Rel = nil,
 		RelVelocity = Vector3.zero,
@@ -414,6 +421,35 @@ local function crystalPoint(rig: TRig): Vector3
 	return rig.Spot * rig.Frame * (Tune.MIDDLE * rig.Scale)
 end
 
+-- Throws the kit's template `name` in the crown's paint (lichFx.Burst).
+local function burst(rig: TRig, name: string, counts: { [string]: NumberRange }, at: Vector3, up: Vector3, size: number)
+	local paint = rig.Paint
+	if not paint then
+		lichFx.Burst(name, counts, at, up, size)
+		return
+	end
+	lichFx.Painted(paint, function()
+		lichFx.Burst(name, counts, at, up, size)
+	end)
+end
+
+-- Draws its fire, light and souls in `glow`, its soul's paint (EquipmentCore.GlowOf; a fade runs over a particle's
+-- life), or its own violet with none.
+function Crown.Paint(rig: TRig, glow: ColorsCore.TPaint?)
+	local paint = if glow then fxPaint.Of(lichFx.VIOLET, glow.Top, glow.Bottom) else nil
+	if rig.Paint == paint then return end
+	rig.Paint = paint
+	rig.Light.Color = fxPaint.Color(lichFx.VIOLET, paint)
+	for _, rider in rig.Points do
+		fxPaint.Apply(rider.Box, paint)
+	end
+	if rig.Halo then fxPaint.Apply(rig.Halo.Box, paint) end
+	if rig.Wake then fxPaint.Apply(rig.Wake.Box, paint) end
+	for _, soul in rig.Souls do
+		fxPaint.Apply(soul.Rider.Box, paint)
+	end
+end
+
 -- What its Lich did: `at` is where the Doom mark landed (Mark).
 function Crown.Cue(rig: TRig, cue: TCue, at: Vector3?)
 	if rig.IsHidden then return end
@@ -425,16 +461,16 @@ function Crown.Cue(rig: TRig, cue: TCue, at: Vector3?)
 		rig.TwirlWay = -rig.TwirlWay
 		rig.FlareVelocity += Tune.FLARE_CAST
 		rig.Blaze += Tune.BLAZE_CAST
-		lichFx.Burst("CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, size)
+		burst(rig, "CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, size)
 		local drawn = rig.Spot * rig.Frame
 		local pointSize = lichFx.Sized(Tune.POINT_BURST_SIZE * rig.Scale)
 		for _, point in Tune.POINTS do
-			lichFx.Burst("CrownCatch", Tune.POINT_BURST, drawn * (point * rig.Scale), UP, pointSize)
+			burst(rig, "CrownCatch", Tune.POINT_BURST, drawn * (point * rig.Scale), UP, pointSize)
 		end
 	elseif cue == "Mark" then
 		rig.FlareVelocity += Tune.FLARE_MARK
 		rig.Blaze += Tune.BLAZE_CATCH
-		lichFx.Burst("CrownFlare", Tune.MARK_BURST, crystalPoint(rig), UP, lichFx.Sized(Tune.MARK_SIZE * rig.Scale))
+		burst(rig, "CrownFlare", Tune.MARK_BURST, crystalPoint(rig), UP, lichFx.Sized(Tune.MARK_SIZE * rig.Scale))
 		if not at then return end
 		-- Nodded toward it, in the crown's own space (its front -Z).
 		local toward = (rig.Spot * rig.Frame):VectorToObjectSpace(at - rig.Spot.Position)
@@ -446,18 +482,18 @@ function Crown.Cue(rig: TRig, cue: TCue, at: Vector3?)
 	elseif cue == "Rise" then
 		rig.IsRisen = true
 		rig.FlareVelocity += Tune.FLARE_CAST
-		lichFx.Burst("CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, size)
+		burst(rig, "CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, size)
 	elseif cue == "Fire" then
 		rig.FlareVelocity += Tune.FLARE_FIRE
 		rig.Blaze += Tune.BLAZE_CAST
 		rig.TipXVelocity += Tune.FIRE_TIP
 		-- Back off its front, in the root's space (+Z).
 		rig.NudgeVelocity += Vector3.zAxis * (Tune.FIRE_KICK * rig.Scale)
-		lichFx.Burst("CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, lichFx.Sized(Tune.FIRE_SIZE * rig.Scale))
+		burst(rig, "CrownFlare", Tune.CAST_BURST, crystalPoint(rig), UP, lichFx.Sized(Tune.FIRE_SIZE * rig.Scale))
 	elseif cue == "Settle" then
 		rig.IsRisen = false
 		rig.LiftVelocity -= Tune.SETTLE_DROP * rig.Scale
-		lichFx.Burst("CrownFlare", Tune.MARK_BURST, crystalPoint(rig), UP, size)
+		burst(rig, "CrownFlare", Tune.MARK_BURST, crystalPoint(rig), UP, size)
 	end
 end
 
@@ -502,6 +538,8 @@ function Crown.Soul(rig: TRig, from: Vector3, now: number)
 	if far > Tune.SOUL_REACH * rig.Scale or far < 1e-3 then return end
 	local soul = takeSoul(from)
 	if not soul then return end
+	-- A spare soul may have flown to another crown, in another paint.
+	fxPaint.Apply(soul.Rider.Box, rig.Paint)
 
 	local side = way:Cross(UP)
 	side = if side.Magnitude > 1e-3 then side.Unit else Vector3.xAxis
@@ -586,6 +624,7 @@ local function dress(rig: TRig)
 				CFrame.new(at + point * scale)
 			)
 			if not rider then break end
+			fxPaint.Apply(rider.Box, rig.Paint)
 			table.insert(rig.Points, rider)
 		end
 	end
@@ -593,10 +632,12 @@ local function dress(rig: TRig)
 	local pivot = if crystal then crystal.Pivot else nil
 	if not rig.Halo and crystal and pivot then
 		rig.Halo = lichFx.Ride("CrownCrystal", crystal.Handle, Tune.CRYSTAL_SIZE * scale, CFrame.new(pivot.Position))
+		if rig.Halo then fxPaint.Apply(rig.Halo.Box, rig.Paint) end
 	end
 	if not rig.Wake then
 		local band = at + Vector3.new(0, (Tune.BAND_FOOT - Tune.WAKE_DOWN) * scale, 0)
 		rig.Wake = lichFx.Ride("CrownWake", handle, Tune.WAKE_SIZE * scale, CFrame.new(band))
+		if rig.Wake then fxPaint.Apply(rig.Wake.Box, rig.Paint) end
 	end
 end
 
@@ -605,7 +646,7 @@ end
 -- frame at a run.
 local function hatOnBody(rig: TRig, root: CFrame): CFrame
 	local waist, neck = rig.Waist, rig.Neck
-	if not waist or not neck then return root:ToObjectSpace(rig.Hat.WorldCFrame) end
+	if not waist or not neck then return root:ToObjectSpace(rig.Hat.WorldCFrame) * rig.Crown.Adjust end
 	return waist.C0
 		* waist.Transform
 		* waist.C1:Inverse()
@@ -613,6 +654,7 @@ local function hatOnBody(rig: TRig, root: CFrame): CFrame
 		* neck.Transform
 		* neck.C1:Inverse()
 		* rig.Hat.CFrame
+		* rig.Crown.Adjust
 end
 
 -- The float this frame, in the root's space: the spot (where it floats and faces) and the crown about its middle in
@@ -785,8 +827,9 @@ local function glow(rig: TRig, now: number)
 	local strength = math.max(Tune.GLOW * (1 + Tune.BREATH * breath) + Tune.FLARE_GLOW * flare, 0)
 	if math.abs(strength - rig.Glow) < Tune.GLOW_STEP then return end
 	rig.Glow = strength
-	for _, surface in rig.Surfaces do
-		surface.EmissiveStrength = strength
+	for _, handle in rig.Handles do
+		local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
+		if surface then surface.EmissiveStrength = strength end
 	end
 	rig.Light.Brightness = math.max(Tune.LIGHT * (1 + Tune.BREATH * breath) + Tune.LIGHT_FLARE * flare, 0)
 end
@@ -812,7 +855,8 @@ local function stepSouls(rig: TRig, dt: number, now: number)
 		souls[index] = souls[#souls]
 		souls[#souls] = nil
 		local came = to - b
-		lichFx.Burst(
+		burst(
+			rig,
 			"CrownCatch",
 			Tune.CATCH_BURST,
 			to,
@@ -851,7 +895,7 @@ function Crown.Step(rig: TRig, dt: number, now: number)
 		rig.FormAt = formAt
 		if isNear then
 			local middle = root * hatOnBody(rig, root) * (Tune.MIDDLE * rig.Scale)
-			lichFx.Burst("CrownForm", Tune.FORM_BURST, middle, UP, lichFx.Sized(Tune.FORM_SIZE * rig.Scale))
+			burst(rig, "CrownForm", Tune.FORM_BURST, middle, UP, lichFx.Sized(Tune.FORM_SIZE * rig.Scale))
 			rig.FlareVelocity += Tune.FLARE_CAST
 		end
 	end

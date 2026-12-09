@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.GoldRush,
 	Name = "Gold Rush",
+	Enabled = true,
 	Energies = { EEnemiesIds.Fast, EEnemiesIds.TRex },
 	Description = "Bubbles like a jackpot. Quicker feet, more gold, and your ultimate sooner.",
 }

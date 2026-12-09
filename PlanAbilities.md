@@ -8,9 +8,12 @@ class: `Data/Classes/Human.luau` listing `Data/Abilities/`, each ability's code 
 is not checked). **The Lich is built** (2026-12-05, seen in ror only, unplayed, its models and clips uploaded: its
 section below). **The Witch is built** (2026-12-05, seen in ror, cast in a Lobby playtest by probe, its models uploaded; riding her
 broom all the time from the same evening, seen in ror only: its section below). The other classes are design only;
-the next two to build are the Bog Monster (Rare) and the Gargoyle (Epic), picked 2026-12-06. **The Gargoyle is built**
+the next two to build are the Mandrake (Rare) and the Gargoyle (Epic), picked 2026-12-06. **The Gargoyle is built**
 (2026-12-06: its statue, clips and effects in the game, cast in a Lobby and a Game playtest by probe, its looks not seen
-by the user, its sounds silent: its section below).
+by the user, its sounds silent: its section below). **The Mandrake is built** (2026-12-08: its pod's four levels, seed,
+roots and twelve clips uploaded and in the game, its effects in all three places, filmed in ror, cast in an AFK and a Game
+playtest by probe, its looks not seen by the user, its sounds silent, its worn spitter shoulders in the game and moving,
+not seen by the user: its section).
 
 ## The old Game place
 
@@ -40,11 +43,12 @@ Monsters hunting monsters: everybody starts Human, and unlocking a class reads a
 - **The ultimate arrives with a big moment, pays off right away, and doubles one of the class's abilities while it
   lasts** (the model: a medic whose Rescue van heals everyone to full, crashes through enemies and doubles Adrenaline).
 - Each class leans one way: it kills crowds, or it carries the team.
-- No grenade abilities: a grenade is planned as an upgrade card. **Turrets are one class's** (the Bog Monster's
+- No grenade abilities: a grenade is planned as an upgrade card. **Turrets are one class's** (the Mandrake's
   Spitter Pod, on DefenseService's turrets: the user's, 2026-12-05), never a HUD button of everybody's.
 - **Support classes make the team want them** (the user's, 2026-12-05, after Survive a Million Monkeys' Medic and
-  Engineer): what they make is used by the others (the Witch's heals, the Bog Monster's Bloom mending anybody's
-  placements), so a player alone with a placing class wishes for a Bog Monster to duo with.
+  Engineer): what they make is used by the others (the Witch's heals, of players and, from 2026-12-08, of anybody's
+  placements: the Mandrake's pods, the Gargoyle's statues), so a player alone with a placing class wishes for a
+  Witch to duo with.
 - An ultimate's meter fills from kills, not a timer.
 - **Aimed at means the body the crosshair is on** (the user's, 2026-12-05, two rounds on Potion Toss): the crosshair's
   ray goes through bodies and lands on the floor or wall behind them, so a kind that picks a body sends the point on
@@ -60,7 +64,7 @@ Monsters hunting monsters: everybody starts Human, and unlocking a class reads a
 - **A class above Rare (Epic, Legendary, Mythic) also has a passive** (the user's, 2026-12-04), one that shows on
   screen every time it acts, never only a number going up. The Minotaur is Legendary and the Lich Mythic (the
   user's, 2026-12-05: the Lich's passive helps the whole team, it is the stronger against bosses, and its fantasy and
-  effects are bigger). The Witch is Uncommon and the Bog Monster Rare, with none; the Gargoyle is Epic, with one
+  effects are bigger). The Witch is Uncommon and the Mandrake Rare, with none; the Gargoyle is Epic, with one
   (the user's, 2026-12-06). Whether the Zombie, Ghost, Vampire and Werewolf get one follows the rarity they end up
   at.
 
@@ -129,19 +133,23 @@ Combo: Decoy clumps the crowd, Foam Cannon locks it, Orbital Cannon deletes it.
 ## Witch (carries the team by healing it)
 
 Designed 2026-12-05, the team's medic (Survive a Million Monkeys' Medic is Medkit, Healing Pod and Code Blue: these
-take the job, never the names). **Every player of the class rides her broom all the time** (the user's, 2026-12-05:
+take the job, never the names). **Every player of the class rides her broom all the time** (since 2026-12-09 every
+Witch whose bundle gives her Broom Ride, the others walk in the hat the class comes with: PlanCosmetics.md section 8;
+the user's, 2026-12-05:
 a broom on the back fought the guns carried there, and riding it is the class's look), and a few sparks drift round
 the hands; no hat, which would fight the head pieces. The ride is drawn only: her body walks, jumps, climbs stairs
 and is hit exactly as any other, so no player stands where enemies cannot reach and no warning misses her for it.
 
-- **Q: Potion Toss.** Lob a bottle on an arc at the teammate under the crosshair, else the monster under it, else the
-  most hurt teammate in reach (players first: the user's, 2026-12-05). It
-  smashes over them in sparkles and heals them, and its splash burns the monsters round them as healing burns the
-  undead (the user's, 2026-12-05); teammates see it coming, which reads as help sent. With nobody near
-  it heals the Witch, so a press always acts.
+- **Q: Potion Toss.** Lob a bottle on an arc at the teammate under the crosshair, else at the Witch's own feet when she
+  looks down at them, else a hurt structure under it, else the monster under it, else the most hurt teammate in reach
+  (players first: the user's, 2026-12-05; herself on purpose: 2026-12-08). It smashes in sparkles, **heals every player
+  and structure in its splash by how near** (all of it right where it lands, a little at the splash's edge: the
+  user's, 2026-12-08), so a bottle on a monster beside her heals her too, and its splash burns the monsters there as
+  healing burns the undead (the user's, 2026-12-05); teammates see it coming, which reads as help sent. With nobody
+  near it heals the Witch, so a press always acts.
 - **E: Cauldron.** Plant a bubbling cauldron. Teammates inside its ring heal over time; monsters that wander in are
-  boiled and spat back out. It pulls the team round one spot, and **it has health**, so the Bog Monster's Bloom mends
-  it.
+  boiled and spat back out. It pulls the team round one spot, and **it has health**: monsters chew it as
+  they do any placement.
 - **Ult: Midnight Ride.** The broom she rides climbs into the air and flies a wide circle over the team for 8 s, steered. Her first pass
   heals everyone to full at once, and her trail rains healing sparks. **Potion Toss has no cooldown and throws two
   bottles** during it.
@@ -164,6 +172,26 @@ a ring hung in a clasp: the user's two pictures, the ear in the file), bubbles h
 it in tongues, a heart of foam on the brew and a wooden ladle whose end is a red heart. Its bubbles, its ladle (which
 stirs), its brew and its fire are pieces of their own. Drawn 3.9 studs across the belt and 3.7 to the rim: its size
 in a match, how it arrives and what its ring on the floor looks like are still to pick.
+
+**Heals structures too** (the user's, 2026-12-08; built 2026-12-08): both placing classes' structures are alive
+(the Mandrake's plants, the Gargoyle's stone creatures), so the Witch is the one who mends them, which makes her the
+class every builder wants beside them (the Mandrake's Bloom was given up for it). Structures join the field she
+heals through (`TField.Standing`, `HealthOf`, `Heal`; for structures `TField.Defenses`, `HealDefense`, `HealWard`, gathered with the
+statues by the leaf `AbilityService/Structures`):
+
+- **Potion Toss** (built): the teammate under the crosshair, then the Witch's own feet, then a hurt structure under it
+  (a worn statue, which no ray meets, is found by `statueFx.Hit`; a defense by a ray at `Workspace.Defenses`), then
+  the monster under it, then as built. Players first and never wasted still hold: a full structure is passed over as a
+  full teammate is, and an empowered throw aimed at a hurt structure is not sent at the monsters (its second bottle
+  goes to the most hurt teammate, or with none hurt to the structure again). Every structure in
+  the splash is healed by how near its footprint (a statue's plinth) is, all of it on the one smashed on.
+- **Cauldron** (built): its ring heals every hurt structure whose footprint (a statue's plinth) is in it, a tick's
+  worth each tick, as it heals teammates.
+- **Midnight Ride** (built): its first pass heals every structure to full as it reaches it, however far, as it heals
+  players; its sparks heal every hurt structure whose footprint is in their reach under her as they heal teammates;
+  its bottles are Potion Toss's.
+- Barricades count, but nobody places one today. How a hurt structure shows (a bar, a tint) is the game's to show,
+  never the model's.
 
 **Not a revive.** Revives are sold (`EProducts.Revive`) and free at a wave's end, and the Ghost's Witching Hour
 already gets everybody up: a potion never raises a downed teammate. Not the Vampire either: that one heals by draining
@@ -193,7 +221,12 @@ monsters, the Witch heals straight.
   crosshair whose splash reaches the most monsters (`AreaAimCore`, as the bursting guns aim), the monster under the
   crosshair kept in the splash. Else the most hurt teammate by share of health (a
   teammate before the Witch on a tie), else the nearest teammate to the crosshair,
-  else the Witch: a press always throws. 35 health back (70 at level 6), and **its splash burns every monster within 8
+  else the Witch: a press always throws. **Aimed at her own feet** (the crosshair's point on the floor within 3.5 studs
+  flat of them, 2.5 over or under: she looks down at them), it goes to her, over a teammate only loosely near the aim
+  (the user's, 2026-12-08: "it should be able to heal herself"). 35 health back (70 at level 6), **to every player and
+  structure in its splash by how near** (`WitchCore.SplashHeal`: all of it within 1.5 studs of where it smashes, a
+  structure's edge, falling evenly to a quarter at the splash's edge, none past it: 35 at the middle, 25 at 4 studs,
+  9 at 8; the user's, 2026-12-08), so a bottle on a monster beside the Witch heals her too. **Its splash burns every monster within 8
   studs of the teammate** for 40 (55 from level 3, 80 and 10 studs at level 6) and shoves it 4 studs back, as a
   healing potion burns the undead (the user's, 2026-12-05). It splashes where the teammate was if they went down. The bottle flies 0.4 s and 1/110 s a stud
   more (at most 0.85) on an arc 2.5 studs and 0.14 of the way high, following the teammate, and heals as it smashes on
@@ -206,7 +239,7 @@ monsters, the Witch heals straight.
   for 10 s every hurt teammate whose feet are in its 14-stud ring heals 10 a second (every 0.5 s), and every second
   each monster in the ring takes 30 and is tossed up and thrown out to 4 studs past the ring (a boss is boiled where
   it stands). One a Witch: the next replaces it. **It has no health yet**: monsters attack no placement but barricades,
-  and nothing mends (the Bog Monster is not built).
+  and its ring heals structures as it heals teammates ("Heals structures too", above).
 - **The broom she always rides** (2026-12-05, after the user's "the witch should always fly on its broom and the
   ultimate raises it"; `Client/Utils/rideFx`, numbers in its `Tune`; seen in ror on a stand-in, not yet played): every
   client seats a Witch astride (`BodyPoseController.Seat`: thighs 1.1 rad forward and 0.38 out, sitting either side
@@ -241,8 +274,10 @@ monsters, the Witch heals straight.
   (`Steer`, the root's climb), and the hover banks the broom harder through her turns and noses it up her climb.
   Landing, she sits up a moment and the broom bounces (`Dismount`, RideLand). Her hands keep her gun:
   she shoots as she flies. **The first pass** leaves as the mount ends: a wave at 120 studs a second from where she
-  took off, healing every standing teammate to full as it reaches them (the Witch too), however far. **Her sparks** heal
-  every hurt teammate but her within 12 studs of the floor under her 12 a second. Potion Toss is empowered meanwhile
+  took off, healing every standing teammate to full as it reaches them (the Witch too), however far, and every
+  structure (a defense, a Gargoyle's statue) to full as it reaches its footprint (the user's, 2026-12-08). **Her sparks** heal
+  every hurt teammate but her within 12 studs of the floor under her 12 a second, and every hurt structure whose
+  footprint is. Potion Toss is empowered meanwhile
   (above); kills do not fill the meter while she rides.
 - **Not built**: sounds (every cue is named under `Sounds.Abilities` and silent until its listening round: PotionThrow,
   PotionSmash, PotionHeal, PotionBurn, CauldronCall, CauldronFall, CauldronSlam, CauldronBoil, CauldronSpit, RideRise,
@@ -257,84 +292,212 @@ monsters, the Witch heals straight.
   and saved; Rojo's models read back id for id, 0 blank MeshParts in the edit DataModel). Cast in a Lobby playtest through the network (not
   a key press): all three drew and dealt with no error; the flight itself (the caster's own press) was not tried.
 
-## Bog Monster (carries the team by growing a garden)
+## Mandrake (carries the team by growing a garden)
 
-Designed 2026-12-05, the team's builder. Survive a Million Monkeys' Engineer places as many turrets as he can pay
-for, ranged and with health, and his hammer mends anybody's placements, so a team always wants one; this takes that
-job in its own fantasy and names (a goblin with a Repair hammer and an Overdrive was "too much like the engineer",
-the user's). **Every player of the class wears moss over the shoulders** and vines wound round the arms, a drip of
-swamp water at the feet.
+Called the Bog Monster until 2026-12-09 (the user's: every class but the Human is a monster, and none says so in
+its name). Its code keeps the old identifiers (`EClassesIds.BogMonster`, `BogCore`, `Models.Bog`), as a gun keeps its
+pack names, and the files under `Assets/` written before the rename still say Bog Monster.
 
-- **Q: Bloom.** Stamp the ground and roots ripple out in a ring. Vines crawl over every structure inside it,
-  whoever placed it (Spitter Pods, barricades, the Witch's Cauldron, any later class's placements), and mend it,
-  flowering as it heals. An area, not a hammer: where the player stands is the skill, one Bloom in a defended spot
-  mends it all. With nothing to mend, the roots trip the monsters in the ring and slow them a moment, so a press
-  always acts.
+Its bundle's movement is to be the Toad Ride; the class's own look is the Spitter Shoulders (PlanCosmetics.md section 8).
+
+Designed 2026-12-05 as the team's builder; **reworked 2026-12-08** (the user's): Bloom, the Q that mended anybody's
+placements, is gone, and **the Witch heals structures instead** (her section: both classes' placements are alive, a
+plant and a stone creature, so her heals fit them); the new Q is roots that drag a crowd into a giant mouth. Survive a
+Million Monkeys' Engineer places as many turrets as he can pay for; this takes that job in its own fantasy and names (a
+goblin with a Repair hammer and an Overdrive was "too much like the engineer", the user's). **Every player of the
+class wears moss over the shoulders** and vines wound round the arms, a drip of swamp water at the feet.
+
+- **Q: the giant mouth** (name still to pick: Big Bite, Gulp). Picked by the user 2026-12-08 after "Root Pull" alone
+  (roots that only bunched a crowd for others' blows) was "underwhelming": an ability needs its own payoff, never only
+  a setup. Beats:
+  1. Aimed at a crowd, it goes where its ring catches the most (`AreaAimCore`, the body under the crosshair kept in).
+     The floor cracks in a ring (about 12 studs, proposed) and roots burst up under every monster in it, hook them and
+     drag them hard to the middle (about 0.6 s, proposed; `EnemyMovementService.Carry`, capped at its 150 studs/s),
+     floor slabs breaking along each drag (`brokenFloor`).
+  2. As the knot closes, a giant pair of Spitter Pod jaws bursts up out of the floor round it, leaves and dirt flying.
+  3. The jaws snap shut on the whole knot (the crunch shakes the camera). What dies is swallowed and pulled under
+     (`Client/Utils/sinks`, as the Lich's hand does); survivors are chewed a beat, then spat out flying
+     (`Client/Utils/launches`), hurt and slowed. A boss is not dragged nor swallowed: the jaws come up under it and
+     bite it hard.
+  4. The jaws sink back, leaving a green swamp pool that slows monsters for a few seconds and a ring of broken floor.
+
+  **Good with no pods at all** (the user's): it is a whole kill move by itself. With pods, every pod in reach of the
+  ring turns and bites the knot too: a bonus, never the point. With no monster near the aim it still cracks the floor
+  and the jaws snap where aimed (a press always acts). Known clash, accepted: the Skull Staff's sixth cast is also a
+  giant mouth that swallows what it kills, but it chomps forward along the aim where this drags a ring in from the
+  floor and bites up out of it. Turned down: a giant thorn tree through the knot (too close to Corpse Lance's spikes).
 - **E: Spitter Pod.** Toss a seed and a snapping carnivorous plant bursts out of the floor, spitting thorns at the
   monsters in range. Ranged (the user's: distance gives the better fantasy). It costs Gold on a cooldown of about a
-  second, so Gold is the only real limit: a Bog Monster with money turns the arena into a garden. It has health that
-  monsters chew through, and levels with Gold as DefenseService's turrets do.
-- **Ult: Overgrowth.** The floor round the team bursts into jungle and every structure on the map is mended to full
-  at once. For 10 s every plant grows to twice its size and spits twice as fast, and **Spitter Pods cost nothing and
-  sprout at once**.
+  second, so Gold is the main limit (a cap a player too: "For it to be wanted"). It has health that monsters chew
+  through, and levels with Gold as DefenseService's turrets do (3 upgrades: 4 looks).
+- **Ult: Overgrowth.** The floor round the team bursts into jungle (leaf bursts and `brokenFloor` roots: no jungle
+  models) and **every pod of his is mended to full at once** (his own plants only: mending anybody's placements is the
+  Witch's now). For 10 s every pod spits twice as fast, and **Spitter Pods cost nothing and sprout at once**. "Every
+  plant grows to twice its size" is on hold: writing `Size` on 30 skinned pods at once is 30 cluster rebuilds at the
+  start and 30 at the end (performance below); either they grow a few a frame from the nearest out, or they keep their
+  size and the jungle's bursts carry the moment. Pick after the fastcluster probe has measured it.
 
-Combo with the Witch: her Cauldron heals the players, his Bloom heals what they built.
+Combo with the Witch: she heals the players and his pods; his mouth bunches the crowd for her splash and everybody's.
+
+**As built (2026-12-08)**, the Q named **Big Bite**. Numbers in `Shared/Core/BogCore` and the three data files; the
+server's leaf `AbilityService/Pods` (pods as the field's wards, so monsters route round them and bite them as they do
+barricades, healed by a Witch through `Structures`), its kinds `SpitterPod`, `BigBite`, `Overgrowth`; the client's
+`Utils/podFx`, `biteFx`, `bogFx` and the kinds of the same names (Animations.md 49, VFX.md 82).
+
+- **Spitter Pod**: Gold on a 1 s cooldown (30, climbing as the Stone Ward's does: step 8, growth 1), at most 8 a
+  player (the 9th withers the oldest; 12 until the balance of 2026-12-08, Balance.md section 15); 80 health, thorns of
+  16; the seed lands in 0.5 s and the pod spits from 0.95 s after. **Aimed at one of your own pods, E feeds it
+  instead**: a level for 300 / 700 / 1,500 Gold (60 / 120 / 220 until the balance: Gold is the main limit), paid even
+  while Overgrowth makes the seeds free (a kind's `Price`), whole again. Levels 1 to 4: 1 / 2 / 3 / 4 thorns a spit (each at its own body), every 0.9 / 0.8 / 0.72 / 0.62 s, health x1 /
+  1.5 / 2.1 / 2.8 of the ability's (grown with the wave), thorns x1 / 1.15 / 1.3 / 1.5, reach +0 / 3 / 6 / 9. A thorn
+  is dealt where it lands (150 studs a second after the clip's Fire); only a body in sight of the mouth is spat at.
+- **Big Bite**: 45 Gold, 12 s; every non-boss body within 12 of the smart aim (the nearest 24) dragged into a knot
+  (0.22 to 0.8 s), the snap at 0.88 s (180, a boss there 4% of its health), two chews of a fifth of it, the living spat
+  out (shoved 9 plus twice their distance, tossed, slowed to half for 2.5 s) at 1.66 s, a swamp slowing to 0.55 for the
+  Duration (4 s). Every pod of the caster's within 30 of the knot spits a whole volley into it on the snap.
+- **Overgrowth (reworked 2026-12-08, the user's: "too little of a thing ... like Heimerdinger's ultimate", a big turret
+  while still healing and making the others better, the pods changing colour and a little bigger)**: 105 kills, 12 s.
+  The floor rumbles where it is aimed (40 studs) and a **giant pod** erupts there (the overgrown level 4 drawn 3.2
+  times, about 23 studs), roaring, and slams its head down (5 times its thorn's damage on everything within 10, thrown
+  out); it stands as a ward of 1,500 health (grown with the wave) that monsters bite, spits 6 big gold thorns (30 each)
+  every 0.42 s, turning to them, and lobs a glob of sap every 1.7 s at the thickest crowd in 46 studs (4 times a thorn
+  within 7, slowing to 0.55 for 2 s); it collapses into the floor when it is over. Meanwhile every pod of the caster's is
+  mended, **overgrown** (drawn as `Pod<level>Overgrown`: a fiery head, emerald stalk, gold sap, 1.2 times its size,
+  gold thorns), spitting twice as fast and a quarter harder, and Spitter Pod is free, back every 0.35 s and sprouts at
+  once.
+- **A pod turns before it spits** (the user's: a spit went to bodies behind the plant): the server keeps each pod's
+  stalk turn and makes its thorns wait for the turn to a new body (9 radians a second, the giant 4.5:
+  `BogCore.TurnSeconds`), every client turning the stalk on the same timing; a pod prefers bodies it need not turn far
+  for and a volley's thorns go only within 0.6 radians of its first.
+- **Performance as built**: pods look for bodies only when they can spit (at most 28 candidates and 6 sight rays a
+  spit), every thorn of a frame is one Field.Damage an owner and damage, every spit of a frame one unreliable PodsSpat;
+  on the client a rig done with is parked and reused (never destroyed while its level keeps 14), only the nearest 28
+  pods within 150 studs (both times the graphics scale) play clips, bones and the surface's Color are the only writes
+  on a standing pod. Measured in a Game playtest: four pods killed 16 of 29 round 1 zombies in 6 s (40 damage calls),
+  Big Bite hooked a packed crowd of 24 and killed it. Not benched: 48 pods beside 255 bodies.
+- **What the class wears (modelled 2026-12-08, the user's: "vines around the player arms and spitters as shoulder
+  pads"; uploaded and in the game the same day, moving: Models.md section 73)**: `Assets/models/Equipment/blocky/make_spitters.py`,
+  Models.md section 73. A pod on each shoulder as its pad (the bulb capping the shoulder, the pod's own head on a neck
+  in its cup, looking out along the shoulders' line so it only rolls as the arm swings), its two roots wound down the
+  arm as vines with thorns, leaves and a bud of sap at the wrist; each head and each jaw a moving group with its
+  limits; paintable in four slots (Head, Vines, Leaves, Sap). It took the place of the plan's moss over the shoulders.
+  In the game as the Spitter Shoulders cosmetic, owned with the class; the heads breathe, snap at kills and play each
+  cast (`EquipmentWearController/Spitters`). Left: its sounds (six silent `Spitter*` cues).
+- **Not done**: the class's icon and cards (the pod stands in), the balance bots (`tools/lune/classes.luau` does not play it),
+  how a player unlocks the class (`classes pick bogmonster` on the console). Its sounds shipped 2026-12-09 (33 cues,
+  the worn shoulders' six included: `Assets/sounds/Review/BogMonster/README.md`).
+- **The giant's own model (2026-12-08, the user's: "bigger and more powerful than the others ... only one of this, we
+  will use the head for the bite ability")**: `Assets/models/Abilities/GiantPod`, Models.md section 72. The pod grown up
+  (30 studs tall, 1,460 triangles, 21 bones; round 2 the same day took off a gullet of sap under the chin, "too
+  goofy", and 400 triangles): a hollow mouth with gums, a tongue and a second row of teeth, pincers that
+  close from the sides, a hood of petals on three bones, a trunk of three stretches,
+  two vines ending in buds of sap (the mortars its globs leave from). Its head alone is a file of its own for Big
+  Bite's mouth, in the pod's plum; the whole plant is in the overgrown colours. Rigged, clipped and uploaded the same
+  day (Animations.md 50): the ultimate is this giant (`Models.Bog.Giant`), its buds filling balls of sap and throwing
+  them (VFX.md 82, round 4), and Big Bite's mouth is its head (`Models.Bog.BiteHead`). Not passed by the user.
 
 **For it to be wanted:**
 
 - **Monsters must attack turrets.** Today melee bodies bite only barricades (`EnemyMovementService`, the barricade
   field); a turret is hurt only by blasts, slams and boss rams (`EnemyAttacksService`, `BossService` through
-  `DefenseService.GetInRadius`), so Bloom would rarely have anything to mend. Turrets become targets as barricades
-  are.
-- **Other classes need placements with health** to mend: the Witch's Cauldron has it. Nobody places barricades now
-  (Human has none; Survive a Million Monkeys gives them to its starting class): the Gargoyle's statues are that
-  (its section below).
-- **"Almost infinite" still has a limit** a player and a match for the frame's sake (`TDefense.MaxPerPlayer` is 4
-  today): measure how many a match holds beside 255 bodies before picking it.
-- Repairing another player's placement could pay the Bog Monster a little Gold (proposed, not decided).
+  `DefenseService.GetInRadius`). Turrets become targets as barricades are: they join the one barricade field, so the
+  flood does not grow with their count (but the field is flooded again on every place and remove,
+  `refreshBarricadeField`: a pod a second is a flood a second, to measure).
+- **The mouth's knot sets up every splash in the team** (a Boulder, a Grenade Launcher, the Ghost Axe, Shatter).
+- **A cap a player, not "almost infinite"**: proposed about 12 pods a player, the 13th withering the oldest (as a
+  ninth Gargoyle statue crumbles the oldest, Overgrowth's free pods too), and a cap a match. Bench it beside 255
+  bodies before picking (`TDefense.MaxPerPlayer` is 4 today).
+
+**Performance** (worked out 2026-12-08 from `DefenseService` and the Gargoyle's estimates; nothing measured yet):
+
+- **Server, cheap.** A turret searches `EnemiesSpatialHash` only when it can fire: 30 pods at 2 shots a second is 60
+  searches a second. Each shot today is its own `EnemiesService.Damage` and its own `Defenses.Shot` event (120 a
+  second under Overgrowth): gather a tick's pod shots into one `DamageMultiple` and one batched shot event.
+- **Client triangles**: a zombie is about 500; the pod's budget (below) puts 30 pods at 8k to 15k, a Gargoyle's 8
+  statues at about 15k. Only the nearest pods animate (`EnemiesController`'s rule, scaled by
+  `GraphicsQualityController.Scale()`); the rest hold their pose.
+- **Never place or destroy a skinned mesh in the scene by the dozen** (measured 2026-12-07: 3 to 4 cluster rebuilds a
+  new one, ~4.6 ms a destroy): a withered or destroyed pod is parked and reused, as enemy rigs are (`retireRig`), or a
+  pod a second hitches every second. An upgrade swaps the mesh: one rebuild, rare, fine. No `Size`, `Transparency` or
+  glow writes on pods after they are up.
+- **Thorns and the mouth's roots go through `fxBudget`**, pooled, thinned with distance.
+- **The Witch healing 10 structures** is one radius check and one event on the server and 10 effects, each laid once,
+  on the client.
 
 **Rare, with no passive** (the user's, 2026-12-06): the one rank left free below Epic, and Survive a Million Monkeys'
-Engineer is Rare as its Medic is Uncommon (the Witch). No passive keeps a kit that is already big (the plant, its
-levels, turrets monsters bite, Bloom's mending) from growing, and a class the team wants should be common in a
-match. How a class that is not in a bundle is unlocked (a Gems price?) is still to pick: today only bundles and the
-console's `class pick` give one.
+Engineer is Rare as its Medic is Uncommon (the Witch). No passive keeps a big kit from growing, and a class the team
+wants should be common in a match. How a class that is not in a bundle is unlocked (a Gems price?) is still to pick:
+today only bundles and the console's `class pick` give one.
 
-**Models it needs** (none made yet):
+**Models it needs** (the method agreed 2026-12-08; **the Spitter Pod's four levels modelled the same day**, round 2,
+not yet passed by the user: `Assets/models/Abilities/SpitterPod`, Models.md section 68; one look through all four levels,
+226 / 309 / 426 / 498 triangles on 7 bones; no rig, no clips; **the seed modelled the same day**, not yet passed
+by the user: `Assets/models/Abilities/SpitterSeed`, Models.md section 69). Only one creature, the plant, and the worn moss and
+vines: the seed is a small part, the thorns, roots, swamp pool and jungle are effects, and the giant mouth is the pod
+drawn big.
 
-- **Worn by every player of the class** (the equipment kit, 0.125 studs a pixel, as the Minotaur's horns and tail):
-  the moss over the shoulders, and the vines round the arms, limb pieces that grow with the arm. The drip at the feet
-  is an effect.
-- **The Spitter Pod's plant**, the class's main model: a snapping carnivorous plant out of the floor in pieces posed
-  by code (head, jaws, stalk, leaves), as the Lich's rigs are: the jaws snap on each spit, the stalk aims, the leaves
-  sway. **A look for each Gold level** (the turret has 3 upgrades: 4 looks, bigger with more teeth and leaves), one
-  table of numbers in one generator. Never a skinned mesh: a garden is many of them beside 255 bodies.
-- **The seed** it is tossed as (also Spitter Pod's card), and **the thorn** it spits (a small mesh, or only an effect).
-- **Bloom's vines and flower**: a few vine pieces that crawl over a structure, and a flower whose petals open on
-  joints. Its roots' ripple through the floor is `brokenFloor`.
-- **Overgrowth's jungle**: 3 to 5 plants that burst out round the team and wither after its 10 s (big leaves, a fern,
-  a coil of vine, a giant flower). Its plants at twice their size are the Spitter Pods scaled.
-- Not models: the class's emblem and the cards of Bloom and Overgrowth. The Spirit Bolt Turret's model is not reused;
-  its data in `DefenseService` gives the pod its levels and health.
-- **Still to pick**: its style (the pack's few boxes, as the Cauldron, or the bosses' flat style, as the giant
-  skeleton: a plant with a mouth reads as a creature, the flat style recommended), and its looks by level, shown as 3
-  or more side by side first.
+- **Style and budget**: the bosses' flat style (a plant with a mouth reads as a creature), built as the Gargoyle's
+  statue was (Models.md section 57: a generator on the giant skeleton's hull kit, a mesh a piece, flat colour from one
+  map, pieces joined on shared corners, a whole face or a socket). Triangles counted by the build against:
+
+  | Model | Target | Made of |
+  | --- | --- | --- |
+  | Spitter Pod, level 1 | about 250 | stalk a stack of 6-sided rings (12 a segment), head two jaw wedges, a few teeth as small pyramids (4 each), 3 leaves as thin boxes |
+  | Spitter Pod, level 4 | about 500 | more teeth, more leaves, a thicker stalk, spikes |
+  | Seed | 166 (modelled 2026-12-08, Models.md section 69; "about 24" was written before any picture of it) | one rigid part off the pod's colour map, thrown point first, gone as the bud breaks out |
+  | A root (the mouth's) | 159 and 77 (modelled 2026-12-08, Models.md section 70; "about 50" was written before any picture of it) | one rigid part a look, pooled: the Crook that hooks a body, the Claw that stands round the mouth |
+  | Spitter shoulders (worn; "moss and vines" before 2026-12-08) | 1,396 for both arms (modelled 2026-12-08, Models.md section 73; "small" was written before any picture of it) | the equipment kit, 0.125 studs a pixel: a pod's bulb and head on each shoulder, its roots the vines down the arm |
+
+  No face where the camera never goes (under the bulb, inside the jaws where the teeth cover it), and the build prints
+  the count of each model before anything is shown.
+- **The Spitter Pod** (`Assets/models/Abilities/SpitterPod/`, a generator and its `views.py` beside it): one table of
+  numbers, **3 or more looks side by side for the user to pick first**, then the 4 levels from the picked one (bigger,
+  more teeth and leaves). **One skinned mesh on about 7 bones** (Root, two stalk bones, Head, Jaw, one or two for the
+  leaves: a bone only for what moves), **one skeleton for all 4 levels** so one set of clips plays on each: `Sprout`,
+  `Idle` (a sway), `Spit` (the jaws snap), `Hurt`, `Wither` (Sprout backwards), and the mouth's `Bite`. Its looks by
+  level are meshes of their own on that skeleton. Checks as the statue's: no piece that changes shape between poses,
+  pieces of different bones that go through each other printed, winding checked before upload.
+- **Growing out of the floor with no Size or Transparency write**: the stalk's rings each a little narrower than the
+  one under it, so in the bud pose they slide inside each other like a closed spyglass; the leaves fold up round the
+  closed head; the whole bud sits in a bulb whose bottom half is always under the floor (about half a stud, less than
+  any floor part is thick, so a pod on a deck never shows under it). `Sprout` opens it on its bones: the head pushes
+  up out of the bulb, the rings slide out one after the other, the leaves unfurl last. The floor breaks as it comes
+  (`brokenFloor` chunks in the floor's own colour, a puff of dirt through `fxBudget`): the seed lands, the floor
+  cracks, the bud pushes through the crack.
+- **The giant mouth** is the level 4 pod drawn big, its `Size` set once when it is pooled (one a caster), never written
+  again; its `Bite` clip: jaws open coming up out of the floor round the knot, snap, chew, spit, sink. A single big
+  object sized once costs one rebuild; only many at once was the trap.
+- **The roots** (**modelled 2026-12-08**, not yet passed by the user: `Assets/models/Abilities/BogRoot`, Models.md
+  section 70: bark, thorns, moss and a crack of sap, each look one rigid part that comes out of the floor whole; a
+  root stands on the mouth's side of its monster and hooks over its back, so dragging the root drags the body, which
+  may replace the Beam below): each a curl of blocks that bursts up under a body and hooks it (kitLayers, pooled); the drag is a line
+  of bark-coloured stud texture stretched from the hole to the body, a Beam whose attachments move (free to write);
+  slabs broken along the drag (`brokenFloor`). Laid once, written only as they move.
+- **The swamp pool**: an effect, the Poison Flask's puddle in bog green.
+- Not models: the drip at the feet, the class's emblem, the cards (the pod for Spitter Pod, the jaws for the Q, the
+  jungle for Overgrowth), Overgrowth's jungle (leaf bursts). The Spirit Bolt Turret's model is not reused; its data in
+  `DefenseService` gives the pod its levels and health.
+- **Order of work**: the pod's looks to pick, its 4 levels, the rig and `Sprout` (filmed with ror from where a player
+  stands, then the rest of the clips), the root, the worn moss and vines; then the kinds (`SpitterPod`, the mouth,
+  `Overgrowth`), monsters biting turrets, the Witch's structure heals, the bench of the cap.
 
 ## Gargoyle (crowd killer through its statues)
 
-Designed 2026-12-06, the placing class the Bog Monster mends for (the user's pick over a Golem pulling up stone
+Designed 2026-12-06, the placing class the Mandrake mends for (the user's pick over a Golem pulling up stone
 pillars and a Mummy standing up sarcophagi). **Epic, so it has a passive.** It places walls of stone, and its walls
-are its damage; it pairs with the Bog Monster: the Gargoyle builds, Bloom mends.
+are its damage; it pairs with the Witch: the Gargoyle builds, her heals mend (Bloom, the Mandrake's mending Q, was
+given up on 2026-12-08).
 
 - **Passive: Stone Heart.** A monster that bites one of your statues, or you (the user's, 2026-12-07: "he himself is
   a gargoyle statue too"), has stone chips knocked off it and is slowed, seen every time it bites.
 - **Q: Stone Ward.** A gargoyle statue drops out of the sky where you aim, shoves the monsters it lands among back and
-  blocks the way: a barricade with health (melee bodies already bite barricades), so it is chewed and Bloom mends it.
+  blocks the way: a barricade with health (melee bodies already bite barricades), so it is chewed and the Witch's heals mend it.
   With nowhere to stand it, it still drops and lands as a blow: a press always acts.
 - **E: Shatter.** Every statue of yours cracks and fires stone shards at the monsters round it.
 - **Ult: Awakening.** Your statues' eyes light up, they come alive and swoop onto the thickest crowds. For 10 s
   **Stone Ward is free and lands at once**.
 
-It keeps the kit's rules: no turrets (the Bog Monster's), nothing that holds a body in place (the Foam Cannon's), no
+It keeps the kit's rules: no turrets (the Mandrake's), nothing that holds a body in place (the Foam Cannon's), no
 leap (Pounce's and Frenzy's).
 
 **As built (2026-12-06)**, numbers in `Shared/Core/GargoyleCore` and `Data/Abilities/StoneWard`, `Shatter`,
@@ -352,15 +515,22 @@ leap (Pounce's and Frenzy's).
   Land clip's first frame, lands as a blow (70, 9 studs, tossed and shoved out), stands with 300 health times the wave's
   blows (`TField.WaveScale`: as long against wave 45's bites as wave 1's), facing away from its Gargoyle. Nowhere
   to stand: it lands as the blow and crumbles. A ninth breaks the oldest. Empowered: 0.2 s drop, free, back in 0.5 s.
-- **Shatter**: 40 Gold, 8 s. Every statue standing as stone plays Shatter and on its Fire beat (0.48 s) throws 5 shards
-  (70 each), one a body, nearest first within 30 studs; spares land round it; dealt 0.3 s later as they arrive.
-  None standing: 4 from the Gargoyle's own chest.
-- **Awakening**: 90 kills, 10 s. **Casting it makes every statue of its Gargoyle's whole again** (the user's,
+- **Shatter**: 40 Gold, 8 s. **The Gargoyle always shatters too, and so does every statue awake** (the user's,
+  2026-12-08: cast in Awakening it had shattered the player alone). On the Fire beat (0.48 s) the Gargoyle throws 4
+  shards out of their own chest (grit drawn in as they gather, a burst, a shock round them), then each landed statue,
+  nearest them first, 0.06 s apart, throws 5 (70 each), one a body, nearest first within 30 studs of where it is
+  (`Statues.Where`: its plinth, or where its flight or swoop has it); spares land round it; dealt 0.3 s later as they
+  arrive. One on its plinth plays its Shatter clip; one in the air hunches on a spring as it gathers and is kicked back
+  and up on Fire, its wings and arms thrown open by the Shatter card's pose over its flight's clip, the air it throws
+  blowing the floor under it (`statueFx` AIR_*).
+- **Awakening**: 96 kills (90 until 2026-12-08: Balance.md section 15), 10 s. **Casting it makes every statue of its Gargoyle's whole again** (the user's,
   2026-12-06: `TField.RestoreWard`). Each stone statue wakes 0.12 s after the last; each hunts the thickest unclaimed crowd
   within 70 studs of its plinth (a boss counts as 6 more), flies there at 55 studs/s when over 26 away, swoops (260 in
   11 studs, tossed and shoved), chains to the next on the clip's Chain beat, flies home and settles when time is up.
-  Asleep or awake it cannot be bitten through while off its plinth (bites take nothing then). None standing: one drops
-  at its Gargoyle's side and wakes as it lands.
+  Asleep or awake it cannot be bitten through while off its plinth (bites take nothing then). **It brings its
+  Gargoyle's statues up to 4** (the user's, 2026-12-08, so it is never weak with none out): with 2 out, 2 more crash
+  down in a ring 9 studs round them, facing out, 0.35 s after the cast and 0.14 s apart, each landing as their
+  leveled Stone Ward's blow and waking as it lands (as does one still falling at the cast).
 - **Stone Heart**: a bite on a statue costs the biter 14 (in the owner's name) and 55% of its speed for 2.5 s; every
   client sees chips fly into the biter's face and the statue knocked (Hit, HitLeft, HitRight by where the biter is).
   **A bite on the Gargoyle costs the same** (2026-12-07): every monster's blow aimed at them, the hurt window's too
@@ -379,14 +549,17 @@ leap (Pounce's and Frenzy's).
   is heard (`StatueFlap`) and blows the floor's dust out under it; a hop is `StatueLeap`, a push off `StatueWings`, a
   landing and a stop `StatueBrake`. The casts move them (Stone Ward a hard stroke, Shatter clenched then thrown open,
   Awakening raised wide), and so do a blow and a kill. SHOW / HIDE takes the wings off and the body walks.
-- **Not done**: the class's emblem and passive icon (Human's stand in); a health readout for a bitten statue (for Bloom); the bench of 32 statues awake beside a crowd. Numbers set against the other classes on 2026-12-07
+- **A statue's health is its stone's shade** (the user's, 2026-12-08): `Abilities.StatueWorn` tells every client in
+  twentieths, `statueFx` eases its SurfaceAppearance's Color (the one free write, VFX.md 76) down to `WORN_DARK` at
+  none left; made whole by an Awakening it lightens again, shedding dust and grit.
+- **Not done**: the class's emblem and passive icon (Human's stand in); the bench of 32 statues awake beside a crowd. Numbers set against the other classes on 2026-12-07
   (Balance.md section 15).
 
 **Models it needs** (the statue modelled 2026-12-06, round 2, Models.md section 57: `Assets/models/Abilities/Gargoyle`,
 in the user's Blockbench, not uploaded; the rest not made). **As built it is ONE skinned mesh on 18 bones, 1,915
 triangles, with four perched poses of the one mesh so no two statues need stand alike, and the same model from the
 moment it lands to the moment it is destroyed** (the user's, 2026-12-06: no looks of damage; how a player sees which
-statue needs a Bloom is the game's to show, not the model's) (the user's, 2026-12-06: the ultimate
+statue needs healing is the game's to show, not the model's) (the user's, 2026-12-06: the ultimate
 wakes every statue, "make sure it's the most optimized it can be"), not the pieces a bone each that the lines
 below first asked for.
 
@@ -412,10 +585,12 @@ the engine:
   (wings spread, a roar, a swoop, a slam: poses, no second model) and falls apart piece by piece when it breaks.
   ~~It shows its damage~~ (chips gone and cracks in about 3 steps as its health drops: built, then taken out on the
   user's word, 2026-12-06: one model from start to destroyed), so a player sees which ones
-  need a Bloom. Its base is whole 2-stud cells (it blocks nav nodes as a barricade does), and it stands over a
+  need healing. Its base is whole 2-stud cells (it blocks nav nodes as a barricade does), and it stands over a
   monster's head. In the bosses' flat style (a creature, not a prop): grey stone, the class's own colour in its eyes
-  and cracks (amber proposed: violet is the Lich's, red the Witch's, green kept for the Bog Monster and the Zombie).
-- **Worn by every player of the class: stone wings** (the user's pick, 2026-12-07, from six pictures of demon wings).
+  and cracks (amber proposed: violet is the Lich's, red the Witch's, green kept for the Mandrake and the Zombie).
+- **Worn by every player of the class: stone wings** (the user's pick, 2026-12-07, from six pictures of demon wings;
+  the Gargoyle bundle's since 2026-12-09, with Wing Flight; the class comes with horns and a tail of its own instead,
+  lent the wings for each cast: PlanCosmetics.md section 8).
   Modelled the same day (Models.md section 62, `Assets/models/Equipment/blocky/make_wings.py`: a fan of four clawed
   fingers a wing that folds behind the back and opens to 13 studs, jointed at the shoulder and at every finger);
   uploaded and flown on the same day (above, "Its wings and flight"). First words: small stone wings folded high on the shoulder
@@ -436,6 +611,9 @@ the engine:
   and the clips hold its heights. The four perched poses are bone turns in `clips.json`.
 
 ## Minotaur (carries the team by moving the crowd; the Minotaur bundle's)
+
+Its bundle's movement is to be the Stampede; the class's own looks are the Horns and the Bull Tail (PlanCosmetics.md
+section 8).
 
 Designed 2026-12-04. The bundle's Double Axe is optional, so the kit never needs it: the horns and a ghost axe do the
 work. **Every player of the class wears bull horns**, which the charge and the shove come from. They have one place
@@ -681,7 +859,8 @@ an aura. Flying was ruled out (enemies must reach every player, and flight is th
 offered (a glide, a floating crown, skeleton hands, a tattered mantle) the user picked **the glide and the crown**.
 The aura stays as it is.
 
-**The glide** (built 2026-12-05, rendered in ror, not playtested): every Lich floats instead of walking, on every
+**The glide** (built 2026-12-05, rendered in ror, not playtested; the Lich bundle's since 2026-12-09, the crown the
+class's own: PlanCosmetics.md section 8): every Lich floats instead of walking, on every
 client, with the same floor, hitbox and speed as anybody (the body is lifted in the pose only).
 
 - `BodyPoseController/Glide` (numbers in its `Tune`), switched on by the Doom passive's client (`Passives/Doom`,

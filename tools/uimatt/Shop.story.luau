@@ -7,15 +7,22 @@
 -- the game opens it), Granted (the class bundle bought 0.4 s in: the cheer and OWNED), Owned (it
 -- held),
 -- Gift (the gift list up over the shop), Restricted (Passes with paid random items restricted), Leave (shutting from
--- 0.2 s: render at --time 0.3 for 0.1 s into it), Mega (the biggest Gem pack), Bottom (the end of the scroll), Page2
--- (the hero on its second page), Turn (the hero turning to it 0.2 s in: film it with `rur-native sequence`), Pick
--- (BUNDLES's tab pressed 0.2 s in: the slab's glide, the glyph's hop, the light down its section's rule; the scroll's
+-- 0.2 s: render at --time 0.3 for 0.1 s into it), Mega (the biggest Gem pack), Bottom (the end of the scroll), Page1 to
+-- Page5 (the hero on that page, scrolled to it), Turn (the hero turning to it 0.2 s in: film it with
+-- `rur-native sequence`), Pick (BUNDLES's tab pressed 0.2 s in: the slab's glide, the glyph's hop, the light down its section's rule; the scroll's
 -- glide is the controller's and is not played here), Spin (the Extra Daily Spin's and Double Luck's row). The
 -- group-owned images 403 offline, so they are swapped for the local PNGs they were made from. The gun models live in the places, so their
 -- pictures come out empty here: judge them in a playtest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+-- The shop's stage loads enemyImpacts, which waits for the place's effect templates; Rojo does not serve them, so
+-- offline a stand-in folder lets the requires below finish (the effects draw nothing here).
+if not ReplicatedStorage:FindFirstChild("Effects") then
+	local effects = Instance.new("Folder")
+	effects.Name = "Effects"
+	effects.Parent = ReplicatedStorage
+end
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -104,8 +111,8 @@ local GUN_MAPS = {
 	["123853532110115"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Ump45/color.png",
 	["128290269736946"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Uzi/color.png",
 	["80436560515607"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/Whip/color.png",
-	["129464306432422"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
-	["108810232533898"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
+	["138614586414316"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color.png",
+	["72671176072449"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SharkLauncher/color_black.png",
 	["72379037451519"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color.png",
 	["76448960973890"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/GunSources/BlockyPack/out/SwimShark/color_black.png",
 }
@@ -143,8 +150,12 @@ end)
 -- The section each moment opens on, and a scroll past it for the moments about the class bundle.
 local SECTIONS = { Bundles = "Bundles", Gems = "Gems", Passes = "Passes", Restricted = "Passes", Mega = "Gems" }
 -- The hero's page each moment opens on.
-local PAGES = { Page2 = 2, Turn = 2, Granted = 1 }
-local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 2538 }
+local PAGES = { Page1 = 1, Page2 = 2, Page3 = 3, Page4 = 4, Page5 = 5, Turn = 2, Granted = 1 }
+-- The hero pages under the Shark Launcher's card.
+local SCROLLS = { Mega = 1500, Bottom = 99999, Spin = 2538, Turn = 465 }
+for page = 1, 5 do
+	SCROLLS[`Page{page}`] = 465
+end
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -178,7 +189,11 @@ return {
 			"Leave",
 			"Mega",
 			"Bottom",
+			"Page1",
 			"Page2",
+			"Page3",
+			"Page4",
+			"Page5",
 			"Turn",
 			"Pick",
 			"Spin",

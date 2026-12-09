@@ -38,7 +38,7 @@ local MutationService = {}
 
 local random = Random.new()
 local potionsByName: { [string]: TData.TPotion } = {}
-for _, potion in DataCore.Potions.All do
+for _, potion in DataCore.Potions.Every do
 	potionsByName[potion.Name] = potion
 end
 

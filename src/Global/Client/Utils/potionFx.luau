@@ -172,18 +172,21 @@ function potionFx.ThrowAt(from: Vector3, chest: () -> Vector3?, target: BasePart
 	})
 end
 
+-- The heal landing on a body (its root): its glow and the potion's heart over its head.
+local function healOn(root: BasePart)
+	witchFx.OnBody("Healed", root, CFrame.new(0, -2.8, 0), Tune.HEALED, 1.2)
+	local model = root.Parent
+	local head = if model then model:FindFirstChild("Head") else nil
+	witchFx.Heart(if head and head:IsA("BasePart") then head else root, Tune.HEART)
+end
+
 local function smash(bottle: TBottle)
 	local at = bottle.To
 	witchFx.Burst("PotionSmash", Tune.SMASH, at, UP, 1)
 	witchFx.Flash(at, Tune.LIGHT)
 	if bottle.Reach > 0 then witchFx.Shock(witchFx.Floor(at), bottle.Reach) end
 	local target = bottle.Target
-	if target and target.Parent then
-		witchFx.OnBody("Healed", target, CFrame.new(0, -2.8, 0), Tune.HEALED, 1.2)
-		local model = target.Parent
-		local head = if model then model:FindFirstChild("Head") else nil
-		witchFx.Heart(if head and head:IsA("BasePart") then head else target, Tune.HEART)
-	end
+	if target and target.Parent then healOn(target) end
 
 	-- The cork pops off the way the bottle flew, and the glass is gone.
 	local cork = bottle.Cork
@@ -254,6 +257,20 @@ local function stepCorks(now: number)
 		local at = cork.From + cork.Velocity * age - UP * (0.5 * Tune.GRAVITY * age * age)
 		cork.Part.CFrame = CFrame.new(at) * CFrame.fromAxisAngle(cork.Axis, Tune.CORK_SPIN * age)
 		cork.Part.Transparency = math.clamp((age / Tune.CORK_SECONDS - 0.6) / 0.4, 0, 1)
+	end
+end
+
+-- Players the splash healed besides the one it smashed on (their roots): the heal on each body and the heart over it.
+function potionFx.Splashed(roots: { BasePart })
+	for _, root in roots do
+		healOn(root)
+	end
+end
+
+-- Structures the splash healed (the top of each): the heal on the floor under each and the heart over it.
+function potionFx.Mended(tops: { Vector3 })
+	for _, top in tops do
+		witchFx.Mend("Healed", Tune.HEALED, top, Tune.HEART)
 	end
 end
 

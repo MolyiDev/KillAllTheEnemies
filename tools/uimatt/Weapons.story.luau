@@ -19,7 +19,8 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
+local armoury = require(StarterPlayer.StarterPlayerScripts.Client.Utils.armoury)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.WeaponsController.Screen)
 
 local source = vide.source
@@ -79,7 +80,7 @@ return {
 		},
 		-- The art behind the gun (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
-		-- On Rest: the gun picked (EGunsIds's key), on its own tier; Moment's own gun when Default.
+		-- On Rest: the gun picked (EWeaponsIds's key), on its own tier; Moment's own gun when Default.
 		Gun = {
 			"Default",
 			"Glock19",
@@ -108,19 +109,21 @@ return {
 		local look = props.controls.Look()
 		local isHelp = moment == "Help"
 		local gunId = if (moment == "Rest" or isHelp) and props.controls.Gun() ~= "Default"
-			then EGunsIds[props.controls.Gun()]
-			elseif isHelp then EGunsIds.LightningStaff
+			then EWeaponsIds[props.controls.Gun()]
+			elseif isHelp then EWeaponsIds.LightningStaff
 			else nil
 		Showcase.Looks.Weapons = if look == "Game" then Showcase.GAME_LOOKS.Weapons else look
+		-- No world here: the gun stands in its viewport on the stage.
+		armoury.IsUsed = false
 		local at = os.clock() + MOMENT_AT
 		local levels = {
-			[EGunsIds.Glock19] = 2,
-			[EGunsIds.Revolver] = 1,
-			[EGunsIds.M16] = 1,
-			[EGunsIds.DoubleBarrel] = 1,
-			[EGunsIds.StarterSmg] = 1,
+			[EWeaponsIds.Glock19] = 2,
+			[EWeaponsIds.Revolver] = 1,
+			[EWeaponsIds.M16] = 1,
+			[EWeaponsIds.DoubleBarrel] = 1,
+			[EWeaponsIds.StarterSmg] = 1,
 		}
-		local equipped = { EGunsIds.Revolver, EGunsIds.DoubleBarrel, EGunsIds.M16, EGunsIds.StarterSmg }
+		local equipped = { EWeaponsIds.Revolver, EWeaponsIds.DoubleBarrel, EWeaponsIds.M16, EWeaponsIds.StarterSmg }
 		-- The Minigun's skin on show: locked (Skin), or owned with the gun held in its own look (SkinOwned).
 		local isSkin = moment == "Skin" or moment == "SkinOwned"
 		local isBuy = moment == "Buy"
@@ -139,35 +142,35 @@ return {
 			IsOpen = source(true),
 			ToggledAt = source(if moment == "Enter" then at else -math.huge),
 			Tier = source(
-				if gunId then DataCore.Guns.ById[gunId].Tier elseif moment == "Tier" then 3 elseif isSkin then 4 else 1
+				if gunId then DataCore.Weapons.ById[gunId].Tier elseif moment == "Tier" then 3 elseif isSkin then 4 else 1
 			),
 			TierAt = source(if moment == "Tier" then at else -math.huge),
 			Selected = source(
 				if gunId
 					then gunId
-					elseif isBuy or moment == "Refused" then EGunsIds.Uzi
-					elseif isSkin then EGunsIds.StarterSmg
-					else EGunsIds.Revolver
+					elseif isBuy or moment == "Refused" then EWeaponsIds.Uzi
+					elseif isSkin then EWeaponsIds.StarterSmg
+					else EWeaponsIds.Revolver
 			),
 			-- A tier picked picks its gun, as the game's PickTier does.
 			SelectedAt = source(if moment == "Tier" then at else -math.huge),
 			Look = source(if isSkin then 1 else 0),
 			LookAt = source(-math.huge),
 			Looks = source({}),
-			OwnedLooks = source(if moment == "SkinOwned" then { [EGunsIds.StarterSmg] = 1 } else {}),
+			OwnedLooks = source(if moment == "SkinOwned" then { [EWeaponsIds.StarterSmg] = 1 } else {}),
 			Levels = source(levels),
 			Equipped = source(equipped),
-			Shown = source(if isHide then EGunsIds.Revolver else 0),
+			Shown = source(if isHide then EWeaponsIds.Revolver else 0),
 			ShownAt = source(-math.huge),
 			ShownFor = source(0),
 			Gems = source(GEMS),
 			IsPlusMember = source(props.controls.Plus() == "Member"),
 			Pending = source(nil),
-			BoughtGun = source(if isBuy then EGunsIds.Uzi else 0),
+			BoughtGun = source(if isBuy then EWeaponsIds.Uzi else 0),
 			BoughtAt = source(if isBuy then at + FLIGHT else -math.huge),
 			UpgradeAsks = source({}),
 			UpgradeFlights = source({}),
-			UpgradedGun = source(if isUpgrade then EGunsIds.Revolver else 0),
+			UpgradedGun = source(if isUpgrade then EWeaponsIds.Revolver else 0),
 			UpgradedAt = source(if isUpgrade then paid[#paid] + FLIGHT else -math.huge),
 			PaidAt = source(if isBuy then at else -math.huge),
 			PaidFor = source("Buy"),
@@ -183,10 +186,10 @@ return {
 		local held = nil
 		if isBuy then
 			held = table.clone(levels)
-			held[EGunsIds.Uzi] = 1
+			held[EWeaponsIds.Uzi] = 1
 		end
 		local heldEquipped = table.clone(equipped)
-		if isBuy then heldEquipped[1] = EGunsIds.Uzi end
+		if isBuy then heldEquipped[1] = EWeaponsIds.Uzi end
 
 		-- The answer to SHOW or HIDE, written on the frame it comes, as the controller writes it.
 		local isAnswerDue = isShow or isHide
@@ -198,8 +201,8 @@ return {
 			if isAnswerDue and now >= at then
 				isAnswerDue = false
 				vide.batch(function()
-					state.Shown(if isShow then EGunsIds.Revolver else 0)
-					state.ShownFor(EGunsIds.Revolver)
+					state.Shown(if isShow then EWeaponsIds.Revolver else 0)
+					state.ShownFor(EWeaponsIds.Revolver)
 					state.ShownAt(now)
 				end)
 			end
@@ -214,14 +217,14 @@ return {
 			if answered < #paid and now >= paid[answered + 1] then
 				answered += 1
 				local raised = table.clone(state.Levels())
-				raised[EGunsIds.Revolver] = 1 + answered
+				raised[EWeaponsIds.Revolver] = 1 + answered
 				local flights = {}
 				for index = 1, answered do
 					flights[index] = paid[index]
 				end
 				vide.batch(function()
 					state.Levels(raised)
-					state.UpgradeFlights({ [EGunsIds.Revolver] = flights })
+					state.UpgradeFlights({ [EWeaponsIds.Revolver] = flights })
 				end)
 			end
 			if held and now >= at + FLIGHT then

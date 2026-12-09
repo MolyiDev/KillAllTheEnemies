@@ -19,6 +19,7 @@ local Wingbeat = require(script.Wingbeat)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
+local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
@@ -35,6 +36,8 @@ local LocalPlayer = Players.LocalPlayer
 local ANGLE_SCALE = math.pi / 32767
 -- The springs are explicit Euler: an alt-tab's long first frame is advanced as this much, never more.
 local MAX_DT = 1 / 30
+-- Tune.POSE_RANGE squared, against a squared distance.
+local POSE_RANGE_SQUARED = Tune.POSE_RANGE * Tune.POSE_RANGE
 -- The default Animate's walk clips (R6), whose speed is turned negative while backpedalling.
 local WALK_CLIP_NAMES = table.freeze({ WalkAnim = true, RunAnim = true })
 
@@ -110,12 +113,13 @@ function BodyPoseController.Glide(model: Model?, isGliding: boolean, isWinged: b
 end
 
 -- How high `model`'s glide at rest holds its feet over its floor at the lowest of its bob (studs), 0 for a body that
--- walks.
+-- walks; eased with the glide's share, as its pose is, so a glide switched on or off lifts or lowers it smoothly.
 function BodyPoseController.HoverOf(model: Model): number
-	local winged = gliders[model]
 	local rig = rigs[model]
-	if winged == nil or not rig then return 0 end
-	return Glide.Hover(winged) * bodyFit.Of(rig.Root)
+	local glide = if rig then rig.Glide else nil
+	if not rig or not glide then return 0 end
+
+	return Glide.Hover(glide.Wings ~= nil) * glide.Share * bodyFit.Of(rig.Root)
 end
 
 -- The wingbeat `model` flies on and how far it glides (0 to 1), or nil for a body that has none (EquipmentWearController
@@ -233,6 +237,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		GripWeld = nil,
 		Hold = nil,
 		IsShark = false,
+		IsFrog = false,
 		Raise = 1,
 		Pitch = 0,
 		Yaw = 0,
@@ -319,6 +324,7 @@ local function equip(rig: Types.TRig, handle: BasePart?)
 	rig.LeftHandOn = if gun then gun.LeftHandOn else nil
 	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
 	rig.IsShark = gun ~= nil and gun.Hold == "Shark"
+	rig.IsFrog = gun ~= nil and gun.Hold == "Frog"
 	rig.Raise = 0
 end
 
@@ -355,17 +361,29 @@ local function steerWalkClip(rig: Types.TRig?)
 	if wanted ~= speed then track:AdjustSpeed(wanted) end
 end
 
+-- Whether `rig` goes unposed this frame: a body a scene hides (hiddenBodies: the dressing room's waiting copy), or
+-- a player's body too far from the camera to see a pose on (Tune.POSE_RANGE: the player's own while the camera is in
+-- a show room). A copy (Adopt) may stand in a ViewportFrame, whose space is not the camera's.
+local function isUnseen(model: Model, rig: Types.TRig, camera: Vector3): boolean
+	if hiddenBodies.Is(model) then return true end
+	if copies[model] then return false end
+	local offset = rig.Root.Position - camera
+	return offset:Dot(offset) > POSE_RANGE_SQUARED
+end
+
 local function render(dt: number)
 	dt = math.min(dt, MAX_DT)
 	local alpha = 1 - math.exp(-Tune.RATE * dt)
 	local twistAlpha = 1 - math.exp(-Tune.TWIST_RATE * dt)
 	local localCharacter = LocalPlayer.Character
 	local target = BodyPoseController.Target
-	local look = Workspace.CurrentCamera.CFrame.LookVector
+	local cameraFrame = Workspace.CurrentCamera.CFrame
+	local look = cameraFrame.LookVector
+	local camera = cameraFrame.Position
 	local now = os.clock()
 
 	for model, rig in rigs do
-		if rig.Humanoid.Health <= 0 then continue end
+		if rig.Humanoid.Health <= 0 or isUnseen(model, rig, camera) then continue end
 		local scale = bodyFit.Of(rig.Root)
 		if math.abs(scale - rig.Scale) > Tune.SCALE_STEP then resize(rig, scale) end
 		local held = model:FindFirstChildOfClass("Tool")
@@ -375,6 +393,7 @@ local function render(dt: number)
 		if tool then
 			gunSpin.Hold(tool)
 			if rig.IsShark then sharkAction.Hold(tool) end
+			if rig.IsFrog then frogAction.Hold(tool) end
 		end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
@@ -430,7 +449,9 @@ local function animate()
 	local localCharacter = LocalPlayer.Character
 	local target = BodyPoseController.Target
 	local isFirstPerson = BodyPoseController.IsFirstPerson
+	local camera = Workspace.CurrentCamera.CFrame.Position
 	for model, rig in rigs do
+		if isUnseen(model, rig, camera) then continue end
 		-- Seated or gliding, the walk and fall clips are taken off the legs, after the Animator has written them.
 		local glide = rig.Glide
 		local gliding = if glide then glide.Share else 0

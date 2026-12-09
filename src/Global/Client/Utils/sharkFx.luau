@@ -1099,12 +1099,18 @@ local function dive(shark: TShark, now: number)
 	local bulk = shark.Bulk
 	local way = shark.DiveWay * FLAT_XZ
 	way = if way.Magnitude > 1e-3 then way.Unit else shark.Run.Way
+	-- Into a wall, the water bursts off the wall's face where its nose went in, as well as off the floor at its foot.
+	local wallAt, wallNormal = shark.Run.WallAt, shark.Run.WallNormal
+	local function erupt(layers)
+		burst("Erupt", layers, floor, UP, size * boost, more)
+		if wallAt and wallNormal then burst("Erupt", layers, wallAt, wallNormal, size * boost, more) end
+	end
 	for _, stage in Tune.DIVE_STAGES do
 		if stage.At == 0 then
-			burst("Erupt", stage.Layers, floor, UP, size * boost, more)
+			erupt(stage.Layers)
 		else
 			later(stage.At, function()
-				burst("Erupt", stage.Layers, floor, UP, size * boost, more)
+				erupt(stage.Layers)
 			end)
 		end
 	end
@@ -1256,13 +1262,17 @@ local function stepFlight(shark: TShark, copy: TCopy, t: number, now: number)
 end
 
 -- Under the ground: on along the way it dived in at its last speed, its tail flicking as it goes; a piece wholly under
--- the floor's top is hidden, so nothing is left showing under a thin floor once it is through.
+-- the floor's top is hidden, so nothing is left showing under a thin floor once it is through. Stopped by a wall, it
+-- goes on from where its flight ended into the wall's face the same way, a piece wholly behind the face hidden: put
+-- on the floor under the wall, its nose jumped down in one frame (the lobby theatre's finale, 2026-12-08).
 local function stepUnder(shark: TShark, copy: TCopy, t: number)
 	local run = shark.Run
 	local under = math.max(t - run.BiteAt, 0)
 	local heading = shark.DiveWay
 	local grown = shark.Grown
-	local noseAt = run.Bite + heading * (shark.SinkSpeed * under)
+	local wallAt, wallNormal = run.WallAt, run.WallNormal
+	local from = if wallAt then run.Points[#run.Points] else run.Bite
+	local noseAt = from + heading * (shark.SinkSpeed * under)
 	local tail = math.sin(under * Tune.FLICK_RATE + shark.Seed) * Tune.TAIL_FLICK * math.min(under / 0.1, 1)
 	local middle = noseAt - heading * (copy.Nose * grown)
 	pose(copy, frameOf(middle, heading, dorsalOf(heading, -run.Way)), grown, 0, tail)
@@ -1273,7 +1283,11 @@ local function stepUnder(shark: TShark, copy: TCopy, t: number)
 		local part = piece.Part
 		if copy.Hidden[part] then continue end
 		local frame = copy.Frames[index]
-		if frame.Position.Y + halfExtent(frame, piece.Size * grown).Y < top then
+		local half = halfExtent(frame, piece.Size * grown)
+		local isGone = if wallAt and wallNormal
+			then (frame.Position - wallAt):Dot(wallNormal) + half:Dot(wallNormal:Abs()) < 0
+			else frame.Position.Y + half.Y < top
+		if isGone then
 			copy.Hidden[part] = true
 			part.Transparency = 1
 		end

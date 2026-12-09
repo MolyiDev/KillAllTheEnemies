@@ -102,6 +102,23 @@ local function finish()
 	HeliService.Extract(leaving)
 end
 
+-- The console's `win`: everybody here is taken out now, as if all had picked EXTRACT, paid for the bosses beaten so
+-- far. False with nobody here or an extraction already on.
+function RestService.ExtractAll(): boolean
+	local players = Players:GetPlayers()
+	if #players == 0 or extracting then return false end
+	if isResting then ServerNetworkRest.Ended.FireAll() end
+	isResting = false
+	isPaused = false
+	table.clear(choices)
+
+	bossesBeaten = RestCore.BossesBeaten(RoundService.LastCleared, RoundCore.BOSS_EVERY)
+	extracting = players
+	RestService.OnExtract:Fire(players, bossesBeaten)
+	HeliService.Extract(players)
+	return true
+end
+
 -- Ends the rest once everybody here has picked.
 local function checkChoices()
 	if not isResting then return end

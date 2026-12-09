@@ -43,7 +43,7 @@ return function(Context)
 	local function picksOf(names)
 		local picks = {}
 		for index, name in names do
-			picks[index] = ColorsCore.IdOf(if name == "" then nil else name)
+			picks[index] = ColorsCore.Decode(name)
 		end
 		return picks
 	end

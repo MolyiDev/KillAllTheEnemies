@@ -93,7 +93,7 @@ ServerNetworkEquipment.Dropped.On(function(itemId: number)
 	table.insert(queue, itemId)
 end)
 
-ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, _: { number }, equippedIds: { number })
+ServerNetworkEquipment.Sync.On(function(ownedIds: { number }, equippedIds: { number })
 	local owned = EquipmentDropController.Owned
 	table.clear(owned)
 	for _, itemId in ownedIds do

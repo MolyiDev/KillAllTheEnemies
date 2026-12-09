@@ -8,6 +8,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local data: TData.TUpgrade = {
 	Id = EUpgradesIds.Greed,
 	Name = "Greed",
+	Enabled = true,
 	Icon = EIcons.UpgradeGreed,
 	Value = 0.1,
 	MaxLevel = 5,

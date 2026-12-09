@@ -1000,7 +1000,7 @@ local function ram(boss: TBoss, run: TRun, from: vector, to: vector)
 		ServerNetworkBosses.Knocked.Fire(player, knock :: any)
 	end
 
-	-- Barricades and turrets in its path are run down too.
+	-- Statues and pods in its path are run down too.
 	table.clear(reusableDefenses)
 	for _, id in DefenseService.GetInRadius(to, Tune.RAM_REACH + side, reusableDefenses) do
 		if run.HitDefenses[id] then continue end

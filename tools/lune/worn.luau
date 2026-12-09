@@ -80,7 +80,7 @@ return function(H)
 	-- What a set's pieces add up to: { [stat]: value }.
 	local function statsOf(setName: string): { [string]: number }
 		local sum = {}
-		for _, item in DataCore.Equipment.All do
+		for _, item in DataCore.Equipment.Every do
 			if item.Set ~= setName then continue end
 			for _, stat in item.Stats or {} do
 				sum[stat.Stat] = (sum[stat.Stat] or 0) + stat.Value

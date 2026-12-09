@@ -25,7 +25,7 @@ local Parts = {}
 
 -- The most looks any gun has, its own counted: how many swatches the stage builds.
 local mostLooks = 1
-for _, gun in DataCore.Guns.All do
+for _, gun in DataCore.Weapons.All do
 	mostLooks = math.max(mostLooks, 1 + #(gun.Skins or {}))
 end
 Parts.MAX_LOOKS = mostLooks

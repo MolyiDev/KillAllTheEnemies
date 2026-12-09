@@ -53,15 +53,12 @@ local Layout = table.freeze({
 	BOTTOM = 34,
 	BIG_TITLE = 72,
 	-- The text column of the cards across the row, top to bottom: the tag, the title's two lines, the tags, then up to
-	-- three chips, the last ending level with the price's bottom. A fourth and on stand in a second column from the
-	-- first chip's row, WIDE_CHIPS_X in: clear of the first column's widest (a chip with its EXCLUSIVE tag, 488 px) and
-	-- short of the thing on show.
+	-- three chips, the last ending level with the price's bottom. A class bundle's card goes on from its one-line title
+	-- by its own numbers (HERO_CHIP).
 	WIDE_TAG = 28,
 	WIDE_TITLE = 72,
 	WIDE_TAGS = 226,
 	WIDE_CHIPS = 276,
-	WIDE_ROWS = 3,
-	WIDE_CHIPS_X = 560,
 	TITLE = 60,
 	-- The prices: on the cards across the row, and on the rest.
 	BIG_PRICE = Vector2.new(300, 80),
@@ -78,12 +75,13 @@ local Layout = table.freeze({
 	FADE_MARGIN = 44,
 	-- The card's edge: the art is clipped inside it.
 	EDGE = 3,
-	-- A title is shrunk to fit this width (a long gun's name), never run under the thing on show.
+	-- A title is shrunk to fit this width (a long gun's name), never run under the thing on show; on one line, a little
+	-- wider.
 	TITLE_WIDTH = 640,
-	-- The hero: the thing on show and its controls under it (the arrows either side of the pips).
+	TITLE_LINE_WIDTH = 720,
+	-- The hero: the thing on show and its controls under it (the arrows either side of the pips), across; down the
+	-- card from its height (Cards.HeroSize).
 	HERO_X = 1000,
-	HERO_Y = 200,
-	PIPS_Y = 398,
 	PIP = 20,
 	PIP_LIT = 64,
 	PIP_HEIGHT = 6,
@@ -540,59 +538,93 @@ function Cards.Buy(
 	}
 end
 
--- What an offer gives, one line each, in the order it lists them: a gun or a piece with its rarity, a class, its Gems.
+-- What an offer gives, one line each, in the order it lists them: a gun or a piece with its rarity, a class, its Gems,
+-- spins, brews and outfit slots. `isRestricted`: spins and brews are counted into the Gems, as ShopService pays them.
 local function contents(
-	offer: ShopCore.TOffer
+	offer: ShopCore.TOffer,
+	isRestricted: boolean?
 ): { { Text: string, Kind: string, Color: Color3, IsInk: boolean, IsExclusive: boolean? } }
+	local randomGems = 0
+	if isRestricted then
+		for _, content in offer.Contents do
+			if content.Kind == "Spins" or content.Kind == "Brews" then
+				randomGems += (content.Amount :: number) * ShopCore.RANDOM_ITEM_GEMS
+			end
+		end
+	end
+
+	-- A movement that brings a look the offer lists is said by that look (Wing Flight by the Stone Wings: wings fly).
+	local listed: { [string]: true } = {}
+	for _, content in offer.Contents do
+		if content.Name then listed[content.Name :: string] = true end
+	end
+
 	local items = {}
 	for _, content in offer.Contents do
-		if content.Kind == "Gun" then
+		local look = if content.Kind == "Cosmetic" then EquipmentCore.LookByName[content.Name :: string] else nil
+		local brings = if look and look.Cosmetic then look.Cosmetic.Brings else nil
+		if brings and listed[brings] then continue end
+		if content.Kind == "Class" then
+			local class = DataCore.Classes.ById[content.ClassId :: number]
+			local rarity = Parts.RARITIES[class.Rarity]
+			table.insert(items, {
+				Text = `+ {string.upper(class.Name)}`,
+				Kind = Parts.ClassKind(class),
+				Color = rarity.Accent,
+				IsInk = rarity.IsInk,
+			})
+		elseif content.Kind == "Gun" then
 			local name = content.Name :: string
 			local data = LoadoutCore.ByName[name]
 			local rarity = Parts.RARITIES[data.Rarity]
 			table.insert(items, {
 				Text = `+ {string.upper(name)}`,
-				Kind = rarity.Text,
+				Kind = Parts.GunKind(data),
 				Color = rarity.Accent,
 				IsInk = rarity.IsInk,
 				IsExclusive = data.Bundle ~= nil,
-			})
-		elseif content.Kind == "Class" then
-			local class = DataCore.Classes.ById[content.ClassId :: number]
-			table.insert(items, {
-				Text = `+ {string.upper(if class then class.Name else "Human")}`,
-				Kind = "CLASS",
-				Color = Palette.Pink,
-				IsInk = false,
-				IsExclusive = class ~= nil and class.Bundle ~= nil,
 			})
 		elseif content.Kind == "Equipment" then
 			local piece = EquipmentCore.ByName[content.Name :: string]
 			local rarity = Parts.RARITIES[piece.Rarity]
 			table.insert(items, {
 				Text = `+ {string.upper(content.Name :: string)}`,
-				Kind = rarity.Text,
+				Kind = Parts.PieceKind(piece),
 				Color = rarity.Accent,
 				IsInk = rarity.IsInk,
 				-- No boss drops it and nobody starts with it: a bundle is the only way to it.
 				IsExclusive = piece.Drop == nil and not piece.EarlyUnlock,
 			})
-		elseif content.Kind == "Cosmetic" then
-			local look = EquipmentCore.LookByName[content.Name :: string]
+		elseif look then
 			local rarity = Parts.RARITIES[look.Rarity]
 			table.insert(items, {
 				Text = `+ {string.upper(look.Name)}`,
-				Kind = "COSMETIC",
+				Kind = Parts.LookKind(look),
 				Color = rarity.Accent,
 				IsInk = rarity.IsInk,
 				IsExclusive = true,
 			})
 		elseif content.Kind == "Gems" then
 			table.insert(items, {
-				Text = `+{Components.Commas(content.Amount :: number)}`,
+				Text = `+{Components.Commas(content.Amount :: number + randomGems)}`,
 				Kind = "GEMS",
 				Color = Theme.Color.Gem,
 				IsInk = true,
+			})
+		elseif (content.Kind == "Spins" or content.Kind == "Brews") and not isRestricted then
+			local isSpin = content.Kind == "Spins"
+			table.insert(items, {
+				Text = `+{content.Amount}`,
+				Kind = if isSpin then "DAILY SPINS" else "LAB BREWS",
+				Color = if isSpin then Palette.Green else Palette.Violet,
+				IsInk = isSpin,
+			})
+		elseif content.Kind == "OutfitSlots" then
+			table.insert(items, {
+				Text = `+{content.Amount}`,
+				Kind = if content.Amount == 1 then "OUTFIT SLOT" else "OUTFIT SLOTS",
+				Color = Palette.Pink,
+				IsInk = false,
 			})
 		end
 	end
@@ -601,9 +633,17 @@ local function contents(
 end
 
 -- A column of what an offer gives from `top`, lit one after another as the card (or its page) comes on show (`since`)
--- and again as it cheers. What only a bundle gives has a red EXCLUSIVE tag after its chip. With `rows`, the chips past
--- it stand in a second column (Layout.WIDE_CHIPS_X), from the top.
-local function chips(cheer, since: () -> number, items: { any }, top: number, rows: number?): { Instance }
+-- and again as it cheers. What only a bundle gives has a red EXCLUSIVE tag after its chip. `chip` and `step`: each
+-- chip's height and the step down to the next (px).
+local function chips(
+	cheer,
+	since: () -> number,
+	items: { any },
+	top: number,
+	chip: number?,
+	step: number?
+): { Instance }
+	local tall = chip or Layout.CHIP
 	local built = {}
 	for index, item in items do
 		-- Squared, so the light swells in and dies away with no speed at either end: a bare sine's first and last
@@ -615,23 +655,18 @@ local function chips(cheer, since: () -> number, items: { any }, top: number, ro
 			local peak = math.max(arrive, cheered)
 			return peak * peak
 		end)
-		local column = if rows and index > rows then 1 else 0
-		local row = index - 1 - column * (rows or 0)
-		local place = UDim2.fromOffset(
-			if column == 1 then Layout.WIDE_CHIPS_X else Layout.LEFT,
-			top + Layout.CHIP_STEP * row + Layout.CHIP / 2
-		)
-		local chip = Parts.Pair(
+		local place = UDim2.fromOffset(Layout.LEFT, top + (step or Layout.CHIP_STEP) * (index - 1) + tall / 2)
+		local pair = Parts.Pair(
 			item.Text,
 			item.Kind,
 			item.Color,
 			item.IsInk,
 			light,
 			if item.IsExclusive then { LayoutOrder = 1 } else { AnchorPoint = Vector2.new(0, 0.5), Position = place },
-			Layout.CHIP
+			tall
 		)
 		if not item.IsExclusive then
-			built[index] = chip
+			built[index] = pair
 			continue
 		end
 		built[index] = create("Frame")({
@@ -639,7 +674,7 @@ local function chips(cheer, since: () -> number, items: { any }, top: number, ro
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = place,
 			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.CHIP),
+			Size = UDim2.fromOffset(0, tall),
 			BackgroundTransparency = 1,
 			ZIndex = 4,
 			create("UIListLayout")({
@@ -648,13 +683,13 @@ local function chips(cheer, since: () -> number, items: { any }, top: number, ro
 				SortOrder = Enum.SortOrder.LayoutOrder,
 				Padding = UDim.new(0, 10),
 			}),
-			chip,
+			pair,
 			Components.Tag({
 				Accent = EXCLUSIVE,
 				Text = "EXCLUSIVE",
 				Icon = EIcons.Star,
-				Height = Layout.CHIP - 6,
-				TextSize = math.round((Layout.CHIP - 6) * 0.55),
+				Height = tall - 6,
+				TextSize = math.round((tall - 6) * 0.55),
 				Pad = 12,
 				Flash = light,
 			}, { LayoutOrder = 2 }),
@@ -664,19 +699,30 @@ local function chips(cheer, since: () -> number, items: { any }, top: number, ro
 	return built
 end
 
--- How many of an offer's things only a bundle gives.
-local function exclusives(items: { any }): number
-	local count = 0
-	for _, item in items do
-		if item.IsExclusive then
-			count += 1
-		end
+-- A class bundle's card: its title on one line, then what it gives with its class first (the reference's
+-- "+ PYROMANIAC | EPIC CLASS"), every line in one column, HERO_STEP apart. Lines past three in a second column stood
+-- in the middle of the show (the user, 2026-12-09), so the card is as tall as the bundle listing the most needs, never
+-- under FEATURED.
+local HERO_CHIP = 44
+local HERO_STEP = 52
+local HERO_CHIPS_Y = Layout.WIDE_TITLE + Layout.BIG_TITLE + 14
+
+-- The class bundles' card's size (the hero across the row, and a bundle's own card over another screen).
+function Cards.HeroSize(): Vector2
+	local most = 1
+	for _, key in Parts.HERO do
+		most = math.max(most, #contents(ShopCore.ByName[key]))
 	end
 
-	return count
+	local height = HERO_CHIPS_Y + (most - 1) * HERO_STEP + HERO_CHIP + Layout.BOTTOM
+	return Vector2.new(Layout.FEATURED.X, math.max(Layout.FEATURED.Y, height))
 end
 
--- A row of tags from (`left`, `top`), left to right.
+-- A gun's card says what the gun is under its name as one tag, its rarity and then what it is ("MYTHIC | T4 WEAPON").
+local function kindTag(rarity, what: string, flash: () -> number): Frame
+	return Parts.Pair(rarity.Text, what, rarity.Accent, rarity.IsInk, flash, nil, Layout.TAG)
+end
+
 local function tagRow(left: number, top: number, tags: { Frame }): Frame
 	for index, tag in tags do
 		tag.LayoutOrder = index
@@ -711,6 +757,8 @@ local function faceWords(props: { [any]: any }): { Instance }
 	local at = props.Position or UDim2.new()
 	copy.Name = `{props.Name or "Words"}Shadow`
 	copy.TextColor3 = Color3.new()
+	-- A word coloured by a tag would keep its colour in the shadow.
+	if props.RichText and type(props.Text) == "string" then copy.Text = string.gsub(props.Text, "<[^>]+>", "") end
 	copy.TextTransparency = 0.15
 	copy.Position = if type(at) == "function"
 		then function()
@@ -755,13 +803,38 @@ local function title(
 	}
 end
 
--- Two lines over a wide card's price, centred on it: a small lavender word and a big gold one.
+-- The title on one line, the first word white and the second in the accent, shrunk to fit TITLE_LINE_WIDTH.
+local function titleLine(
+	first: string,
+	second: string,
+	accent: Color3,
+	top: number,
+	textSize: number,
+	shift: () -> number
+): { Instance }
+	return faceWords({
+		Name = "Title",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			return UDim2.fromOffset(Layout.LEFT - 2 + shift(), top + textSize / 2)
+		end,
+		Size = UDim2.fromOffset(Layout.TITLE_LINE_WIDTH, textSize),
+		TextScaled = true,
+		RichText = true,
+		TextColor3 = Palette.White,
+		Text = `{first} <font color="#{accent:ToHex()}">{second}</font>`,
+		create("UITextSizeConstraint")({ MaxTextSize = textSize }),
+	})
+end
+
+-- Two lines over a wide card's price, centred on it: a small lavender word and a big gold one, as far over the price
+-- on a taller card.
 local function overPrice(size: Vector2, small: string, big: string | () -> string): Frame
 	local priceX = size.X - Layout.RIGHT - Layout.BIG_PRICE.X / 2
 	return create("Frame")({
 		Name = "OverPrice",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromOffset(priceX, 180),
+		Position = UDim2.fromOffset(priceX, size.Y - 260),
 		Size = UDim2.fromOffset(420, 96),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
@@ -804,6 +877,8 @@ end
 -- its turn), how far its title trails its page, whether its art moves, the hand's light on the card, and the call
 -- across its price.
 type TPage = {
+	-- The card's size (Cards.HeroSize), worked out once for all its pages.
+	Size: Vector2,
 	Deal: () -> number,
 	Since: () -> number,
 	Shift: () -> number,
@@ -827,16 +902,11 @@ local function bundlePage(
 ): TPageBuilt
 	local offer = ShopCore.ByName[name]
 	local look = LOOKS[offer.Name]
-	local size = Layout.FEATURED
+	local size = page.Size
 	local accent = look.Accent
 	local cheer = Parts.Cheer(state, offer.Name)
-	local center = Vector2.new(Layout.HERO_X, Layout.HERO_Y)
+	local center = Vector2.new(Layout.HERO_X, size.Y / 2 - 20)
 	local items = contents(offer)
-	-- A bundle named after its class has the class for its title: its line is not listed again.
-	local first = offer.Contents[1]
-	local class = if first.Kind == "Class" then DataCore.Classes.ById[first.ClassId :: number] else nil
-	-- Counted before the class's line goes: the class is one of the things only the bundle gives.
-	local onlyHere = exclusives(items)
 	local film = Parts.FilmOf(name)
 	local face = art(state, page, offer, size, {
 		Art = look.Art,
@@ -865,7 +935,6 @@ local function bundlePage(
 			if shown then shown.Visible = not isCovered end
 		end)
 	end
-	if class and string.upper(class.Name) == offer.Title then table.remove(items, 1) end
 
 	return {
 		Accent = accent,
@@ -880,22 +949,8 @@ local function bundlePage(
 				{ Position = UDim2.fromOffset(Layout.LEFT, Layout.WIDE_TAG) },
 				Layout.TAG
 			),
-			title(offer.Title, offer.Subtitle or "", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, page.Shift),
-			tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
-				Parts.Tag("CLASS", Palette.Pink, false, false, nil, Layout.TAG),
-				Parts.Tag(`{#offer.Contents} ITEMS`, accent, false, true, nil, Layout.TAG),
-				if onlyHere > 0
-					then Components.Tag({
-						Accent = EXCLUSIVE,
-						Text = `{onlyHere} BUNDLE-ONLY`,
-						Icon = EIcons.Star,
-						Height = Layout.TAG,
-						TextSize = math.round(Layout.TAG * 0.6),
-						Pad = math.round(Layout.TAG * 0.4),
-					})
-					else nil,
-			}),
-			chips(cheer, page.Since, items, Layout.WIDE_CHIPS, Layout.WIDE_ROWS),
+			titleLine(offer.Title, offer.Subtitle or "", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, page.Shift),
+			chips(cheer, page.Since, items, HERO_CHIPS_Y, HERO_CHIP, HERO_STEP),
 			if shown
 				then shown
 				elseif hasShow then Stage.Bundle({
@@ -906,7 +961,7 @@ local function bundlePage(
 				}, {
 					-- The card's whole face is its stage (the scene puts its middle where the picture stands).
 					Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
-					Size = UDim2.fromOffset(Layout.FEATURED.X - 2 * Layout.EDGE, Layout.FEATURED.Y - 2 * Layout.EDGE),
+					Size = UDim2.fromOffset(size.X - 2 * Layout.EDGE, size.Y - 2 * Layout.EDGE),
 					ZIndex = 3,
 				})
 				else Stage.Bundle({
@@ -917,15 +972,15 @@ local function bundlePage(
 				}, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					-- A little over the middle, so the slam lands clear of the pips under it.
-					Position = UDim2.fromOffset(center.X, Layout.FEATURED.Y / 2 - Layout.EDGE - 18),
-					Size = UDim2.fromOffset(620, Layout.FEATURED.Y - 2 * Layout.EDGE),
+					Position = UDim2.fromOffset(center.X, size.Y / 2 - Layout.EDGE - 18),
+					Size = UDim2.fromOffset(620, size.Y - 2 * Layout.EDGE),
 					ZIndex = 3,
 				}),
 			-- Its film over the whole face, under the words; the face and the Picture show until it has loaded.
 			if film
 				then Film.Build({ Film = film, IsActive = page.IsActive, IsShown = isFilmShown }, {
 					Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
-					Size = UDim2.fromOffset(Layout.FEATURED.X - 2 * Layout.EDGE, Layout.FEATURED.Y - 2 * Layout.EDGE),
+					Size = UDim2.fromOffset(size.X - 2 * Layout.EDGE, size.Y - 2 * Layout.EDGE),
 					ZIndex = 2,
 				})
 				else nil,
@@ -942,17 +997,26 @@ local PAGES = table.freeze({
 	LichBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
 		return bundlePage(state, actions, page, "LichBundle", "CLASS BUNDLE")
 	end,
+	GargoyleBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "GargoyleBundle", "CLASS BUNDLE")
+	end,
+	BogMonsterBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "BogMonsterBundle", "CLASS BUNDLE")
+	end,
+	WitchBundle = function(state: Types.TShopState, actions: Types.TShopActions, page: TPage): TPageBuilt
+		return bundlePage(state, actions, page, "WitchBundle", "CLASS BUNDLE")
+	end,
 })
 
 -- His arrow plaque under the thing on show: `step` -1 turns back, 1 on. The glyph leans the way it goes under the hand.
-local function arrow(actions: Types.TShopActions, step: number, x: number): TextButton
+local function arrow(actions: Types.TShopActions, step: number, x: number, y: number): TextButton
 	local hand = Hand.React("Operate")
 	return Components.Button({
 		Name = if step < 0 then "Back" else "On",
 		-- No stop for the pad: L2 / R2 turn the pages while its selection is on the hero (ShopController).
 		Selectable = false,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(x, Layout.PIPS_Y),
+		Position = UDim2.fromOffset(x, y),
 		Size = UDim2.fromOffset(Layout.ARROW, Layout.ARROW),
 		BackgroundTransparency = 1,
 		ZIndex = 9,
@@ -986,7 +1050,7 @@ end
 
 -- The hero's pips: one per page, the one on show long and filling in the page's accent as its time runs out, the rest
 -- short; a press turns straight to its page. Between the two arrows.
-local function pips(state: Types.TShopState, actions: Types.TShopActions, accent: () -> Color3): { Instance }
+local function pips(state: Types.TShopState, actions: Types.TShopActions, accent: () -> Color3, y: number): { Instance }
 	local row = {}
 	for index in Parts.HERO do
 		local isLit = derive(function(): boolean
@@ -1053,7 +1117,7 @@ local function pips(state: Types.TShopState, actions: Types.TShopActions, accent
 		create("Frame")({
 			Name = "Pips",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.HERO_X, Layout.PIPS_Y),
+			Position = UDim2.fromOffset(Layout.HERO_X, y),
 			Size = UDim2.fromOffset(2 * half, Layout.PIP_HIT.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 9,
@@ -1065,8 +1129,8 @@ local function pips(state: Types.TShopState, actions: Types.TShopActions, accent
 			}),
 			row,
 		}),
-		arrow(actions, -1, Layout.HERO_X - reach),
-		arrow(actions, 1, Layout.HERO_X + reach),
+		arrow(actions, -1, Layout.HERO_X - reach, y),
+		arrow(actions, 1, Layout.HERO_X + reach, y),
 	}
 end
 
@@ -1076,7 +1140,7 @@ end
 -- its ribbon slapping on as the last one is pulled off. It turns on by itself after its page's seconds
 -- (Parts.PageSeconds: a page with a film waits for it), never while the hand is on it.
 function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: TCardSpec): Frame
-	local size = Layout.FEATURED
+	local size = Cards.HeroSize()
 	local hand = hover(state, actions, function(isOn: boolean)
 		state.IsHeroHeld(isOn)
 	end)
@@ -1101,6 +1165,7 @@ function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: 
 			return 2 * size.X
 		end)
 		local page: TPage = {
+			Size = size,
 			Deal = spec.Deal,
 			Since = derive(function(): number
 				local at = spec.Seen()
@@ -1154,17 +1219,18 @@ function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: 
 			ZIndex = 3,
 			pages,
 		}),
-		pips(state, actions, accent),
+		pips(state, actions, accent, size.Y - 42),
 	})
 end
 
 -- One class bundle's page as a card of its own (the offer's card over another screen, Popup): the hero's look without
 -- its pips or its price, its title sliding in as it comes on show.
 function Cards.Bundle(state: Types.TShopState, actions: Types.TShopActions, name: string, spec: TCardSpec): Frame
-	local size = Layout.FEATURED
+	local size = Cards.HeroSize()
 	local hand = hover(state, actions)
 	local since = sinceSeen(state, spec)
 	local made = PAGES[name](state, actions, {
+		Size = size,
 		Deal = spec.Deal,
 		Since = since,
 		-- Every title slides in from the left (ScreenMotion.Title).
@@ -1232,7 +1298,7 @@ function Cards.Plus(
 	clock: () -> number,
 	spec: TCardSpec
 ): Frame
-	local data = DataCore.Guns.ById[gunId]
+	local data = DataCore.Weapons.ById[gunId]
 	local size = Layout.FEATURED
 	local accent = Palette.Violet
 	local rarity = Parts.RARITIES[data.Rarity]
@@ -1284,7 +1350,7 @@ function Cards.Plus(
 		}),
 		title(first, second, accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, shift),
 		tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
-			Parts.Tag(`TIER {data.Tier} WEAPON`, accent, false, true, nil, Layout.TAG),
+			kindTag(rarity, `T{data.Tier} WEAPON`, cheer.Flash),
 			Components.Tag({
 				Accent = accent,
 				Text = "PLUS EXCLUSIVE",
@@ -1293,7 +1359,6 @@ function Cards.Plus(
 				TextSize = math.round(Layout.TAG * 0.6),
 				Pad = math.round(Layout.TAG * 0.4),
 			}),
-			Parts.Tag(rarity.Text, rarity.Accent, rarity.IsInk, false, nil, Layout.TAG),
 		}),
 		chips(cheer, since, marksOf(data), Layout.WIDE_CHIPS),
 		GunPicture.Build(function()
@@ -1731,7 +1796,7 @@ function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec:
 		{ Text = "+ SHOOTS WHOLE SHARKS", Kind = "BITES", Color = accent, IsInk = isInk },
 		{
 			Text = `+ GIANT SHARK EVERY {SharkStage.GIANT_EVERY}TH SHOT`,
-			Kind = rarity.Text,
+			Kind = `{rarity.Text} ATTACK`,
 			Color = rarity.Accent,
 			IsInk = rarity.IsInk,
 		},
@@ -1771,8 +1836,7 @@ function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec:
 		}),
 		title("SHARK", "LAUNCHER", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, shift),
 		tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
-			Parts.Tag(`TIER {data.Tier} WEAPON`, accent, false, true, nil, Layout.TAG),
-			Parts.Tag(rarity.Text, rarity.Accent, rarity.IsInk, false, nil, Layout.TAG),
+			kindTag(rarity, `T{data.Tier} WEAPON`, cheer.Flash),
 		}),
 		chips(cardCheer, since, items, Layout.WIDE_CHIPS),
 		overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer))} GEMS`),
@@ -1782,7 +1846,7 @@ end
 
 -- ============================== BUNDLES ==============================
 
--- STARTER PACK: once only, a gun and Gems, its crate (the gun and the Gems inside it) in the prize's rays.
+-- STARTER PACK: once only, a gun, Gems, spins, brews and an outfit slot, its crate in the prize's rays.
 function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions, spec: TCardSpec): Frame
 	local offer = ShopCore.ByName.StarterPack
 	local look = LOOKS[offer.Name]
@@ -1804,7 +1868,7 @@ function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions,
 		}),
 		Parts.Tag("ONE TIME OFFER", accent, true, false, { Position = UDim2.fromOffset(Layout.LEFT, 36) }, Layout.TAG),
 		title("STARTER", "PACK", accent, 86, Layout.TITLE),
-		chips(cheer, since, contents(offer), 226),
+		chips(cheer, since, contents(offer, state.IsRestricted()), 226),
 		picture(look.Picture, center, 300, light, cheer),
 		if spec.IsBare then nil else buy(state, actions, offer, size, false, since),
 	})

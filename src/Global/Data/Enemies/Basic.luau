@@ -7,6 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Basic,
 	Name = "Basic Zombie",
+	Enabled = true,
 	Description = "The bulk of every horde. Weak alone, but they never stop coming.",
 	ModelName = "Walker",
 	AnimationSet = "MonsterR6",

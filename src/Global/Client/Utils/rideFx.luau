@@ -1,14 +1,14 @@
--- The Witch's broom and Midnight Ride as they are drawn (over witchFx). Every Witch rides her Broom all the time, drawn
--- only: her body walks, jumps and is hit as any other, and the broom and her seat on it are a pose over that. She sits
--- astride (BodyPoseController.Seat, through OnSeat) a little off the floor, bobbing, banking into her turns and
--- pitching into her climbs, her body idling on it and, holding nothing, her hands on its stick (SeatPose, what her
--- body's pose is drawn with), its brush shedding sparkles, its glass heart hanging as a pendulum; a jump is a hop of
--- the broom and a landing a bounce of it. Midnight Ride is the broom climbing to
--- WitchCore.Ride's height: its brush rains sparkles on the team below, trails a ribbon of rose into midnight, a light
--- rides it, the eyes near it go a shade of midnight; its first pass is a square ring racing out from where she took
--- off, each teammate it reaches healed in a column of light. Her body going down throws the broom (Throw): it bucks,
--- tumbles sputtering, clatters onto the floor and lies there until her next body shows, when it wakes and flies back
--- under her. Said when by the MidnightRide kind; a broom is kept by its owner (her player), whatever body she has.
+-- The Witch's broom and Midnight Ride as they are drawn (over witchFx). Every body whose Movement is Broom Ride rides
+-- it all the time, drawn only: her body walks, jumps and is hit as any other, and the broom and her seat on it are a
+-- pose over that. She sits astride (BodyPoseController.Seat, through OnSeat) a little off the floor, bobbing, banking
+-- into her turns and pitching into her climbs, her body idling on it and, holding nothing, her hands on its stick
+-- (SeatPose, what her body's pose is drawn with), its brush shedding sparkles, its glass heart hanging as a pendulum; a
+-- jump is a hop of the broom and a landing a bounce of it. Midnight Ride is the broom climbing to WitchCore.Ride's
+-- height: its brush rains sparkles on the team below, trails a ribbon of rose into midnight, a light rides it, the eyes
+-- near it go a shade of midnight; its first pass is a square ring racing out from where she took off, each teammate it
+-- reaches healed in a column of light. Her body going down throws the broom (Throw): it bucks, tumbles sputtering,
+-- clatters onto the floor and lies there until her next body shows, when it wakes and flies back under her. Said when
+-- by the MidnightRide kind; a broom is kept by its owner (her player), whatever body she has.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -411,8 +411,10 @@ type TBroom = {
 	ComeSeconds: number,
 	-- On a stage (Stage): seated for good, nothing thrown or sounded.
 	IsStaged: boolean,
-	-- Midnight Ride: its clock (os.clock), where it took off, what it sheds.
+	-- Midnight Ride: its clock (os.clock), where it took off, what it sheds, and whether it tints the night (a show's
+	-- ride, behind glass, does not).
 	IsRiding: boolean,
+	IsNightless: boolean,
 	FlyAt: number,
 	EndsAt: number,
 	From: Vector3,
@@ -424,6 +426,8 @@ type TBroom = {
 
 local brooms: { [any]: TBroom } = {}
 local heartAt: { [BasePart]: number } = setmetatable({}, { __mode = "k" }) :: any
+-- The same for healed structures, by their top (which never moves while one stands).
+local mendHeartAt: { [Vector3]: number } = {}
 local night: ColorCorrectionEffect? = nil
 local nightShare = 0
 local timeScale = 1
@@ -631,6 +635,7 @@ local function newBroom(owner: any, at: CFrame, stage: Instance?): TBroom?
 		ComeSeconds = 1,
 		IsStaged = stage ~= nil,
 		IsRiding = false,
+		IsNightless = false,
 		FlyAt = 0,
 		EndsAt = 0,
 		From = Vector3.zero,
@@ -1021,18 +1026,14 @@ function rideFx.Unwear(owner: any)
 	entry.Model:Destroy()
 end
 
--- How `owner`'s broom moves while she sits on it on foot (for its sounds): the broom's part, its flat speed (studs a
--- second), the flat way it goes, which way it faces (radians about up) and whether her hands hold something (her body
--- then faces the aim), all as its hover last read them (smoothed). The part is nil when she is not so on it: riding,
--- thrown, lying, coming, on a stage, gone.
-function rideFx.Motion(owner: any): (BasePart?, number, Vector3, number, boolean)
+-- How `owner`'s broom moves while she sits on it on foot (for its sounds): the broom's part and its flat speed (studs a
+-- second) as its hover last read it (smoothed). The part is nil when she is not so on it: riding, thrown, lying,
+-- coming, on a stage, gone.
+function rideFx.Motion(owner: any): (BasePart?, number)
 	local entry = brooms[owner]
-	if not entry or entry.Mode ~= "Seated" or entry.IsRiding or entry.IsStaged then
-		return nil, 0, Vector3.zero, 0, false
-	end
+	if not entry or entry.Mode ~= "Seated" or entry.IsRiding or entry.IsStaged then return nil, 0 end
 
-	local flat = entry.Velocity * FLAT
-	return entry.Body, flat.Magnitude, flat, entry.LastYaw, entry.IsHolding
+	return entry.Body, (entry.Velocity * FLAT).Magnitude
 end
 
 -- `owner`'s body went down: the broom is kicked out from under her, tumbles, sputtering, clatters onto the floor and
@@ -1209,8 +1210,8 @@ local function stepComing(entry: TBroom, dt: number, now: number)
 end
 
 -- `character` takes off on her broom for a ride of `seconds` once up (WitchCore.Ride.MOUNT from now): it crouches and
--- climbs.
-function rideFx.Mount(character: Model, seconds: number)
+-- climbs. `isNightless`: the eyes near it are not tinted midnight (a shop show's ride, which stays behind its glass).
+function rideFx.Mount(character: Model, seconds: number, isNightless: boolean?)
 	local entry: TBroom? = nil
 	for _, broom in brooms do
 		if broom.Character == character then entry = broom end
@@ -1222,6 +1223,7 @@ function rideFx.Mount(character: Model, seconds: number)
 	if not root then return end
 	local now = os.clock()
 	entry.IsRiding = true
+	entry.IsNightless = isNightless == true
 	entry.FlyAt = now + RideTune.MOUNT
 	entry.EndsAt = entry.FlyAt + seconds
 	entry.From = witchFx.Floor(root.Position)
@@ -1284,6 +1286,23 @@ function rideFx.Healed(roots: { BasePart }, isFull: boolean)
 		if now - (heartAt[root] or -math.huge) < Tune.HEART_EVERY then continue end
 		heartAt[root] = now
 		witchFx.Heart(over, Tune.HEART_SMALL)
+	end
+end
+
+-- Structures healed (the top of each): by the first pass, to full (`isFull`), the big heal on the floor under each and
+-- the big heart over it; by the sparks, a small glow and now and then a small heart.
+function rideFx.Mended(tops: { Vector3 }, isFull: boolean)
+	local now = os.clock()
+	for _, top in tops do
+		if isFull then
+			witchFx.Mend("HealBig", Tune.HEAL_BIG, top, Tune.HEART_BIG)
+			witchFx.Flash(top, 0.8)
+			mendHeartAt[top] = now
+			continue
+		end
+		local isHeart = now - (mendHeartAt[top] or -math.huge) >= Tune.HEART_EVERY
+		if isHeart then mendHeartAt[top] = now end
+		witchFx.Mend("HealSmall", Tune.HEAL_SMALL, top, if isHeart then Tune.HEART_SMALL else nil)
 	end
 end
 
@@ -1385,6 +1404,7 @@ local function stepSeated(entry: TBroom, fed: number, now: number, eye: Vector3)
 		witchFx.Feed(rain, "Hearts", Tune.RAIN_HEARTS, fed)
 		witchFx.Feed(rain, "Night", Tune.RAIN_NIGHT, fed)
 	end
+	if entry.IsNightless or witchFx.Root() ~= Workspace then return 0 end
 	local distance = (entry.Body.Position - eye).Magnitude
 	return 1 - math.clamp((distance - Tune.NIGHT_NEAR) / (Tune.NIGHT_REACH - Tune.NIGHT_NEAR), 0, 1)
 end
@@ -1394,7 +1414,7 @@ function rideFx.Step(dt: number, scale: number)
 	timeScale = scale
 	local now = os.clock()
 	local fed = dt * scale
-	local eye = Workspace.CurrentCamera.CFrame.Position
+	local eye = witchFx.Eye()
 	local wanted = 0
 	for owner, entry in brooms do
 		if not entry.Model.Parent then

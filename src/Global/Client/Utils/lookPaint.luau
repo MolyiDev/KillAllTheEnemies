@@ -1,6 +1,6 @@
 -- Repaints what a player wears (the COLORS pass): a look's texture drawn again from its paint map (paintMaps/<Model>,
--- generated with its upload, every pixel a colour slot's tone) in the ramps its swatches make (ColorsCore.Ramp), as a
--- SurfaceAppearance (the only thing that glows: a model's emissive mask goes with it). Engine facts, measured in a
+-- generated with its upload, every pixel a colour slot's tone and height) in the ramps its paints make (ColorsCore.Ramp;
+-- a fade mixes its two ramps by the texel's height over its slot's own heights), as a SurfaceAppearance (the only thing that glows: a model's emissive mask goes with it). Engine facts, measured in a
 -- Lobby playtest on 2026-12-07:
 --   - CreateSurfaceAppearanceAsync takes only an EditableImage's content, for every map (an asset id or a read-only
 --     DataModel copy is refused), and an appearance built on one is redrawn whenever its pixels change;
@@ -27,16 +27,19 @@ type TMap = {
 	Heights: { string },
 }
 
--- A map read into buffers once: each pixel's palette entry and height, a byte each.
+-- A map read into buffers once: each pixel's cell (its palette entry and height: `(entry - 1) * LEVELS + height + 1`,
+-- where a painting's colours are looked up), two bytes each.
 type TDecoded = {
 	Map: TMap,
 	Width: number,
 	Height: number,
-	Entries: buffer,
-	Heights: buffer,
+	Cells: buffer,
 	Pixels: number,
 	-- The highest height in the map (0-63), what a wave runs to.
 	Top: number,
+	-- Each colour slot's lowest and highest height: a fade runs over its own slot's, so a small slot gets all of it.
+	SlotLow: { number },
+	SlotHigh: { number },
 }
 
 type TShared = {
@@ -56,6 +59,10 @@ type THandle = {
 -- far off, where a hat is a few dozen px tall and a quarter of the memory does.
 local NEAR_SCALE = 4
 local FAR_SCALE = 2
+-- A picture of a look (an outfit's thumbnail), a texel a pixel.
+local THUMB_SCALE = 1
+-- The paint map's heights, 0 to 63.
+local LEVELS = 64
 -- An appearance of ours, told from the handle's own.
 local PAINTED = "Painted"
 
@@ -71,6 +78,7 @@ local lookPaint = {}
 
 lookPaint.NEAR_SCALE = NEAR_SCALE
 lookPaint.FAR_SCALE = FAR_SCALE
+lookPaint.THUMB_SCALE = THUMB_SCALE
 
 local decoded: { [string]: TDecoded | false } = {}
 local shared: { [string]: TShared } = {}
@@ -101,17 +109,23 @@ local function decode(modelName: string): TDecoded?
 	for at = 1, #map.Alphabet do
 		index[string.byte(map.Alphabet, at)] = at - 1
 	end
-	local entries = buffer.create(width * height)
-	local heights = buffer.create(width * height)
+	local palette = map.Palette
+	local cells = buffer.create(width * height * 2)
 	local top = 0
+	local slotLow, slotHigh = {}, {}
 	for y, row in map.Rows do
 		local heightRow = map.Heights[y]
 		for x = 1, width do
 			local at = (y - 1) * width + x - 1
-			buffer.writeu8(entries, at, index[string.byte(row, x)])
-			local level = index[string.byte(heightRow, x)]
-			buffer.writeu8(heights, at, level)
+			local entry = index[string.byte(row, x)]
+			local level = math.min(index[string.byte(heightRow, x)], LEVELS - 1)
+			buffer.writeu16(cells, at * 2, entry * LEVELS + level + 1)
 			if level > top then top = level end
+			local slot = palette[entry + 1].Slot
+			if slot > 0 then
+				slotLow[slot] = math.min(slotLow[slot] or level, level)
+				slotHigh[slot] = math.max(slotHigh[slot] or level, level)
+			end
 		end
 	end
 
@@ -119,10 +133,11 @@ local function decode(modelName: string): TDecoded?
 		Map = map,
 		Width = width,
 		Height = height,
-		Entries = entries,
-		Heights = heights,
+		Cells = cells,
 		Pixels = width * height,
 		Top = top,
+		SlotLow = slotLow,
+		SlotHigh = slotHigh,
 	}
 	decoded[modelName] = result
 	return result
@@ -133,27 +148,22 @@ function lookPaint.CanPaint(modelName: string): boolean
 	return decode(modelName) ~= nil
 end
 
--- Each colour slot's ramp under `picks` (a swatch id a slot), lightest first: its own where a pick is ORIGINAL.
-function lookPaint.Ramps(modelName: string, picks: { number }): { { Color3 } }
-	local data = decode(modelName)
-	if not data then return {} end
-	local ramps = {}
-	for slot, info in data.Map.Slots do
-		local swatch = ColorsCore.SWATCHES[picks[slot] or ColorsCore.ORIGINAL]
-		ramps[slot] = if swatch then ColorsCore.Ramp(info.Tones, info.Key, swatch.Color) else info.Tones
-	end
-
-	return ramps
-end
-
--- The colour a slot reads as under `picks`: its key tone.
-function lookPaint.SlotColor(modelName: string, slot: number, picks: { number }): Color3
+-- The colours slot `slot` reads as under `paints` (a TPaint a colour slot, in the paint map's order), for a chip: its
+-- top and, for a fade, its bottom; its own key tone where the slot is its own colour.
+function lookPaint.SlotColors(modelName: string, slot: number, paints: { ColorsCore.TPaint }): (Color3, Color3?)
 	local data = decode(modelName)
 	local info = if data then data.Map.Slots[slot] else nil
-	if not info then return Color3.new(1, 1, 1) end
-	local swatch = ColorsCore.SWATCHES[picks[slot] or ColorsCore.ORIGINAL]
+	if not info then return Color3.new(1, 1, 1), nil end
+	local paint = paints[slot] or ColorsCore.OWN
+	local top = paint.Top
+	if not top then return info.Tones[info.Key], nil end
 
-	return if swatch then swatch.Color else info.Tones[info.Key]
+	return top, paint.Bottom
+end
+
+-- The colour slot `slot` reads as under `paints`: its top (SlotColors).
+function lookPaint.SlotColor(modelName: string, slot: number, paints: { ColorsCore.TPaint }): Color3
+	return (lookPaint.SlotColors(modelName, slot, paints))
 end
 
 local function packed(color: Color3, alpha: number): number
@@ -164,13 +174,55 @@ local function packed(color: Color3, alpha: number): number
 	return r + g * 256 + b * 65536 + alpha * 16777216
 end
 
--- Every palette entry's colour as a packed pixel under `ramps`.
-local function entryPixels(data: TDecoded, ramps: { { Color3 } }): { number }
-	local result = table.create(#data.Map.Palette)
-	for at, entry in data.Map.Palette do
-		local ramp = ramps[entry.Slot]
-		local color = if ramp then ramp[entry.Tone] or entry.Color else entry.Color
-		result[at] = packed(color, entry.Alpha)
+-- Each colour slot's tones at each height under `paints` (`[slot][height + 1][tone]`), worked out once a painting so
+-- a texel costs a lookup: a flat or own slot's one ramp at every height, a fade's two ramps mixed in OKLab by how far
+-- down its slot's own heights a height is. Heights its slot never reaches stay nil.
+local function slotTones(data: TDecoded, paints: { ColorsCore.TPaint }): { { { Color3 } } }
+	local result = {}
+	for slot, info in data.Map.Slots do
+		local paint = paints[slot] or ColorsCore.OWN
+		local topRamp, bottomRamp = ColorsCore.Ramps(info.Tones, info.Key, paint)
+		local low, high = data.SlotLow[slot] or 0, data.SlotHigh[slot] or 0
+		local byLevel = table.create(LEVELS)
+		for level = low, high do
+			if not bottomRamp then
+				byLevel[level + 1] = topRamp
+				continue
+			end
+			local share = if high > low then (high - level) / (high - low) else 0
+			local t = ColorsCore.FadeAt(paint, share)
+			local mixed = table.create(#topRamp)
+			for tone, color in topRamp do
+				mixed[tone] = ColorsCore.MixLab(color, bottomRamp[tone] or color, t)
+			end
+			byLevel[level + 1] = mixed
+		end
+		result[slot] = byLevel
+	end
+
+	return result
+end
+
+-- Every cell's colour as a packed pixel under `paints`, indexed as TDecoded's Cells. A fixed entry (slot 0) keeps its
+-- own colour.
+local function cellPixels(data: TDecoded, paints: { ColorsCore.TPaint }): { number }
+	local tones = slotTones(data, paints)
+	local palette = data.Map.Palette
+	local result = table.create(#palette * LEVELS)
+	for at, entry in palette do
+		local base = (at - 1) * LEVELS
+		local own = packed(entry.Color, entry.Alpha)
+		local byLevel = tones[entry.Slot]
+		-- A flat or own slot holds one ramp at every height: packed once.
+		local lastRamp, lastPixel = nil, own
+		for level = 1, LEVELS do
+			local ramp = if byLevel then byLevel[level] else nil
+			if ramp ~= lastRamp then
+				local color = if ramp then ramp[entry.Tone] else nil
+				lastRamp, lastPixel = ramp, if color then packed(color, entry.Alpha) else own
+			end
+			result[base + level] = lastPixel
+		end
 	end
 
 	return result
@@ -195,7 +247,7 @@ local function blit(width: number, height: number, pixels: buffer, scale: number
 	end
 end
 
--- An image at `scale` holding `colors` (entryPixels) laid out as the map, nil when the client refuses one.
+-- An image at `scale` holding `colors` (cellPixels) laid out as the map, nil when the client refuses one.
 local function paintedImage(data: TDecoded, scale: number, colors: { number }): (EditableImage?, buffer)
 	local pixels = buffer.create(data.Pixels * scale * scale * 4)
 	local ok, image = pcall(function()
@@ -206,9 +258,9 @@ local function paintedImage(data: TDecoded, scale: number, colors: { number }): 
 		return nil, pixels
 	end
 
-	local entries = data.Entries
+	local cells = data.Cells
 	blit(data.Width, data.Height, pixels, scale, function(at: number): number
-		return colors[buffer.readu8(entries, at) + 1]
+		return colors[buffer.readu16(cells, at * 2)]
 	end)
 	image:WritePixelsBuffer(Vector2.zero, data.Map.Size * scale, pixels)
 	return image, pixels
@@ -303,8 +355,8 @@ local function restore(handle: BasePart, own: SurfaceAppearance?)
 	if own and own.Parent ~= handle then own.Parent = handle end
 end
 
-local function keyOf(modelName: string, picks: { number }, scale: number): string
-	return `{modelName}:{table.concat(picks, ",")}@{scale}`
+local function keyOf(modelName: string, paints: { ColorsCore.TPaint }, scale: number): string
+	return `{modelName}:{ColorsCore.KeyOf(paints)}@{scale}`
 end
 
 local function release(key: string?)
@@ -317,14 +369,19 @@ local function release(key: string?)
 	entry.Image:Destroy()
 end
 
-local function acquire(modelName: string, picks: { number }, data: TDecoded, scale: number): (string, TShared?)
-	local key = keyOf(modelName, picks, scale)
+local function acquire(
+	modelName: string,
+	paints: { ColorsCore.TPaint },
+	data: TDecoded,
+	scale: number
+): (string, TShared?)
+	local key = keyOf(modelName, paints, scale)
 	local entry = shared[key]
 	if entry then
 		entry.Users += 1
 		return key, entry
 	end
-	local image = paintedImage(data, scale, entryPixels(data, lookPaint.Ramps(modelName, picks)))
+	local image = paintedImage(data, scale, cellPixels(data, paints))
 	if not image then return key, nil end
 
 	entry = { Image = image, Users = 1 }
@@ -332,15 +389,16 @@ local function acquire(modelName: string, picks: { number }, data: TDecoded, sca
 	return key, entry
 end
 
--- Paints the handles of a look of model `modelName` (an accessory's Handle each) in `picks`, a swatch a colour slot,
--- at `scale` (NEAR_SCALE by default, or FAR_SCALE); all ORIGINAL puts their own colours back. Returns at once: a new
--- painting is put on from a thread of its own when it is built, or dropped if the handle was asked again or has gone.
-function lookPaint.Paint(parts: { BasePart }, modelName: string, picks: { number }, scale: number?)
+-- Paints the handles of a look of model `modelName` (an accessory's Handle each) in `paints`, a TPaint a colour slot,
+-- at `scale` (NEAR_SCALE by default, FAR_SCALE, or THUMB_SCALE for a picture); every slot its own colour puts their
+-- own colours back. Returns at once: a new painting is put on from a thread of its own when it is built, or dropped if
+-- the handle was asked again or has gone.
+function lookPaint.Paint(parts: { BasePart }, modelName: string, paints: { ColorsCore.TPaint }, scale: number?)
 	local data = decode(modelName)
 	if not data then return end
 	local drawn = scale or NEAR_SCALE
-	local key = keyOf(modelName, picks, drawn)
-	local isPlain = ColorsCore.IsPlain(picks)
+	local key = keyOf(modelName, paints, drawn)
+	local isPlain = ColorsCore.IsAllOwn(paints)
 
 	for _, handle in parts do
 		local record = handles[handle]
@@ -365,7 +423,7 @@ function lookPaint.Paint(parts: { BasePart }, modelName: string, picks: { number
 			continue
 		end
 
-		local entryKey, entry = acquire(modelName, picks, data, drawn)
+		local entryKey, entry = acquire(modelName, paints, data, drawn)
 		if not entry then continue end
 		current.Key = entryKey
 		task.spawn(function()
@@ -392,19 +450,44 @@ function lookPaint.HandlesOf(accessories: { Instance }): { BasePart }
 end
 
 export type TLive = {
-	-- Paints the look `picks` at once, or with the paint wave rising through it (`isWaved`).
-	Set: (self: TLive, picks: { number }, isWaved: boolean) -> (),
+	-- Paints the look `paints` at once, or with the paint wave rising through it (`isWaved`).
+	Set: (self: TLive, paints: { ColorsCore.TPaint }, isWaved: boolean) -> (),
 	-- When the last wave started (UiClock time), for a caller timing its own beat on it.
 	WavedAt: number,
 	Destroy: (self: TLive) -> (),
 }
 
+-- `colors` (cellPixels) with every slot's texels lit toward white, the wave's band: a fixed entry stays as it is.
+local function litPixels(data: TDecoded, colors: { number }): { number }
+	local result = table.create(#colors)
+	for at, entry in data.Map.Palette do
+		local base = (at - 1) * LEVELS
+		local isFixed = entry.Slot == 0
+		for level = 1, LEVELS do
+			local color = colors[base + level]
+			if isFixed then
+				result[base + level] = color
+				continue
+			end
+			-- Each channel a byte (packed's order), each moved toward 255; alpha kept.
+			local r, g, b = color % 256, color // 256 % 256, color // 65536 % 256
+			local alpha = color // 16777216
+			r = math.round(r + (255 - r) * Wave.SHINE)
+			g = math.round(g + (255 - g) * Wave.SHINE)
+			b = math.round(b + (255 - b) * Wave.SHINE)
+			result[base + level] = r + g * 256 + b * 65536 + alpha * 16777216
+		end
+	end
+
+	return result
+end
+
 -- A painting of its own on `parts` at NEAR_SCALE (the classes screen's avatar and preview), which a pick repaints in
 -- place with the paint wave. Nil for a model with no paint map, or when painting fails.
-function lookPaint.Live(parts: { BasePart }, modelName: string, picks: { number }): TLive?
+function lookPaint.Live(parts: { BasePart }, modelName: string, paints: { ColorsCore.TPaint }): TLive?
 	local data = decode(modelName)
 	if not data then return nil end
-	local shown = entryPixels(data, lookPaint.Ramps(modelName, picks))
+	local shown = cellPixels(data, paints)
 	local image, pixels = paintedImage(data, NEAR_SCALE, shown)
 	if not image then return nil end
 	local painted = image :: EditableImage
@@ -440,12 +523,12 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, picks: { number 
 	-- Every texel under the wave's front `front` (in the map's heights) in its new colour, those in the band lit, the
 	-- rest still in the old.
 	local function draw(front: number)
-		local entries, heights = data.Entries, data.Heights
+		local cells = data.Cells
 		local behind = front - Wave.BAND
 		blit(data.Width, data.Height, pixels, NEAR_SCALE, function(at: number): number
-			local entry = buffer.readu8(entries, at) + 1
-			local level = buffer.readu8(heights, at)
-			return if level < behind then to[entry] elseif level <= front then shine[entry] else from[entry]
+			local cell = buffer.readu16(cells, at * 2)
+			local level = (cell - 1) % LEVELS
+			return if level < behind then to[cell] elseif level <= front then shine[cell] else from[cell]
 		end)
 		painted:WritePixelsBuffer(Vector2.zero, data.Map.Size * NEAR_SCALE, pixels)
 	end
@@ -453,10 +536,9 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, picks: { number 
 	local live = {} :: TLive
 	live.WavedAt = -math.huge
 
-	function live.Set(_self: TLive, newPicks: { number }, isWaved: boolean)
+	function live.Set(_self: TLive, newPaints: { ColorsCore.TPaint }, isWaved: boolean)
 		if isGone then return end
-		local ramps = lookPaint.Ramps(modelName, newPicks)
-		local colors = entryPixels(data, ramps)
+		local colors = cellPixels(data, newPaints)
 		if not isWaved then
 			stop()
 			from, to = colors, colors
@@ -466,15 +548,7 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, picks: { number 
 
 		-- A wave over a wave rises from the last one's colours: what was still above its front turns at once.
 		from, to = to, colors
-		local wet = {}
-		for slot, ramp in ramps do
-			local lit = table.create(#ramp)
-			for tone, color in ramp do
-				lit[tone] = color:Lerp(Color3.new(1, 1, 1), Wave.SHINE)
-			end
-			wet[slot] = lit
-		end
-		shine = entryPixels(data, wet)
+		shine = litPixels(data, colors)
 		startedAt = UiClock.Now()
 		live.WavedAt = startedAt
 		if stepper then return end

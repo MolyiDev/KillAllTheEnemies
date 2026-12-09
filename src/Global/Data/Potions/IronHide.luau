@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.IronHide,
 	Name = "Iron Hide",
+	Enabled = true,
 	Energies = { EEnemiesIds.Basic, EEnemiesIds.Heavy },
 	Description = "Thick as mud. Blows glance off you, and what gets through heals over.",
 }

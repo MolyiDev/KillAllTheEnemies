@@ -123,6 +123,8 @@ local Tune = table.freeze({
 	HEART_POP = 0.16,
 	HEART_RISE = 2.2,
 	HEART_SECONDS = 0.95,
+	-- What a healed structure's burst throws lives this long before its box goes.
+	MEND_LINGER = 1.6,
 	HEARTS = 16,
 	HEART_REACH = 160,
 })
@@ -177,6 +179,18 @@ local pixelated: { [Instance]: true } = setmetatable({}, { __mode = "k" }) :: an
 local partsFolder: Folder? = nil
 local steppedAt = -1
 local random = Random.new()
+-- Where it draws: the world its parts are in, the camera its distances are measured from, and a flat floor at a height
+-- in its colour instead of the arena's (nil: the Workspace's own).
+local drawnIn = {
+	Root = Workspace :: WorldRoot,
+	Camera = nil :: Camera?,
+	Floor = nil :: number?,
+	FloorColor = Tune.FLOOR_COLOR,
+}
+
+local function eye(): Vector3
+	return (drawnIn.Camera or Workspace.CurrentCamera).CFrame.Position
+end
 
 local function templates(): Instance?
 	local found = kit.Templates
@@ -194,6 +208,29 @@ function witchFx.SetFloorParams(params: RaycastParams?)
 	bricks.FloorParams = params
 end
 
+-- Draws in `root` from now on (a copy of this module required for a show's viewport, with potionFx, cauldronFx and
+-- rideFx over it: its WorldModel), its distances measured from `camera`, standing on a flat floor at `floor` in
+-- `floorColor`: no light or heart is made there (a viewport draws neither) and its bricks land silent. Never called on
+-- the game's own copy.
+function witchFx.SetWorld(root: WorldRoot, camera: Camera, floor: number, floorColor: Color3)
+	drawnIn.Root, drawnIn.Camera, drawnIn.Floor, drawnIn.FloorColor = root, camera, floor, floorColor
+	slabs.Parts.Parent = root
+	slabs.FlatFloor = floor
+	bricks.Parts.Parent = root
+	bricks.FlatFloor = floor
+	bricks.Landed = nil
+end
+
+-- Where the camera its distances are measured from is (the Workspace's, or SetWorld's).
+function witchFx.Eye(): Vector3
+	return eye()
+end
+
+-- The world its parts are in (the Workspace, or SetWorld's).
+function witchFx.Root(): WorldRoot
+	return drawnIn.Root
+end
+
 -- The kit's template `name`, or nil while the place lacks it.
 function witchFx.Template(name: string): Instance?
 	local folder = templates()
@@ -207,7 +244,7 @@ function witchFx.Folder(): Folder
 	if found and found.Parent then return found end
 	local made = Instance.new("Folder")
 	made.Name = "WitchFx"
-	made.Parent = Workspace
+	made.Parent = drawnIn.Root
 	partsFolder = made
 	return made
 end
@@ -244,7 +281,7 @@ function witchFx.Later(
 	delay: number
 )
 	if #laters >= Tune.LATER then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LATER_RANGE then return end
+	if (at - eye()).Magnitude > Tune.LATER_RANGE then return end
 	laters[#laters + 1] = { Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = os.clock() + delay }
 end
 
@@ -255,6 +292,8 @@ end
 
 -- The floor under `at` and its colour, or `at` and a plain floor's over none.
 function witchFx.Floor(at: Vector3): (Vector3, Color3)
+	local flat = drawnIn.Floor
+	if flat then return Vector3.new(at.X, flat, at.Z), drawnIn.FloorColor end
 	local result = sightCast(at + UP * Tune.FLOOR_LOOK_UP, -UP * (Tune.FLOOR_LOOK_UP + Tune.FLOOR_SEARCH), floorParams)
 	if not result then return at, Tune.FLOOR_COLOR end
 	local hit = result.Instance
@@ -280,7 +319,7 @@ end
 function witchFx.Crater(at: Vector3, radius: number, hold: number)
 	local chunks = partsOf("Rubble", rubble)
 	if #chunks == 0 then return end
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.SLAB_RANGE then return end
+	if (at - eye()).Magnitude > Tune.SLAB_RANGE then return end
 	local floor, color = witchFx.Floor(at)
 	brokenFloor.Crater(slabs, chunks, floor, color, radius, hold, {})
 end
@@ -290,7 +329,7 @@ function witchFx.Bricks(at: Vector3, count: number)
 	local thrown = partsOf("Debris", debris)
 	if #thrown == 0 then return end
 	local _, color = witchFx.Floor(at)
-	local distance = (at - Workspace.CurrentCamera.CFrame.Position).Magnitude
+	local distance = (at - eye()).Magnitude
 	for _ = 1, thrownPieces.Allowed(bricks, count, distance) do
 		local turn = random:NextNumber(-math.pi, math.pi)
 		local out = Vector3.new(math.cos(turn), 0, math.sin(turn))
@@ -328,7 +367,8 @@ end
 
 -- A light at `at` in `color` (rose when nil) for `seconds` (LIGHT_SECONDS when nil), `strength` of a full blow's.
 function witchFx.Flash(at: Vector3, strength: number, color: Color3?, seconds: number?)
-	if (at - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.LIGHT_REACH then return end
+	if drawnIn.Root ~= Workspace then return end
+	if (at - eye()).Magnitude > Tune.LIGHT_REACH then return end
 	local now = os.clock()
 	local light = takeLight()
 	light.Holder.WorldPosition = at + UP * Tune.LIGHT_UP
@@ -528,7 +568,8 @@ end
 -- The potion's heart popping over `host` (a body's head or root), `size` times its own: in past its size, rising and
 -- gone. Drawn in squares, so it is the mark from any side.
 function witchFx.Heart(host: BasePart, size: number)
-	if (host.Position - Workspace.CurrentCamera.CFrame.Position).Magnitude > Tune.HEART_REACH then return end
+	if drawnIn.Root ~= Workspace then return end
+	if (host.Position - eye()).Magnitude > Tune.HEART_REACH then return end
 	if #hearts >= Tune.HEARTS then
 		local oldest = table.remove(hearts, 1) :: THeart
 		oldest.Gui.Enabled = false
@@ -565,6 +606,26 @@ local function stepHearts(now: number)
 		heart.Gui.StudsOffsetWorldSpace =
 			Vector3.new(0, Tune.HEART_UP + Tune.HEART_RISE * (1 - (1 - share) * (1 - share)), 0)
 	end
+end
+
+-- ================================================================ A healed structure
+
+-- A structure healed (a defense, a statue) whose top is `top`: template `name` thrown once on the floor under it, as
+-- many as `counts` says, and the potion's heart `heart` times its size popping over it (none for nil).
+function witchFx.Mend(name: string, counts: { [string]: NumberRange }, top: Vector3, heart: number?)
+	local floor = witchFx.Floor(top)
+	local rider = witchFx.Stand(name, Vector3.one, CFrame.new(floor))
+	if rider then
+		witchFx.Throw(rider, counts)
+		witchFx.Unride(rider, Tune.MEND_LINGER)
+	end
+	if not heart then return end
+	local host = box("WitchMendHeart", Vector3.one)
+	host.Anchored = true
+	host.CFrame = CFrame.new(top)
+	host.Parent = witchFx.Folder()
+	witchFx.Heart(host, heart)
+	task.delay(Tune.HEART_SECONDS + 0.1, host.Destroy, host)
 end
 
 -- ================================================================ The models

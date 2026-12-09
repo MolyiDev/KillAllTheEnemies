@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.TrophyBelt,
 	Name = "Trophy Belt",
+	Enabled = true,
 	Slot = "Accessory",
 	Rarity = "Mythic",
 	Description = "Cut them down up close and wear their skulls. A skull takes half of a blow for you and bursts, throwing back everything round you.",

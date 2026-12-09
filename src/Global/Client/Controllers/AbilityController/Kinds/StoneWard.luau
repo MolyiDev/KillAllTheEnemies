@@ -158,6 +158,10 @@ ServerNetworkAbilities.StatueDropped.On(
 	end
 )
 
+ServerNetworkAbilities.StatueWorn.On(function(id: number, health: number)
+	statueFx.Worn(id, health / 255)
+end)
+
 ServerNetworkAbilities.StatueCrumbled.On(function(id: number, isQuiet: boolean)
 	mine[id] = nil
 	statueFx.Crumble(id, isQuiet)

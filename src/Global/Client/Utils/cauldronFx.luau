@@ -5,7 +5,6 @@
 -- ring pulsed out to the ring. A monster it boils is splashed; a teammate it heals glows. Boiled dry, it sinks away.
 -- Its numbers are WitchCore.Cauldron's; said when by the Cauldron kind.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Workspace = game:GetService("Workspace")
 local witchFx = require(script.Parent.witchFx)
 local WitchCore = require(ReplicatedStorage.GlobalShared.Core.WitchCore)
 
@@ -119,6 +118,8 @@ type TCauldron = {
 local cauldrons: { [number]: TCauldron } = {}
 -- When each healed body last had a heart over it (os.clock).
 local heartAt: { [BasePart]: number } = setmetatable({}, { __mode = "k" }) :: any
+-- The same for healed structures, by their top (which never moves while one stands).
+local mendHeartAt: { [Vector3]: number } = {}
 local random = Random.new()
 
 -- Called as a cauldron lands, as a boil spits, and as it sinks: where.
@@ -305,7 +306,8 @@ local function stir(cauldron: TCauldron, root: CFrame, now: number)
 			if part.LocalTransparencyModifier ~= clear then part.LocalTransparencyModifier = clear end
 		end
 	end
-	Workspace:BulkMoveTo(cauldron.Moving, cauldron.Frames, Enum.BulkMoveMode.FireCFrameChanged)
+	-- On the world its parts are in (a show's viewport: witchFx.SetWorld).
+	witchFx.Root():BulkMoveTo(cauldron.Moving, cauldron.Frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 local function stepCauldron(id: number, cauldron: TCauldron, now: number, dt: number)
@@ -376,6 +378,16 @@ function cauldronFx.Healed(roots: { BasePart })
 		local model = root.Parent
 		local head = if model then model:FindFirstChild("Head") else nil
 		witchFx.Heart(if head and head:IsA("BasePart") then head else root, Tune.HEART)
+	end
+end
+
+-- Structures healed in a ring (the top of each): a glow on the floor under each, and now and then the potion's heart.
+function cauldronFx.Mended(tops: { Vector3 })
+	local now = os.clock()
+	for _, top in tops do
+		local isHeart = now - (mendHeartAt[top] or -math.huge) >= Tune.HEART_EVERY
+		if isHeart then mendHeartAt[top] = now end
+		witchFx.Mend("HealSmall", Tune.HEALED, top, if isHeart then Tune.HEART else nil)
 	end
 end
 

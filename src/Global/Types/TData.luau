@@ -160,6 +160,8 @@ export type TEnemyStrike = {
 export type TEnemy = {
 	Id: number,
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	-- One or two plain sentences for the lobby's index: what it is and what it does, never how to beat it. Three lines
 	-- of the index's panel at most (about 110 letters).
 	Description: string,
@@ -450,30 +452,6 @@ export type TEnemySounds = {
 	Death: string?,
 }
 
--- ============================== Defenses (GDD 15) ==============================
-
-export type TDefenseKind = "Barricade" | "Turret"
-
-export type TDefense = {
-	Id: number,
-	Name: string,
-	Kind: TDefenseKind,
-	ModelName: string,
-	-- Gold to place one, and to buy each upgrade level after it.
-	Cost: number,
-	UpgradeCosts: { number },
-	-- Flat footprint in studs (X, Z), which is also what it blocks on the nav grid.
-	Footprint: Vector2,
-	MaxHealth: number,
-	-- How many one player may have standing.
-	MaxPerPlayer: number,
-	-- Turret only: range, seconds between shots, damage per shot and its growth per upgrade level.
-	Range: number?,
-	FireInterval: number?,
-	Damage: number?,
-	DamagePerLevel: number?,
-}
-
 -- The one rarity ladder of guns, classes, equipment, potions and run upgrade cards, lowest first: ERarities's keys.
 export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
 
@@ -489,6 +467,9 @@ export type TRarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "M
 -- "Shark": the Shark Launcher on the right shoulder, carried as "Cannon" in third person; first person it is drawn
 -- smaller, lower and further right, so the shark's fin stands clear under the crosshair and its cylinder is cut by the
 -- corner.
+-- "Frog": the Frog Launcher on the right shoulder, carried as "Cannon" in third person, tipped up the way its toad
+-- leaps; first person it is drawn lower, further right and tipped up, so the toad sitting in its dish shows under the
+-- crosshair.
 -- "Staff": held upright in the right hand, cast from its head, posed by its own code (Client/Utils/staffMotion); a
 -- `Tip` as "Melee", where its bolts leave.
 -- "Cup": a dice cup held mouth up in the right hand, shaken and slammed forward, posed by its own code
@@ -512,6 +493,7 @@ export type TGunHold =
 	| "Launcher"
 	| "Cannon"
 	| "Shark"
+	| "Frog"
 	| "Rock"
 	| "Book"
 	| "Melee"
@@ -568,6 +550,7 @@ export type TGunSpell =
 	| "Skulls"
 	| "Shark"
 	| "Boulder"
+	| "Frog"
 
 -- What a weapon's damage is (TGun.Kinds): a piece can favour a kind (its damage passive, PassivesCore.KIND_DAMAGE) and
 -- lay a debuff on that kind's hits (TEquipmentMark).
@@ -723,6 +706,8 @@ export type TGun = {
 	-- What players read: plain words a kid knows (CLAUDE.md, "Data"). Also the key saved in the profile
 	-- (TProfile.Loadout) and what ShopCore and DailyRewardsCore name a gun by: a rename changes them too.
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	-- ReplicatedStorage.Models.Guns.<rarity folder>.<ModelName> (GunsCore.GetModel).
 	ModelName: string,
 	Rarity: TRarity,
@@ -854,9 +839,9 @@ export type TGun = {
 	-- bursting for HoleDamage. Dealt by its module in WeaponService/Spells on EyeBookCore's beats, drawn by
 	-- EyeBookController; no bullet, muzzle flash or tracer. "Smack" is the Spatula's swing (SpatulaCore): what is in
 	-- the sector in front takes Damage (a crit as a gun's), the dead are batted away to bowl over the crowd, and every
-	-- FLIP_EVERY-th swing is the flip; drawn by SpatulaController. "Flask" is the Poison Flask's (FlaskCore): thrown on
-	-- its Lob, it breaks on what it meets, everything within SplashRadius takes Damage (a crit as a gun's), and it
-	-- leaves its Puddle; drawn by FlaskController. "Fireball" is the Fireball's (FireballCore): pushed out of the palm, it
+	-- FLIP_EVERY-th swing is the flip; drawn by SpatulaController. "Flask" is the Potion Flask's (FlaskCore): thrown on
+	-- its Lob, it breaks on what it meets, everything within SplashRadius takes Damage (a crit as a gun's) and its
+	-- potion's debuff, and it leaves its Puddle, which lays it too; every 8th the big potion; drawn by FlaskController. "Fireball" is the Fireball's (FireballCore): pushed out of the palm, it
 	-- flies straight at ProjectileSpeed and bursts in the first body or surface on its line, the body taking Damage
 	-- and everything else within SplashRadius the splash's share, the survivors shoved out by Knockback; drawn by
 	-- FireballController. "Dice" is the Dice Cup's (DiceCore): two dice tossed out of the cup roll along the floor,
@@ -866,7 +851,9 @@ export type TGun = {
 	-- the Shark Launcher's (SharkCore, TGunShark): a shark launched level that bites what it flies through and dives into
 	-- the ground at the aim in a bite; drawn by SharkController. "Boulder" is the Boulder's (BoulderCore): a rock bigger
 	-- every throw up to the 8th, which goes through its first few bodies and bursts in the next; a press timed as the rock
-	-- forms throws it at once, bigger; drawn by BoulderController.
+	-- forms throws it at once, bigger; drawn by BoulderController. "Frog" is the Frog Launcher's (FrogCore): a toad that
+	-- leaps onto a body near the aim and hops on from body to body, each landing a squash and a splash round it; every
+	-- 6th the giant bullfrog; drawn by FrogController.
 	Spell: TGunSpell?,
 	Puddle: TGunPuddle?,
 	-- "Harpoon"'s numbers (TGunHarpoon).
@@ -903,6 +890,7 @@ export type TGun = {
 --   CorpseLance, GraveGrasp, Doomsday    the Lich's.
 --   PotionToss, Cauldron, MidnightRide   the Witch's.
 --   StoneWard, Shatter, Awakening        the Gargoyle's: statues dropped as walls, their shards, and their waking.
+--   BigBite, SpitterPod, Overgrowth      the Mandrake's: a giant mouth out of the floor, turret plants, a jungle.
 export type TAbilityKind =
 	"Decoy"
 	| "FoamCannon"
@@ -919,6 +907,9 @@ export type TAbilityKind =
 	| "StoneWard"
 	| "Shatter"
 	| "Awakening"
+	| "BigBite"
+	| "SpitterPod"
+	| "Overgrowth"
 
 -- The fields of TAbility a level can raise.
 export type TAbilityStat =
@@ -1036,6 +1027,16 @@ export type TAbility = {
 	Shards: number?,
 	EmpoweredDrop: number?,
 
+	-- BigBite: roots drag every body within Radius of where it is aimed (Range) into a knot that a giant mouth bites
+	-- for Damage (a boss is bitten for BossShare of its health instead), chews and spits out slowed, leaving a pool
+	-- that slows for Duration.
+	-- SpitterPod: a seed thrown where it is aimed (Range) that sprouts in FlightSeconds (EmpoweredDrop while Overgrowth
+	-- empowers it) into a plant of Health that monsters bite and that spits thorns of Damage at the bodies within
+	-- Radius of it (BogCore.Pod: more of them, quicker and harder as it is fed Gold); aimed at one of its own, the cast
+	-- feeds it a level instead.
+	-- Overgrowth: the jungle round its caster, every Spitter Pod of theirs mended and spitting twice as fast for
+	-- Duration, Spitter Pod free and back every EmpoweredCooldown meanwhile.
+
 	-- Bought with Gems in the lobby (AbilitiesCore.MAX_LEVEL - 1 entries): entry n is what level n + 1 sets, and holds
 	-- for every level above it.
 	Levels: { { TAbilityLevelStat } },
@@ -1058,6 +1059,8 @@ export type TClassPassive = {
 export type TClass = {
 	Id: number,
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	-- Its tag and colour on the classes screen.
 	Rarity: TRarity,
 	-- Its emblem on the classes screen and the head tag: an EIcons name.
@@ -1065,23 +1068,23 @@ export type TClass = {
 	Abilities: { TAbility },
 	Ultimate: TAbility,
 	Passive: TClassPassive?,
-	-- The bundle that holds it, when only a bundle does (PlanEquipment.md section 8): what its card says while locked.
-	Bundle: string?,
-	-- Models in ReplicatedStorage.Models.Equipment every player of the class wears as part of their body (the
-	-- Minotaur's horns and tail), over whatever else is worn: drawn by EquipmentWearController, never owned or saved.
-	Marks: { string }?,
+	-- Its Gems price on the classes screen (ClassesService.Buy): nil for one everybody has. Its bundle gives it too.
+	Price: number?,
 	-- How big its players' bodies are, times any avatar's (the Minotaur a little bigger): nil for 1.
 	BodySize: number?,
-	-- The aura it comes with (a Data/Cosmetics Name, Slot "Aura"): put on as a player who owns it picks the class with
-	-- no aura on, and taken off as they pick another while it is still on (EquipmentService.ChangeClassAura). Nil for
-	-- none.
-	Aura: string?,
+	-- The looks it comes with (Data/Cosmetics Names: its own parts, its bundle's movement and aura): each put on as a
+	-- player who owns it picks the class, into an empty slot of its place, and taken off as they pick another while it
+	-- is still on (EquipmentService.ChangeClass). Its own parts are owned with the class (TCosmetic.Class), the rest
+	-- with its bundle.
+	Looks: { string }?,
 }
 
 -- A run upgrade, picked one of three after a cleared wave (UpgradesService). It lasts the run and is never saved.
 export type TUpgrade = {
 	Id: number,
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	-- Its picture: an EIcons name.
 	Icon: string,
 	-- What one Common pick adds to the stat; a rarer card adds UpgradesCore.MULTIPLIERS times it.
@@ -1101,6 +1104,8 @@ export type TUpgrade = {
 export type TPotion = {
 	Id: number,
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	Energies: { number },
 	-- One line for the index: what it is like to drink.
 	Description: string,
@@ -1112,9 +1117,14 @@ export type TPotion = {
 -- the back or the waist, never the head, and counts for no set (EquipmentCore.SET_SLOTS).
 export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 
--- Where a look is drawn (EquipmentCore.LOOK_SLOTS): a piece's slot, or the Aura, which only cosmetics fill (an aura is
--- effects on the body, never a piece).
-export type TLookSlot = TEquipmentSlot | "Aura"
+-- Where on the body a look is worn: the cosmetics locker's rail (EquipmentCore.LOOK_SLOTS: HEAD and EXTRAS three slots
+-- each, the others one). A piece's look is worn in its slot's place, the Accessory's in an Extra. A Movement is how the
+-- body moves (TMovement); none is the plain walk.
+export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
+
+-- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
+-- the Witch's broom (BodyPoseController, rideFx). Any class moves any way it owns.
+export type TMovement = "Glide" | "WingFlight" | "BroomRide"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
 -- board (championAura).
@@ -1141,20 +1151,27 @@ export type TEquipmentDrop = {
 	Chance: number,
 }
 
--- A look a slot can be drawn as that is no piece of equipment: drawn over whatever the slot holds, adding nothing. A
--- player owns it for good (TProfile.Equipment.CosmeticsOwned) and picks it on the classes screen's COSMETICS tab
--- (EquipmentCore's looks, beside every owned piece's own).
+-- A look that is no piece of equipment: drawn in a slot of its place, adding nothing. A player owns it for good
+-- (TProfile.Equipment.CosmeticsOwned) and wears it from the cosmetics locker (EquipmentCore's looks, beside every owned
+-- piece's own).
 export type TCosmetic = {
 	Id: number,
 	-- Shown on its card, and the key saved in the profile: changing it renames it in every save. Never a piece's Name.
 	Name: string,
-	Slot: TLookSlot,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
+	Place: TLookPlace,
 	Rarity: TRarity,
 	Description: string,
 	-- Its accessories under ReplicatedStorage.Models.Equipment, as a piece's. Nil for an aura, which has no model.
 	ModelName: string?,
-	-- An aura's (Slot "Aura"): what it draws on its wearer, and its card's picture (an EIcons id) in its model's place.
+	-- An aura's (Place "Aura"): what it draws on its wearer.
 	Aura: TAuraKind?,
+	-- A movement's (Place "Movement"): how its wearer moves, and the look it brings while no slot wears it (a cosmetic
+	-- Name: Wing Flight's wings; the broom is the ride's own, rideFx).
+	Movement: TMovement?,
+	Brings: string?,
+	-- Its card's picture (an EIcons id) in its model's place: an aura's or a movement's, which have no model of their own.
 	Picture: string?,
 	-- A paintable aura's picture in white (an EIcons id), drawn tinted with the swatch its first colour slot is painted
 	-- in place of Picture (whose colours are its own).
@@ -1163,10 +1180,20 @@ export type TCosmetic = {
 	-- #1 on a board of this stat ("Both": on a board of each at once), and for LeaderboardsCore.CROWN_HOLD_SECONDS after
 	-- a lobby last saw them there, then taken back.
 	Leaderboard: ("Kills" | "Wave" | "Both")?,
+	-- A class's own part (the class's Name): owned with the class, given as it is (EquipmentCore.ClassLooks). A class's
+	-- movement is its bundle's, never its own: what is seen the most is what the bundle sells.
+	Class: string?,
+	-- Worn as part of the body, over the avatar's own hats, hair and back accessories, hiding none of them
+	-- (EquipmentCore.Covers): horns, a tail, wings, a floating crown. Nil for a look that covers what it is worn over (a
+	-- hat over hats).
+	OverAccessories: boolean?,
 	-- Its colour slots for the COLORS pass (ColorsCore), what each is called on the screen, in its paint map's order
 	-- (GlobalClient/Utils/paintMaps/<ModelName>, generated with its upload). Nil for one that cannot be repainted. A
 	-- slot's place is its saved key's: never reorder them.
 	Colors: { string }?,
+	-- The colour slot its glow is (one of Colors): painted, the effects it throws are drawn in that colour (the Lich
+	-- Crown's fire, the Stone Wings' motes: EquipmentCore.GlowOf).
+	Glow: string?,
 }
 
 -- Pieces made to be worn together (EquipmentCore.SETS): with one of them in every slot, the set adds its own Stats
@@ -1185,6 +1212,8 @@ export type TEquipmentTrick = "Roar" | "BoneShield" | "Stomp" | "Impale" | "Bite
 export type TEquipment = {
 	Id: number,
 	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
 	Slot: TEquipmentSlot,
 	Rarity: TRarity,
 	Description: string,

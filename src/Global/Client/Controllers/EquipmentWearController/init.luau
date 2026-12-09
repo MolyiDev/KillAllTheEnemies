@@ -1,14 +1,13 @@
--- What each player shows of their equipment (Equipment.Worn, EquipmentService: each slot's cosmetic, else the piece it
--- holds, unless it is drawn bare), drawn on every character by every client in both places: each piece's accessories
--- welded to the body by their attachments (equipmentPieces), in a folder of their own outside the character
--- (wornLooks: a glow write inside a Humanoid's model rebuilds the whole avatar). Put on, a piece falls onto its spot
--- and knocks; taken off, it is flicked away. The avatar's own accessories a shown piece covers (a helm over the hats
--- and hair) are hidden while it is on. First person hides the local player's pieces with the head. A piece with moving
--- parts (a tail, a jaw: Joints) moves them on every body near the camera. A player's
--- class's marks (TClass.Marks: the Minotaur's horns and tail, the Lich's crown, the Gargoyle's wings, which beat on its
--- body's wingbeat: BodyPoseController.WingbeatOf) are drawn the same way, as part of the body: over whatever is worn,
--- hiding none of the avatar's own accessories. The Aura slot's look is no model: its aura is worn (TCosmetic.Aura: the
--- Lich's soul fire, doomFx; a champion's, championAura). A repainted look (the COLORS pass) is drawn in its swatches
+-- What each player wears (Equipment.Worn, EquipmentService: the looks their look slots draw, and what their movement
+-- brings), drawn on every character by every client in both places: each look's accessories welded to the body by
+-- their attachments (equipmentPieces), moved where ADJUST puts them, in a folder of their own outside the character
+-- (wornLooks: a glow write inside a Humanoid's model rebuilds the whole avatar). Put on, a look falls onto its spot and
+-- knocks; taken off, it is flicked away. The avatar's own accessories a piece's look covers (a helm over the hats and
+-- hair) are hidden while it is on. First person hides the local player's looks with the head. A look with moving parts
+-- (a tail, a jaw, the Lich's crown, the Gargoyle's wings, which beat on the body's wingbeat:
+-- BodyPoseController.WingbeatOf, the Mandrake's spitter shoulders) moves them on every body near the camera. The Aura slot's look is no model: its aura
+-- is worn (TCosmetic.Aura: the Lich's soul fire, doomFx; a champion's, championAura); the Movement slot's says how the
+-- body moves (MovementOf, read by the movements' own code). A repainted look (the COLORS pass) is drawn in its paint
 -- (lookPaint), repainted in place when only its colours change; only the nearest are painted (a client's editable
 -- images share about 78 MiB), the rest drawn in their own colours until they come near.
 local Players = game:GetService("Players")
@@ -23,6 +22,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local auraPaint = require(script.Parent.Parent.Utils.auraPaint)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
+local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local championAura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
@@ -31,8 +31,10 @@ local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local Brood = require(script.Brood)
 local Crown = require(script.Crown)
+local GargoyleTail = require(script.GargoyleTail)
 local Joints = require(script.Joints)
 local Phylactery = require(script.Phylactery)
+local Spitters = require(script.Spitters)
 local Trophies = require(script.Trophies)
 local Wings = require(script.Wings)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
@@ -51,6 +53,8 @@ local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local LocalPlayer = Players.LocalPlayer
 
 local PIECES = DataCore.Equipment.ById
+-- What a Gargoyle's cast borrows on a body wearing no wings (WingsCue).
+local LENT_WINGS = EquipmentCore.LookByName["Stone Wings"]
 
 local Tune = table.freeze({
 	-- Further from the camera than this a piece goes on and off at once and silently.
@@ -78,22 +82,28 @@ local Tune = table.freeze({
 	PAINT_COUNT = 16,
 	PAINT_NEAR = 40,
 	PAINT_HOLD = 1.15,
+	-- A look lent for a cast (WingsCue) stays this long past its cue.
+	LEND_SECONDS = 1.2,
 })
 
--- One piece of equipment on a body: its accessories, and its motion while it has one.
+-- One look on a body: its accessories, and its motion while it has one.
 type TWorn = {
 	Character: Model,
-	-- The piece whose own look is drawn, for its trick's motion and glow; nil for a cosmetic (Data/Cosmetics) or a
-	-- class's mark (TClass.Marks).
+	Look: EquipmentCore.TLook,
+	-- The piece whose own look it is, for its trick's motion and glow; nil for a cosmetic (Data/Cosmetics).
 	Item: TData.TEquipment?,
 	Parts: { equipmentPieces.TPiece },
+	-- ADJUST's values it was put on at, as one key: a change puts it on again.
+	AdjustKey: string,
+	-- Lent for a cast (Borrow: the Gargoyle's wings on a body wearing none) until this os.clock, nil when worn.
+	LentUntil: number?,
 	At: number,
 	IsLeaving: boolean,
 	HasKnocked: boolean,
 	-- Its moving parts, nil for none; still while it falls on.
 	Rig: Joints.TRig?,
 	IsArriving: boolean,
-	-- The painting last asked for it (picks and scale as one key, "" for its own colours) and its scale, nil for none:
+	-- The painting last asked for it (paints and scale as one key, "" for its own colours) and its scale, nil for none:
 	-- set by the paint pass only.
 	Painted: string?,
 	PaintScale: number?,
@@ -109,9 +119,8 @@ type TWearer = {
 	Folder: Folder,
 	Hidden: number,
 	IsHideDue: boolean,
-	-- By look Id (EquipmentCore.TLook), and the class's marks by model name.
+	-- By look Id (EquipmentCore.TLook).
 	Worn: { [number]: TWorn },
-	Marks: { [string]: TWorn },
 	-- The avatar's own handles hidden under a piece, and their transparency before.
 	Kept: { [BasePart]: number },
 	Connections: { RBXScriptConnection },
@@ -128,17 +137,17 @@ type TWearer = {
 
 local EquipmentWearController = {}
 
--- The look Ids drawn on each player as the server last sent them, and what each of those with colour slots is painted
--- (a swatch a slot, EquipmentCore.PaintOf).
+-- The look Ids drawn on each player as the server last sent them, how each of those with colour slots is painted (a
+-- paint a slot, EquipmentCore.PaintOf) and each adjustable one moved (ADJUST's values), and how the body moves.
 local drawnIds: { [Player]: { number } } = {}
-local drawnPaints: { [Player]: { [number]: { number } } } = {}
+local drawnPaints: { [Player]: { [number]: { ColorsCore.TPaint } } } = {}
+local drawnAdjusts: { [Player]: { [number]: { number } } } = {}
+local drawnMovements: { [Player]: TData.TMovement } = {}
 -- When the paint pass last ran, and whether something changed that it must see on the next frame.
 local paintedAt = -math.huge
 local isPaintDue = false
--- Each player's class (EClassesIds) as the server last sent it, whose marks are drawn on them.
+-- Each player's class (EClassesIds) as the server last sent it.
 local drawnClasses: { [Player]: number } = {}
--- The players whose class's marks are drawn off (TProfile.HiddenMarks), as the server last sent it.
-local marksHidden: { [Player]: boolean } = {}
 local wearers: { [Model]: TWearer } = {}
 -- Every piece in motion, the leaving ones too: the frame loop runs only while this has any.
 local moving: { TWorn } = {}
@@ -147,18 +156,26 @@ local moving: { TWorn } = {}
 local jarFills: { [Model]: number } = {}
 local jarsInPlay: { [Model]: boolean } = {}
 local trophiesShown: { [Model]: number } = {}
--- The moving marks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
-local staged: { [Model]: { Rig: Joints.TRig, Root: BasePart } } = {}
+-- The moving looks of the bodies a screen stands up (Stage) and each one's root, stepped while it is in the world.
+local staged: { [Model]: { Rigs: { [any]: Joints.TRig }, Root: BasePart } } = {}
+-- The auras the bodies a screen stands up wear (StageAura): its kind, a champion's as championAura wears it, and the
+-- watch that sheds it with its body.
+-- The wings lent for a cast to a body wearing none (WingsCue), put on at the next frame with the cue they missed.
+local lends: { [TWearer]: { Cue: Wings.TCue, Seconds: number? } } = {}
+-- The looks out on lend, and whose body they are on.
+local lentOut: { [TWorn]: TWearer } = {}
+local stagedAuras: {
+	[Model]: { Kind: TData.TAuraKind, Aura: championAura.TAura?, Gone: RBXScriptConnection },
+} = {}
 
 -- The class (an EClassesIds) the server last said `player` plays: 0 until its first word.
 function EquipmentWearController.ClassOf(player: Player): number
 	return drawnClasses[player] or 0
 end
 
--- Whether `player`'s class's own parts are drawn on them (TProfile.HiddenMarks: its marks, and the Witch's broom on
--- foot, AbilitiesCore.HasMarks), as the server last sent it.
-function EquipmentWearController.AreMarksShown(player: Player): boolean
-	return marksHidden[player] ~= true
+-- How the server last said `player`'s body moves (their Movement look: TMovement), nil for the plain walk.
+function EquipmentWearController.MovementOf(player: Player): TData.TMovement?
+	return drawnMovements[player]
 end
 
 -- The SurfaceAppearances of the pieces drawn on `character` whose trick is `trick` (TEquipment.Trick), for their glow
@@ -188,10 +205,23 @@ function EquipmentWearController.GlowOf(character: Model, trick: TData.TEquipmen
 	for lookId, worn in wearer.Worn do
 		local item = worn.Item
 		if not item or item.Trick ~= trick or not item.Glow or not item.Colors then continue end
-		local picks = paints[lookId]
 		local slot = table.find(item.Colors, item.Glow)
-		local swatch = if picks and slot then ColorsCore.SWATCHES[picks[slot]] else nil
-		return if swatch then swatch.Color else nil
+		local look = paints[lookId]
+		local paint = if look and slot then look[slot] else nil
+		return if paint then paint.Top else nil
+	end
+
+	return nil
+end
+
+-- The paint of the glowing slot of the look of model `modelName` `character` is drawn wearing (EquipmentCore.GlowOf: the
+-- Stone Wings' gem), for the effects it throws; nil for its own colour, a look lent for a cast or none worn.
+function EquipmentWearController.LookGlowOf(character: Model, modelName: string): ColorsCore.TPaint?
+	local wearer = wearers[character]
+	local paints = if wearer then drawnPaints[wearer.Player] else nil
+	if not wearer or not paints then return nil end
+	for lookId, worn in wearer.Worn do
+		if worn.Look.ModelName == modelName then return EquipmentCore.GlowOf(worn.Look, paints[lookId]) end
 	end
 
 	return nil
@@ -222,19 +252,15 @@ function EquipmentWearController.Jolt(character: Model, jolt: Joints.TJolt, seco
 		local rig = worn.Rig
 		if rig then Joints.Jolt(rig, jolt, now, seconds) end
 	end
-	for _, worn in wearer.Marks do
-		local rig = worn.Rig
-		if rig then Joints.Jolt(rig, jolt, now, seconds) end
-	end
 end
 
--- `character` took a blow worth `share` of their health: the moving parts of their class's marks flinch (the bull's
--- tail tucks in).
+-- `character` took a blow worth `share` of their health: the moving parts of what they wear flinch (the bull's tail
+-- tucks in).
 function EquipmentWearController.Flinch(character: Model, share: number)
 	local wearer = wearers[character]
 	if not wearer then return end
 	local now = os.clock()
-	for _, worn in wearer.Marks do
+	for _, worn in wearer.Worn do
 		local rig = worn.Rig
 		if rig then Joints.Flinch(rig, now, share) end
 	end
@@ -331,28 +357,52 @@ function EquipmentWearController.Spin(character: Model)
 	end
 end
 
--- What `character`'s Lich did, to the crown of its class (Crown: a cast, the Doom mark landing at `at`, a Doomsday
--- rising and settling, its ray fired).
+-- What `character`'s Lich did, to the Lich Crown it wears (Crown: a cast, the Doom mark landing at `at`, a Doomsday
+-- rising and settling, its ray fired); nothing on a body wearing none.
 function EquipmentWearController.CrownCue(character: Model?, cue: Crown.TCue, at: Vector3?)
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return end
-	for _, worn in wearer.Marks do
+	for _, worn in wearer.Worn do
 		local rig = worn.Rig
 		local crown = if rig then rig.Crown else nil
 		if crown then Crown.Cue(crown, cue, at) end
 	end
 end
 
--- What `character`'s Gargoyle did, to the wings of its class (Wings: a Stone Ward's call, a Shatter clenched until its
--- fire beat `seconds` in, an Awakening's roar of `seconds`).
+-- What `character`'s Gargoyle did, to the wings and the tail it wears (Wings, GargoyleTail: a Stone Ward's call, a
+-- Shatter clenched until its fire beat `seconds` in, an Awakening's roar of `seconds`). A body wearing no wings is lent
+-- them for the cast (an ability borrows its part: PlanCosmetics.md), put on as any look and taken off once the cue is
+-- over; a body wearing no tail does without.
 function EquipmentWearController.WingsCue(character: Model?, cue: Wings.TCue, seconds: number?)
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return end
 	local now = os.clock()
-	for _, worn in wearer.Marks do
+	local isCued = false
+	for _, worn in wearer.Worn do
 		local rig = worn.Rig
+		local tail = if rig then rig.Gargoyle else nil
+		if tail then GargoyleTail.Cue(tail, cue, now, seconds) end
 		local wings = if rig then rig.Wings else nil
-		if wings then Wings.Cue(wings, cue, now, seconds) end
+		if not wings then continue end
+		Wings.Cue(wings, cue, now, seconds)
+		isCued = true
+		if worn.LentUntil then worn.LentUntil = math.max(worn.LentUntil, now + (seconds or 0) + Tune.LEND_SECONDS) end
+	end
+	if isCued or not LENT_WINGS then return end
+	-- Lent on the next frame (lend), where putting a look on is.
+	lends[wearer] = { Cue = cue, Seconds = seconds }
+end
+
+-- What `character`'s Mandrake did, to the spitter shoulders it wears (Spitters: Spitter Pod's toss, Big Bite's
+-- beats from its cast, Overgrowth's roar and frenzy for `seconds`, its end); nothing on a body wearing none.
+function EquipmentWearController.SpittersCue(character: Model?, cue: Spitters.TCue, seconds: number?)
+	local wearer = if character then wearers[character] else nil
+	if not wearer then return end
+	local now = os.clock()
+	for _, worn in wearer.Worn do
+		local rig = worn.Rig
+		local spitters = if rig then rig.Spitters else nil
+		if spitters then Spitters.Cue(spitters, cue, now, seconds) end
 	end
 end
 
@@ -361,7 +411,7 @@ function EquipmentWearController.AreWingsHeld(character: Model?): boolean
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return false end
 	local now = os.clock()
-	for _, worn in wearer.Marks do
+	for _, worn in wearer.Worn do
 		local rig = worn.Rig
 		local wings = if rig then rig.Wings else nil
 		if wings and Wings.IsHeld(wings, now) then return true end
@@ -369,16 +419,86 @@ function EquipmentWearController.AreWingsHeld(character: Model?): boolean
 	return false
 end
 
--- Moves the marks among `pieces` (already put on `copy`, a body a screen stands up: the classes screen's avatar) as a
--- player's are, the wings beating on its own wingbeat, until `copy` leaves the world.
-function EquipmentWearController.Stage(copy: Model, pieces: { equipmentPieces.TPiece })
-	local rig = Joints.Rig(pieces)
-	local root = copy:FindFirstChild("HumanoidRootPart")
-	if not rig or not root or not root:IsA("BasePart") then return end
-	staged[copy] = { Rig = rig, Root = root }
-	copy.Destroying:Once(function()
-		staged[copy] = nil
-	end)
+-- Moves the moving parts of one look worn by `copy` (a body a screen stands up: the classes screen's avatar), its
+-- `pieces` already put on, as a player's are, the wings beating on the copy's own wingbeat, until `copy` leaves the
+-- world. One rig a look, by `key` (its look Id): a look's rig never reaches another's pieces (the Phylactery's welds
+-- every piece it is handed to the root, and took the horns into the body), and changing one look leaves the others'
+-- motion running. Nil `pieces` stops that look's. `glow`: its glowing slot's paint (EquipmentCore.GlowOf), which a
+-- crown's fire is drawn in.
+function EquipmentWearController.Stage(
+	copy: Model,
+	key: any,
+	pieces: { equipmentPieces.TPiece }?,
+	glow: ColorsCore.TPaint?
+)
+	local stage = staged[copy]
+	local old = if stage then stage.Rigs[key] else nil
+	if old then Joints.Drop(old) end
+	if stage then stage.Rigs[key] = nil end
+	local rig = if pieces then Joints.Rig(pieces) else nil
+	if not rig then return end
+	if rig.Crown then Crown.Paint(rig.Crown, glow) end
+	if not stage then
+		local root = copy:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") then return end
+		local made = { Rigs = {}, Root = root }
+		stage = made
+		staged[copy] = made
+		copy.Destroying:Once(function()
+			for _, each in made.Rigs do
+				Joints.Drop(each)
+			end
+			staged[copy] = nil
+		end)
+	end
+	(stage :: any).Rigs[key] = rig
+end
+
+-- A look staged on `copy` (Stage, by `key`) repainted where it stands: its glowing slot's paint now (nil: its own).
+function EquipmentWearController.StageGlow(copy: Model, key: any, glow: ColorsCore.TPaint?)
+	local stage = staged[copy]
+	local rig = if stage then stage.Rigs[key] else nil
+	if rig and rig.Crown then Crown.Paint(rig.Crown, glow) end
+end
+
+local function shedStaged(copy: Model)
+	local worn = stagedAuras[copy]
+	if not worn then return end
+	stagedAuras[copy] = nil
+	worn.Gone:Disconnect()
+	if worn.Kind == "Lich" then doomFx.Aura(copy, false) end
+	if worn.Aura then championAura.Shed(worn.Aura) end
+end
+
+-- Wears aura `kind` (TCosmetic.Aura) on `copy`, a body a screen stands up in the world (the dressing room's), in
+-- `paints` (auraPaint), fed as the players' are until `copy` is destroyed; nil takes it off. Put on again in the same
+-- kind, it is only repainted.
+function EquipmentWearController.StageAura(copy: Model, kind: TData.TAuraKind?, paints: { ColorsCore.TPaint }?)
+	local worn = stagedAuras[copy]
+	if worn and worn.Kind ~= kind then
+		shedStaged(copy)
+		worn = nil
+	end
+	if not kind then return end
+	if not worn then
+		-- Its boxes hang with the copy's worn pieces, beside it (the stage's wornLooks folder): never in the copy, whose
+		-- every part is one FastCluster with its Humanoid.
+		local folder = wornLooks.Of(copy) or copy
+		worn = {
+			Kind = kind,
+			Aura = if kind == "Lich"
+				then nil
+				else championAura.Wear(kind, copy, equipmentPieces.BodyScale(copy), folder),
+			Gone = copy.Destroying:Connect(function()
+				shedStaged(copy)
+			end),
+		}
+		stagedAuras[copy] = worn
+	end
+
+	local paint = auraPaint.Of(kind, paints)
+	if kind == "Lich" then doomFx.Aura(copy, true, paint) end
+	if worn.Aura then championAura.Paint(worn.Aura, paint) end
 end
 
 -- The Phylactery `character` wears (its rig), or nil.
@@ -492,6 +612,7 @@ end
 local function cover(wearer: TWearer)
 	local attachments = {}
 	local function mark(worn: TWorn)
+		if not EquipmentCore.Covers(worn.Look) then return end
 		for _, part in worn.Parts do
 			attachments[part.Attachment.Name] = true
 		end
@@ -500,16 +621,26 @@ local function cover(wearer: TWearer)
 		mark(worn)
 	end
 	for _, worn in moving do
-		if worn.IsLeaving and worn.Item and worn.Character == wearer.Character then mark(worn) end
+		if worn.IsLeaving and worn.Character == wearer.Character then mark(worn) end
 	end
 	equipmentPieces.CoverAvatar(wearer.Character, attachments, wearer.Kept)
 end
 
--- `item` the piece put on, or nil for a class's mark (`accessories` its model's).
-local function putOn(wearer: TWearer, accessories: { Accessory }, item: TData.TEquipment?, isMoved: boolean): TWorn
+-- How `player` has `look` moved (ADJUST's values, at rest for none) and as a key.
+local function adjustOf(player: Player, look: EquipmentCore.TLook): ({ number }, string)
+	local adjusts = drawnAdjusts[player]
+	local values = if adjusts then adjusts[look.Id] else nil
+	if not values or EquipmentCore.IsAtRest(values) then return EquipmentCore.RestAdjust(), "" end
+	return values, table.concat(values, ",")
+end
+
+-- Puts `look` on the wearer where ADJUST moves it; `isMoved` plays its fall near the camera.
+local function putOn(wearer: TWearer, look: EquipmentCore.TLook, isMoved: boolean): TWorn
+	local values, key = adjustOf(wearer.Player, look)
+	local adjust, size, spread = EquipmentCore.AdjustFrame(values, wearer.Scale)
 	local parts = {}
-	for _, accessory in accessories do
-		local part = equipmentPieces.Attach(wearer.Character, accessory, wearer.Folder)
+	for _, accessory in equipmentPieces.CloneModel(look.ModelName) do
+		local part = equipmentPieces.Attach(wearer.Character, accessory, wearer.Folder, adjust, size, spread)
 		if part then
 			table.insert(parts, part)
 		else
@@ -519,8 +650,11 @@ local function putOn(wearer: TWearer, accessories: { Accessory }, item: TData.TE
 
 	local worn: TWorn = {
 		Character = wearer.Character,
-		Item = item,
+		Look = look,
+		Item = look.Piece,
 		Parts = parts,
+		AdjustKey = key,
+		LentUntil = nil,
 		At = os.clock(),
 		IsLeaving = false,
 		HasKnocked = false,
@@ -596,23 +730,41 @@ local function refreshAura(wearer: TWearer)
 	if wearer.Aura then championAura.Paint(wearer.Aura, paint) end
 end
 
--- Puts on and takes off the wearer's looks to match what they show. `isMoved` false sets them straight there (a
--- character just in), true plays their motion.
+-- Puts on and takes off the wearer's looks to match what they show (a lent one kept until its cast is over), and puts
+-- on again one ADJUST moved. `isMoved` false sets them straight there (a character just in), true plays their motion.
 local function refresh(wearer: TWearer, isMoved: boolean)
 	local wanted: { [number]: EquipmentCore.TLook } = {}
 	for _, lookId in drawnIds[wearer.Player] or {} do
 		local look = EquipmentCore.LookById[lookId]
-		if look and not auraOf(look) then wanted[lookId] = look end
+		if look and look.ModelName ~= "" then wanted[lookId] = look end
 	end
 
+	local now = os.clock()
 	for lookId, worn in wearer.Worn do
-		if wanted[lookId] then continue end
+		local look = wanted[lookId]
+		if look then
+			worn.LentUntil = nil
+			local _, key = adjustOf(wearer.Player, look)
+			if key == worn.AdjustKey then continue end
+			-- Moved by ADJUST: on again where it now sits, at once (the locker's own copy shows the move).
+			destroy(worn)
+			wearer.Worn[lookId] = putOn(wearer, look, false)
+			continue
+		end
+		if worn.LentUntil and worn.LentUntil > now then continue end
 		wearer.Worn[lookId] = nil
 		takeOff(worn, isMoved)
 	end
 	for lookId, look in wanted do
 		if wearer.Worn[lookId] then continue end
-		wearer.Worn[lookId] = putOn(wearer, equipmentPieces.CloneModel(look.ModelName), look.Piece, isMoved)
+		wearer.Worn[lookId] = putOn(wearer, look, isMoved)
+	end
+	-- A crown's fire in its soul's paint: its effects follow every repaint, its texture only when the paint pass gets
+	-- to it.
+	local paints = drawnPaints[wearer.Player]
+	for lookId, worn in wearer.Worn do
+		local crown = if worn.Rig then worn.Rig.Crown else nil
+		if crown then Crown.Paint(crown, EquipmentCore.GlowOf(worn.Look, if paints then paints[lookId] else nil)) end
 	end
 	-- What is painted, and how, is the paint pass's: on the next frame.
 	isPaintDue = true
@@ -621,25 +773,30 @@ local function refresh(wearer: TWearer, isMoved: boolean)
 	refreshAura(wearer)
 end
 
--- Puts on and takes off the marks of the wearer's class to match it, as refresh does the pieces.
-local function refreshMarks(wearer: TWearer, isMoved: boolean)
-	local class = DataCore.Classes.ById[drawnClasses[wearer.Player] or 0]
-	local marks = if class and not marksHidden[wearer.Player] then class.Marks else nil
-	local wanted = {}
-	if marks then
-		for _, modelName in marks do
-			wanted[modelName] = true
-		end
+-- Lends the wings asked for by WingsCue, playing the cue they were lent for.
+local function lend(now: number)
+	for wearer, ask in lends do
+		lends[wearer] = nil
+		if wearers[wearer.Character] ~= wearer or not LENT_WINGS or wearer.Worn[LENT_WINGS.Id] then continue end
+		local lent = putOn(wearer, LENT_WINGS, true)
+		lent.LentUntil = now + (ask.Seconds or 0) + Tune.LEND_SECONDS
+		wearer.Worn[LENT_WINGS.Id] = lent
+		lentOut[lent] = wearer
+		local rig = lent.Rig
+		if rig and rig.Wings then Wings.Cue(rig.Wings, ask.Cue, now, ask.Seconds) end
 	end
+end
 
-	for modelName, worn in wearer.Marks do
-		if wanted[modelName] then continue end
-		wearer.Marks[modelName] = nil
-		takeOff(worn, isMoved)
-	end
-	for modelName in wanted do
-		if wearer.Marks[modelName] then continue end
-		wearer.Marks[modelName] = putOn(wearer, equipmentPieces.CloneModel(modelName), nil, isMoved)
+-- Takes off every look lent for a cast whose cue is over (WingsCue). One the server has since said is worn (its
+-- LentUntil cleared by refresh) or whose body has gone is only forgotten.
+local function returnLent(now: number)
+	for worn, wearer in lentOut do
+		local untilAt = worn.LentUntil
+		if untilAt and untilAt > now and wearers[wearer.Character] == wearer then continue end
+		lentOut[worn] = nil
+		if not untilAt or wearers[wearer.Character] ~= wearer then continue end
+		wearer.Worn[worn.Look.Id] = nil
+		takeOff(worn, true)
 	end
 end
 
@@ -660,22 +817,17 @@ local function step(worn: TWorn, now: number): boolean
 	return isDone
 end
 
--- The wearer's body has changed size: every piece and mark is put on again at it, straight there (a piece's own size
--- and every measure of its moving parts are taken as it is put on).
+-- The wearer's body has changed size: every look is put on again at it, straight there (a piece's own size and every
+-- measure of its moving parts are taken as it is put on).
 local function resize(wearer: TWearer, scale: number)
 	wearer.Scale = scale
 	for _, worn in wearer.Worn do
 		destroy(worn)
 	end
-	for _, worn in wearer.Marks do
-		destroy(worn)
-	end
 	table.clear(wearer.Worn)
-	table.clear(wearer.Marks)
 	-- An aura is sized to the body: worn again at its new size.
 	takeOffAura(wearer)
 	refresh(wearer, false)
-	refreshMarks(wearer, false)
 end
 
 -- Every wearer's size against what its pieces were fitted to: one read of its root a frame.
@@ -702,20 +854,19 @@ local function stepJoints(dt: number, now: number)
 		local offset = wearer.Root.Position - camera
 		if offset:Dot(offset) > range then continue end
 		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
-		for _, worn in wearer.Worn do
-			local rig = worn.Rig
-			if rig and not worn.IsArriving then Joints.Step(rig, dt, now, wearer.Root) end
-		end
 		local beat, flying = BodyPoseController.WingbeatOf(wearer.Character)
-		for _, worn in wearer.Marks do
+		for _, worn in wearer.Worn do
 			local rig = worn.Rig
 			if rig and not worn.IsArriving then Joints.Step(rig, dt, now, wearer.Root, beat, flying) end
 		end
 	end
 	for copy, stage in staged do
-		if not copy:IsDescendantOf(game) then continue end
+		-- A copy waiting hidden on a stage (dressingRoom.Wait) moves nothing anybody sees.
+		if not copy:IsDescendantOf(game) or hiddenBodies.Is(copy) then continue end
 		local beat, flying = BodyPoseController.WingbeatOf(copy)
-		Joints.Step(stage.Rig, dt, now, stage.Root, beat, flying)
+		for _, rig in stage.Rigs do
+			Joints.Step(rig, dt, now, stage.Root, beat, flying)
+		end
 	end
 end
 
@@ -728,12 +879,15 @@ local function feedAuras(dt: number)
 		if not aura or (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
 		championAura.Feed(aura, fed)
 	end
+	for copy, worn in stagedAuras do
+		if worn.Aura and copy:IsDescendantOf(Workspace) then championAura.Feed(worn.Aura, fed) end
+	end
 end
 
--- Asks lookPaint for `worn`'s painting: `picks` at `scale`, or its own colours (nil scale). Asked again only when it
+-- Asks lookPaint for `worn`'s painting: `paints` at `scale`, or its own colours (nil scale). Asked again only when it
 -- changes.
-local function paint(worn: TWorn, look: EquipmentCore.TLook, picks: { number }, scale: number?)
-	local key = if scale then `{table.concat(picks, ",")}@{scale}` else ""
+local function paint(worn: TWorn, look: EquipmentCore.TLook, paints: { ColorsCore.TPaint }, scale: number?)
+	local key = if scale then `{ColorsCore.KeyOf(paints)}@{scale}` else ""
 	if worn.Painted == key then return end
 	worn.Painted = key
 	worn.PaintScale = scale
@@ -741,7 +895,7 @@ local function paint(worn: TWorn, look: EquipmentCore.TLook, picks: { number }, 
 	for _, part in worn.Parts do
 		table.insert(handles, part.Handle)
 	end
-	lookPaint.Paint(handles, look.ModelName, if scale then picks else table.create(#picks, ColorsCore.ORIGINAL), scale)
+	lookPaint.Paint(handles, look.ModelName, if scale then paints else table.create(#paints, ColorsCore.OWN), scale)
 end
 
 -- Paints the nearest painted looks within the budget, the rest in their own colours (Tune.PAINT_*).
@@ -757,16 +911,16 @@ local function paintPass(now: number)
 		local paints = drawnPaints[wearer.Player]
 		if not paints then continue end
 		for lookId, worn in wearer.Worn do
-			local picks = paints[lookId]
+			local painted = paints[lookId]
 			local look = EquipmentCore.LookById[lookId]
-			if not picks or not look or worn.IsLeaving then continue end
-			if ColorsCore.IsPlain(picks) then
-				paint(worn, look, picks, nil)
+			if not painted or not look or worn.IsLeaving then continue end
+			if ColorsCore.IsAllOwn(painted) then
+				paint(worn, look, painted, nil)
 				continue
 			end
 			local distance = if wearer.Player == localPlayer then 0 else (wearer.Root.Position - eye).Magnitude
 			local rank = if worn.PaintScale then distance / Tune.PAINT_HOLD else distance
-			table.insert(candidates, { Worn = worn, Look = look, Picks = picks, Distance = distance, Rank = rank })
+			table.insert(candidates, { Worn = worn, Look = look, Paints = painted, Distance = distance, Rank = rank })
 		end
 	end
 	table.sort(candidates, function(a, b)
@@ -777,14 +931,14 @@ local function paintPass(now: number)
 	for index, candidate in candidates do
 		local worn = candidate.Worn
 		if index > budget then
-			paint(worn, candidate.Look, candidate.Picks, nil)
+			paint(worn, candidate.Look, candidate.Paints, nil)
 			continue
 		end
 		local reach = if worn.PaintScale == lookPaint.NEAR_SCALE
 			then Tune.PAINT_NEAR * Tune.PAINT_HOLD
 			else Tune.PAINT_NEAR
 		local scale = if candidate.Distance <= reach then lookPaint.NEAR_SCALE else lookPaint.FAR_SCALE
-		paint(worn, candidate.Look, candidate.Picks, scale)
+		paint(worn, candidate.Look, candidate.Paints, scale)
 	end
 end
 
@@ -818,6 +972,8 @@ local function frame(dt: number)
 	end
 
 	followSizes(now)
+	lend(now)
+	returnLent(now)
 	hideOwn()
 	stepJoints(dt, now)
 	feedAuras(dt)
@@ -825,14 +981,14 @@ local function frame(dt: number)
 end
 
 -- The character whose network id is `killerId` killed something (an enemy, a range dummy) whose chest was at `at`:
--- the moving parts of its class's marks lash (the bull's tail) and the crown takes its soul.
+-- the moving parts of what it wears lash (the bull's tail) and the crown takes its soul.
 local function killed(killerId: number, at: Vector3?)
 	local entity = CharacterCore.GetCharacterByInstanceId(killerId)
 	local character = if entity then World:get(entity, Components.Model) :: Model? else nil
 	local wearer = if character then wearers[character] else nil
 	if not wearer then return end
 	local now = os.clock()
-	for _, worn in wearer.Marks do
+	for _, worn in wearer.Worn do
 		local rig = worn.Rig
 		if rig then Joints.Lash(rig, now, at) end
 	end
@@ -854,6 +1010,12 @@ local function holdTool(wearer: TWearer, tool: Tool)
 end
 
 EquipmentWearController.OnStart = function()
+	Spitters.GlowOf = function(character: Model): ColorsCore.TPaint?
+		return EquipmentWearController.LookGlowOf(character, "SpitterShoulders")
+	end
+	GargoyleTail.GlowOf = function(character: Model): ColorsCore.TPaint?
+		return EquipmentWearController.LookGlowOf(character, "GargoyleTail")
+	end
 	RunService.PreRender:Connect(frame)
 	targetHits.Killed:Connect(function(_, killerId: number, _, _, at: Vector3?)
 		killed(killerId, at)
@@ -877,7 +1039,6 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		Hidden = 0,
 		IsHideDue = false,
 		Worn = {},
-		Marks = {},
 		Kept = {},
 		Connections = {},
 		Scale = equipmentPieces.BodyScale(character),
@@ -927,7 +1088,6 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 		end)
 	)
 	refresh(wearer, false)
-	refreshMarks(wearer, false)
 end :: TCharacterEvents.OnCharacterAdded
 
 EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCharacter)
@@ -949,9 +1109,6 @@ EquipmentWearController.OnCharacterRemoving = function(character: TCharacter.TCh
 	for _, worn in wearer.Worn do
 		destroy(worn)
 	end
-	for _, worn in wearer.Marks do
-		destroy(worn)
-	end
 	takeOffAura(wearer)
 	wornLooks.ReleaseAll(character)
 	wornLooks.Set(character, nil)
@@ -961,33 +1118,26 @@ end :: TCharacterEvents.OnCharacterRemoving
 EquipmentWearController.OnPlayerDisconnected = function(player: Player)
 	drawnIds[player] = nil
 	drawnPaints[player] = nil
+	drawnAdjusts[player] = nil
+	drawnMovements[player] = nil
 	drawnClasses[player] = nil
-	marksHidden[player] = nil
 	wornEquipment.Forget(player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- The first word for a player is what they wore on joining, not a change: their character is often in before their
 -- profile loads, so it goes straight on, silently.
 ServerNetworkEquipment.Worn.On(
-	function(
-		player: Player,
-		wornPieceIds: { number },
-		shownIds: { number },
-		classId: number,
-		areMarksShown: boolean,
-		paintIds: { number }
-	)
+	function(player: Player, wornPieceIds: { number }, shownIds: { number }, classId: number, bytes: { number })
 		if not player or player.Parent ~= Players then return end
-		local paints = {}
-		local at = 1
+		local looks = {}
 		for _, lookId in shownIds do
 			local look = EquipmentCore.LookById[lookId]
-			local count = if look then #EquipmentCore.ColorSlotsOf(look) else 0
-			if count == 0 then continue end
-			paints[lookId] = table.move(paintIds, at, at + count - 1, 1, table.create(count))
-			at += count
+			if look then table.insert(looks, look) end
 		end
+		local paints, adjusts = EquipmentCore.UnpackLooks(looks, bytes, 1)
 		drawnPaints[player] = paints
+		drawnAdjusts[player] = adjusts
+		drawnMovements[player] = EquipmentCore.MovementOf(looks)
 		isPaintDue = true
 		local pieces = {}
 		for _, itemId in wornPieceIds do
@@ -998,11 +1148,8 @@ ServerNetworkEquipment.Worn.On(
 		local isChange = drawnIds[player] ~= nil
 		drawnIds[player] = shownIds
 		drawnClasses[player] = classId
-		marksHidden[player] = if areMarksShown then nil else true
 		for _, wearer in wearers do
-			if wearer.Player ~= player then continue end
-			refresh(wearer, isChange)
-			refreshMarks(wearer, isChange)
+			if wearer.Player == player then refresh(wearer, isChange) end
 		end
 	end
 )

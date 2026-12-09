@@ -24,6 +24,9 @@ local Tune = {
 	HIP = 1,
 	-- The feet, under the root's centre: the lean tips the body from here.
 	FEET_DEPTH = 3,
+	-- Bodies farther from the camera than this are not posed (studs): about 13 px tall at 1080p, where no lean or swing
+	-- reads.
+	POSE_RANGE = 300,
 	-- A body's size (bodyFit.Of) is followed once it has moved this much.
 	SCALE_STEP = 1e-3,
 	-- First person the body's gun is hidden: its barrel sits here, out of the camera, and the arms are not solved.
@@ -125,6 +128,14 @@ Tune.HOLDS = table.freeze({
 		Drop = Vector2.new(0.25, 0.25),
 		Tilt = math.rad(SharkCore.Tune.LAUNCH_DEG),
 		HeadRoll = math.rad(30),
+	},
+	-- The Frog Launcher: the Cannon's carry (its grips fit it on a stand-in: GunSources/FrogLauncher/hold/check.sh),
+	-- tipped up a little the way its toad leaps.
+	Frog = {
+		Grip = Vector3.new(1.6, 1.55, -1.0),
+		Blade = math.rad(60),
+		Drop = Vector2.new(0.25, 0.25),
+		Tilt = math.rad(6),
 	},
 }) :: { [TData.TGunHold]: Types.THold }
 

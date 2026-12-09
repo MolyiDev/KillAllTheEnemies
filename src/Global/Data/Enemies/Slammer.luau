@@ -7,6 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Slammer,
 	Name = "AoE Zombie",
+	Enabled = true,
 	Description = "Raises both fists high and pounds the ground, shaking everything around it.",
 	ModelName = "Abomination",
 	AnimationSet = "MonsterR6",

@@ -28,6 +28,7 @@ local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local Names = require(script.Names)
 local Statues = require(script.Statues)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -90,17 +91,17 @@ for _, cosmetic in DataCore.Cosmetics.All do
 	table.insert(prizes[board], cosmetic)
 end
 
--- The run's own kills of `player`, as they land.
+-- The run's own kills of `player`, as they land. None once they have used a console command (runCheats).
 function LeaderboardService.AddKills(player: Player, count: number)
 	local post = posts[player]
-	if not post or count <= 0 then return end
+	if not post or count <= 0 or runCheats.IsMarked(player) then return end
 	post.RunKills += count
 end
 
 -- `player` has reached `wave` in a run they played from its start.
 function LeaderboardService.ReachWave(player: Player, wave: number)
 	local post = posts[player]
-	if not post then return end
+	if not post or runCheats.IsMarked(player) then return end
 	post.Wave = math.max(post.Wave, wave)
 	post.BestWave = math.max(post.BestWave, wave)
 end

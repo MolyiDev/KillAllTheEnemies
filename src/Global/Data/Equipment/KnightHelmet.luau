@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.KnightHelmet,
 	Name = "Knight Helmet",
+	Enabled = true,
 	Slot = "Head",
 	Rarity = "Common",
 	Description = "A dented steel helm. Ugly, heavy, and it keeps your head where it belongs.",

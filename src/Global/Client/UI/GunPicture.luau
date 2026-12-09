@@ -14,7 +14,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 
 local create = vide.create
 local Palette = Theme.Palette
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 -- A piece of equipment is seen from its front-left a little above, as it would be worn: a body's front is -Z, so the
 -- camera swings half a turn and a little more round it.
 local EQUIPMENT_YAW_DEG = 205
@@ -108,6 +108,32 @@ function GunPicture.FromModel(model: Model, yawDeg: number, pitchDeg: number, ro
 	return { Model = model, Origin = model:GetBoundingBox().Position, Barrel = frame.XVector, Up = frame.YVector }
 end
 
+-- What a twin's name ends in (the Shark Launcher's black giant, the Frog Launcher's purple bullfrog).
+local TWIN_ENDINGS = table.freeze({ "Black", "Bull" })
+
+-- Whether `name` is a twin of a piece `model` also has.
+local function isTwin(model: Model, name: string): boolean
+	for _, ending in TWIN_ENDINGS do
+		local length = #ending
+		if string.sub(name, -length) == ending and model:FindFirstChild(string.sub(name, 1, -length - 1)) then
+			return true
+		end
+	end
+	return false
+end
+
+-- A piece's twin (the Shark Launcher's giant, "SharkBlack" beside "Shark"; the Frog Launcher's bullfrog, "FrogBull"
+-- beside "Frog": GunsCore.PIECES) lies exactly on its piece and is shown only while the giant is next; in a picture of
+-- a copy of the gun (a viewport's, the armoury's) the piece is drawn, never both fighting in one place.
+function GunPicture.HideTwins(model: Model)
+	for _, piece in model:GetChildren() do
+		if not isTwin(model, piece.Name) then continue end
+		for _, part in piece:GetDescendants() do
+			if part:IsA("BasePart") then part.Transparency = 1 end
+		end
+	end
+end
+
 -- By look Id.
 local fromEquipmentCache: { [number]: TPicture | false } = {}
 
@@ -135,11 +161,12 @@ function GunPicture.FromEquipment(lookId: number): TPicture?
 	return picture or nil
 end
 
--- How far the gun's parts reach along an axis from `origin`, both ways.
+-- How far the gun's parts reach along an axis from `origin`, both ways. A part named Unframed is passed over (a posed
+-- skinned mesh, whose own box does not follow its bones: an unseen box stands for what it shows).
 local function reach(model: Model, origin: Vector3, axis: Vector3): (number, number)
 	local low, high = math.huge, -math.huge
 	for _, part in model:GetDescendants() do
-		if not part:IsA("BasePart") then continue end
+		if not part:IsA("BasePart") or part.Name == "Unframed" then continue end
 		local cframe, size = part.CFrame, part.Size
 		local along = (cframe.Position - origin):Dot(axis)
 		local half = math.abs(cframe.RightVector:Dot(axis)) * size.X / 2
@@ -156,8 +183,9 @@ end
 -- the leaned gun WITH its shadow: a gun as tall as it is long (a pistol) grows past a box fitted to it lying flat once
 -- it is turned, and sits off the middle of it; and the shadow under the gun is part of what is seen, so the two
 -- together are centred, not the gun. With `aspect` (the box's width over its height) the gun is fitted inside the box
--- both ways instead of to its height alone. Also returns the point it looks at, which a turn of the camera goes round.
-local function stand(picture: TPicture, leanDeg: number, aspect: number?): (CFrame, Vector3)
+-- both ways instead of to its height alone. `drop` lowers the picture by that share of the box (the camera rises),
+-- for a box with more room under its middle than over it. Also returns the point a turn of the camera goes round.
+local function stand(picture: TPicture, leanDeg: number, aspect: number?, drop: number?): (CFrame, Vector3)
 	local lean = math.rad(leanDeg)
 	local barrel, up, origin, model = picture.Barrel, picture.Up, picture.Origin, picture.Model
 	local right = barrel * math.cos(lean) - up * math.sin(lean)
@@ -168,19 +196,8 @@ local function stand(picture: TPicture, leanDeg: number, aspect: number?): (CFra
 	local span = math.max((rightX - leftX) / (aspect or 1), (upY - downY) / (1 - SHADOW_DROP * MARGIN)) * MARGIN
 	local center = origin + right * (leftX + rightX) / 2 + top * ((downY + upY) / 2 - SHADOW_DROP * span / 2)
 	local distance = span / 2 / math.tan(math.rad(FOV / 2))
-	return CFrame.fromMatrix(center + right:Cross(top) * distance, right, top), center
-end
-
--- A piece's black twin (the Shark Launcher's giant, "SharkBlack" beside "Shark": GunsCore.PIECES) lies exactly on its
--- piece and is shown only while the giant is next; in a picture the piece is drawn, never both fighting in one place.
-local function hideTwins(model: Model)
-	for _, piece in model:GetChildren() do
-		local name = piece.Name
-		if string.sub(name, -5) ~= "Black" or not model:FindFirstChild(string.sub(name, 1, -6)) then continue end
-		for _, part in piece:GetDescendants() do
-			if part:IsA("BasePart") then part.Transparency = 1 end
-		end
-	end
+	local eye = center + top * (drop or 0) * span + right:Cross(top) * distance
+	return CFrame.fromMatrix(eye, right, top), center
 end
 
 -- One of the two frames. The shadow is lit by nothing and multiplied to black on the way out, so Neon, which ignores
@@ -211,11 +228,11 @@ end
 -- the gun's colours, white by default: grey for one not yet owned), Yaw (the camera swung this many degrees round the
 -- gun's up, for a gun turning on a stand) and Pitch (the camera swung this many degrees over it first, round the
 -- picture's own across, so a tip is toward the viewer whatever the turn). `spec.Ambient` and `spec.Light` replace the
--- light the picture is drawn under. `spec.Paint` (a source) repaints an equipment look's copy in its swatches
--- (lookPaint): { Model = its model's name, Picks = a swatch a colour slot }, or nil for its own colours. They go to the
--- two frames rather than the box: the shadow turns about its own
--- middle, so it falls straight down whatever the turn, and it fades with the gun. `props` are the box's own; scaling
--- the box moves the shadow out with the gun.
+-- light the picture is drawn under. `spec.Drop` lowers the picture by that share of the box (stand). `spec.Paint` (a
+-- source) repaints an equipment look's copy (lookPaint): { Model = its model's name, Paints = a ColorsCore.TPaint a
+-- colour slot }, or nil for its own colours. They go to the two frames rather than the box: the shadow turns about its
+-- own middle, so it falls straight down whatever the turn, and it fades with the gun. `props` are the box's own;
+-- scaling the box moves the shadow out with the gun.
 function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props: { [any]: any }): Frame
 	local fade = spec.Transparency
 	local leanDeg = spec.Lean or 0
@@ -275,7 +292,7 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		for _, part in drawn:GetDescendants() do
 			if part:IsA("BasePart") then table.insert(parts, part) end
 		end
-		lookPaint.Paint(parts, wanted.Model, wanted.Picks)
+		lookPaint.Paint(parts, wanted.Model, wanted.Paints)
 	end
 
 	vide.effect(function()
@@ -283,14 +300,14 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		vide.untrack(function()
 			clear()
 			if not current then return end
-			local frame, center = stand(current, leanDeg, aspect)
+			local frame, center = stand(current, leanDeg, aspect, spec.Drop)
 			rest, pivot, up = frame, center, current.Up
 			aim()
 			local light = frame:VectorToWorldSpace(KEY_LIGHT)
 			for index, viewport in frames do
 				viewport.LightDirection = light
 				local copy = current.Model:Clone()
-				hideTwins(copy)
+				GunPicture.HideTwins(copy)
 				copy.Parent = viewport
 				copies[index] = copy
 			end

@@ -36,9 +36,6 @@ export type TBoard = {
 	-- The period on show (1 AllTime, 2 Weekly, 3 Daily) and when it was picked.
 	Period: Source<number>,
 	PickedAt: Source<number>,
-	-- Whether the board is drawn as awake (a player near it), and when it woke: its tabs come in, its rows deal in.
-	IsAwake: Source<boolean>,
-	WokeAt: Source<number>,
 	-- When the rows on show were dealt in.
 	DealtAt: Source<number>,
 	-- Each period's rows (nil until read) and where this player stands on it.

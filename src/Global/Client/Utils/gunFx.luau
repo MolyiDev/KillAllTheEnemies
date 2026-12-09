@@ -20,8 +20,7 @@
 -- arc GunsCore.Lob traced, throws the kit's `Bounce` burst where it bounces, and blows where the arc ends.
 --
 -- Bullets are GlobalClient/Utils/motorParts, bricks and casings GlobalClient/Utils/thrownPieces: nothing here is simulated by the
--- engine; Step works out where each one is and writes its joint. Multi-part bullets, Orbit parts and streaks are drawn
--- only by the benches' losing looks (SetBullet, pistolBenchLooks) and go with them.
+-- engine; Step works out where each one is and writes its joint.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
@@ -40,7 +39,7 @@ local Effects = ReplicatedStorage:WaitForChild("Effects")
 
 local gunFx = {}
 
--- What thrown bricks and casings land on; nil is Workspace.Arena. The bench sets its own while it stands.
+-- What thrown bricks and casings land on; nil is Workspace.Arena. The lobby's range sets its own.
 gunFx.FloorParams = nil :: RaycastParams?
 -- Told of every blast drawn (where, and its radius in studs): the owner shakes the view by how near it is.
 gunFx.OnBlast = nil :: ((at: Vector3, radius: number) -> ())?
@@ -712,8 +711,6 @@ type TFlight = {
 
 local random = Random.new()
 local flightParts = motorParts.NewPool("GunFxShots", Tune.FLIGHT_PARTS)
--- A bench's bullets, in a pool of their own so a bench's flights never take the game's guns' parts.
-local benchParts = motorParts.NewPool("GunFxBenchShots", Tune.FLIGHT_PARTS)
 local pieces = thrownPieces.NewPool("GunFxBits", Tune.PIECE_PARTS)
 pieces.Landed = thrownPieces.BrickLanded
 local casings = thrownPieces.NewPool("GunFxCasings", Tune.CASING_PARTS)
@@ -745,15 +742,6 @@ local tints: { [number]: ColorSequence } = {}
 local darkTints: { [number]: ColorSequence } = {}
 local burstsThisFrame = 0
 local warned: { [string]: boolean } = {}
-
--- Stands `look` for `kit` (its templates at ReplicatedStorage.Effects.<kit>): a bench showing a look the game does
--- not draw.
-function gunFx.SetLook(kit: string, look: TLook)
-	-- The same look again keeps the kit and the bursts it has made.
-	if LOOKS[kit] == look then return end
-	LOOKS[kit] = look
-	kits[kit] = nil
-end
 
 -- The kit `gun` is drawn in, by how it fires: pellets are a spread (pink), a bullet through LINE_PIERCE bodies a line
 -- (violet), a shot every STREAM_INTERVAL or faster a stream (red), the rest single shots (gold). A special weapon
@@ -1036,18 +1024,6 @@ local function kitOf(name: string): TKit?
 	end
 	kits[name] = built
 	return built
-end
-
--- Bench only (VFX.md 1): the kit `name`, drawn as `baseName`'s with its bullet read from `bullet` (a Folder laid out
--- like a kit's `Bullet`) and `numbers`. Put up again, a bench keeps what it read: a trail's attachment is a clone.
-function gunFx.SetBullet(name: string, baseName: string, bullet: Instance, numbers: TBulletNumbers)
-	if kits[name] then return end
-	local base = kitOf(baseName)
-	if not base then return end
-
-	local kit = table.clone(base)
-	kit.Bullet = readBullet(bullet, nil, benchParts, numbers, 1)
-	kits[name] = kit
 end
 
 local function distanceFromCamera(at: Vector3): number
@@ -1969,7 +1945,7 @@ function gunFx.Step()
 	fadeVoices(now)
 	ejectDueCasings(now)
 	stepWisps(now)
-	-- Read each frame: a bench swaps the floor while it stands.
+	-- Read each frame: the range swaps the floor while it is drawn.
 	pieces.FloorParams = gunFx.FloorParams
 	casings.FloorParams = gunFx.FloorParams
 	thrownPieces.Step(pieces)

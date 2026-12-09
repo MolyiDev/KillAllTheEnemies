@@ -1496,8 +1496,8 @@ close-up): the user judges it against them.
   The fifth argument names the model (the gun's `ModelName`); `smooth` keeps its maps filtered. The file has the same shape as `4.rbxm`: `Frame` with
   `Muzzle`, `Body`, and `Spin` holding `Barrels` with the emissive mask at strength 0. No `IsPixelArt`: this sheet
   is meant to be filtered.
-- **The data file** (`src/Global/Data/Guns/HeavyMinigun.luau`, a new `EGunsIds` entry). A second gun in a tier needs
-  a `Price` above 0: `LoadoutCore` takes a tier's free gun as its starter, and two free guns would fight for it.
+- **The data file** (`src/Global/Data/Weapons/HeavyMinigun.luau`, a new `EWeaponsIds` entry). A second gun in a tier
+  needs a `Price` above 0: `LoadoutCore` takes a tier's free gun as its starter, and two free guns would fight for it.
 - **Its effects** are the Starter Minigun's kit under a look of its own (`gunFx`'s `HeavyMinigunFx`:
   `Templates = "MinigunFx"`), because where the casing leaves and where the flash sits belong to the model. Both are
   in the muzzle's space (+X the shooter's right, +Y up, +Z back along the barrel), in studs at the data's `Length`:
@@ -1516,7 +1516,7 @@ close-up): the user judges it against them.
   (`DatabaseService.Update`, put back before stopping), stood the body at `RangeCore.BOOTHS[1]`, `Four` tapped,
   `ButtonR2` held three seconds, and a client probe printed on change: the barrels turned, the spin's Start, Loop
   and Stop played, the heat rose to 18 and cooled. In the lobby `weapons give heavyminigun` owns it; in a match
-  `gun heavyminigun` holds it.
+  `weapon hold heavyminigun` holds it.
 - **A script cannot read `SurfaceAppearance.ColorMap`** ("lacking capability Plugin"): a probe that did threw every
   frame. Read `EmissiveMaskContent ~= Content.none` and `EmissiveStrength`, and wrap a probe's read in `pcall`.
 
@@ -2589,7 +2589,7 @@ cd Assets/models/GunSources/BlockyPack
 python3 bake.py PoisonFlask              # 104 triangles (Body), maps 126 x 63, Hands R(0.275, 0.527) Barrel 0.527
 blender -b --factory-startup --python export.py -- PoisonFlask
 python3 upload.py PoisonFlask
-./build.sh PoisonFlask                   # Assets/models/Guns/Epic/PoisonFlask.rbxm
+./build.sh PoisonFlask                   # Assets/models/Guns/Mythic/PoisonFlask.rbxm (Epic until 2026-12-09)
 python3 tools/ree/gunmeshes.py 96630171378668   # the mesh for ror and ree, from the repo root
 ```
 
@@ -2623,6 +2623,51 @@ python3 tools/ree/gunmeshes.py 96630171378668   # the mesh for ror and ree, from
 - **The back fit** (`backgunfits.sh` into a scratch copy, this gun's block alone put back): it converged with no lean
   or roll to correct (seen down its belly nearly as wide as tall: ratio 1.04). Not looked at on a body
   (`backgunall.sh`).
+
+### Five potions, one mesh (the Potion Flask, 2026-12-09)
+
+Renamed the **Potion Flask** and made the Witch's tier 1 **Mythic** (built into `Assets/models/Guns/Mythic/`): each
+throw is one of five potions, and the flask in the hand shows which. The generator paints five pictures on the one
+layout (`POTIONS`: a ramp, a symbol and a glow tint each; `PoisonFlask_<potion>_texture.png` beside the poison's own
+`PoisonFlask_texture.png`, whose pixels did not change):
+
+- **The liquid** is the potion's own six-tone ramp on the same tones' places as the poison's, so the poison's one
+  emissive mask lights every picture (checked: all 2,024 lit pixels map tone for tone).
+- **The symbol** is stamped on the tag and pressed into the wax top (first person looks down on it): the skull
+  (poison), a snowflake (frost), a flame (fire), a steep bolt (shock: at 45 degrees it read lying down on the tilted
+  tag) and an almond eye round its pupil (curse: as rings it read as a target, with lashes as a bug). Each fits the
+  skull's grid (9 wide), and `check_marks` reads each back off both faces. The wax, glass, rope and cork stay as they
+  are on all five.
+- **Shipped as twins of the Body** (BlockyPack's `variants`, extended): `variant_pieces` naming `Body` makes
+  `BodyFrost`, `BodyFire`, `BodyShock`, `BodyCurse` beside `Body`, the same mesh in its own colour map, the shared mask
+  and its own `EmissiveTint` (`variant_tints`, bake.json `VariantTints`), `Transparency = 1`; FlaskController shows one
+  at a time. The Shark Launcher's piece twins built the same as before (its model's tree diffed unchanged).
+- Renders: `PoisonFlask/preview/potions.png` (standing, tag toward the eye), `potions_above.png` (first person's look
+  down on the wax) and `potions_small.png` (both at about the size the game draws them, where the symbols were judged).
+
+```sh
+cd Assets/models/GunSources/PoisonFlask && python3 make_poisonflask.py preview
+cd ../BlockyPack && python3 bake.py PoisonFlask && python3 upload.py PoisonFlask && ./build.sh PoisonFlask
+```
+
+| Potion | Colour map | Glow tint |
+| --- | --- | --- |
+| Poison (`Body`) | Image 107605531020006 | (150, 255, 60) |
+| Frost (`BodyFrost`) | Image 125503704653842 (Decal 131520865912450) | (150, 220, 255) |
+| Fire (`BodyFire`) | Image 140039841827556 (Decal 80010931437513) | (255, 130, 40) |
+| Shock (`BodyShock`) | Image 92209153222872 (Decal 116924930668714) | (255, 236, 90) |
+| Curse (`BodyCurse`) | Image 71146285048634 (Decal 132522527357853) | (190, 90, 255) |
+| Mix (`BodyMix`, shown at rest) | Image 129744541798985 (Decal 127363145371373) | (255, 236, 250) |
+
+**The mix is its look at rest** (2026-12-09, so the weapons screen shows it multicoloured): a sixth picture,
+`PoisonFlask_mix_texture.png`, the liquid in five wavy bands top to bottom Fire, Shock, Poison, Frost, Curse (a fifth of
+its rows each, the edges two waves round the four sides, dithered a pixel where two meet), each pixel the poison's own
+tone in its band's ramp so the one mask still fits (checked: 2,024 lit pixels, none off-tone, all five bands lit); a
+five-pointed star on the tag and the wax; its glow near white, so each band glows its own colour. guns.py
+`shown_variant="mix"` (bake.json `ShownVariant`) makes build_rbxm show `BodyMix` and hide `Body`; the four potions
+stay hidden. Rendered beside the five in the same three sheets.
+
+Not seen in Studio or ror yet: judged from `bbrender` sheets only.
 
 ## 28. A staff of ours in the pack's kit (the Lightning Staff, 2026-12-02)
 
@@ -5067,7 +5112,7 @@ python3 tools/ree/gunmeshes.py 120751538239397 117979184526765 87258762066136   
   `y` through its hinge, which the build writes as the piece's `Pivot` with its X the hinge's axis) and `Spin` (the
   crystal). `"Jaw"` joined `GunsCore.PIECES`, so `buildGunTool` puts it on a Weld of its own; `SkullStaffController`
   turns it (Animations.md 42), and first person's copy mirrors it as it mirrors every posed tool's Welds.
-- **Its data** (`Data/Guns/SkullStaff.luau`, `EGunsIds.SkullStaff` 51): Hold `"Skull"` (a `Tip` at the fangs:
+- **Its data** (`Data/Weapons/SkullStaff.luau`, `EWeaponsIds.SkullStaff` 51): Hold `"Skull"` (a `Tip` at the fangs:
   `buildGunTool`), Spell `"Skulls"`, `Bundle` `"Lich"` (the Lich bundle's in `ShopCore`, in the Eye Book's place),
   `Kinds` `{ "Arcane" }`, Length 9.
 - **Its back fit** is measured (`backGunFits`: lean 0, ratio 1.49, near -0.568), and its store icon is drawn from the
@@ -5325,7 +5370,7 @@ python3 gargoyle.py looks      # GargoyleLooks.bbmodel alone
 - **The bosses' look** in five materials on one 256 map: a cool grey stone, a darker slate (the plinth, the wings'
   skin), a pale stone on everything that ends in a point (horns, tusks, teeth, claws, spikes), dark in the sockets
   and the mouth, and ONE glow, amber (PlanAbilities.md proposed it: violet is the Lich's, red the Witch's, green
-  the Bog Monster's): the eyes, the throat behind the teeth, the **Stone Heart** (a cut gem standing in the
+  the Mandrake's): the eyes, the throat behind the teeth, the **Stone Heart** (a cut gem standing in the
   breastbone: the class's passive is named for it), and the ward stone in each face of the pedestal.
 - **11.6 studs tall, 9.1 wide across its mantled wings (7.9 at the knees), on a pedestal of 4 x 4** (two nav cells a
   side) 3.4 tall. Awake its wings are 17.6 across. (Round 6's wings: 12.1 tall, 8.9 wide, 18.6 awake.)
@@ -6134,7 +6179,8 @@ order, the arms hung, at 45 and held out level for a gun):
 
 Every piece of equipment, the Witch Hat and the champions' crowns (the user's, 2026-12-07: "just like all the other
 accessories"; each still comes in its board's colour) take the COLORS pass's swatches; the class marks (no look, no
-save) do not. PlanColors.md has each model's slots and the system; this is what a new worn model needs, learned on
+save then) did not, until the Minotaur's Horns and Bull Tail, the Lich Crown and the Stone Wings, cosmetics since the
+rework (2026-12-08; a cosmetic's glow that drives effects is named by `TCosmetic.Glow`). PlanColors.md has each model's slots and the system; this is what a new worn model needs, learned on
 eleven pieces in one day.
 
 **A new piece or cosmetic, paintable from the start:**
@@ -6420,7 +6466,9 @@ hold/check.sh                           # preview/hold_third.png, hold_first.png
   foam, 10 blocks, bars and skids on the keel. It is over twice the tier's other guns in triangles (the Harpoon Gun
   bakes to 574): to be weighed when it is baked.
 - **Five groups**: `Body`; `Ram` (the plate and its rod: it punches `RAM_SLIDE` forward, the rod's end still in the
-  cylinder); `Shark` (what leaves) and, inside it, `Jaw` (the lower jaw with its teeth and tongue, about `HINGE`: it is
+  cylinder: the ram moves whole, so the rod runs back inside the cylinder as far as its last band, 0.75 of it still in
+  punched out, and `check_shape` holds it there; at 0.5 the punched ram read as come off the cylinder, 2026-12-09);
+  `Shark` (what leaves) and, inside it, `Jaw` (the lower jaw with its teeth and tongue, about `HINGE`: it is
   open `JAW_OPEN` in the file) and `Tail` (the ring, its studs and the fin, about `TAIL_PIVOT`: the ring is wider than
   the stalk, so it hides the joint however the tail swings). Two clips to look at in the Animate tab: "shot" (the ram
   punches, the shark goes with it and on over the ramp with its jaws snapping shut, the ram comes home, the next
@@ -6807,3 +6855,941 @@ python3 upload.py Boulder BoulderSmall
   Body and 37 pieces; BoulderSmall 18), both synced into the Lobby's Studio by Rojo, held and thrown at the range in a
   playtest (VFX.md 81). Not checked in the engine: how the mask glows (ror draws none) and the pieces' cost in a crowd
   of throwers.
+
+## 68. A plant that snaps, in four levels on one skeleton (the Mandrake's Spitter Pod, 2026-12-08): rigged and uploaded 2026-12-08 (section 71)
+
+The Mandrake's turret (PlanAbilities.md, "Mandrake": E, the Spitter Pod) and its three upgrades, built by
+`Assets/models/Abilities/SpitterPod/pod.py` on the statue's kit (section 57, imported with the giant skeleton's) from
+four pictures the user sent (a barrel cannon wound in vines on vine legs with a flower behind it, a toothed flower on a
+thorny stalk with buds, a plum flytrap head with fangs over big leaves, a gourd with a jagged mouth in thorny vines)
+and "make it how you think it would best for the style of the game ... the most satisfying and juicier it can be".
+**Round 2 is what is on disk** (round 1 sent back the same day: teeth through the other jaw, and "make sure it's the
+most optimized it can be"; below). PlanAbilities.md asked for three looks to pick from first; the user's brief asked
+for the model and its upgrades, so this is one look taken through all four levels.
+
+```sh
+cd Assets/models/Abilities/SpitterPod
+python3 pod.py            # SpitterPod1..4.bbmodel (a level each, a group a bone), SpitterPodLevels.bbmodel (the four
+                          # side by side), tex/ (ONE colour map and glow map for all four), rig.json (each level's
+                          # bones); prints every level's numbers in every pose, exits 1 on flicker, a point not in
+                          # its seat, a face with three corners in a line, a piece that changes shape with a pose
+                          # or a tooth through the other jaw
+python3 pod.py preview    # the same, and preview/*.png (views.py: no Blockbench needed), about 50 s
+POD_PIECES=1 python3 pod.py   # also each piece's triangles
+```
+
+### What it is
+
+- **The bosses' look** in six materials on one 256 map shared by the four levels: a deep green (the stalk, the
+  roots), a lime green (the leaves, the sepals), ONE plum for the bulb and the head (the monsters are green: the head
+  is what a player finds in a crowd), a pale thorn on everything that ends in a point (beak, teeth, crest, thorns),
+  dark in the mouth, and ONE glow, the bog's sap (PlanAbilities.md keeps green for the Mandrake).
+- **A bulb half under the floor** in a rosette of sepals, with roots that arch out of it and back into the floor like
+  legs (the first picture's); **a stalk of two stretches**, each standing in the cup of the one under it, leaning back
+  and then forward; **a head carried out over the front**: two jaws, the upper ending in a hooked beak, fangs outside
+  the lip, a pool of sap glowing in the mouth, and behind it a frill of petals (the flower of the first two pictures).
+- **What a level adds** (`LEVELS`: one table of numbers a level):
+
+  | Level | Size | Tall | Triangles | Adds |
+  | --- | --- | --- | --- | --- |
+  | 1 Sprout | 0.74 | 3.9 | 226 | a small head with a beak and five teeth a side, two leaves, four sepals |
+  | 2 Snapper | 0.83 | 5.5 | 309 | two roots, a long fang a side, a frill of 3 petals, a sac of sap a side, thorns on the stalk |
+  | 3 Maw | 0.92 | 6.3 | 426 | a third root, a fifth sepal, a bowed stalk, 5 petals, a crest of 2, two sacs a side, a chin thorn |
+  | 4 Devourer | 1.0 | 7.1 | 498 | 7 petals, a crest of 3, three sacs a side, two buds on tendrils with a drop of sap each, two chin thorns |
+
+  More glow every level: only the mouth at level 1, then the sacs, then the buds. A player is 5 studs: a pod's head
+  is over a crowd from level 2.
+
+### Built to be drawn many times
+
+- **One skinned mesh a pod, every piece rigid on one of 7 bones**: `Root` (bulb, sepals, roots, the stalk's sleeve),
+  `Stalk1`, `Stalk2`, `Head`, `Jaw`, `Leaf_L`, `Leaf_R`. A pod aims by turning `Stalk1` in the sleeve (`yaw` in a
+  pose), so the roots and sepals stay where they are.
+- **One skeleton for the four levels, grown**: a level's pivots are the first's times its size (`k`), so a clip that
+  only turns bones plays on each. **A slide is in studs**, so the two that slide (`Sprout`, `Wither`) are baked a
+  level, or every level is built at one size and sized once as it is made: to settle with the rig.
+- **Triangles**: 226 / 309 / 426 / 498, inside the plan's "about 250" to "about 500" (a zombie is about 500). The
+  first build was 419 / 502 / 619 / 714 and round 1 was shown at 272 / 355 / 467 / 585. Where they went:
+  - **The mouth has no plates**: the jaw's faces that look up and the pod's that look down are drawn dark (a block's
+    `inner`: a face's material by the way it looks), where a palate, a tray and their edges were 28 triangles.
+  - **Faces nothing looks at are left out** (`hide_unseen`, a block's `drop`): a stretch's foot and the neck's end
+    (inside the cup under them), a leaf's root (inside the bulb it turns in), the underside of a sepal's first stretch
+    (it falls away from the bulb, which is behind it), a face of the root's with every corner under the floor.
+  - **Fewer stations**: the pod is a point, two stretches and the beak (a station on its snout gave 14 triangles and
+    no shape a match shows), the jaw two stretches with a keel, the bulb two stretches (five corners at levels 1 and
+    2), a root three-sided with its ridge up, a bud three-sided, the stalk four-sided at every level.
+  - **Every tooth is three faces** (the level 4 fang's waist was 6 more a side).
+- **What is not cut, and why**: a stretch's cup (it is the join the user looks at), the two leaves' bones (they are
+  the unfurl and the sway: without them it is 5 bones), the undersides of the leaves, roots and petals (seen from the
+  floor and from behind). `POD_PIECES=1` prints where the rest is: at level 1 the pod is 35, the jaw 26, the bulb and
+  sleeve 33, the stalk 36, the sepals 28, the teeth 30.
+
+### No tooth goes through the other jaw (the user's, round 2)
+
+"Some teeth go through the mouth like 'Upper Teeth L / R'." At rest the upper teeth, the fangs and the lower teeth
+were all in the other jaw, at every level, and the build said nothing: `crossings` leaves out a bone and the one it
+hangs from, and the jaw hangs from the head (the same hole let the Grasp's claws through their joints, section 44).
+
+- **The upper teeth hang OUTSIDE the lower jaw.** The jaw's outline is the upper lip's own, drawn in by `JAW_IN`
+  (0.28: more than a tooth is thick with its set-in), and it turns about x, which leaves that clearance as it is at
+  every angle: rest, thrown wide, shut.
+- **The lower teeth stand inside the upper row and are no taller than the room the jaws leave them at rest**
+  (`room(z)`; a level writes each as a share of it), so the row grows toward the front, where the jaws stand furthest
+  apart. The jaw hangs 16 degrees at rest (13 before), which also shows more of the sap. Shut, the lower teeth are
+  inside the pod, where nothing shows them.
+- **`bites()` fails the build** on a tooth of either jaw in anything of the other at rest, spitting and aiming, and
+  on an upper tooth in the jaw when shut (the `Shut` pose). Run on round 1 it named every pair the user saw.
+- The sap's pool is narrower with the jaw (inside its teeth) and as tall at its front as the room there.
+
+### Connected
+
+- **Stacks**: the bulb, each stretch of the stalk, the pod, the jaw and a root are stretches that share rings; the
+  sleeve is the bulb's own top ring carried on to a lip.
+- **A cup where a bone turns**: `Stalk1`'s foot is inside the sleeve, `Stalk2`'s inside the first's cup, the head's
+  neck (a knob) inside the second's.
+- **A seat**: every sepal, root, petal, tooth, thorn, sac, crest spike and tendril stands IN a block of its own bone
+  (`check_seated`). The leaves are on bones of their own and start inside the bulb's shoulder.
+
+### It grows with no Size write
+
+The `Bud` pose (PlanAbilities.md's spyglass): each stretch slid down into the one under it (`Stalk1` 1.55 studs of
+the first size, `Stalk2` 1.6), the head on top nose up, the leaves folded up round it. It is built for every level to
+prove the pieces do it (no piece changes shape: `bent`), and it is **rough**: the leaves are 0.22 to 0.43 inside the
+pod, the head stands proud of the bulb and at level 4 the frill sticks out behind. It is a moment of a clip, to be
+authored with `Sprout` (the root can also start lower and the head turned).
+
+### Checked, and not
+
+- Checked: the build's checks at every level in `Grown`, `Bud`, `Spit` (jaws at 50 degrees), `Aim` (the stalk
+  turned 65 degrees) and `Shut`: no flicker, every foot seated, no face with three corners in a line, no piece that
+  changes shape, no tooth through the other jaw; no pieces of different bones through each other in `Grown`, `Spit`,
+  `Aim` or `Shut`. `preview/`: `levels` (the four
+  beside a player, with `levels_front`, `levels_side`, `levels_behind`), `hero`, `views`, `head` and `head_1` (rest,
+  spitting and shut, from the front, the side, below and behind), `base`, `joins` (each cup, the neck with the frill off),
+  `poses`, `match` (from behind a player, as its owner sees it). Two Blockbench tabs loaded and counted against their
+  files (`SpitterPod4`: 42 meshes, 425 faces; `SpitterPodLevels`: 123 and 1,200) and a picture of the active view there
+  close on the level 4 mouth: the upper teeth outside the jaw, no black face.
+- Not checked: the joins close up in Blockbench itself; anything in the engine; the glow (drawn only offline). The
+  user's own tab (unnamed, empty) was left open.
+
+### What is left
+
+- The user's word on the look (and whether they still want other looks beside it), the sacs (they read a little as
+  eyes: a plant has none, and they say which way the head looks), the back (its owner stands behind it and sees the
+  frill's plain backs and no glow below level 4).
+- The rig as one skinned mesh a level and the clips (`Sprout`, `Idle`, `Spit`, `Hurt`, `Wither`, the mouth's `Bite`),
+  the root of the giant mouth, the worn moss and vines (PlanAbilities.md's order of work). The seed is section 69.
+
+## 69. A seed about to burst, drawn from the pod's own colour map (the Spitter Pod's seed, 2026-12-08): uploaded 2026-12-08 (section 71)
+
+What the Mandrake tosses (PlanAbilities.md, "Mandrake": E): `Assets/models/Abilities/SpitterSeed/seed.py`, on
+the pod's kit (section 68, imported with the statue's and the giant skeleton's), from seven pictures the user sent (a
+glowing seed in the dirt with a sprout and two leaves, a plum seed split down a seam with a shoot and tendrils, an egg
+in a thorny vine ring, three crystals wound in vines with leaves behind, a thorned fruit under a flower) and "make it
+how you think it would best for the style of the game ... the most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/Abilities/SpitterSeed
+python3 seed.py            # SpitterSeed.bbmodel (a mesh a piece, one group); prints its numbers, exits 1 on flicker, a
+                           # foot not in its seat, a face with three corners in a line or a count over BUDGET
+python3 seed.py preview    # the same, and preview/*.png (views.py: no Blockbench needed)
+```
+
+### What it is
+
+- **The pod's own materials, off the pod's own colour map** (`pod.MATERIALS`, `pod.lut_uv`: the seed has no texture
+  of its own, so in the game it is the pod's material): the bulb's plum for the husk (the bulb is the seed grown), the
+  sepals' lime for the cap, its sepals and the leaves, the stalk's deep green for the vine, pale thorn on what ends in
+  a point, dark in the cracks, and the sap, the one glow, in the cracks and the bud.
+- **A husk of three lobes that has split at the waist**: three cracks, shut at both ends and 24 degrees wide at the
+  waist, each a lens of sap between dark walls (a lobe's faces that look along the husk are drawn `dark`), wound 48
+  degrees round the seed from end to end as a drill's flutes are.
+- **A pale point** for its lower third: it flies point first and is what goes into the floor.
+- **A thorny vine wound once round the waist against the cracks' turn**, across all three (it is what still holds
+  the husk shut), three thorns hooked back as barbs; it leaves the husk at the shoulder and ends in a crook of five
+  stretches with a bud of sap hanging from it.
+- **A cap, a sepal down each lobe's shoulder and two seed leaves**, one longer than the other. What the thrower sees
+  as it flies away is the crown: leaves, the crook's light, the cracks either side.
+- **Size** (`K`, 0.8): 1.7 studs from point to leaves, its body 0.77 across (a hand is 1, the Healing Potion 2 long,
+  the level 1 pod's bulb 1.9 across).
+- **One rigid part**: no bone, nothing that moves. 14 meshes in Blockbench (`Point`, `Husk 1..3`, `Sap 1..3`, `Cap`,
+  `Sepals`, `Vine`, `Thorns`, `Bud`, `Leaf 1..2`) in one group.
+
+### Its count
+
+**166 triangles** (`BUDGET` 170, which fails the build): the vine 57, the husk 42 (18 of them the cracks' walls), the
+sepals 12, the thorns 10, the bud 9, a leaf 9, the point 6, the cap 6, the sap 6. PlanAbilities.md's table said
+"about 24", written before any picture of it: 24 is an eight-sided bead with a leaf. Counted as section 58 says a thing
+that flies is: a handful are out at once (a throw a second a player), against the rocket's 44, the flaming skull's
+392 (fifteen flying) and the level 1 pod's 226.
+
+- The first build was 142 and read worse: a vine sunk a fixed depth (its sides met the husk in ragged lines), a
+  crook of three straight stretches, a plain cone for a cap.
+- What the triangles are not spent on: the vine's base (inside the husk: culled), a lobe's inner faces (a lobe's
+  outline goes to the axis, so it has none), a crack's sap (one triangle a stretch: the wedge's sides are inside the
+  lobes either side).
+
+### Connected
+
+- **One stack**: the point, the lobes and the cap share rings (two lobes meet on a shared edge where a crack is shut).
+- **The vine lies on the husk's own facets** (`column`, `bar`'s `lying`): its path goes from one corner line of the
+  husk to the next (a lobe's middle, the middle of a crack), so each stretch runs along a facet, and each ring's two
+  base corners are put ON the husk by measuring it (`on_husk`: straight out from the axis to the first block), 0.02
+  under. Over a crack they are on its sap, so the vine plugs the crack it crosses and nothing is seen under it. Its
+  foot is a point inside the husk (`check_seated`).
+- **Seats**: a thorn stands in the vine's ridge, a sepal's foot is inside the cap's rim, a leaf's root inside the
+  cap; the bud is the crook's own last ring carried on to a girdle and a drop.
+
+### What its rounds taught (all my own, before it was shown)
+
+- **A bar sunk a fixed depth into a faceted body meets it in a ragged line**; with its base corners measured onto the
+  body the line is the bar's own edge.
+- **A twisted ring makes every facet two triangles**, so anything laid "along a facet" is laid along the corner
+  lines, where the two agree.
+- **A convex cap cannot drape**: a rim point lower than the ring it closes pulls the cap's faces inside the
+  shoulders under it. What hangs down a shoulder is a piece of its own (the sepals).
+- **Sized beside what it becomes**: the first build (`K` 1) stood as wide as the level 1 pod's bulb.
+- **A thing's glow is checked from where its thrower stands** (`preview/thrown.png`): the bud is on the crown's
+  side for that.
+
+### Checked, and not
+
+- Checked: the build's checks (no flicker, every foot seated, no face with three corners in a line, under BUDGET).
+  `preview/`: `hero`, `turn` (six sides, from under, from over, straight down and up), `joins` (a crack, the vine,
+  the cap from both sides, the point, the crook), `size` (in a hand, on its point beside a player and the level 1
+  pod), `hand`, `flight` (five moments of a lob, from the side), `thrown` (a match's camera over the thrower's
+  shoulder, 6, 14 and 26 studs off), `landed`. Loaded into Blockbench as the tab `SpitterSeed` and counted against
+  its file (14 meshes, 160 faces), looked at from the front above and from behind below: no black face, no hole.
+- Not checked: anything in the engine; the glow (Blockbench lights the sap as paint, so the cracks are olive
+  there: the offline pictures draw it lit); a hold (how the hand carries it is the throw's clip).
+
+### What is left
+
+- The user's word on the look.
+- Into the game: one MeshPart on the pod's SurfaceAppearance (the pod's colour and glow maps), with the pod's upload.
+  Its flight (point first, a spin about its length would turn the cracks as a drill), the landing (the point into
+  the floor, the crown quivering, `brokenFloor`, then the bud) and what becomes of the husk are the kind's and the
+  effects'.
+
+## 70. A root that hooks a monster, one rigid part that comes out of the floor whole (the Mandrake's roots, 2026-12-08): uploaded 2026-12-08 (section 71)
+
+What bursts up under a monster and hooks it for the Mandrake's giant mouth (PlanAbilities.md, "Mandrake": Q):
+`Assets/models/Abilities/BogRoot/root.py`, on the pod's kit (section 68), from four pictures the user sent (twisted
+brown roots with moss on their tops and fingers at their ends, sculpted roots swollen at the base and ending in curls,
+a thorny plum bush of curls, grey thorned curls of every size) and "make it how you think it would best for the style
+of the game ... the most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/Abilities/BogRoot
+python3 root.py            # BogRootCrook.bbmodel, BogRootClaw.bbmodel (a look each: a mesh a piece, one group),
+                           # BogRoots.bbmodel (the two side by side), tex/ (ONE colour map and glow map for both);
+                           # prints each look's numbers, exits 1 on flicker, a foot not in its seat, a face with
+                           # three corners in a line, a root through itself or a count over its budget
+python3 root.py preview    # the same, and preview/*.png (views.py: no Blockbench needed), about 25 s
+```
+
+### What it is
+
+- **Bark, the one colour the pod does not have** (`#a0633a`, its shadow the pod's plum, its light gold): the monsters
+  are green and the pod's head plum, so a root is what a player finds between the two. On it the pod's own colours:
+  moss (the leaves' lime) on the bark's faces that look up, pale thorn on everything that ends in a point, dark in a
+  crack, and the sap, the one glow. Its colour map is its own (`tex/BogRoot_color.png`, five columns): the pod's map
+  was left as it is.
+- **Wound as a rope**: a stack of four-cornered rings, each turned 24 degrees on the one under it, its corners at four
+  distances from the middle (`corners`), so the ridges run round it as grain and every side is two triangles that
+  catch the light apart. It leaves the floor as thick as a leg (1.4 studs across), sways side to side as it climbs
+  and tapers to a pale claw.
+- **Thorns hooked back toward the floor**, as barbs (the pod's `spike`), bigger low and smaller toward the curl.
+- **A crack of sap**: where it runs, a stretch is two halves that meet in the plane through the root's middle line
+  and the crack's; the sap is a ridge between them, a little under where the bark was, so each lip shows a step of
+  dark wall. The Crook has two, on opposite sides (the trunk, the arch), so it glows from every side but straight
+  behind.
+- **Two looks from one table** (`LOOKS`):
+
+  | Look | Over the floor | Triangles | What it is |
+  | --- | --- | --- | --- |
+  | Crook | 6.4 | 159 | the hook: up past a body's head, over it and down its back in a curl, its claw between the shoulders; a lesser root off its back curling the other way |
+  | Claw | 3.8 | 77 | the talon: short and fat, a quarter of a ring; holds nobody: what stands round the mouth, and the cheap one |
+
+  A third, a Coil wound once and a quarter round a body, was built and dropped: at 50 degrees a stretch a helix
+  reads as a zigzag, and enough stretches for a spiral cost more than the Crook.
+- **Its count against the plan's "about 50"** (written before any picture, as the seed's 24 was): 50 is a
+  three-sided bar with three thorns. A ring of thirty Crooks is 4,800 triangles for about two seconds, nine or ten
+  zombies' worth; the Claw at 77 is there for the far ones and the low tiers.
+
+### One rigid part that still reads as growing
+
+No bones: a few dozen are out at once for a second or two, pooled, and a plain MeshPart is the cheapest thing to place.
+So each look is a shape that can come out of the floor whole (`preview/burst_*.png`, `views.burst_of`):
+
+- **The Claw swings up about the middle of its own arc**, which is at the floor in front of it: its point breaks the
+  floor first and the rest follows it round, the hole staying where it is.
+- **The Crook is screwed up**: up along its own trunk while it turns 150 degrees about the upright through its foot,
+  so its curl comes round the body's side and over it. Rising straight, the arch went through the body it was to
+  hook; tipped onto it from behind, the claw went through its chest. The screw was searched for (turn, lean, when the
+  rise ends): the bark is 0.24 studs in the stand-in's arm at worst, the thorns and the claw are meant to prick.
+- **What a root is for decides where it stands**: the Crook's foot is on the mouth's side of its monster and its
+  curl goes over the monster's back, so dragging the root to the middle pulls the body with it (`preview/match.png`:
+  the ring is fingers closing). The plan's Beam from the hole to the body is then not needed; that is the kind's
+  to settle.
+
+### Connected
+
+- **One stack**: the root's stretches share rings, each ring in the plane that halves its bend; the claw is the last
+  ring carried to a point.
+- **A cracked stretch's two halves share a whole face** (the plane through the middle line and the crack), so they
+  are one solid; the crack's way at each ring is worked out to lie in that plane (`trunk`), or the two halves would
+  meet in a twisted seam. The sap's sides are inside both halves.
+- **Seats**: a thorn stands in the bark (`check_seated`), the lesser root's foot is inside the trunk.
+
+### What its rounds taught (all my own, before it was shown)
+
+- **A face is a crack's wall because it reaches the root's middle line**, never because of the way it looks: painted
+  by direction, the bark beside the crack went dark too and the sap looked sunk in a black trench.
+- **Sap under the lips is seen only from straight in front.** As a ridge up to where the bark was it is seen from
+  either side.
+- **A thin offshoot reads as a wire handle.** It leaves the root nearly as thick as the root's own end (0.36) and
+  tapers.
+- **A root is one bone, so `crossings` asks nothing of it**: `tangles` asks every piece against the ones that are
+  not its neighbours along the root, and `held` against the stand-in body where the root holds it.
+
+### Checked, and not
+
+- Checked: the build's checks for both looks (no flicker, every foot seated, no face with three corners in a line,
+  nothing through itself, under budget; nothing but thorns and the claw in the held body). `preview/`: `hero`, `set`
+  (beside a player), `hooked` (the Crook on a body from three sides), `turn_crook` and `turn_claw` (six sides, from
+  under, from over, straight down and up), `joins` (both cracks, a thorn's seat, the offshoot, the claw),
+  `burst_crook` and `burst_claw` (six moments out of the floor, the bark's depth in the body on each), `match` (a
+  ring of thirteen round the middle from over a player's shoulder). Loaded into Blockbench as the tab `BogRoots`
+  and counted against its file (9 meshes, 234 faces, each look's bounds the generator's), looked at from two sides:
+  no black face, no hole.
+- Not checked: anything in the engine; the glow (Blockbench lights the sap as paint); the burst as motion (five
+  still moments, not a film); a body other than the 5-stud stand-in (a bigger or smaller monster wants the root
+  sized, in a few steps: `kitLayers.PlaceSized`).
+
+### What is left
+
+- The user's word on the look, on bark against the pod's green, and on whether both looks stay.
+- Into the game: a MeshPart a look with its own SurfaceAppearance, the burst and the drag as the kind's code, the
+  floor breaking round the foot (`brokenFloor`).
+
+## 71. The Mandrake's models into the game (sections 68 to 70, 2026-12-08): uploaded and in the game
+
+`ReplicatedStorage.Models.Bog` (`Assets/models/Abilities/bog_models.rbxm`, mapped in all three project files and put into
+each Studio by `SpitterPod/put_model.py`, as Rojo's live sync leaves a MeshPart blank): `Pod1` .. `Pod4` (one skinned
+MeshPart `Pod` on 7 unturned bones each, an Animator; 226 / 309 / 426 / 498 triangles), `Seed` (the pod's maps),
+`Pod1Overgrown` .. `Pod4Overgrown` (the same rigs on `SpitterPod/overgrown.py`'s recoloured map: a fiery head, emerald
+stalk, golden-lime leaves, gold thorns and sap, its glow gold at 2.6; built here because a runtime SurfaceAppearance
+takes no asset id: the ultimate's overgrown pods and its giant are these copies grown once with `ScaleTo`), `RootCrook`,
+`RootClaw` (their own maps), each rigid part with a `Pivot` Attachment at its generator's origin. The chain
+is the Gargoyle's (Animations.md 49 has the commands): `anim/build_rig.py` a level, `anim/export.py`,
+`anim/build_props.py`, `upload.py --go` (ids in `SpitterPod/fbx/ids.json`, the clips' in `BogCore.CLIPS`),
+`build_model.luau` (checks every bone unturned, Root at the origin, each prop where it was exported). The glow is the
+sap's lime at 1 on every SurfaceAppearance. The giant mouth is `Pod4` grown with `Model:ScaleTo(5)` once a pooled copy
+(its bones grow with it: checked in Studio). Not seen in the engine: the glow and the look (the MCP's capture draws a
+playtest's world black); the films drew the generators' own meshes (`Assets/effects/bog/make_bog_rig.py`).
+
+## 72. One of a kind, so built for a close look: the pod grown up, with a hollow mouth (the Mandrake's Giant Pod and Big Bite's head, 2026-12-08): rigged, uploaded and in the game the same day (Animations.md 50)
+
+The ultimate's giant (PlanAbilities.md, "Mandrake": Overgrowth) was the level 4 pod drawn 3.2 times, and Big Bite's
+mouth the same pod 5 times: 498 triangles with facets the size of a player. The user's brief: "bigger and more powerful
+than the others, you can be more freely with the polycounts because it will be only one of this, we will use the head
+for the bite ability ... the most satisfying and juicier it can be". `Assets/models/Abilities/GiantPod/giant.py`, on the
+pod's kit (section 68, imported with the statue's and the giant skeleton's).
+
+```sh
+cd Assets/models/Abilities/GiantPod
+python3 giant.py            # GiantPod.bbmodel (the plant, a group a bone, the overgrown colours), GiantPodHead.bbmodel
+                            # (the head alone, level, in the pod's plum: Big Bite's mouth), tex/ (two colour maps on
+                            # one layout, one glow map), rig.json; prints every pose's numbers, exits 1 on a failed check
+python3 giant.py preview [sheet ...]   # the same, and preview/*.png (views.py: no Blockbench needed), about 70 s
+GIANT_PIECES=1 python3 giant.py        # also each piece's triangles
+python3 unseen.py [faces]              # every face drawn as its own number from cameras all round, in six poses and the
+                                       # head's bite: the drawn faces nothing saw (what could still go), and the faces
+                                       # left out that a camera did see (holes: exits 1). About 4 minutes
+```
+
+### What it is
+
+The same species as the pods (a plum head with a hooked beak, fangs outside the lip, a frill behind it, a bulb in a
+rosette, sap that glows), 30 studs tall and 23 wide where the old giant was 24 tall and 22 wide: **1,460 triangles in
+82 pieces on 21 bones** (the head alone 746 on 10). Round 1 was 1,863 on 22 with a gullet; round 2, below, is what is on
+disk. `K` (2.3) grows the whole of it; its numbers are in the pod's own unit.
+
+- **A hollow mouth** (the part Big Bite opens at the camera): a lip of gum a side on each jaw, the palate sunk between
+  the upper two and a bowl between the lower two, dark at the throat, a wall behind the hinge on each jaw so no daylight
+  shows through the back, a pool of sap, a tongue on two bones with a drop of sap at its tip, and a second row of teeth
+  on the palate. 10 upper teeth a side (two fangs), 9 lower, 3 on the palate.
+- **Pincers** at the corners of the mouth, a bone each (`Mandible_L/R`): an arm in the head's colour out of the cheek
+  ending in a long pale hook. They close from the sides as the jaws close from front and back, so a bite shuts on its
+  knot from four sides.
+- **A hood**: two rings of petals (the inner shorter and lighter, the outer swept further back and tipped with thorns)
+  on three bones (`Frill_T`, `Frill_L`, `Frill_R`: a bone carries both rings of its part), turned about the collar
+  inside the skull. A heart of sap in the middle of its back, for the owner, who stands behind it.
+- **A trunk of three stretches** (`Stalk1..3`), thick (a first build at the pod's girth read spindly under the head), a
+  lighter belly (the faces that look forward take the leaf's colour: no triangles), a collar of six bracts at the first
+  two cups, thorns down its back.
+- **Two vines** off the bulb, two bones each, ending in a bud open round a drop of sap: the mortars its globs leave
+  from. They stand under 11 studs high and 9 out, **below everything the head sweeps as the trunk turns** (the first
+  ones, at 14 studs, were in the beak and the jaw with the trunk turned 70 degrees).
+- Four leaves on bones, six sepals, six roots arched like legs with a knuckle of sap each, thorns in three rows down
+  the skull, and **a neck that stands the head 2 studs forward of its joint**: with the skull straight over the joint
+  the open jaw's back corner was 0.46 studs in the neck at the roar's 60 degrees and 0.72 at the bite's 76 (measured:
+  a bone and the one it hangs from are left out of `crossings`, so the build said nothing); it is clear to 76 now.
+
+**Bones** (21): the pod's seven keep their names (`Root`, `Stalk1`, `Stalk2`, `Head`, `Jaw`, `Leaf_L`, `Leaf_R`), then
+`Stalk3`, `Tongue1`, `Tongue2`, `Mandible_L/R`, `Frill_T/L/R`, `Leaf_BL/BR`, `Vine_L1/L2/R1/R2`. The head hangs
+from `Stalk3` here, so the pod's clips are not this rig's: it needs its own set.
+
+**Two paintings of one layout** (8 materials on a 256 map: the pod's six, `gum` and `petal`): `plain`, the pod's own
+colours, for Big Bite's mouth among plain pods, and `overgrown` (`SpitterPod/overgrown.py`'s six and the two new ones),
+for the ultimate's giant among overgrown pods. One glow map for both.
+
+### No tooth through the other jaw, with a hollow mouth
+
+The pod's rule (section 68), kept by `bites()`, which also asks the tongue. The upper row hangs outside the lower jaw
+(`JAW_IN` 0.44, more than the lip is wide). The lower row and the palate's stand inside the hollow: a lower tooth is no
+taller than the room to the palate at rest (`room`), and shut the short ones are in the hollow for real, the tall ones
+inside the skull over it, where nothing shows them. **A lip is as wide as a tooth is deep measured across the lip, not
+along x**: where the snout narrows the lip runs at 30 degrees and a 0.3 lip was 0.26 across, so every tooth of the
+front half had its foot out of its seat.
+
+### Round 2: the gullet gone, and every triangle asked what sees it (the user's, 2026-12-08)
+
+"The 'Gullet' seems too goofy. Make sure it's the most optimized it can be." Round 1 hung a sac of sap the size of a
+player under the chin on a bone of its own: a glowing lemon. It is gone, piece and bone; the sap in the mouth and the
+tongue's tip are what glows there. Nothing was put in its place.
+
+**1,863 to 1,460 triangles with the look kept.** Where they went:
+
+- **The gullet**: 46.
+- **A petal, a leaf, a sepal grows from a POINT inside what it grows from** (`petal`'s `root`), not from a narrow first
+  station: the triangles between that station and the surface were the ones nothing saw (the survey named the outer
+  hood's, 18). About 115 over the hood, the buds, the leaves and the sepals.
+- **Three sides where four did nothing**: the roots (ridge up, as the pod's), the vines, the pincers. About 80.
+- **One shoulder a side on the skull, a V for the jaw's keel** (the pod's own sections): about 45.
+- **A collar's bract is one block**: 62.
+- **The lip flush with the skull**: its top face is then wholly under the skull and culled, 16.
+- **The tongue four-cornered**: 16.
+
+**`unseen.py` is how "most optimized" was checked, and it also found the cuts that were wrong.** It draws every face
+as its own number from cameras all round (far, close on the head, close on the base, down to a stud or two off the
+floor), in the build's four poses, two wide ones of its own (everything opened, everything slumped) and the head's bite,
+and lists the drawn faces no camera saw and the left-out faces a camera did see. What it caught:
+
+- **A foot left out as "inside the cup under it" was seen**: a cup's lip was level with the joint, so a foot tipped 30
+  degrees lifted its back edge 0.4 studs over the lip, at rest. A cup's lip now stands `CUP` (0.35) over the joint in
+  it and the foot is drawn in to 0.82 of its stretch (the sleeve's lip 0.4 over its joint): the feet stay left out, and
+  the joins read as deeper collars. The pod's own cups are as they were: not looked at.
+- **A sepal's underside is seen** from a camera a stud or two off the floor (round 2 tried leaving it out): kept.
+- **The neck's end, a vine's second foot, the tongue's two ends** show when their bones turn far: kept (10 triangles).
+- **The survey needs a floor and low cameras to mean anything**: with no floor every face under it counted as seen,
+  and with every camera 5 studs up the sepals' undersides counted as unseen.
+
+What is not cut, and why: the trunk's six sides and its bow (the silhouette), the bulb's eight, the back ridge on the
+outer hood (what its owner sees), the buds' five petals, every tooth (three faces each already).
+
+### Checked, and not
+
+- The build's checks in `Grown`, `Roar` (jaws at 60 degrees, the hood open 24, the pincers spread 34), `Aim` (the trunk
+  turned 70) and `Shut`, and the head alone level, `Bite Open` (nose up, the jaws a V of 76 degrees about the upright,
+  as Animations.md 49's Bite) and `Bite Shut`: no flicker, every foot seated, no face with three corners in a line, no
+  piece that changes shape with a pose, no tooth through the other jaw, no pieces of different bones through each
+  other (a bone and the one it hangs from are left out, as always; the jaw against the neck was measured apart: clear
+  to 76 degrees, 0.2 studs in at 85).
+- `preview/`: `hero`, `compare` (a level 4 pod, the old giant and this one beside a player), `palettes`, `views`,
+  `head` (rest, roar and shut from six sides), `mouth` (into the roar), `bite` (the head alone 1.3 times with its hinge
+  on the floor, a knot of five players in it), `head_alone`, `base`, `joins`, `poses`, `match` (from behind a player 42
+  studs off, among pods of every level).
+- Both tabs loaded in the user's Blockbench and counted against their files (`GiantPod`: 82 meshes, 1,255 faces;
+  `GiantPodHead`: 38 and 648; the same bounds, no element turned). Round 1's tabs were also looked at through an
+  offscreen view there (the whole plant, the mouth close up): no black face, the upper teeth outside the jaw; round 2's
+  were counted, not looked at there.
+- `unseen.py`: of the 1,460 triangles drawn none is unseen, and of the 28 left out none is seen.
+- Not checked: anything in the engine; the glow (drawn only offline).
+
+### What is left
+
+- The user's word on the look.
+- **Rigged, clipped, uploaded and in the game (2026-12-08, the user's: "use that one and also use its head for the
+  bite")**: Animations.md section 50 (`anim/`: one skinned mesh a rig, the plant on 21 bones in its overgrown painting
+  as `Models.Bog.Giant`, the head on 10 in the plain one as `Models.Bog.BiteHead`, Big Bite's mouth grown 1.3 times).
+  `BogCore.Giant` reads its numbers from `anim/clips.json` (its mouth, a bud's ball, how tall it stands, its slam), its
+  ward is 10 studs a side (`HALF` 5, was 3 for the old giant), and its globs are its buds' (VFX.md 82, round 4). The head's
+  Root carries a sliver of a triangle at the joint so Roblox's importer keeps the bone.
+
+### Round 3: Stalk 3 in the middle of its cup (2026-12-08)
+
+The user's: "Stalk 3 is a little too much forward, it goes through Stalk 2; it should be like Stalk 2 on Stalk 1".
+Stalk 3 was bent forward on its joint AND bowed forward, so its outline crossed Stalk 2's lip a third of the way out
+from the middle and went through the rim (Stalk 2 bows back on its bend: a tenth). `BOWS` is now a pair a stretch
+(its middle, near its top): Stalk 3 bows back low as Stalk 2 does (an eighth now) and keeps its old top, since a top
+bowed back too showed a corner of the head's `Neck` through it. **A stretch's foot is judged in the cup over every
+clip frame, never only at rest** (its outline's reach over the cup's flat side, 1 the rim: Stalk 3's was 1.29 to 1.37
+in every clip, 0.97 to 1.05 now, Stalk 2's 0.94 to 1.08); `giant_clips.py measure` and the build's crossings skip a
+bone against its parent, so they never saw it. The rig, the textures, the head file and every clip are unchanged
+(each exported clip compared with the uploaded one, bone by bone: 0.0000000 apart), so only the plant's mesh went up
+again (`GiantPod` 108687521633687; the old id under `_replaced_2026_12_08` in `SpitterPod/fbx/ids.json`). Put in
+the Lobby (`put_model.py`, saved as version 1791) and read back in a Lobby playtest: every bone of every clip at five
+moments within 0.002 studs of `giant_clips.py`'s maths, 0.06 at the Spit's fastest frame (the engine's blend between
+baked frames). The Game and AFK places still to have it put in.
+
+## 73. A pod on each shoulder and its roots down the arm, worn (the Mandrake's spitter shoulders, 2026-12-08): uploaded and in the game
+
+The Mandrake's own worn part (PlanAbilities.md, "Mandrake": every player of the class wears it; the plan's "moss
+over the shoulders" became, on the user's word, "vines around the player arms and spitters as shoulder pads ... the
+most satisfying and juicier it can be"). `Assets/models/Equipment/blocky/make_spitters.py`, on section 36's kit at its
+pixel, a miniature of the Spitter Pod (section 68) as the Tyrant set is of the T-Rex. **Round 1 is what is on disk**:
+no data file, no upload, no motion code.
+
+```sh
+cd Assets/models/Equipment/blocky
+python3 make_spitters.py            # SpitterShoulders.bbmodel, SpitterShouldersOnBody.bbmodel (each head a bone on its
+                                    # neck, each jaw on its hinge inside it: pose them in Blockbench), attach.json;
+                                    # about 20 s; fails on the kit's checks, a tooth in the other jaw (bites), a head
+                                    # or jaw at its limits in something (check_joints), a swung arm (check_swing)
+python3 make_spitters.py preview    # and preview/spitters/: worn, close, arm, poses, arms, beside_pod (a minute more)
+python3 spitters_preview.py close   # one sheet, after a build
+SPITTERS_LOOSE=1 python3 make_spitters.py   # the pose checks print and go on: while a shape is being worked on
+cd .. && python3 paint_preview.py blocky/make_spitters.py blocky/preview/spitters/colors/SpitterShoulders.png '<sets>'
+```
+
+### What it is, a side
+
+- **The pod's bulb caps the shoulder** (plum, a gourd's ribs, its foot inside the arm's top face and its belly out over
+  the edges) in four sepals; a cup on it; in the cup the neck of **the pod's head**, at 3.6 units a stud of the pod's
+  first size (8.1 units across on an arm 8 deep, 12 long): `HEAD_TOP`, `HEAD_BACK`, the jaw's stations and the frill's
+  tilt are `pod.py`'s own numbers. The plum skull and its pale beak are one mesh of six-cornered rings (a round thing is
+  a square with its corners cut); a frill of five broad petals swept back, a crest of two thorns, two sacs of sap a
+  cheek (cut stones set on their corners), three upper teeth a side with one long fang, a lower jaw on its hinge with
+  a tooth a side and a pool of sap standing in it.
+- **It looks OUT along the shoulders' line**, as a beast's head on a pauldron does. An arm turns about that line (a
+  walk's swing, both hands on a gun, an aim overhead), so however the arm is held the head only rolls about its own
+  nose and the beaks stay the body's outline; with the arms on a gun the domes and their sacs face the camera behind.
+  Looking forward it would lie on its back behind the shoulder all match, and a head kept level over a pad that
+  turns under it needs a stalk that grows and shrinks. Looked at before a piece was drawn: decide which
+  way a thing worn on an arm faces from the arm's own motion, not from the arm hanging.
+- **Two roots leave the bulb and wind down the arm**: a thick one (2 units to 1.4, swaying half a unit up and down
+  across each face: a straight band read as a hoop on a sleeve) that weeps a bead of sap at every other knot and ends
+  in a point, and a thin one that ends in a bud round a drop of sap at the wrist; seven thorns and three leaves on them.
+  **A vine is drawn on the front, the outside and the back only**: the arm's inner face is against the torso its whole
+  length, so a vine "passes behind" there, as the kit's rings round an arm are three bars (the Fossil Plate's). `band`
+  lays one over the arm's unrolled faces: cut upright on each edge's own corner (the stretches either side share the
+  ring), mitred at a bend on a face.
+- **Groups, a side**: `<Side> Arm` (bulb, cup, sepals, vines, thorns, leaves, bud: still), `<Side> Head` (turns on its
+  neck in the cup: a pitch that lifts the nose, then a yaw) and `<Side> Jaw` (on its hinge, a positive pitch opens it;
+  it hangs on the head), all worn by `<Side>ShoulderAttachment`; attach.json has each joint's `pivot` and `axes` (the
+  left's X is the right's mirrored and turned round: a mirror turns a turn round).
+- 92 meshes, **1,396 triangles** (a side: vines 166, petals 80, sepals 64, teeth 64, skull 60, thorns 56, leaves 48,
+  sacs 40, bud 28, jaw 20, bulb 18, neck 16, crest 16, sap 12, cup 10), 5.5 x 3.3 x 1.8 studs, its top 1.35 studs over
+  the shoulders (a player's head is 1.23), a beak 0.75 past the arm; texture 128 x 32, 27 colours.
+
+### Limits and poses (`JOINT_LIMITS`, `POSES`)
+
+- **Head**: 14 degrees up, 5 down, 14 either side. **Jaw**: it hangs 20 at rest, shuts 20, and alone opens 10 more:
+  it is over the shoulder, and at 26 its chin was in the bulb. **It may open as much again as the head is lifted** (a
+  spit throws the head back 14 and the jaw 24: a gape of 44 with the sap lit in it), which the game's clamp must say.
+- `check_joints`: seven whole poses (rest, shut, spit, a snarl each way, duck, duck shut) and each joint alone at each
+  limit, the head and jaw against the body and the arm's pieces. `bites`: the pod's rule, no tooth in the other jaw
+  shut, at rest or wide (the upper teeth hang outside a jaw drawn in 1.1 units; shut, the lower ones are inside the
+  skull).
+- `check_swing`: both arms turned about the shoulders from 60 back to 180 forward with the heads at rest, and to 135
+  with them at their limits: nothing in the torso, the head or the legs. **With its head lifted a frill's tips lean in
+  over the shoulders' line** (x under 8): clear until the arm is nearly straight up, where a tip is 0.05 in the hip at
+  150. The game holds the heads at rest past 135.
+
+### What its rounds of renders taught (one session)
+
+- **Render it beside what it is a miniature of, turned the same way, before trusting it.** Alone, the first head read
+  as "the pod"; beside the pod's own (`Spitters_beside_pod.png`) its petals were five dark paddles where the pod has
+  broad blades shoulder to shoulder, its sacs square windows where the pod's are small stones on their corners, its
+  beak pale for a third of the head where the pod's is a cap, its dome flat where the pod's is a ridge.
+- **A broad blade grows from a narrow root inside the skull and is widest just outside it** (two stretches). One
+  stretch from a root as wide as the blade does not fit in the skull, and sunk deep enough to fit it comes out a needle.
+- **No freckles and no painted sac at this pixel**: on faces three pixels across a lighter pixel reads as noise and a
+  painted 2 x 3 glow as a window. What is small and must read is a piece (a stone, a thorn).
+- **The pod's bulb is cut away under the jaw**: its top is under the neck and falls to the outside, or the jaw has
+  nowhere to open.
+- **A paint reads where a pixel was DRAWN** (`Seen`, `carried`): the jaw is drawn shut and hung 20 degrees, the left
+  is the right in a mirror, and the pose sheets turn whole arms; each move hands its paint the places back, so both
+  sides and every pose are one painting and one picture in the texture.
+- The pose checks ask a shape's box before the shape (`boxed`, `deep`): 45 swings of 92 meshes took minutes without.
+
+### Paint (PlanColors.md's rules; not a cosmetic yet)
+
+`PAINT`: Head (`POD` 2), Vines (`STALK` 2), Leaves (`LEAF` 2), Sap (`SAP` 2, which glows: `PAINT_GLOWS`); the thorns'
+ivory and the mouth's dark are `PAINT_FIXED`. No tone is in two ramps. `export_obj.py`'s `GLOWS` names the sap for the
+emissive mask. Nine sets through the game's own ramps: `preview/spitters/colors/SpitterShoulders.png`.
+
+### Checked, and not
+
+- The build's checks above; `check_faces` 0 on both files; a look-at export (`export_obj.py --to next
+  blocky/SpitterShoulders.bbmodel`: six meshes, each head and jaw with its pivot and axes, a glow mask, 0 sides with
+  another colour beside them, texture 128 x 92).
+- Both tabs loaded in the user's Blockbench and counted against their files (`SpitterShoulders`: 92 meshes, 698 faces;
+  `SpitterShouldersOnBody`: 93 and 938 with 5 cubes; the same bounds, no element turned, each jaw's group inside its
+  head's) and looked at through an offscreen view from the front and from behind: no black face, no hole.
+- Not checked: anything in the engine; the glow (drawn only offline); a head or jaw posed in Blockbench by hand; the
+  piece beside a held gun, the back gun or another class's parts; an unseen-face survey as the Giant Pod's.
+
+### What is left
+
+- The user's word on the look: which way the heads face, how big they are, how much vine.
+- Its sounds (the Mandrake's sound round: the six `Spitter*` cues below).
+
+### Into the game (2026-12-08, the user's: "upload the spitter shoulders ... come with the bog monster class just like all the other class accessories ... the most satisfying and juicier it can be")
+
+Round 1 as it was (the user's word on the look is the upload): `export_obj.py blocky/SpitterShoulders.bbmodel` (6 meshes,
+1,396 triangles, bleeding sides 0), `to_fbx.py` with `EQUIPMENT_CULL=1` (no holes), `upload.py SpitterShoulders` (model
+100376310574792, colour image 88700227216707, glow image 94433589661816, by group 34796361), `build.sh` (its glow at
+`build_models.luau`'s `Sap`: 0.6, a near-white tint), the Rojo swap through an empty file, `fetch_meshes.py`, `paint_map.py`
+(4 slots, 7 fixed colours). Rojo synced it into the lobby's Studio with 0 blank MeshParts and both Pivots.
+
+- **The cosmetic**: `Data/Cosmetics/SpitterShoulders` (an Extra, Rare, `Colors` Head / Vines / Leaves / Sap, `Glow` Sap,
+  `Class` "Mandrake"), in `Data/Classes/BogMonster`'s `Looks`: owned with the class, put into an empty Extra slot as
+  the class is picked. A profile that picked the class before the look existed owns it and wears it once it picks the
+  class again (as the other class parts).
+- **The motion** (`EquipmentWearController/Spitters`, stepped by `Joints`): each head and jaw on its joint's own frame
+  (the Pivot's axes: a pitch about X, then a yaw about Y; the jaw carried by its head), a spring each (the head soft
+  enough to wobble once, the jaw stiff and bouncing off the upper teeth), every angle eased into `JOINT_LIMITS` (the jaw
+  open past 10 only as far as its head is lifted). Two rhythms that never line up: a breath each, a bob with the gait
+  out of step, a lag on the body's turns, a slam on a landing, sniffs, glances, clacks and yawns every few seconds; a
+  kill makes the head on its side rear open, turn toward it and snap (sap squirting, the glow flaring); a blow ducks and
+  shuts both. The class's casts (`EquipmentWearController.SpittersCue`, from the kinds): Spitter Pod's toss is the
+  throwing (right) head's shriek-spit; Big Bite plays the giant mouth's beats from `BogCore.Bite` (clenched on the call,
+  gaping through the drag, the snap, two chews from the clench, the spit); Overgrowth is a roar with chattering jaws
+  and the giant's petals and gold motes, then a frenzy of snaps and a brighter glow until it ends. Past 120 degrees
+  of arm raise both go back to rest (all of it by 135, `check_swing`'s limit). Bursts are `bogFx`'s own templates at
+  its smallest size in the look's painted sap (`bogFx.Painted`); sounds `SpitterSnap`, `SpitterClack`, `SpitterChew`,
+  `SpitterSpit`, `SpitterHiss`, `SpitterRoar` under `Sounds.Abilities`, silent until there.
+- **What the films taught**: the kill snap first aimed the whole turn at a body below and beside the shoulder and sat
+  pinned at the limits every time (a duck, not a bite): a snap turns only part way (`SNAP_YAW`, `SNAP_UP`, `SNAP_DOWN`)
+  so its own rear and lunge show. The kit's `Spray` streaks are the giant's length even at 0.35: more than one off a
+  shoulder read as sparks, five side by side as a beam; its `Mist` puffs are wider than the head, and the roar's
+  `Breath` clouds wider than the body: none of them is thrown here.
+- **Checked**: Selene, StyLua, the compile check, types on the changed lines; filmed through the game's own
+  `equipmentPieces`, `Joints`, `Spitters` and `bogFx` (`Assets/effects/spitters/preview_spitters.sh`: front, back, close,
+  and painted; its stand-in's handles are anchored, so the film places each by its weld's `Transform` itself); a lobby
+  playtest by probe: the class re-picked through `Classes.Equip`, the six handles worn on both arms, the heads
+  breathing out of step, Big Bite cast through `Abilities.Cast` at a range booth and its beats read off the jaw's and
+  head's Motor6Ds, 0 errors. Not checked: seen by eye in Studio, the Game place, a match's kills, a phone.
+
+## 74. A launcher that fires a toad, the animal sat high so its holder sees it (the Frog Launcher, 2026-12-08): baked and uploaded 2026-12-09, in the game
+
+Tier 2's Mythic, the Mandrake bundle's weapon (PlanWeapons.md section 3): built by
+`Assets/models/GunSources/FrogLauncher/make_froglauncher.py` (its docstring has every part and why) on the Shark
+Launcher's kit (section 66) and loaded into the user's Blockbench as the tabs `FrogLauncher` and `LeapFrog`. Source
+files and previews only: no `guns.py` entry, no bake, no upload, no data. **No concept was picked for it**: the concept
+round (`concepts/CONCEPTS.md`, five looks) could not be drawn that day (the image tool refused the account's model), so
+the design is mine, on what section 66's rounds said. Not yet seen by the user.
+
+```sh
+cd Assets/models/GunSources/FrogLauncher
+python3 make_froglauncher.py preview   # FrogLauncher.bbmodel (+ texture, + the bullfrog's), ../LeapFrog/, the checks, preview/*.png
+hold/check.sh                          # preview/hold_third.png, hold_first.png, and what is inside the head and torso
+```
+
+### What it is
+
+- **From the muzzle back**: a pale plank lip; the front of a log cut down to a shallow dish of bog water, its cut end
+  the log's rings; the toad in it; the log's walls sweeping up behind the toad; a magenta toadstool on a pale stalk out
+  of the hollow of the log, its cap against the toad's rump (the ram: it punches the toad out); the whole log, moss
+  along its top, two bands of vine with thorns, our skull cut through the bark to pale wood on each side, five little
+  toadstools along its top (the giant bullfrog's charge, `charge_cells`); its back end the cut log's rings round a knot
+  hole with the next toad's eyes in it. Under it a keel (a root, its ends slanted) with moss, a bracket fungus and two
+  knuckles; two cut-branch grips in collars of vine, a thorn for a trigger in a guard of vine open at the top.
+- **43 cubes and 17 meshes** (371 mesh faces written), about 1,046 triangles (the toad 276) after what nothing sees was
+  left out (below; 1,196 before), 21.5 long, 12.9 tall, 9.6 wide
+  across the leaves (6.5 across the log), 47 colours, a 128 x 256 texture. Meant to be 4.4 studs (0.2 a unit, the
+  pack's pixel): the Laser Cannon's length, beside the Boombox's 4.2 and the Auto Shotgun's 4.3 in its tier
+  (`preview/compare.png`), half the Shark Launcher.
+- **Four groups**: `Body`; `Ram` (the toadstool: it slides `RAM_SLIDE` forward, its stalk's end still in the log);
+  `Frog` (what leaves) and, inside it, `Jaw` (the whole lower jaw about `HINGE`: shut in the file, `JAW_CROAK` as it
+  sits, `JAW_GAPE` as it leaps). Two clips in the Animate tab: "shot" (the toadstool draws back and punches, the toad
+  leaps with its mouth open, the next one comes up and croaks) and "idle" (it croaks).
+- **The giant is the class's plum** (`paint(groups, hide=BULL)`, as the Shark Launcher's black shark): the same layout,
+  so the uploaded meshes take either picture; `FrogLauncher_bull_texture.png`, `LeapFrog_bull_texture.png`.
+- **The toad that flies is a model of its own**, `../LeapFrog` (`leap_build`): the same body, jaw, eyes and warts, its
+  legs stretched out behind it as a piece about the hips (`Legs`, its Peak `LEGS_TUCK` under it for the landing), its
+  arms forward. 268 triangles (284 before the survey): two or three out a player (a shot every 0.7 s, four hops of 0.25 s, proposed), so
+  under 3,500 with four players, against a zombie's 500 each.
+- **Colours**: the Mandrake's (the pod's magenta on the toadstools and in the mouth, its stalk green on the vines,
+  cream thorns, its sap's light in the eyes and the knot hole), with bark, pale cut wood and a toad a yellower green
+  than the vines so it separates from them. Every material is six tones (`stepped`).
+
+### The kit this added
+
+- **`extruded`: a (z, y) outline with a length along the gun**, as one closed mesh (the Shark Launcher's `prism` the
+  other way round): the trough's U and each turn of vine round it. A section is given as its +Z half (`both`).
+- **`check_flicker`: every face against every other**, a mesh's too. The kit's `check_coplanar` compares boxes only,
+  and the lip's root, a mesh inside a mesh with its top level with the trough's floor, flickered in the render with
+  every check passing. Two faces of different parts in one plane looking the same way may not overlap; it is run at
+  rest, with the ram out and the toad gone, and croaking. Take it to the next gun with meshes that touch.
+- **`filled`**: a flat end painted by a function of the pixel (the trough's end: bark round the log's rings).
+- **`unseen.py` and `LEFT_OUT`: what no camera sees is not written** (the user, on the first showing: "it's the most
+  optimized it can be?"). `BlockyPack/bake.py` drops a box's face only where another BOX covers it and no face of a
+  mesh, so on a gun of meshes everything buried against a mesh is drawn in the game. `unseen.py` draws every face as its
+  own number from 120 directions all round, above and below, whole and close, and lists the faces under 3 pixels in
+  every picture: the launcher's own parts with the toad gone and the ram home and out (the toad leaves every shot, so
+  nothing it covers may go), the toad alone with its jaw shut, croaking and gaping (it flies out, so only what its own
+  parts bury may go), the flying toad alone. It found 152 of 1,192 triangles on the launcher and 16 of 284 on the flying
+  toad: the trough's back end, each turn of vine's inner faces, the scoops' backs and feet, every thorn's and wart's
+  foot, the toadstools' stems' ends, the keel's top and what hangs on it, the jaw's back, the stalk's end in the log.
+  They are `LEFT_OUT_BY_PART` in the generator: a mesh face is not written, a box's face has no texture; the meshes are
+  still checked closed before that. One face it listed was kept (the cap's underside, a pixel over the water: a thin
+  gap, not a buried face). **Run `python3 unseen.py` after any change of shape** (a minute): it exits 1 if a left-out
+  face is seen and lists what else is not. Where the triangles are now: the log 154 (its two raised bands are 128 of
+  them), the five toadstools 100, the ten thorns 92, the four turns of vine 80, what hangs on the keel 60, the toad 276,
+  the ram 70. For scale, baked: the Boombox 886, the Laser Cannon 724, the Harpoon Gun 574, the Shark Launcher 2,028;
+  the Swim Shark 642, the Flaming Skull 392.
+
+### What its own rounds changed, before it was shown
+
+- **The toad sat down in the log and the holder could not see it.** First it sat on the log's floor (y 1.0) with the
+  whole log (6.5 tall) behind it: every outside picture was fine, and `hold/check.sh`'s first-person frame showed a
+  brown log and two eye tips. The dish's floor is now at 2.25, so the toad's hump (6.75) and eyes (7.0) stand over
+  the log's top (6.5) either side of the toadstool row. **Run the first-person frame before judging a launcher whose
+  animal is at the front**: the shark lies along the whole launcher, a toad does not.
+- **Leaves on the log's top stood between the eye and the toad** (and a leaning leaf's box in the stand-in was a slab
+  that hid it whole: the stand-in leaves them out). They grow out of the front turn of vine now, either side of the
+  toad's head, leaning well out (50 degrees) so that from the side they lie under its mouth, not over its face.
+- **A leaf's darker lower edge on a slant read as a checker**: only its upper edges are lit.
+- **The toad was a wedge**: a station was added for the hump of its back. Its warts sit a pixel into the slope.
+- **The toadstool read as a pink lump**: a wider rim with a pale spot two pixels square on each flat.
+- **The knot hole's eyes drawn as an L each read as angry**: two plain lit squares, dimmer underneath.
+
+### The hold (the Cannon's, before it was shown)
+
+`hold/check.sh` (the game's own hold code on a stand-in of plain parts, `HOLD=Cannon`): both hands on their grips (0.32
+each), the arms slid 0.23 and 0.50, the log 0.13 studs inside the head's box and 0.17 inside the torso (the Shark
+Launcher printed 0.18 and 0.21 on the same hold before it got its own; the Grenade Launcher 0.18 and 0.30). The grips
+are 6.5 units apart (1.3 studs), nothing on the keel where a hand closes. First person on the Cannon's numbers: the
+log's back and the toadstool row fill the bottom right, the toad's hump and eyes over them (`preview/hold_first.png`).
+**It needs its own first-person numbers** (lower and tipped up, as "Shark" got: section 66 and Viewmodel.md 25) so
+more of the toad shows; its hold was to be picked with the model (PlanWeapons.md) and is the user's call.
+
+### Open, for when it goes into the game
+
+- **What the game has to code**: the `Ram`'s punch, the toad leaving and the next one coming up, the jaw, the charge
+  cells, the bullfrog's twin pieces (`guns.py` `variants`, as the black shark's), the eyes' mask (`SHINE_TONES`).
+  The `guns.py` entry takes the generator's constants and needs `keep_winding`; `bake.py` has no piece inside a piece,
+  so `Frog` and `Jaw` are two pieces, the jaw placed after the toad's own move (section 66's `sharkAction`).
+- **The flying toad's size** is the game's (`LeapFrog` is 1.3 studs of body at the pack's pixel, 2.45 with its legs out).
+- **Not paintable** (it is a weapon). No sounds, no effects.
+
+### Into the game (2026-12-09, on the user's word: "Upload the toad launcher into the game and make all its vfx and animations")
+
+```sh
+cd Assets/models/GunSources/BlockyPack
+python3 bake.py Frog_Launcher LeapFrog        # out/FrogLauncher, out/LeapFrog
+blender -b --factory-startup --python export.py -- FrogLauncher LeapFrog
+python3 check_winding.py Frog_Launcher LeapFrog
+python3 upload.py FrogLauncher LeapFrog       # asset_ids.json
+./build.sh FrogLauncher LeapFrog              # Assets/models/Guns/Mythic/FrogLauncher.rbxm, LeapFrog.rbxm, LeapFrogBull.rbxm
+```
+
+- **`guns.py`'s two entries** read the generator's new block ("what guns.py reads for it": `SHINE_PARTS` the eyes and the
+  log, whose knot hole carries the sap tones; `LEAP_MOUTH`, `leap_middle`, `leap_length_studs`; `LEGS_TURN`, which is
+  `-LEGS_TUCK` because `legs_parts` turns the corners by `-tuck` and bake.py's turn is the corners' own).
+- **Three pieces and two twins**: `Ram` (a slide of `RAM_SLIDE` forward), `Frog` (the shark's slide, posed whole by
+  `frogAction`), `FrogJaw` (a turn of `JAW_GAPE` about `HINGE`); the bullfrog's purple `FrogBull` and `FrogJawBull`
+  (`variants`/`variant_pieces` "bull"; `GunPicture.HideTwins` hides a `Bull` twin as it does a `Black` one). Both
+  launchers have a `Ram`: ViewmodelController says whose by the gun's hold.
+- **Baked**: the launcher 1,116 triangles (Body 770, Ram 70, Frog 238, FrogJaw 38), the flying toad 268 (Body 182, Jaw
+  38, Legs 48). Winding clean (`check_winding.py`, 0 findings). The rest and Peak renders (`out/*/preview_*_peak.png`):
+  the jaw opens down, the legs tuck under.
+- **The flying toad is drawn twice the file's size** (`FrogCore.SIZE` 2: 5 studs nose to legs; the bullfrog 10): at
+  the file's 2.5 it was a speck beside a zombie in the films.
+- **Its hold is its own, "Frog"**: the Cannon's carry in third person tipped up 6 degrees; first person smaller, lower,
+  further right and tipped up 12 (ViewmodelController's `Frog`), so the toad shows: not yet looked at in a playtest.
+- Films: `preview_action.sh stills` (one shot: the crouch, the punch, the toad gone, the next climbing in, the croak),
+  `preview/stills/sheet.png`.
+
+### Checked, and not
+
+- Every build check (flicker between boxes and between every two faces at rest, with the ram out and croaking; side
+  planes; hidden faces; the meshes closed and wound outward; every mesh face flat, inside its picture, every pixel
+  painted; a hull's leaning bands one tone; the toad on the floor between the walls, its legs and feet on the rims, its
+  eyes sunk in its head, its jaw's hinge end in its throat and clear of the lip croaking; the toadstool against the rump
+  and its stalk's end in the log punched out; the keel's ends slanted alike, the grips' collars on it, the guard and the
+  trigger up into it; the skull whole; every end mirrored); the pictures in `preview/` (every side, from below, the toad
+  and the ram close, the joins, from behind as the cameras sit, beside the tier's guns at the game's sizes, the shot as
+  frames, empty, the bullfrog, the flying toad shut, gaping and tucked); the hold on a stand-in in both views.
+- In Blockbench 5.0.5: both tabs loaded with `loadModelFile` and counted against their files (`FrogLauncher`: 43 cubes
+  and 17 meshes, every cube's place and UVs, every mesh's corners, faces and UVs; `Jaw` inside `Frog`; the texture
+  128 x 256), two offscreen pictures (from the front left, from behind and below): no hole, no black face. The clips
+  were not read back. The user's other tabs were left as they were; the active tab is `FrogLauncher`.
+- After the unseen-face cut: both tabs closed and loaded again and counted against their files (`FrogLauncher` 371 mesh
+  faces, `LeapFrog` 107), `unseen.py` run again (no hole, 2 triangles drawn and unseen: the cap's underside), the
+  offline pictures drawn again. No offscreen picture was taken in Blockbench after the cut.
+- Not done: anything in the engine; a bake.
+
+
+## 75. Horns and a tail in the statue's stone, cut cornerwise (the Gargoyle's own parts, 2026-12-09): picked, uploaded, in the game as Stone Horns and Stone Tail, the tail moving (Animations.md 53)
+
+The Gargoyle's own parts (PlanCosmetics.md section 8: the wings went to its bundle, so a Gargoyle bought with Gems
+walks in these alone; they must read without the wings and beside them). Built by
+`Assets/models/Equipment/blocky/make_gargoyle_horns.py` and `make_gargoyle_tail.py` on section 36's kit at its pixel,
+as the Minotaur's horns and tail are (sections 40 and 43, whose curve, middle line and bones they import), in the
+wings' own ramps (`make_wings.STONE`, `HORN`, `AMBER`: section 62), from the statue's horns and tail (section 57).
+In the user's Blockbench as the tabs `GargoyleHorns`, `GargoyleHornsOnBody`, `GargoyleTail`, `GargoyleTailOnBody`
+(its groups bones on their joints) and `GargoyleClassOnBody` (horns, mantled wings and tail on one stand-in).
+**The user picked round 2's horns and the tail with no base ("Good, go with those horns and the grown tail"); the
+tail's root was then lowered (round 3, below) and uploaded with the horns on their word ("Upload the horns and tail of
+the gargoyle class", 2026-12-09): "Into the game", at the end.**
+
+```sh
+cd Assets/models/Equipment/blocky
+python3 make_gargoyle_horns.py           # GargoyleHorns.bbmodel, GargoyleHornsOnBody.bbmodel, attach.json; fails on a horn
+                                         # not rooted in the head (check_rooted) or within 0.8 of a wing in
+                                         # make_wings.py's POSES; prints its bend beside the statue's
+python3 make_gargoyle_tail.py            # GargoyleTail.bbmodel, GargoyleTailOnBody.bbmodel, GargoyleClassOnBody.bbmodel,
+                                         # attach.json (each group's pivot and axes); fails on the kit's checks, a root
+                                         # that shows under the waist, a plug that leaves its piece or a pose in
+                                         # something; a few minutes (41 poses)
+python3 gargoyle_marks_preview.py        # preview/gargoyle_marks/: Horns_*, Tail_*, Class_* (horns | tail | class for
+                                         # one); earlier rounds' sheets are in round1/ and round2/
+python3 gargoyle_marks_unseen.py         # every drawn face from 60 cameras, the tail in 41 poses: what nothing sees
+```
+
+### Round 1 sent back (the user's, 2026-12-09)
+
+- **"I don't like how the horns don't look like something coming out of its head and rather look like something
+  external, probably because of the base, the gargoyle doesn't really have that type of base."** Round 1 stood each
+  horn in a chamfered block of grey stone with an amber gem front and back (the statue's `Horn Root`: but there it is
+  part of a grey skull, and on a player's own head it was a mount). Section 40's lesson a second time: a class's body
+  part is ONE piece of its own material from inside the body out. Nothing sits between it and the skin, whatever it
+  is made of.
+- **"I think the horns are too curved compared to the ones of the gargoyle statue, let me know if I'm wrong and it's
+  only the polycount."** They were not wrong. Measured (the angle between the middle line's first and last
+  stretches): the statue's horn turns 47 degrees, in three straight stretches (bends of 21 and 26); round 1's three
+  versions turned 75 to 76 on a smooth curve, and were thinner for their length (4.6 sides long against the statue's
+  3.8). Of the three they took A (the one on the body with the wings); B and C are gone.
+- **"I think it's ~good to leave the base on the tail but I would like to see it without it."** Round 2 built both
+  side by side (`round2/Tail_root_options.png`).
+
+### Round 2 answered (the user's, 2026-12-09)
+
+"Good, go with those horns and the grown tail, but the grown tail is more up than the other." The stone base (a wedge
+on the back and a collar) is gone with its code. And the root was higher: round 2 kept one middle line for both
+looks, which starts at the middle of the old wedge's FACE, 2.4 units behind the back, so carried back to the skin
+along its 35 degree fall it met the back 1.4 units higher than the wedge sat (it showed on the skin from y 17.0 to
+21.6; the wedge was 15.9 to 20.5). **A part moved back onto the body along a slanted line lands higher than what it
+replaces: place it by where it shows on the skin.** The line starts ON the skin now (`ROOT_HIGH`), the root shows
+from y 16.2 to 20.4 (`on_skin`, printed; the build fails under 16.1, the waist, where the legs begin), and the line
+runs about a unit lower down to the knees, where it joins round 2's (`Tail_root_height.png`: the three, from behind
+and the side).
+
+### The horns (round 2)
+
+- **Drawn from the statue's own numbers** (`STATUE`: its horn's path in its head's frame, from gargoyle.py), tipped 16
+  degrees as its head is as it perches (level, their points would be in the wings), grown 4.9 (head for head is 4.19),
+  thick as the statue's are for their length (1, 0.9 and 0.65 of the root at 0, 29 and 64 hundredths of the way,
+  then a point): 10.8 units along, 4.6 from ridge to ridge at the root, 7.8 units over the head, 1.86 studs across.
+- **Three things made a copy read more curved than its original**, found only by rendering the two side by side at
+  one head width, turned the same way (`Horns_beside_statue.png`, `gargoyle_marks_preview.py horns`):
+  - **The bend itself** (76 against 47).
+  - **Where it stands.** The statue's horns stand on its skull's top corners. Leaving the head's SIDE (y 39.2), a
+    horn has to go out before it goes up, and that alone is a crescent with the head's outline. The root is at y
+    40.2 now, on the rounded top's corner.
+  - **A smooth curve through a low-poly original's points reads more bent than the original.** At the statue's own
+    47 degrees, one smooth line still looked more curved than its three straight stretches, so the bow is eased
+    (`BOW` 0.6: every handle drawn in toward the straight line from root to point): 29 degrees.
+  And a fourth that is paint: round 1's dark root, bands and grooves two tones down with a lit edge were STRIPES
+  beside the statue's plain pale horn. Now three bands lighter toward the point, a root one tone darker, three rings
+  one tone under their side.
+- **One mesh a horn, out of the head**: its foot (drawn in, 3.6 units deep) inside the round head, a small swell
+  where it leaves the skin (3.75 across to the horn's 3.25), then the horn. `check_rooted`: every corner of the foot
+  inside the head, every ring from the third on wholly outside it. Nothing else: no block, no band, no gem, no glow.
+- **Cut stone, not painted round** (kept from round 1): its section a square set CORNERWISE (`cornerwise`), so a
+  ridge runs up the front and one up the back and each of the four sides is one flat facet in one tone.
+- **Paint a tapering facet by rows.** A tone asked of every pixel stepped along the ridges as L-shaped notches; read
+  once a row at the row's middle, a ring is a clean line round the horn.
+- **Amber in the rings was built and taken out before it was shown**: three orange bands on a horn are paint, not
+  light from inside it.
+- **The wings decide how far back a horn may go.** Mantled, each wing's wrist and thumb claw stand beside and behind
+  the head's top from z 6.4 back, x 6.9 to 15: the points are at z 4.9, 1.35 units from a thumb's claw at the nearest
+  (`check_wings`, the nine POSES only: a flight poses the wings past them, not measured against the horns).
+- 2 meshes, 148 triangles, texture 128 x 16, one paint slot (`Horns`). Groups `Horn Right`, `Horn Left` on
+  `HatAttachment`.
+
+### The tail
+
+- **One middle line, the Minotaur's `Line` with its own handles**: out of the back's skin just over the waist,
+  already falling (no arch at the root: section 43), down behind the legs as far off them as a walk swings them back,
+  out along the floor and UP at its end, as the statue's curls round its plinth: 33.5 units along from the skin (4.2
+  studs), its lowest 3.8 units off the floor, its end 2.5 studs behind the back, the blade's point at hip height.
+- **It grows out of the back** (`tail_root`, the horns' rule): its own first stretch, its foot drawn in and sunk 2.6
+  units into the torso, a little thicker where it leaves the skin (3.75 across to 3.3 at the first joint), closed at
+  its mouth for the first length's plug. No mount, no collar.
+- **The blade stands upright, so its whole face is toward the camera behind the body.** Section 43's finding (a tuft
+  lying level points at that camera and is a dark square) turned round: curled up, a flat blade is seen face on from
+  behind, an arrowhead, and edge on from the side.
+- **The blade** (`tail_blade`) is a kite whose rings are set cornerwise (an edge either side, a ridge down each face):
+  four facets, four tones. **The knuckle** it stands in (`tail_knuckle`) is a block set cornerwise in the blade's own
+  plane, as the wings' wrists are, the amber in both its faces (the one that looks at the body where the tail hangs
+  is the one a camera behind sees once the end has curled up: `out` turns over along a J). **Four spikes** stand in
+  the side that looks away from the body, one a length, smaller each time, leaning toward the end: the row down the
+  statue's back, carried on.
+- **The stone is flat tones by the light** (three: lit, field, shade, by each face's own normal), no rings at the
+  joints. On a line that turns 150 degrees a tone by the tail's own frame would light the curl from below.
+- **Nine groups**, the Minotaur's chain with one more length: `Tail Root` (still), `Tail 1` to `Tail 7` (3.5 units
+  long at the root to 2.5, 3.3 thick to 1.65), `Spade` (neck, knuckle, gems, blade). Pivots and axes in `attach.json`
+  as section 43's (pitch about X curls it up and away from the legs, then yaw), plugs as there. `JOINT_LIMITS` and
+  nine `POSES` (rest, a sway each way, flight, raised, lash, flinch, coil, limp); `check_joints` holds 41 poses clear
+  of the body, the legs swung 30, the floor and the rest of the tail. A spike's foot is sunk where the next piece's
+  plug is, so only what stands out of it counts against its neighbours. At rest it clears legs swung 34; the mantled
+  wings are 3.0 units off (a blade's hem), wide open 5.25.
+- 17 meshes, 422 triangles (the Minotaur's shorter tail is 422 too), texture 128 x 16. Paint slots
+  `Tail` (STONE 3), `Spikes` (HORN 2: the blade too), `Gems` (AMBER 2), `PAINT_GLOWS`; `export_obj.GLOWS` has it under
+  `GARGOYLE_AMBER`.
+
+### How lean (asked of every first showing: done before each)
+
+- `gargoyle_marks_unseen.py` draws every face as its own number, one-sided as Roblox draws it, behind the stand-in
+  body from 60 cameras (every 30 degrees round, from 40 under to 60 over), the tail at every pose and every joint alone
+  at each limit. Horns: every drawn face is seen, every round. Tail: two faces nothing saw (the root's upper side
+  inside the torso), left out (`check_hidden` agrees); run again on round 3's files, nothing drawn goes unseen. It is
+  slow (several minutes: a triangle at a time in numpy).
+- Round 1, by reading where the triangles were: the horn 11 stretches to 9 and one mesh with its point (two meshes
+  sharing a ring failed `check_seated` by a rounding error), a spike 3 stretches to 2, the collar 5 to 3, the three
+  straight lengths 3 stretches to 2: horns 272 to 240, tail 500 to 426. Round 2's horns, with no block and no gems:
+  148. Round 3's tail, with no mount and no collar: 422.
+
+### Checked, and not
+
+- Checked: the kit's seats, hidden faces, flicker and see-through pixels; `check_rooted`, `check_wings`,
+  `check_plugs`, `check_joints` (all 41 poses on round 3's line); the offline sheets (the horns beside
+  the statue's, worn from six sides, close on every join, every pose, with the wings mantled and wide open, beside the
+  Minotaur); the five Blockbench tabs against their files by count (2, 3, 17, 18 and 66 meshes), and the class tab
+  through an offscreen view (round 1 from behind, round 2 the head from the front: as `bbrender` draws it, no black
+  face, the head's own surface closed round each horn).
+- Not checked: an export, anything in the engine, a film of the joints on springs, the horns against the wings in
+  flight, either piece over a boss's set (one place whatever is worn).
+
+### Into the game (2026-12-09, on the user's word)
+
+Round 3's files as they were shown (the generators run again: byte for byte the same, attach.json too).
+
+- `export_obj.py blocky/GargoyleHorns.bbmodel blocky/GargoyleTail.bbmodel`: the horns 2 meshes (`HornRight`,
+  `HornLeft` on `HatAttachment`), the tail 9 (`TailRoot`, still, then `Tail1` to `Tail7` and `Spade`, each with its
+  pivot and axes, on `WaistCenterAttachment`), 0 bleeding sides, and the tail's emissive mask (its amber,
+  `export_obj.GLOWS`); `to_fbx.py` with `EQUIPMENT_CULL=1`: no holes. `build_models.luau` gives the tail the wings'
+  `Amber` emissive (0.8). Then `upload.py GargoyleHorns GargoyleTail`, `build.sh`, `fetch_meshes.py`, and `paint_map.py`
+  for each (`paintMaps/GargoyleHorns`: one slot; `GargoyleTail`: three).
+- **Cosmetics owned with the class** (`Data/Cosmetics/StoneHorns`, Head, `Colors = { "Horns" }`; `StoneTail`, Extra,
+  `Colors = { "Tail", "Spikes", "Gems" }`, `Glow = "Gems"`; both Epic, the class's rarity, `Class = "Gargoyle"`,
+  `OverAccessories = true`; ids 20 and 21), first in `Data/Classes/Gargoyle`'s `Looks`. A profile owning the Gargoyle
+  is given them as it loads (EquipmentService's `followClasses` counts afresh each load); they go on as the class is
+  picked.
+- The tail's motion is its own module, `EquipmentWearController/GargoyleTail` (Animations.md 53).
+
+| Model | Model asset | Texture (Image) | Glow mask (Image) |
+| --- | --- | --- | --- |
+| GargoyleHorns | 128849217133560 | 134098212697749 | |
+| GargoyleTail | 92022710342325 | 109768505750970 | 133860709306137 |
+
+Checked in the lobby's Studio: 103 MeshParts synced, none blank, the tail's 8 Pivots and its glow at 0.8; in a
+playtest, the class picked through the client's own `Classes.Equip`: the Minotaur's horns and tail came off and these
+went on, and back again. Not checked: the horns against the Rex Skull or another helmet (they overlap, as the
+Minotaur's do), the tail against the wings in a stroke past what the films drew.

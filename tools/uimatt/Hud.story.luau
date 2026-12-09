@@ -220,7 +220,7 @@ end
 
 -- A Tool like buildGunTool's, holding gun `gunId`'s model with its Handle on the gun's axes, for the hotbar's picture.
 local function heldModel(gunId: number): Model?
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	local template = if gun then GunsCore.GetModel(gun) else nil
 	if not gun or not template then return nil end
 	local model = template:Clone()
@@ -352,22 +352,6 @@ local function squad()
 end
 
 local function state(phase: string, moment: string)
-	local defenses = {}
-	local keys = { Enum.KeyCode.E, Enum.KeyCode.R }
-	for index, data in DataCore.Defenses.All do
-		defenses[index] = {
-			Key = keys[index],
-			Name = data.Name,
-			Cost = data.Cost,
-			Limit = data.MaxPerPlayer,
-			DataId = data.Id,
-			Count = source(0),
-			IsPlacing = source(false),
-			PlacedAt = source(-math.huge),
-			DeniedAt = source(-math.huge),
-		}
-	end
-
 	return {
 		Scale = source(1),
 		TopbarRight = source(0),
@@ -444,7 +428,6 @@ local function state(phase: string, moment: string)
 		IsFirstPerson = source(false),
 		Vignette = source(0),
 		VignetteColor = source(Color3.new()),
-		Defenses = defenses,
 		Squad = source(squad()),
 		IsSquadOpen = source(false),
 		SquadToggledAt = source(-math.huge),
@@ -556,7 +539,6 @@ local function state(phase: string, moment: string)
 		Avatar = source(avatar()),
 		Keys = {
 			Skip = Enum.KeyCode.N,
-			Turn = Enum.KeyCode.T,
 			Upgrade = Enum.KeyCode.V,
 			Health = Enum.KeyCode.C,
 			Gun = function()
@@ -579,7 +561,6 @@ local function noop() end
 local ACTIONS = {
 	VoteStart = noop,
 	ToggleAutoSkip = noop,
-	PlaceDefense = noop,
 	UpgradeWeapon = noop,
 	UpgradeHealth = noop,
 	CastAbility = noop,

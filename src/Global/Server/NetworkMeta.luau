@@ -833,27 +833,39 @@ function SerdesFunctions.Server_Classes_WriteEVENT_Equipped(Value: number): ()
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Server_Classes_WriteEVENT_MarksHidden(Value: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Value2: { number }): ()
+	-- Allocate BLOCK: 5 bytes
+	local BLOCK_START = Allocate(5)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 27)
 	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 2 bytes
-	local ARRAY_START_1 = Allocate(2 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
-		-- Allocate 2
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value1)
+	for Index = 1, #Value1 do
+		local Item_1 = Value1[Index]
+		-- Allocate 1
 		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 2
-		buffer.writeu16(SendBuffer, OPERATION_OFFSET_0, Item_1)
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 3, #Value2)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value2)
+	for Index = 1, #Value2 do
+		local Item_1 = Value2[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
 	end
 	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: number, Value6: number, Value7: { number }): ()
-	-- Allocate BLOCK: 13 bytes
-	local BLOCK_START = Allocate(13)
+function SerdesFunctions.Server_Equipment_WriteEVENT_Looks(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }): ()
+	-- Allocate BLOCK: 9 bytes
+	local BLOCK_START = Allocate(9)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 28)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value1)
@@ -903,25 +915,11 @@ function SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1: { number }, Va
 		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
 	end
 	-- END ARRAY
-	buffer.writeu8(SendBuffer, BLOCK_START + 9, Value5)
-	buffer.writeu8(SendBuffer, BLOCK_START + 10, Value6)
-	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 11, #Value7)
-		-- Allocate BLOCK: 1 bytes
-	local ARRAY_START_1 = Allocate(1 * #Value7)
-	for Index = 1, #Value7 do
-		local Item_1 = Value7[Index]
-		-- Allocate 1
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 1
-		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
-	end
-	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: boolean, Value6: { number }): ()
-	-- Allocate BLOCK: 9 bytes
-	local BLOCK_START = Allocate(9)
+function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: { number }): ()
+	-- Allocate BLOCK: 8 bytes
+	local BLOCK_START = Allocate(8)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 29)
 	table.insert(SendInstances, Value1 or Null)
 	-- START ARRAY
@@ -949,13 +947,12 @@ function SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1: Player, Value2
 	end
 	-- END ARRAY
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Value4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 6, Value5 and 1 or 0)
 	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 7, #Value6)
+	buffer.writeu16(SendBuffer, BLOCK_START + 6, #Value5)
 		-- Allocate BLOCK: 1 bytes
-	local ARRAY_START_1 = Allocate(1 * #Value6)
-	for Index = 1, #Value6 do
-		local Item_1 = Value6[Index]
+	local ARRAY_START_1 = Allocate(1 * #Value5)
+	for Index = 1, #Value5 do
+		local Item_1 = Value5[Index]
 		-- Allocate 1
 		local OPERATION_OFFSET_0 = ARRAY_START_1
 		ARRAY_START_1 += 1
@@ -1613,19 +1610,18 @@ function SerdesFunctions.Client_Classes_ReadEVENT_Upgrade(): (number, number)
 	return Value1, Value2
 end
 
-function SerdesFunctions.Client_Classes_ReadEVENT_Equip(): (number)
+function SerdesFunctions.Client_Classes_ReadEVENT_Buy(): (number)
 	-- Read BLOCK: 2 bytes
 	local BLOCK_START = Read(2)
 	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	return Value
 end
 
-function SerdesFunctions.Client_Classes_ReadEVENT_ShowMarks(): (number, boolean)
-	-- Read BLOCK: 3 bytes
-	local BLOCK_START = Read(3)
-	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = (buffer.readu8(RecieveBuffer, BLOCK_START + 2) == 1)
-	return Value1, Value2
+function SerdesFunctions.Client_Classes_ReadEVENT_Equip(): (number)
+	-- Read BLOCK: 2 bytes
+	local BLOCK_START = Read(2)
+	local Value = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	return Value
 end
 
 function SerdesFunctions.Client_Equipment_ReadEVENT_Equip(): (number)
@@ -1642,39 +1638,14 @@ function SerdesFunctions.Client_Equipment_ReadEVENT_Unequip(): (number)
 	return Value
 end
 
-function SerdesFunctions.Client_Equipment_ReadEVENT_Show(): (number, boolean)
+function SerdesFunctions.Client_Equipment_ReadEVENT_Dress(): ({ number })
 	-- Read BLOCK: 2 bytes
 	local BLOCK_START = Read(2)
-	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = (buffer.readu8(RecieveBuffer, BLOCK_START + 1) == 1)
-	return Value1, Value2
-end
-
-function SerdesFunctions.Client_Equipment_ReadEVENT_Cosmetic(): (number, number)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
-	return Value1, Value2
-end
-
-function SerdesFunctions.Client_Equipment_ReadEVENT_Overlap(): (number, boolean)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = (buffer.readu8(RecieveBuffer, BLOCK_START + 1) == 1)
-	return Value1, Value2
-end
-
-function SerdesFunctions.Client_Equipment_ReadEVENT_Paint(): (number, { number })
-	-- Read BLOCK: 3 bytes
-	local BLOCK_START = Read(3)
-	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
 	-- START ARRAY
-	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 1)
+	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
-	local Value2 = table.create(Length)
+	local Value = table.create(Length)
 		-- Read BLOCK: 1 bytes
 	local ARRAY_START_1 = Read(1 * Length)
 	for Index = 1, Length do
@@ -1682,10 +1653,28 @@ function SerdesFunctions.Client_Equipment_ReadEVENT_Paint(): (number, { number }
 		local OPERATION_OFFSET_0 = ARRAY_START_1
 		ARRAY_START_1 += 1
 		local Item_1 = buffer.readu8(RecieveBuffer, OPERATION_OFFSET_0)
-		table.insert(Value2, Item_1)
+		table.insert(Value, Item_1)
 	end
 	-- END ARRAY
-	return Value1, Value2
+	return Value
+end
+
+function SerdesFunctions.Client_Equipment_ReadEVENT_ClearColors(): (nil)
+	return nil
+end
+
+function SerdesFunctions.Client_Equipment_ReadEVENT_SaveOutfit(): (number)
+	-- Read BLOCK: 1 bytes
+	local BLOCK_START = Read(1)
+	local Value = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	return Value
+end
+
+function SerdesFunctions.Client_Equipment_ReadEVENT_DeleteOutfit(): (number)
+	-- Read BLOCK: 1 bytes
+	local BLOCK_START = Read(1)
+	local Value = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	return Value
 end
 
 function SerdesFunctions.Client_Shop_ReadEVENT_Gift(): (number, number)
@@ -1998,17 +1987,17 @@ if not RunService:IsRunning() then
 				FireList = NOOP,
 				FireExcept = NOOP
 			},
-			MarksHidden = {
-				Fire = NOOP,
-				FireAll = NOOP,
-				FireList = NOOP,
-				FireExcept = NOOP
-			},
 		},
 		Equipment = {
 			Player = {
 			},
 			Sync = {
+				Fire = NOOP,
+				FireAll = NOOP,
+				FireList = NOOP,
+				FireExcept = NOOP
+			},
+			Looks = {
 				Fire = NOOP,
 				FireAll = NOOP,
 				FireList = NOOP,
@@ -2272,10 +2261,10 @@ if not RunService:IsRunning() then
 			Upgrade = {
 				On = NOOP
 			},
-			Equip = {
+			Buy = {
 				On = NOOP
 			},
-			ShowMarks = {
+			Equip = {
 				On = NOOP
 			},
 		},
@@ -2286,16 +2275,16 @@ if not RunService:IsRunning() then
 			Unequip = {
 				On = NOOP
 			},
-			Show = {
+			Dress = {
 				On = NOOP
 			},
-			Cosmetic = {
+			ClearColors = {
 				On = NOOP
 			},
-			Overlap = {
+			SaveOutfit = {
 				On = NOOP
 			},
-			Paint = {
+			DeleteOutfit = {
 				On = NOOP
 			},
 		},
@@ -2657,24 +2646,24 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 				table.insert(Queue.Reliable[76], {Player, Value1, Value2} :: {any})
 			end
 		elseif Index == 77 then
-			local Value: number = SerdesFunctions.Client_Classes_ReadEVENT_Equip()
+			local Value: number = SerdesFunctions.Client_Classes_ReadEVENT_Buy()
 			if Events.Reliable[77] ~= nil then
 				task.spawn(Events.Reliable[77], Player, Value)
 			else
 				if #Queue.Reliable[77] > 256 then
-					warn("[Blink]: Event queue of \"Equip\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Buy\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[77], {Player, Value} :: {any})
 			end
 		elseif Index == 78 then
-			local Value1: number, Value2: boolean = SerdesFunctions.Client_Classes_ReadEVENT_ShowMarks()
+			local Value: number = SerdesFunctions.Client_Classes_ReadEVENT_Equip()
 			if Events.Reliable[78] ~= nil then
-				task.spawn(Events.Reliable[78], Player, Value1, Value2)
+				task.spawn(Events.Reliable[78], Player, Value)
 			else
 				if #Queue.Reliable[78] > 256 then
-					warn("[Blink]: Event queue of \"ShowMarks\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Equip\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[78], {Player, Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[78], {Player, Value} :: {any})
 			end
 		elseif Index == 79 then
 			local Value: number = SerdesFunctions.Client_Equipment_ReadEVENT_Equip()
@@ -2697,44 +2686,44 @@ Reliable.OnServerEvent:Connect(function(Player: Player, Buffer: buffer, Instance
 				table.insert(Queue.Reliable[80], {Player, Value} :: {any})
 			end
 		elseif Index == 81 then
-			local Value1: number, Value2: boolean = SerdesFunctions.Client_Equipment_ReadEVENT_Show()
+			local Value: { number } = SerdesFunctions.Client_Equipment_ReadEVENT_Dress()
 			if Events.Reliable[81] ~= nil then
-				task.spawn(Events.Reliable[81], Player, Value1, Value2)
+				task.spawn(Events.Reliable[81], Player, Value)
 			else
 				if #Queue.Reliable[81] > 256 then
-					warn("[Blink]: Event queue of \"Show\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Dress\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[81], {Player, Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[81], {Player, Value} :: {any})
 			end
 		elseif Index == 82 then
-			local Value1: number, Value2: number = SerdesFunctions.Client_Equipment_ReadEVENT_Cosmetic()
+			local Value: nil = SerdesFunctions.Client_Equipment_ReadEVENT_ClearColors()
 			if Events.Reliable[82] ~= nil then
-				task.spawn(Events.Reliable[82], Player, Value1, Value2)
+				task.spawn(Events.Reliable[82], Player, Value)
 			else
 				if #Queue.Reliable[82] > 256 then
-					warn("[Blink]: Event queue of \"Cosmetic\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"ClearColors\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[82], {Player, Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[82], {Player, Value} :: {any})
 			end
 		elseif Index == 83 then
-			local Value1: number, Value2: boolean = SerdesFunctions.Client_Equipment_ReadEVENT_Overlap()
+			local Value: number = SerdesFunctions.Client_Equipment_ReadEVENT_SaveOutfit()
 			if Events.Reliable[83] ~= nil then
-				task.spawn(Events.Reliable[83], Player, Value1, Value2)
+				task.spawn(Events.Reliable[83], Player, Value)
 			else
 				if #Queue.Reliable[83] > 256 then
-					warn("[Blink]: Event queue of \"Overlap\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"SaveOutfit\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[83], {Player, Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[83], {Player, Value} :: {any})
 			end
 		elseif Index == 84 then
-			local Value1: number, Value2: { number } = SerdesFunctions.Client_Equipment_ReadEVENT_Paint()
+			local Value: number = SerdesFunctions.Client_Equipment_ReadEVENT_DeleteOutfit()
 			if Events.Reliable[84] ~= nil then
-				task.spawn(Events.Reliable[84], Player, Value1, Value2)
+				task.spawn(Events.Reliable[84], Player, Value)
 			else
 				if #Queue.Reliable[84] > 256 then
-					warn("[Blink]: Event queue of \"Paint\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"DeleteOutfit\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[84], {Player, Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[84], {Player, Value} :: {any})
 			end
 		elseif Index == 85 then
 			local Value1: number, Value2: number = SerdesFunctions.Client_Shop_ReadEVENT_Gift()
@@ -4168,15 +4157,19 @@ local Returns = table.freeze({
 					end
 				end,
 			},
-			MarksHidden = {
-				Fire = function(Player: Player, Value: { number }): ()
+		},
+		Equipment = {
+			Player = {
+			},
+			Sync = {
+				Fire = function(Player: Player, Value1: { number }, Value2: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Classes_WriteEVENT_MarksHidden(Value)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: { number }): ()
+				FireAll = function(Value1: { number }, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Classes_WriteEVENT_MarksHidden(Value)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -4186,9 +4179,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: { number }): ()
+				FireList = function(List: {Player}, Value1: { number }, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Classes_WriteEVENT_MarksHidden(Value)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -4198,9 +4191,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: { number }): ()
+				FireExcept = function(Except: Player, Value1: { number }, Value2: { number }): ()
 					Load()
-					SerdesFunctions.Server_Classes_WriteEVENT_MarksHidden(Value)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -4214,19 +4207,15 @@ local Returns = table.freeze({
 					end
 				end,
 			},
-		},
-		Equipment = {
-			Player = {
-			},
-			Sync = {
-				Fire = function(Player: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: number, Value6: number, Value7: { number }): ()
+			Looks = {
+				Fire = function(Player: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5, Value6, Value7)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Looks(Value1, Value2, Value3, Value4)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: number, Value6: number, Value7: { number }): ()
+				FireAll = function(Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5, Value6, Value7)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Looks(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -4236,9 +4225,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: number, Value6: number, Value7: { number }): ()
+				FireList = function(List: {Player}, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5, Value6, Value7)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Looks(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -4248,9 +4237,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }, Value5: number, Value6: number, Value7: { number }): ()
+				FireExcept = function(Except: Player, Value1: { number }, Value2: { number }, Value3: { number }, Value4: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Sync(Value1, Value2, Value3, Value4, Value5, Value6, Value7)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Looks(Value1, Value2, Value3, Value4)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -4265,14 +4254,14 @@ local Returns = table.freeze({
 				end,
 			},
 			Worn = {
-				Fire = function(Player: Player, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: boolean, Value6: { number }): ()
+				Fire = function(Player: Player, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: { number }): ()
 					Load(PlayersMap[Player])
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5, Value6)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: boolean, Value6: { number }): ()
+				FireAll = function(Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5, Value6)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						Load(PlayersMap[Player])
@@ -4282,9 +4271,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: boolean, Value6: { number }): ()
+				FireList = function(List: {Player}, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5, Value6)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in List do
 						Load(PlayersMap[Player])
@@ -4294,9 +4283,9 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: boolean, Value6: { number }): ()
+				FireExcept = function(Except: Player, Value1: Player, Value2: { number }, Value3: { number }, Value4: number, Value5: { number }): ()
 					Load()
-					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5, Value6)
+					SerdesFunctions.Server_Equipment_WriteEVENT_Worn(Value1, Value2, Value3, Value4, Value5)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
 					for _, Player in Players:GetPlayers() do
 						if Player == Except then
@@ -5746,7 +5735,7 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Equip = {
+			Buy = {
 				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
 					Events.Reliable[77] = Listener
 					for Index, Arguments in Queue.Reliable[77] do
@@ -5760,8 +5749,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			ShowMarks = {
-				On = function(Listener: (Player: Player, Value1: number, Value2: boolean) -> ()): () -> ()
+			Equip = {
+				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
 					Events.Reliable[78] = Listener
 					for Index, Arguments in Queue.Reliable[78] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -5804,8 +5793,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Show = {
-				On = function(Listener: (Player: Player, Value1: number, Value2: boolean) -> ()): () -> ()
+			Dress = {
+				On = function(Listener: (Player: Player, Value: { number }) -> ()): () -> ()
 					Events.Reliable[81] = Listener
 					for Index, Arguments in Queue.Reliable[81] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -5818,8 +5807,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Cosmetic = {
-				On = function(Listener: (Player: Player, Value1: number, Value2: number) -> ()): () -> ()
+			ClearColors = {
+				On = function(Listener: (Player: Player, Value: nil) -> ()): () -> ()
 					Events.Reliable[82] = Listener
 					for Index, Arguments in Queue.Reliable[82] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -5832,8 +5821,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Overlap = {
-				On = function(Listener: (Player: Player, Value1: number, Value2: boolean) -> ()): () -> ()
+			SaveOutfit = {
+				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
 					Events.Reliable[83] = Listener
 					for Index, Arguments in Queue.Reliable[83] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -5846,8 +5835,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Paint = {
-				On = function(Listener: (Player: Player, Value1: number, Value2: { number }) -> ()): () -> ()
+			DeleteOutfit = {
+				On = function(Listener: (Player: Player, Value: number) -> ()): () -> ()
 					Events.Reliable[84] = Listener
 					for Index, Arguments in Queue.Reliable[84] do
 						task.spawn(Listener, table.unpack(Arguments))

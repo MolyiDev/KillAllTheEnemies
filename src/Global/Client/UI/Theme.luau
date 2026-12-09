@@ -2,8 +2,8 @@
 -- a block's edge is a lighter tint of its own colour, never black; blocks are opaque, so a readout over a moving arena
 -- does not change with what is behind it.
 --
--- Text contrast was measured (WCAG): white on defense blue and on boss red is 3.95, so those carry only LARGE letters
--- (keys, initials) and names sit on ink bars; muted on the locked grey is 3.9, so locked faces use white.
+-- Text contrast was measured (WCAG): white on boss red is 3.95, so it carries only LARGE letters (keys, initials) and
+-- names sit on ink bars; muted on the locked grey is 3.9, so locked faces use white.
 local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
@@ -27,8 +27,6 @@ Theme.Color = table.freeze({
 	GoldEdge = Color3.fromRGB(255, 228, 150),
 	Gem = Color3.fromRGB(80, 205, 255),
 	Xp = Color3.fromRGB(176, 132, 255),
-	Defense = Color3.fromRGB(52, 120, 228),
-	DefenseEdge = Color3.fromRGB(140, 186, 255),
 	Boss = Color3.fromRGB(232, 48, 72),
 	BossEdge = Color3.fromRGB(255, 140, 156),
 	Locked = Color3.fromRGB(58, 63, 74),

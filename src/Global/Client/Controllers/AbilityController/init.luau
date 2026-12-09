@@ -33,6 +33,9 @@ local PotionToss = require(script.Kinds.PotionToss)
 local Shatter = require(script.Kinds.Shatter)
 local StoneWard = require(script.Kinds.StoneWard)
 local Awakening = require(script.Kinds.Awakening)
+local BigBite = require(script.Kinds.BigBite)
+local Overgrowth = require(script.Kinds.Overgrowth)
+local SpitterPod = require(script.Kinds.SpitterPod)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
@@ -70,6 +73,9 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	StoneWard = StoneWard,
 	Shatter = Shatter,
 	Awakening = Awakening,
+	BigBite = BigBite,
+	SpitterPod = SpitterPod,
+	Overgrowth = Overgrowth,
 })
 
 -- The client side of each class passive that does something: a module in Passives/ and its line here.
@@ -233,8 +239,12 @@ function AbilityController.Cast(slot: number)
 	local isCharged = AbilityController.Charge >= AbilityController.ChargeKillsOf(ability)
 	local isReady = if ability.Cooldown then gameNow >= state.ReadyAt else gameNow >= Local.UltimateUntil and isCharged
 	local gold = if field then field.Gold else nil
-	local canPay = gold == nil or gold() >= AbilityController.CostOf(state)
 	local kind = KINDS[ability.Kind]
+	local own = if kind and kind.Price and root then kind.Price(ability, aimPoint(root), root) else nil
+	local cost = if own
+		then UpgradesCore.Cost(own, cardStat(EUpgradesIds.Discount) + wornEquipment.StatOf("Discount"))
+		else AbilityController.CostOf(state)
+	local canPay = gold == nil or gold() >= cost
 	local canCast = field ~= nil and field.CanCast()
 	-- An ability designed and not built yet has no kind: its press does nothing.
 	if not kind then return end
@@ -251,7 +261,7 @@ function AbilityController.Cast(slot: number)
 	end
 	local aim = aimPoint(root :: BasePart)
 	local aimAt = kind.AimAt
-	if aimAt then aim = aimAt(ability, aim) end
+	if aimAt then aim = aimAt(ability, aim, root :: BasePart) end
 	ClientNetworkAbilities.Cast.Fire(slot, aim)
 	state.UsedAt = now
 	state.CastAt = gameNow

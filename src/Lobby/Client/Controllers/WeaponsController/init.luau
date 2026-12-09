@@ -1,7 +1,9 @@
 -- The weapons screen (UIMatt.md, Weapons Shop): the four tiers, each tier's guns owned and not, the gun on the stage
 -- and its numbers, and buying, raising, equipping and wearing one on the back (LoadoutService decides each; this asks
 -- and shows). A gun Gems do not buy opens its shop bundle's card, or Roblox Plus's for one members claim free
--- (ShopController's popup). The lobby's WEAPONS slab opens it. While it is up the world behind is blurred and heard under water.
+-- (ShopController's popup). The lobby's WEAPONS slab opens it. While it is up the camera stands in the armoury (a room
+-- only this client has, Utils/armoury) with the gun on show, and the world is heard under water; a place without the
+-- room blurs the world behind instead.
 --
 -- A purchase is shown in the order it is paid: the Gems leave the HUD's pill and fly into the gun (Flight), and only
 -- as they land does the gun become owned on the screen. So a Sync that answers a purchase is held until then. A level
@@ -33,6 +35,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Specials = require(script.Specials)
+local Stage = require(script.Stage)
 local Types = require(script.Types)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
@@ -140,7 +143,7 @@ end
 -- Whether the Gems held buy a gun not owned yet or raise one that is: the WEAPONS slab wears the up arrow. Reads vide
 -- sources.
 function WeaponsController.CanUpgrade(): boolean
-	return Parts.HasOffer(state, DataCore.Guns.All)
+	return Parts.HasOffer(state, DataCore.Weapons.All)
 end
 
 -- Where a purchase's Gems set off: the glyph on the HUD's Gems counter.
@@ -165,7 +168,7 @@ end
 
 -- Puts look number `look` of the gun on show. False when it has no such look or it is the one on show.
 local function pickLook(look: number): boolean
-	local gun = DataCore.Guns.ById[state.Selected()]
+	local gun = DataCore.Weapons.ById[state.Selected()]
 	if not gun or state.Look() == look or look < 0 or look > #(gun.Skins or {}) then return false end
 	vide.batch(function()
 		state.Look(look)
@@ -199,7 +202,7 @@ end
 -- slab opened).
 function WeaponsController.Open(gunId: number?)
 	if state.IsOpen() or isCovered() then return end
-	local gun = if gunId then DataCore.Guns.ById[gunId] else nil
+	local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
 	vide.batch(function()
 		state.IsOpen(true)
 		stamp(state.ToggledAt, UiClock.Now())
@@ -209,8 +212,10 @@ function WeaponsController.Open(gunId: number?)
 		state.Selected(shown)
 		state.Look(Parts.HeldLook(state, shown))
 	end)
+	-- After the pick, so the room's first gun is the one shown.
+	local isInRoom = Stage.SetInRoom(true)
 	SoundsCore.SetMuffled("Weapons", true)
-	BlurController.SetBlurred("Weapons", true)
+	BlurController.SetBlurred("Weapons", not isInRoom)
 end
 
 function WeaponsController.Close()
@@ -222,6 +227,7 @@ function WeaponsController.Close()
 		state.IsOpen(false)
 		stamp(state.ToggledAt, UiClock.Now())
 	end
+	Stage.SetInRoom(false)
 	SoundsCore.SetMuffled("Weapons", false)
 	BlurController.SetBlurred("Weapons", false)
 end
@@ -234,7 +240,7 @@ local function refuse(at: Types.Source<number>?)
 end
 
 local function selectedGun()
-	return DataCore.Guns.ById[state.Selected()]
+	return DataCore.Weapons.ById[state.Selected()]
 end
 
 -- Whether the gun on show has a look besides its own.
@@ -251,7 +257,7 @@ local function canAsk(gunId: number): boolean
 end
 
 local function buy(gunId: number)
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	if not gun or not canAsk(gunId) then return end
 	if state.Gems() < gun.Price then
 		refuse(state.LockedAt)
@@ -447,7 +453,7 @@ local function answer(loadout: TLoadout)
 	local levels, equipped, shown = loadout.Levels, loadout.Equipped, loadout.Shown
 	local pending = state.Pending()
 	state.Pending(nil)
-	local gun = DataCore.Guns.ById[pendingGun]
+	local gun = DataCore.Weapons.ById[pendingGun]
 	if not pending or not gun then
 		apply(loadout)
 		return
@@ -489,6 +495,8 @@ end
 -- on the gun it was left on.
 local function cover(isOn: boolean)
 	if isOn == isCovered() or (isOn and not state.IsOpen()) then return end
+	-- The room stays behind the card, blurred as the world behind any card is.
+	if Stage.HasRoom() then BlurController.SetBlurred("Weapons", isOn) end
 	vide.batch(function()
 		isCovered(isOn)
 		state.IsOpen(not isOn)

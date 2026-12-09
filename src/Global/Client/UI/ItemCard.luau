@@ -31,6 +31,8 @@ local Look = table.freeze({
 	BAND = 44,
 	TITLE_TEXT = 21,
 	TITLE_INSET = 8,
+	-- A title's lines stand this far apart, closer than a measure lays them.
+	TITLE_LINE_HEIGHT = 0.9,
 	-- A wide card (a line across a grid's columns): no band, the picture in a square at its left and the title beside
 	-- it, bigger, in from the picture and the right edge.
 	WIDE_TITLE_TEXT = 30,
@@ -76,13 +78,17 @@ local Gesture = table.freeze({
 	RING_LINE = 3,
 })
 
+-- A title as drawn: its lines, cut by `\n`, and its size.
+type TTitle = { Text: string, Size: number }
+
 export type TSpec = {
 	-- The instance's name.
 	Name: string,
 	-- The card's outer drawn rect, edge included.
 	Size: Vector2,
 	Position: any,
-	ZIndex: number?,
+	-- A source for a card that must stand over its neighbours for a while (a burst thrown past its outline).
+	ZIndex: (number | () -> number)?,
 	Hand: Hand.TReaction,
 	Accent: Color3 | () -> Color3,
 	-- The glow's colour where it is not the accent.
@@ -121,6 +127,84 @@ local ItemCard = {}
 
 ItemCard.BADGE = Look.BADGE
 
+-- Each title's layout by text, room, most size and line count (`layoutOf`): a source, nil until measured.
+local layouts: { [string]: any } = {}
+
+-- `text` in Font.Display at the biggest size up to `most` that fits a box `room` px at 1080: on one line with
+-- `isOneLine`, else broken between words into lines within its width and height. The lines are cut once, here, and
+-- drawn unwrapped at a fixed size: scaled text under a UITextSizeConstraint, which bounds the size after the UIScales,
+-- wrapped onto another line as a card shrank under a press. Yields.
+local function layOut(text: string, room: Vector2, most: number, isOneLine: boolean): TTitle
+	local width = room.X
+	local params = Instance.new("GetTextBoundsParams")
+	params.Font = Font.Display
+	params.Width = 0
+
+	local function measure(line: string, textSize: number): Vector2
+		params.Text = line
+		params.Size = textSize
+		return TextService:GetTextBoundsAsync(params)
+	end
+
+	-- Greedy, as the engine wraps: each word goes on the line before it while the line still fits.
+	local function wrap(textSize: number): string?
+		if isOneLine then return if measure(text, textSize).X <= width then text else nil end
+
+		local lines = {}
+		local count = 0
+		local line: string? = nil
+		for word in string.gmatch(text, "%S+") do
+			if measure(word, textSize).X > width then return nil end
+			local joined = if line then `{line} {word}` else word
+			if line and measure(joined, textSize).X > width then
+				count += 1
+				lines[count] = line
+				joined = word
+			end
+			line = joined
+		end
+		if line then
+			count += 1
+			lines[count] = line
+		end
+
+		local laid = table.concat(lines, "\n")
+		return if measure(laid, textSize).Y * Look.TITLE_LINE_HEIGHT <= room.Y then laid else nil
+	end
+
+	local size = most
+	local laid = wrap(size)
+	while not laid and size > 8 do
+		size -= 1
+		laid = wrap(size)
+	end
+
+	params:Destroy()
+	return { Text = laid or text, Size = size }
+end
+
+-- The source of `text`'s layout (layOut), measured once off the thread for every card that asks.
+local function layoutOf(text: string, room: Vector2, most: number, isOneLine: boolean): () -> TTitle?
+	local key = `{text}|{room.X}|{room.Y}|{most}|{isOneLine}`
+	local found = layouts[key]
+	if found then return found end
+	local laid = vide.source(nil :: TTitle?)
+	layouts[key] = laid
+	-- Deferred: a measure that does not yield would set the source inside the derive that asked for it.
+	task.defer(function()
+		local isMeasured, result = pcall(layOut, text, room, most, isOneLine)
+		laid(if isMeasured then result else { Text = text, Size = most })
+	end)
+	return laid
+end
+
+-- The box a card `size` big lays its title in: a card's band, or one line on a compact or wide card.
+local function titleRoom(size: Vector2, isCompact: boolean?, isWide: boolean?): Vector2
+	if isWide then return Vector2.new(size.X - size.Y - Look.WIDE_TITLE_INSET, Look.WIDE_TITLE_TEXT) end
+	if isCompact then return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.COMPACT_TITLE_TEXT) end
+	return Vector2.new(size.X - 2 * Look.TITLE_INSET, Look.BAND - 4)
+end
+
 -- The one size a set of cards `size` big draws its titles at (TitleMax): the biggest, up to a card's title size, that
 -- fits every one of `titles` in its band, wrapping to a second line on a card and on one line on a compact one. A row
 -- whose names each shrank to fit read as names at three sizes (the user, 2026-11-30). Measured off the thread; the
@@ -128,40 +212,13 @@ ItemCard.BADGE = Look.BADGE
 function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean?): () -> number
 	local most = if isCompact then Look.COMPACT_TITLE_TEXT else Look.TITLE_TEXT
 	local fitted = vide.source(most)
-	local width = size.X - 2 * Look.TITLE_INSET
-	local height = if isCompact then Look.COMPACT_TITLE_TEXT else Look.BAND - 4
+	local room = titleRoom(size, isCompact)
 	task.spawn(function()
-		local params = Instance.new("GetTextBoundsParams")
-		params.Font = Font.Display
-		local function measure(text: string, textSize: number, wrapAt: number): Vector2?
-			params.Text = text
-			params.Size = textSize
-			params.Width = wrapAt
-			local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
-			return if isMeasured then bounds else nil
-		end
-		-- The title's lines stand LineHeight 0.9 apart (Build), closer than a measure lays them.
-		local function fits(text: string, textSize: number): boolean
-			if isCompact then
-				local line = measure(text, textSize, 0)
-				return line ~= nil and line.X <= width
-			end
-			for word in string.gmatch(text, "%S+") do
-				local bounds = measure(word, textSize, 0)
-				if not bounds or bounds.X > width then return false end
-			end
-			local wrapped = measure(text, textSize, width)
-			return wrapped ~= nil and wrapped.Y * 0.9 <= height
-		end
-
 		local best = most
 		for _, text in titles do
-			while best > 8 and not fits(text, best) do
-				best -= 1
-			end
+			local isMeasured, laid = pcall(layOut, text, room, best, isCompact == true)
+			if isMeasured then best = laid.Size end
 		end
-
-		params:Destroy()
 		fitted(best)
 	end)
 	return fitted
@@ -279,6 +336,21 @@ function ItemCard.Build(spec: TSpec): TextButton
 		then Vector2.new(size.Y / 2, size.Y / 2)
 		else Vector2.new(size.X / 2, math.round((size.Y - band) / 2))
 	local pictureBox = if isWide then Vector2.new(size.Y, size.Y) else Vector2.new(size.X, bandTop)
+	-- The title's lines and size, cut at rest (layOut); nothing is drawn until they are measured, which a card being dealt
+	-- in from nothing never shows.
+	local room = titleRoom(size, spec.IsCompact, isWide)
+	local mostTitle = if isWide
+		then Look.WIDE_TITLE_TEXT
+		elseif spec.IsCompact then Look.COMPACT_TITLE_TEXT
+		else Look.TITLE_TEXT
+	local isOneLine = isWide or spec.IsCompact == true
+	local givenTitle = spec.Title
+	local titleMax = spec.TitleMax
+	local title = derive(function(): TTitle?
+		local text = if type(givenTitle) == "function" then givenTitle() else givenTitle
+		local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
+		return layoutOf(text, room, most, isOneLine)()
+	end)
 	local isRinging = if ring
 		then derive(function(): boolean
 			local at = ring()
@@ -384,38 +456,31 @@ function ItemCard.Build(spec: TSpec): TextButton
 				Position = if isWide
 					then UDim2.fromOffset(size.Y, size.Y / 2)
 					else UDim2.fromOffset(size.X / 2, bandTop + band / 2),
-				-- A one-line title's box is one line tall: scaled text wraps wherever two lines come out bigger.
-				Size = if isWide
-					then UDim2.fromOffset(size.X - size.Y - Look.WIDE_TITLE_INSET, Look.WIDE_TITLE_TEXT)
-					elseif spec.IsCompact then UDim2.fromOffset(
-						size.X - 2 * Look.TITLE_INSET,
-						Look.COMPACT_TITLE_TEXT
-					)
-					else UDim2.fromOffset(size.X - 2 * Look.TITLE_INSET, band - 4),
+				Size = UDim2.fromOffset(room.X, room.Y),
 				TextXAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
-				TextScaled = true,
-				-- A wide or compact card's title is one line, shrinking to fit; a card's wraps to a second in its band.
-				TextWrapped = not isWide and not spec.IsCompact,
-				LineHeight = 0.9,
+				-- Cut into lines already (layOut). Not TextScaled, so TextSizeController holds it against the phone's Text
+				-- Size setting.
+				TextWrapped = false,
+				TextSize = function()
+					local laid = title()
+					return if laid then laid.Size else mostTitle
+				end,
+				LineHeight = Look.TITLE_LINE_HEIGHT,
 				-- On a plate the name is white and edged in the plate's dark, which a lavender name did not read on.
 				TextColor3 = function()
 					if not isWide then return Palette.White end
 					return if lit then Palette.Lavender:Lerp(Palette.White, lit()) else Palette.White
 				end,
-				Text = spec.Title,
+				Text = function()
+					local laid = title()
+					return if laid then laid.Text else ""
+				end,
 				ZIndex = 5,
 				if not isWide
 					then create("UIStroke")({ Color = Color3.new(), Transparency = Light.PLATE_STROKE, Thickness = 1.5 })
 					else nil,
-				create("UITextSizeConstraint")({
-					MaxTextSize = if spec.TitleMax
-						then spec.TitleMax
-						elseif isWide then Look.WIDE_TITLE_TEXT
-						elseif spec.IsCompact then Look.COMPACT_TITLE_TEXT
-						else Look.TITLE_TEXT,
-				}),
 			}),
 			spec.Children,
 			if flash

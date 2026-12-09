@@ -11,6 +11,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local data: TData.TClass = {
 	Id = EClassesIds.Human,
 	Name = "Human",
+	Enabled = true,
 	Rarity = "Common",
 	Icon = EIcons.ClassHuman,
 	Abilities = { Decoy, FoamCannon },

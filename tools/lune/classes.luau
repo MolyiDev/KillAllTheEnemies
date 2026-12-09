@@ -8,13 +8,20 @@
 --   * a body lured (a Decoy, a statue it is nearer than to the player) walks to it in a straight line and stops in
 --     reach; a statue takes STATUE_BITERS at once and the rest go on to the player;
 --   * an aim is the smart aim's: the body within reach whose area takes the most bodies, the nearer on a tie;
---   * a heal is the player's own (solo): Potion Toss heals the Witch only when she is under HEAL_UNDER, Midnight Ride's
---     sparks heal teammates only, so solo they do nothing.
+--   * a heal is the player's own (solo): Potion Toss is thrown at the Witch when she is under HEAL_UNDER and heals her
+--     by how near its splash is when it lands on monsters (WitchCore.SplashHeal), Midnight Ride's sparks heal teammates
+--     only, so solo they do nothing.
+--   * a pod is a ward as a statue is (the bodies nearer to it than to the player bite it, as many as its plinth's ring
+--     holds), planted 8 to 15 studs out toward the body aimed at; a thorn flies straight and nothing blocks its sight;
+--     the bot plants or feeds, whichever buys more thorns a second for the Gold, and keeps Big Bite's price in hand.
 -- How a player plays one (SKILLS): every ability once it has been ready for the skill's reaction, paid for and worth it
 -- (its least bodies), aimed as the skill aims (a pro at the spot that takes the most, a normal player at the nearest
 -- body, a noob at any body in reach, each a little off), the ultimate once it has been charged for the skill's wait,
 -- with a crowd near. What the server aims by itself (a Grasp's hunt, the swoops, the guards, the beam) is the same
 -- for every skill. Gold is spent as it comes unless GOLD=free.
+-- TUNE tries numbers without editing data: `TUNE="Spitter Pod.Damage=12,Big Bite.Cooldown=10,Pod.LIMIT=8,Pod.UPGRADES=80/160/300"`
+-- (an ability's field at the level asked, the pod's limit and feeding prices, or a field of BogCore.LEVELS a level:
+-- `Pod.Damage=1/1.1/1.2/1.3`); `*=` scales the level's own value.
 --   local Classes = require("./classes")(H);  Classes.New("Gargoyle", level, "normal")
 local process = require("@lune/process")
 
@@ -33,8 +40,18 @@ local LEAST = 3
 -- The Witch throws her potion at herself under this share of her health.
 local HEAL_UNDER = 0.6
 local IS_FREE = process.env.GOLD == "free"
--- Awakening's own drop when no statue stands (its kind's DROP), and how far a Doomsday guard hunts (its kind's HUNT).
+local TUNES = {}
+for pair in string.gmatch(process.env.TUNE or "", "[^,]+") do
+	local key, value = string.match(pair, "^%s*(.-%*?)%s*=%s*(.-)%s*$")
+	assert(key, `TUNE: {pair}`)
+	TUNES[key] = value
+end
+-- Awakening's statues brought up to (its kind's TOP_UP), dropped this far round the player (RING), the first DROP and
+-- each DROP_GAP after the last; and how far a Doomsday guard hunts (its kind's HUNT).
+local AWAKE_TOP_UP = 4
+local AWAKE_RING = 9
 local AWAKE_DROP = 0.35
+local AWAKE_DROP_GAP = 0.14
 local GUARD_HUNT = 60
 -- The players: seconds from an ability ready to its cast, from the ultimate charged to its cast; where they aim
 -- ("best": the spot taking the most; "nearest": the nearest body; "any": any body in reach), and how many studs off.
@@ -45,12 +62,16 @@ local SKILLS = {
 }
 -- The smart aim (AreaAimCore) moves a splash's shot to the best body this near the crosshair.
 local ASSIST_REACH = 10
+-- How far from the player a pod is planted, nearest first.
+local POD_RINGS = { 8, 12, 15 }
 
 return function(H)
 	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 	local AbilitiesCore = H.require("ReplicatedStorage/GlobalShared/Core/AbilitiesCore")
 	local GargoyleCore = H.require("ReplicatedStorage/GlobalShared/Core/GargoyleCore")
 	local LichCore = H.require("ReplicatedStorage/GlobalShared/Core/LichCore")
+	local BogCore = H.require("ReplicatedStorage/GlobalShared/Core/BogCore")
+	local WitchCore = H.require("ReplicatedStorage/GlobalShared/Core/WitchCore")
 	local DebuffsCore = H.require("ReplicatedStorage/GlobalShared/Core/DebuffsCore")
 	local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 	local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
@@ -65,6 +86,33 @@ return function(H)
 	local Grasp = LichCore.Grasp
 	local Day = LichCore.Doomsday
 	local BLOWS = LichCore.BLOWS
+	local PodTune = BogCore.Pod
+	local GIANT = BogCore.Giant
+	local BiteTune = BogCore.Bite
+	local POD_LEVELS = BogCore.LEVELS
+	for _, field in { "Thorns", "Interval", "Health", "Damage", "Reach" } do
+		local values = TUNES[`Pod.{field}`]
+		if not values then continue end
+		if POD_LEVELS == BogCore.LEVELS then
+			POD_LEVELS = {}
+			for index, level in BogCore.LEVELS do
+				POD_LEVELS[index] = table.clone(level)
+			end
+		end
+		local index = 0
+		for value in string.gmatch(values, "[^/]+") do
+			index += 1
+			POD_LEVELS[index][field] = assert(tonumber(value))
+		end
+	end
+	local POD_LIMIT = tonumber(TUNES["Pod.LIMIT"]) or PodTune.LIMIT
+	local POD_UPGRADES = PodTune.UPGRADES
+	if TUNES["Pod.UPGRADES"] then
+		POD_UPGRADES = {}
+		for price in string.gmatch(TUNES["Pod.UPGRADES"], "[^/]+") do
+			POD_UPGRADES[#POD_UPGRADES + 1] = assert(tonumber(price))
+		end
+	end
 
 	local function classByName(name)
 		for _, class in DataCore.Classes.All do
@@ -84,6 +132,17 @@ return function(H)
 			abilities[1] = AbilitiesCore.AtLevel(class.Abilities[1], level)
 			abilities[2] = AbilitiesCore.AtLevel(class.Abilities[2], level)
 			abilities[3] = AbilitiesCore.AtLevel(class.Ultimate, level)
+			for slot, ability in abilities do
+				local tuned = nil
+				for key, value in TUNES do
+					local name, field, scale = string.match(key, "^(.+)%.([^.*]+)(%*?)$")
+					if name ~= ability.Name then continue end
+					tuned = tuned or table.clone(ability)
+					local number = assert(tonumber(value), `TUNE: {key}`)
+					tuned[field] = if scale == "*" then tuned[field] * number else number
+				end
+				abilities[slot] = tuned or ability
+			end
 		end
 		local self = {
 			Name = if className then `{className} {level} ({skillName or "pro"})` else "none",
@@ -106,6 +165,8 @@ return function(H)
 
 		-- What carries from one wave to the next (run.luau plays each wave's seeds from the same start).
 		self.Statues = {}
+		-- The Mandrake's pods, standing from wave to wave as the statues do (the giant never carries over).
+		self.Pods = {}
 
 		local function copyStatues(list)
 			local out = {}
@@ -118,12 +179,13 @@ return function(H)
 		end
 
 		function self.Save()
-			return { paid[1], paid[2], charge, copyStatues(self.Statues) }
+			return { paid[1], paid[2], charge, copyStatues(self.Statues), copyStatues(self.Pods) }
 		end
 
 		function self.Restore(saved)
 			paid[1], paid[2], charge = saved[1], saved[2], saved[3]
 			self.Statues = copyStatues(saved[4])
+			self.Pods = copyStatues(saved[5])
 		end
 
 		function self.Begin(ctx)
@@ -149,6 +211,21 @@ return function(H)
 					statue.Hp, statue.Falling = statue.Max, false
 				end
 			end
+			-- The pods (newPod), the giant among them for the ultimate's time.
+			local pods = self.Pods
+			for index = #pods, 1, -1 do
+				local pod = pods[index]
+				if pod.IsGiant then
+					table.remove(pods, index)
+					continue
+				end
+				pod.Biters, pod.ReadyAt, pod.NextSpitAt = {}, 0, 0
+				if pod.Falling then
+					pod.Hp, pod.Falling = pod.Max, false
+				end
+			end
+			local overgrownUntil = -math.huge
+			local giant = nil
 			local doll = nil -- { X, Z, Blows, Until, HurtAt, LandAt }
 			local cauldron = nil
 			local piles = {} -- { X, Z, Spikes, Until }
@@ -254,13 +331,18 @@ return function(H)
 			end
 
 			-- Whether slot `slot` is ready and paid for, and the player has reacted to it (before looking for a target).
-			local function canCast(slot, now)
+			-- `price`: the kind's own price for this cast (feeding a pod), paid even while empowered.
+			local function canCast(slot, now, price)
 				local empowered = isEmpowered(slot, now)
 				local ready = if empowered
 					then math.min(readyAt[slot], castAt[slot] + empowerCooldown * TOLERANCE)
 					else readyAt[slot]
 				if now < ready then return false end
-				if not (empowered or IS_FREE or self.Gold >= AbilitiesCore.CastCost(abilities[slot], paid[slot])) then
+				if price then
+					if not (IS_FREE or self.Gold >= price) then return false end
+				elseif
+					not (empowered or IS_FREE or self.Gold >= AbilitiesCore.CastCost(abilities[slot], paid[slot]))
+				then
 					return false
 				end
 				readySince[slot] = readySince[slot] or now
@@ -268,13 +350,18 @@ return function(H)
 			end
 
 			-- Casts slot `slot` (canCast said it can): its price, its cooldown. Always true, to be read in a condition.
-			local function pay(slot, now)
+			local function pay(slot, now, price)
 				local ability = abilities[slot]
-				if not isEmpowered(slot, now) then
+				if price then
 					if not IS_FREE then
-						local price = AbilitiesCore.CastCost(ability, paid[slot])
 						self.Gold -= price
 						self.Spent += price
+					end
+				elseif not isEmpowered(slot, now) then
+					if not IS_FREE then
+						local cost = AbilitiesCore.CastCost(ability, paid[slot])
+						self.Gold -= cost
+						self.Spent += cost
 					end
 					paid[slot] += 1
 				end
@@ -457,6 +544,7 @@ return function(H)
 				if not x then return nil end
 				local distance = math.sqrt(x * x + z * z)
 				later(now + math.clamp(0.4 + distance / 110, 0.4, 0.85), function(at)
+					heal(WitchCore.SplashHeal(potion.Heal, distance, potion.BlastRadius))
 					local damage = around(x, z, potion.BlastRadius, potion.Damage)
 					if next(damage) then
 						deal("Potion Toss", damage, at)
@@ -694,16 +782,19 @@ return function(H)
 				if canCast(2, now) then
 					local volleys = {}
 					local targets = 0
+					-- The Gargoyle's own, then every statue landed, on its plinth or awake where it flies.
+					volleys[1] = nearestOf(0, 0, bodiesNear(0, 0, shatter.Range), ShatterTune.SELF_SHARDS)
+					targets = #volleys[1]
 					for _, statue in statues do
-						if statue.Hp <= 0 or statue.Awake then continue end
-						local near = bodiesNear(statue.X, statue.Z, shatter.Range)
-						local picked = nearestOf(statue.X, statue.Z, near, shatter.Shards)
+						if statue.Hp <= 0 then continue end
+						local sx, sz = statue.X, statue.Z
+						if statue.Awake then
+							sx, sz = statue.PosX, statue.PosZ
+						end
+						local near = bodiesNear(sx, sz, shatter.Range)
+						local picked = nearestOf(sx, sz, near, shatter.Shards)
 						volleys[#volleys + 1] = picked
 						targets += #picked
-					end
-					if #volleys == 0 then
-						volleys[1] = nearestOf(0, 0, bodiesNear(0, 0, shatter.Range), ShatterTune.SELF_SHARDS)
-						targets = #volleys[1]
 					end
 					if targets >= LEAST and pay(2, now) then
 						later(now + ShatterTune.FIRE + ShatterTune.FLIGHT, function(at)
@@ -778,6 +869,339 @@ return function(H)
 				deal("Stone Heart", { [body] = Heart.DAMAGE }, now)
 				if body.hp > 0 then
 					body.slowUntil, body.slowShare = now + Heart.SLOW_SECONDS, Heart.SLOW
+				end
+			end
+
+			------------------------------------------------------------------ Mandrake
+			-- How many bodies bite one ward at once: its plinth's ring, bodies SPACING apart (8 for a statue's).
+			local function bitersOf(half)
+				return math.floor(2 * math.pi * (half + 1.3) / SPACING + 0.5)
+			end
+
+			-- Thorns a second a pod of `podLevel` spits, as a share of its ability's damage.
+			local function podRate(podLevel)
+				local stats = POD_LEVELS[podLevel]
+				return stats.Thorns * stats.Damage / stats.Interval
+			end
+
+			-- Pods' reachOf.
+			local function podReach(pod)
+				return if pod.IsGiant then GIANT.REACH else abilities[2].Radius + POD_LEVELS[pod.Level].Reach
+			end
+
+			-- A pod's spit now (Pods' statsOf, with the overgrown rate and damage): thorns, interval, a thorn's
+			-- damage, turn rate, the clip's Fire.
+			local function podStats(pod, now)
+				if pod.IsGiant then
+					return GIANT.THORNS,
+						GIANT.INTERVAL,
+						abilities[3].Damage,
+						GIANT.TURN_RATE,
+						BogCore.BEATS.GiantSpitFire
+				end
+				local stats = POD_LEVELS[pod.Level]
+				local overgrown = now < overgrownUntil
+				local damage = abilities[2].Damage * stats.Damage * (if overgrown then PodTune.OVERGROWN_DAMAGE else 1)
+				local interval = stats.Interval / (if overgrown then PodTune.OVERGROWN_RATE else 1)
+				return stats.Thorns, interval, damage, PodTune.TURN_RATE, BogCore.BEATS.SpitFire
+			end
+
+			-- Pods' volley: the body it need turn least for (TURN_COST studs a radian), then the nearest in the CONE of
+			-- that way, a thorn each (round again when fewer), each dealt where it lands; `list` the bodies looked at.
+			local function volley(pod, list, now)
+				local thorns, interval, damage, rate, fire = podStats(pod, now)
+				local first, firstYaw, bestScore = nil, 0, math.huge
+				for _, body in list do
+					if body.hp <= 0 then continue end
+					local dx, dz = body.x - pod.X, body.z - pod.Z
+					local yaw = math.atan2(dx, dz)
+					local score = math.sqrt(dx * dx + dz * dz)
+						+ math.abs(BogCore.Wrap(yaw - pod.Aim)) * PodTune.TURN_COST
+					if score < bestScore then
+						first, firstYaw, bestScore = body, yaw, score
+					end
+				end
+				if not first then return false end
+				local targets = { first }
+				local others = {}
+				for _, body in list do
+					if body == first or body.hp <= 0 then continue end
+					local dx, dz = body.x - pod.X, body.z - pod.Z
+					if math.abs(BogCore.Wrap(math.atan2(dx, dz) - firstYaw)) <= PodTune.CONE then
+						others[#others + 1] = body
+					end
+				end
+				for _, body in nearestOf(pod.X, pod.Z, others, thorns - 1) do
+					targets[#targets + 1] = body
+				end
+				local turn = BogCore.TurnSeconds(BogCore.Wrap(firstYaw - pod.Aim), rate)
+				pod.Aim = firstYaw
+				local name = if pod.IsGiant then "Overgrowth" else "Spitter Pod"
+				for thorn = 1, thorns do
+					local body = targets[(thorn - 1) % #targets + 1]
+					local distance = math.sqrt((body.x - pod.X) ^ 2 + (body.z - pod.Z) ^ 2)
+					later(now + turn + fire + distance / PodTune.THORN_SPEED, function(at)
+						if body.hp > 0 then deal(name, { [body] = damage }, at) end
+					end)
+				end
+				pod.NextSpitAt = now + turn + interval
+				return true
+			end
+
+			local function stepPods(now)
+				for index = #pods, 1, -1 do
+					local pod = pods[index]
+					if not pod.Falling and pod.Hp <= 0 then table.remove(pods, index) end
+				end
+				for _, pod in pods do
+					if pod.Falling or pod.Hp <= 0 then continue end
+					-- the bodies nearer to it than to the player go to bite it
+					for index = #pod.Biters, 1, -1 do
+						if pod.Biters[index].hp <= 0 then table.remove(pod.Biters, index) end
+					end
+					local most = bitersOf(pod.Half)
+					for _, body in crowd do
+						if #pod.Biters >= most then break end
+						if body.lure or body.data.IsBoss then continue end
+						local dx, dz = body.x - pod.X, body.z - pod.Z
+						if dx * dx + dz * dz < body.x * body.x + body.z * body.z then
+							body.lure = pod
+							pod.Biters[#pod.Biters + 1] = body
+						end
+					end
+					if now < pod.ReadyAt then continue end
+					if pod.IsGiant and now >= pod.NextGlobAt then
+						pod.NextGlobAt = now + GIANT.GLOB_EVERY
+						local ult = abilities[3]
+						local x, z = bestSpot(pod.X, pod.Z, GIANT.REACH, ult.Radius)
+						if x then
+							later(now + GIANT.GLOB_FLIGHT, function(at)
+								local damage = around(x, z, ult.Radius, ult.Damage * GIANT.GLOB_SHARE)
+								if next(damage) then
+									deal("Overgrowth", damage, at)
+									for body in damage do
+										if body.hp > 0 then
+											body.slowUntil, body.slowShare =
+												at + GIANT.GLOB_SLOW_SECONDS, GIANT.GLOB_SLOW
+										end
+									end
+								end
+							end)
+						end
+					end
+					if now < pod.NextSpitAt then continue end
+					-- none in reach: Pods' LOOK_AGAIN
+					if not volley(pod, bodiesNear(pod.X, pod.Z, podReach(pod)), now) then
+						pod.NextSpitAt = now + 0.25
+					end
+				end
+			end
+
+			-- A pod (or the giant, `half` studs each way) at (x, z) of `max` health, standing at `landsAt` and spitting
+			-- from `spitsAt`, facing away from the player.
+			local function newPod(x, z, max, half, landsAt, spitsAt)
+				local pod = {
+					X = x,
+					Z = z,
+					Hp = 0,
+					Max = max,
+					Half = half,
+					IsPod = true,
+					Level = 1,
+					Biters = {},
+					Falling = true,
+					ReadyAt = spitsAt,
+					NextSpitAt = 0,
+					Aim = math.atan2(x, z),
+				}
+				pods[#pods + 1] = pod
+				later(landsAt, function()
+					if pod.Falling then pod.Hp = pod.Max end
+					pod.Falling = false
+				end)
+				return pod
+			end
+
+			-- A pod sprouting at (x, z) `flight` from now (Pods.Sprout: the oldest withers past LIMIT).
+			local function sprout(now, x, z, flight)
+				local standing = 0
+				for _, pod in pods do
+					if not pod.IsGiant then
+						standing += 1
+					end
+				end
+				for index, pod in pods do
+					if standing < POD_LIMIT then break end
+					if pod.IsGiant then continue end
+					pod.Hp, pod.Falling = 0, false
+					table.remove(pods, index)
+					break
+				end
+				newPod(
+					x,
+					z,
+					abilities[2].Health * damageScale,
+					PodTune.HALF,
+					now + flight,
+					now + flight + PodTune.READY
+				)
+			end
+
+			-- Where the player plants the next pod: toward the body it aims at, POD_RINGS studs out (a garden round
+			-- itself, in the crowd's way), turned 25 degrees at a time either side until it is 2 studs clear of every
+			-- other pod.
+			local function podSpot()
+				local ux, uz = aimWay(40)
+				for step = 0, 12 do
+					local turn = math.ceil(step / 2) * math.rad(25) * (if step % 2 == 0 then 1 else -1)
+					local c, s = math.cos(turn), math.sin(turn)
+					local wx, wz = ux * c - uz * s, ux * s + uz * c
+					for _, distance in POD_RINGS do
+						local x, z = wx * distance, wz * distance
+						local isFree = true
+						for _, pod in pods do
+							local apart = pod.Half + PodTune.HALF + 2
+							if (pod.X - x) ^ 2 + (pod.Z - z) ^ 2 < apart * apart then
+								isFree = false
+								break
+							end
+						end
+						if isFree then return x, z end
+					end
+				end
+				return nil
+			end
+
+			local function stepBog(now)
+				-- Big Bite: the ring on the spot that takes the most (the client's AreaAimCore), its nearest bodies held,
+				-- dragged into the knot, bitten on the snap, chewed twice, spat out slowed into a swamp.
+				local maw = abilities[1]
+				if canCast(1, now) then
+					local x, z, n = aimSpot(maw.Range, maw.Radius, nil, true)
+					if x and n >= LEAST * 2 and pay(1, now) then
+						local hooked = {}
+						for _, body in bodiesNear(x, z, maw.Radius) do
+							if not body.data.IsBoss then hooked[#hooked + 1] = body end
+						end
+						hooked = nearestOf(x, z, hooked, BiteTune.MAX_HOOKED)
+						local knot = { X = x, Z = z, Held = now + BiteTune.SPIT }
+						later(now + BiteTune.HOOK, function()
+							for _, body in hooked do
+								if body.hp > 0 then body.lure = knot end
+							end
+						end)
+						later(now + BiteTune.DRAG_END, function()
+							-- BogCore.KnotSpot's spiral, in plain numbers (lune's Vector3 is single precision)
+							for index, body in hooked do
+								if body.hp <= 0 then continue end
+								local r = BiteTune.KNOT_SPACING * math.sqrt(index - 1)
+								local turn = (index - 1) * 2.39996
+								body.x, body.z = x + math.cos(turn) * r, z + math.sin(turn) * r
+							end
+						end)
+						later(now + BiteTune.SNAP, function(at)
+							local damage = around(x, z, BiteTune.KNOT_SPACING * 3, maw.Damage)
+							for _, body in hooked do
+								if body.hp > 0 then damage[body] = maw.Damage end
+							end
+							for body in damage do
+								if body.data.IsBoss then damage[body] = nil end
+							end
+							if not next(damage) then return end
+							local list = {}
+							for body in damage do
+								list[#list + 1] = body
+							end
+							for _, pod in pods do
+								if pod.IsGiant or pod.Falling or pod.Hp <= 0 or at < pod.ReadyAt then continue end
+								if (pod.X - x) ^ 2 + (pod.Z - z) ^ 2 <= BiteTune.POD_REACH ^ 2 then
+									volley(pod, list, at)
+								end
+							end
+							deal("Big Bite", damage, at)
+						end)
+						for _, beat in { BiteTune.CHEW1, BiteTune.CHEW2 } do
+							later(now + beat, function(at)
+								local damage = {}
+								for _, body in hooked do
+									if body.hp > 0 then damage[body] = maw.Damage * BiteTune.CHEW_SHARE end
+								end
+								if next(damage) then deal("Big Bite", damage, at) end
+							end)
+						end
+						later(now + BiteTune.SPIT, function(at)
+							local spat = {}
+							for _, body in hooked do
+								if body.hp <= 0 then continue end
+								spat[body] = true
+								if body.lure == knot then body.lure = nil end
+								body.slowUntil, body.slowShare = at + BiteTune.SLOW_SECONDS, BiteTune.SLOW
+							end
+							ctx.ShoveOff(spat, x, z, function(distance)
+								return BiteTune.SPIT_PUSH + distance * 2
+							end)
+							-- the swamp
+							for tick = 0, maw.Duration / BiteTune.POOL_TICK do
+								later(at + tick * BiteTune.POOL_TICK, function(when)
+									for _, body in bodiesNear(x, z, BiteTune.POOL_RADIUS) do
+										local isSlower = body.slowUntil
+											and when < body.slowUntil
+											and body.slowShare < BiteTune.POOL_SLOW
+										if not isSlower then
+											body.slowUntil = when + BiteTune.POOL_TICK * 1.5
+											body.slowShare = BiteTune.POOL_SLOW
+										end
+									end
+								end)
+							end
+						end)
+					end
+				end
+
+				-- Spitter Pod: a new pod or a level for one, whichever buys more thorns a second for its Gold (a pod
+				-- of level 1 is one thorn every 0.9 s); a new one only with a crowd near. Overgrown, new pods are free
+				-- and the feeding still costs. Big Bite's next price is kept in hand (a 1 s cooldown would spend every
+				-- coin as it comes).
+				local seed = abilities[2]
+				local kept = if IS_FREE then 0 else AbilitiesCore.CastCost(maw, paid[1])
+				local function canAfford(price)
+					return IS_FREE or price == 0 or self.Gold - kept >= price
+				end
+				local standing = 0
+				local hungry = nil
+				for _, pod in pods do
+					if pod.IsGiant or pod.Falling or pod.Hp <= 0 then continue end
+					standing += 1
+					if pod.Level < #POD_LEVELS and (not hungry or pod.Level < hungry.Level) then hungry = pod end
+				end
+				local isFree = isEmpowered(2, now)
+				local plantWorth, plantPrice = 0, 0
+				if standing < POD_LIMIT and count(0, 0, 50) >= LEAST then
+					plantPrice = if isFree then 0 else AbilitiesCore.CastCost(seed, paid[2])
+					plantWorth = podRate(1) / math.max(plantPrice, 1)
+				end
+				local feedWorth, feedPrice = 0, 0
+				if hungry then
+					feedPrice = POD_UPGRADES[hungry.Level]
+					feedWorth = (podRate(hungry.Level + 1) - podRate(hungry.Level)) / feedPrice
+				end
+				if feedWorth > plantWorth then
+					if canAfford(feedPrice) and canCast(2, now, feedPrice) and pay(2, now, feedPrice) then
+						hungry.Level += 1
+						hungry.Max = seed.Health * POD_LEVELS[hungry.Level].Health * damageScale
+						hungry.Hp = hungry.Max
+					end
+				elseif plantWorth > 0 and canAfford(plantPrice) and canCast(2, now) then
+					local x, z = podSpot()
+					if x and pay(2, now) then
+						sprout(now, x, z, if isFree then seed.EmpoweredDrop else seed.FlightSeconds)
+					end
+				end
+
+				stepPods(now)
+				if giant and now >= overgrownUntil then
+					giant.Hp, giant = 0, nil
+					ultOut = false
 				end
 			end
 
@@ -1057,32 +1481,60 @@ return function(H)
 				elseif kind == "Awakening" then
 					if count(0, 0, ult.Range) < LEAST * 2 then return false end
 					empowerUntil, empowerSlot, empowerCooldown = now + ult.Duration, 1, ult.EmpoweredCooldown
-					local any = false
+					-- Every statue whole and awake (one still falling as it lands), then the ones missing up to
+					-- AWAKE_TOP_UP dropped round the player, waking as they land.
 					for index, statue in statues do
-						if statue.Hp <= 0 then continue end
-						statue.Hp = statue.Max
 						statue.Awake = true
 						statue.AwakeUntil = now + ult.Duration
-						statue.NextSwoop = now + BEATS.WakeChain + AwakeTune.STAGGER * (index - 1)
 						statue.PosX, statue.PosZ = statue.X, statue.Z
+						if statue.Falling then
+							statue.NextSwoop = now + AWAKE_DROP + BEATS.WakeChain
+							continue
+						end
+						statue.Hp = statue.Max
+						statue.NextSwoop = now + BEATS.WakeChain + AwakeTune.STAGGER * (index - 1)
 						for _, body in statue.Biters do
 							if body.lure == statue then body.lure = nil end
 						end
 						table.clear(statue.Biters)
-						any = true
 					end
-					if not any then
-						local first = DataCore.Abilities.ById[abilities[1].Id]
-						local ux, uz = centroid(40)
-						local x, z = ux * 7, uz * 7
-						dropStatue(now, x, z, AWAKE_DROP)
+					local missing = AWAKE_TOP_UP - #statues
+					local ux, uz = centroid(40)
+					for index = 1, missing do
+						local turn = if missing == 1 then math.pi / 2 else (index - 0.5) / missing * 2 * math.pi
+						local c, s = math.cos(turn), math.sin(turn)
+						local x, z = (ux * c - uz * s) * AWAKE_RING, (ux * s + uz * c) * AWAKE_RING
+						local drop = AWAKE_DROP + (index - 1) * AWAKE_DROP_GAP
+						dropStatue(now, x, z, drop)
 						local statue = statues[#statues]
-						statue.Max = first.Health * damageScale
 						statue.Awake = true
 						statue.AwakeUntil = now + ult.Duration
-						statue.NextSwoop = now + AWAKE_DROP + BEATS.WakeChain
+						statue.NextSwoop = now + drop + BEATS.WakeChain
 						statue.PosX, statue.PosZ = x, z
 					end
+				elseif kind == "Overgrowth" then
+					if count(0, 0, ult.Range) < LEAST * 2 then return false end
+					local x, z = aimSpot(ult.Range, ult.BlastRadius + GIANT.HALF)
+					if not x then return false end
+					overgrownUntil = now + ult.Duration
+					empowerUntil, empowerSlot, empowerCooldown = overgrownUntil, 2, ult.EmpoweredCooldown
+					for _, pod in pods do
+						if not pod.Falling and pod.Hp > 0 then pod.Hp = pod.Max end
+					end
+					if giant then giant.Hp = 0 end
+					local spitsAt = now + GIANT.RUMBLE + GIANT.READY
+					local stood = newPod(x, z, ult.Health * damageScale, GIANT.HALF, now + GIANT.RUMBLE, spitsAt)
+					stood.IsGiant, stood.Level = true, GIANT.LEVEL
+					stood.NextGlobAt = spitsAt + GIANT.GLOB_EVERY * 0.5
+					giant = stood
+					later(now + GIANT.RUMBLE + BogCore.BEATS.EruptSlam, function(at)
+						if stood.Hp <= 0 then return end
+						local damage = around(x, z, ult.BlastRadius + GIANT.HALF, ult.Damage * GIANT.SLAM_SHARE)
+						if next(damage) then
+							deal("Overgrowth", damage, at)
+							ctx.ShoveOff(damage, x, z, studs(GIANT.SLAM_SHOVE))
+						end
+					end)
 				elseif kind == "Doomsday" then
 					if count(0, 0, 60) < LEAST * 2 then return false end
 					guardUntil = now + Day.GUARD_AT + ult.Duration
@@ -1180,7 +1632,7 @@ return function(H)
 					-- Walking to what lured it, queued behind a body already at it, then biting it.
 					local dx, dz = lure.X - body.x, lure.Z - body.z
 					local distance = math.sqrt(dx * dx + dz * dz)
-					local reach = if lure.Hp then GargoyleCore.HALF + 1.5 else 2
+					local reach = if lure.Hp then (lure.Half or GargoyleCore.HALF) + 1.5 else 2
 					if distance > reach + 0.5 then
 						if isFoamed then continue end
 						local isQueued = false
@@ -1205,7 +1657,11 @@ return function(H)
 					if now >= body.biteAt and not isFoamed then
 						body.biteAt = now + attack.Delay + attack.Cooldown
 						if lure.Hp then
-							bite(lure, body, now)
+							if lure.IsPod then
+								lure.Hp -= body.data.BaseDamage * damageScale * attack.DamageScale
+							else
+								bite(lure, body, now)
+							end
 						elseif lure.Blows and now >= lure.HurtAt then
 							lure.Blows -= 1
 							lure.HurtAt = now + 0.3
@@ -1223,6 +1679,8 @@ return function(H)
 					stepGargoyle(now)
 				elseif className == "Lich" then
 					stepLich(now)
+				elseif className == "Mandrake" then
+					stepBog(now)
 				end
 
 				if not ultOut and charge >= abilities[3].ChargeKills then

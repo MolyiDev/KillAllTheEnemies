@@ -28,6 +28,9 @@ local PotionToss = require(script.Kinds.PotionToss)
 local Shatter = require(script.Kinds.Shatter)
 local StoneWard = require(script.Kinds.StoneWard)
 local Awakening = require(script.Kinds.Awakening)
+local BigBite = require(script.Kinds.BigBite)
+local Overgrowth = require(script.Kinds.Overgrowth)
+local SpitterPod = require(script.Kinds.SpitterPod)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
@@ -66,6 +69,9 @@ local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
 	StoneWard = StoneWard,
 	Shatter = Shatter,
 	Awakening = Awakening,
+	BigBite = BigBite,
+	SpitterPod = SpitterPod,
+	Overgrowth = Overgrowth,
 })
 
 -- The code behind each class passive that does something: a module in Passives/ and its line here.
@@ -198,11 +204,19 @@ function AbilityService.ResetRun()
 	end
 end
 
+-- What `player` placed on the field (statues, pods) breaks: they walked off it (out of the shooting range) or play
+-- another class now.
+function AbilityService.Withdraw(player: Player)
+	for _, kind in KINDS do
+		if kind.Withdraw then kind.Withdraw(player) end
+	end
+end
+
 -- Tells `player`'s client its class and what its meter holds (a place's moment for it: the range walked into, a class
 -- or level picked there). On a quick field the class and levels are read again, as they change in the lobby. With a
 -- cast still at work the slots and meter keep waiting (walking out and back in skips no wait) and only the levels
 -- change, unless the class did: nothing would ask again once the cast is done, and the old class's casts run out on
--- their own.
+-- their own, but what it placed breaks (Withdraw).
 function AbilityService.Sync(player: Player)
 	local field = Field.Current
 	local loadout = loadouts[player]
@@ -214,6 +228,7 @@ function AbilityService.Sync(player: Player)
 		else
 			loadouts[player] = nil
 		end
+		if class ~= loadout.Class then AbilityService.Withdraw(player) end
 	end
 
 	sendState(player, loadoutOf(player))
@@ -263,6 +278,8 @@ function AbilityService.BodyRemoving(body: Types.TBody)
 	for _, passive in PASSIVES do
 		if passive.BodyRemoving then passive.BodyRemoving(body) end
 	end
+	-- After the Doom passive, which reads it for the body's bones.
+	Corpses.Forget(body)
 end
 
 -- A blow landing on `player`'s character, through what their casts do to blows (Frenzy's): what is left of it.
@@ -324,9 +341,16 @@ local function castQuick(player: Player, loadout: TLoadout, slot: number, abilit
 	return true
 end
 
--- A match's cast: its cooldown over and its Gold paid in the same step (free and quick while empowered), or the meter
--- full.
-local function castPaid(player: Player, loadout: TLoadout, slot: number, ability: TData.TAbility, now: number): boolean
+-- A match's cast: its cooldown over and its Gold paid in the same step (free and quick while empowered, unless its kind
+-- prices this cast itself: Price), or the meter full.
+local function castPaid(
+	player: Player,
+	loadout: TLoadout,
+	slot: number,
+	ability: TData.TAbility,
+	now: number,
+	aimPoint: Vector3
+): boolean
 	local field = Field.Get()
 	local cooldown = ability.Cooldown
 	if not cooldown then
@@ -338,7 +362,11 @@ local function castPaid(player: Player, loadout: TLoadout, slot: number, ability
 
 	local empower = empowerOf(player, ability, now)
 	if now < readyAtOf(loadout, slot, empower) then return false end
-	if not empower then
+	local kind = KINDS[ability.Kind]
+	local own = if kind and kind.Price then kind.Price(player, ability, aimPoint) else nil
+	if own then
+		if not field.Pay(player, UpgradesCore.Cost(own, field.Stat(player, "Discount"))) then return false end
+	elseif not empower then
 		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
 		local cost = UpgradesCore.Cost(price, field.Stat(player, "Discount"))
 		if not field.Pay(player, cost) then return false end
@@ -436,7 +464,7 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 
 	local isCast = if field.QuickSeconds
 		then castQuick(player, loadout, slot, ability, now)
-		else castPaid(player, loadout, slot, ability, now)
+		else castPaid(player, loadout, slot, ability, now, aimPoint)
 	if not isCast then
 		refuse(player, loadout, slot, now)
 		return

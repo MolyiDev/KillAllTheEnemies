@@ -16,6 +16,7 @@ end
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.QueensFangs,
 	Name = "Queen's Fangs",
+	Enabled = true,
 	Slot = "Head",
 	Rarity = "Legendary",
 	Description = "Her jaw still bites. Everything you hit is poisoned, and her legs bring you the fallen to eat.",

@@ -71,6 +71,11 @@ function Corpses.WasGrasped(body: any, now: number): boolean
 	return untilAt ~= nil and now < untilAt
 end
 
+-- `body` has left the field: its Grasp stamp goes with it.
+function Corpses.Forget(body: any)
+	grasped[body] = nil
+end
+
 -- Takes up to `most` spikes from the piles within `radius` of `center`, the nearest first: where each bursts out into
 -- `froms` and the pile it is fired from into `piles`, both cleared first. A pile not emptied keeps what is left.
 -- Returns how many.

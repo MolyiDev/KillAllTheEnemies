@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEquipment = {
 	Id = EEquipmentIds.SilkBoots,
 	Name = "Silk Boots",
+	Enabled = true,
 	Slot = "Legs",
 	Rarity = "Epic",
 	Description = "Wherever you run, her webs follow. Anything that chases you gets stuck in them.",

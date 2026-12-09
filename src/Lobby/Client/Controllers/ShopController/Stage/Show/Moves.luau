@@ -4,8 +4,13 @@
 -- zombies as the server would (who is caught, thrown, burst).
 --
 -- A new move: one function here taking (show, beat) and returning step(t, dt, pose): boolean (true while it has the
--- body). `show` carries Hero, Zombies, Impacts, Fx (the effects modules), Cores, the Shake / Stop of the lens and
+-- body). The Director calls every step every frame in the scene's beat order and reads no return: a later beat's
+-- pose wins, and a step that returns early skips the rest of itself only (a Doomsday that returned once its body was
+-- done never told its last guard to die). `show` carries Hero, Zombies, Impacts, Fx (the effects modules), Cores, the Shake / Stop of the lens and
 -- the clock, and Feet / Way, where the hero stands and faces between moves (a move that moves it leaves them there).
+-- An effects module's callback (its OnLanded) is set through show.On, keyed by the beat's caster id: in the lobby the
+-- game's own kinds hold the same module's callback for the players' casts. A sound is show.Cue (a world show's: the
+-- card plays none).
 local Keys = require(script.Parent:WaitForChild("Keys"))
 
 local Moves = {}
@@ -30,6 +35,10 @@ local Game = table.freeze({
 		Embers = NumberRange.new(10, 14),
 		Shade = NumberRange.new(4, 6),
 	},
+	-- The flourish's plant on the floor (minotaurFx.Blow, the Lich's staff's numbers): its reach at an avatar's size
+	-- and the bricks it throws.
+	PLANT_RADIUS = 3.5,
+	PLANT_BRICKS = 8,
 	-- Seconds after the slam's press its crack still deals (it runs its fissure's length after the head lands).
 	SLAM_DEALS = 0.7,
 	-- Seconds into axeMotion's slam keys where the axe towers highest, tipping back (its key at 0.265): Frenzy's leap
@@ -56,6 +65,53 @@ local function lerpWay(from: Vector3, to: Vector3, share: number): Vector3
 	return flat(from:Lerp(to, smooth(share)))
 end
 
+-- ============================== The way in ==============================
+
+-- In from over the stage (the theatre's case: down through a hatch in its ceiling), held up there until beat.At, then
+-- falling beat.Height onto the hero's feet under beat.Gravity, landing in a deep crouch (the jolt, show.Landed's dust
+-- and thud) and rising out of it over beat.Hold seconds.
+function Moves.Drop(show, beat)
+	local height = beat.Height or 16
+	local seconds = math.sqrt(2 * height / (beat.Gravity or 120))
+	local landAt = beat.At + seconds
+	local isLanded = false
+
+	return function(t: number, _, pose)
+		if t > landAt + (beat.Hold or 0.8) then return false end
+		pose.At = show.Feet
+		pose.Way = show.Way
+		if t < landAt then
+			local share = math.max(t - beat.At, 0) / seconds
+			pose.Lift = height * (1 - share * share)
+			-- Arms out for the fall, the legs a little apart, the tail up.
+			pose.Right = Vector2.new(0.3, 0.22)
+			pose.Left = Vector2.new(-0.2, 0.22)
+			pose.Lean = -0.08
+			pose.HeadPitch = -0.2
+			pose.Tail = 1
+			return true
+		end
+		if not isLanded then
+			isLanded = true
+			show.Landed(show.Feet, show.Size * 1.6)
+			show.Shake(0.9)
+			show.Stop(0.07)
+			show.HeroModule.Kick(show.Hero, 1.1)
+		end
+		local since = t - landAt
+		local rise = smooth((since - 0.12) / 0.5)
+		local drop = 0.9 * (1 - rise) + 0.05
+		local a = crouch(drop)
+		pose.Drop = drop
+		pose.Right = Vector2.new(a * (1 - rise) + 0.1 * rise, 0.14)
+		pose.Left = Vector2.new(-a * 0.7 * (1 - rise) - 0.1 * rise, 0.14)
+		pose.Lean = 0.32 * (1 - rise)
+		pose.HeadPitch = -0.25 * (1 - rise)
+		pose.Chest = -0.08 * rise
+		return true
+	end
+end
+
 -- ============================== Bull Rush ==============================
 
 -- Head down from beat.From toward beat.To for beat.Seconds on BullRushCore's pace, braking into its end; every standing
@@ -79,8 +135,11 @@ function Moves.Rush(show, beat)
 	local roarSeconds = beat.Roar or 1.2
 	local isStarted, isBraking, isDone = false, false, false
 	local ran, feet = 0, beat.From
+	-- The hoof's scrapes in the wind-up and the run's footfalls counted so far (each one heard once).
+	local pawed, strides = 0, 0
 
-	fx.OnLanded = function(_, landedAt: Vector3, radius: number, isSlam: boolean)
+	show.On(fx, "OnLanded", id, function(_, landedAt: Vector3, radius: number, isSlam: boolean)
+		show.Cue("Ability", if isSlam then "BullRushCrash" else "BullRushDump", landedAt)
 		for _, zombie in zombies do
 			if not show.ZombiesModule.IsUp(zombie) then continue end
 			local off = (zombie.Feet - landedAt) * FLAT
@@ -90,7 +149,7 @@ function Moves.Rush(show, beat)
 			show.ZombiesModule.Kill(zombie, landedAt, out * 9 + UP * toss * 0.6)
 		end
 		show.Shake(0.7)
-	end
+	end)
 
 	return function(t: number, dt: number, pose)
 		if t < start - 0.6 then return false end
@@ -107,6 +166,12 @@ function Moves.Rush(show, beat)
 			pose.Drop = 0.25 * u
 			pose.Right = Vector2.new(-0.45 * u * math.abs(math.sin(t * 9)), 0.08)
 			pose.Left = Vector2.new(0.25 * u, 0.08)
+			-- The hoof drawn back along the floor each time it comes down.
+			local paws = math.floor(t * 9 / math.pi)
+			if paws > pawed then
+				if pawed > 0 and u > 0.2 then show.Step(pose, 1, "Skid") end
+				pawed = paws
+			end
 			return true
 		end
 
@@ -119,10 +184,12 @@ function Moves.Rush(show, beat)
 		if not isStarted then
 			isStarted = true
 			fx.Start(id, hero.Root, hero.Head, hero.Torso, way, halfWidth, size)
+			show.Cue("Ability", "BullRushCharge", hero.Root.Position)
 		end
 		if isCharging and not isBraking and core.IsBraking(age, seconds, tune.BRAKE_SECONDS) then
 			isBraking = true
 			fx.Brake(id)
+			show.Cue("Ability", "BullRushBrake", hero.Root.Position)
 		end
 		if isCharging then
 			-- The server's catch: what the box ahead meets rides the heap.
@@ -136,9 +203,12 @@ function Moves.Rush(show, beat)
 				zombie.Slot = #heap
 				zombie.CaughtFrom = show.ZombiesModule.GroundFrame(zombie.Feet, zombie.Facing)
 				zombie.CaughtAt = t
-				if #heap % 2 == 1 then fx.Gore(zombie.Feet + UP * 2.5, way) end
+				if #heap % 2 == 1 then
+					fx.Gore(zombie.Feet + UP * 2.5, way)
+					show.Cue("Ability", "BullRushGore", zombie.Feet)
+				end
+				-- No hit-stop a body: a heap of them stuttered the charge.
 				show.Shake(0.25)
-				show.Stop(0.03)
 				show.HeroModule.Kick(hero, 0.5)
 			end
 		end
@@ -146,6 +216,7 @@ function Moves.Rush(show, beat)
 			thrownAt = t
 			clump = feet + way * core.DumpAhead(#heap, halfWidth, size)
 			fx.End(id, clump, #heap, tune.DUMP_SECONDS, false, feet, core.ShockRadius(core.END_TIME, size), way)
+			show.Cue("Ability", "BullRushRoar", hero.Root.Position)
 		end
 
 		for index, zombie in heap do
@@ -203,6 +274,12 @@ function Moves.Rush(show, beat)
 			pose.Right = Vector2.new(swing + 0.75 * braking, 0.04)
 			pose.Left = Vector2.new(-swing - 0.35 * braking, 0.04)
 			pose.Lift = 0.25 * math.abs(math.sin(stride)) * (1 - braking)
+			-- A footfall each time the bound comes down (its lift at nothing), the feet taking turns, until it brakes.
+			local fall = math.floor(stride / math.pi)
+			if fall > strides then
+				strides = fall
+				if braking < 0.5 then show.Step(pose, if fall % 2 == 0 then -1 else 1, "Run") end
+			end
 		else
 			local roar = t - thrownAt
 			local chest, rear, turn, roll = roarPose.Body(roar, 0.8)
@@ -229,13 +306,16 @@ function Moves.GhostAxe(show, beat)
 	local hero, zombies = show.Hero, show.Zombies
 	local id = beat.Id or 1
 	local size = show.Size
-	local grow, length, half, from = 1.5 / (beat.Speed or 1), 24 * size, 6 * size, core.Tune.FROM * size
+	-- Under a ceiling (the theatre's case) the axe is given shorter: it stands as tall as it is long.
+	local length, half = (beat.Length or 24) * size, (beat.Half or 6) * size
+	local grow, from = 1.5 / (beat.Speed or 1), core.Tune.FROM * size
 	local raisedAt, slamAt = nil, nil
 	local isSlammed, landedAt = false, nil
 	local way = nil
 
-	fx.OnLanded = function(_, middle: Vector3, _, long: number, wide: number)
+	show.On(fx, "OnLanded", id, function(_, middle: Vector3, _, long: number, wide: number)
 		landedAt = show.Clock
+		show.Cue("Ability", "GhostAxeSlam", middle)
 		for index = 1, Game.GHOST_BLASTS do
 			local along = (index - 0.5) / Game.GHOST_BLASTS - 0.5
 			show.Blasts.Add(
@@ -257,7 +337,11 @@ function Moves.GhostAxe(show, beat)
 		show.Shake(1)
 		show.Stop(0.08)
 		show.HeroModule.Kick(hero, 1)
-	end
+	end)
+	-- Each size it jumps, a bag deeper and louder (GhostAxe's GhostAxeGrow1 to 3).
+	show.On(fx, "OnJumped", id, function(_, jump: number)
+		show.Cue("Ability", "GhostAxeGrow" .. jump, hero.Root.Position)
+	end)
 
 	return function(t: number, _, pose)
 		if t < beat.At then return false end
@@ -271,9 +355,11 @@ function Moves.GhostAxe(show, beat)
 			raisedAt = t
 			slamAt = t + (beat.Slam or core.FullSeconds(grow))
 			fx.Raise(id, hero.Root, grow, length, half, from, size)
+			show.Cue("Ability", "GhostAxeRise", hero.Root.Position)
 		end
 		if raisedAt and not isSlammed and t >= slamAt then
 			isSlammed = true
+			show.Cue("Ability", "GhostAxeFall", hero.Root.Position)
 			local share = core.Share(core.Growth(t - raisedAt, grow))
 			fx.Slam(id, show.Feet, way, from, length * share, half * share, core.Tune.SLAM_SECONDS)
 		end
@@ -304,6 +390,9 @@ function Moves.Frenzy(show, beat)
 	local radius = beat.Radius or 16
 	local offAt = beat.At + 0.22
 	local landAt = offAt + flight
+	-- Turned across the whole leap, from the crouch's push to just before the feet come down, eased at both ends:
+	-- done in the crouch's first fifth of a second, a quarter turn read as a robot's (round three).
+	local turnFrom, turnTo = beat.At + 0.1, landAt - 0.08
 	local from, apex = nil, nil
 	local isLeapt, isLanded, isPressed = false, false, false
 	local impactHold = nil
@@ -311,12 +400,17 @@ function Moves.Frenzy(show, beat)
 	-- The slam's raise from the press to its peak takes the crouch and the flight but the blow's own seconds.
 	local down = hero.axeMotion.ImpactAfter("Slam") - Game.SLAM_RAISED
 	local raiseRate = Game.SLAM_RAISED / math.max(landAt - down - beat.At, 0.1)
+	-- The giant's every footfall (Frenzy's own sound for them).
+	show.On(fx, "OnFootfall", id, function(_, at: Vector3)
+		show.Cue("Ability", "FrenzyStep", at)
+	end)
 
 	return function(t: number, _, pose)
 		if t < beat.At then return false end
 		if not from then
 			from = show.Feet
-			apex = core.Apex(((beat.To - from) * FLAT).Magnitude)
+			-- Under a ceiling (the theatre's case) the arc is given lower than the game's.
+			apex = beat.Apex or core.Apex(((beat.To - from) * FLAT).Magnitude)
 		end
 		if not isPressed then
 			isPressed = true
@@ -324,7 +418,7 @@ function Moves.Frenzy(show, beat)
 		end
 		if t < landAt - down then show.MotionRate = raiseRate end
 		local way = flat(beat.Face or (beat.To - from))
-		pose.Way = lerpWay(show.Way, way, (t - beat.At) / 0.2)
+		pose.Way = lerpWay(show.Way, way, (t - turnFrom) / (turnTo - turnFrom))
 		if t < offAt then
 			local u = smooth((t - beat.At) / 0.22)
 			local drop = 0.9 * u
@@ -340,9 +434,12 @@ function Moves.Frenzy(show, beat)
 		if not isLeapt then
 			isLeapt = true
 			fx.Leap(id, hero.Root, hero.Head, hero.Torso)
+			show.Cue("Ability", "FrenzyLeap", hero.Root.Position)
 			show.Shake(0.3)
 		end
 		local share = math.clamp((t - offAt) / flight, 0, 1)
+		-- Pushed off out of the crouch over its first moments, never at full speed in a frame (it ends on the same beat).
+		share -= 0.7 * share * (1 - share) ^ 4
 		show.Size = base * (1 + (grown - 1) * core.Growth(share))
 		-- beat.Shrink seconds after the landing the frenzy is over: the giant goes back to its own size over
 		-- beat.ShrinkSeconds (the game grows and shrinks a body by its scale, bodyScale) and the frenzy's effects end.
@@ -352,6 +449,7 @@ function Moves.Frenzy(show, beat)
 			if not show.FrenzyEnded then
 				show.FrenzyEnded = true
 				fx.End(id)
+				show.Cue("Ability", "FrenzyEnd", hero.Root.Position)
 			end
 		end
 		pose.Scale = show.Size
@@ -367,6 +465,7 @@ function Moves.Frenzy(show, beat)
 		if not isLanded then
 			isLanded = true
 			fx.Land(id, beat.To, radius, false)
+			show.Cue("Ability", "FrenzyLand", beat.To)
 			show.Blasts.Add(beat.To - UP * Game.FRENZY_BLAST_UNDER, radius * 1.3)
 			for index, zombie in zombies do
 				if not show.ZombiesModule.IsUp(zombie) then continue end
@@ -457,6 +556,7 @@ function Moves.Combo(show, beat)
 			if done < index and t >= swing.At then
 				done = index
 				show.HeroModule.Swing(hero, swing.Kind)
+				show.Cue("Axe", if swing.Kind == "Slam" then "Raise" else "Swing" .. (index % 4 + 1), feet)
 				if swing.Kind == "Slam" then
 					axeFx.Raise(hero.Host, CFrame.new(hero.Palm + Vector3.new(0, 0, -hero.axeMotion.Tune.HEAD)), false)
 				else
@@ -490,8 +590,8 @@ function Moves.Combo(show, beat)
 				if isSlam then
 					local _, crack = core.SlamReach(gun)
 					local side = Vector3.new(-w.Z, 0, w.X)
-					-- On the floor in the world, from the feet (AxeController's).
-					local ground = swing.Feet * FLAT
+					-- On the floor in the world, from the feet (AxeController's): the floor's height, not the feet's.
+					local ground = swing.Feet * FLAT + UP * show.FloorY
 					local points = { ground + w * axeTune.SLAM_AHEAD }
 					local steps = math.ceil((crack - axeTune.SLAM_AHEAD) / 3.2)
 					for step = 1, steps do
@@ -510,11 +610,13 @@ function Moves.Combo(show, beat)
 						Way = w,
 						Fury = beat.Fury or 0,
 						Color = show.FloorColor,
-						Params = nil,
+						Params = show.FloorParams,
 						IsClose = false,
 						IsOwn = true,
 					})
 					show.Blasts.Add(points[1], radius)
+					show.Cue("Axe", "Slam", points[1])
+					show.Cue("Axe", "Crack", points[1])
 					show.Stop(0.12)
 					show.Shake(0.8)
 					show.HeroModule.Kick(hero, 1)
@@ -541,7 +643,8 @@ function Moves.Combo(show, beat)
 				end
 				if not due or due > age then continue end
 				swing.Struck[zombie] = true
-				if not isSlam then show.Stop(0.05) end
+				-- The swing's own hit-stop is its blow's (one a swing): one a body struck stuttered the sweep.
+				if not isSlam then show.Cue("Axe", "Chop", show.ZombiesModule.Chest(zombie)) end
 				hurt(zombie, w, isSlam, index)
 			end
 		end
@@ -794,11 +897,24 @@ function Moves.Flourish(show, beat)
 	local planted = heldFrame(plantedPalm, Flourish.PLANTED_TIP, Flourish.PLANTED_FACE)
 	local entry, released, isPlanted = nil, nil, false
 	local scratch = {}
+	-- The axe's whooshes (seconds from beat.At, a bag of the weapon's swings each): swung up onto the shoulder, let go
+	-- in the toss, and its head coming over the top as it spins; how many are heard so far.
+	local whooshes = {
+		{ At = settle * 0.22, Name = "Swing2" },
+		{ At = settle + round.Throw - 0.05, Name = "Swing3" },
+		{ At = settle + round.Throw + round.Flight * 0.5, Name = "Swing1" },
+	}
+	local whooshed = 0
 
 	return function(t: number, _, pose)
 		if t < beat.At then return false end
 		local since = t - beat.At
 		local into = since - settle
+		local coming = whooshes[whooshed + 1]
+		if coming and since >= coming.At then
+			whooshed += 1
+			show.Cue("Axe", coming.Name, show.Hero.Root.Position)
+		end
 		local sample
 		if into < 0 then
 			-- Onto the shoulder from where it is: the head swung out to the right and up on that side, so the pommel
@@ -920,9 +1036,21 @@ function Moves.Flourish(show, beat)
 				local ground = CFrame.lookAt(show.Feet, show.Feet + show.Way)
 				local at = ground * (Vector3.new(Flourish.PLANTED.X, 0, Flourish.PLANTED.Z) * show.Size)
 				show.Fx.minotaurFx.Burst("GhostRise", Game.BITE, at, UP, show.Fx.minotaurFx.Sized(show.Size * 0.5))
+				-- A blow on the floor round it as the Lich's staff lands its plant (lichFx.Blow there): the class's own
+				-- slam, ring, flash and bricks, as big for the body as the staff's.
+				show.Fx.minotaurFx.Blow({ At = at, Radius = Game.PLANT_RADIUS * show.Size, Bricks = Game.PLANT_BRICKS })
+				show.Cue("Axe", "Slam", at)
+				show.Cue("Axe", "Chop", at)
 				show.Shake(0.35)
 				show.Stop(0.04)
 				show.HeroModule.Kick(show.Hero, 0.5)
+				-- Nothing is left standing for the ending: a straggler the fight missed is thrown off by the bite.
+				for _, zombie in show.Zombies do
+					if not show.ZombiesModule.IsUp(zombie) then continue end
+					local away = (zombie.Feet - at) * FLAT
+					away = if away.Magnitude > 1e-3 then away.Unit else -show.Way
+					show.ZombiesModule.Kill(zombie, at, away * 18 + UP * 22)
+				end
 			end
 			-- The free fist after it, then onto its haft.
 			local closing = smooth((into - landAt - 0.12) / 0.2)
@@ -963,10 +1091,18 @@ function Moves.Walk(show, beat)
 	local from = nil
 	local steps = beat.Steps or 2
 	local stomped = 0
+	local isDone = false
 	return function(t: number, _, pose)
 		if t < beat.At then return false end
 		local u = (t - beat.At) / beat.Seconds
-		if u > 1 then return false end
+		if u > 1 then
+			-- Its last frame fell short of the end: the next move starts from where it stops.
+			if from and not isDone then
+				isDone = true
+				show.Feet = beat.To
+			end
+			return false
+		end
 		from = from or show.Feet
 		local way = flat(beat.To - from)
 		pose.At = from:Lerp(beat.To, u)
@@ -980,6 +1116,8 @@ function Moves.Walk(show, beat)
 		local step = math.floor(stride / math.pi + 0.5)
 		if step > stomped and step >= 1 then
 			stomped = step
+			-- The leg swung forward plants: the right on odd steps (its swing is the stride's sine).
+			show.Step(pose, if step % 2 == 1 then 1 else -1, "Walk")
 			-- A giant's footfall shakes the lens.
 			if show.Size > show.BaseSize * 1.5 then show.Shake(0.3) end
 		end

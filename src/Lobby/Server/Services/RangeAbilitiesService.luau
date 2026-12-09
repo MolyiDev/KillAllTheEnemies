@@ -4,7 +4,7 @@
 -- what a match's body is tossed or shoved by knocks a dummy flat (RangeService.StrikeSome), foam keeps a biter from
 -- striking (RangeTricksService.Calm), and nothing carries, slows or lures one. A wall (a Gargoyle's statue) is
 -- RangeTricksService's, which its biters bite. Whoever walks in is told their class
--- as it stands (AbilityService.Sync).
+-- as it stands (AbilityService.Sync), and whoever walks out loses what they placed (AbilityService.Withdraw).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -176,6 +176,7 @@ RangeAbilitiesService.OnStart = function()
 		PlaceWard = RangeTricksService.PlaceWard,
 		RemoveWard = RangeTricksService.RemoveWard,
 		RestoreWard = RangeTricksService.RestoreWard,
+		HealWard = RangeTricksService.HealWard,
 		WardSpot = function(at: Vector3, _: number, shape: { Vector3 }, yaw: number): Vector3?
 			local fromY = at.Y + Tune.LANDING_UP
 			local aimFloor = floorY(at.X, at.Z, fromY) or at.Y
@@ -222,7 +223,11 @@ RangeAbilitiesService.OnStart = function()
 			local isIn = RangeTricksService.Standing(player) ~= nil
 			if isIn == (inside[player] ~= nil) then continue end
 			inside[player] = if isIn then true else nil
-			if isIn then AbilityService.Sync(player) end
+			if isIn then
+				AbilityService.Sync(player)
+			else
+				AbilityService.Withdraw(player)
+			end
 		end
 	end)
 end

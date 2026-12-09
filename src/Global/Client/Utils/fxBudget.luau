@@ -40,6 +40,11 @@ local function distanceShare(tune: typeof(BY_TIER[1]), at: Vector3): number
 	return 1
 end
 
+-- The graphics setting's scale (GraphicsQualityController.Scale), for what thins an emitter's Rate itself.
+function fxBudget.Scale(): number
+	return GraphicsQualityController.Scale()
+end
+
 -- The estimate of burst particles alive now, the one the budget is spent from (the debug readout's).
 function fxBudget.Alive(): number
 	return alive * math.exp((aliveAt - os.clock()) / LIFETIME_SECONDS)

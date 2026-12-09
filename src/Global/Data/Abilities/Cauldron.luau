@@ -6,7 +6,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.Cauldron,
 	Kind = "Cauldron",
 	Name = "Cauldron",
-	Description = "A bubbling cauldron crashes down where you aim. Teammates in its ring heal, and monsters that wander in are boiled and spat back out.",
+	Description = "A bubbling cauldron crashes down where you aim. Teammates, statues and pods in its ring heal, and monsters that wander in are boiled and spat back out.",
 	Cost = 60,
 	CostStep = 15,
 	Cooldown = 18,
@@ -14,14 +14,14 @@ local data: TData.TAbility = {
 	Radius = 14,
 	Duration = 10,
 	Heal = 10,
-	Damage = 30,
+	Damage = 31,
 	BlastRadius = 7,
 	Levels = {
 		{ { Stat = "Heal", Label = "HEALING", Value = 13 } },
 		{ { Stat = "Radius", Label = "RING SIZE", Value = 16 } },
 		{
 			{ Stat = "Duration", Label = "BOIL TIME", Value = 12 },
-			{ Stat = "Damage", Label = "BOIL DAMAGE", Value = 45 },
+			{ Stat = "Damage", Label = "BOIL DAMAGE", Value = 40 },
 		},
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 14 } },
 		{

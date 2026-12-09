@@ -9,6 +9,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Exploding,
 	Name = "Exploding Zombie",
+	Enabled = true,
 	Description = "Carries its own fuse. Once it gets close, it lights up and takes everything nearby with it.",
 	ModelName = "Bomber",
 	AnimationSet = "MonsterR6",

@@ -7,6 +7,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local data: TData.TUpgrade = {
 	Id = EUpgradesIds.FireRate,
 	Name = "Fire Rate",
+	Enabled = true,
 	Icon = EIcons.UpgradeFireRate,
 	Value = 0.08,
 	MaxLevel = 5,

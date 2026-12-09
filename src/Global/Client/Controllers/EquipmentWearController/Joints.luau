@@ -1,5 +1,5 @@
 -- The pieces that move on a body (a piece's handles with a Pivot: the Rex Legs' tail bones, the Rex Skull's lower jaw,
--- and the class marks' own: the bull's tail, the crown, the wings, each its module's):
+-- and the class marks' own: the bull's tail, the Gargoyle's tail, the crown, the wings, the spitter shoulders, each its module's):
 -- each bone and the jaw a spring toward where the body's motion puts it. The tail sways slowly standing and with the
 -- gait walking, keeps its heading a moment as the body turns, lifts as it falls and is slammed down by a landing; a
 -- trick (EquipmentTricksController, through EquipmentWearController.Jolt) whips it, lashes it or opens the jaw (the
@@ -11,7 +11,9 @@ local roarPose = require(script.Parent.Parent.Parent.Utils.roarPose)
 local Brood = require(script.Parent.Brood)
 local BullTail = require(script.Parent.BullTail)
 local Crown = require(script.Parent.Crown)
+local GargoyleTail = require(script.Parent.GargoyleTail)
 local Phylactery = require(script.Parent.Phylactery)
+local Spitters = require(script.Parent.Spitters)
 local Trophies = require(script.Parent.Trophies)
 local Wings = require(script.Parent.Wings)
 
@@ -113,10 +115,14 @@ export type TRig = {
 	Trophies: Trophies.TRig?,
 	-- The Minotaur's tail (BullTail), nil for none.
 	Bull: BullTail.TRig?,
+	-- The Gargoyle's tail (GargoyleTail), nil for none.
+	Gargoyle: GargoyleTail.TRig?,
 	-- The Lich's floating crown (Crown), nil for none.
 	Crown: Crown.TRig?,
 	-- The Gargoyle's wings (Wings), nil for none.
 	Wings: Wings.TRig?,
+	-- The Mandrake's spitter shoulders (Spitters), nil for none.
+	Spitters: Spitters.TRig?,
 	SwayPhase: number,
 	BreathePhase: number,
 	Walk: number,
@@ -159,8 +165,9 @@ end
 
 -- The moving parts among `parts` (one piece's), or nil when it has none.
 function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
-	-- The bull's tail names its pieces Tail1 to Tail6 too: it is its own.
+	-- The bull's and the Gargoyle's tails name their pieces Tail1 to Tail<n> too: each is its own.
 	local bull = BullTail.Rig(parts)
+	local gargoyle = GargoyleTail.Rig(parts)
 	local tail: { [number]: TLink } = {}
 	local count = 0
 	local jaw: TLink? = nil
@@ -172,7 +179,9 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 			jaw = linkOf(piece, pivot)
 			continue
 		end
-		local index = if not bull and string.sub(name, 1, #TAIL_PREFIX) == TAIL_PREFIX
+		local index = if not bull
+				and not gargoyle
+				and string.sub(name, 1, #TAIL_PREFIX) == TAIL_PREFIX
 			then tonumber(string.sub(name, #TAIL_PREFIX + 1))
 			else nil
 		if not index then continue end
@@ -184,6 +193,7 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	local trophies = Trophies.Rig(parts)
 	local crown = Crown.Rig(parts)
 	local wings = Wings.Rig(parts)
+	local spitters = Spitters.Rig(parts)
 	if
 		count == 0
 		and not jaw
@@ -191,8 +201,10 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		and not phylactery
 		and not trophies
 		and not bull
+		and not gargoyle
 		and not crown
 		and not wings
+		and not spitters
 	then
 		return nil
 	end
@@ -216,8 +228,10 @@ function Joints.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Phylactery = phylactery,
 		Trophies = trophies,
 		Bull = bull,
+		Gargoyle = gargoyle,
 		Crown = crown,
 		Wings = wings,
+		Spitters = spitters,
 		SwayPhase = math.random() * math.pi * 2,
 		BreathePhase = math.random() * math.pi * 2,
 		Walk = 0,
@@ -236,6 +250,8 @@ end
 function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 	local bull = rig.Bull
 	if bull then BullTail.Jolt(bull, jolt, now) end
+	local gargoyle = rig.Gargoyle
+	if gargoyle then GargoyleTail.Jolt(gargoyle, jolt, now, seconds) end
 	local wings = rig.Wings
 	if wings then Wings.Jolt(wings, jolt, now, seconds) end
 	if jolt == "Roar" then
@@ -260,30 +276,41 @@ function Joints.Jolt(rig: TRig, jolt: TJolt, now: number, seconds: number?)
 	end
 end
 
--- Its wearer killed something whose chest was at `from`: the bull's tail lashes, the soul flies into the crown.
+-- Its wearer killed something whose chest was at `from`: the bull's tail lashes, the Gargoyle's cracks, the soul flies
+-- into the crown, a spitter snaps at it.
 function Joints.Lash(rig: TRig, now: number, from: Vector3?)
 	local bull = rig.Bull
 	if bull then BullTail.Lash(bull, now) end
+	local gargoyle = rig.Gargoyle
+	if gargoyle then GargoyleTail.Lash(gargoyle, now) end
 	local crown = rig.Crown
 	if crown and from then Crown.Soul(crown, from, now) end
 	local wings = rig.Wings
 	if wings then Wings.Lash(wings, now) end
+	local spitters = rig.Spitters
+	if spitters then Spitters.Lash(spitters, now, from) end
 end
 
--- Its wearer took a blow worth `share` of their health: the bull's tail flinches, the crown is knocked aside.
+-- Its wearer took a blow worth `share` of their health: the tails flinch, the crown is knocked aside.
 function Joints.Flinch(rig: TRig, now: number, share: number)
 	local bull = rig.Bull
 	if bull then BullTail.Flinch(bull, now, share) end
+	local gargoyle = rig.Gargoyle
+	if gargoyle then GargoyleTail.Flinch(gargoyle, now, share) end
 	local crown = rig.Crown
 	if crown then Crown.Flinch(crown, share) end
 	local wings = rig.Wings
 	if wings then Wings.Flinch(wings, now, share) end
+	local spitters = rig.Spitters
+	if spitters then Spitters.Flinch(spitters, now, share) end
 end
 
 -- The piece is taken off or its body is gone: what rides its parts goes with it.
 function Joints.Drop(rig: TRig)
 	local crown = rig.Crown
 	if crown then Crown.Drop(crown) end
+	local gargoyle = rig.Gargoyle
+	if gargoyle then GargoyleTail.Drop(gargoyle) end
 end
 
 -- `angle` as shown: itself near rest, easing toward `high` above 0 or `-low` below it (both given as positive
@@ -423,10 +450,14 @@ function Joints.Step(rig: TRig, dt: number, now: number, root: BasePart, beat: W
 	if trophies then Trophies.Step(trophies, dt, now, root) end
 	local bull = rig.Bull
 	if bull then BullTail.Step(bull, dt, now, root) end
+	local gargoyle = rig.Gargoyle
+	if gargoyle then GargoyleTail.Step(gargoyle, dt, now, root, beat, flying or 0) end
 	local crown = rig.Crown
 	if crown then Crown.Step(crown, dt, now) end
 	local wings = rig.Wings
 	if wings then Wings.Step(wings, dt, now, root, beat, flying or 0) end
+	local spitters = rig.Spitters
+	if spitters then Spitters.Step(spitters, dt, now, root) end
 	rig.IsFresh = false
 end
 

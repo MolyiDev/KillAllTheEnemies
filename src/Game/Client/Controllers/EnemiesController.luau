@@ -139,7 +139,8 @@ local Tune = table.freeze({
 	CORPSE_HEAD_DOWN = 0.6,
 	CORPSE_ASH_TRANSPARENCY = 0.35,
 	CORPSE_ASH_SECONDS = 0.3,
-	-- A body the Poison Flask killed melts: the ash that comes over it is the poison's green, and lit.
+	-- A body the Potion Flask killed melts: the ash that comes over it is its puddle's potion's colour (the poison's
+	-- green out of one), and lit.
 	MELT_COLOR = Color3.fromRGB(120, 214, 40),
 	-- A puddle's tick (TGun.Puddle) flashes a body this faintly: it is a sting, not a blow.
 	POISON_FLASH_TRANSPARENCY = 0.55,
@@ -1118,7 +1119,7 @@ local function characterPosition(characterId: number): Vector3?
 	return if root then root.Position else nil
 end
 
--- The spell `attackerId`'s blows are (TGun.Spell: "Flask" the Poison Flask's, "Fireball" the Fireball's), or nil:
+-- The spell `attackerId`'s blows are (TGun.Spell: "Flask" the Potion Flask's, "Fireball" the Fireball's), or nil:
 -- every blow of one holding it is.
 local function spellOf(attackerId: number): string?
 	local entity = WorldRef:Search(attackerId)
@@ -1262,7 +1263,7 @@ end
 -- anything else is destroyed on the spot. `killerId` is nil when it was removed rather than killed, and 0 when nobody
 -- killed it: that is an exploder's own blast, and a body that blew itself up has nothing left to fall. An overkill
 -- leaves nothing to fall either: the body comes apart. `killerPosition` is where the killer stands, to fall away from.
--- `isMelt`: the Poison Flask killed it, and it melts whole, however hard the blow.
+-- `isMelt`: the Potion Flask killed it, and it melts whole, however hard the blow.
 local function removeEnemy(
 	instanceId: number,
 	killerId: number?,
@@ -1370,7 +1371,10 @@ local function removeEnemy(
 			highlight.FillTransparency = 0
 			corpse.highlight = highlight
 			corpse.flashRemaining = Tune.FLASH_TIME
-			if isMelt then corpse.ashColor = Tune.MELT_COLOR end
+			if isMelt then
+				local potion = flaskFx.PotionAt(at :: Vector3)
+				corpse.ashColor = if potion then flaskFx.ColorOf(potion) else Tune.MELT_COLOR
+			end
 			corpses[#corpses + 1] = corpse
 		elseif not clipCorpse then
 			retireRig(model, true)

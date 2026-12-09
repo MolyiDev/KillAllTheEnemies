@@ -14,6 +14,7 @@ local chargeCells = require(script.Parent.Parent.Utils.chargeCells)
 local crossbowAction = require(script.Parent.Parent.Utils.crossbowAction)
 local harpoonAction = require(script.Parent.Parent.Utils.harpoonAction)
 local flareAction = require(script.Parent.Parent.Utils.flareAction)
+local frogAction = require(script.Parent.Parent.Utils.frogAction)
 local sharkAction = require(script.Parent.Parent.Utils.sharkAction)
 local gunAction = require(script.Parent.Parent.Utils.gunAction)
 local gunSpin = require(script.Parent.Parent.Utils.gunSpin)
@@ -171,6 +172,24 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Climb = 0.015,
 		Tilt = math.rad(SharkCore.Tune.LAUNCH_DEG),
 	},
+	-- The Frog Launcher: the Cannon's carry, lower, further right and tipped up (Models.md 74: on the Cannon's numbers
+	-- the log's back and its toadstools filled the bottom right with only the toad's hump and eyes over them), so the toad
+	-- sitting in its dish shows under the crosshair, its eyes looking out the way it leaps.
+	Frog = {
+		Scale = 0.55,
+		Grip = Vector3.new(0.75, -1.05, -2.0),
+		Right = Vector3.new(0.95, -1.4, 0.4),
+		Left = Vector3.new(0.1, -1.3, 0.4),
+		LeftDrop = 0,
+		LeftSide = 0,
+		LeftRoll = 0,
+		Cant = Vector3.new(0.05, 0.05, 0.0),
+		FocusGrip = Vector3.new(0.55, -1.0, -1.95),
+		FocusCant = Vector3.new(0.04, 0.03, 0.0),
+		Back = 0.05,
+		Climb = 0.015,
+		Tilt = math.rad(12),
+	},
 	-- The Eye Book poses itself (ViewmodelController.Posers): Grip is only where its palm rests, the point the rig turns
 	-- about and the depth its arms are sized for. Drawn at its own size where its effects are (Reach: the palm is that
 	-- many times as far off as a pistol's grip), its shoulders the Pistol hold's right and the Rifle's left, as far out
@@ -229,7 +248,7 @@ local HOLDS: { [TData.TGunHold]: THoldShape } = table.freeze({
 		Reach = 1.3,
 		ArmLength = 5,
 	},
-	-- The Poison Flask poses itself (flaskMotion): Grip is its palm at rest in first person, low on the right and
+	-- The Potion Flask poses itself (flaskMotion): Grip is its palm at rest in first person, low on the right and
 	-- further out than a gun's (Reach), the right shoulder behind it under the view, the left one low and out of the
 	-- view (its hand hangs out of sight).
 	Throw = {
@@ -514,6 +533,8 @@ type TViewPiece = {
 	IsFlare: boolean,
 	-- One of the Shark Launcher's, posed by sharkAction the same way (the jaw and tail ride the shark).
 	IsShark: boolean,
+	-- One of the Frog Launcher's, posed by frogAction the same way (the jaw rides the toad).
+	IsFrog: boolean,
 	-- A self-posing tool's piece its own controller moves on its Weld (the Dice Cup's dice, the Boombox's cones): its
 	-- parts stay where their mirrors put them, never on the gun's travel.
 	IsWelded: boolean,
@@ -529,7 +550,8 @@ type TViewPiece = {
 }
 
 -- A copy's part following the held tool's own (a tool that poses itself): on its Weld off the Handle (its C1 never
--- moves, so its inverse is kept), as transparent and as lit; the last values written, so only a change is written.
+-- moves, so its inverse is kept), as transparent, as lit and as grown (the Potion Flask's big flask) as its source, at
+-- the copy's own size; the last values written, so only a change is written.
 type TMirror = {
 	Source: BasePart,
 	Weld: Weld?,
@@ -540,6 +562,9 @@ type TMirror = {
 	SourceSurface: SurfaceAppearance?,
 	Strength: number,
 	Tint: Color3,
+	-- The source's Size last seen, and the copy's size over it as the copy was built.
+	SourceSize: Vector3,
+	SizeRatio: number,
 }
 
 type TView = {
@@ -768,6 +793,8 @@ local function mirrorsOf(tool: Tool, parts: { BasePart }, sourceOf: { [BasePart]
 			SourceSurface = source:FindFirstChildOfClass("SurfaceAppearance"),
 			Strength = if surface then surface.EmissiveStrength else 0,
 			Tint = if surface then surface.EmissiveTint else Color3.new(),
+			SourceSize = source.Size,
+			SizeRatio = if source.Size.X > 0 then part.Size.X / source.Size.X else 1,
 		}
 	end
 	return mirrors
@@ -860,11 +887,13 @@ local function build(character: Model, tool: Tool): TView?
 			IsCrossbow = crossbowAction.IsPiece(piece.Name),
 			IsHarpoon = harpoonAction.IsPiece(piece.Name),
 			IsFlare = flareAction.IsPiece(piece.Name),
-			IsShark = sharkAction.IsPiece(piece.Name),
+			-- Both launchers have a `Ram`: the gun's hold says whose.
+			IsShark = sharkAction.IsPiece(piece.Name) and gun.Hold ~= "Frog",
+			IsFrog = frogAction.IsPiece(piece.Name) and gun.Hold == "Frog",
 			IsWelded = sourceOf ~= nil and piece.Name ~= "Spin" and piece.Name ~= "Crystal",
 			IsGone = false,
 			-- A shark piece's first fade is always written: the copy may be cloned with either colour shown.
-			Fade = if sharkAction.IsPiece(piece.Name) then -1 else 0,
+			Fade = if sharkAction.IsPiece(piece.Name) or frogAction.IsPiece(piece.Name) then -1 else 0,
 			Last = #parts,
 			Frame = frame,
 			Unframe = frame:Inverse(),
@@ -1110,10 +1139,16 @@ local function placeMirrors(
 		movedFrames[index] = if weld
 			then handle * bodyFit.Sized(weld.C0, shrink) * mirror.Unweld
 			else handle * offsets[index]
-		local transparency = mirror.Source.Transparency
+		local source = mirror.Source
+		local transparency = source.Transparency
 		if transparency ~= mirror.Transparency then
 			mirror.Transparency = transparency
 			parts[index].Transparency = transparency
+		end
+		local size = source.Size
+		if size ~= mirror.SourceSize then
+			mirror.SourceSize = size
+			parts[index].Size = size * mirror.SizeRatio
 		end
 		local surface, sourceSurface = mirror.Surface, mirror.SourceSurface
 		if not surface or not sourceSurface then continue end
@@ -1247,10 +1282,12 @@ local function place(current: TView, camera: Camera, root: BasePart, humanoid: H
 			local crystalPose = gunSpin.CrystalPose(tool)
 			local scaled = CFrame.new(crystalPose.Position * (current.Hold.Scale * shrink)) * crystalPose.Rotation
 			pieceHandle = handle * piece.Frame * scaled * piece.Unframe
-		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare or piece.IsShark then
+		elseif piece.IsCrossbow or piece.IsHarpoon or piece.IsFlare or piece.IsShark or piece.IsFrog then
 			-- Its place is at the held tool's size: the copy is scaled.
 			local shift, fade
-			if piece.IsHarpoon then
+			if piece.IsFrog then
+				shift, fade = frogAction.Shift(tool, piece.Name)
+			elseif piece.IsHarpoon then
 				shift, fade = harpoonAction.Shift(tool, piece.Name)
 			elseif piece.IsShark then
 				shift, fade = sharkAction.Shift(tool, piece.Name)

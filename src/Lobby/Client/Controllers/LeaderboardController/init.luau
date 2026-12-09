@@ -3,8 +3,9 @@
 -- #1 of all time on both (Statue), from what LeaderboardService sends. A place without the boards (the AFK world) draws
 -- nothing.
 --
--- A board wakes as a player comes near: its title flickers on, its tabs come in and its rows deal in, ticking as they
--- land. Nothing on it moves while nobody is near.
+-- A board stands open with its rows settled: coming near plays no entrance and no sound (the user's, 2026-12-08: it
+-- replayed every time they walked by). Only a pick deals the rows in, ticking as they land. Nothing on it moves while
+-- nobody is near.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -30,9 +31,9 @@ local create = vide.create
 local source = vide.source
 
 local Tune = table.freeze({
-	-- A board wakes with the camera this close to the room's middle, and sleeps past SLEEP.
-	WAKE = 75,
-	SLEEP = 95,
+	-- A board's clocks run with the camera this close to the room's middle, and stop past FAR.
+	NEAR = 75,
+	FAR = 95,
 	ROOM = Vector3.new(-68, 8, -73),
 	LOOK_SECONDS = 0.25,
 	-- The rows that tick as they land, the first at TICK_PITCH and each a step higher.
@@ -55,10 +56,8 @@ type TView = {
 	Sign: Sign.TSign,
 	Statue: Statue.TStatue?,
 	Window: ScrollingFrame?,
-	Neon: { BasePart },
 	-- The rows of the current deal that have ticked.
 	Ticked: number,
-	IsFlickering: boolean,
 	Screen: BasePart?,
 }
 
@@ -67,7 +66,7 @@ local LeaderboardController = {}
 local views: { [LeaderboardsCore.TStat]: TView } = {}
 -- Whoever is #1 of all time on both boards, in the room's middle (Boards.Both).
 local grand: Statue.TStatue? = nil
-local isAwake = false
+local isNear = false
 local nextLookAt = 0
 local nextSecondAt = 0
 
@@ -87,8 +86,6 @@ local function newBoard(stat: LeaderboardsCore.TStat): Types.TBoard
 		Now = source(UiClock.Now()),
 		Period = source(1),
 		PickedAt = source(-math.huge),
-		IsAwake = source(false),
-		WokeAt = source(-math.huge),
 		DealtAt = source(-math.huge),
 		Rows = rows,
 		Own = own,
@@ -106,15 +103,13 @@ for _, stat in LeaderboardsCore.STATS do
 		Sign = Sign.New(),
 		Statue = nil,
 		Window = nil,
-		Neon = {},
 		Ticked = 0,
-		IsFlickering = false,
 		Screen = nil,
 	}
 end
 
--- Puts the period on show into the row slots. A fresh deal (a wake, a pick) lands them all; otherwise a row whose
--- player or number changed is struck and counts from its old number.
+-- Puts the period on show into the row slots. A fresh deal (a pick) lands them all; otherwise a row whose player or number
+-- changed is struck and counts from its old number.
 local function fill(view: TView, isFresh: boolean)
 	local board = view.Board
 	local rows = board.Rows[board.Period()]()
@@ -189,12 +184,6 @@ local function mount(view: TView, parts: Instance)
 	if not (screen and screen:IsA("BasePart")) then return end
 	view.Screen = screen
 
-	for _, holder in { boardParts, signParts } do
-		for _, part in (holder :: Instance):GetChildren() do
-			if part:IsA("BasePart") and part.Material == Enum.Material.Neon then table.insert(view.Neon, part) end
-		end
-	end
-
 	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 	-- Everything drawn is made inside one mount: vide's derives need its scope.
 	vide.mount(function()
@@ -263,30 +252,6 @@ local function findParts(): Instance?
 	return building and building:WaitForChild("Boards", 15)
 end
 
-local function wake(now: number)
-	for _, view in views do
-		local board = view.Board
-		vide.batch(function()
-			board.IsAwake(true)
-			board.WokeAt(now)
-		end)
-		deal(view, now)
-	end
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
-end
-
-local function sleep(now: number)
-	for _, view in views do
-		view.Board.IsAwake(false)
-		view.Board.WokeAt(now)
-		view.Stir(now + 1)
-		for _, part in view.Neon do
-			part.LocalTransparencyModifier = 0
-		end
-		view.Sign.IsLit(true)
-	end
-end
-
 -- The view whose screen is nearest the camera: the one whose rows tick.
 local function nearest(eye: Vector3): TView?
 	local best, bestDistance = nil, math.huge
@@ -304,6 +269,12 @@ local function tick(view: TView, now: number)
 	local board = view.Board
 	local rows = board.Rows[board.Period()]()
 	local count = math.min(if rows then #rows else 0, Tune.TICKS)
+	-- A deal that landed while nobody was near (or none yet) is over: its ticks are not played late, all in one frame.
+	if now > board.DealtAt() + Tune.DEAL_RUN then
+		view.Ticked = math.max(view.Ticked, count)
+		return
+	end
+
 	while view.Ticked < count do
 		local index = view.Ticked + 1
 		if now < Board.LandedAt(board.DealtAt(), index) then return end
@@ -319,21 +290,19 @@ local function step(dt: number)
 	if clock >= nextLookAt then
 		nextLookAt = clock + Tune.LOOK_SECONDS
 		local distance = (eye - Tune.ROOM).Magnitude
-		if not isAwake and distance < Tune.WAKE then
-			isAwake = true
-			wake(now)
-		elseif isAwake and distance > Tune.SLEEP then
-			isAwake = false
-			sleep(now)
+		if not isNear and distance < Tune.NEAR then
+			isNear = true
+		elseif isNear and distance > Tune.FAR then
+			isNear = false
 		end
 	end
 
 	local stepDt = math.min(dt, UiClock.MAX_STEP)
 	for _, view in views do
-		if view.Statue then Statue.Step(view.Statue, clock, stepDt, isAwake) end
+		if view.Statue then Statue.Step(view.Statue, clock, stepDt, isNear) end
 	end
-	if grand then Statue.Step(grand, clock, stepDt, isAwake) end
-	if not isAwake then return end
+	if grand then Statue.Step(grand, clock, stepDt, isNear) end
+	if not isNear then return end
 
 	if clock >= nextSecondAt then
 		nextSecondAt = clock + 1
@@ -350,16 +319,6 @@ local function step(dt: number)
 
 	local ticking = nearest(eye)
 	for _, view in views do
-		local since = now - view.Board.WokeAt()
-		if since <= Sign.FLICKER_SECONDS or view.IsFlickering then
-			-- Past the stutter it is written lit once more, whatever frame the last one fell on.
-			view.IsFlickering = since <= Sign.FLICKER_SECONDS
-			local isLit = Sign.IsLitAt(since)
-			view.Sign.IsLit(isLit)
-			for _, part in view.Neon do
-				part.LocalTransparencyModifier = if isLit then 0 else 0.85
-			end
-		end
 		Sign.Step(view.Sign, clock)
 		if view == ticking then tick(view, now) end
 	end
@@ -380,7 +339,7 @@ ServerNetworkLeaderboards.Board.On(function(index: number, userIds: { number }, 
 		rows[row] = { UserId = userId, Name = names[row] or "", Value = values[row] or 0 }
 	end
 	view.Board.Rows[periodIndex](rows)
-	if view.Board.Period() == periodIndex then fill(view, view.Board.DealtAt() == -math.huge) end
+	if view.Board.Period() == periodIndex then fill(view, false) end
 	if periodIndex == 1 and view.Statue then Statue.Show(view.Statue, rows[1]) end
 	if periodIndex == 1 then showGrand() end
 end)

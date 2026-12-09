@@ -132,7 +132,7 @@ local function gunRow(name: string): Types.TReceiptRow
 		Text = string.upper(name),
 		Accent = rarity.Accent,
 		Gun = name,
-		Tag = { Text = rarity.Text, Color = rarity.Accent, IsInk = rarity.IsInk },
+		Tag = { Text = if data then Parts.GunKind(data) else rarity.Text, Color = rarity.Accent, IsInk = rarity.IsInk },
 	}
 end
 
@@ -177,16 +177,17 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 	for _, content in offer.Contents do
 		if content.Kind == "Gems" then
 			table.insert(rows, gemsRow(content.Amount :: number, paysGems))
-		elseif content.Kind == "Gun" then
-			table.insert(rows, gunRow(content.Name :: string))
 		elseif content.Kind == "Class" then
 			local class = DataCore.Classes.ById[content.ClassId :: number]
+			local rarity = Parts.RARITIES[class.Rarity]
 			table.insert(rows, {
-				Text = `{string.upper(if class then class.Name else "Human")} CLASS`,
-				Accent = Palette.Pink,
-				Picture = if class then class.Icon else EIcons.ClassHuman,
-				Tag = { Text = "CLASS", Color = Palette.Pink, IsInk = false },
+				Text = string.upper(class.Name),
+				Accent = rarity.Accent,
+				Picture = class.Icon,
+				Tag = { Text = Parts.ClassKind(class), Color = rarity.Accent, IsInk = rarity.IsInk },
 			})
+		elseif content.Kind == "Gun" then
+			table.insert(rows, gunRow(content.Name :: string))
 		elseif content.Kind == "Equipment" then
 			local item = EquipmentCore.ByName[content.Name :: string]
 			local rarity = Parts.RARITIES[item.Rarity]
@@ -195,7 +196,7 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 				Accent = rarity.Accent,
 				-- Its slot's mark, as the equipment page draws it.
 				Picture = EquipmentParts.SLOT_GLYPHS[item.Slot],
-				Tag = { Text = rarity.Text, Color = rarity.Accent, IsInk = rarity.IsInk },
+				Tag = { Text = Parts.PieceKind(item), Color = rarity.Accent, IsInk = rarity.IsInk },
 			})
 		elseif content.Kind == "Cosmetic" then
 			local look = EquipmentCore.LookByName[content.Name :: string]
@@ -205,9 +206,37 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 			table.insert(rows, {
 				Text = string.upper(look.Name),
 				Accent = rarity.Accent,
-				Picture = icon or EquipmentParts.SLOT_GLYPHS[look.Slot],
+				Picture = icon or EquipmentParts.SLOT_GLYPHS[look.Place],
 				Look = if icon then nil else look.Id,
-				Tag = { Text = "COSMETIC", Color = rarity.Accent, IsInk = rarity.IsInk },
+				Tag = { Text = Parts.LookKind(look), Color = rarity.Accent, IsInk = rarity.IsInk },
+			})
+		elseif content.Kind == "Spins" or content.Kind == "Brews" then
+			local count = content.Amount :: number
+			-- Paid as Gems where random items are restricted (ShopService's grant).
+			if context.IsRestricted then
+				table.insert(rows, gemsRow(count * ShopCore.RANDOM_ITEM_GEMS, paysGems))
+			elseif content.Kind == "Spins" then
+				table.insert(rows, {
+					Count = count,
+					Text = if count == 1 then "DAILY SPIN" else "DAILY SPINS",
+					Accent = Palette.Green,
+					Picture = EIcons.PrizeWheel,
+				})
+			else
+				table.insert(rows, {
+					Count = count,
+					Text = if count == 1 then "BREW IN THE LAB" else "BREWS IN THE LAB",
+					Accent = Palette.Violet,
+					Picture = EIcons.Cauldron,
+				})
+			end
+		elseif content.Kind == "OutfitSlots" then
+			local count = content.Amount :: number
+			table.insert(rows, {
+				Count = count,
+				Text = if count == 1 then "OUTFIT SLOT" else "OUTFIT SLOTS",
+				Accent = Palette.Pink,
+				Picture = EIcons.Hanger,
 			})
 		end
 	end
@@ -215,7 +244,7 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 	if context.Refund > 0 then
 		table.insert(rows, {
 			Count = context.Refund,
-			Text = "GEMS FOR GUNS YOU OWN",
+			Text = "GEMS FOR WHAT YOU OWN",
 			Accent = GEM,
 			Picture = EIcons.Gem,
 			PaysGems = paysGems,
@@ -269,9 +298,10 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 	}
 
 	-- A featured weapon (the Shark Launcher) is its gun's own model on the card, painted and thrown about as its shop
-	-- card is on the look picked (Parts.SHARK), and lands with its gun's rarity.
+	-- card is on the look picked (Parts.SHARK), and lands with its gun's rarity. A class bundle's weapon comes first
+	-- too, and keeps its class's receipt.
 	local first = offer.Contents[1]
-	if offer.Section == "Featured" and first and first.Kind == "Gun" then
+	if offer.Section == "Featured" and not offer.Class and first and first.Kind == "Gun" then
 		local data = LoadoutCore.ByName[first.Name :: string]
 		receipt.Gun = first.Name
 		receipt.Picture = nil

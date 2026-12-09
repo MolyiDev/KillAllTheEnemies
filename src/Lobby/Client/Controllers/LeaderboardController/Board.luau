@@ -442,6 +442,20 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	}) :: TextButton
 end
 
+-- The board is open from before it is drawn, so its tabs never come in: walking up to it played its entrance and
+-- sounds on every pass (the user's, 2026-12-08). Only a pick moves it.
+local function isOpen(): boolean
+	return true
+end
+
+local function openedAt(): number
+	return -math.huge
+end
+
+local function elapsed(): number
+	return math.huge
+end
+
 -- The board's screen, for the root of its SurfaceGui (a frame CANVAS big). Returns it and the list's ScrollingFrame.
 function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, ScrollingFrame)
 	local inset = Layout.PANEL_INSET
@@ -449,10 +463,6 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, Scro
 	local ownTop = Board.CANVAS.Y - inset - Layout.OWN_BOTTOM - Layout.OWN_H
 	local windowHeight = ownTop - Layout.OWN_GAP - Layout.WINDOW_TOP
 	local rowWidth = panelSize.X - Layout.ROW_LEFT - Scrollbar.Room.CONTENT_FROM_RIGHT
-
-	local elapsed = derive(function(): number
-		return board.Now() - board.WokeAt()
-	end)
 
 	local rows = {}
 	for index, slot in board.Slots do
@@ -548,8 +558,8 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, Scro
 				Pick = function(index: number)
 					actions.Pick(board, index)
 				end,
-				IsOpen = board.IsAwake,
-				OpenedAt = board.WokeAt,
+				IsOpen = isOpen,
+				OpenedAt = openedAt,
 				Now = board.Now,
 				Elapsed = elapsed,
 				Origin = function(): Vector2

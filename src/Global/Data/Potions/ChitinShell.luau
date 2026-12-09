@@ -6,6 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TPotion = {
 	Id = EPotionsIds.ChitinShell,
 	Name = "Chitin Shell",
+	Enabled = true,
 	Energies = { EEnemiesIds.Heavy, EEnemiesIds.SpiderQueen },
 	Description = "Crunchy going down. A harder shell, a faster trigger, and abilities back sooner.",
 }

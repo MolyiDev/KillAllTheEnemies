@@ -1,7 +1,7 @@
 --!nonstrict
--- What the equipment page's pieces share: the clock every piece's way in and out reads, the rarity colours (Theme's,
--- the classes'), the weapon list's badges and dim for what is not owned, a piece's or a look's picture, and what is
--- picked, owned and worn on either tab (EQUIPMENT's pieces, COSMETICS' looks) and painted (COLORS).
+-- What the equipment pages' pieces share (EQUIPMENT's and the locker's): the clock every piece's way in and out reads,
+-- the rarity colours (Theme's, the classes'), the weapon list's badges and dim for what is not owned, a piece's or a
+-- look's picture as it is painted, and what is owned and worn.
 --
 -- The page comes by a tab, so it never slides in. Its panels are the classes page's panels to the px, so they are up at
 -- once over those, and only what is in them changes: its contents deal in, staged, as the classes page's dealt in. Its
@@ -36,6 +36,9 @@ local PIECES = DataCore.Equipment.ById
 
 local Parts = {}
 
+-- What a hidden panel's clock reads (WhileOn): far past any stamp, so every gesture worked out from it is over.
+local HIDDEN_NOW = 1e9
+
 Parts.Timing = table.freeze({
 	-- A tab: the stage fades in over this long, the contents start dealing DEAL_DELAY in; the stage fades out over
 	-- FADE_OUT. The classes page stays drawn under this page for COVER (its stage takes that long to go).
@@ -49,30 +52,30 @@ Parts.Timing = table.freeze({
 	SHEEN = 0.6,
 	-- Every gesture is over by now; past it the clock's ticks redraw none of them.
 	SETTLED = 1.6,
-	-- RANDOM's roll: its steps' gaps grow from ROLL_FIRST to ROLL_LAST over ROLL_STEPS, each colour slot stopping a
-	-- step after the one before it, the last on the last step.
-	ROLL_STEPS = 10,
-	ROLL_FIRST = 0.05,
-	ROLL_LAST = 0.2,
+	-- A page tab's own panels between EQUIPMENT and COSMETICS (and COSMETICS' to CLASSES): the old ones lift off and
+	-- fade over MODE_OUT, the new ones drop in MODE_DROP px and fade in over MODE_IN, MODE_DELAY after the swap.
+	MODE_OUT = ScreenMotion.Timing.OUT,
+	MODE_IN = ScreenMotion.Timing.IN,
+	MODE_DELAY = 0.08,
+	MODE_DROP = ScreenMotion.Timing.DROP,
+	MODE_LIFT = ScreenMotion.Timing.LIFT,
 })
 
 -- A rarity's colour, word and whether its tag is lettered in ink: the classes'.
 Parts.RARITIES = Theme.Rarities
--- Each slot's mark: its tab's, the info panel's header's, a receipt's line for a piece.
+-- Each equipment slot's and look place's mark: a tab's, the info panel's header's, a receipt's line.
 Parts.SLOT_GLYPHS = table.freeze({
 	Head = EIcons.OpenHelmet,
 	Torso = EIcons.Chestplate,
 	Legs = EIcons.Greaves,
 	Accessory = EIcons.Amulet,
+	Extra = EIcons.Amulet,
 	-- A stand-in until slot_aura is rendered (Assets/ui/rendered/STYLE.md).
 	Aura = EIcons.Soul,
+	Movement = EIcons.Footprints,
 })
--- Every slot tab, in the order they stand; each tab's own (EQUIPMENT has no Aura: no piece fills it).
-Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs", "Accessory", "Aura" } :: { Types.TFilter })
-Parts.FILTERS_OF = table.freeze({
-	Equipment = table.freeze({ "All", "Head", "Torso", "Legs", "Accessory" } :: { Types.TFilter }),
-	Cosmetics = Parts.FILTERS,
-} :: { [Types.TMode]: { Types.TFilter } })
+-- EQUIPMENT's filter tabs, in the order they stand.
+Parts.FILTERS = table.freeze({ "All", "Head", "Torso", "Legs", "Accessory" } :: { Types.TFilter })
 -- A piece not owned yet, drawn dim as a gun not owned is.
 Parts.LOCKED_TINT = WeaponsParts.LOCKED_TINT
 Parts.LOCKED_TRANSPARENCY = WeaponsParts.LOCKED_TRANSPARENCY
@@ -92,6 +95,33 @@ function Parts.Label(props: { [any]: any }): TextLabel
 	})
 end
 
+-- `state` for what is drawn only while `isOn` (a page tab's panels, one of the locker's sections or grids): the same
+-- sources, but its clock (Now) reads HIDDEN_NOW while `isOn` is false. Every gesture is worked out from the clock
+-- against the screen's stamps, which every tab change stamps: on the shared clock each hidden grid dealt itself in
+-- again where nobody saw it, every UIScale it wrote re-capping every label and re-snapping every stroke under it
+-- (performance/18). At HIDDEN_NOW every gesture is over, so a hidden panel writes nothing and its fade is 0.
+function Parts.WhileOn(state: Types.TEquipmentState, isOn: () -> boolean): Types.TEquipmentState
+	local own = table.clone(state)
+	own.Now = derive(function(): number
+		return if isOn() then state.Now() else HIDDEN_NOW
+	end) :: any
+
+	return own
+end
+
+-- `state` for page tab `mode`'s own panels (WhileOn), and whether they are drawn: by ModeShown's rule, or with their
+-- tab up before they fade in.
+function Parts.ForMode(state: Types.TEquipmentState, mode: Types.TMode): (Types.TEquipmentState, () -> boolean)
+	local arePanelsUp = Parts.ArePanelsUp(state)
+	local fade = Parts.ModeShown(state, mode)
+	local isDrawn = derive(function(): boolean
+		if not arePanelsUp() then return false end
+		return fade() > 0 or (state.IsShown() and state.Mode() == mode)
+	end)
+
+	return Parts.WhileOn(state, isDrawn), isDrawn
+end
+
 -- Whether the page is drawn at all: on show, or still leaving.
 function Parts.IsDrawn(state: Types.TEquipmentState): () -> boolean
 	return derive(function(): boolean
@@ -105,6 +135,63 @@ function Parts.ArePanelsUp(state: Types.TEquipmentState): () -> boolean
 	return derive(function(): boolean
 		return state.IsShown() or state.IsByScreen()
 	end)
+end
+
+-- 0 to 1: how much of page tab `mode`'s own panels shows (EQUIPMENT's grid, info and WEARING; the locker's), and px to
+-- add to their Y. Up by its tab or the screen, they drop in and fade; gone to the other tab, or COSMETICS' to CLASSES,
+-- they lift off and fade. EQUIPMENT from or to CLASSES is at once: those panels are the classes page's to the px, and
+-- the screen shutting takes them with everything else. Reads vide sources.
+function Parts.ModeShown(state: Types.TEquipmentState, mode: Types.TMode): (() -> number, () -> number)
+	local timing = Parts.Timing
+	local isUp = function(): boolean
+		return state.IsShown() and state.Mode() == mode
+	end
+	local shown = derive(function(): number
+		local now, modeAt, shownAt = state.Now(), state.ModeAt(), state.ShownAt()
+		if isUp() then
+			if mode == "Equipment" and shownAt >= modeAt then return 1 end
+			return Motion.Out(Progress(now, math.max(modeAt, shownAt), timing.MODE_IN, timing.MODE_DELAY))
+		end
+		if state.IsShown() then return 1 - Progress(now, modeAt, timing.MODE_OUT) end
+		if state.Mode() ~= mode then return 0 end
+		if state.IsByScreen() then return 1 end
+		if mode == "Equipment" then return 0 end
+		return 1 - Progress(now, shownAt, timing.MODE_OUT)
+	end)
+	local drop = derive(function(): number
+		local now, modeAt, shownAt = state.Now(), state.ModeAt(), state.ShownAt()
+		if isUp() then
+			if mode == "Equipment" and shownAt >= modeAt then return 0 end
+			local into = Progress(now, math.max(modeAt, shownAt), timing.MODE_IN, timing.MODE_DELAY)
+			return -math.round(timing.MODE_DROP * (1 - Motion.Decelerate(into)))
+		end
+		if state.IsByScreen() and not state.IsShown() then return 0 end
+		local from = if state.IsShown() then modeAt else shownAt
+		return -math.round(timing.MODE_LIFT * Motion.Accelerate(Progress(now, from, timing.MODE_OUT)))
+	end)
+
+	return shown, drop
+end
+
+-- `children` in a CanvasGroup faded by `shown` (Parts.ModeShown's), drawn `margin` px past its parent on every side
+-- (a glow, a bracket at a press), filling the parent: a page tab's panel fades whole, as the weapons screen's do.
+function Parts.FadeGroup(shown: () -> number, margin: number, children: { any }): CanvasGroup
+	return create("CanvasGroup")({
+		Name = "Fade",
+		Position = UDim2.fromOffset(-margin, -margin),
+		Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
+		BackgroundTransparency = 1,
+		GroupTransparency = function()
+			return 1 - shown()
+		end,
+		create("Frame")({
+			Name = "Inside",
+			Position = UDim2.fromOffset(margin, margin),
+			Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
+			BackgroundTransparency = 1,
+			children,
+		}),
+	}) :: CanvasGroup
 end
 
 -- 0 gone to 1 solid: the stage's fade, `delay` after the page is shown by a tab; solid while the screen sends it off.
@@ -156,8 +243,8 @@ end
 
 -- A piece's or a look's model, seen as worn (GunPicture.FromEquipment: a piece's Id is its own look's), or an aura's
 -- picture over the same box. `spec` is GunPicture.Build's; an aura's picture takes its Tint and Transparency, and its
--- Paint (Parts.PaintOf): an aura painted a swatch in its first colour slot shows its white picture
--- (TCosmetic.PaintPicture) in that swatch.
+-- Paint (Parts.PaintOf): an aura whose first colour slot is painted shows its white picture (TCosmetic.PaintPicture)
+-- in that paint's top colour.
 function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: any }): Frame
 	local tint, transparency = spec.Tint, spec.Transparency
 	-- Worked out once for the picture and the model both.
@@ -167,9 +254,10 @@ function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: a
 		local wanted = if painted then painted() else nil
 		if not wanted or not wanted.Aura then return nil, nil end
 		local picture = wanted.Look.Cosmetic.PaintPicture
-		local swatch = ColorsCore.SWATCHES[wanted.Picks[1] or ColorsCore.ORIGINAL]
-		if not picture or not swatch then return nil, nil end
-		return picture, swatch.Color
+		local first = wanted.Paints[1]
+		local color = if first then first.Top else nil
+		if not picture or not color then return nil, nil end
+		return picture, color
 	end
 	local icon = Components.Picture(function()
 		return whitePicture() or Parts.IconOf(id()) or EIcons.Soul
@@ -208,19 +296,8 @@ function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: a
 	end, modelSpec, { props, icon })
 end
 
--- Whether the page is on COSMETICS. Reads a vide source.
-function Parts.IsLooks(state: Types.TEquipmentState): boolean
-	return state.Mode() == "Cosmetics"
-end
-
--- What the info panel is on: a piece's record (EQUIPMENT) or a look's (COSMETICS, EquipmentCore.TLook). Both have
--- Id, Name, Slot and Rarity; only a piece has Stats. Reads vide sources.
-function Parts.Subject(state: Types.TEquipmentState): any
-	if Parts.IsLooks(state) then return EquipmentCore.LookById[state.SelectedLook()] end
-	return PIECES[state.Selected()]
-end
-
--- Whether the player owns piece `id`, or look `id` with `isLook` (a piece's with the piece). Reads vide sources.
+-- Whether the player owns piece `id`, or look `id` with `isLook`: a piece's look with the piece, a cosmetic once given.
+-- Reads vide sources.
 function Parts.IsOwned(state: Types.TEquipmentState, id: number, isLook: boolean): boolean
 	if not isLook then return state.Owned()[id] == true end
 	local look = EquipmentCore.LookById[id]
@@ -229,60 +306,32 @@ function Parts.IsOwned(state: Types.TEquipmentState, id: number, isLook: boolean
 	return state.OwnedLooks()[id] == true
 end
 
--- The look Id slot `slot` is set to, 0 for none. Reads a vide source.
-function Parts.LookOf(state: Types.TEquipmentState, slot: string): number
-	return state.Looks()[slot] or 0
-end
-
--- What slot `slot` is drawn as on the avatar, a look Id: 0 bare, its look, else the piece it holds (a piece's Id is
--- its own look's; EquipmentCore.DrawnOf). Reads vide sources.
-function Parts.DrawnOf(state: Types.TEquipmentState, slot: string): number
-	if state.Hidden()[slot] then return 0 end
-	return Parts.UnhiddenOf(state, slot)
-end
-
--- What slot `slot` would be drawn as if it were not drawn bare: its look, else the piece it holds, 0 for none. Reads
--- vide sources.
-function Parts.UnhiddenOf(state: Types.TEquipmentState, slot: string): number
-	local lookId = Parts.LookOf(state, slot)
-	if lookId ~= 0 then return lookId end
-	return state.Equipped()[slot] or 0
-end
-
--- Whether piece `id` is in slot `slot`, or with `isLook` look `id` is what the slot is drawn as on the avatar: a look
--- set on a slot drawn bare is not worn, and the piece a slot holds is, drawn as itself with no look set. Reads vide
--- sources.
-function Parts.IsWorn(state: Types.TEquipmentState, id: number, slot: string, isLook: boolean): boolean
-	if isLook then return Parts.DrawnOf(state, slot) == id end
+-- Whether piece `id` is in equipment slot `slot`. Reads a vide source.
+function Parts.IsWorn(state: Types.TEquipmentState, id: number, slot: string): boolean
 	return state.Equipped()[slot] == id
 end
 
--- Whether look `id` is slot `slot`'s look worn over what the slot holds (EquipmentCore.IsOverlaid), and drawn: a slot
--- drawn bare shows neither. Reads vide sources.
-function Parts.IsOverlaid(state: Types.TEquipmentState, id: number, slot: string): boolean
-	return state.Looks()[slot] == id and state.Overlaid()[slot] == true and not state.Hidden()[slot]
+-- The colour the stage's art and floor are lit in: on EQUIPMENT the picked piece's rarity, on COSMETICS the look the
+-- hand is on, else the one in the picked slot; grey for nothing. Reads vide sources.
+function Parts.Accent(state: Types.TEquipmentState): Color3
+	local subject: any = nil
+	if state.Mode() == "Cosmetics" then
+		subject = EquipmentCore.LookById[state.Picked()]
+			or EquipmentCore.LookById[state.Dress().Slots[state.Slot()] or 0]
+	else
+		subject = PIECES[state.Selected()]
+	end
+
+	return if subject then Parts.RARITIES[subject.Rarity].Accent else Palette.Grey
 end
 
--- The look Id drawn under slot `slot`'s overlaid look: the piece it holds (EquipmentCore.DrawnUnder), 0 for none or
--- when the look is that piece's own. A piece's look Id is its Id. Reads vide sources.
-function Parts.DrawnUnder(state: Types.TEquipmentState, slot: string): number
-	if state.Hidden()[slot] or not state.Overlaid()[slot] then return 0 end
-	local held = state.Equipped()[slot] or 0
-	return if held == Parts.LookOf(state, slot) then 0 else held
-end
-
--- The offer only a bundle is the way to `subject` (Parts.Subject) by, or nil: a piece no boss drops, or a cosmetic.
+-- The offer only a bundle is the way to `subject` by, or nil: a piece (or a piece's look, EquipmentCore.TLook) no boss
+-- drops, or a cosmetic (or a cosmetic's look).
 function Parts.BundleOf(subject: any): ShopCore.TOffer?
 	local cosmetic = subject.Cosmetic
 	if cosmetic then return ShopCore.CosmeticBundleOf(cosmetic.Name) end
 	local piece = subject.Piece or subject
 	return ShopCore.PieceBundleOf(piece.Name)
-end
-
--- What a swatch is called on the screen: its name, or OWN COLOR for a slot's own.
-function Parts.SwatchName(swatch: number): string
-	local found = ColorsCore.SWATCHES[swatch]
-	return if found then string.upper(found.Name) else "OWN COLOR"
 end
 
 -- Whether `look` (EquipmentCore.TLook) can be repainted here: it has colour slots and a paint map, or is an aura
@@ -294,108 +343,40 @@ function Parts.CanPaint(look: EquipmentCore.TLook?): boolean
 	return lookPaint.CanPaint(look.ModelName)
 end
 
--- The look the COSMETICS tab is on, which COLORS paints. Reads vide sources.
-function Parts.PaintedLook(state: Types.TEquipmentState): EquipmentCore.TLook?
-	return EquipmentCore.LookById[state.SelectedLook()]
-end
-
--- The swatches look `lookId` is saved in, a swatch a colour slot (ColorsCore.ORIGINAL for its own). Reads a vide
--- source.
-function Parts.SavedPaint(state: Types.TEquipmentState, lookId: number): { number }
-	local saved = state.Paints()[lookId]
-	if saved then return saved end
-	local look = EquipmentCore.LookById[lookId]
-	return table.create(if look then #EquipmentCore.ColorSlotsOf(look) else 0, ColorsCore.ORIGINAL)
-end
-
--- The swatches the avatar and the pictures draw look `lookId` in: Brushed while it is being painted, else what it is
--- saved in. Reads vide sources.
-function Parts.DrawnPaint(state: Types.TEquipmentState, lookId: number): { number }
-	if state.IsPainting() and state.SelectedLook() == lookId then return state.Brushed() end
-	return Parts.SavedPaint(state, lookId)
-end
-
--- The painted look's swatches as the rows and the swatch cards show them: RANDOM's roll while it turns, else the picks.
--- Reads vide sources, the clock among them while a roll turns.
-function Parts.ShownPicks(state: Types.TEquipmentState): { number }
-	local roll = state.Roll()
-	if not roll then return state.Picks() end
-	local now = state.Now()
-	local steps = roll.Steps
-	if now >= steps[#steps].At then return state.Picks() end
-
-	local shown = steps[1].Picks
-	for _, step in steps do
-		if step.At > now then break end
-		shown = step.Picks
-	end
-
-	return shown
-end
-
--- RANDOM's roll from `shown` to `final` (a swatch a colour slot), starting at UiClock time `at`: its steps' gaps grow
--- like a reel slowing down, every slot flickering through other swatches until it stops on its final one, a step after
--- the slot before it, the last on the last step.
-function Parts.Roll(shown: { number }, final: { number }, random: Random, at: number): Types.TRoll
-	local timing = Parts.Timing
-	local count = #final
-	local swatchCount = #ColorsCore.SWATCHES
-	local steps = table.create(timing.ROLL_STEPS)
-	local stepAt = at
-
-	for index = 1, timing.ROLL_STEPS do
-		local share = (index - 1) / math.max(timing.ROLL_STEPS - 1, 1)
-		stepAt += timing.ROLL_FIRST + (timing.ROLL_LAST - timing.ROLL_FIRST) * share * share
-		local picks = table.clone(shown)
-		for slot = 1, count do
-			if index >= timing.ROLL_STEPS - (count - slot) then
-				picks[slot] = final[slot]
-				continue
-			end
-			-- Never the swatch it showed, so every step reads as a turn.
-			local swatch = random:NextInteger(1, swatchCount)
-			picks[slot] = if swatch == shown[slot] then swatch % swatchCount + 1 else swatch
-		end
-		shown = picks
-		steps[index] = { At = stepAt, Picks = picks }
-	end
-
-	return { At = at, Steps = steps }
-end
-
--- Whether two paintings (a swatch a colour slot) are the same.
-function Parts.IsSamePaint(one: { number }, other: { number }): boolean
-	if #one ~= #other then return false end
-	for index, swatch in one do
-		if other[index] ~= swatch then return false end
-	end
-
-	return true
-end
-
--- Whether the page is painting without the pass: a pick is a try-on and the slab sells the pass. Reads vide sources.
-function Parts.IsSellingPass(state: Types.TEquipmentState): boolean
-	return state.IsPainting() and not state.HasPass()
-end
-
--- The colour slot `slot` of `look` reads as in swatch `swatch`: the swatch's own colour, or the slot's own key tone.
-function Parts.SwatchColor(look: EquipmentCore.TLook, slot: number, swatch: number): Color3
-	local picks = table.create(slot, ColorsCore.ORIGINAL)
-	picks[slot] = swatch
+-- Colour slot `slot` of `look` under `paints`: its top colour and its bottom (nil for a flat one); the slot's own colour
+-- where it is unpainted.
+function Parts.SlotColors(look: EquipmentCore.TLook, slot: number, paints: { ColorsCore.TPaint }): (Color3, Color3?)
 	local aura = auraOf(look)
-	if aura then return auraPaint.SlotColor(aura, slot, picks) end
-	return lookPaint.SlotColor(look.ModelName, slot, picks)
+	if aura then return auraPaint.SlotColors(aura, slot, paints) end
+	return lookPaint.SlotColors(look.ModelName, slot, paints)
 end
 
--- A Parts.Picture spec's Paint for look `lookId` drawn as `picks` says (a source): GunPicture's { Model, Picks } for a
--- model, { Aura, Look, Picks } for an aura (Parts.Picture's own), nil for one that cannot be repainted.
-function Parts.PaintOf(lookId: () -> number, picks: (number) -> { number }): () -> any
+-- The colour colour slot `slot` of `look` reads as unpainted.
+function Parts.OwnColor(look: EquipmentCore.TLook, slot: number): Color3
+	return (Parts.SlotColors(look, slot, table.create(slot, ColorsCore.OWN)))
+end
+
+-- Whether `dress` paints a look it wears past its own colours, which needs the COLORS pass (without it, a try-on).
+function Parts.NeedsPass(dress: EquipmentCore.TDress): boolean
+	for lookId, paints in dress.Paints do
+		if EquipmentCore.SlotWith(dress.Slots, lookId) and not ColorsCore.IsAllOwn(paints) then return true end
+	end
+
+	return false
+end
+
+-- A Parts.Picture spec's Paint for look `lookId` painted as `paints` says (sources; `paints` may answer nil for its own
+-- colours): GunPicture's { Model, Paints } for a model, { Aura, Look, Paints } for an aura (Parts.Picture's own), nil
+-- for one drawn in its own colours.
+function Parts.PaintOf(lookId: () -> number, paints: (number) -> { ColorsCore.TPaint }?): () -> any
 	return function()
 		local look = EquipmentCore.LookById[lookId()]
 		if not look or not Parts.CanPaint(look) then return nil end
+		local wanted = paints(look.Id)
+		if not wanted or ColorsCore.IsAllOwn(wanted) then return nil end
 		local aura = auraOf(look)
-		if aura then return { Aura = aura, Look = look, Picks = picks(look.Id) } end
-		return { Model = look.ModelName, Picks = picks(look.Id) }
+		if aura then return { Aura = aura, Look = look, Paints = wanted } end
+		return { Model = look.ModelName, Paints = wanted }
 	end
 end
 

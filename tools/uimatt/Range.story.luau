@@ -77,7 +77,7 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 end
 
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local Strip = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.RangeController.Strip)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 
@@ -133,14 +133,14 @@ return {
 			IsUp = source(true),
 			UpAt = source(if moment == "Enter" then at else -math.huge),
 			Shown = source(if moment == "Try"
-				then { EGunsIds.Revolver }
+				then { EWeaponsIds.Revolver }
 				else {
-					EGunsIds.Revolver,
-					EGunsIds.M16,
-					EGunsIds.StarterSmg,
-					EGunsIds.M107,
+					EWeaponsIds.Revolver,
+					EWeaponsIds.M16,
+					EWeaponsIds.StarterSmg,
+					EWeaponsIds.M107,
 				}),
-			Held = source(EGunsIds.Revolver),
+			Held = source(EWeaponsIds.Revolver),
 			HeldAt = source(-math.huge),
 			CoverAt = source(if moment == "Try" then at else -math.huge),
 			UncoverAt = source(if moment == "Try" then at + 0.3 else -math.huge),
@@ -229,7 +229,7 @@ return {
 			column.Breath(now)
 			if moment == "Pick" and not hasPicked and now >= at then
 				hasPicked = true
-				state.Held(EGunsIds.StarterSmg)
+				state.Held(EWeaponsIds.StarterSmg)
 				state.HeldAt(now)
 			end
 		end)

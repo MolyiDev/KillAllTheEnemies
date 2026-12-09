@@ -31,7 +31,7 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 
 local Tune = table.freeze({
 	-- On: from over the right shoulder (torso space, studs), this much smaller, turned this far in the back's plane and

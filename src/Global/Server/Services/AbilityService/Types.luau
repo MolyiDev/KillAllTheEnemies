@@ -88,7 +88,7 @@ export type TField = {
 	ClearLure: (id: number) -> (),
 	-- Where a wall aimed at `at` (on the floor) stands, its plinth `half` studs each way and `shape` its outline seen
 	-- from above (its corners in its own space, wound from +X toward +Z: GargoyleCore.OUTLINE) turned by `yaw`: the
-	-- spot nearest the aim where nothing else (a wall, a defense, a held spot) stands under its outline (on the
+	-- spot nearest the aim where nothing else (a wall, a held spot) stands under its outline (on the
 	-- corners of the nav grid's cells in a match, so its plinth is whole cells), on the aim's floor and in sight of
 	-- it; nil where there is none near.
 	WardSpot: (at: Vector3, half: number, shape: { Vector3 }, yaw: number) -> Vector3?,
@@ -96,12 +96,11 @@ export type TField = {
 	-- meanwhile: its id, or nil where a wall could not stand; and let go.
 	HoldWard: (at: Vector3, half: number, shape: { Vector3 }, yaw: number) -> number?,
 	FreeHold: (id: number) -> (),
-	-- A wall of `owner`'s standing on the spot held as `holdId`, `height` tall, with `health`: bodies route round it
+	-- A wall standing on the spot held as `holdId`, `height` tall, with `health`: bodies route round it
 	-- and bite it, each bite told to `onBitten` with the biter (it answers how much of the bite lands), and `onBroken`
 	-- once its health is gone. It takes the hold over: its id, or nil when the hold is gone. The match's barricades;
 	-- the range's biters bite it too (RangeTricksService).
 	PlaceWard: (
-		owner: Player,
 		holdId: number,
 		height: number,
 		health: number,
@@ -109,8 +108,9 @@ export type TField = {
 		onBroken: () -> ()
 	) -> number?,
 	RemoveWard: (id: number) -> (),
-	-- Its health back to what it stood with.
+	-- Its health back to what it stood with; `amount` of it given back, never past that.
 	RestoreWard: (id: number) -> (),
+	HealWard: (id: number, amount: number) -> (),
 
 	-- The character's max health raised by `amount` (lowered with a negative one).
 	AddMaxHealth: (characterEntity: jecs.Entity<any>, amount: number) -> (),
@@ -143,6 +143,9 @@ export type TKind = {
 	Clear: (() -> ())?,
 	-- `player` left: whatever of theirs is out goes, harming nothing.
 	PlayerLeft: ((player: Player) -> ())?,
+	-- `player` is still here but off the field or another class now (AbilityService.Withdraw): what they placed on it
+	-- (a statue, a pod) breaks, harming nothing. Their other casts run out on their own.
+	Withdraw: ((player: Player) -> ())?,
 	-- `player`'s last cast of it is still at work though a new one could be cast (a doll standing, foam holding): on a
 	-- quick field (TField.QuickSeconds) the slot comes back only once it is done. IsOut counts as well.
 	IsBusy: ((player: Player) -> boolean)?,
@@ -150,6 +153,10 @@ export type TKind = {
 	BodyRemoving: ((body: TBody) -> ())?,
 	-- A blow landing on the character of `player`: what is left of it.
 	Guard: ((player: Player, amount: number) -> number)?,
+	-- What this cast costs instead of the ability's own price, or nil for that (a Spitter Pod aimed at one of its own
+	-- feeds it a level for that level's Gold). Paid even while an ultimate makes the ability free, and it is not a cast
+	-- that raises the next one's price.
+	Price: ((player: Player, ability: TData.TAbility, aimPoint: Vector3) -> number?)?,
 }
 
 -- The code behind one TPassiveKind (Passives/): a class's passive, always on for every standing player whose class has

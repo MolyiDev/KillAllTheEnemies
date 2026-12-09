@@ -38,9 +38,9 @@ local Tune = table.freeze({
 	PREMIUM_SCALE = 2,
 	PREMIUM_JACKPOT_GEMS = 2500,
 	-- Where PolicyService restricts paid random items, a spin or a brew the premium row (bought) would give is paid as
-	-- these Gems each instead.
-	SPIN_GEMS = 150,
-	BREW_GEMS = 150,
+	-- these Gems each instead, as the shop's bundles pay theirs.
+	SPIN_GEMS = ShopCore.RANDOM_ITEM_GEMS,
+	BREW_GEMS = ShopCore.RANDOM_ITEM_GEMS,
 })
 
 -- What `level` pays on `row`. `isRandomRestricted`: the player may not be paid random items, so a premium spin or brew

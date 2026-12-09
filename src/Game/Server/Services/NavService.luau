@@ -126,6 +126,11 @@ local function markAllDirty()
 	if NavService.BarricadeField then NavService.BarricadeField.IsDirty = true end
 end
 
+-- The console's `nav rebuild`: every field floods again, at the usual pace.
+function NavService.RefloodAll()
+	markAllDirty()
+end
+
 -- The node a character stands on, reported each movement tick. A new node dirties its field.
 function NavService.SetCharacterNode(characterId: number, node: number)
 	local nav = ArenaCore.Nav

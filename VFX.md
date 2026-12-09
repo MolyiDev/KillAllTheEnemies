@@ -25,32 +25,25 @@ landing burst (`SlimeMedium`, `SlimeBig` charged) and the burst where a parried 
 ## 1. Judging an effect: put the variants side by side
 
 **An effect is chosen by eye, and the eye needs them next to each other.** Describing four spit styles in chat
-got nowhere; standing them in a row in the live game settled it in one look. So an effect with more than one
-candidate gets a BENCH, the way a UI screen gets a story:
+got nowhere; standing them side by side settled it in one look. So an effect with more than one candidate is
+**filmed offline, the variants side by side** (`ror`, section 25), on the real rig with the real clips and numbers,
+each named in the film.
 
-- A Studio-only console command (`conch.register`, gated on `RunService:IsStudio() or EPlaceIds.IsTest`) that
-  stands every variant in a row in front of the camera, with its name on a `BillboardGui` over it, looping on
-  the real rig with the real clips and numbers. `spitbench` in `Client/Controllers/Debug/DebugSpitController`
-  is the pattern: it first stood four styles in a row (ordinary in front, charged behind), and now that one is
-  chosen it stands the spit and the charged spit side by side.
-- While there is a choice, a second command picks which variant the game itself uses (it was `spitstyle <name>`),
-  so the choice can be seen in a real fight straight after. **Once the user picks, delete the losers and the
-  switch**: a styles table nobody will change again is code to read and a cost to carry. (Kill All The Monsters,
-  2026-11-20: the losers were asked back onto the bench the same day. There a pick deletes the switch and takes the
-  losers out of the game's module, and they stay on the bench until the user says to drop them: section 30.)
-- Expose the bench's put-up as a function on the controller too (`DebugSpitController.PutUp`), so a playtest
-  probe can run it without the console.
+**There are no in-game benches in Kill All The Monsters** (the user, 2026-12-09: "we don't use that anymore"). The
+console benches this section once described (`vfxbench`, `telebench`, `pistolbench`, `bulletbench`, `itembench`,
+the guns' bench) and their controllers were removed; the sections below that name one are history. Never add a
+console command that stands effects in the world: film them.
+
+- **Once the user picks, delete the losers**: a styles table nobody will change again is code to read and a cost to
+  carry.
 - **Variants differ in what they DRAW, not only in how it moves.** Four motions of one plain sprite were rejected
   outright ("I want the actual vfx variants to look different, not only the animations", the Shovel's footprint,
   section 21). Draw a sprite a candidate, each with the motion that suits it. And nothing the user is shown may sit
   still and vanish in one frame.
 
-- **A change to motion is benched Before and After.** When an existing piece's motion is reworked (Animations.md 15),
-  the bench stands the old motion beside the new, labelled `<piece> Before` / `<piece> After`: the Revolver's in one
-  row, the Shovel's as a Before row in front of an After row (its lines are 30 studs long, so ten cells across do not
-  fit the screen). The old pose is copied into the bench file only, never kept in the shipped module, and deleted once
-  the user picks. A bench that stood a static model (the Revolver's) drives it through the same motion functions as
-  the game; the Revolver bench's `Orbit` row plays the game's full cycle (orbit, burst, reload, back to the ring).
+- **A change to motion is filmed Before and After.** When an existing piece's motion is reworked (Animations.md 15),
+  the film shows the old motion beside the new, labelled `<piece> Before` / `<piece> After` (`vfxpacks/sweep/pair.sh`
+  films any kit's pair). The old pose lives in the film's own files only, never in the shipped module.
 
 **Keep what the user picks, and write down why the others lost** (section 3). A style that lost is still worth
 its line in the notes, so nobody builds it again.
@@ -61,7 +54,7 @@ its line in the notes, so nobody builds it again.
 be checked:
 
 - **That it runs**: a throwaway `LocalScript` under `StarterPlayer.StarterPlayerScripts` (created in edit mode,
-  deleted after) that waits for the client to boot, calls the bench, and prints what it finds: how many parts
+  deleted after) that waits for the client to boot, calls the effect, and prints what it finds: how many parts
   are live, a decal's `Color3`, a size. `get_playtest_output` shows the prints and any error. An error in a
   per-frame loop prints every frame, so a quiet output means the whole path ran.
 - **That the server side behaves**: `run_luau_live`, and wrapping a `Network.Server.<Ns>.<Event>.FireAll` to log
@@ -95,7 +88,7 @@ be checked:
 - **Count the slots a pool actually used, not its instances.** MortarHatFx's rings make every slot (32 Attachments)
   on first use, so counting Terrain attachments by name says only that a template was reached. Read something the
   code writes per use instead (the scorch's Rotation: 12 shells showed all four burns at three turns, 2026-11-12).
-- **Not how it looks.** Say so in the report and let the user judge it on the bench.
+- **Not how it looks.** Say so in the report and let the user judge it on a film.
 
 If `start_playtest` keeps failing with "a previous one is still in progress" in `get_output_log`, Studio is
 stuck; ask the user to press Stop.
@@ -934,10 +927,8 @@ minted PNGs and the uploaded `.rbxmx` byte for byte.
   the body's height against 5 studs in 0.25 steps, and a copy rewrites its Size sequences only when its step changes.
 - **The hit path is one lookup**: `EnemiesController.hitPosition` returns the chest and the aim shape together, and a
   body parked out of view gets no shape and so no burst.
-- **Bench**: the console's `vfxbench` (backquote opens it; `Debug/DebugVfxController`, Studio and test places only)
-  stands three zombies (Violet, Magenta, Cyan colourways) looping three hits, a kill, a vanish and an overkill. A
-  bench body cannot ragdoll, so a killed one is hidden until it comes back. Delete the losers, the colourway table and
-  the bench once one is picked.
+- **Picking**: the three zombie colourways (Violet, Magenta, Cyan) were judged looping three hits, a kill, a vanish
+  and an overkill. Delete the losers and the colourway table once one is picked.
 - **Checked**: an offline 2D simulation of the templates (shape and timing, not the engine), a composite of each tinted
   sprite over sand, concrete, lawn and track, the bench run through the console, and a server hit / kill / overkill /
   blast / volley run in a playtest with no errors. Nobody has seen it in the engine yet.
@@ -954,7 +945,7 @@ minted PNGs and the uploaded `.rbxmx` byte for byte.
   by `EnemyMovementService`'s `OnFellOut` within a second. Wait out the spawn immunity (`Components.Immunity`)
   before `Damage`, or the blow does nothing. Then wrap `Network.Server.Enemies.Killed.FireList` and
   `KilledMultiple.Fire` INSIDE the same `run_luau_live` call and put them back at its end, and log the overkill flag.
-- **The console can be driven from a probe**: `require(ReplicatedStorage.Packages.conch).execute("vfxbench")` runs a
+- **The console can be driven from a probe**: `require(ReplicatedStorage.Packages.conch).execute("nav stats")` runs a
   command as if typed; the console's ScreenGui is `PlayerGui["Command Executor"]` once the server granted a role.
 - **An image is minted by uploading the PNG as a Decal** and reading `InsertService:LoadAsset(decalId)`'s Decal
   `Texture` in a playtest (section 13); an edit-mode `insert_model` of the decal does not show its `Texture`. A
@@ -1001,7 +992,7 @@ minted PNGs and the uploaded `.rbxmx` byte for byte.
 ## 16. Ground warnings: on the floor that gets hit, every shape one language (built 2026-10-24, unjudged)
 
 `TelegraphController` (client), `TelegraphCore` (both sides), `EnemyAttacksService` (server), textures in
-`Assets/effects/telegraphs/` (its README). The bench is the console's `telebench`.
+`Assets/effects/telegraphs/` (its README).
 
 **The bug it fixes: a warning was one flat disc at the caster's height.** The Easy map has floors at 4, 5 and 6 studs,
 inside the ±6 a ground AoE reached, so a slam on the ground hurt a player on a 5-stud deck while its disc lay under
@@ -2409,7 +2400,6 @@ Where it lives: `src/Global/Client/Utils/gunFx.luau` (called from WeaponControll
 `TGun.Fx`; its `LOOKS` says how many each layer of a kit throws), the pooled parts in `src/Global/Client/Utils/motorParts.luau`,
 the thrown bricks and casings in `src/Global/Client/Utils/thrownPieces.luau` (shared with the enemy bursts, section 31),
 templates in `ReplicatedStorage.Effects.PistolFx`, sources and every number in `Assets/effects/pistol/` (its README).
-Bench: `pistolbench` (Before, the pick, and the four looks that lost, `Client/Utils/pistolBenchLooks.luau`).
 
 ### What the look is
 
@@ -2595,8 +2585,7 @@ Built the same day from this recipe in one pass: section 31.
 
 What a blow does to a body, for every weapon: `src/Global/Client/Utils/enemyImpacts.luau` off the server's damage and
 kill events, templates in `ReplicatedStorage.Effects.EnemyFx`, sources and every number in `Assets/effects/enemy/`
-(its README). Bench: `vfxbench` stands one body of every enemy type looping three hits, a kill, a vanish and an
-overkill through the game's own module. It replaced the anime kit (section 15), whose templates were never in this
+(its README). It replaced the anime kit (section 15), whose templates were never in this
 place.
 
 The user's brief was one sentence said before it was built: the pieces should come out of what is shot, enemies too,
@@ -2665,8 +2654,7 @@ kit; a gun's kit, size and flicker are now worked out from its data, cyan is gon
 
 `RifleFx`, `SniperFx`, `MinigunFx` and `ShotgunFx` (the ladder's shotgun is the Terminator Gun), through the same
 `gunFx` as the pistol; sources, the table of what each draws and every number in `Assets/effects/guns/` (its README).
-No sprite was drawn: the five of section 30 and the pistol generator's helpers. Bench: `gunbench` (every starting gun in a
-row, the pistol first, each on its own interval, pellets and spread).
+No sprite was drawn: the five of section 30 and the pistol generator's helpers.
 
 - **A gun is a hue and a shape, not more of the pistol.** Rifle cyan: three rings in a row, each smaller and faster,
   and a ring with an echo on the wall. Sniper violet: gates left hanging along the line and the widest landing.
@@ -2694,7 +2682,7 @@ Section 16's warnings (the footprint, the pieces, the sweep, the colours) with s
 floor textures redrawn as lit square tiles, and `src/Game/Client/Utils/telegraphFx.luau` throwing pixels, square
 rings, a light and the floor's own stud bricks. Templates `ReplicatedStorage.Effects.TelegraphFx`, sources, the table
 of what each moment draws and every number in `Assets/effects/telegraphs/` (its README). No sprite was drawn: the
-pistol kit's five. Bench: `telebench`, unchanged.
+pistol kit's five.
 
 - **The warning is the hitbox, so everything it throws is placed by the controller** on the floor pieces it already
   cut (`surfaceAt`: a point is used only where a piece lies), never by an emitter's Shape over a box. A rate emitter
@@ -2746,7 +2734,7 @@ The user did not like the bullets: "they look like darts, a shiny part on the fr
 shapes stood beside the dart: Bolt, Pixel, Train, Spiral, Gate, Comet. **The Comet won** ("really good"), asked to
 "go tiny like train and not be too large" and its bullet "more stretched just like in train": a short Neon bar shedding
 glowing pixels that taper behind it over 16 studs. It is every kit's own `Bullet` now (`comet` in the pistol
-generator); the dart and the other five stand beside it on `bulletbench [gun]`. Sources, the tables and every number
+generator). Sources, the tables and every number
 in `Assets/effects/bullets/` (its README).
 
 - **A style is one shape for every gun**, drawn in the gun's hue and grown to its size (`thick` across, `long` along
@@ -2828,10 +2816,7 @@ and every number in `Assets/effects/steps/` (its README). No sprite was drawn: t
 The two bought items: `src/Game/Client/Utils/nukeFx.luau` and `healFx.luau`, fired by `ItemsController` off
 `Game.NukedAll` / `Game.HealedAll`, with the squad's banner in `HudController/Announce.luau`. Templates
 `ReplicatedStorage.Effects.NukeFx` and `.HealFx`, sources, the tables of what each moment draws and every number in
-`Assets/effects/items/` (its README). No sprite was drawn: the pistol kit's five. Bench: `itembench nuke` (a crowd
-of every type's rig round the player, the nuke set off there every 5 s) and `itembench heal` (a squad of stand-ins
-healed every 4 s), both fired through the game's own signals so the shake, the wash, the sound and the banner are the
-game's; `itembench off` takes it down.
+`Assets/effects/items/` (its README). No sprite was drawn: the pistol kit's five.
 
 - **A paid moment has to last.** Every body dying on one frame is one flash and an empty arena, and the bursts' cap a
   frame (6) would draw six of 255. The server kills along a front rolling out from the buyer
@@ -3704,7 +3689,6 @@ and two pierce rings; the Sniper violet 0.84 and three; the Heavy Sniper violet 
   taking 67 KB, so `make_gun_effects_luau.py` writes two of two kits each rather than finding the limit in Studio.
 - **Seeing it**: `Assets/effects/guns/preview.sh [data files]` renders each gun from the side, its two bodies at a
   quarter speed (`_bodies`: the hit, a pierce's ring, a shove), first person (`_close`), and the ladder in two rows.
-  In Studio: `gunbench` stands every gun in the ladder's order, with a second body behind the first.
 - **Not seen in game yet**: the kits need `gun_effects_1.luau` and `gun_effects_2.luau` pasted (they build `PistolFx`
   too and take out `MinigunFx`); the first person from the real viewmodel (the preview's gun is a box at full size, so its
   casings look far bigger than the game's); the flicker at a held stream's real rate.
@@ -4172,6 +4156,33 @@ What the renders sent back (`Assets/effects/flask/preview.sh`):
 **Not seen in game yet**: `flask_effects.luau` (the smog in it, no picture of its own) needs pasting into both places
 and saving; the smog on a real map's slopes and decks; a melt under the real corpse Highlight. Silent until its sound
 round (the throw, the flight, the shatter, the smog, a body in it and melting).
+
+### The Potion Flask's five potions (2026-12-09, seen in ror, run in a lobby playtest)
+
+The flask became the Potion Flask (PlanWeapons.md, tier 1's Mythic): each throw is one of five potions and every 8th
+the big one (FlaskCore). How the kit follows:
+
+- **One kit, painted.** Everything above is authored in the poison's green and `flaskFx` paints it per throw
+  (`kitLayers.Painted` with `fxPaint.Of(GREEN, colour)`, the held fumes, the drips and the smog's bank through
+  `fxPaint.Apply`): only the green family moves, so glass, glare and the wax cork keep their own colours. The colours
+  are the middle tones of the model's ramps (`flaskFx`'s `COLORS`): frost (120, 196, 246), fire (236, 84, 30), shock
+  (244, 222, 40), curse (160, 70, 220). The puddle's light, a body's sizzle and its melt (and its ash,
+  EnemiesController) take the colour of the puddle it stands in (`flaskFx.PotionAt`).
+- **Each potion's own extras over it**, in their own colours (`make_flask_effects_rbxmx.py`, the potions' section):
+  `Break<Potion>` where it breaks (frost: shards that glint and fall, a pale ring, a cold breath, hanging glints;
+  fire: flames rolling up, thick sparks, embers that hang, smoke after; shock: long bolts in its first frame, sparks
+  flung past, a crackle that hangs; curse: a violet ring, shadow wisps, motes pulled up; poison: a boil of bubbles), and
+  `Puddle<Potion>` running in the smog's box for its life (frost glints and a low breath, flames and embers, sparks
+  and short arcs, wisps and motes, bubbles), their Rate written for a 9 stud puddle and scaled by the area.
+- **The big one** throws the shatter at 1.5 times (`FlaskCore.Tune.BIG_REACH`, its splash's growth) with `BreakBig`
+  over it (painted: a second ring, the explosion glow's rays and streaks, pops and a taller crown), the view shaken 2.2
+  times as hard from 1.6 times as far (FlaskController). In the hand it is the potion's look grown 1.45 times about the
+  grip (FlaskController's `palmOf`; first person's copy takes the Size through ViewmodelController's mirrors), glowing
+  1.8 times as bright, with `HeldBig`'s glints and halo round it.
+- The films: `Assets/effects/flask/preview.sh` (`play`, `close_<Potion>`, `big_<Potion>`, `top`, `fp`), sheets in
+  `preview/`. The new templates are in the Lobby place (saved 2026-12-09); the Game and AFK places still need
+  `flask_effects.luau` run into them (`tools/studio_mcp.py run game|<afk> ... --save`): until then a match draws the
+  potions painted with no extras.
 
 ## 54. Kill All The Monsters: the Lightning Staff, the reference pack's lightning, a chain and a thunder strike (built 2026-12-02, redrawn whole 2026-12-03, seen in ror, run in a probe)
 
@@ -6190,30 +6201,53 @@ draws nothing to measure (no `SceneUpdater::UpdatePrepare` in the capture).
   Reading the capture stalls Studio, server included, so a server script driving a test counts frames
   (`Heartbeat`), never seconds.
 
-## 77. The leaderboards' champions' auras (2026-12-06, filmed in ror, played in the Lobby)
+## 77. The leaderboards' champions' auras (2026-12-06; round 2 2026-12-08, filmed in ror, played in the Lobby)
 
 Asked for: "an aura, like the one of the lich, but made for each leaderboard in a style that it's of them". Built as
 the Lich's is (`Assets/effects/leaderboards/make_leaderboard_effects_rbxmx.py` on `../lich`'s helpers, the kit
-`LeaderboardFx`, worn by `LeaderboardController/Aura` in boxes welded to the statue and fed while a player is near),
-each in its board's colour and in a style of its own:
+`LeaderboardFx`, worn by `Client/Utils/championAura` in boxes welded to the body, fed while a player is near a statue
+and on every crowned player). **Round 2** (the user, 2026-12-08: "the kills leaderboard aura is the same as the lich
+but in different colors and the player can already change the colors of the auras... the most satisfying and juicier
+it can be"): round 1's MOST KILLS and #1 ON BOTH were the Lich's soul fire, smoke and wisps in other colours. **Any
+aura can be repainted, so two auras that differ only in colour are the same aura**: each now has its own shapes, its
+own way of moving and its own beat (`championAura.BEATS`), and a light on its chest pulsing with that beat
+(`LIGHTS`). The Lich's alone rises as fire.
 
-- **MOST KILLS, blood fire**: crimson flames licking up the body over a dark maroon smoke, embers rising, fire off both
-  fists, a blood mist on the plinth; the punched fist throws a white heart, red bars, pixels and a level square ring.
-- **HIGHEST WAVE, the tide**: square rings rising round the body as swells, born at the feet and opening past the head
-  (`WaveRings`: a `frame` sprite moving straight up, VelocityPerpendicular, so it lies level), spray over a deep blue
-  haze, square ripples spreading on the plinth; the point throws rings ahead along the arm.
-- The first rates were half these and read thin beside the Lich's: an aura is about 150 particles a second.
-- **#1 ON BOTH, the overlord's purple** (2026-12-06, "a purple vfx aura, the most satisfying and juicier it can
-  be"): violet fire roaring up the whole body over a midnight smoke, pink motes and the Eye Book's runes lifting,
-  streaks shooting up round it off the plinth (`BothSurge`), the Eye Book's magic circle turning on the plinth; its
-  loop's peak bursts round the body (`BothFlare`, at the root, not a hand): a heart, a square ring and a magic circle
-  flung open level, bars and pixels, a column of fire. It lands from higher, in two rings and its own burst.
-  Measured in ror: the fire at the blood fire's ramp read as pale lilac squares (now pale only as it is born:
-  `P_FLAMES`), and a magic circle's or ring's Size reads about twice its number across, so the burst's first circle
-  swept 20 studs over both boards (now 5, the feet's 2.5 to sit on the plinth).
-- **Each crown flares with its aura**: it hops, turns a half turn more and its stones blaze (the emissive mask of
-  `make_champion.WAYS`' gem ramps, `export_obj.GLOWS`), breathing between flares (`LeaderboardController/Crown`).
-- Films: `Assets/ui/leaderboards/preview_statues.sh` (`room`, `kills`, `wave`, `both`; `front`, `side`).
+- **MOST KILLS, bloodlust: a heart that beats** (a thump and a lighter one 0.2 s after, every 1.15 s). Each thump:
+  spikes of red light stabbed out of the body all round (`Lash`, born on a Sphere's shell and leaving along its
+  radius: a star burst from any side), a crown of thorns stabbing up out of a ring round the feet (`Spikes`, a Disc's
+  rim), a shock across the floor, the heart's flash behind the body and a thin square ring off its outline (`KillsCore`,
+  a point at the chest), pixels flung and hanging, the haze swelling. Between beats things fall and snap, never rise:
+  rage crackling round it as static (`crackle`: lines 2-3 frames long, any way), blood dripping off it and its fists,
+  a dark pool of splats under it. The fist punched up throws blood and crackle with its heart, bars and ring.
+- **HIGHEST WAVE, the tide: waves come in sets** (three swells 0.32 s apart every 2.6 s). Each swell is a square ring
+  over a faint sheet of sea rising level round the body as it opens (`WaveRings`, VelocityPerpendicular); the first
+  and last throw a crown of water up out of a ring round the feet that rains back (`Crown` streaks, `CrownDrops` on
+  the same launch, gone and falling) and a ripple out across the floor. Between sets: hollow squares wobbling up as
+  bubbles, spray flung up off it on arcs, a deep undertow turning behind it, foam on a pool of sea.
+- **#1 ON BOTH, ascension: light drawn in, then let go** (every 3.2 s). Lines of light are pulled in to the body
+  from a shell round it (`Gather`, a Sphere's surface, Inward, faint as they set off and bright as they arrive), faster
+  and faster as the beat nears (its rate grows from a quarter to twice its own through the period, and the light with
+  it); stars (squares on their corner, twinkling where they hang), a halo turning over the head (`BothHalo`, riding the
+  Head), a magic circle under the feet, runes lifting off the shell (born on it, clear of the body: born in a box they
+  sat on the shirt as letters). On the beat everything goes up: a column of streaks off a ring round the feet, a flash
+  behind the body with rays and stars thrown out of its middle (`BothCore`), the halo flaring, a circle flung open
+  across the floor. No fire anywhere.
+- **A beat's centre-piece is thrown from a point** (`KillsCore`, `BothCore`, a 0.2 stud box at the chest): a flash or
+  ring born anywhere in the torso's 4-stud box stood off to one side of the body.
+- An emitter's shape is the generator's `shaped` (Sphere's shell, Disc's rim with ShapePartial keeping the outer part
+  of the radius), which ror draws as Studio does. A Cylinder's axis is the box's X or Z, never its Y, whatever the
+  EmissionDirection, so a ring round a standing body is a Disc on a flat box, never a Cylinder.
+- An aura is about 150 particles a second with its beat's bursts; the round 1 rates at half that read thin.
+- **The statues' flares** (Pose.Cue): Kills' punched fist, Wave's point, #1 ON BOTH round its root; each crown flares
+  with its aura, hopping, turning a half turn more, its stones blazing (`make_champion.WAYS`' gem ramps,
+  `LeaderboardController/Crown`).
+- Films: `Assets/effects/leaderboards/preview_aura.sh` (`own`: all four, the Lich's too; `same`: all four painted Red
+  and Gold, which must still read as four auras; `painted`; `statue`: R15 stand-ins flaring; `kills`, `wave`, `both`,
+  `lich` alone up close) and `Assets/ui/leaderboards/preview_statues.sh` (the room, from a lobby dump).
+- In the Lobby place on 2026-12-08 (version 1783); the Game and AFK places still have round 1's kit until
+  `tools/studio_mcp.py run game|afk Assets/effects/leaderboards/leaderboard_effects.luau --save` (a template the place
+  lacks is simply not drawn).
 
 ## 78. The Gargoyle's flight: dust blown out under every beat, grit off the wings, an amber pulse (2026-12-07, filmed in ror, played in a Lobby playtest by probe)
 
@@ -6575,3 +6609,170 @@ WeaponController's trigger: nine throws on the plain rhythm, four timed presses 
 timed), one press too early ("Early"), no error on either side. Not judged: how it looks in the engine (the playtest's
 captures draw the world black), and every number above is a first guess for the user's look. Silent until its sound
 round.
+
+## 82. Kill All The Monsters: the Mandrake's abilities, pods that sprout and spit, a giant mouth out of the floor and a jungle (built 2026-12-08, filmed in ror, cast in an AFK and a Game playtest by probe)
+
+PlanAbilities.md, "Mandrake". Drawn by `src/Global/Client/Utils/podFx.luau` (the pods), `biteFx.luau` (Big Bite) and the
+Overgrowth kind, over `bogFx.luau` (the kit: bursts, a blow's ring, the floor broken, lights, thorns and seeds in
+flight). The kit is `Assets/effects/bog/make_bog_effects_rbxmx.py` (`ReplicatedStorage.Effects.BogFx`, put into all
+three places by `python3 tools/studio_mcp.py run <place> Assets/effects/bog/bog_effects.luau --save`). Its colours are
+the pod's: the sap (the one glow, white-hot lime down to a swamp black), the leaves' greens, the head's plum, bark and
+dirt; what is a plant or dirt is never light.
+
+- **A seed** flies point first, turning about its length (a drill's flutes), its sap ribbon behind it; it goes in with a
+  blink, clods and torn leaves thrown, a small crater and bricks; the bud pushes up out of the broken floor (the Root
+  raised, no Size write) and bursts open in leaves and petals as it snaps at the air.
+- **A spit**: the stalk turns to its first body on a spring, the clip rears and lunges, and on its `Fire` a gob of sap's
+  spray leaves the mouth with a pale thorn on a ribbon per body of the volley (1 to 4 by level, a few hundredths apart),
+  each homing on its body and splashing sap and splinters where it goes in, as the server deals it.
+- **A bite on a pod**: leaf chips and sap knocked off, the Hurt clip; the pod browns with its health
+  (`SurfaceAppearance.Color`, the one free write). **Fed**: the next size bursts up where it stood (its Sprout from 0.42),
+  a sap heart, motes, leaves, a square ring. **Withered**: dry leaves and dark sap falling, the bulb sinking, dirt.
+- **Big Bite**: the floor cracks (slabs round the reach, dust), a Crook root screws up beside each body hooked and curls
+  over its back, the body dragged in on it (Bodies.Drive) with a furrow of slabs behind it; eight Claws stand up round
+  the knot as the giant jaws (the level 4 pod 5 times over) burst up round it and SNAP: long bars, a sap heart and spray,
+  leaves, a shell of sap pixels, mist, a square shockwave, a crater, bricks, a white-hot light and a hard shake; what the
+  snap kills is pulled under the floor (sinks); two chews squirt sap out; the jaws are thrown open and spit the living
+  out flying; a swamp pool (a flat green pool, a dark rim, bubbles, mist) lies where they were for the ability's
+  Duration.
+- **Overgrowth**: a jungle bursts round its Mandrake (a leaf storm and petals, a ring of bursts and slabs torn up, a
+  crater, a shockwave, a big light), every pod of theirs mended (motes rising) and swaying faster, sap motes rising off
+  each while it lasts.
+
+**Round 2 (2026-12-08, the user's)**: the spit's burst now goes along the thorns' way out of the mouth (its clip's
+strike had dived at the floor while the thorns flew up), the thorns leave from inside the mouth (behind the teeth), a
+pod turns to a body before it spits; Overgrowth is a giant pod (Models.md 71's `Pod4Overgrown` grown 3.2 times): the
+floor cracks and rumbles under it, it erupts in dirt, roots and bricks, roars (`Roar`: a breath of glowing sap mist,
+leaves and fiery petals, gold motes), slams its head down (a jungle burst, a sap blow, a square shockwave of 10, a
+crater, bricks, a white-hot light, the hardest shake), spits big gold thorns (`ThornGold`, Neon, 2.4 times a pod's) and
+lobs glowing globs of sap (`GlobTrail`) that land as a sap blow, a swamp pool, a shockwave and a crater; overgrown pods
+burst up as their fiery copies with gold thorns and motes rising off them, and burst back when it ends.
+
+**Round 3 (2026-12-08, the user's: "the vines come out in a snap instead of smoothly")**: a Crook root rose 6.8 studs
+in 0.2 s on a cubic ease-out (1.7 studs in its first frame, all but up by 0.07 s) and was put away part sunk at the
+snap. Now it grows out over 0.45 s eased in and out (0.38 studs a frame at most), still growing as the drag takes hold,
+sinks over 0.3 s from the drag's end and is put away only once under the floor (`biteFx`'s `ROOT_*`). Filmed before and
+after at a quarter speed (`preview_bog.sh roots_slow`). Big Bite's card now shows the head looking out of it, jaws wide
+and tipped back by half the jaw so they open about the level, a root either side (`cards.py`'s `BITE_CARD`;
+`preview_bog.sh cards_close`): nose up and seen from the side, it did not read.
+
+**Round 4 (2026-12-08, the user's: "there is a new model for the ultimate spitter, you should use that one and also use
+its head for the bite ... make them more powerful because it's an ultimate, also for the balls you can use the flowers
+that have below (Bud Sap) instead of coming out of the mouth ... make them charge the balls and throw them, like the
+freeze ray charges the ray")**: the ultimate is the Giant Pod (Models.md 72, `Models.Bog.Giant`, its overgrown
+painting: a red-orange head, gold sap, orange petals, lime leaves) and Big Bite's mouth is its head alone
+(`Models.Bog.BiteHead`, the plain painting: plum, lime sap). So the giant's effects are drawn in its gold, never the
+pods' lime: `RingGold`, `SpitGold` (an overgrown pod's spit too), `GlobHit`, `AmberPool`, `SlamGold`, built by
+`golden()` (the kit's own helpers made with the sap's names reading as gold), and the `Overgrown` motes are gold.
+- **The buds fill and throw** (`bogFx.Charge` / `Release` / `Fizzle`, the Freeze Ray's charge in sap: VFX.md 79): a hot
+  gold core in an amber shell swells from 0.4 to 3.4 studs on top of the open bud over the lob's 1.2 s, spinning faster,
+  shivering, taking two steps (a ring of gold pixels thrown off, the ball jumping a third of its size), drawing in for
+  its last 0.08 s; streaks of sap whirl into it from 3.5 to 5.5 studs out; its `Charge` template (a halo, crackles,
+  drips, motes) and a light grow with it. Full and not thrown yet it throbs. Let go: `Launch` (a blink, long bars, gold
+  spray, petals, a mist) and a gold light at the bud, and the ball (3.4 studs, on `GlobTrail`) flies; it lands as
+  `GlobHit` (bars light and dark, a gold heart and afterglow, a crown of sap, petals and leaves, a shell of gold pixels),
+  an amber pool, two gold shockwaves (7 and 4), a crater, bricks, a gold light and a shake. The buds take turns, and
+  every client fills the next on the server's own timing (BogCore.Giant), so the ball is full as the server's word
+  comes; a ball with no word runs out of its bud (`Fizzle`).
+- **The erupt** roars (the `Roar` breath and gold motes out of the mouth, a gold light) and slams its head on the floor
+  ahead (`SlamGold`: long bars light and dark, a gold heart, a storm of lime leaves and orange petals, sap, a shell of
+  gold pixels, warm dust; the jungle round it, two gold shockwaves of 12 and 7, a crater of 7, 20 bricks, the hardest
+  shake). Its spit leaves the mouth (`SpitGold` and a short gold light).
+- **The cards**: Big Bite's is the head alone looking straight out with its jaws thrown wide, pincers spread, hood up and
+  tongue out, framed on a thin box across its front so it fills the card (96% of its width; on the head's whole box
+  the neck and hood behind it left it three quarters: the user's, "the head should be bigger, like occupying almost the
+  entire card"); the ultimate's is the Giant Pod roaring. Checked as the card frames them: `preview_bog.sh card`
+  stands the ror camera where GunPicture's would (`card_camera.py`).
+- Films: `preview_bog.sh giant`, `giant_close`, `lob_slow` (a bud filling and throwing at 0.4 speed). Played in a Lobby
+  playtest (podFx driven by probe on the uploaded models and clips): the giant stood with its idle and a lob playing at
+  once, the ball filled to full and flew, no error. Not seen in Studio's own picture.
+
+What the first films taught (judged by me, not yet by the user): the jaws at 3.2 times read as a plum cone beside the
+knot (5 times, its hinge at the floor); the snap's spray and bars born white-hot read as white spikes (pale lime now, and
+fewer bars); the knot packed at 1.05 studs was wider than the shut head (0.85, and a held body sinks 3.2 studs into it).
+
+Films: `Assets/effects/bog/preview_bog.sh [pods pods_close bite bite_close bite_slow roots_slow overgrowth giant giant_close lob_slow cards cards_close card]` (the real podFx,
+biteFx and bogFx on the local rig and clips, `make_bog_rig.py`), into `Assets/effects/bog/preview/<name>/video.mp4`.
+Not seen: Studio's own lighting and bloom, any sound (every beat calls a cue: `PodThrow`, `PodLand`, `PodSprout`,
+`PodSpit`, `PodThornHit`, `PodHurt`, `PodGrow`, `PodWither`, `BiteCall`, `BiteCrack`, `BiteRise`, `BiteSnap`,
+`BiteChew`, `BiteSpit`, `OvergrowthCall`, `OvergrowthBurst`, `GiantRumble`, `GiantErupt`, `GiantRoar`, `GiantSlam`,
+`GiantSpit`, `GiantCharge`, `GiantGlob`, `GiantGlobHit`, `GiantCollapse`: silent until a sound of that name is under
+`Sounds.Abilities`).
+
+## 83. Kill All The Monsters: the Frog Launcher, a toad that leaps onto a head and hops on through the crowd, a splash of bog water every landing (built 2026-12-09, filmed in ror, fired in a Lobby playtest, not yet seen by the user)
+
+`src/Global/Client/Utils/frogFx.luau` on `FrogCore`'s beats, its templates `Assets/effects/frog` (README.md there), its
+controller `FrogController` (the view's answer, the sounds' hooks, the bodies near a point). The server plans every
+shot's hops from its bodies (`FrogCore.Plan`: four landings, each on a body it has not landed on, further from its
+shooter, where its splash reaches the most) and tells every client (`Weapons.Frogged`: each landing's body id, where it
+was planned and its beat); each client draws the toad onto the body as that client draws it, so a landing is drawn on
+the beat it is dealt. The shooter's own toad leaves as they fire on a plan of its own (one landing on the floor under
+the aim) and takes the server's when it comes, a round trip into its leap. Every BullEvery-th shot is the giant
+bullfrog, purple: `LeapFrogBull`, the green one's meshes in its own colour map.
+
+### The beats
+
+- **Out of the launcher** (`RELEASE`, 0.06 s): the toadstool's punch and the dish's water (`Launch`: a pale heart, short
+  bars, bog spray and its deep shade, leaves torn off, mist), and a copy of the flying toad starting on the launcher's
+  own toad as drawn (`TShot.Lying`: `frogAction.Frog(tool)`, first person's piece of the same name), at its size, and
+  growing to its flying size (`FrogCore.Size`: 5 studs, the bullfrog 10) over `GROW_SECONDS`.
+- **Each flight** is an arc (`FrogCore.Arc`, a parabola over the line, its top `ArcHeight` over the higher end) from
+  where it took off to the body's head as drawn now (followed every frame, or where it was last seen once it is gone).
+  Its nose is on the arc's way (`ArcWay`), never more than `PITCH_MAX` (45) off level (at 55 the bullfrog's takeoff read
+  as a rocket); its legs kicked straight out behind as it leaves (`KICK_SHARE_LEGS`) and tucked under it from
+  `TUCK_FROM` (the LeapFrog's `Legs` Peak); its mouth thrown open as it leaves, shut by `JAW_SHUT`, open a little before
+  a landing; stretched as it kicks off and as it comes down, a little wobble about its nose; bog water dripping off it
+  (`Drip`) and its arc drawn behind it (`Streak`, a Trail, sap green, gone in a blink).
+- **A landing** on a head: the toad squashed flat (`LAND_SQUASH`, springing back through a little over) and sat
+  `SQUAT` there, a squish on the head (`Squish`: short flat bars, rust), and on the floor under it the splash in beats
+  (`SPLAT_STAGES`: its first frame's flat bars and heart; the crown of bog water thrown up and out that falls back, fat
+  globs, a shell of droplets that hangs on the splash's edge; leaves, mist, bubbles and a wet stain that stays), the
+  splash's one bright square ring at the dealt reach (`Ring`'s `Shock` alone), and a green light. What it
+  kills is thrown out of the splash low (a blast with `SPLASH_LIFT`), and the body under it **slammed flat**: a tight
+  blast round its head with a negative lift (`SQUASH_LIFT`), so its ragdoll is driven down into the floor.
+- **The kick** into the next hop: the `Rise` spray thrown back down off its feet.
+- **The plop**: the last hop, its nose turned down from `PLOP_DIVE`, into the floor `PLOP_STUDS` on: a short column
+  of water, a ring of droplets and bubbles (`Plop`); the toad sinks out of sight over `SINK_SECONDS`.
+- **The bullfrog's landing** is a slam (`SLAM_STAGES`: bars of light and plum, the afterglow and rays, streaks and a
+  column of bog water, a bigger crown and globs, a shell that hangs, plum flecks, the floor's chips, pops, dust, mist,
+  bubbles, a stain), its ring with the dark under-ring and the echo, the floor broken round it (`brokenFloor.Crater`, `CRATER` of its reach) and its bricks thrown, a
+  purple light, the survivors tossed up and out of it (`Bodies.Drive`, `TOSS_HEIGHT`) and what it kills thrown high
+  (`BULL_LIFT`).
+- **In the launcher** (frogAction's hooks): the next toad climbing up out of the dish (`Rise`, small in first person),
+  and each croak drawn as two thin square rings of the sap's light out of its mouth (`Croak`), the bullfrog's in its
+  purple light (`CroakBull`), from the Muzzle of the launcher drawn (first person's copy's in first person) down its
+  LookVector: they were thrown down the Handle's -X, the launcher's left, out of the toad's flank until 2026-12-09
+  (`preview_croak.sh` films both).
+
+### What the films said (`Assets/effects/frog/preview/`)
+
+- `frames` on the game's green floor: the splash's greens vanished into the grass, and the toad (then 4 studs) was a
+  speck beside a 5 stud zombie. The films are on a grey floor now, and the toad is 5 studs (`SIZE` 2).
+- `sideslow`: the landing's first-frame bars (`Slit`, 2.6) stood up as white blades taller than the body and read as a
+  sword clash; the bubbles (0.8, a frame sprite) hung over the floor as hollow squares for a second; the plop's column
+  shot a single bright blade far over everything. Bars to 1.6 (the squish's to 1.2), bubbles to 0.3-0.55 and shorter
+  lived, the column slower, smaller and shorter.
+- `bullslow`: purple, twice the size, the floor cracked, bricks and tossed bodies; its takeoff pitched near vertical,
+  so `PITCH_MAX` 55 -> 45.
+- `firstperson` (the script's camera put at the film's eye: ror's own camera is not `CurrentCamera`): the launch's heart
+  and bars were a white slab two studs from the eye and the drip's pixels filled the view. Within `CLOSE_STUDS` of the
+  camera the launch throws its water alone (`LAUNCH_CLOSE`) at `CLOSE_SCALE`, and nothing drips within `CAMERA_CLEAR`.
+- `play` (six shots into a crowd walking in): the legs at the model's whole tuck hung straight down like stilts, the
+  bullfrog's worst: tucked `TUCK_SHARE` (half) now. The bubbles, square frames, still read as wireframe boxes on the
+  floor: small pixels now.
+- **The user, on the first films: "each jump has too much effects echoes in the floor"**. A landing laid six things on
+  the floor, four times a shot: `Ring`'s dark under-ring, its wash, the bright ring and its echo, then two `Ripple`
+  rings running out after it, over the stain. A landing now lays the bright ring and the stain; the bullfrog's slam
+  keeps its under-ring and echo (its weight); no landing and no plop throws a ripple (the `Ripple` template and
+  the ring's `Wash` were taken out of the kit). `preview/floor_compare/before.png` and `after.png` (`sideslow`, the same moments).
+- `top`: the splash's square ring has its corners just inside the dealt reach (drawn for the splash, dealt `GRACE` past).
+
+### Not done
+
+- Its sounds shipped 2026-12-09 (Sounds.md, "The Frog Launcher"): `Client/Utils/frogSounds` plays the bags under
+  `Sounds.Guns.Frog` on FrogController's hooks; the flight has no sound (its loop was taken out).
+- Fired in a Lobby playtest at the range (2026-12-09, the pad trigger held through simulated input, a probe logging
+  frogFx's beats): eight shots, every one launched with the server's plan already in, four landings and a plop each,
+  the 6th the bullfrog (an 8 stud splash), 0 errors on the client and the server. The playtest's screen capture draws no
+  world, so nothing of it was seen there: the look is judged from the films.
+- The Game place still needs `frog_effects.luau` (its Studio was not open). A match playtest.

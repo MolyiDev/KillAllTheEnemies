@@ -114,7 +114,10 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   Lobby place. `tools/lobby/` reads, renders and rebuilds it offline: `preview.py dump` / `render` (the live place
   through a playtest, drawn by `ror`), `range.py` and `range_push.py` (the range's hall, generated and pushed through
   Studio's MCP server), `range_front.luau` (its front, the SHOP's own pieces lifted from the old Lobby file). `leaderboards.py` and `leaderboards_push.py`
-  build the leaderboards room's boards, signs and plinths (Maps.md section 11). Lighting
+  build the leaderboards room's boards, signs and plinths (Maps.md section 11). `dressing_room.py` and `dressing_room.luau` build the show rooms
+  the classes screen's camera (the dressing room, Maps.md section 12) and the weapons screen's (the armoury, its
+  `armoury` layout, section 13) go to, models Rojo maps into both lobby places; `Lobby/Client/Utils/showRoom` owns
+  their camera, cut and lights, one room at a time. Lighting
   is in `lobby.project.json` (the old Lobby place's values); Sky instances are in the place. Read `Maps.md` section 9
   before changing anything there: the order of work, the plaza's kit with numbers, and what the user rejected and why.
 - **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
@@ -157,6 +160,23 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   body that stands on something is put where its legs can hold it (`seat`), a hand hooked over an edge keeps its
   turn (`Limb.pin`), and a body that is not its own mirror image is mirrored as a state and solved again.
   Animations.md section 44.
+- **A placed model with levels** (`Assets/models/Abilities/SpitterPod/`, the Mandrake's Spitter Pod: `pod.py` on
+  the statue's kit, `views.py` its pictures) is one table of numbers a level (`LEVELS`) on ONE skeleton grown a level,
+  one colour map for all of them, and its triangles are printed a level and a piece (`POD_PIECES=1`) before a picture
+  is shown: the first build was 419 to 714 where the plan said 250 to 500 (226 to 498 now). A mouth's dark is its jaws'
+  own inner faces (a block's `inner`), never plates, and faces nothing looks at are left out (`drop`). **A jaw's teeth
+  are checked against the other jaw** (`bites`: rest, wide and shut): `crossings` skips a bone and its parent, and the
+  jaw hangs from the head. The upper teeth hang outside a lower jaw drawn in from the lip; the lower ones are no taller
+  than the room the jaws leave at rest. Models.md section 68.
+- **A model there is one of** (`Assets/models/Abilities/GiantPod/`, the Mandrake's giant and Big Bite's head:
+  `giant.py` on the pod's kit) spends its triangles where the camera is put: a mouth that opens at the camera is
+  hollow (lips of gum round a sunk palate and bowl, a wall behind the hinge, a tongue, a second row of teeth), never
+  two dark plates. What stands beside a head that turns is put below everything the head sweeps, checked with the
+  trunk turned (`Aim`); a lip is as wide as a tooth is deep measured across the lip. **A loose budget is still
+  asked for the most optimized model** (round 2): `unseen.py` draws every face as its own number from cameras all
+  round, down to a stud off the floor, in wide poses, and lists the drawn faces nothing saw and the left-out faces
+  something did (a foot "inside its cup" lifted out of it at rest: a cup's lip stands over its joint); a petal or a
+  leaf grows from a point inside what it grows from. Models.md section 72.
 - **A creature's blow** (a slam, a swing: Animations.md section 35, "Before authoring a creature's blow", four
   rounds on the giant skeleton): look up how the real move is done before authoring it; write the wind-up in the
   body's (chest's) frame and the blow in the world's, and read the wrist and elbow from the shoulder in the chest's
@@ -251,6 +271,12 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   POSES is measured again** (`blocky/wings_flight_check.py`: the arms held for a gun too): no skin may part (two
   screenshots of the floor through the Gargoyle's wings), so a hand folds out of its plane only on the crease the two
   skins share, and a finger opens only as far as its blade still reaches the next skin.
+  **A thing worn on an arm** (`blocky/make_spitters.py`, the Mandrake's spitter shoulders: round 1, uploaded, moved
+  by `EquipmentWearController/Spitters`) is designed from how the arm moves, not from the arm hanging: an arm turns about the shoulders' line
+  and is on a gun all match, so a head on a shoulder looks out along that line and only rolls; the arm's inner face
+  is against the torso, so a vine or a ring is drawn on the front, the outside and the back; and the build swings
+  the arms from 60 back to 180 forward against the torso, the head and the legs (`check_swing`). A miniature is
+  rendered beside what it copies, turned the same way, before it is trusted. Models.md section 73.
 - **A reference animation the user sends** (a `.blend`, `.fbx` or `.glb`) is rendered frame by frame from every side
   and above (`tools/reference/render_motion.py`, Blender with `-Y`) and studied through one beat before anything is
   keyed: from above is where a sweep forward shows (Animations.md 46).
@@ -317,7 +343,7 @@ DocumentService writes the cache on its own autosave (150 s) and when the docume
 server shutting down). Never add a save of our own: Roblox takes one write a key every 6 s and queues the rest, and a
 save per grant fills that queue. `PurchasesService` is the one `ProcessReceipt`: a product's grant and its receipt id
 are one write to the cache, so a retried receipt is never granted twice. `ProfileSyncService` mirrors the HUD's part
-of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold, abilities and defenses are never
+of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold and abilities are never
 saved. **Once the game is live, every schema change needs a migration.** The store is `KillAllTheMonsters_Live` /
 `_Studio` (`getStoreName`). The old places save in this universe through ProfileStore under `"Profiles"`: a different
 store this game never opens (carrying old saves over would be a deliberate migration).
@@ -340,7 +366,7 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
      -> each wave pays once, when it and every wave before it are cleared
   -> EnemyMovementService (10 Hz) -> enemiesUpdate (targets by NavService path cost) -> EnemyPacker -> AOI-culled stream
   -> EnemyAttacksService: telegraphs + resolution of Explode / Slam / Shockwave
-  -> WeaponService (guns), DefenseService (turrets, barricades), EconomyService (Gold, Gems)
+  -> WeaponService (guns), DefenseService (abilities' wards), EconomyService (Gold, Gems)
   -> everybody down -> MatchEnded -> lobby (Studio: restart)
 ```
 
@@ -391,8 +417,8 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   `GlobalClient/Utils/floorWarning`, which a player's own aim on the floor (the Ghost Axe's rectangle, Frenzy's
   landing) draws with too, in its class's colour: a new player warning is a `floorWarning.NewFlat`, never a look of
   its own.
-- **WeaponService** + **GunsCore**: guns (`Data/Guns`: the BlockyGunz pack's twelve and the Starter Minigun; models in
-  `ReplicatedStorage.Models.Guns` from `Assets/models/Guns`). A gun is a Tool built from its model
+- **WeaponService** + **GunsCore**: guns (`Data/Weapons`: the BlockyGunz pack's twelve and the Starter Minigun; models
+  in `ReplicatedStorage.Models.Guns` from `Assets/models/Guns`). A gun is a Tool built from its model
   (`GlobalServer.Utils.buildGunTool`). The client sends only its aim point and whether the aim is held
   (`Weapons.Fire`; held, the cone is `GunsCore.SpreadDeg`'s focused one); the server shoots from the
   character's head with its own seed and spread, tests the arena and the enemies' aim shapes (`GunsCore.RayCylinder`
@@ -468,9 +494,16 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   (`SharkCore.Run` over its own arena, from `Weapons.Sharked`'s head and aim): a little up out of the muzzle, slowing,
   growing as it flies and biting harder the bigger it is (`SharkCore.Growth`, `Power`), then one smooth arc down nose
   first into the ground, its nose on the curve's eased heading (`SharkCore.At`: never a pitch
-  in a step), timed by `SharkCore.Flown`; it bites what it flies through as it gets there and its dive bites and throws
+  in a step), timed by `SharkCore.Flown` (stopped by a wall, its nose goes on into the wall's face, `TRun.WallAt`, and
+  its water bursts off the wall too; its bite is still dealt on the floor under it); it bites what it flies through as it gets there and its dive bites and throws
   a shockwave on `SharkCore`'s beat, then it is gone under the ground; its smart aim weighs spots as one that comes
   down on its spot.
+  A toad (`TGun.Spell` "Frog", the Frog Launcher) hops: the server plans every shot's landings from its bodies
+  (`FrogCore.Plan`: four, each on a body it has not landed on, further from its shooter, where the splash reaches the
+  most) and tells every client (`Weapons.Frogged`), which draws it onto each body as it draws that body
+  (`FrogController`, `frogFx`); the shooter's own leaves on a plan of its own and takes the server's when it comes. The
+  launcher's toad, toadstool ram and charge are `Client/Utils/frogAction`; its sounds `frogSounds`, silent until its
+  bank ships.
   A rock (`TGun.Spell` "Boulder", the Boulder) is a throw bigger than the last up to the 8th (`BoulderCore.STAGES`),
   going through its stage's first bodies and bursting in the next; its rock is drawn by `Client/Utils/boulderFx` from
   the model's own pieces (formed out of stones torn from the floor, thrown, burst back into them) with the Gargoyle's kit,
@@ -494,7 +527,7 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   section 20). When first person "looks strange", compare it with third person move by move before restyling. A pose
   for rigid R6 arms is searched for numerically before it is keyed (`GunSources/DoubleAxe/hold/slam_plan.py`,
   Animations.md 31).
-  Console: `gun <name>` swaps the gun.
+  Console: `weapon hold <name>` swaps the weapon.
 - **AbilityService** + **AbilitiesCore**: classes (`Data/Classes`, two abilities and an ultimate each, listed from
   `Data/Abilities`; everybody is Human until a class is picked, `TProfile.SelectedClass`). The client sends a slot and
   its aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and every effect are the server's.
@@ -533,9 +566,10 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   run, never the aim** (`Steer.Face`, read by CameraController before the crosshair; `BodyPoseController.Ahead` for
   the torso, head and gun on every client).
   **The Lich's** (PlanAbilities.md, VFX.md 67; numbers in `Shared/Core/LichCore`): every Lich glides instead of
-  walking (`BodyPoseController/Glide`, switched on by the Doom passive's client: a pose only, read off the
+  walking (`BodyPoseController/Glide`, switched on by the Doom passive's client for every body whose Movement look is
+  Glide, the Lich bundle's: a pose only, read off the
   root's motion; Animations.md 40; its soul fire is the Lich Aura, an aura cosmetic the Lich bundle gives, worn by
-  whoever picks it) under a crown floating over the head (a class mark, `EquipmentWearController/Crown`:
+  whoever picks it) under a crown floating over the head (the Lich Crown, a head look the class comes with, `EquipmentWearController/Crown`:
   it rides the root, all in the root's space: the hat point read down the joints, a small trail and lean from the
   body's eased velocity, never a chase through the world, which lagged and snapped; the Lich's kinds and passive call
   `EquipmentWearController.CrownCue`, and every kill's soul flies into it; VFX.md 72); the Doom passive holds a curse on
@@ -563,17 +597,21 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   `Models.Lich` (`Assets/models/Abilities/Lich/build.sh`).
   **The Witch's** (PlanAbilities.md, VFX.md 70; numbers in `Shared/Core/WitchCore`): **heals reach players only
   through the field** (`TField.Standing`, `HealthOf`, `Heal`: the match's CharacterService, the range's own health),
-  never a downed one. Potion Toss lobs the Healing Potion onto a teammate's chest (or, with none near the crosshair, a monster near it: players first), following them, its splash burning the monsters round them (its ribbon rides a
-  carrier that does not tumble); the Cauldron falls, boils, heals its ring and spits monsters out past it. **Every
-  Witch rides her Broom all the time, drawn only** (the user's, 2026-12-05: a broom on the back fought the guns
-  carried there; unless she draws it off with SHOW / HIDE, then it comes for Midnight Ride only): her body walks, jumps and is hit as any other, and every client seats it astride
+  never a downed one. Potion Toss lobs the Healing Potion onto a teammate's chest (or the Witch's own when she aims at her feet, a hurt
+  structure under the crosshair, or with none of those a monster near it: players first), following them, its splash
+  healing every player and structure round where it smashes by how near (`WitchCore.SplashHeal`) and burning the
+  monsters there (its ribbon rides a carrier that does not tumble); the Cauldron falls, boils, heals its ring (players and structures) and spits monsters out past it. **Structures are healed through
+  `AbilityService/Structures`** (the Gargoyle's statues through `Statues.Heal`, which keeps their drawn wear, and the
+  Mandrake's pods through `Pods.Heal`), never by a kind reaching into DefenseService. **A body
+  whose Movement look is Broom Ride rides the Broom all the time, drawn only** (the Witch bundle's; the user's,
+  2026-12-05: a broom on the back fought the guns carried there): her body walks, jumps and is hit as any other, and every client seats it astride
   (`BodyPoseController.Seat`: the thighs lifted on the hips' C0, the walk taken off the legs' Transform) and carries
   it in the broom's hover (`BodyPoseController.SeatOf` = `rideFx.SeatPose`: a lift, a bob, a bank into turns and a
   pitch into climbs about the seat, worked out once a frame for the body and the broom alike, the seated body's only
   lean; with it an idle of the body's own and, holding nothing, both hands on the stick through `Aim.Grip`), its legs
   and the broom still turned toward the walk as legs on foot are (a turn reads exactly as on foot), its steps hushed
   (`FootstepsController.Hush`) and **replaced by the broom's own sound**: a hover loop whose Volume and PlaybackSpeed
-  follow her speed (silent standing) and a swoosh as she sets off, turns hard or spins with empty hands, both played by
+  follow her speed (silent standing) and no cue on a turn (its swoosh was taken out, 2026-12-09), played by
   `Kinds/MidnightRide` off `rideFx.Motion` (the user's "the broom has no steps": never a cue a footstep); a jump is a
   hop of the broom. A kind's loop (the Cauldron's bubbling while it stands, the ride's flight) is
   `AbilityController/Cues.Loop`, stopped by `Cues.FadeOut`, never cut: Sounds.md, the Witch class. Her body going down throws the
@@ -589,8 +627,7 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   wings (`BodyPoseController/Wingbeat`, read by `EquipmentWearController/Wings` through `WingbeatOf`; never still: the
   stroke comes forward round the body with the hand folded on its crease, as an upright bat's; each joint on a curve
   of its own round the beat, the hand and each finger later than the one before, the two wings never quite in step
-  and no beat the same as the last), switched on by `Passives/StoneHeart`'s client for a Gargoyle whose marks are
-  shown, each beat and change of motion a `BodyPoseController.GlideCued` cue voiced with the statue's own wing sounds
+  and no beat the same as the last), switched on by `Passives/StoneHeart`'s client for every body whose Movement look is Wing Flight (the Gargoyle bundle's), each beat and change of motion a `BodyPoseController.GlideCued` cue voiced with the statue's own wing sounds
   and drawn by `Client/Utils/wingsFx`. **A stroke's sound and dust are on its way down**: a cue for the sound, told
   by its attack before the DRAWN wings are fastest (Flap, a hard stroke's Surge), another for what is seen as the
   stroke ends (Gust, read off a stand-in on the arm's own spring: what is drawn lags the clock that drives it by an
@@ -604,6 +641,20 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   template a kit, never a ring or a line of solid Beam: VFX.md 66's third round). That verdict was the Minotaur's: the Double Axe's
   crack line and blades of light are solid Beams the user likes and they stay (VFX.md 68); never restyle a piece nobody
   complained about.
+  **The Mandrake's** (PlanAbilities.md; numbers in `Shared/Core/BogCore`): its pods are a leaf
+  (`AbilityService/Pods`): each a ward of the field's, so monsters route round and bite it and a Witch heals it
+  (`Structures`), spitting thorns dealt where they land, every thorn of a frame one Field.Damage an owner and damage and
+  every spit one unreliable `PodsSpat`; Spitter Pod aimed at one of your own feeds it a level (a kind's `Price`, the
+  Gold the server charges instead of the slot's own, on both sides). Drawn by `Client/Utils/podFx` (pooled rigs a level,
+  clips only on the nearest, the stalk's aim and the bulb's rise on the bones' rest frames: Animations.md 49), Big Bite
+  by `biteFx` (roots dragging bodies through `Bodies.Drive`, the Giant Pod's head as the jaws), both over `bogFx`
+  (VFX.md 82). The ultimate is the Giant Pod, a model of its own (Animations.md 50): its buds fill balls of sap on the
+  server's glob timing (every client works it out, so a ball is full as the word comes) and throw them, the mouth only
+  spits. **A clip that keys some bones only goes up as a KeyframeSequence cut to them**
+  (`GiantPod/anim/vine_only.luau`): Roblox's FBX importer gives every bone a pose at weight 1, which holds the rest. **A pod is never destroyed while its level's pool has room**: parked and reused, as enemy rigs are;
+  an overgrown look or the ultimate's giant is another parked rig (`Pod<level>Overgrown`, grown once), never a Size,
+  map or glow write on a standing one. **A pod spits only the way its stalk faces**: the server waits for its turn to a
+  new body (`BogCore.TurnSeconds`) and every client turns it on the same timing.
   **The server never scales a body that is moving** (`GlobalServer/Utils/bodySize` is for a body as it loads or
   changes class): `Model:ScaleTo` there writes every part's place from the server's stale copy and pulls the
   client's own body back to it (Frenzy's leap never left the floor, 2026-12-05).
@@ -613,51 +664,65 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   they are written; what is measured off a held tool is kept at the tool's unit size, and a Weld's rest is written
   back at the tool's size now; first person's copy is always the tool's own size); a stud offset written for an
   avatar's own size is wrong on it (Animations.md 34).
-- **DefenseService**: placement validated on the nav grid; barricades block nodes and are the barricade field's
-  targets; turrets shoot the nearest enemy and credit their owner.
+- **DefenseService**: the wards abilities stand (`TField.PlaceWard`: the Gargoyle's statues, the Mandrake's
+  pods), held and placed on the nav grid; a ward blocks its nodes and is the barricade field's target, bitten and
+  blasted as a barricade. There are no placed defenses of their own (no data kind: removed 2026-12-09).
 - **EquipmentService** (global) + **EquipmentCore**: pieces kept for good (`Data/Equipment`, `TProfile.Equipment` by
-  Name; an `EarlyUnlock` piece is everybody's), one per slot, each shown on the avatar or not. A match reads what the
+  Name; an `EarlyUnlock` piece is everybody's), one per slot. A match reads what the
   worn ones add (`StatOf`: max health in CharacterService, armor on each blow, kill Gold in RoundService, damage in
   EnemiesService, ability haste in AbilityService and, for the client's own count, `GlobalClient.Utils.wornEquipment`);
   **EquipmentDropsService** rolls a boss's pieces for every player as it dies. **A set** (`TEquipment.Set`,
   `EquipmentCore.SETS`: the bosses' Tyrant and Brood) adds its own stats, or ties its pieces' tricks together, once
-  one of its pieces is in every slot. **What a slot is drawn as is a look, never a piece** (the user's, 2026-12-06: a
-  Witch bundle's hat "without adding that as an equipment"): `EquipmentCore.TLook` is an owned piece's own look or a
-  **cosmetic** (`Data/Cosmetics`, `TData.TCosmetic`: a model with a slot and no stats, owned in
-  `TProfile.Equipment.CosmeticsOwned`, given by a bundle's `Cosmetic` content or `gear cosmetic`), one byte on the wire
-  (`TLook.Id`: a piece's Id, or `LOOK_IDS` past a cosmetic's); a slot's look (`Cosmetics`, by Name) is drawn whatever
-  the slot holds, and a slot with none draws its piece (equipping a piece takes off a look that would replace it and
-  shows a slot drawn bare: what is equipped is seen); a class or a crown that comes with an aura (`TClass.Aura`,
-  `EquipmentCore.AuraOf`) puts it on an empty Aura slot and takes it off as it leaves, if it is still the look there; a look with OVERLAP (`TEquipmentSave.Overlaid`, kept per
-  look: a cosmetic or another piece's own, the Spider Legs' over the Rex Legs) is drawn over the piece, both shown
-  (`EquipmentCore.DrawnUnder`). There are no per-piece skins: another look of a piece is a
-  cosmetic. **An aura is a cosmetic of its own slot** (`EquipmentCore.LOOK_SLOTS`: the pieces' four, then the Aura,
-  which no piece fills and nothing overlaps; the user's, 2026-12-07: the Lich's, the crowns' and future bundles' auras
-  "separately from the other things"): `TCosmetic.Aura` names what it draws (the Lich's through `doomFx`, a
-  champion's through `championAura`, both put on by `EquipmentWearController`), `TCosmetic.Picture` its card's
-  picture, as it has no model (a ViewportFrame draws no particles, so the screen's avatar never shows it). A bundle's
-  aura is worn as it is given while the Aura slot draws none, and a cosmetic added to a bundle reaches those who got
-  it before as they load (`ShopService`). **Every look can be repainted** (the COLORS pass, `ColorsCore`; PlanColors.md
-  has each model's slots): `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour
-  slots, each painted one of 32 swatches or its own colour (`TEquipmentSave.Colors`, by swatch Name; a swatch id a slot
-  in `Equipment.Worn` and `Sync`). **An aura has no texture: each of its slots is one colour family of its kit**, keyed on
-  the family's own colour and moved by `fxPaint` (`GlobalClient/Utils/auraPaint`; a colour goes with the family whose
-  hue is nearest), and a card whose picture is the aura's own colour shows a white copy tinted by the first slot
-  (`TCosmetic.PaintPicture`, `Assets/ui/rendered/white_copy.py`: the Lich Aura; the champions' emblems stay as they
-  are). A glow keeps its colour (its ramp in the generator's `PAINT_FIXED`) unless the
+  one of its pieces is in every slot. **What is drawn is apart from what counts** (the cosmetics rework,
+  PlanCosmetics.md, built 2026-12-08): ten look slots by body place (`EquipmentCore.LOOK_SLOTS`: HEAD and EXTRAS three
+  each, TORSO, LEGS, AURA, MOVEMENT), each drawing an owned look of its place (`TLook`: a piece's own look, the
+  Accessory's in an Extra, or a **cosmetic**, `Data/Cosmetics`, `TCosmetic.Place`), saved by Name in
+  `TEquipmentSave.Looks`; a slot never set draws the piece it follows (`EquipmentCore.FOLLOWS`), so a new player sees
+  what they wear, and equipping a piece puts its look where the old piece's was drawn or into an empty slot. **A class's
+  own parts are cosmetics owned with the class** (`TCosmetic.Class`: the Minotaur's Horns and Bull Tail, the Lich
+  Crown, the Witch Hat, the Spitter Shoulders, given by EquipmentService as a class is owned); **its movement is its
+  bundle's** (Glide, Wing Flight with the Stone Wings, Broom Ride: PlanCosmetics.md section 8), and whether a look hides
+  the avatar's own accessories is `TCosmetic.OverAccessories`, and what a class comes with (`TClass.Looks`, an aura too) goes into empty slots as it is picked and leaves as
+  another is, while still on (`EquipmentCore.ChangeClass`); **how a body moves is its Movement look**
+  (`EquipmentWearController.MovementOf`, read by the Doom and Stone Heart passives' clients and the Midnight Ride kind),
+  and an ability borrows its part for the cast (a Gargoyle with no wings is lent them by `WingsCue`, a Witch riding no
+  broom one for the ride; the Lich's crown cues need a crown worn). A whole look travels as one `EquipmentCore.TDress`
+  (`PackDress`: a look Id a slot, then each look's paint and ADJUST), the locker's every change sent as `Equipment.Dress`
+  and checked by `CanWear`; `Equipment.Looks` answers with what is owned, worn, painted and saved as outfits.
+  **Every look can be repainted** (the COLORS pass, `ColorsCore`; PlanColors.md has each model's slots):
+  `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour slots, each painted its own colour, any colour or
+  **a two-stop gradient** (`ColorsCore.TPaint`: Top, Bottom, Middle, Blend; saved as a code a slot,
+  `ColorsCore.Encode`, 9 bytes on the wire), the gradient mixed in OKLab by each pixel's height over its slot's own
+  height range. **ADJUST** moves a Head or Extra look (`EquipmentCore.ADJUSTS`, the weld's C0 past its attachment and
+  its size; `equipmentPieces.Attach`), saved by look. Up to nine **outfits** (`TEquipmentSave.Outfits`, never the class): one slot free, the rest bought one
+  at a time with one developer product (`EProducts.OutfitSlot`, `TEquipmentSave.OutfitSlots`, granted by
+  EquipmentService after the dialog closes).
+  **An aura is a cosmetic of its own slot** (`TCosmetic.Aura`: the Lich's through `doomFx`, a champion's through
+  `championAura`, both put on by `EquipmentWearController`), `TCosmetic.Picture` its card's picture, as it has no model
+  (the screen's avatar wears it in the dressing room, `EquipmentWearController.StageAura`; a story's viewport draws no
+  particles). A bundle's cosmetic goes on into an empty slot of its place as it is given (`EquipmentService.GiveCosmetic`),
+  and a cosmetic added to a bundle reaches those who got it before as they load (`ShopService`). **An aura has no
+  texture: each of its slots is one colour family of its kit**, keyed on the family's own colour and moved by `fxPaint`
+  (`GlobalClient/Utils/auraPaint`; a colour goes with the family whose hue is nearest; a gradient fades the family's
+  particles over their life), and a card whose picture is the aura's own colour shows a white copy tinted by the first
+  slot (`TCosmetic.PaintPicture`, `Assets/ui/rendered/white_copy.py`: the Lich Aura; the champions' emblems stay as they
+  are). **No two auras may differ only in colour** (a player repaints any of them): each has its own
+  shapes, motion and beat (`championAura.BEATS`, VFX.md 77), and a new one is filmed beside the rest in one paint. A glow keeps its colour (its ramp in the generator's `PAINT_FIXED`) unless the
   generator says `PAINT_GLOWS` for the model (the Rex crystals, the Brood neon and fangs, the soul fire: they glow in
   the picked colour); paint_map.py fails on a glowing pixel in a slot otherwise. **A trick's effects follow its piece's
   painted glow** (`TEquipment.Glow`, `EquipmentWearController.GlowOf`): the trick calls its kit inside the kit's
   `Painted(color, run)`, which hands out separately pooled copies recoloured by `fxPaint` (`ColorsCore.Shift`: only the
   kit's own colour family moves), so a boss's own effects are never painted; anything a kit runs on after a call
-  (rides, waves, delayed beats) keeps the paint it started with. A trick's glow is keyed by handle, so a repaint
+  (rides, waves, delayed beats) keeps the paint it started with. A cosmetic's glow does the same through
+  `TCosmetic.Glow` (`EquipmentCore.GlowOf`: the Lich Crown's fire, the Stone Wings' motes). A glow written by code
+  (a trick's, the crown's breath, the wings' pulse) looks the handle's appearance up at each write, so a repaint
   carries it on. **A new worn piece or cosmetic is made paintable from its generator on** (`PAINT` with
   `kit.paint_slot`, `PAINT_FIXED`, `PAINT_GLOWS`, then `paint_map.py` after its upload): Models.md section 63 is the
   checklist. Every client repaints the texture itself (`GlobalClient/Utils/lookPaint`, a
   SurfaceAppearance on an EditableImage: Roblox builds one from nothing else) from the model's paint map
   (`Utils/paintMaps/<Model>`, every pixel a tone of one slot's ramp, written by `Assets/models/Equipment/paint_map.py`
   from the uploaded texture: run it after every upload of a paintable model's texture), so its own colours are exact
-  and a swatch is a whole ramp worked out in OKLab (`ColorsCore.Ramp`). A new paintable model names its slots in its
+  and a colour is a whole ramp worked out in OKLab (`ColorsCore.Ramp`). A new paintable model names its slots in its
   generator (`PAINT`: a ramp a slot, keyed on the tone the slot reads as, never its commonest) with no tone shared
   between slots. **Never Pixelated on an appearance built on an EditableImage**: the engine then samples a tiny copy
   of it and the whole hat came out one flat colour (2026-12-07); a painting is drawn 4x, a texel a block, sampled
@@ -666,27 +731,40 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   emissive mask is loaded once as an editable image (`paint_map.py` records its id) and every painting of it shares it;
   it stays a SurfaceAppearance, the only thing that glows. **A client's editable images share about 78 MiB** (measured
   2026-12-07): `EquipmentWearController`'s paint pass paints only the nearest looks (16 x the graphics scale, the local
-  player's first) at 4x within 40 studs and 2x past it, the rest in their own colours. Needs "Allow Mesh / Image APIs" on in the
+  player's first) at 4x within 40 studs and 2x past it, the rest in their own colours; an outfit card's picture is
+  painted at 1x (`lookPaint.THUMB_SCALE`). Needs "Allow Mesh / Image APIs" on in the
   experience's settings; filmed offline by `tools/ree/lookpaint.sh`. Every client draws everybody's looks (`EquipmentWearController`: accessories in `Models.Equipment`, a
   Folder a model, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry; a piece
-  can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated). A mesh with a `Pivot` moves on the
+  can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated); a class's own part hides none of the
+  avatar's accessories (`EquipmentCore.Covers`). A mesh with a `Pivot` moves on the
   body (`EquipmentWearController/Joints`: the Rex Legs' tail bones and the Rex Skull's jaw, springs the body's motion
   and the tricks drive; Animations.md 29; its `Brood`: the Spider Legs' six two-piece legs, the abdomen and the fangs,
   each Pivot in its joint's own frame, Animations.md 30; its `Phylactery` and `Trophies`: the floating lantern, its
   lid, skull, fire and chain, and the belt's six skulls, Animations.md 32). **A piece that floats off the body rides
   the root, never the Torso**, and trails it round an arc (where the body is and which way it faces on two springs,
   its lag eased, never clamped): 3 studs out, every clip and lean of the Torso and a hard clamp on a run shook it
-  (measured: the second difference of its world position read at the last render step). A tell for "about to fire"
+  (measured: the second difference of its world position read at the last render step); it carries ADJUST's move
+  (`TPiece.Adjust`). A tell for "about to fire"
   never runs on a state shown out of play (a jar drawn full in the lobby trembled all the time). Lobby screen: the
-  classes screen's EQUIPMENT tab (pieces, WEARING) and COSMETICS tab (looks, what each slot is drawn as), one page on
-  one set of panels in two modes (`EquipmentController`, `SetMode`). Its stage and the classes page's each dress a bare
-  copy of the avatar through `Lobby/Client/Utils/classAvatar` (a class's size, marks and mount, then the looks worn),
-  so a change on one page shows on the other: a stage never copies the live body's worn pieces, which a screen opened
-  before the change kept. A class's own parts (`AbilitiesCore.HasMarks`: the
-  Minotaur's horns and tail, the Lich's crown, the Witch's broom on foot) are drawn off per class by SHOW / HIDE on the
-  ABILITIES panel (`TProfile.HiddenMarks`, `ClassesService`; every client hears it in `Equipment.Worn`); a Witch who
-  draws her broom off walks on foot and has it from Midnight Ride's start until she lands, as before she always rode
-  it. Console: `gear give <piece|all>` / `gear clear` / `gear cosmetic <cosmetic|all>`.
+  classes screen's EQUIPMENT tab (pieces, WEARING) and COSMETICS tab, **the locker** (`EquipmentController/Locker`,
+  PlanCosmetics.md section 4: a rail by body place, one panel with the place's slots, ITEMS | COLORS | ADJUST, a foot
+  slab, OUTFITS, UNDO | REDO | RANDOM | RESET | FRONT under the avatar, which stays turned as the hand leaves it there
+  until FRONT), over one stage. Every change in the locker is worn on
+  the avatar at once and sent whole; a paint past a look's own colours without the pass is tried on, never sent, and the
+  foot sells the pass. The stage and the classes page each dress a bare copy of the avatar through
+  `Lobby/Client/Utils/classAvatar` (a class's size, then `PutOn` a dress, `Move` its movement), so a change on one page
+  shows on the other: a stage never copies the live body's worn pieces, which a screen opened
+  before the change kept; another class shown on CLASSES wears the look with what it comes with put on. **The copy
+  stands in the dressing room** (`Lobby/Client/Utils/dressingRoom`, Maps.md
+  section 12): while the classes screen is up the camera is taken behind a cut into a room only that client has, far
+  from the plaza, and the page on show stands its copy on the pedestal (`avatarTurntable.BuildInRoom`); the player's
+  body stays where it stood; on COSMETICS the camera eases over so the avatar stands between the rail and the panel
+  (`dressingRoom.SetCenter`). The room is lit in the shown thing's rarity, the avatar drops in as it comes up and hops
+  on in a puff when another class replaces it or a whole look changes (UNDO, RANDOM, an outfit). A place without the
+  room (a story) draws the copy in a ViewportFrame. Every tab stands one rig, the equipment page's copy of the
+  class worn, kept for the whole visit (`EquipmentController.StageCopy`), so a tab change moves nothing; only another
+  class shown on CLASSES gets a copy of its own, stepping on in a puff (`dressingRoom.Stand`), the one off the disc
+  waiting on it hidden (`hiddenBodies`). Console: `gear give <piece|all>` / `gear clear` / `gear cosmetic <cosmetic|all>`.
 
 ### Enemies and navigation
 
@@ -797,6 +875,11 @@ animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a setti
   preview shows it (four feet landing together ticked under one, 2026-11-27). A boss kit throws its templates through
   `Client/Utils/kitLayers` (`Place`: a fresh copy a burst a frame; never keep what it returns); anything else that
   can throw one template from two places in a frame takes its copies in turn (`gunFx`, `enemyImpacts`).
+- **A joint that moves every frame is moved by a Motor6D's `Transform`, never its `C0` or `C1`.**
+  - A `C0`/`C1` write solves the whole assembly again: 4.7 us on a dressed body of 51 parts, against 0.23 us for
+    `Transform` (performance/18).
+  - Worn pieces' joints are Motor6Ds (`equipmentPieces.Move`), their `C1` at rest.
+  - A body pose's `C0` is written only when it has moved.
 - **A drawn thing is written only when it changes, and sized from a small set**: a row of Beams or Attachments that
   does not move is laid once, not each frame of its life (the Double Axe's slash and fissure, VFX.md 64: each write is
   an engine call), and `kitLayers.PlaceSized` keeps a copy of a template for every size it is asked for, so a size
@@ -874,6 +957,18 @@ match. The dummies have the stand-in's health (`RangeCore.HEALTH`, 33): every gu
 anything that builds over several hits (a chill to frozen through, a shock to its strike) never shows there; judge
 those in a film on the data's numbers or in a match. The rigs face their own +Z (as `EnemiesController`'s `buildTarget` has it) and their Idle keys Root: placed by
 their feet's frame, turned half round, and a fall starts from the frame last placed, never Root's Transform.
+
+**The SHOP's theatre** (`TheatreController`, Maps.md section 14): the SHOP room is a glass case where a featured
+offer this player does not own plays its scene in the world, with the game's own effects, sounds and zombies, all
+coming in through hatches in its ceiling (a class bundle's through the shop card's own scene code, `Show.InWorld` on a
+scene of its own for the case that ends as the card's does; the Shark Launcher's `TheatreController/SharkShow`). Its
+three surfaces (`TheatreController/Screens`: the marquee and the back wall's niche on the offer's own card face, and
+the hologram on the glass) switch, buy and turn the sound on, which is off until asked: every theatre sound goes
+through its `isHeard`, the shark's through `SharkShow.SetHeard`. The glass frosts between shows; a show runs only while
+the camera is near (nothing of it runs while a screen's show room has the camera), and what it throws (bricks, corpses) stays behind the glass (`thrownPieces.Rooms`,
+`Zombies`' `TKit.Room`), its bricks landing silent while the sound is off (`thrownPieces.TRoom.IsHushed`). A beat's
+effects-module callback is routed by its negative caster id (`Show/Routes`) and never reaches the lobby kinds' own
+handlers (their sounds and shakes).
 
 **A gun or class Gems do not buy opens its offer card** (`ShopController.ShowOffer` / `ShowPlus`, `ShopController/Popup`:
 the shop's own card for its bundle, or the Plus card of a gun Roblox Plus members claim free, `TGun.IsPlus`), over the
@@ -988,12 +1083,21 @@ UI is `vide` (`src/Global/Client/UI`: `Theme`, `Components`, `ConsoleUI`; the HU
   `AutoLocalize = false`, and a ScreenGui with nothing showing is switched off. Check a UI change's cost with the
   census probe (`performance/optimization-2026-11-26/harness/studio-hud-census.client.luau`) and its look with rur
   pixel diffs of `tools/uimatt` stories.
+- **A panel that is not drawn reads a clock that does not run** (`EquipmentController/Parts.WhileOn`): every gesture
+  worked out from a screen's shared clock against its stamps re-runs on a hidden panel too (`Visible = false` skips
+  layout, not the script or the writes), and a UIScale it writes makes `TextSizeController` and `PixelSnap` rewrite
+  every label and stroke under it. The classes screen's tab switches dealt the hidden locker and every body place's
+  grid in again, about half of their hitch (performance/18).
 - **A class bundle's show on the shop's hero card** (`ShopController/Stage/Show`) is one scene run live in a
-  ViewportFrame (the game's look, free: of the effects only their parts, the broken floor, bricks and warnings, laid by
-  each kind's own exported code into the viewport's world) and filmed offline with the effects for a video (2,000 Robux
-  an upload: not the default). UI.md, "the shop's bundle shows", has the order of work, the user's rules from six rounds
-  (the game's own pieces, measured frame by frame before showing, subjects on the picture's side, an animated ending)
-  and the engine facts; `Assets/ui/shop/show/README.md` the tools.
+  ViewportFrame (the game's look, free: of the effects only their parts, laid by each kind's own exported code into
+  the viewport's world, or for a class whose look is mostly parts by fresh copies of its own effects modules pointed at
+  the viewport, `LichCard`, `GargoyleCard`, `BogCard`, `WitchCard`) and filmed offline with the effects for a video (2,000 Robux an upload: not the default);
+  the same beats play in the SHOP theatre's case (`<Class>Case.luau`). UI.md, "the shop's bundle shows", has the order
+  of work, the user's rules from the Minotaur's eight rounds and the Lich's two (the game's own pieces, measured frame
+  by frame before showing, subjects on the picture's side, an animated ending, **no zombie ever standing waiting**,
+  crowds staged by when their blow lands, one hit-stop a blow, smoothness measured with `smooth.py`, staging faults
+  with `staging.py`: a hero never idle while its summons work, every summon with its own crowd, no crowd walking off) and
+  the engine facts; `Assets/ui/shop/show/README.md` the tools.
 - `GlobalShared.TopbarPlus` is a vendored TopbarPlus v3 with local changes (Butler instead of Janitor, a `PixelSkin`
   feature that is Ballarc's look, its own pad feature off): update it by hand, never from Wally.
 - **The controller** (UI.md, "Kill All The Monsters: controller support"): `GamepadController` owns the pad's
@@ -1016,15 +1120,27 @@ RemoteEvents for game traffic.
 
 The conch console (`GlobalCommandsService`, `ConsoleController`, `ConsoleUI`) opens on backquote for a player given a
 role by their rank in group 34796361 (today only Admin 254 and Owner 255 reach a role), and for everybody in Studio
-and the test places. Debug benches register their commands on it (`vfxbench`, `telebench`). The Game place's server
-commands (`pause`, `timescale`, `enemy spawn|clear`) are in `Server/Services/CommandsService`; their argument types
-are `Types/CommandTypes`, which both sides require.
+and the test places; `Commands.md` lists every command. The Game place's server commands (`pause`, `wave`, `win`,
+`enemy spawn|clear`, `nav`, ...) are in `Server/Services/CommandsService`, the lobby's in its own, the ones both places
+share (`gear`, `kick`, `plus`, `policy`, `imacheater`, ...) in `GlobalCommandsService`, and the camera's (`camera`,
+`zoom`, `freelook`) in `CameraController`; their argument types are `Types/CommandTypes`, which both sides require.
+**A server command takes its runner's run off the leaderboards** (`GlobalServer/Utils/runCheats`, marked by
+`Conch.on_command_run`): no kills or wave posted, no record, trophy or NEW BEST, until `imacheater` lets them through.
+A command that cannot change a score goes in `GlobalCommandsService`'s `UNMARKED`; one that saves or ends the run
+inside its own callback (`win`, `wave`) marks first itself, as the hook runs after it. **No console benches**: effects
+are judged on offline films (VFX.md section 1).
 
 ### Data
 
 `src/Global/Data/<Kind>/*.luau`: a typed local (`local data: TData.TEnemy = {...}`) returned frozen, so the analyzer
-checks it against `TData`. Registered by `DataCore` (`Enemies`, `Defenses`: `ById` / `All`). Ids in
-`src/Global/Types/Enums/Data`, never reused. Enemies and defenses name their models (`ModelName`) rather than holding
+checks it against `TData`. Registered by `DataCore` (`Enemies`, `Weapons`, ...: `ById` / `All` / `Every`). Ids in
+`src/Global/Types/Enums/Data`, never reused. **Every record but an ability says `Enabled`** (an ability goes with its
+class): `false` keeps it from players and `DataCore`'s `All` holds only enabled records, so anything players are
+listed, sold, dealt, dropped or given reads `All` (or a list built from it: `LoadoutCore.ByTier`, `EquipmentCore.All`
+and `Looks`), and a server handler that takes an id checks `Enabled` (buy, equip, try, place). `Every` and `ById` hold
+the disabled too, for the console (`weapon hold freezeray`) and for lookups of what something already holds (a saved name, a
+Tool's name). A loadout tier holding a disabled gun holds its starter (`LoadoutCore.EquippedOf`). Content waiting for
+a date is added with `Enabled = false` and switched on then (the Freeze Ray, until Christmas). Enemies name their models (`ModelName`) rather than holding
 them, so data loads before the art is in the place.
 
 **A gun's `Name` is plain words a kid reads at a glance** (the user's rule, 2026-11-30, after Survive a Million
@@ -1032,8 +1148,8 @@ Monkeys' list): what it is (`Pistol`, `SMG`, `Pump Shotgun`, `Assault Rifle`, `S
 Gun`), or a real name only when players already know it (`AK-47`, `SCAR`, `UZI`, `Revolver`); never a model number
 (`M107`, `UMP45`, `SPAS-12`). The name says what kind of gun it is, so the weapons screen shows no type word: it shows
 what the bullets do instead (UI.md, "the weapons screen's trait tags"). The `Name` is also the save key
-(`TProfile.Loadout`) and what `ShopCore`, `DailyRewardsCore`, `backGunFits` and `gun <name>` look a gun up by: a
-rename changes them all, and a migration once the game is live. The EGunsIds keys, file names and `ModelName` keep
+(`TProfile.Loadout`) and what `ShopCore`, `DailyRewardsCore`, `backGunFits` and `weapon hold <name>` look a gun up by: a
+rename changes them all, and a migration once the game is live. The EWeaponsIds keys, file names and `ModelName` keep
 the pack's names. A gun only the daily rewards give says `IsDailyPrize` (the Rocket Launcher, week 1's day 7), one only
 a bundle gives says `Bundle`: neither is sold for Gems or featured (Balance.md sections 2 and 10).
 
@@ -1299,10 +1415,10 @@ No automated tests: a change is checked by reasoning, the linters, the headless 
   (`EquipmentTricksService.Force`) skips the landing's guards, and a probe on it passed while every real jump-stomp
   was thrown away (2026-12-04). In the lobby the tricks play only inside the range (`RangeCore.IsInside`), the
   console's too: stand the body at a booth first; the range's lane dummies all stand 27 studs or more from a booth.
-  A piece put on through the client's `Equipment.Equip` can still be drawn as something else: the slot may be drawn
-  bare (`Equipment.Hidden`) or dressed as a cosmetic set by an earlier equip (`Equipment.Cosmetics`, set only when
-  empty), and other sessions' playtests save their own gear to the same Studio profile. Read both from the profile
-  first and use `Equipment.Show` / `Equipment.Cosmetic` (2026-12-04: the Phylactery "worn" and nothing drawn, twice).
+  A piece put on through the client's `Equipment.Equip` can still be drawn as something else: what is drawn is the
+  look slots' (`TEquipmentSave.Looks`), and other sessions' playtests save their own looks to the same Studio
+  profile. Read them from the profile first and dress the slot through `Equipment.Dress` (2026-12-04: the Phylactery
+  "worn" and nothing drawn, twice).
 - Another Claude session may be using the same Studio (2026-11-27: a balance session's probe had stubbed
   `CharacterService.Kill` in the playtest this one was reading, and two runs did nothing with no error). A playtest
   that behaves as the code cannot: `ListAgents`, ask, and start a fresh one. Say so to the others before stubbing a

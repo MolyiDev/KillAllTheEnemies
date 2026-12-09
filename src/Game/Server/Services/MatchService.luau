@@ -17,6 +17,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local LeaderboardService = require(ServerScriptService.GlobalServer.Services.LeaderboardService)
+local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
@@ -201,8 +202,8 @@ local testDowns: { [Player]: boolean } = {}
 local reviveTargets: { [Player]: Player } = {}
 
 local function getAllEnemyIds(): { number }
-	local ids = table.create(#DataCore.Enemies.All)
-	for i, enemyData in DataCore.Enemies.All do
+	local ids = table.create(#DataCore.Enemies.Every)
+	for i, enemyData in DataCore.Enemies.Every do
 		ids[i] = enemyData.Id
 	end
 
@@ -357,8 +358,12 @@ local function resetRun()
 	RestService.Reset()
 	EnemyMovementService.IsRunning = false
 	EnemyAttacksService.Reset()
+	-- What the abilities placed (statues, pods, guards, cauldrons) goes with the run, not at the next one's start: the
+	-- wait for fresh bodies is long. Before the bodies and wards go, which a kind's Clear still lets go of.
+	AbilityService.ResetRun()
 	EnemiesService.ClearAll()
 	DefenseService.ClearAll()
+	runCheats.ClearRun()
 end
 
 -- PLAY AGAIN, Studio's loop and the fallback when there is no lobby: clear the arena and start over from nothing,
@@ -474,8 +479,9 @@ local function saveRun(player: Player, wave: number, seconds: number)
 		}
 	end
 
-	-- A friend who came in part way through gets no trophy and no record for a run they did not play from the start.
-	local isLate = run.IsLate
+	-- A friend who came in part way through gets no trophy and no record for a run they did not play from the start,
+	-- and nor does a run with console commands in it (runCheats).
+	local isLate = run.IsLate or runCheats.IsMarked(player)
 	local isTrophy = not isLate and not run.HasTrophy and wave > (bestAtStart[player] or 0)
 	if isTrophy then run.HasTrophy = true end
 	if not isLate then LeaderboardService.ReachWave(player, wave) end
@@ -546,7 +552,9 @@ local function endMatch()
 		local run = runs[player]
 		ServerNetworkGame.MatchEnded.Fire(player, {
 			Wave = wave,
-			IsNewBest = not (run and run.IsLate) and wave > (bestAtStart[player] or 0),
+			IsNewBest = not (run and run.IsLate)
+				and not runCheats.IsMarked(player)
+				and wave > (bestAtStart[player] or 0),
 			SquadKills = squadKills,
 			SecondsSurvived = seconds,
 			Gems = earned + bonus,
@@ -933,7 +941,7 @@ local function registerDoubleGems(productId: number)
 			lastMatch.Gems += gems
 			local run = runs[player]
 			local record = profile.Records[RoundService.RecordKey]
-			if record and run and not run.IsLate then
+			if record and run and not run.IsLate and not runCheats.IsMarked(player) then
 				record.BestGems = math.max(record.BestGems or 0, lastMatch.Gems)
 			end
 		end

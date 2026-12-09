@@ -14,7 +14,7 @@ local minotaurFx = require(script.Parent.minotaurFx)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local GhostAxeCore = require(ReplicatedStorage.GlobalShared.Core.GhostAxeCore)
-local EGunsIds = require(ReplicatedStorage.Types.Enums.Data.EGunsIds)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local ghostAxeFx = {}
@@ -193,7 +193,7 @@ local random = Random.new()
 -- The Double Axe's mesh as a ghost: its own model's Body (GunsCore), stripped of its picture; nil while the place
 -- lacks the model.
 local function ghostParts(): (BasePart?, BasePart?, Vector3)
-	local gun = DataCore.Guns.ById[EGunsIds.DoubleAxe]
+	local gun = DataCore.Weapons.ById[EWeaponsIds.DoubleAxe]
 	local model = if gun then GunsCore.GetModel(gun) else nil
 	local source = if model then model:FindFirstChild("Body") else nil
 	if not source or not source:IsA("BasePart") then return nil, nil, Vector3.one end

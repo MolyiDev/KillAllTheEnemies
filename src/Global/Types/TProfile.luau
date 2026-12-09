@@ -1,4 +1,4 @@
--- The saved profile. Run state (Gold, run upgrades, placed defenses) is never in here: it lives in the match server's
+-- The saved profile. Run state (Gold, run upgrades) is never in here: it lives in the match server's
 -- memory and is gone when the run ends.
 
 -- Highest round per map and party category ("Baseplate:Solo", "Baseplate:Squad").
@@ -84,27 +84,37 @@ export type TSpins = {
 	Bought: number,
 }
 
+-- A saved look (the cosmetics locker's OUTFITS): what each look slot draws and how each of those looks is painted and
+-- adjusted, as TEquipmentSave keeps them. Never the class.
+export type TOutfit = {
+	Looks: { [string]: string },
+	Colors: { [string]: { string } }?,
+	Adjust: { [string]: { number } }?,
+}
+
 -- The equipment (EquipmentCore), by data Name. Owned: each piece got, true (an EarlyUnlock piece is everybody's and
--- never in it). Equipped: slot ("Head", "Torso", "Legs") -> Name, or "" for a slot emptied by hand; a slot never picked
--- holds its EarlyUnlock piece. Hidden: the slots drawn bare on the avatar, slot -> true (their pieces still count).
--- Cosmetics: slot -> the look drawn there over what it holds (whether it holds anything), an owned piece's Name or an
--- owned cosmetic's (EquipmentCore's looks); a slot without one draws the piece it holds. CosmeticsOwned: cosmetic Name
--- -> true. CosmeticsHeldUntil: a cosmetic owned only for a while (a champion's crown or aura, TCosmetic.Leaderboard) ->
--- the os.time() it is kept until. Overlaid: look Name (a cosmetic's or a piece's) -> true for one drawn over what its
--- slot holds while it is the slot's look, both shown (the piece's own look under it). The optional ones are nil until
--- first written, so adding them needed no store wipe; a save from before slots were hidden holds piece Names in Hidden,
--- which name no slot.
+-- never in it). Equipped: slot ("Head", "Torso", "Legs", "Accessory") -> Name, or "" for a slot emptied by hand; a slot
+-- never picked holds its EarlyUnlock piece. What is drawn is apart from what counts: Looks, each look slot
+-- (EquipmentCore.LOOK_SLOTS) -> the Name of the look it draws (an owned piece's own or an owned cosmetic's), "" for
+-- none; a slot never set draws what EquipmentCore.FOLLOWS says (the piece its place holds, so a new player sees what
+-- they wear) or nothing. CosmeticsOwned: cosmetic Name -> true. CosmeticsHeldUntil: a cosmetic owned only for a while
+-- (a champion's crown or aura, TCosmetic.Leaderboard) -> the os.time() it is kept until. The optional ones are nil
+-- until first written.
 export type TEquipmentSave = {
 	Owned: { [string]: boolean },
 	Equipped: { [string]: string },
-	Hidden: { [string]: boolean },
-	Cosmetics: { [string]: string }?,
+	Looks: { [string]: string }?,
 	CosmeticsOwned: { [string]: boolean }?,
 	CosmeticsHeldUntil: { [string]: number }?,
-	Overlaid: { [string]: boolean }?,
-	-- What each repainted cosmetic's colour slots are painted (TCosmetic.Colors), by its Name: a swatch's Name a slot in
-	-- order (ColorsCore.SWATCHES), "" for the slot's own colour. Nil until the first.
+	-- How each repainted look's colour slots are painted, by its Name: a paint code a slot in order (ColorsCore.Encode),
+	-- "" for the slot's own colour.
 	Colors: { [string]: { string } }?,
+	-- How each moved look sits, by its Name: EquipmentCore.ADJUSTS' values in order, each -100 to 100.
+	Adjust: { [string]: { number } }?,
+	-- The saved looks, by their number ("1" to EquipmentCore.OutfitSlotsOf).
+	Outfits: { [string]: TOutfit }?,
+	-- Outfit slots bought (EProducts.OutfitSlot), on top of EquipmentCore.FREE_OUTFITS.
+	OutfitSlots: number?,
 }
 
 -- One potion brewed and not used up (PotionsCore): its recipe by data Name, its rarity by ERarities key, and the
@@ -165,9 +175,6 @@ export type TProfile = {
 	-- The class abilities' levels (AbilitiesCore), by "Class.Ability" Name (2 to AbilitiesCore.MAX_LEVEL); an ability
 	-- is only in it once upgraded. Nil until the first upgrade, so adding it needed no store wipe.
 	AbilityLevels: { [string]: number }?,
-	-- The classes whose own parts (AbilitiesCore.HasMarks: the Minotaur's horns and tail, the Witch's broom on foot)
-	-- are drawn off, by class Name -> true; nil until the first is hidden, so adding it needed no store wipe.
-	HiddenMarks: { [string]: boolean }?,
 	-- Nil until the first piece is got, equipped or hidden, so adding it needed no store wipe.
 	Equipment: TEquipmentSave?,
 	-- The daily and weekly quest boards (QuestsCore). Each is nil until its first write, and a board from a past period

@@ -4518,3 +4518,274 @@ just like an earth bender, that's why it has little debris underneath."
   spring has it. The first take was a heave over the shoulder with the rock on the palm: "not held with the hand".
 - First person draws the rock where the view draws its place in torso space (`FirstPerson(Rock)`), 0.85 of its size
   and low on the right (round 5), off first person's Handle, so it sways with the viewmodel.
+
+## 49. A plant that sprouts, spits and bites, on 7 bones, its clips as functions of a pose's numbers (the Mandrake's Spitter Pod and Big Bite, 2026-12-08, uploaded, filmed in ror, cast in an AFK and a Game playtest by probe, not judged by the user)
+
+The rig and every clip of the Spitter Pod (PlanAbilities.md, "Mandrake"; the model is Models.md section 68), and the
+level 4 pod drawn 5 times its size as Big Bite's mouth. `Assets/models/Abilities/SpitterPod/anim/`:
+
+| File | What it is |
+| --- | --- |
+| `pod_clips.py` | every clip as a function of time over a POSE of a few numbers (the stalk's two stretches: lean, slide, lean to the side; the head's pitch, yaw, roll; the jaw; each leaf; the stalk's turn), never bones: `chain` makes the bones' frames from one exactly as `pod.py`'s own does (checked equal at rest), and each bone's pieces move rigidly. `measure`, `sheet`, `film`, `json`, `bake` (in Blender) |
+| `build_rig.py` | headless: `../SpitterPod<level>.blend` from `pod.py` (one mesh, 7 unturned bones, every vertex whole on one) |
+| `export.py` | the Gargoyle's on this model: a level's rig and its clips to FBX, each read back and compared |
+| `build_props.py` | the seed and the two roots as plain meshes to FBX, `props.json` their bounds |
+
+```sh
+cd Assets/models/Abilities/SpitterPod/anim
+python3 pod_clips.py measure [Clip ...]      # speeds, start and end against their poses, pieces through each other
+python3 pod_clips.py sheet Sprout4 Bite      # ../preview/clips/<Clip>.png: ten frames from three cameras
+for L in 1 2 3 4; do blender -b --factory-startup --python build_rig.py -- $L; done
+for L in 1 2 3 4; do blender -b ../SpitterPod$L.blend --python pod_clips.py -- bake $L; done   # 0.000001 studs apart
+for L in 1 2 3 4; do cp ../SpitterPod$L.blend <scratch>/ && blender -b <scratch>/SpitterPod$L.blend --python export.py -- ../fbx $L; done
+blender -b --factory-startup --python build_props.py -- ../fbx
+cd .. && python3 upload.py --go && (strip, then) lune run Assets/models/Abilities/SpitterPod/build_model.luau
+python3 Assets/models/Abilities/SpitterPod/put_model.py lobby game afk
+```
+
+### The set
+
+| Clip | Length | Beats | What it is |
+| --- | --- | --- | --- |
+| Sprout1..4 | 1.05 s | `Snap` 0.7 | the bud quivers, the first stretch shoots up out of the bulb and the second out of it (they SLIDE: studs, so one a level), the head rears nose up with its jaws coming open, lunges and snaps at the air, rings home; the leaves unfurl last, thrown past flat |
+| Wither1..4 | 1.2 s | `Folded` 1.1 | a shudder, the stalk sags forward and the head hangs slack-jawed, the leaves drop; still hanging, it folds back down into the bud (the game sinks the bulb after) |
+| Idle (loop) | 4 s | | the stalk sways round, the head bobs a beat behind and looks about, the jaws breathe, each leaf stirs on its own; every wave whole in 4 s (the seam 0.022 studs against a frame's 0.015) |
+| Spit | 0.42 s | `Fire` 0.12 | one clean thrust (round 2, the user's: the first, three swings through the stalk and a roll, was "wobbly for a spit", and its strike dived nose down at the floor while the thorns went up): drawn back with the jaws parting, a thrust along the shot with the jaws thrown wide and the nose level, a snap shut as it kicks back, home once |
+| Erupt | 2.0 s | `Roar` 0.75, `Slam` 1.42 | the ultimate's giant pod (round 2): nose up and shut as the game raises it out of the floor, unfurled rearing back in a roar with the jaws thrown wide and the head swept across what is ahead, then the head slammed down at the floor, the jaws snapping, kicked back up and settled |
+| Collapse | 1.4 s | | the giant at the end of its time: a shudder, the stalk sagging forward, the head hanging slack-jawed (the game sinks it) |
+| Hurt | 0.4 s | | knocked back, the head thrown up squealing and shaken |
+| Bite | 2.4 s | `Open` 0.8, `Snap` 0.88, `Chew1` 1.1, `Chew2` 1.38, `Spit` 1.66 | the giant mouth: nose up, the head tipped back by half the jaw so the jaws open as a V about the upright (round the knot, not a mouth facing the front), thrown wide, snapped shut, bucking with the crunch, two chews with the head rolling, thrown open with the head jerked forward to spit, shut |
+
+Turns only, so one clip plays on every level and on the pod drawn big, but Sprout and Wither (their slides are studs).
+Every clip's start and end are 0.0000 from the pose it must meet (the rings laid on a clip are faded out by its end:
+`fade`). The Root (the bulb) is the game's, never a clip's: the pod rises out of the floor and sinks back on it.
+
+### What it took
+
+- **The bud's leaves at 56 degrees (pod.py's Bud) were 0.43 studs into the level 4 head**: 24 cups them round it, through
+  nothing. The stretches inside the bulb in the bud are inside it, hidden: left.
+- **A lower tooth is inside the head whenever the jaw is under its rest (16 degrees)**: hidden there, as pod.py's Shut
+  says; the measure asks the lower teeth only with the jaw at its rest or wider, and finds none.
+- **The giant jaws first opened as a mouth facing the front** (a pod's head tipped nose up opens its lower jaw forward);
+  tipping the head back by half the jaw makes the two jaws close from either side of the upright, which is what a
+  mouth out of the floor round a knot is.
+- **A mouth 3.2 times the pod stood 5 studs out of the floor beside the knot** (the first film): it is 5 times, its
+  hinge stood at the floor so the shut head is about 11 studs high with the knot inside it (BogCore.Bite).
+
+### In the game
+
+`Utils/podFx` plays them (pooled rigs a level, the clips only on the nearest pods, a one-shot through `inertialBlend`;
+the stalk's aim on Stalk1's rest frame and the bulb's rise on Root's, so every clip plays on top of both). Until round 3
+`Utils/biteFx` played the Bite on the level 4 pod grown 5 times (`Model:ScaleTo` once a copy: its bones grow with it,
+checked in Studio 2026-12-08); the mouth is the Giant Pod's head now (section 50). The
+films (`Assets/effects/bog/preview_bog.sh`, VFX.md 82) play the same clips baked locally from the same maths
+(`make_bog_rig.py`). Not seen in the engine: the MCP's capture draws a playtest's world black.
+
+### Round 3 (2026-12-08, the user's: "I don't like the animations of the spitters, make them again")
+
+Round 2's Spit was one clean thrust after the user called the first "wobbly for a spit"; on the sheet it was a jaw
+flapping on a head that hardly moved (its strike 0.04 s long, the head's travel smaller than its jaw's). Sprout, Wither,
+Idle, Spit and Hurt were written again on the same poses; Erupt, Collapse and Bite left the set (the giant and the mouth
+are the Giant Pod's own now, section 50).
+
+- **Spit (0.45 s, `Fire` 0.15)**: a coil and a blast. The stalk coils down and back into its S with the head reared nose
+  up and the jaws CLAMPED (the pressure building, the leaves lifting with the draw), then blasts forward: the S thrown
+  open drives the head along the shot with the jaws flung wide (its net pitch -20, so the mouth's middle, half the jaw
+  under the upper jaw, looks level along the shot: at -8 it was a dive at the floor again); the shot kicks the head
+  back up as the jaws chomp shut, the leaves slapping down; one soft give. One recoil, never a swing back and forth.
+- **Idle (4 s)**: a hunter watching, not a plant in a breeze. Two breaths a loop (the stalk rising, the jaws parting);
+  the head turns to look off to one side and HOLDS there, tilted as a bird tilts to listen, then across and holds, and
+  back; it tastes the air once a loop with two quick bites of nothing.
+- **Sprout (1.05 s, `Snap` 0.7)**: the bud swells and trembles harder and harder, then bursts: the stretches shoot up
+  past their length and settle (slides), the leaves flung open; the head unfurls nose up with its jaws wide, shaking
+  as it rears, then drops on the world and snaps (net pitch +20 at the snap: +46 dived straight at the floor).
+- **Wither (1.2 s)**: a last weak gasp (the head lifts with its jaws open), then slack, then folded into the bud.
+- **Hurt (0.5 s)**: knocked back and away with a squeal, two quick shakes of the head dying away, back with a snap.
+
+Measured (`pod_clips.py measure`): every start and end 0.0000 from its pose, the Idle's seam 0.006 against a frame's
+0.012; what goes through what is only in the bud, inside the bulb, as before. Baked, exported and read back (0.000001
+studs), uploaded (`SpitterPod/fbx/ids.json`; the old ids under `_replaced_2026_12_08`). Not judged by the user.
+
+## 50. The Giant Pod: a plant 29 studs tall on 21 bones whose buds fill and throw, and its head alone biting, its clips as functions of a pose's numbers (the Mandrake's ultimate and Big Bite, 2026-12-08, uploaded, filmed in ror, played in a Lobby playtest by probe, not judged by the user)
+
+The model is Models.md section 72 (`Assets/models/Abilities/GiantPod/giant.py`); its clips are
+`Assets/models/Abilities/GiantPod/anim/`, the pod's method (section 49) on its rig:
+
+| File | What it is |
+| --- | --- |
+| `giant_clips.py` | every clip as a function of time over a pose (`G`): the trunk's three stretches and a lean to the side each, its turn, the head, the jaw, the tongue's two bones, EACH pincer, third of the hood, leaf and vine (the generator's own pose has one number a part: a clip needs the sides apart). `chain` is checked equal to `giant.chain` at rest for the plant and for the head alone. `measure`, `sheet`, `film`, `json`, `bake` (in Blender), `transforms` (a bone's Transform, for the cards and the local films) |
+| `build_rig.py` | headless: `../GiantPod.blend` (the plant, the overgrown painting) or `../GiantPodHead.blend` (the head, plain) |
+| `export.py` | each to FBX and read back; the head's Root, which carries no piece, gets a sliver of a triangle at the joint (Roblox's importer drops a bone with no skin) |
+| `vine_only.luau` | an uploaded lob cut down to its vine's poses (below) |
+| `cards.py` | `BogCore.CARDS` |
+| `unseen_clips.py` | `../unseen.py` with the clips' widest poses: no face left out as unseen shows in any |
+
+```sh
+cd Assets/models/Abilities/GiantPod/anim
+python3 giant_clips.py measure [Clip ...]; python3 giant_clips.py sheet; python3 giant_clips.py json
+for R in Giant Head; do blender -b --factory-startup --python build_rig.py -- $R; done
+blender -b ../GiantPod.blend --python giant_clips.py -- bake Giant; blender -b ../GiantPodHead.blend --python giant_clips.py -- bake Head
+cp ../GiantPod*.blend <scratch>/ && blender -b <scratch>/GiantPod.blend --python export.py -- ../fbx Giant   # and Head
+cd ../../SpitterPod && python3 upload.py --go     # then vine_only.luau on the lobs (below), strip, build_model.luau
+```
+
+| Clip | Length | Beats | What it is |
+| --- | --- | --- | --- |
+| GiantErupt | 2.2 s | `Roar` 0.8, `Slam` 1.5 | nose up and shut out of the floor, quivering; the leaves slapped down, the vines flung out (the right side a beat behind the left), rearing back with the hood thrown open, the pincers spread and the jaws wide in a roar, the head shaken and swept across; rears higher still, then slams its head down on the floor ahead (its beak 2.2 studs up, 4.6 ahead), jaws and pincers snapping shut as the hood flares with the hit; kicks back up and rings home |
+| GiantIdle (loop) | 4 s | | a heavy thing breathing and watching: two breaths (the hood opening, the head lifting, the jaws parting), a look off left, held, across, held, back, the trunk swaying a beat behind; a lick of the tongue and a click of the pincers a loop; vines and leaves stirring. Its own tempo (the pods' overgrown 1.7 times is not laid on it) |
+| GiantSpit | 0.42 s | `Fire` 0.11 | drawn back and up with the jaws parting and the hood flaring, a thrust along the shot with the jaws thrown wide and the pincers flung out, kicked back as they snap shut. A volley is every 0.42 s, so it ends where it starts |
+| GiantHurt | 0.45 s | | knocked back and away, a squeal, the hood clapped shut |
+| GiantCollapse | 1.6 s | | a shudder, the hood dropping, the trunk sagging and the head hanging slack-jawed toward the floor, vines and leaves flopping (the game sinks it) |
+| GiantLobL, GiantLobR | 1.6 s | `Throw` 1.2 | ONE VINE'S BONES ONLY: an overarm throw. Over the charge the vine is drawn back and up behind the plant like a scorpion's tail, the bud's cup turned up and back, straining harder (a tremor that grows); it whips up and over, the stem lagging the vine and snapping through, the ball let go as the bud passes the top; it follows through forward and down and rings home |
+| HeadBite | 2.4 s | `Open` 0.8, `Snap` 0.88, `Chew1` 1.1, `Chew2` 1.38, `Spit` 1.66 | the head alone (the old Bite's timing and its V about the upright), and now four sides: the hood flares and the pincers spread as the jaws open, and the jaws and pincers snap shut together with the hood slammed down; the tongue works on the chews and comes out on the spit |
+
+### What it took
+
+- **A clip that keys some bones only does not survive the upload.** Blender's FBX exporter can leave the unmoved bones'
+  curves out (`to_fbx.export(..., all_bones=False)`), and the files read back so, but Roblox's importer gives the
+  uploaded KeyframeSequence a Pose for EVERY bone at weight 1 (read back by downloading the asset: 22 poses a keyframe).
+  Played at Action4 over the rest, the lob would have held the whole giant at rest for 1.6 s. The lobs went up again as
+  KeyframeSequences (`.rbxm` through Open Cloud's Animation upload) cut by `vine_only.luau` to the vine's two poses, the
+  Rig and Root above them kept at weight 0 as containers; read back after: `Rig(0) Root(0) Vine_L1(1) Vine_L2(1)`. In a
+  Lobby playtest the idle and a lob together: the trunk moved with the idle, the vine 37 degrees back with the lob.
+- **A vine bone takes forward and up**: the generator's vine swings only up (about its z); a throw needs forward (x) too,
+  and the bud's cup had to stay turned up through the charge (cocked straight back, its underside faced the front and
+  the ball in it was hidden: the stem now counters most of the vine's turn).
+- **The measure found, and the clips fixed**: the slam's last frame 24 studs (the windup to the floor in 0.1 s on a
+  cubic: 0.18 s on a square now, 10); the roar's jaw at 77 with its chatter (the jaw clears the neck to 76: 66 now); the
+  buds' petals through the leaves as both unfurled at once (the leaves first now); the collapsed head in the roots (it
+  hangs short of them); the tongue lifted into the skull before the jaw opened.
+- **Where the game reads the model** (`clips.json`): the mouth in the Head bone's rest frame, a bud's ball in its
+  Vine_<side>2's (the bones are unturned at rest, so these turn with them; the ball stands 2.1 of the bud's own units
+  out of its cup, on the open bud: at its drop of sap it sat behind the petals), the slam's beak, the head's hinge at
+  `Open` (Big Bite stands it on the knot's middle).
+
+### In the game
+
+`Utils/podFx`: the giant is `Models.Bog.Giant` (no scaling), its clips are named `Giant*` (`clipName`), the lobs play at
+Action4 through `inertialBlend`'s one-shot. **Its buds fill on the server's timing**: the server throws a ball every
+`GLOB_EVERY` from its eruption (`Pods`' `NextGlobAt`, the target picked as it is thrown), so every client begins the
+next bud's lob `BEATS.LobThrow` before it is due and throws it when `PodGlobbed` comes, timing the next from that word;
+a ball with no word in `LOB_HOLD` runs out of its bud, and a word with no ball filling throws at once from the next bud.
+`Utils/biteFx` plays `HeadBite` on `Models.Bog.BiteHead` grown 1.3 times (BogCore.Bite).
+
+## 51. A launcher whose toad crouches, leaps and the next climbs in croaking, and a flying toad that kicks, tucks, squashes and hops, in code (the Frog Launcher, 2026-12-09, filmed in ror, not yet seen by the user)
+
+Two things move, both by code on the baked pieces (Models.md 74): the launcher's own (`Client/Utils/frogAction`, the
+shark's `sharkAction` made for a toad) and the flying copy (`Client/Utils/frogFx`, VFX.md 83).
+
+**The launcher** (`Ram`, `Frog`, `FrogJaw`, and the bullfrog's twins `FrogBull`, `FrogJawBull`, shown while it is
+next; the five toadstools' `Charge` cells):
+
+- At rest the toad breathes (`BREATH` of the ram's travel, its throat with it through the jaw, `THROAT`) and croaks
+  every `CROAK_SECONDS` with a jitter of its own so no two are alike and launchers side by side croak apart: two quick
+  drops of the jaw, the second bigger (rib-BIT), the body lifting on each. Each croak is told (`OnCroak`) for its rings
+  and its sound. Past `IDLE_STUDS` from the camera it holds still.
+- A shot: over `RELEASE` the toad crouches onto its haunches, nose up, mouth thrown open (`CROUCH`, `CROUCH_TILT`,
+  `GAPE`), and rides the toadstool's punch (`PUNCH_SECONDS`, an ease-out cubed) as the copy takes over; the toadstool
+  holds, eases home and wobbles past its seat (`KNOCK`: a mushroom cap, a full sine, not the shark plate's half).
+- The next toad climbs up out of the dish (`RISE_SECONDS`, ending at `FrogCore.RELOAD`): from `SINK` under its seat,
+  nose up `TILT`, mouth open, snapped shut at `SNAP_AT`; it pops past its seat (`POP`), its nose dipping as it lands
+  back, and croaks once `CROAK_AFTER` later. `preview_action.sh stills` films one shot.
+- The toadstools light one a shot toward the bullfrog; with it due they breathe in a wave up the log toward the toad;
+  as it goes they flare and go out.
+
+**The flying toad** (`LeapFrog`: Body, `Jaw` on a hinge, `Legs` about the hips, their Peaks gaping and tucked):
+
+- Every flight is a jump: legs straight out behind as it kicks off, tucked under it as it comes down, mouth open as it
+  leaves, stretched (`KICK_STRETCH`) off the head and again as it falls (`FALL_STRETCH`); on a head it is squashed flat
+  (`LAND_SQUASH`, the bullfrog `BULL_SQUASH`) and springs back through a little over (`SPRING_OVER`) while it sits.
+  Squash keeps its bulk (length and width by the inverse square root of the height's share), the jaw's hinge and the hips
+  scaled with it, its Size written in steps (`PIECE_SIZE_STEP`).
+- Its nose follows the arc, no faster than `TURN_RATE`, never past `PITCH_MAX`; it faces the way it goes, a small
+  wobble about its nose (none on the bullfrog: it is heavy). The last hop turns its nose down into the floor and it
+  sinks out of sight.
+
+## 52. A hero carried by code: flights, the idle while summons work, an ending's breath (the shop's shows, 2026-12-09, measured from the probe's log, filmed in ror, the client loaded in a Lobby playtest)
+
+UI.md's shop shows section ("Round 3") has the user's words and the rest; the motion rules, which hold for any body a
+move carries by code:
+
+- **Carried from one spot to another, a body flies or floats, never slides**: `ShopController/Stage/Show/Flight` eases
+  with no jerk at either end (a quintic), lifts and bows over an arc, leans into its acceleration (forward setting off,
+  back flaring in) and banks into its speed sideways, in the body's own frame, held to a most (wings 0.26 rad, a float
+  0.18); a short hop turns from its start. A straight eased slide with the turn at its end read as a robot's.
+- **A move that ends hands on where it left the body**: its last frame is short of its end more often than not, so a
+  move whose time is past writes its end place and way before letting go (an ending started from the old way turned
+  back and round again).
+- **A caster is never still while what it made works**: it directs (turned toward each target, the free arm thrust at
+  it, drifting on a quintic out and home by the end) or strains (surges on a pulse, a shiver of two slow waves, a sway,
+  the head after the thing it pours out). Found by the hero's limbs against its torso plus its travel and turn, a
+  second at a time.
+- **A breath is in the chest, the head held near level against it**, on a slow wave that divides the closing loop; a
+  laugh in the shoulders, never a nod of the head on a beat and never a jolt on one. A wing kick restarts the beat and
+  drops the body a tenth of a stud in a frame: never one per gesture.
+- **R6 arms opened out leave a gap under the shoulder** (they turn about a pivot outside the torso): close it by
+  sliding the arm along the torso's side axis until its top's inner corner meets the torso, its turn and other axes
+  kept (the shop's Lich, `Hero`'s `armIn`).
+- **A limb reaches its pose on the beat that puts the body there** (the Lich's free arm flung out and down with the
+  staff's drive, open by the bite), never eased in after the body has stopped: that reads as a slide.
+
+## 53. The Gargoyle's tail: stone with a living end, in code (2026-12-09, filmed in ror, checked against the body and the wings, played in a Lobby playtest, not judged by the user)
+
+`EquipmentWearController/GargoyleTail` (made by `Joints.Rig`, which leaves the Rex tail's `Tail<n>` names to it, as
+to the bull's, when a `Spade` is there; stepped by `Joints.Step` with the wingbeat). The class's own part, the Stone
+Tail (Models.md 75): kills, blows and equipment tricks reach it through `Joints` as they reach the bull's tail, the
+class's casts through `EquipmentWearController.WingsCue` (which now cues the tail too, a body wearing no wings
+included). Eight joints (`Tail1` to `Tail7`, `Spade`), each a spring toward a sum of layers, turned in its Pivot's frame
+as the bull's are (yaw about Y, then pitch about X), shown eased into make_gargoyle_tail.py's `JOINT_LIMITS`.
+
+**Asked for its own style, not the Minotaur's** (the user: "You can see the ones of the minotaur, but these ones
+should have its own style"). The bull's is a heavy whip: a sway running down it, swishes at flies, side lashes. This
+one is stone with a living end, so every layer is different in kind, not only in numbers:
+
+- **Springs by place, not one ratio**: the root slow and nearly settled (9 rad/s, damping 0.68: one small overshoot,
+  never a wag), the last two quick and lively (15 and 18, 0.5 and 0.45). The root heaves, the blade snaps.
+- **Standing**: no sway wave. The curl breathes tighter and looser (pitch, up to 4.2 degrees at the blade, 0.16 Hz,
+  later down the chain), the whole J leans slowly (0.06 Hz) with the end leaning the other way to balance it, and every
+  2.5 to 7 s **the blade twitches** aside, fast out and slow back, now and then a second one back (a cat's tip, only the
+  last three joints: up to 14 degrees at the blade). Measured standing: the pitch summed down the tail moves -11 to +11,
+  the yaw -3 to 0.
+- **Walking** (no wings): the hips swing it at the gait's rate and it is carried a little out behind; stopping and
+  setting off push it as the bull's (half its push).
+- **Flying** (Wing Flight, read off the wingbeat it is handed): streamed out behind (POSES "flight"), more at full
+  speed; it dips as the wings drive the body up and rises as they lift, a beat's wave running down it (each joint 0.06
+  of a beat later); **turning, it bends into the turn as a rudder** (summed yaw up to 88 degrees in a 2.2 rad/s turn,
+  then -80 back the other way). Hovering, the summed pitch moves -9 to +18 with the beat.
+- **A kill cracks it as a whip**, vertically, sides in turn at most every 0.4 s: the curl draws up and back (the summed
+  pitch to +70), then the wave snaps out down its length (0.022 s a joint) and the blade comes round; at the snap the
+  amber flares (3x) and the kit's `Chips` (grit, a blink, amber sparks, dust) are thrown off the blade's point the way
+  it goes, in the tail's painted amber, with the `WingTrail` streaming off the point through the snap. A run of kills
+  holds it raised over the hips, poised (POSES "raised"), the curl breathing faster and the amber brighter.
+- **A blow** clamps it in and flicks the blade (POSES "flinch") and **it shivers** (13 Hz, dying over 0.45 s, bigger for
+  a harder blow). A landing is a thud (slammed down, a small coil after, no bounce). The tricks: a stomp lands it, a
+  roar raises it as Awakening does, the shield bursting flinches it, the shield growing twitches the blade.
+- **The casts**: Stone Ward cracks it hard (1.4x); Shatter coils it tight, shaking harder until its fire beat, then
+  cracks it; Awakening holds it raised over the roar with the blade shaking. The amber blazes through each.
+- **The legs come up under its root**: the root is at the waist (the user had it lowered), so a leg turned under it
+  (the torso turned off the legs) or swung back past 30 degrees (a flight's legs trail back on a jump: 44) comes up
+  into its first length. Read off the leg parts as drawn each frame (two CFrame reads), the first length lifts to its
+  limit as they come, eased (16 a second). **The legs swung back count only in flight**: the default R6 walk clip
+  swings each leg from 74 degrees back to 66 forward (its keys, read in a playtest; the films had assumed 30), so on
+  foot every step crossed the threshold and, added straight onto the shown angle, the root jumped up to 16 degrees in
+  a frame and back (the user: "the tail snaps up-down when I walk"; filmed on the real swing: 19 such jumps in 2.6 s
+  of walking, none after, the root moving 2 to 5 degrees with the gait). That walk's back leg goes up to 1.65 units
+  (0.2 studs) into the first length on most steps, as it goes into any tail hanging at the hips (the bull's too): no
+  lift clears it. That cleared the second length and halved the rest (a flying jump 0.72 units in to 0.52, the
+  spin 0.19 to 0.09). **Not cleared, and no joint can**: its own pivot is inside the leg's sweep, so the torso turned 55
+  to 75 degrees off the legs (an axe swing) still puts the first length 1.7 to 2 units (0.25 studs) into the leg, for
+  the swing's half second. The Minotaur's tail has the same fault, smaller (0.85, its root higher); clearing it is the
+  model's (a higher root, which the user sent back) or the body pose's to answer, and the user's to decide.
+- **Glow writes** go to the Spade's appearance only, looked up at each write (a painting replaces it), when they move
+  0.05: the tail is drawn outside the character (`wornLooks`), so they rebuild nothing.
+
+**Checked** (`Assets/effects/gargoyle/README.md`, "The class's tail"): `preview_tail.sh` films the real module on a
+stand-in on foot (stand, walk, quarter turn at a run, stop, turn back, jump, eight kills, two blows, two axe swings,
+the three casts) and in flight with the wings on the real Glide and Wingbeat (hover, a flight turning left then right,
+a stop, a flight back, a jump, a whole spin, the casts, a blow, kills); `check_tail_motion.py` poses the generator's
+model by every frame against the body, the legs as drawn, the floor, itself, and both wings posed as drawn. Nothing
+into the floor, itself or the wings in either film; into the legs only as above. In a Lobby playtest, the class
+picked through `Classes.Equip`: the tail drawn and moving on the real body, the Minotaur's parts swapped off and on, and
+at the range a held trigger's kills cracked it through the game's own kill path (the amber to 2.6 from 0.8, the trail
+on twice), no errors. Films in `Assets/effects/gargoyle/preview/tail/` (`review.mp4`: on foot beside flying). Not
+seen: a twitch or crack in the engine by eye, the horns (still: no motion), many Gargoyles cracking at once.

@@ -176,6 +176,39 @@ Motes.THEMES = table.freeze({
 		Colors = { Palette.Green, Color3.fromRGB(170, 255, 200), Color3.fromRGB(90, 220, 160) },
 		Alpha = 0.8,
 	},
+	-- The Gargoyle's: stone grit and amber sparks thrown up off a blow, rising slowly and tumbling.
+	GargoyleBundle = {
+		Way = "Rise",
+		Speed = Vector2.new(40, 90),
+		Sway = Vector2.new(8, 22),
+		Size = Vector2.new(6, 15),
+		Count = 42,
+		Colors = { Palette.Gold, Color3.fromRGB(255, 168, 56), Color3.fromRGB(176, 172, 166) },
+		Alpha = 0.85,
+		Flicker = true,
+	},
+	-- The Mandrake's: bubbles of sap and spores rising out of the bog, slow and wavering, a toadstool's magenta
+	-- among them.
+	BogMonsterBundle = {
+		Way = "Rise",
+		Speed = Vector2.new(28, 62),
+		Sway = Vector2.new(14, 34),
+		Size = Vector2.new(7, 17),
+		Count = 42,
+		Colors = { Color3.fromRGB(186, 255, 62), Color3.fromRGB(120, 200, 70), Palette.Violet },
+		Alpha = 0.8,
+	},
+	-- The Witch's: the Healing Potion's sparkles, rose and gold, drifting up and twinkling.
+	WitchBundle = {
+		Way = "Rise",
+		Speed = Vector2.new(30, 70),
+		Sway = Vector2.new(12, 30),
+		Size = Vector2.new(6, 15),
+		Count = 44,
+		Colors = { Color3.fromRGB(255, 84, 108), Palette.Gold, Color3.fromRGB(255, 190, 210) },
+		Alpha = 0.85,
+		Flicker = true,
+	},
 	-- The Shark Launcher's, one a look of its card (Parts.SHARK). The deep: motes of the sea drifting up slowly and
 	-- wavering, pale in its teal.
 	SharkDeep = {

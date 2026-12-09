@@ -1,0 +1,17 @@
+-- The particle budget the card's copies of a class's effects draw through (LichCard, GargoyleCard, BogCard, WitchCard: cloned
+-- beside them as their fxBudget): a viewport draws no particles, so nothing is emitted (the copies' emitters stand far
+-- off in the Workspace, where the game's own budget would have spent on them).
+local fxBudget = {}
+
+function fxBudget.Alive(): number
+	return 0
+end
+
+function fxBudget.Emit(_: ParticleEmitter, _: number, _: Vector3?) end
+
+-- An emitter's Rate thinned by it: to nothing.
+function fxBudget.Scale(): number
+	return 0
+end
+
+return fxBudget

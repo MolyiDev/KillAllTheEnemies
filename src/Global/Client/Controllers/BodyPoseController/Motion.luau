@@ -118,6 +118,14 @@ local function toward(rig: Types.TRig, turn: number, pitch: number): (number, nu
 		math.clamp(wantTilt - pitch, -Tune.HEAD_TOWARD_TILT, Tune.HEAD_TOWARD_TILT) * weight
 end
 
+-- `joint`'s C0 set to `value` when it has moved: a joint write solves the body's whole assembly again, every worn piece
+-- welded to it with it (about 5 us on a dressed body, performance/18), and a body standing still poses the same every
+-- frame.
+local function setC0(joint: Motor6D, value: CFrame)
+	if joint.C0:FuzzyEq(value, 1e-4) then return end
+	joint.C0 = value
+end
+
 -- Lean (from the feet), the torso's twist and kick (about the hips), the hips turned back under it to where the legs
 -- walk, and the head: the aim's pitch, held level through the lean.
 function Motion.Pose(rig: Types.TRig)
@@ -139,7 +147,7 @@ function Motion.Pose(rig: Types.TRig)
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
 	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
-	rootJoint.C0 = lean
+	local rootC0 = lean
 		* CFrame.new(0, -(rig.SwingDrop + rig.StanceDrop) * rig.Scale, 0)
 		* rig.HipCFrame
 		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
@@ -149,6 +157,7 @@ function Motion.Pose(rig: Types.TRig)
 		)
 		* rig.UnhipCFrame
 		* base
+	setC0(rootJoint, rootC0)
 
 	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot
 	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing. Seated, they stay on the broom.
@@ -157,23 +166,26 @@ function Motion.Pose(rig: Types.TRig)
 	local legTurn = -rig.LegYaw * (1 - gliding)
 		+ rig.SwingTwist * Tune.LEG_SWING * standing
 		+ (if glide and gliding > 0 then glide.LegTwist else 0)
-	local hipFrame = (rootJoint.C0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, legTurn, 0)
+	local hipFrame = (rootC0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, legTurn, 0)
 	for _, hip in rig.Hips do
 		local hipBase = rig.Bases[hip]
 		if glide and gliding > 0 and seat <= 0 then
 			-- Hanging: each leg swung about its own hip (+ pitch its foot back, + roll its foot to the right).
 			local at = hipBase.Position
 			local index = if at.X >= 0 then 1 else 2
-			hip.C0 = hipFrame
-				* CFrame.new(at)
-				* CFrame.Angles(0, 0, glide.LegRolls[index])
-				* CFrame.Angles(-glide.LegPitch[index], 0, 0)
-				* CFrame.new(-at)
-				* hipBase
+			setC0(
+				hip,
+				hipFrame
+					* CFrame.new(at)
+					* CFrame.Angles(0, 0, glide.LegRolls[index])
+					* CFrame.Angles(-glide.LegPitch[index], 0, 0)
+					* CFrame.new(-at)
+					* hipBase
+			)
 			continue
 		end
 		if seat <= 0 then
-			hip.C0 = hipFrame * hipBase
+			setC0(hip, hipFrame * hipBase)
 			continue
 		end
 		-- Seated: the thigh lifted forward (its foot toward the torso's -Z) and splayed out, about the hip itself, and
@@ -181,12 +193,15 @@ function Motion.Pose(rig: Types.TRig)
 		local at = hipBase.Position
 		local side = if at.X >= 0 then 1 else -1
 		local kick = if seatPose then seatPose.Kicks[if side > 0 then 1 else 2] else 0
-		hip.C0 = hipFrame
-			* CFrame.new(at)
-			* CFrame.Angles(0, 0, Tune.SEAT_SPLAY * side * seat)
-			* CFrame.Angles((Tune.SEAT_THIGH + kick) * seat, 0, 0)
-			* CFrame.new(-at)
-			* hipBase
+		setC0(
+			hip,
+			hipFrame
+				* CFrame.new(at)
+				* CFrame.Angles(0, 0, Tune.SEAT_SPLAY * side * seat)
+				* CFrame.Angles((Tune.SEAT_THIGH + kick) * seat, 0, 0)
+				* CFrame.new(-at)
+				* hipBase
+		)
 	end
 
 	local neckBase = rig.Bases[rig.Neck]
@@ -199,7 +214,7 @@ function Motion.Pose(rig: Types.TRig)
 		turn += seatPose.Look
 		pitch += seatPose.Nod
 	end
-	rig.Neck.C0 = CFrame.new(neckBase.Position)
+	local neckC0 = CFrame.new(neckBase.Position)
 		* CFrame.fromAxisAngle(Vector3.yAxis, turn + rig.RoarYaw + towardTurn)
 		* CFrame.fromAxisAngle(
 			Vector3.xAxis,
@@ -218,6 +233,7 @@ function Motion.Pose(rig: Types.TRig)
 				+ (if rig.Hold then rig.Hold.HeadRoll or 0 else 0) * rig.Raise
 		)
 		* neckBase.Rotation
+	setC0(rig.Neck, neckC0)
 end
 
 return Motion

@@ -28,7 +28,7 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
 local Label = Parts.Label
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 
 -- His drawn rects in px at 1080, from the screen's top left.
 local Layout = table.freeze({
@@ -203,6 +203,8 @@ end
 function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
+	-- The armoury behind the screen is the stage and stays as lit as it is.
+	local dim = if Stage.HasRoom() then 0 else Timing.DIM
 
 	return {
 		-- Past the screen's edges whatever its shape, and it takes the clicks the pieces do not: this is a page, so a
@@ -217,7 +219,7 @@ function Screen.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions
 			AutoButtonColor = false,
 			Text = "",
 			BackgroundTransparency = function()
-				return 1 - Timing.DIM * (1 - dimFaded())
+				return 1 - dim * (1 - dimFaded())
 			end,
 		}),
 		tabs(state, actions, elapsed),

@@ -2,6 +2,7 @@
 -- what it holds and costs, and what the passes add. A pass or a bundle is kept in the profile by its Name
 -- (TProfile.Entitlements), whether it was bought here, on the game's page, or given.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -10,8 +11,11 @@ local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- One thing an offer gives. "Equipment" is a piece by its Name, "Cosmetic" a cosmetic (Data/Cosmetics) by its Name.
+-- "Spins" and "Brews" are daily spins and Mutation Lab brews kept to use later (paid random items: where they are
+-- restricted each is paid as RANDOM_ITEM_GEMS instead), "OutfitSlots" outfit slots opened in the locker; each an
+-- Amount. "Class" is a class by its ClassId: its bundle gives it, and it is bought with Gems as well (TClass.Price).
 export type TContent = {
-	Kind: "Gems" | "Gun" | "Class" | "Equipment" | "Cosmetic",
+	Kind: "Gems" | "Gun" | "Class" | "Equipment" | "Cosmetic" | "Spins" | "Brews" | "OutfitSlots",
 	Amount: number?,
 	Name: string?,
 	ClassId: number?,
@@ -35,6 +39,8 @@ export type TOffer = {
 	-- The developer product that buys it for somebody else.
 	GiftProductId: number,
 	Contents: { TContent },
+	-- The class a class bundle is themed on (its show, its receipt), which its Contents give as well.
+	Class: number?,
 	-- A paid random item (the daily spins): never offered where PolicyService restricts them.
 	IsRandomItem: boolean?,
 }
@@ -45,6 +51,9 @@ local ShopCore = {}
 ShopCore.VIP_GEMS = 0.1
 -- What the Luck pass multiplies a lucky prize's weight by (SpinsCore.PRIZES' IsLucky).
 ShopCore.LUCK = 2
+-- The Gems a spin or a brew in a bundle is paid as where paid random items are restricted, and what it counts for in
+-- a bundle's worth. The level rewards' premium row pays the same (LevelRewardsCore).
+ShopCore.RANDOM_ITEM_GEMS = 150
 
 local function gems(amount: number): TContent
 	return { Kind = "Gems", Amount = amount }
@@ -58,6 +67,11 @@ local function gun(name: string): TContent
 	return { Kind = "Gun", Name = name }
 end
 
+local function class(classId: number): TContent
+	assert(DataCore.Classes.ById[classId], `ShopCore: no class {classId}`)
+	return { Kind = "Class", ClassId = classId }
+end
+
 local function piece(name: string): TContent
 	assert(EquipmentCore.ByName[name], `ShopCore: no piece of equipment named {name}`)
 	return { Kind = "Equipment", Name = name }
@@ -67,6 +81,18 @@ local function cosmetic(name: string): TContent
 	local look = EquipmentCore.LookByName[name]
 	assert(look and look.Cosmetic, `ShopCore: no cosmetic named {name}`)
 	return { Kind = "Cosmetic", Name = name }
+end
+
+local function spins(count: number): TContent
+	return { Kind = "Spins", Amount = count }
+end
+
+local function brews(count: number): TContent
+	return { Kind = "Brews", Amount = count }
+end
+
+local function outfitSlots(count: number): TContent
+	return { Kind = "OutfitSlots", Amount = count }
 end
 
 local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer
@@ -123,8 +149,9 @@ ShopCore.OFFERS = table.freeze({
 		GiftProductId = EProducts.GiftSharkLauncher,
 		Contents = { gun("Shark Launcher"), gems(5000) },
 	},
-	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory and about 2,000 Gems; the
-	-- Lich's its aura as well.
+	-- A monster's bundle (PlanEquipment.md section 6): its class, its weapon, its accessory, its movement (the look seen
+	-- the most, which only the bundle gives: PlanCosmetics.md section 8) and about 2,000 Gems; the Lich's its aura as
+	-- well. The class is also bought with Gems, and the bundle gives it too (the user's, 2026-12-09).
 	{
 		Name = "MinotaurBundle",
 		Section = "Featured",
@@ -135,8 +162,9 @@ ShopCore.OFFERS = table.freeze({
 		ProductId = 0,
 		GamePassId = EGamePasses.MinotaurBundle,
 		GiftProductId = EProducts.GiftMinotaurBundle,
+		Class = EClassesIds.Minotaur,
 		Contents = {
-			{ Kind = "Class", ClassId = EClassesIds.Minotaur },
+			class(EClassesIds.Minotaur),
 			gun("Double Axe"),
 			piece("Trophy Belt"),
 			gems(2000),
@@ -147,33 +175,99 @@ ShopCore.OFFERS = table.freeze({
 		Section = "Featured",
 		Title = "LICH",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Lich class\n- Skull Staff\n- Phylactery\n- Lich Aura\n- 2,000 Gems",
+		Description = "Grants the following:\n- Lich class\n- Skull Staff\n- Phylactery\n- Glide\n- Lich Aura\n- 2,000 Gems",
 		Robux = 899,
 		ProductId = 0,
 		GamePassId = EGamePasses.LichBundle,
 		GiftProductId = EProducts.GiftLichBundle,
+		Class = EClassesIds.Lich,
 		Contents = {
-			{ Kind = "Class", ClassId = EClassesIds.Lich },
+			class(EClassesIds.Lich),
 			gun("Skull Staff"),
 			piece("Phylactery"),
+			cosmetic("Glide"),
 			cosmetic("Lich Aura"),
 			gems(2000),
 		},
 	},
+	-- The Gargoyle's (PlanEquipment.md section 6): its price and accessory are still open, and its pass is not created,
+	-- so it is drawn only on the shop's bench; the Robux is a stand-in under the Minotaur's (an Epic class).
+	{
+		Name = "GargoyleBundle",
+		Section = "Featured",
+		Title = "GARGOYLE",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Gargoyle class\n- Boulder\n- Stone Wings, to fly on\n- 2,000 Gems",
+		Robux = 799,
+		ProductId = 0,
+		GamePassId = EGamePasses.GargoyleBundle,
+		GiftProductId = EProducts.GiftGargoyleBundle,
+		Class = EClassesIds.Gargoyle,
+		Contents = {
+			class(EClassesIds.Gargoyle),
+			gun("Boulder"),
+			cosmetic("Stone Wings"),
+			cosmetic("Wing Flight"),
+			gems(2000),
+		},
+	},
+	-- The Mandrake's, as the Gargoyle's: its price and accessory are still open and its pass is not created.
+	{
+		Name = "BogMonsterBundle",
+		Section = "Featured",
+		Title = "MANDRAKE",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Mandrake class\n- Frog Launcher\n- 2,000 Gems",
+		Robux = 799,
+		ProductId = 0,
+		GamePassId = EGamePasses.BogMonsterBundle,
+		GiftProductId = EProducts.GiftBogMonsterBundle,
+		Class = EClassesIds.BogMonster,
+		Contents = {
+			class(EClassesIds.BogMonster),
+			gun("Frog Launcher"),
+			gems(2000),
+		},
+	},
+	-- The Witch's: the only way to the Potion Flask and Broom Ride, as every class bundle is to its own. Its pass and
+	-- gift were created on 2026-12-09 at 699, under the Mandrake's (an Uncommon class).
+	{
+		Name = "WitchBundle",
+		Section = "Featured",
+		Title = "WITCH",
+		Subtitle = "BUNDLE",
+		Description = "Grants the following:\n- Witch class\n- Potion Flask\n- Broom Ride\n- 2,000 Gems",
+		Robux = 699,
+		ProductId = 0,
+		GamePassId = EGamePasses.WitchBundle,
+		GiftProductId = EProducts.GiftWitchBundle,
+		Class = EClassesIds.Witch,
+		Contents = {
+			class(EClassesIds.Witch),
+			gun("Potion Flask"),
+			cosmetic("Broom Ride"),
+			gems(2000),
+		},
+	},
+	-- The way in, once (the user's, 2026-12-09): a head start across the game and nothing a bundle sells, so no bundle
+	-- loses to it. Enough Gems for the first class, a gun felt in the first match, and spins, brews and an outfit slot
+	-- that send the player into the other screens. Bought before 2026-12-09 it held the Potion Flask and Broom Ride,
+	-- which its buyers keep.
 	{
 		Name = "StarterPack",
 		Section = "Bundles",
 		Title = "STARTER PACK",
-		Description = "Grants the following, once:\n- Witch class\n- Witch Hat\n- Revolver\n- 5,000 Gems",
+		Description = "Grants the following, once:\n- Revolver\n- 6,000 Gems\n- 3 Daily Spins\n- 3 Mutation Lab Brews\n- 1 Outfit Slot",
 		Robux = 99,
 		ProductId = 0,
 		GamePassId = EGamePasses.StarterPack,
 		GiftProductId = EProducts.GiftStarterPack,
 		Contents = {
-			{ Kind = "Class", ClassId = EClassesIds.Witch },
-			cosmetic("Witch Hat"),
 			gun("Revolver"),
-			gems(5000),
+			gems(6000),
+			spins(3),
+			brews(3),
+			outfitSlots(1),
 		},
 	},
 	{
@@ -257,17 +351,6 @@ function ShopCore.BundleOf(gunName: string): TOffer?
 	return nil
 end
 
--- The offer that gives class `classId` (TClass.Bundle says it is the only way to it), or nil.
-function ShopCore.ClassBundleOf(classId: number): TOffer?
-	for _, offer in ShopCore.OFFERS do
-		for _, content in offer.Contents do
-			if content.Kind == "Class" and content.ClassId == classId then return offer end
-		end
-	end
-
-	return nil
-end
-
 -- The offer that is the only way to a piece of equipment no boss drops (a bundle's accessory), or nil.
 function ShopCore.PieceBundleOf(pieceName: string): TOffer?
 	local data = EquipmentCore.ByName[pieceName]
@@ -297,6 +380,15 @@ function ShopCore.FullTitle(offer: TOffer): string
 	return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
 end
 
+-- Whether `offer` gives paid random items (spins, brews) a restricted player is paid in Gems instead.
+function ShopCore.HasRandomContent(offer: TOffer): boolean
+	for _, content in offer.Contents do
+		if content.Kind == "Spins" or content.Kind == "Brews" then return true end
+	end
+
+	return false
+end
+
 -- Whether a game pass or a one-time bundle is in the profile.
 function ShopCore.HasPass(profile: TProfile.TProfile, name: string): boolean
 	return profile.Entitlements[name] == true
@@ -308,7 +400,8 @@ function ShopCore.IsOwned(profile: TProfile.TProfile, offer: TOffer): boolean
 	return false
 end
 
--- Everything an offer gives, counted in Gems (a gun at its price). A class and a piece of equipment have no price.
+-- Everything an offer gives, counted in Gems (a gun or a class at its price, a spin or a brew at RANDOM_ITEM_GEMS, an
+-- outfit slot at its Robux in the smallest Gem pack). A piece of equipment has no price.
 function ShopCore.GemsWorth(offer: TOffer): number
 	local worth = 0
 	for _, content in offer.Contents do
@@ -316,6 +409,12 @@ function ShopCore.GemsWorth(offer: TOffer): number
 			worth += content.Amount :: number
 		elseif content.Kind == "Gun" then
 			worth += LoadoutCore.ByName[content.Name :: string].Price
+		elseif content.Kind == "Class" then
+			worth += DataCore.Classes.ById[content.ClassId :: number].Price or 0
+		elseif content.Kind == "Spins" or content.Kind == "Brews" then
+			worth += (content.Amount :: number) * ShopCore.RANDOM_ITEM_GEMS
+		elseif content.Kind == "OutfitSlots" then
+			worth += (content.Amount :: number) * ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
 		end
 	end
 

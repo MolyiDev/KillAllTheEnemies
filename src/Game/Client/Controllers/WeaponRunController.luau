@@ -1,7 +1,7 @@
 -- The gun's part of the run, which the lobby's range has none of: buying the next step of the player's ladder (V) and
 -- the step landing in the hands, and the run's rules on the trigger (WeaponController.CanFire / GetFireRateBonus):
 -- no shot while picking an upgrade or paused, and the Fire Rate upgrade. WeaponService holds the same rules. The Eye
--- Book, the Spatula and the Poison Flask run on the match's clock (their controllers' GetDeltaTime).
+-- Book, the Spatula and the Potion Flask run on the match's clock (their controllers' GetDeltaTime).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,6 +10,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local AxeController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AxeController)
 local HarpoonController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.HarpoonController)
+local FrogController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FrogController)
 local SharkController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SharkController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local BoomboxController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BoomboxController)
@@ -43,7 +44,7 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local ClientNetworkWeapons = Network.Client.Weapons
 local ServerNetworkWeapons = Network.Server.Weapons
 
-local GUNS = DataCore.Guns.ById
+local GUNS = DataCore.Weapons.ById
 
 local Tune = table.freeze({
 	-- A bought upgrade landing in the hands: the view breathes out this many degrees and back over this long, the
@@ -139,6 +140,7 @@ WeaponRunController.OnStart = function()
 	AxeController.GetDeltaTime = TimeCore.GetDeltaTime
 	HarpoonController.GetDeltaTime = TimeCore.GetDeltaTime
 	SharkController.GetDeltaTime = TimeCore.GetDeltaTime
+	FrogController.GetDeltaTime = TimeCore.GetDeltaTime
 	SkullStaffController.GetDeltaTime = TimeCore.GetDeltaTime
 
 	KeybindsController.Bind(WeaponRunController.UPGRADE_ACTION, function(isDown: boolean)

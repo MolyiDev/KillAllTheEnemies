@@ -25,6 +25,8 @@ return table.freeze({
 	ExtraBrew3 = 3735766124,
 	ExtraBrew5 = 3735766137,
 	ExtraBrew10 = 3735766152,
+	-- One more outfit slot in the lobby's locker (EquipmentCore.OUTFITS), bought again for each, 49 Robux.
+	OutfitSlot = 3741757709,
 	-- The HUD's buy-all items: heal and revive the whole squad, kill every enemy alive.
 	HealAll = 3734121481,
 	NukeAll = 3734121479,
@@ -44,6 +46,9 @@ return table.freeze({
 	GiftArsenalBundle = 3735379120,
 	GiftMinotaurBundle = 3739919416,
 	GiftLichBundle = 3740362909,
+	GiftGargoyleBundle = 0,
+	GiftBogMonsterBundle = 0,
+	GiftWitchBundle = 3741946964,
 	GiftSharkLauncher = 3741498231,
 	GiftDoubleGems = 3735379234,
 	GiftDoubleXp = 3735379262,

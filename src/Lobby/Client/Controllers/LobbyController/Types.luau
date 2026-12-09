@@ -222,6 +222,9 @@ export type TLobbyState = {
 	-- the CLASSES page stays gone.
 	ClassesPage: Source<TClassesPage>,
 	ClassesPageAt: Source<number>,
+	-- The tab the screen was on before ClassesPage, from ClassesPageAt: CLASSES' panels come in again after COSMETICS,
+	-- whose panels are not theirs to the px.
+	ClassesPageFrom: Source<TClassesPage>,
 	ClassesTabAt: Source<number>,
 	-- The class on its stage (an EClassesIds id), and when it was picked from the list (-math.huge while the one the
 	-- screen opened on is up).
@@ -240,13 +243,6 @@ export type TLobbyState = {
 	-- The class worn (Classes.Equipped), and when one was last put on from the screen.
 	EquippedClass: Source<number>,
 	ClassEquippedAt: Source<number>,
-	-- The classes whose own parts (AbilitiesCore.HasMarks) are drawn off, by id (Classes.MarksHidden), the class a SHOW / HIDE press
-	-- is waiting on the server for (0 for none: it takes no other press meanwhile), and the class the last answer drew
-	-- on or off, and when.
-	HiddenMarks: Source<{ [number]: boolean }>,
-	MarksAsked: Source<number>,
-	MarksChangedFor: Source<number>,
-	MarksChangedAt: Source<number>,
 	Gems: Source<number>,
 	-- The upgrades asked for and not answered yet, oldest first: each ability's key (Classes.UpgradeKey) and the Gems
 	-- it costs. Each granted level's moment its Gems set off from the pill, by key and star: its star lights as they
@@ -257,12 +253,15 @@ export type TLobbyState = {
 	-- The Gems counter's glyph (Hud.BuildTop), where a level's Gems fly from.
 	GemsGlyph: Source<GuiObject?>,
 	-- A copy of the player's avatar for its stage, bare (the stage dresses a copy of it as the class on show, in
-	-- WornLooks), and one in the doll's pose for the Decoy's card (AbilityPicture.Doll), taken each time it opens.
+	-- WornDress), and one in the doll's pose for the Decoy's card (AbilityPicture.Doll), taken each time it opens.
 	Avatar: Source<Model?>,
 	Doll: Source<Model?>,
-	-- The looks the avatar is drawn in, as the equipment page says (EquipmentController.WornLooks), each with its
-	-- swatches (classAvatar.TWornLook): the classes stage wears them.
-	WornLooks: Source<{ { Look: EquipmentCore.TLook, Picks: { number } } }>,
+	-- What the avatar wears as saved (EquipmentController.WornDress), nil before it is known: the classes stage dresses
+	-- another class's copy in it, with what that class comes with put on (EquipmentCore.ChangeClass).
+	WornDress: Source<EquipmentCore.TDress?>,
+	-- The equipment page's avatar, dressed as the class worn, and that class (EquipmentController.StageCopy): the
+	-- classes stage stands this very one on the class worn, so changing tabs never changes the avatar.
+	WornCopy: Source<{ Copy: Model, Class: number }?>,
 }
 
 export type TLobbyActions = {
@@ -308,8 +307,6 @@ export type TLobbyActions = {
 	EquipClass: (classId: number) -> (),
 	-- The class slab's press: wears an owned class, or shows the card of the bundle that gives one not owned.
 	GetClass: (classId: number) -> (),
-	-- SHOW / HIDE on the stage: draws an owned class's marks on its players' bodies, or draws them off.
-	ToggleMarks: (classId: number) -> (),
 }
 
 return nil

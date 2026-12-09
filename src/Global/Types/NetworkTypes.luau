@@ -150,8 +150,6 @@ local Queue: any = {
 
 export type Client_Characters_CharacterInstanceId_Type = number
 export type Client_Characters_Player_Type = Player
-export type Client_Defenses_DataId_Type = number
-export type Client_Defenses_Vec_Type = Vector3
 export type Client_Weapons_Vec_Type = Vector3
 export type Client_Abilities_Vec_Type = Vector3
 export type Client_Range_DataId_Type = number
@@ -171,15 +169,12 @@ export type Server_Bosses_DataId_Type = number
 export type Server_Bosses_Vec_Type = Vector3
 export type Server_Bosses_Player_Type = Player
 export type Server_Economy_Vec_Type = Vector3
-export type Server_Defenses_DataId_Type = number
-export type Server_Defenses_EnemyInstanceId_Type = number
-export type Server_Defenses_Player_Type = Player
-export type Server_Defenses_Vec_Type = Vector3
 export type Server_Weapons_CharacterInstanceId_Type = number
 export type Server_Weapons_DataId_Type = number
 export type Server_Weapons_EnemyInstanceId_Type = number
 export type Server_Weapons_Vec_Type = Vector3
 export type Server_Weapons_SkullHunt = { Ids: { number }, Beats: { number } }
+export type Server_Weapons_FrogHop = { Id: number, At: Vector3, Beat: number }
 export type Server_Weapons_Aim = { Character: number, Pitch: number, Yaw: number }
 export type Server_Abilities_CharacterInstanceId_Type = number
 export type Server_Abilities_EnemyInstanceId_Type = number
@@ -211,12 +206,6 @@ return {
 			},
 		},
 		PlayerSync = {
-		},
-		Defenses = {
-			DataId = {
-			},
-			Vec = {
-			},
 		},
 		Weapons = {
 			Vec = {
@@ -277,16 +266,6 @@ return {
 			},
 		},
 		Economy = {
-			Vec = {
-			},
-		},
-		Defenses = {
-			DataId = {
-			},
-			EnemyInstanceId = {
-			},
-			Player = {
-			},
 			Vec = {
 			},
 		},

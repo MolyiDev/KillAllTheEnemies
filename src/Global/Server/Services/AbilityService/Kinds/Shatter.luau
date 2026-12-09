@@ -1,8 +1,9 @@
--- Shatter: every statue of its Gargoyle's standing as stone gathers itself and throws itself open, firing stone shards
--- at the bodies round it (each shard a body of its own, nearest first; the shards left over land on the floor round
--- it). With no statue standing the Gargoyle throws a few itself: a press always acts. The shards go on the clip's Fire
--- beat (GargoyleCore.Shatter.FIRE), the statues one after another and each one's shards one after another, and each is
--- dealt as it arrives, FLIGHT after it left.
+-- Shatter: the Gargoyle, stone too, and every statue of theirs gather themselves and throw themselves open, firing
+-- stone shards at the bodies round each (each shard a body of its own, nearest first; the shards left over land on
+-- the floor round it). A statue on its plinth throws from there, an awake one (Awakening) from wherever it flies. The
+-- shards go on the clip's Fire beat (GargoyleCore.Shatter.FIRE), the Gargoyle's first, then the statues nearest them
+-- first one after another and each one's shards one after another, and each is dealt as it arrives, FLIGHT after it
+-- left.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Network = require(ServerScriptService.GlobalServer.Network)
@@ -20,13 +21,14 @@ local ShatterTune = GargoyleCore.Shatter
 -- A body is in reach when its feet are no farther over or under the statue's foot than this.
 local HEIGHT = 14
 
--- One volley: who throws it (a statue, or nil for the Gargoyle), from where, with what, when it fires and its first
--- shard lands, and how many of its targets have been dealt.
+-- One volley: who throws it (a statue, or 0 and its Gargoyle's root for the Gargoyle), from where, with what, when it
+-- fires and its first shard lands, and how many of its targets have been dealt.
 type TVolley = {
 	Owner: Player,
 	OwnerId: number,
 	Ability: TData.TAbility,
 	StatueId: number,
+	Root: BasePart,
 	From: Vector3,
 	Shards: number,
 	FireAt: number,
@@ -71,13 +73,27 @@ local function aim(volley: TVolley): { Types.TBody }
 	return targets
 end
 
--- It fires: its targets picked now, every client told where each shard goes (the spare ones at the floor round it).
-local function fire(volley: TVolley)
+-- The floor under `root`, or nil when its character is gone.
+local function feetOf(root: BasePart): Vector3?
+	if not root.Parent then return nil end
+	local at = root.Position
+	local floor = Field.Get().FloorY(at.X, at.Z, at.Y) or at.Y - 3
+	return Vector3.new(at.X, floor, at.Z)
+end
+
+-- It fires from where its thrower is now: its targets picked, every client told where each shard goes (the spare ones
+-- at the floor round it).
+local function fire(volley: TVolley, now: number)
 	volley.HasFired = true
 	if volley.StatueId ~= 0 then
-		-- Broken or woken while it gathered: it throws nothing.
+		-- Broken while it gathered: it throws nothing.
 		local statue = Statues.Get(volley.StatueId)
-		if not statue or not Statues.IsStone(statue) then return end
+		if not statue or not statue.IsDown then return end
+		volley.From = Statues.Where(statue, now)
+	else
+		local feet = feetOf(volley.Root)
+		if not feet then return end
+		volley.From = feet
 	end
 
 	local field = Field.Get()
@@ -114,6 +130,7 @@ local function newVolley(
 		OwnerId = caster.InstanceId,
 		Ability = ability,
 		StatueId = statueId,
+		Root = caster.Root,
 		From = from,
 		Shards = shards,
 		FireAt = fireAt,
@@ -129,35 +146,26 @@ function Shatter.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector3
 	local now = field.Clock()
 	local root = caster.Root.Position
 
+	-- Every statue landed, on its plinth or awake in the air; one still falling throws nothing.
 	table.clear(standing)
 	for _, statue in Statues.Of(caster.Player, mine) do
-		if not Statues.IsStone(statue) then continue end
+		if not statue.IsDown then continue end
 		standing[#standing + 1] = statue
-		away[statue] = (statue.At - root).Magnitude
+		away[statue] = (Statues.Where(statue, now) - root).Magnitude
 	end
 	table.sort(standing, function(a, b)
 		return away[a] < away[b]
 	end)
 	table.clear(away)
 
-	-- In that order, clients play each statue's clip the same STATUE_GAP apart.
+	-- The Gargoyle first, then the statues in that order, each STATUE_GAP after the last (clients play them as far
+	-- apart).
+	newVolley(caster, ability, 0, root, ShatterTune.SELF_SHARDS, now + ShatterTune.FIRE)
 	local ids = table.create(#standing)
 	for order, statue in standing do
 		ids[order] = statue.Id
-		local fireAt = now + ShatterTune.FIRE + (order - 1) * ShatterTune.STATUE_GAP
+		local fireAt = now + ShatterTune.FIRE + order * ShatterTune.STATUE_GAP
 		newVolley(caster, ability, statue.Id, statue.At, ability.Shards or 1, fireAt)
-	end
-
-	if #ids == 0 then
-		local floor = field.FloorY(root.X, root.Z, root.Y) or root.Y - 3
-		newVolley(
-			caster,
-			ability,
-			0,
-			Vector3.new(root.X, floor, root.Z),
-			ShatterTune.SELF_SHARDS,
-			now + ShatterTune.FIRE
-		)
 	end
 	ServerNetworkAbilities.StatuesShatter.FireAll(caster.InstanceId, ids)
 end
@@ -167,7 +175,7 @@ function Shatter.Step(now: number, _: number, _: number)
 		local volley = volleys[index]
 		if not volley.HasFired then
 			if now < volley.FireAt then continue end
-			fire(volley)
+			fire(volley, now)
 		end
 
 		-- Target k's shard left (k - 1) SHARD_GAP after the first: the ones arrived since the last step go as one blow.

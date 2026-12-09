@@ -107,13 +107,19 @@ function RangeCore.IsInside(position: Vector3): boolean
 end
 
 -- What a shot in the range stops on (sightCast): the hall and its door, never a dummy, which is shot by its aim
--- shape. Nil until the hall is in the place.
+-- shape; and the SHOP's room, where the theatre's shows land their effects on its case's floor (the lobby's effects
+-- modules are handed these params once). Nil until the hall is in the place.
 function RangeCore.SightParams(): RaycastParams?
 	local range = findRange()
 	local hall = if range then range:FindFirstChild("Hall") else nil
 	local door = if range then range:FindFirstChild("Door") else nil
 	if not hall then return nil end
-	sightParams.FilterDescendantsInstances = if door then { hall, door } else { hall }
+	local list = { hall }
+	if door then table.insert(list, door) end
+	local buildings = (range :: Instance).Parent:FindFirstChild("Buildings")
+	local shop = if buildings then buildings:FindFirstChild("SHOP") else nil
+	if shop then table.insert(list, shop) end
+	sightParams.FilterDescendantsInstances = list
 	return sightParams
 end
 

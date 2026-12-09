@@ -2,9 +2,9 @@
 -- of its plinth and hunts: it goes for the thickest crowd within the ultimate's Range of its own plinth that no other
 -- awake statue has claimed, flies there when it is far, and swoops onto it feet first, its landing hurting, throwing
 -- up and shoving out every body within Radius. When the Duration is over each flies home and sits back down on its
--- plinth as stone. Casting it makes every statue of its Gargoyle's whole again. Meanwhile Stone Ward is free and drops
--- at once (Empower). With no statue standing, one drops at its Gargoyle's side and wakes as it lands: a press always
--- acts. A statue's moves are the server's; every client draws them from Abilities.Statue* on its own clock
+-- plinth as stone. Casting it makes every statue of its Gargoyle's whole again and brings them up to TOP_UP, the
+-- missing ones dropped round them, so it is worth as much with none out. Meanwhile Stone Ward is free and drops at
+-- once (Empower). A statue's moves are the server's; every client draws them from Abilities.Statue* on its own clock
 -- (GargoyleCore's beats).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -31,9 +31,12 @@ local Tune = table.freeze({
 	CANDIDATES = 24,
 	-- A body is struck when its feet are no farther over or under the spot than this.
 	HEIGHT = 9,
-	-- With no statue standing, the one dropped for it lands this far to its Gargoyle's side, in DROP seconds.
-	SIDE = 7,
+	-- It brings its Gargoyle's statues up to this many: each one missing lands RING studs from them, facing out, DROP
+	-- seconds after the cast and DROP_GAP after the one before; a lone one on their right, more spread evenly round.
+	TOP_UP = 4,
+	RING = 9,
 	DROP = 0.35,
+	DROP_GAP = 0.14,
 	-- A flight takes at least this long.
 	FLY_LEAST = 0.35,
 })
@@ -88,6 +91,7 @@ local function fly(statue: Statues.TStatue, to: Vector3, now: number)
 	statue.Move = "Fly"
 	statue.MoveAt = now
 	statue.MoveUntil = now + seconds
+	statue.AirFrom = statue.Air
 	statue.Air = to
 end
 
@@ -195,30 +199,41 @@ function Awakening.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vecto
 	})
 	empowered[player] = untilAt
 
-	-- Every statue of theirs is whole again, awake or not.
+	-- Every statue of theirs is whole again; those on their plinths wake, one still falling wakes as it lands (Step).
 	local ids = {}
 	for _, statue in Statues.Of(player, mine) do
-		local wardId = statue.WardId
-		if wardId then field.RestoreWard(wardId) end
+		Statues.Restore(statue)
+		if not statue.IsDown then
+			statue.Awakening = ability
+			statue.AwakeUntil = untilAt
+			continue
+		end
 		if not Statues.IsStone(statue) then continue end
 		wake(statue, ability, now, #ids * AwakeTune.STAGGER, untilAt)
 		ids[#ids + 1] = statue.Id
 	end
 	ServerNetworkAbilities.StatuesWoke.FireAll(caster.InstanceId, ids, ability.Duration)
-	if #ids > 0 then return end
 
-	-- None standing: one is dropped at its Gargoyle's side, and wakes as it lands (Step).
+	-- The ones missing crash down round them, and wake as they land (Step).
+	local missing = Tune.TOP_UP - #mine
+	if missing <= 0 then return end
 	local root = caster.Root
-	local side = root.CFrame.RightVector * FLAT
-	local spot = root.Position + (if side.Magnitude > 0.1 then side.Unit else Vector3.xAxis) * Tune.SIDE
-	local floor = field.FloorY(spot.X, spot.Z, spot.Y + 4) or root.Position.Y - 3
 	local look = root.CFrame.LookVector * FLAT
-	local yaw = GargoyleCore.Yaw(if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis)
-	local aimed = Vector3.new(spot.X, floor, spot.Z)
-	local at = field.WardSpot(aimed, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw) or aimed
-	local statue = Statues.Drop(player, caster.InstanceId, StoneWard, at, yaw, now, Tune.DROP)
-	statue.Awakening = ability
-	statue.AwakeUntil = untilAt
+	local ahead = if look.Magnitude > 0.1 then look.Unit else Vector3.zAxis
+	local ward = Statues.WardOf(player) or StoneWard
+	for index = 1, missing do
+		local turn = if missing == 1 then math.pi / 2 else (index - 0.5) / missing * 2 * math.pi
+		local way = CFrame.fromAxisAngle(Vector3.yAxis, -turn):VectorToWorldSpace(ahead)
+		local spot = root.Position + way * Tune.RING
+		local floor = field.FloorY(spot.X, spot.Z, spot.Y + 4) or root.Position.Y - 3
+		local yaw = GargoyleCore.Yaw(way)
+		local aimed = Vector3.new(spot.X, floor, spot.Z)
+		local at = field.WardSpot(aimed, GargoyleCore.HALF, GargoyleCore.OUTLINE, yaw) or aimed
+		local drop = Tune.DROP + (index - 1) * Tune.DROP_GAP
+		local statue = Statues.Drop(player, caster.InstanceId, ward, at, yaw, now, drop)
+		statue.Awakening = ability
+		statue.AwakeUntil = untilAt
+	end
 end
 
 function Awakening.Step(now: number, _: number, _: number)

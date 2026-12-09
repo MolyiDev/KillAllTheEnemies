@@ -33,6 +33,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parts)
+local Backdrop = require(script.Backdrop)
 local Popup = require(script.Popup)
 local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
@@ -197,6 +198,36 @@ function ShopController.Owns(name: string): boolean
 	return state.Owned()[name] == true
 end
 
+-- Offer `name`'s accent and picture (an EIcons name), as its card is drawn; nil for no offer of that name.
+function ShopController.LookOf(name: string): { Accent: Color3, Picture: string }?
+	return Parts.LOOKS[name]
+end
+
+-- Offer `name`'s card face (its theme's ground, light and moving pieces, as the shop's card draws it) `size` px, with
+-- what is on show standing at `center`, moving while `isActive` says: layers for a frame inside a vide scope (the
+-- lobby theatre's backdrop and marquee). Empty for no offer of that name.
+function ShopController.Face(name: string, size: Vector2, center: Vector2, isActive: () -> boolean): { Instance }
+	local offer = ShopCore.ByName[name]
+	local look = Parts.LOOKS[name]
+	if not offer or not look then return {} end
+	return Backdrop.Build({
+		Look = "Themes",
+		Offer = name,
+		Section = offer.Section,
+		Accent = function()
+			return look.Accent
+		end,
+		Size = size,
+		Edge = 0,
+		Shown = function()
+			return 1
+		end,
+		IsActive = isActive,
+		Center = center,
+		IsCentered = true,
+	})
+end
+
 -- Whether the offer card is up over another screen. Reads a vide source.
 function ShopController.IsPopupUp(): boolean
 	return state.IsPopupUp()
@@ -332,7 +363,7 @@ end
 -- Shows the Plus card of gun `gunId`, one Roblox Plus members get free: GET PLUS under it, or CLAIM FREE for a member,
 -- which calls `claim`.
 function ShopController.ShowPlus(gunId: number, claim: () -> ())
-	local gun = DataCore.Guns.ById[gunId]
+	local gun = DataCore.Weapons.ById[gunId]
 	if not gun or not gun.IsPlus then return end
 	plusClaim = claim
 	openPopup(Popup.PlusKey(gunId))
@@ -426,7 +457,9 @@ local actions: Types.TShopActions = {
 	end,
 	OpenGift = function(name: string)
 		local offer = ShopCore.ByName[name]
-		if not offer or offer.GiftProductId == 0 or (offer.IsRandomItem and state.IsRestricted()) then
+		-- A bundle holding spins or brews may not be bought for somebody else where random items are restricted.
+		local isRandom = offer ~= nil and (offer.IsRandomItem or ShopCore.HasRandomContent(offer))
+		if not offer or offer.GiftProductId == 0 or (isRandom and state.IsRestricted()) then
 			refuse(name)
 			return
 		end
@@ -704,7 +737,7 @@ local function step(now: number)
 		if not popupPlayed.Land and since >= Popup.LAND_AT then
 			popupPlayed.Land = true
 			local gunId = Popup.GunOf(key :: string)
-			local gun = if gunId then DataCore.Guns.ById[gunId] else nil
+			local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
 			SoundsCore.PlayUINamed(
 				"UI.UpgradePick",
 				if gun then REVEALS[gun.Rarity] or "RevealEpic" else "RevealLegendary"
@@ -796,7 +829,7 @@ local function popupKeys(): { string }
 	for _, offer in ShopCore.OFFERS do
 		if Popup.CanShow(offer.Name) then table.insert(keys, offer.Name) end
 	end
-	for _, gun in DataCore.Guns.All do
+	for _, gun in DataCore.Weapons.All do
 		if gun.IsPlus then table.insert(keys, Popup.PlusKey(gun.Id)) end
 	end
 

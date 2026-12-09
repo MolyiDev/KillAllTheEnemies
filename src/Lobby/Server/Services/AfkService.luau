@@ -12,6 +12,7 @@ local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local LobbyService = require(script.Parent.LobbyService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
@@ -58,7 +59,7 @@ function AfkService.SendSession(player: Player)
 	local session = sessions[player]
 	if not session or not session.IsLoaded then return end
 	local now = os.clock()
-	local gems, xp = AfkCore.Payout(rates, player.MembershipType == Enum.MembershipType.Premium)
+	local gems, xp = AfkCore.Payout(rates, ShopService.IsPremium(player))
 	ServerNetworkAfk.Session.Fire(
 		player,
 		math.floor(now - session.StartedAt),
@@ -88,7 +89,7 @@ local function carriedOver(player: Player): (number, number, number)
 end
 
 local function pay(player: Player, session: TSession)
-	local gems, xp = AfkCore.Payout(rates, player.MembershipType == Enum.MembershipType.Premium)
+	local gems, xp = AfkCore.Payout(rates, ShopService.IsPremium(player))
 	local isPaid = DatabaseService.Update(player, function(profile)
 		profile.Gems += gems
 		profile.Xp += xp

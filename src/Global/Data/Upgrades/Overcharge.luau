@@ -7,6 +7,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local data: TData.TUpgrade = {
 	Id = EUpgradesIds.Overcharge,
 	Name = "Overcharge",
+	Enabled = true,
 	Icon = EIcons.UpgradeOvercharge,
 	Value = 0.1,
 	MaxLevel = 5,

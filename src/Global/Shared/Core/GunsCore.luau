@@ -47,7 +47,9 @@ local lineDistances: { number } = {}
 -- geometry on each shot (Client/Utils/crossbowAction), the Flare Gun's `Tube`, `Shell` and `Lanyard` are posed together
 -- too (Client/Utils/flareAction: the shell rides the dropped barrel), the Shark Launcher's `Ram`, `Shark`, `SharkJaw`
 -- and `SharkTail` too (Client/Utils/sharkAction: the jaw and tail ride the shark; each shark piece's black twin,
--- `<Piece>Black`, shown in its place while the giant is next), the others work on each shot
+-- `<Piece>Black`, shown in its place while the giant is next), the Frog Launcher's `Frog` and `FrogJaw` too
+-- (Client/Utils/frogAction: the jaw rides the toad; each with its purple twin, `<Piece>Bull`, shown while the bullfrog is
+-- next; its `Ram` is the shark's name), the others work on each shot
 -- (Client/Utils/gunAction).
 GunsCore.PIECES = table.freeze({
 	"Slide",
@@ -88,6 +90,10 @@ GunsCore.PIECES = table.freeze({
 	"SharkBlack",
 	"SharkJawBlack",
 	"SharkTailBlack",
+	"Frog",
+	"FrogJaw",
+	"FrogBull",
+	"FrogJawBull",
 })
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
@@ -193,7 +199,7 @@ function GunsCore.ToolName(gun: TData.TGun): string
 	return if gun.Skin then `{gun.Name} ({gun.Skin})` else gun.Name
 end
 
-for _, gun in DataCore.Guns.All do
+for _, gun in DataCore.Weapons.Every do
 	byName[gun.Name] = gun
 	local looks = {}
 	skinned[gun] = looks

@@ -114,13 +114,15 @@ Controls.Hand = Hand.Track
 -- His slider: a pale track, the pink fill, a white knob and the value at its right end. `counted` is 0 to 1 as the
 -- row is dealt in, so the fill and the number run up to the value; `props` places the track's middle. `isPicked` is
 -- whether the pad's selection is on its row: the knob grows as under the hand. The pad never stands on the slider
--- itself: its row is the stop, and the pad's left and right move it (SettingsController).
+-- itself: its row is the stop, and the pad's left and right move it (SettingsController). `hasValue` false leaves the
+-- value out, for a row that writes it in a field of its own (the locker's ADJUST).
 function Controls.Slider(
 	row: Types.TVolumeRow,
 	actions: Types.TActions,
 	counted: () -> number,
 	props: { [any]: any },
-	isPicked: () -> boolean
+	isPicked: () -> boolean,
+	hasValue: boolean?
 ): TextButton
 	local isHovered = source(false)
 	local track: Frame? = nil
@@ -271,6 +273,7 @@ function Controls.Slider(
 			TextSize = Layout.VALUE_SIZE,
 			TextColor3 = Palette.White,
 			TextXAlignment = Enum.TextXAlignment.Right,
+			Visible = hasValue ~= false,
 			Text = function()
 				return tostring(shown())
 			end,

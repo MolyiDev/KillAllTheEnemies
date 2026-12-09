@@ -329,6 +329,11 @@ function Silent.New(spec: TSpec): { [string]: any }
 			Sized = function(size: number): number
 				return size
 			end,
+			-- A blow on the floor (the flourish's plant): of it a viewport draws only the floor it breaks.
+			Blow = function(blow)
+				local floor = blow.At * FLAT
+				real.minotaurFx.BreakFloor(blow, floor, floorColor, rubble)
+			end,
 		},
 		roarPose = spec.roarPose,
 	}

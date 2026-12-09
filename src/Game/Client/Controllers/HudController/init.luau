@@ -19,7 +19,6 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local BossController = require(script.Parent.BossController)
 local CoinsController = require(script.Parent.CoinsController)
-local DefensePlacementController = require(script.Parent.DefensePlacementController)
 local DownedController = require(script.Parent.DownedController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local EnemiesController = require(script.Parent.EnemiesController)
@@ -94,7 +93,6 @@ local LocalPlayer = Players.LocalPlayer
 local ServerNetworkQuests = NetworkMeta.Server.Quests
 local ClientNetworkCharacters = Network.Client.Characters
 local ENEMIES = DataCore.Enemies.ById
-local DEFENSES = DataCore.Defenses.ById
 -- Everybody's class until the server says otherwise.
 local DEFAULT_CLASS: TData.TClass = AbilitiesCore.ClassOf(nil)
 local source = vide.source
@@ -160,21 +158,6 @@ local Tune = table.freeze({
 local HUD_DISPLAY_ORDERS = table.freeze({ Base = -2, Live = -1, Top = 0, Squad = 12 })
 
 local HudController = {}
-
-local defenses = table.create(#DataCore.Defenses.All)
-for index, data in DataCore.Defenses.All do
-	defenses[index] = {
-		Key = DefensePlacementController.KEYS[index],
-		Name = data.Name,
-		Cost = data.Cost,
-		Limit = data.MaxPerPlayer,
-		DataId = data.Id,
-		Count = source(0),
-		IsPlacing = source(false),
-		PlacedAt = source(-math.huge),
-		DeniedAt = source(-math.huge),
-	}
-end
 
 -- The class is the run's, known before the HUD is built (AbilityController starts on the default until the server
 -- says otherwise).
@@ -286,7 +269,6 @@ local state: Types.THudState = {
 	Vignette = source(0),
 	VignetteColor = source(Theme.Color.Hurt),
 	Shock = source(0),
-	Defenses = defenses,
 	Squad = source(table.freeze({}) :: { Types.TSquadMember }),
 	IsSquadOpen = source(false),
 	SquadToggledAt = source(-math.huge),
@@ -371,7 +353,6 @@ local state: Types.THudState = {
 	CanQuickRevive = EProducts.QuickRevive ~= 0,
 	Keys = table.freeze({
 		Skip = KeybindsController.Key(MatchController.SKIP_ACTION, EKeybindsPlatform.PC),
-		Turn = DefensePlacementController.TURN_KEY,
 		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.PC),
 		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.PC),
 		Gun = KeybindsController.Key(EKeybinds.GunOne, EKeybindsPlatform.PC),
@@ -730,15 +711,6 @@ local function updateHealth(now: number, dt: number)
 	state.IsHealPrompted(
 		MatchController.IsRunning and not isNuke and not isDown and maxHealth > 0 and share < Tune.HEAL_PROMPT_SHARE
 	)
-end
-
-local function updateDefenses(now: number)
-	for _, defense in defenses do
-		local count = DefensePlacementController.Owned[defense.DataId] or 0
-		if count > defense.Count() then stamp(defense.PlacedAt, now) end
-		defense.Count(count)
-		defense.IsPlacing(DefensePlacementController.PlacingId == defense.DataId)
-	end
 end
 
 -- Stamps one of the weapon card's gestures. Every one is over within Timing.TOTAL, and stamp keeps Now ticking at
@@ -1168,7 +1140,6 @@ local function update(dt: number)
 	updateWallet(now, dt)
 	updateVital(now)
 	updateHealth(now, dt)
-	updateDefenses(now)
 	updateGun(now, updateWeapon(now))
 	if chargeFlight then chargeFlight.Step(now) end
 	updateAbilities(now, gameNow)
@@ -1217,20 +1188,6 @@ local actions: Types.TActions = {
 	VoteStart = MatchController.VoteStart,
 	ToggleAutoSkip = function()
 		MatchController.SetAutoSkip(not ProfileController.IsAutoSkip)
-	end,
-	PlaceDefense = function(dataId: number)
-		local data = DEFENSES[dataId]
-		if not data then return end
-		if DefensePlacementController.PlacingId ~= dataId and MatchController.Gold < data.Cost then
-			local now = UiClock.Now()
-			goldDeniedAt = now
-			for _, defense in defenses do
-				if defense.DataId == dataId then stamp(defense.DeniedAt, now) end
-			end
-			return
-		end
-
-		DefensePlacementController.Begin(dataId)
 	end,
 	UpgradeWeapon = WeaponRunController.Upgrade,
 	UpgradeHealth = HealthController.Upgrade,

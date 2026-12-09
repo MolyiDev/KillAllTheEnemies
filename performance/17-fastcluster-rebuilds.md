@@ -134,6 +134,12 @@ an option for a player's body. Moving what glows out of the model is.
 - **First person:** the Humanoid holds only the arms, in an `Arms` Model.
 - **Statues:** their glow is a PointLight. Every Bone is added before parenting.
 - **Enemy rigs:** parked and reused. The arrival's fade is to be replaced by a climb out of the ground (Plan.md).
+- **The lobby's stage copy (2026-12-08):** the classes, equipment and cosmetics screens' avatar copy kept its worn
+  pieces in an `Equipment` folder inside the copy, so inside its Humanoid's model. The Phylactery's flame flickers by
+  writing its `Handle.Size` every frame, and that rebuilt the whole dressed copy every frame the screen was up: 123
+  of 132 frames, ~2.2 ms each. Moved beside the copy live: 131 to 9 rebuilds in 132 frames, the pieces still welded.
+  The folder now lives beside the copy (`classAvatar.WornFolder`, the copy's `wornLooks` folder): 0 rebuilds in 132
+  frames, on the classes tab and with a second class's copy waiting hidden (control, the folder put back: 33).
 - **Left as measured:**
   - The ViewportFrame stages (0.38 ms a glow write while a screen is up).
   - The Decoy's resizes (~0.3 ms: it strips the worn pieces first and keeps the Humanoid for the clothes).

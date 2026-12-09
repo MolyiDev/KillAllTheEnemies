@@ -8,6 +8,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.FossilGuard,
 	Name = "Fossil Guard",
+	Enabled = true,
 	Description = "Old bones the Skeleton T-Rex calls up from the ground. While they stand, its shield holds.",
 	ModelName = "Revenant",
 	AnimationSet = "MonsterR6",
