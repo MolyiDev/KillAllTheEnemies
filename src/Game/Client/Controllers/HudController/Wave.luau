@@ -100,6 +100,8 @@ local Timing = table.freeze({
 	PUNCH = 0.3,
 	-- A paused rest's number breathes this slowly.
 	BREATH = 1.6,
+	-- An event's bar stepping down out of the square's way as a countdown starts (ahead of COUNT_IN_DELAY).
+	DROP = 0.28,
 })
 
 -- The countdown's last seconds each send a ring out.
@@ -109,6 +111,9 @@ local RING_LINE = 3
 local RING_REACH = 20
 -- The countdown's ring stops 2 px short of the NEXT WAVE IN plate above it.
 local COUNT_RING_REACH = Layout.COUNT_GAP - RING_LINE - 2
+-- An event's bar stands this far under the countdown's square (clear of its ring), so this far lower than its place.
+local EVENT_GAP = 18
+local COUNTING_DROP = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP + Layout.COUNT + EVENT_GAP - BossBar.TOP
 
 local Wave = {}
 
@@ -155,7 +160,8 @@ end
 
 -- ============================== The plate ==============================
 
-local function plate(state: Types.THudState): { Instance }
+-- The plate and its countdown square, and how far an event's bar standing through the countdown is lowered (BossBar).
+local function plate(state: Types.THudState): ({ Instance }, () -> number)
 	local phase = state.Phase
 	local since = function(seconds: number, delay: number?): number
 		return Progress(state.Now(), state.PhaseAt(), seconds, delay)
@@ -333,7 +339,7 @@ local function plate(state: Types.THudState): { Instance }
 	end
 
 	local countTop = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP
-	local plateFrame = Panel({ Brackets = true }, {
+	local plateFrame = Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Plate",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, Layout.TOP),
@@ -514,7 +520,21 @@ local function plate(state: Types.THudState): { Instance }
 		end),
 	})
 
-	return { plateFrame, countdown }
+	-- An event's bar stands through the countdown, under the square: it steps down ahead of the square as a countdown
+	-- starts, and as the wave starts it rides the square's swell and follows it up into the plate. Derived: it reads the
+	-- clock all fight long, and what reads it is worked out again only when it moves.
+	local eventDrop = derive(function(): number
+		if isCounting() then
+			if not isFromFight() then return COUNTING_DROP end
+			return COUNTING_DROP * Motion.Decelerate(since(Timing.DROP))
+		end
+		if phase() ~= "Fighting" or not isFromPrep() then return 0 end
+		local square = count()
+		local centre = Lerp(countTop + Layout.COUNT / 2, Layout.TOP + Layout.PREP_PLATE.Y / 2, square.Y)
+		return math.max(centre + Layout.COUNT / 2 * square.X + EVENT_GAP - BossBar.TOP, 0)
+	end)
+
+	return { plateFrame, countdown }, eventDrop
 end
 
 -- ============================== Skip ==============================
@@ -779,15 +799,25 @@ local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
 	})
 end
 
-function Wave.Build(state: Types.THudState, actions: Types.TActions): Frame
+-- Returns the top of the screen, and for the banners under it (Announce): how far an event's bar stands lowered, the
+-- bar's bottom edge now, and the highest a piece may stand clear of the countdown's square (px at 1080 from the top).
+function Wave.Build(state: Types.THudState, actions: Types.TActions): (Frame, () -> number, () -> number, () -> number)
+	local plateParts, eventDrop = plate(state)
+	local bossWindow, barDrop, barBottom = BossBar.Build(state, eventDrop)
+	local clearOfSquare = derive(function(): number
+		return BossBar.TOP + eventDrop()
+	end)
 	return create("Frame")({
 		Name = "Wave",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		plate(state),
-		BossBar.Build(state),
+		plateParts,
+		bossWindow,
 		skipBlock(state, actions),
-	})
+	}),
+		barDrop,
+		barBottom,
+		clearOfSquare
 end
 
 return Wave

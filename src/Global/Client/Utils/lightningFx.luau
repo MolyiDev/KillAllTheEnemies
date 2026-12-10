@@ -108,7 +108,7 @@ local Tune = table.freeze({
 	SKY_FORKS = NumberRange.new(5, 7),
 	SKY_FORK_LENGTH = NumberRange.new(3, 7),
 	SKY_FORK_WIDTH = 1.8,
-	SKY_LIGHT = 3,
+	SKY_LIGHT = 1.7,
 	SKY_LIGHT_RANGE = 30,
 	-- The strike's burst is drawn for this reach (make_lightning_effects_rbxmx.py's REACH) and grown to the gun's.
 	THUNDER_DRAWN = 10,
@@ -122,8 +122,8 @@ local Tune = table.freeze({
 	GATHER_REACH = 2.2,
 	-- A blink of light where a strike lands and at the crystal, near the camera only.
 	LIGHT_COLOR = Color3.fromRGB(190, 150, 255),
-	LIGHT_RANGE = 8,
-	LIGHT_BRIGHTNESS = 1,
+	LIGHT_RANGE = 12,
+	LIGHT_BRIGHTNESS = 0.28,
 	LIGHT_SECONDS = 0.07,
 	LIGHT_NEAR = 120,
 	LIGHTS = 6,

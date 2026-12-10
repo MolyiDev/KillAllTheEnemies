@@ -9,6 +9,9 @@ return table.freeze({
 	FossilGuard = 6,
 	EggSac = 7,
 	Spiderling = 8,
+	GoldZombie = 9,
+	GemZombie = 10,
+	CursedTotem = 11,
 	TRex = 101,
 	SpiderQueen = 102,
 })

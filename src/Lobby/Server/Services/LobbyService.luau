@@ -104,10 +104,12 @@ local heldRoot: { [Player]: BasePart } = {}
 local arrivingUntil: { [Player]: number } = {}
 -- The last refusal sent per player, so standing on a pad he cannot join tells him once rather than every poll.
 local refusalSent: { [Player]: TPad } = {}
--- player -> host UserId -> friends. Filled asynchronously: IsFriendsWithAsync is a web call, so each pair is fetched
--- once, and the poll every 0.2 s waits on the one fetch in flight.
+-- player -> other UserId -> friends (a pad's host, the rest of its party). Filled asynchronously: IsFriendsWithAsync is
+-- a web call, so each pair is fetched once, and the poll every 0.2 s waits on the one fetch in flight.
 local friendsOf: { [Player]: { [number]: boolean } } = {}
 local friendFetching: { [Player]: { [number]: boolean } } = {}
+-- The count last sent to each player on a pad (PadFriends), cleared as they leave it so the next pad sends its own.
+local friendsSent: { [Player]: number } = {}
 local pollAccumulator = 0
 -- The invites each player holds, by the pad they came from.
 local invitesTo: { [Player]: { [TPad]: TInvite } } = {}
@@ -185,8 +187,8 @@ local function shortenIfFull(pad: TPad)
 	pad.EndsAt = if pad.EndsAt then math.min(pad.EndsAt, fullEndsAt) else fullEndsAt
 end
 
--- nil while the answer is still being fetched.
-local function isFriendOfHost(player: Player, host: Player): boolean?
+-- nil while the answer is still being fetched. A friendship goes both ways, so one answer serves the other player too.
+local function isFriendOf(player: Player, other: Player): boolean?
 	local known = friendsOf[player]
 	if not known then
 		known = {}
@@ -199,16 +201,19 @@ local function isFriendOfHost(player: Player, host: Player): boolean?
 		friendFetching[player] = fetching
 	end
 
-	local hostId = host.UserId
-	local cached = known[hostId]
+	local otherId = other.UserId
+	local cached = known[otherId]
 	if cached ~= nil then return cached end
-	if fetching[hostId] then return nil end
+	if fetching[otherId] then return nil end
 
-	fetching[hostId] = true
+	fetching[otherId] = true
 	task.spawn(function()
-		local ok, result = pcall(player.IsFriendsWithAsync, player, hostId)
-		fetching[hostId] = nil
-		known[hostId] = ok and result == true
+		local ok, result = pcall(player.IsFriendsWithAsync, player, otherId)
+		local isFriend = ok and result == true
+		fetching[otherId] = nil
+		known[otherId] = isFriend
+		local theirs = friendsOf[other]
+		if ok and theirs then theirs[player.UserId] = isFriend end
 	end)
 
 	return nil
@@ -229,12 +234,27 @@ local function canJoin(player: Player, pad: TPad, isInvited: boolean?): (boolean
 
 	local host = pad.Host
 	if pad.IsFriendsOnly and host and host ~= player and not isInvited then
-		local isFriend = isFriendOfHost(player, host)
+		local isFriend = isFriendOf(player, host)
 		if isFriend == nil then return false, 0 end
 		if not isFriend then return false, ERefusal.FriendsOnly end
 	end
 
 	return true, 0
+end
+
+-- Each member's friends among the rest of the party, sent as it changes. A friendship still being fetched counts as
+-- none until its answer comes, and the poll sends it then.
+local function sendFriends(pad: TPad)
+	for _, member in pad.Members do
+		local count = 0
+		for _, other in pad.Members do
+			if other == member or not isFriendOf(member, other) then continue end
+			count += 1
+		end
+		if friendsSent[member] == count then continue end
+		friendsSent[member] = count
+		ServerNetworkLobby.PadFriends.Fire(member, count)
+	end
 end
 
 local function getRoot(player: Player): BasePart?
@@ -347,6 +367,7 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	-- Empty shows the queue screen (EXIT, the countdown) for a moment before the host's party screen.
 	sendState(pad)
 	ServerNetworkLobby.PadJoined.Fire(player, pad.Index)
+	sendFriends(pad)
 end
 
 function LobbyService.Leave(player: Player)
@@ -354,6 +375,7 @@ function LobbyService.Leave(player: Player)
 	if not pad then return end
 	padOfPlayer[player] = nil
 	arrivingUntil[player] = nil
+	friendsSent[player] = nil
 	pad.Spots[player] = nil
 	local index = table.find(pad.Members, player)
 	if index then table.remove(pad.Members, index) end
@@ -368,6 +390,7 @@ function LobbyService.Leave(player: Player)
 	release(player, pad)
 	if player.Parent then ServerNetworkLobby.PadJoined.Fire(player, 0) end
 	sendState(pad)
+	sendFriends(pad)
 end
 
 -- The map's best wave at each difficulty, in MapsCore.DIFFICULTIES order and held to the wire's u16.
@@ -498,6 +521,7 @@ local function poll()
 	end
 
 	for _, pad in pads do
+		sendFriends(pad)
 		local releaseAt = pad.ReleaseAt
 		if releaseAt and now >= releaseAt then
 			-- Leave takes each off the members list, and the last one resets the pad.

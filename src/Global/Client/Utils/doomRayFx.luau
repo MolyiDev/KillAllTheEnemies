@@ -97,9 +97,9 @@ local Tune = table.freeze({
 	HUSH_SHELL = Color3.fromRGB(30, 12, 70),
 	SHOT_WHITE = 0.06,
 	-- Its light: up to LIGHT bright and LIGHT_RANGE studs by the end of the charge, LIGHT_FIRED the frame it fires.
-	LIGHT = 3.5,
+	LIGHT = 0.52,
 	LIGHT_RANGE = 26,
-	LIGHT_FIRED = 9,
+	LIGHT_FIRED = 0.8,
 	-- The charge steps at these seconds: each opens the next circle across the aim.
 	NOTCHES = { 0.75, 1.3, 1.85 },
 	-- The circle under the Lich: FLOOR studs across from FLOOR_AT, a smaller one turning against it inside from
@@ -262,7 +262,7 @@ local Tune = table.freeze({
 	BRICKS = 4,
 	FOOT_EVERY = 0.14,
 	HIT_PROBE = 6,
-	HIT_LIGHT = 5,
+	HIT_LIGHT = 0.5,
 	HIT_LIGHT_RANGE = 30,
 	FLICKER = 0.25,
 	LAND = {

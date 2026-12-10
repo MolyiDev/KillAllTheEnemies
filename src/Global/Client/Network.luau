@@ -314,6 +314,16 @@ Queue.Reliable[161] = table.create(256)
 Queue.Reliable[162] = table.create(256)
 Queue.Reliable[163] = table.create(256)
 Queue.Reliable[164] = table.create(256)
+Queue.Reliable[165] = table.create(256)
+Queue.Reliable[166] = table.create(256)
+Queue.Reliable[167] = table.create(256)
+Queue.Reliable[168] = table.create(256)
+Queue.Reliable[169] = table.create(256)
+Queue.Reliable[170] = table.create(256)
+Queue.Reliable[171] = table.create(256)
+Queue.Reliable[172] = table.create(256)
+Queue.Reliable[173] = table.create(256)
+Queue.Reliable[174] = table.create(256)
 export type Client_Characters_CharacterInstanceId_Type = number
 export type Client_Characters_Player_Type = Player
 export type Client_Weapons_Vec_Type = Vector3
@@ -357,6 +367,10 @@ export type Server_Cutscenes_Player_Type = Player
 export type Server_Rest_Player_Type = Player
 export type Server_Tricks_CharacterInstanceId_Type = number
 export type Server_Tricks_Vec_Type = Vector3
+export type Server_Events_EnemyInstanceId_Type = number
+export type Server_Events_DataId_Type = number
+export type Server_Events_Player_Type = Player
+export type Server_Events_Vec_Type = Vector3
 function SerdesFunctions.Client_Game_WriteEVENT_GameLoaded(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
@@ -3042,6 +3056,146 @@ function SerdesFunctions.Server_Tricks_ReadEVENT_Charged(): (number, number)
 	return Value1, Value2
 end
 
+function SerdesFunctions.Server_Events_ReadEVENT_TreasureStarted(): (number, number, number, number)
+	-- Read BLOCK: 10 bytes
+	local BLOCK_START = Read(10)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 8)
+	return Value1, Value2, Value3, Value4
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill(): (number, Vector3, Player, number)
+	-- Read BLOCK: 16 bytes
+	local BLOCK_START = Read(16)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 6)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 10)
+	local Value2 = Vector3.new(X, Y, Z)
+	RecieveInstanceCursor += 1
+	local Value3 = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value3) ~= "Instance" then error(`Expected an Instance, got {typeof(Value3)} instead.`) end
+	if not Value3:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value3.ClassName}" instead.`) end
+	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 14)
+	return Value1, Value2, Value3, Value4
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TreasureDigging(): (number, number)
+	-- Read BLOCK: 6 bytes
+	local BLOCK_START = Read(6)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
+	return Value1, Value2
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TreasureEnded(): (number, number, number, Vector3, number)
+	-- Read BLOCK: 19 bytes
+	local BLOCK_START = Read(19)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 4)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 5)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 9)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 13)
+	local Value4 = Vector3.new(X, Y, Z)
+	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 17)
+	return Value1, Value2, Value3, Value4, Value5
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TreasureShares(): (number, number, number, number, number, number, number, number, number, number)
+	-- Read BLOCK: 40 bytes
+	local BLOCK_START = Read(40)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readf64(RecieveBuffer, BLOCK_START + 6)
+	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 14)
+	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 18)
+	local Value6 = buffer.readf64(RecieveBuffer, BLOCK_START + 20)
+	local Value7 = buffer.readf32(RecieveBuffer, BLOCK_START + 28)
+	local Value8 = buffer.readu16(RecieveBuffer, BLOCK_START + 32)
+	local Value9 = buffer.readf32(RecieveBuffer, BLOCK_START + 34)
+	local Value10 = buffer.readu16(RecieveBuffer, BLOCK_START + 38)
+	return Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TotemFalling(): (Vector3, number, number)
+	-- Read BLOCK: 20 bytes
+	local BLOCK_START = Read(20)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
+	local Value1 = Vector3.new(X, Y, Z)
+	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 12)
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 16)
+	return Value1, Value2, Value3
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TotemLanded(): (number, Vector3, number, number)
+	-- Read BLOCK: 22 bytes
+	local BLOCK_START = Read(22)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 6)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 10)
+	local Value2 = Vector3.new(X, Y, Z)
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 14)
+	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 18)
+	return Value1, Value2, Value3, Value4
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TotemRaised(): (number, { number }, number)
+	-- Read BLOCK: 8 bytes
+	local BLOCK_START = Read(8)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	-- START ARRAY
+	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
+	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
+	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
+	local Value2 = table.create(Length)
+		-- Read BLOCK: 2 bytes
+	local ARRAY_START_1 = Read(2 * Length)
+	for Index = 1, Length do
+		-- Read 2
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 2
+		local Item_1 = buffer.readu16(RecieveBuffer, OPERATION_OFFSET_0)
+		table.insert(Value2, Item_1)
+	end
+	-- END ARRAY
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	return Value1, Value2, Value3
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TotemShares(): (number, number, number, number, number, number, number, number, number)
+	-- Read BLOCK: 36 bytes
+	local BLOCK_START = Read(36)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
+	local Value3 = buffer.readf64(RecieveBuffer, BLOCK_START + 6)
+	local Value4 = buffer.readf32(RecieveBuffer, BLOCK_START + 14)
+	local Value5 = buffer.readu16(RecieveBuffer, BLOCK_START + 18)
+	local Value6 = buffer.readf64(RecieveBuffer, BLOCK_START + 20)
+	local Value7 = buffer.readf32(RecieveBuffer, BLOCK_START + 28)
+	local Value8 = buffer.readu16(RecieveBuffer, BLOCK_START + 32)
+	local Value9 = buffer.readu16(RecieveBuffer, BLOCK_START + 34)
+	return Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9
+end
+
+function SerdesFunctions.Server_Events_ReadEVENT_TotemEnded(): (number, number, Vector3, number)
+	-- Read BLOCK: 17 bytes
+	local BLOCK_START = Read(17)
+	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 3)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 7)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 11)
+	local Value3 = Vector3.new(X, Y, Z)
+	local Value4 = buffer.readu16(RecieveBuffer, BLOCK_START + 15)
+	return Value1, Value2, Value3, Value4
+end
+
 if not RunService:IsRunning() then
 	local NOOP = function() end
 	local Returns = table.freeze({
@@ -3705,6 +3859,46 @@ if not RunService:IsRunning() then
 				On = NOOP
 			},
 			Charged = {
+				On = NOOP
+			},
+		},
+		Events = {
+			EnemyInstanceId = {
+			},
+			DataId = {
+			},
+			Player = {
+			},
+			Vec = {
+			},
+			TreasureStarted = {
+				On = NOOP
+			},
+			TreasureSpill = {
+				On = NOOP
+			},
+			TreasureDigging = {
+				On = NOOP
+			},
+			TreasureEnded = {
+				On = NOOP
+			},
+			TreasureShares = {
+				On = NOOP
+			},
+			TotemFalling = {
+				On = NOOP
+			},
+			TotemLanded = {
+				On = NOOP
+			},
+			TotemRaised = {
+				On = NOOP
+			},
+			TotemShares = {
+				On = NOOP
+			},
+			TotemEnded = {
 				On = NOOP
 			},
 		},
@@ -5150,6 +5344,106 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 					warn("[Blink]: Event queue of \"Charged\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[164], {Value1, Value2} :: {any})
+			end
+		elseif Index == 165 then
+			local Value1: number, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureStarted()
+			if Events.Reliable[165] ~= nil then
+				task.spawn(Events.Reliable[165], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[165] > 256 then
+					warn("[Blink]: Event queue of \"TreasureStarted\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[165], {Value1, Value2, Value3, Value4} :: {any})
+			end
+		elseif Index == 166 then
+			local Value1: number, Value2: Vector3, Value3: Player, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill()
+			if Events.Reliable[166] ~= nil then
+				task.spawn(Events.Reliable[166], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[166] > 256 then
+					warn("[Blink]: Event queue of \"TreasureSpill\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[166], {Value1, Value2, Value3, Value4} :: {any})
+			end
+		elseif Index == 167 then
+			local Value1: number, Value2: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureDigging()
+			if Events.Reliable[167] ~= nil then
+				task.spawn(Events.Reliable[167], Value1, Value2)
+			else
+				if #Queue.Reliable[167] > 256 then
+					warn("[Blink]: Event queue of \"TreasureDigging\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[167], {Value1, Value2} :: {any})
+			end
+		elseif Index == 168 then
+			local Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureEnded()
+			if Events.Reliable[168] ~= nil then
+				task.spawn(Events.Reliable[168], Value1, Value2, Value3, Value4, Value5)
+			else
+				if #Queue.Reliable[168] > 256 then
+					warn("[Blink]: Event queue of \"TreasureEnded\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[168], {Value1, Value2, Value3, Value4, Value5} :: {any})
+			end
+		elseif Index == 169 then
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureShares()
+			if Events.Reliable[169] ~= nil then
+				task.spawn(Events.Reliable[169], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10)
+			else
+				if #Queue.Reliable[169] > 256 then
+					warn("[Blink]: Event queue of \"TreasureShares\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[169], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10} :: {any})
+			end
+		elseif Index == 170 then
+			local Value1: Vector3, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemFalling()
+			if Events.Reliable[170] ~= nil then
+				task.spawn(Events.Reliable[170], Value1, Value2, Value3)
+			else
+				if #Queue.Reliable[170] > 256 then
+					warn("[Blink]: Event queue of \"TotemFalling\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[170], {Value1, Value2, Value3} :: {any})
+			end
+		elseif Index == 171 then
+			local Value1: number, Value2: Vector3, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemLanded()
+			if Events.Reliable[171] ~= nil then
+				task.spawn(Events.Reliable[171], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[171] > 256 then
+					warn("[Blink]: Event queue of \"TotemLanded\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[171], {Value1, Value2, Value3, Value4} :: {any})
+			end
+		elseif Index == 172 then
+			local Value1: number, Value2: { number }, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemRaised()
+			if Events.Reliable[172] ~= nil then
+				task.spawn(Events.Reliable[172], Value1, Value2, Value3)
+			else
+				if #Queue.Reliable[172] > 256 then
+					warn("[Blink]: Event queue of \"TotemRaised\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[172], {Value1, Value2, Value3} :: {any})
+			end
+		elseif Index == 173 then
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number = SerdesFunctions.Server_Events_ReadEVENT_TotemShares()
+			if Events.Reliable[173] ~= nil then
+				task.spawn(Events.Reliable[173], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9)
+			else
+				if #Queue.Reliable[173] > 256 then
+					warn("[Blink]: Event queue of \"TotemShares\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[173], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9} :: {any})
+			end
+		elseif Index == 174 then
+			local Value1: number, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemEnded()
+			if Events.Reliable[174] ~= nil then
+				task.spawn(Events.Reliable[174], Value1, Value2, Value3, Value4)
+			else
+				if #Queue.Reliable[174] > 256 then
+					warn("[Blink]: Event queue of \"TotemEnded\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[174], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		end
 	end
@@ -7601,6 +7895,156 @@ local Returns = table.freeze({
 					return function (): ()
 						if Events.Reliable[164] == Listener then
 							Events.Reliable[164] = nil
+						end
+					end
+				end
+			},
+		},
+		Events = {
+			EnemyInstanceId = {
+			},
+			DataId = {
+			},
+			Player = {
+			},
+			Vec = {
+			},
+			TreasureStarted = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number) -> ()): () -> ()
+					Events.Reliable[165] = Listener
+					for Index, Arguments in Queue.Reliable[165] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[165] = {}
+					return function (): ()
+						if Events.Reliable[165] == Listener then
+							Events.Reliable[165] = nil
+						end
+					end
+				end
+			},
+			TreasureSpill = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Player, Value4: number) -> ()): () -> ()
+					Events.Reliable[166] = Listener
+					for Index, Arguments in Queue.Reliable[166] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[166] = {}
+					return function (): ()
+						if Events.Reliable[166] == Listener then
+							Events.Reliable[166] = nil
+						end
+					end
+				end
+			},
+			TreasureDigging = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+					Events.Reliable[167] = Listener
+					for Index, Arguments in Queue.Reliable[167] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[167] = {}
+					return function (): ()
+						if Events.Reliable[167] == Listener then
+							Events.Reliable[167] = nil
+						end
+					end
+				end
+			},
+			TreasureEnded = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number) -> ()): () -> ()
+					Events.Reliable[168] = Listener
+					for Index, Arguments in Queue.Reliable[168] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[168] = {}
+					return function (): ()
+						if Events.Reliable[168] == Listener then
+							Events.Reliable[168] = nil
+						end
+					end
+				end
+			},
+			TreasureShares = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number) -> ()): () -> ()
+					Events.Reliable[169] = Listener
+					for Index, Arguments in Queue.Reliable[169] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[169] = {}
+					return function (): ()
+						if Events.Reliable[169] == Listener then
+							Events.Reliable[169] = nil
+						end
+					end
+				end
+			},
+			TotemFalling = {
+				On = function(Listener: (Value1: Vector3, Value2: number, Value3: number) -> ()): () -> ()
+					Events.Reliable[170] = Listener
+					for Index, Arguments in Queue.Reliable[170] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[170] = {}
+					return function (): ()
+						if Events.Reliable[170] == Listener then
+							Events.Reliable[170] = nil
+						end
+					end
+				end
+			},
+			TotemLanded = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number) -> ()): () -> ()
+					Events.Reliable[171] = Listener
+					for Index, Arguments in Queue.Reliable[171] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[171] = {}
+					return function (): ()
+						if Events.Reliable[171] == Listener then
+							Events.Reliable[171] = nil
+						end
+					end
+				end
+			},
+			TotemRaised = {
+				On = function(Listener: (Value1: number, Value2: { number }, Value3: number) -> ()): () -> ()
+					Events.Reliable[172] = Listener
+					for Index, Arguments in Queue.Reliable[172] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[172] = {}
+					return function (): ()
+						if Events.Reliable[172] == Listener then
+							Events.Reliable[172] = nil
+						end
+					end
+				end
+			},
+			TotemShares = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number) -> ()): () -> ()
+					Events.Reliable[173] = Listener
+					for Index, Arguments in Queue.Reliable[173] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[173] = {}
+					return function (): ()
+						if Events.Reliable[173] == Listener then
+							Events.Reliable[173] = nil
+						end
+					end
+				end
+			},
+			TotemEnded = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: number) -> ()): () -> ()
+					Events.Reliable[174] = Listener
+					for Index, Arguments in Queue.Reliable[174] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[174] = {}
+					return function (): ()
+						if Events.Reliable[174] == Listener then
+							Events.Reliable[174] = nil
 						end
 					end
 				end

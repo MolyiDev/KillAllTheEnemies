@@ -92,9 +92,9 @@ local Tune = table.freeze({
 	-- A body this far behind a shot's start (studs along it) is still gathered: it may straddle the muzzle.
 	BEHIND_MARGIN = 4,
 	MUZZLE_FLASH_TIME = 0.05,
-	MUZZLE_LIGHT_RANGE = 8,
-	MUZZLE_LIGHT_BRIGHTNESS = 4,
-	MUZZLE_LIGHT_BRIGHTNESS_CLOSE = 1.5,
+	MUZZLE_LIGHT_RANGE = 12,
+	MUZZLE_LIGHT_BRIGHTNESS = 0.56,
+	MUZZLE_LIGHT_BRIGHTNESS_CLOSE = 0.34,
 	MUZZLE_LIGHT_COLOR = Color3.fromRGB(255, 214, 20),
 	-- The pump or bolt after a shot.
 	CYCLE_DELAY = 0.32,

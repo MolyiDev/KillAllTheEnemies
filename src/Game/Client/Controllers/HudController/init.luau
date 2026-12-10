@@ -27,6 +27,8 @@ local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
 local RestController = require(script.Parent.RestController)
+local TreasureController = require(script.Parent.TreasureController)
+local TotemController = require(script.Parent.TotemController)
 local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
@@ -80,6 +82,7 @@ local Upgrades = require(script.Upgrades)
 local Wave = require(script.Wave)
 local WeaponUpgrade = require(script.WeaponUpgrade)
 local Types = require(script.Types)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
@@ -152,6 +155,8 @@ local Tune = table.freeze({
 	-- Full, it thumps in the hands.
 	LEAVE_RUMBLE = 0.4,
 	LEAVE_RUMBLE_SECONDS = 0.12,
+	-- An event's opening banner is read this long before its bar comes on and the banner flies into it.
+	EVENT_READ = 1.25,
 })
 -- The HUD's roots (hudRoot): over the floating numbers (-3), under the mutation and drop cards (2). The squad screen
 -- opens over the upgrade cards (10) and the hurt vignette (11) too, under the settings screen (15).
@@ -214,6 +219,7 @@ local state: Types.THudState = {
 				Lead = source(0),
 				Glow = source(0),
 				EnteredAt = source(-math.huge),
+				Cut = source(0),
 			},
 			{
 				Name = source(""),
@@ -222,6 +228,7 @@ local state: Types.THudState = {
 				Lead = source(0),
 				Glow = source(0),
 				EnteredAt = source(-math.huge),
+				Cut = source(0),
 			},
 		},
 		SwappedAt = source(-math.huge),
@@ -238,6 +245,14 @@ local state: Types.THudState = {
 		Surge = source(0),
 		Drops = source({}),
 		DropWonAt = table.create(BossBar.MOST_DROPS),
+		Treasure = source(nil),
+		Event = source(nil),
+		Escaped = source(false),
+		Seconds = source(-1),
+		IsDigging = source(false),
+		Cut = source(0),
+		CutAt = source(-math.huge),
+		SecondAt = source(-math.huge),
 	},
 	NextBossName = source(""),
 	NextBossIcon = source(EIcons.BossSigil),
@@ -289,6 +304,8 @@ local state: Types.THudState = {
 		Name = source(""),
 		Count = source(0),
 		At = source(-math.huge),
+		LeftAt = source(-math.huge),
+		FromBar = source(false),
 	},
 	GoldPack = {
 		Amount = source(0),
@@ -488,6 +505,20 @@ local bossSeen: BossBar.TBossSeen = {
 }
 -- The boss whose drops bossSeen holds (0 for none), so they are read once as it comes on.
 local dropsBossId = 0
+-- How the boss bar draws a treasure body, by its loot (BossBar's TTreasureLook).
+local TREASURE_LOOKS: { [string]: Types.TTreasureLook } = table.freeze({
+	Gold = table.freeze({ Accent = Theme.Palette.Gold, Icon = EIcons.GoldCoin, Currency = "Gold" }),
+	Gems = table.freeze({ Accent = Theme.Color.Gem, Icon = EIcons.Gem, Currency = "Gems" }),
+})
+-- How the boss bar draws the Cursed Totem (BossBar's TEventLook), and which event the bar last showed: the treasure's
+-- and the totem's bars each keep their last one's fall, so the newer one is the one drawn.
+local TOTEM_LOOK: Types.TEventLook =
+	table.freeze({ Accent = Theme.Color.Curse, Tag = "CURSE", Fallen = "BROKEN!", Escaped = "SANK" })
+local isTotemNewest = false
+-- An event's bar is held off until its banner has been read (UiClock), and the banner to fly into it as it comes on
+-- ("" for none).
+local eventBarAt = -math.huge
+local eventBanner = ""
 -- Display names by UserId for the boss bar's damage share, looked up once each.
 local namesById: { [number]: string } = {}
 -- The frame's dt for updateFrame, so the per-frame batch passes a function that captures nothing.
@@ -608,16 +639,78 @@ local function fillShare(line: BossBar.TShareSeen, userId: number, damage: numbe
 	line.Share = if name and maxHealth > 0 then math.clamp(damage / maxHealth, 0, 1) else 0
 end
 
--- The boss's bar, from what the server last said about the boss up.
+-- A treasure body on the boss's bar in the boss's place (TreasureController.Bar; EventsService never runs one with a
+-- boss): running, or, once over, its fall with this player's whole cut.
+local function seeTreasure(data: TData.TEnemy, treasure: TData.TEnemyTreasure)
+	local loot = TreasureController.Bar
+	local isOver = loot.Outcome >= 0
+	bossSeen.DataId = if isOver then 0 else data.Id
+	bossSeen.Name = if isOver then "" else treasure.Title
+	bossSeen.Share = math.clamp(loot.Health, 0, 1)
+	fillShare(bossSeen.Top[1], loot.FirstId, loot.FirstShare, 1)
+	fillShare(bossSeen.Top[2], loot.SecondId, loot.SecondShare, 1)
+	bossSeen.Top[1].Cut = loot.FirstCut
+	bossSeen.Top[2].Cut = loot.SecondCut
+	bossSeen.Treasure = TREASURE_LOOKS[treasure.Currency]
+	bossSeen.IsDigging = loot.IsDigging
+	bossSeen.Seconds = if loot.IsDigging then -1 else math.max(math.ceil(loot.DigAt - TimeCore.GameClock), 0)
+	bossSeen.Cut = if isOver then loot.Paid else loot.OwnCut
+	bossSeen.IsEscaped = loot.Outcome == TreasureController.EOutcome.DugOut
+	-- A run ending takes it away with nothing to show.
+	bossSeen.IsRunning = MatchController.IsRunning
+		and not MatchController.IsEnded
+		and loot.Outcome ~= TreasureController.EOutcome.Gone
+end
+
+-- The Cursed Totem on the boss's bar in the boss's place (TotemController.Bar; EventsService never runs it with a
+-- boss): standing, or, once over, its fall. In its own look, with a treasure's seconds and YOUR LOOT for its prize.
+local function seeTotem()
+	local totem = TotemController.Bar
+	local isUp = totem.InstanceId ~= 0 and totem.Outcome < 0
+	bossSeen.DataId = if isUp then EEnemiesIds.CursedTotem else 0
+	bossSeen.Name = if isUp then "CURSED TOTEM" else ""
+	bossSeen.Share = math.clamp(totem.Health, 0, 1)
+	fillShare(bossSeen.Top[1], totem.FirstId, totem.FirstShare, 1)
+	fillShare(bossSeen.Top[2], totem.SecondId, totem.SecondShare, 1)
+	bossSeen.Top[1].Cut = totem.FirstCut
+	bossSeen.Top[2].Cut = totem.SecondCut
+	bossSeen.Event = TOTEM_LOOK
+	bossSeen.Treasure = TREASURE_LOOKS.Gold
+	bossSeen.IsDigging = false
+	bossSeen.Seconds = if isUp then math.max(math.ceil(totem.SinksAt - TimeCore.GameClock), 0) else -1
+	bossSeen.Cut = if isUp then totem.OwnCut else totem.Paid
+	bossSeen.IsEscaped = totem.Outcome == TotemController.EOutcome.Sank
+	-- A run ending takes it away with nothing to show.
+	bossSeen.IsRunning = MatchController.IsRunning
+		and not MatchController.IsEnded
+		and totem.Outcome ~= TotemController.EOutcome.Gone
+end
+
+-- The boss's bar, from what the server last said about the boss up, or the event body running (a treasure, the
+-- totem).
 local function updateBoss(now: number, dt: number)
 	local data = ENEMIES[MatchController.BossDataId]
 	local maxHealth = MatchController.BossMaxHealth
+	local treasureData = if data then nil else ENEMIES[TreasureController.Bar.DataId]
+	local treasure = if treasureData then treasureData.Treasure else nil
 	bossSeen.DataId = if data then data.Id else 0
 	bossSeen.Name = if data then data.Name else ""
 	bossSeen.Share = if data and maxHealth > 0 then math.clamp(MatchController.BossHealth / maxHealth, 0, 1) else 0
 	fillShare(bossSeen.Top[1], MatchController.BossFirstId, MatchController.BossFirstDamage, maxHealth)
 	fillShare(bossSeen.Top[2], MatchController.BossSecondId, MatchController.BossSecondDamage, maxHealth)
 	bossSeen.IsRunning = MatchController.IsRunning and not MatchController.IsEnded
+	bossSeen.Treasure = nil
+	bossSeen.Event = nil
+	if not data and isTotemNewest then
+		seeTotem()
+	elseif treasureData and treasure then
+		seeTreasure(treasureData, treasure)
+	end
+	-- An event's bar waits while its banner is read, then comes on as the banner flies into it.
+	if not data and bossMemory.DataId == 0 and now < eventBarAt then
+		bossSeen.DataId = 0
+		bossSeen.Name = ""
+	end
 	bossSeen.WayKills = MatchController.BossWayKills
 	bossSeen.WayNeeded = MatchController.BossWayNeeded
 	if bossSeen.DataId ~= dropsBossId then
@@ -631,7 +724,11 @@ local function updateBoss(now: number, dt: number)
 		end
 		bossSeen.Drops = drops
 	end
+	local wasId = bossMemory.DataId
 	stir(BossBar.Update(state.Boss, bossMemory, bossSeen, now, dt))
+	if bossMemory.DataId == 0 or bossMemory.DataId == wasId or eventBanner == "" then return end
+	if not data and Announce.FlyIntoBar(state, eventBanner, now) then stir(now + Announce.INTO_BAR_SECONDS) end
+	eventBanner = ""
 end
 
 local function updateWallet(now: number, dt: number)
@@ -1357,16 +1454,40 @@ local function padWindow(layer: string, name: string): () -> GuiObject?
 	end
 end
 
--- Puts the banner up: `buyer` used the item `kind` ("Nuke" or "Heal") or came in ("Joined"); `count` is the bodies a
--- nuke kills.
-local function announce(kind: string, buyer: Player, count: number)
+-- Puts the banner up: `name` used the item `kind` ("Nuke" or "Heal") or came in ("Joined"), or a treasure body's
+-- moment ("GoldOn", "GemDown", ...: `name` is the body's); `count` is the bodies a nuke kills or the loot paid.
+local function announce(kind: string, name: string, count: number)
 	local now = UiClock.Now()
 	stir(now + Announce.SECONDS)
 	vide.batch(function()
 		state.Announce.Kind(kind)
-		state.Announce.Name(buyer.DisplayName)
+		state.Announce.Name(name)
 		state.Announce.Count(count)
 		state.Announce.At(now)
+		state.Announce.LeftAt(-math.huge)
+		state.Announce.FromBar(false)
+		state.Now(now)
+	end)
+end
+
+-- An event's opening banner: read for Tune.EVENT_READ, then it flies into the event's bar as the bar comes on (updateBoss).
+local function announceEvent(kind: string, name: string)
+	eventBarAt = UiClock.Now() + Tune.EVENT_READ
+	eventBanner = kind
+	announce(kind, name, 0)
+end
+
+-- An event's closing banner: born out of its bar when the bar is up (the bar holds its fall's word, then flies down
+-- into it), else put up at once.
+local function announceEventEnd(kind: string, name: string, count: number)
+	eventBanner = ""
+	if bossMemory.DataId == 0 then
+		announce(kind, name, count)
+		return
+	end
+	local now = UiClock.Now()
+	vide.batch(function()
+		stir(Announce.FromBar(state, kind, name, count, now) + Announce.SECONDS)
 		state.Now(now)
 	end)
 end
@@ -1384,7 +1505,7 @@ local function watchHeldTool(character: Model)
 end
 
 MatchController.OnNukedAll:Connect(function(buyer: Player, _, bodies: number)
-	announce("Nuke", buyer, bodies)
+	announce("Nuke", buyer.DisplayName, bodies)
 end)
 
 MarketplaceService.PromptProductPurchaseFinished:Connect(function()
@@ -1398,8 +1519,41 @@ ServerNetworkQuests.Completed.On(function(board: number, questId: number)
 	table.insert(questQueue, { board, questId })
 end)
 
+-- A treasure body: on, down with this player's share counted up (none if they never hit it), or gone into the floor (a run ending says nothing).
+TreasureController.OnStarted:Connect(function(enemyData: TData.TEnemy)
+	isTotemNewest = false
+	local treasure = enemyData.Treasure
+	if not treasure then return end
+	announceEvent(if treasure.Currency == "Gems" then "GemOn" else "GoldOn", treasure.Title .. "!")
+end)
+
+TreasureController.OnEnded:Connect(function(enemyData: TData.TEnemy, outcome: number, amount: number)
+	local treasure = enemyData.Treasure
+	if not treasure then return end
+	local prefix = if treasure.Currency == "Gems" then "Gem" else "Gold"
+	if outcome == TreasureController.EOutcome.Killed then
+		announceEventEnd(if amount > 0 then prefix .. "Down" else prefix .. "None", treasure.Title .. " DOWN", amount)
+	elseif outcome == TreasureController.EOutcome.DugOut then
+		announceEventEnd(prefix .. "Away", treasure.Title, 0)
+	end
+end)
+
+-- The Cursed Totem: falling (its banner under the bar it will take), broken, or sunk (a run ending says nothing).
+TotemController.OnFalling:Connect(function()
+	isTotemNewest = true
+	announceEvent("TotemOn", "CURSED TOTEM!")
+end)
+
+TotemController.OnEnded:Connect(function(outcome: number, paid: number)
+	if outcome == TotemController.EOutcome.Broken then
+		announceEventEnd(if paid > 0 then "TotemDown" else "TotemNone", "CURSED TOTEM", paid)
+	elseif outcome == TotemController.EOutcome.Sank then
+		announceEventEnd("TotemGone", "CURSED TOTEM", 0)
+	end
+end)
+
 MatchController.OnHealedAll:Connect(function(buyer: Player)
-	announce("Heal", buyer, 0)
+	announce("Heal", buyer.DisplayName, 0)
 end)
 
 -- The local player's own pack: its stamp goes up over the money plate, in the handler so it is on the frame the
@@ -1434,7 +1588,7 @@ HudController.OnPlayerConnected = function(player: Player)
 	if presentAtStart[player] or not MatchController.IsRunning then return end
 	local now = UiClock.Now()
 	stamp(squadMembers[player].JoinedAt, now)
-	announce("Joined", player, 0)
+	announce("Joined", player.DisplayName, 0)
 end :: TPlayerEvents.OnPlayerConnected
 
 HudController.OnPlayerDisconnected = function(player: Player)
@@ -1573,9 +1727,9 @@ HudController.OnStart = function()
 
 		-- Built in this order (each card's marks are drawn at random as it is built), then split by how often they are
 		-- written (hudRoot).
-		local wave = Wave.Build(state, actions)
+		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(state, actions)
 		local items = Items.Build(state, actions)
-		local announceBanner = Announce.Build(state)
+		local announceBanner = Announce.Build(state, eventBarDrop, barBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(state, actions)
 		local abilitySlots, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight

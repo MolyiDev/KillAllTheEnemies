@@ -15,6 +15,9 @@
 -- A class (classes.luau) plays its abilities in every wave instead of a set; its spend comes off the run's Gold
 -- (GOLD=free: none), and its boss fights are the gun's alone.
 --   lune run tools/lune/run.luau "$PWD" [players] [last wave] [set|none] [class] [level] [pro|normal|noob]
+-- TREASURE=1 kills every treasure body (EventsService: from wave 4 every 2 or 3 waves, never a boss wave, a Gem Zombie
+-- one in four from its IntroRound), each paying its pot (RoundCore.GetTreasurePot) at its odds' average: the party
+-- shares the damage evenly, so each player is paid one player's worth.
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 
@@ -36,6 +39,9 @@ local SET = if process.args[4] == "none" then nil else process.args[4]
 local CLASS = process.args[5]
 local CLASS_LEVEL = tonumber(process.args[6]) or 1
 local SKILL = process.args[7] or "normal"
+local IS_TREASURE = process.env.TREASURE == "1"
+-- EventsService's schedule, its gaps taken in turn (2, 3, 2, ...) for their average; and its Gem share.
+local TREASURE_FIRST, TREASURE_GAPS, TREASURE_GEM_CHANCE = 4, { 2, 3 }, 0.25
 -- The share of each wave's Gold a class's abilities may spend (SHARE=0.3 in the environment) while a gun step is left to
 -- buy; the rest climbs the ladder. Once the last step is bought every coin is theirs.
 local SHARE = tonumber(process.env.SHARE) or 0.3
@@ -174,6 +180,11 @@ print(
 )
 
 local gold, tier, seconds = 0, 1, 0
+local goldZombie = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
+local gemZombie = DataCore.Enemies.ById[EEnemiesIds.GemZombie]
+local nextTreasure, treasureGap = TREASURE_FIRST, 1
+-- What the run's waves and its treasure bodies paid: Gold, Gems.
+local waveGold, waveGems, treasureGold, treasureGems = 0, 0, 0, 0
 -- What the class's abilities may still spend of it (SHARE).
 local purse = 0
 local sinceBoss = 0
@@ -209,8 +220,19 @@ for round = 1, LAST_WAVE do
 	purse -= spent
 
 	local killGold, bodyHealth = mixOf(round)
-	local clearGold = RoundCore.GetClearRewards(round)
+	local clearGold, clearGems = RoundCore.GetClearRewards(round)
 	local earned = killGold * own + clearGold
+	waveGold += earned
+	waveGems += clearGems
+	if IS_TREASURE and round >= nextTreasure and not RoundCore.IsBossRound(round) then
+		nextTreasure = round + TREASURE_GAPS[treasureGap]
+		treasureGap = treasureGap % #TREASURE_GAPS + 1
+		local gemShare = if round >= gemZombie.IntroRound then TREASURE_GEM_CHANCE else 0
+		local loot = RoundCore.GetTreasurePot(goldZombie.Treasure, round, PLAYERS) / PLAYERS * (1 - gemShare)
+		earned += loot
+		treasureGold += loot
+		treasureGems += RoundCore.GetTreasurePot(gemZombie.Treasure, round, PLAYERS) / PLAYERS * gemShare
+	end
 	gold += earned
 	purse += earned * SHARE
 
@@ -313,6 +335,18 @@ for _, row in bossRows do
 		)
 	)
 end
+
+print(
+	string.format(
+		"\nwaves paid %.0f Gold and %.0f Gems a player; the treasure bodies %.0f Gold (+%.0f%%) and %.1f Gems (+%.0f%%).",
+		waveGold,
+		waveGems,
+		treasureGold,
+		100 * treasureGold / waveGold,
+		treasureGems,
+		100 * treasureGems / waveGems
+	)
+)
 
 -- The set's (or class's) run: every wave's seeds summed, so each total is over SEEDS.
 print(

@@ -459,7 +459,7 @@ local function swatchChip(
 			else Components.DarkPlate({ Brackets = true, BracketsClosed = isPicked }, {
 				Name = "Face",
 				Size = UDim2.fromScale(1, 1),
-				Components.Picture(EIcons.Replay, {
+				Components.Picture(EIcons.Reset, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
 					Size = UDim2.fromOffset(22, 22),
@@ -699,7 +699,7 @@ local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 
 	return {
 		plate(1, "RANDOM", EIcons.Dice, actions.RandomColors),
-		plate(2, "RESET", EIcons.Replay, actions.ResetColors),
+		plate(2, "RESET", EIcons.Reset, actions.ResetColors),
 		Bits.Pressable({
 			Name = "UnlockColors",
 			Face = Components.Slab,
@@ -716,7 +716,7 @@ local function foot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			Position = UDim2.new(0.5, 0, 1, y),
 			Size = Layout.FOOT,
 			Children = {
-				Bits.GlyphWord(EIcons.Pencil, "UNLOCK COLORS", 30, 32, {
+				Bits.GlyphWord(EIcons.PaintPalette, "UNLOCK COLORS", 30, 32, {
 					Word = { TextColor3 = Palette.Ink },
 				}),
 			},

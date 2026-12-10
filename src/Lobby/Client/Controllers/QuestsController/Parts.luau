@@ -1,10 +1,9 @@
 --!nonstrict
--- What the quests screen's pieces share: his colours for a quest's group, its bar and a claimed card, the label, and the
--- clock every piece's entrance reads.
+-- What the missions screen's pieces share: the card's layout, the beats of a board's replay and working one out, the
+-- label, and the clock every piece's entrance reads.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local QuestLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.QuestLook)
@@ -19,45 +18,174 @@ local Font = Theme.Font
 
 local Parts = {}
 
--- His panel's top in px at 1080, and how far it is raised to just under the top bar, its bottom staying put: the
--- header and the quests ride up with its top, the cards grow into the room (Card), and CLAIM ALL keeps its place.
+-- The panel's top in px at 1080, and how far it is raised to just under the top bar, its bottom staying put: the
+-- header rides up with its top and the cards stand in the middle of the room under it.
 Parts.PANEL_TOP = 169
 Parts.Lift = panelTop.Lift(Parts.PANEL_TOP)
 
 -- The screen's open and shut is every screen's (ScreenMotion).
 Parts.Timing = ScreenMotion.Timing
 
--- A card's accent by its quest's group. A card's edge is its accent a little darker; the glow is the accent itself.
+-- A card's accent by its mission's group; a finished one's is the bar's green.
 Parts.ACCENTS = QuestLook.ACCENTS
-Parts.EdgeOf = QuestLook.EdgeOf
--- His claimed card: the accent gone to a grey violet.
-Parts.CLAIMED = Color3.fromRGB(100, 88, 116)
-Parts.BAR_FILLING = QuestLook.BAR_FILLING
-Parts.BAR_FULL = QuestLook.BAR_FULL
-Parts.BAR_CLAIMED = QuestLook.BAR_CLAIMED
-Parts.BAR_TRACK = QuestLook.BAR_TRACK
-Parts.REWARD_COLORS = QuestLook.REWARD_COLORS
-Parts.TILE_FACE = QuestLook.TILE_FACE
--- His dark plaque (IN PROGRESS, CLAIMED, the tab not on show).
-Parts.PLAQUE_EDGE = QuestLook.PLAQUE_EDGE
-Parts.PLAQUE_FACE = QuestLook.PLAQUE_FACE
+Parts.DONE = QuestLook.BAR_FULL
+Parts.FILLING = QuestLook.BAR_FILLING
+
+-- One card, in px at 1080 from its top left: the picture, the name, what to do and its tip, the bar and its count, the
+-- stamp's middle over the goal and the tip, and the prize band at its foot (PrizeParts).
+Parts.Card = table.freeze({
+	SIZE = Vector2.new(300, 590),
+	GAP = 28,
+	-- Room round a card's group for its glow and its hover's brackets.
+	PAD = 40,
+	PICTURE_Y = 118,
+	PICTURE = 170,
+	-- The words stand one under another from NAME_Y, WORDS_INSET in from each side, the tip NOTE_INSET.
+	NAME_Y = 214,
+	WORDS_INSET = 16,
+	NAME_TEXT = 30,
+	GOAL_TEXT = 23,
+	NOTE_TEXT = 20,
+	NOTE_INSET = 26,
+	BAR_Y = 384,
+	BAR_INSET = 24,
+	COUNT_GAP = 10,
+	COUNT_TEXT = 24,
+	STAMP_Y = 318,
+	STAMP_SCALE = 1.25,
+	FACE_INSET = 4,
+	BRACKET_LENGTH = 22,
+})
+
+-- A board's replay, from its open (UiClock seconds): a card grows in with the screen's wave, or on a board never seen
+-- is dealt (each rising DEAL_RISE px and fading in, DEAL_STAGGER apart); the bars fill from where they were last seen
+-- over FILL (a tick a whole count); each mission finished since is stamped STAMP_AFTER the fill, one STAMP_CASCADE after
+-- another, and its prizes flash PRIZE_STEP apart from PRIZES_AFTER its stamp, its Gems and XP flying out of them.
+Parts.Beat = table.freeze({
+	ENTER = 0.62,
+	DEAL_DELAY = 0.25,
+	DEAL_STAGGER = 0.13,
+	DEAL = 0.4,
+	DEAL_RISE = 70,
+	DEAL_FROM = 0.94,
+	AFTER_DEAL = 0.1,
+	FILL = 0.9,
+	STAMP_AFTER = 0.23,
+	STAMP_CASCADE = 0.45,
+	-- The stamp's colour change to green, from its landing.
+	MARK = 0.25,
+	PRIZES_AFTER = 0.35,
+	PRIZE_STEP = 0.12,
+	PRIZE_FLASH = 0.35,
+	WASH = 0.5,
+	-- The card's glow flash and the light across it as its bar fills, the dip as the stamp lands.
+	FULL_FLASH = 0.4,
+	FULL_SHEEN = 0.45,
+	DIP = 5,
+	DIP_SECONDS = 0.18,
+	-- A tick of the count: its pop and its pink.
+	TICK_POP = 0.28,
+	TICK_SECONDS = 0.22,
+	TICK_HOT = 0.25,
+})
+
+-- How far an ease out (1 - (1 - t)^3) has got at `t`, and when it reaches `share`: the fill's curve and its inverse,
+-- so each part of a bar is struck the moment the fill reaches it.
+function Parts.FillCurve(t: number): number
+	t = math.clamp(t, 0, 1)
+	return 1 - (1 - t) ^ 3
+end
+
+function Parts.FillTimeOf(share: number): number
+	return 1 - (1 - math.clamp(share, 0, 1)) ^ (1 / 3)
+end
+
+-- What a mission in `slot` was last seen at: nothing on a board never looked at.
+function Parts.SeenOf(view: Types.TBoardView, slot: number): number
+	local seen = view.Seen
+	return if seen then seen[slot] or 0 else 0
+end
+
+-- Whether the mission in `slot` was paid and not shown since: its stamp and payout are still to play.
+function Parts.IsUnseenPaid(view: Types.TBoardView, slot: number): boolean
+	local quest = QuestsCore.ById[view.Ids[slot]]
+	if not quest or not view.Claimed[slot] then return false end
+	return Parts.SeenOf(view, slot) < quest.Goal
+end
+
+-- How many missions on a board were paid and not shown yet: the MISSIONS card wears the count.
+function Parts.UnseenCount(view: Types.TBoardView?): number
+	if not view then return 0 end
+	local count = 0
+	for slot in view.Ids do
+		if Parts.IsUnseenPaid(view, slot) then
+			count += 1
+		end
+	end
+
+	return count
+end
+
+-- Whether a board has anything to replay: never looked at, or a bar moved since.
+function Parts.HasNews(view: Types.TBoardView?): boolean
+	if not view then return false end
+	if view.Seen == nil then return true end
+	for slot in view.Ids do
+		if (view.Progress[slot] or 0) > Parts.SeenOf(view, slot) then return true end
+	end
+
+	return false
+end
+
+-- The replay of `view` coming up at `at`: a board never looked at is dealt, then its bars fill; one seen before fills
+-- once the screen's wave has landed.
+function Parts.Replay(view: Types.TBoardView, at: number): Types.TReplay
+	local Beat = Parts.Beat
+	local isNew = view.Seen == nil
+	local dealt = at + Beat.DEAL_DELAY + Beat.DEAL_STAGGER * (QuestsCore.BOARD_SIZE - 1) + Beat.DEAL
+	local fillAt = if isNew then dealt + Beat.AFTER_DEAL else at + Beat.ENTER
+	local from = table.create(#view.Ids, 0)
+	local stampAt = {}
+	local endsAt = if isNew then fillAt else at
+	local order = 0
+	for slot, id in view.Ids do
+		local progress = view.Progress[slot] or 0
+		from[slot] = math.min(Parts.SeenOf(view, slot), progress)
+		if progress > from[slot] then endsAt = math.max(endsAt, fillAt + Beat.FILL) end
+		local quest = QuestsCore.ById[id]
+		if not quest or not Parts.IsUnseenPaid(view, slot) then continue end
+		local stampedAt = fillAt + Beat.FILL + Beat.STAMP_AFTER + Beat.STAMP_CASCADE * order
+		order += 1
+		stampAt[slot] = stampedAt
+		endsAt = math.max(endsAt, stampedAt + Beat.PRIZES_AFTER + Beat.PRIZE_STEP * (#quest.Prizes - 1))
+	end
+
+	return {
+		Ids = view.Ids,
+		IsNew = isNew,
+		DealAt = at,
+		FillAt = fillAt,
+		From = from,
+		StampAt = stampAt,
+		EndsAt = endsAt,
+	}
+end
+
+-- When prize `order` of a mission stamped at `stampAt` flashes and flies.
+function Parts.PrizeAt(stampAt: number, order: number): number
+	return stampAt + Parts.Beat.PRIZES_AFTER + Parts.Beat.PRIZE_STEP * (order - 1)
+end
 
 function Parts.Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left,
+		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Top,
 		FontFace = Font.Display,
 		TextColor3 = Palette.White,
 		ZIndex = 4,
 		props,
 	})
-end
-
--- His dark plaque, `props` sized to his drawn rect.
--- His dark plaque: an unpicked button's plate (Components.DarkPlate), `props` sized to his drawn rect.
-function Parts.Plaque(props: { [any]: any }): Frame
-	return Components.DarkPlate({}, props)
 end
 
 -- Seconds since the screen opened or shut, held once every gesture is over, so the clock ticking for a later
@@ -68,33 +196,11 @@ function Parts.Elapsed(state: Types.TQuestsState): () -> number
 	end)
 end
 
--- How far from its place a piece is, as a share of its travel, decelerating in after `delay`; 0 while the screen
--- shuts, when it leaves with everything else.
-function Parts.Away(state: Types.TQuestsState, elapsed: () -> number, delay: number): () -> number
-	return derive(function(): number
-		return 1 - ScreenMotion.Arrived(state.IsOpen(), elapsed(), delay)
-	end)
-end
-
 -- How transparent a piece is: its fade in after `delay` (away at once, gentle onto the mark), an even fade out.
 function Parts.Faded(state: Types.TQuestsState, elapsed: () -> number, delay: number): () -> number
 	return derive(function(): number
 		return 1 - ScreenMotion.Shown(state.IsOpen(), elapsed(), delay)
 	end)
-end
-
--- How many quests on a board are finished and not claimed.
-function Parts.ReadyCount(view: Types.TBoardView?): number
-	if not view then return 0 end
-	local count = 0
-	for slot, id in view.Ids do
-		local quest = QuestsCore.ById[id]
-		if quest and not view.Claimed[slot] and (view.Progress[slot] or 0) >= quest.Goal then
-			count += 1
-		end
-	end
-
-	return count
 end
 
 return Parts

@@ -80,10 +80,17 @@ EnemiesService.MAX_ALIVE = EnemiesCore.MAX_ALIVE
 local OVERKILL_DAMAGE_RATIO = 4
 EnemiesService.OVERKILL_DAMAGE_RATIO = OVERKILL_DAMAGE_RATIO
 
--- (killerPlayer?, killCount), once per Kill / KillMultiple call.
+-- (killerPlayer?, killCount), once per Kill / KillMultiple call that put down a body that pays (no Tags.Cursed): the
+-- kills counted, the ultimate's charge.
 EnemiesService.OnEnemyKilled = Signal.new()
--- (position, enemyData, killerPlayer?), once per BODY a player put down: the Gold and loot hook. Not on a removal.
+-- (position, enemyData, killerPlayer?), once per BODY a player put down: the Gold and loot hook. Not on a removal, nor
+-- for a body with Tags.Cursed, whose kill pays nothing at all.
 EnemiesService.OnEnemyDied = Signal.new()
+-- (enemyEntity, inflictorEntity?, isKilled), after a blow an event's body (TEnemy.Treasure or IsProp) survives, its
+-- health already taken (a treasure's spills, the damage share on its bar: EventsService), and with isKilled for the
+-- blow that puts it down, before its row goes and its health untouched (who broke the Cursed Totem, whose kill
+-- OnEnemyDied never names: Tags.Cursed). Never fired for any other body.
+EnemiesService.OnEventHit = Signal.new()
 -- (enemyEntity, isKilled), just before a body's row goes, for whoever keeps per-body state (EnemyAttacksService):
 -- isKilled when a blow put it down, not a removal.
 EnemiesService.OnEnemyRemoving = Signal.new()
@@ -342,6 +349,10 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
 	local maxHealth = EnemyWorld:get(enemyEntity, Components.MaxHealth)
 	if not instanceId then return end
+	local isCursed = EnemyWorld:has(enemyEntity, Tags.Cursed)
+	if enemyData and (enemyData.Treasure or enemyData.IsProp) then
+		EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
+	end
 	table.clear(reusablePlayers)
 	AOIService.PopSubscribedPlayersInto(instanceId, reusablePlayers)
 	EnemiesService.Remove(enemyEntity, false)
@@ -357,6 +368,8 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 		)
 	end
 
+	-- A cursed body's kill pays nothing (Tags.Cursed).
+	if isCursed then return end
 	local killerPlayer = getKillerPlayer(inflictorEntity)
 	if killerPlayer and position and enemyData then
 		EnemiesService.OnEnemyDied:Fire(position, enemyData, killerPlayer)
@@ -364,13 +377,14 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	EnemiesService.OnEnemyKilled:Fire(killerPlayer, 1)
 end
 
--- `isCrit`: the blow was a gun's crit (WeaponService), which the clients draw harder.
+-- `isCrit`: the blow was a gun's crit (WeaponService), which the clients draw harder. Returns how many of the kills pay
+-- (a cursed body's never does: Tags.Cursed).
 function EnemiesService.KillMultiple(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
 	damage: number,
 	isCrit: boolean?
-)
+): number
 	local killerPlayer = getKillerPlayer(inflictorEntity)
 	table.clear(reusableKilledIds)
 	-- One damage figure for the whole volley, so one overkill answer, measured against the toughest body it killed: a
@@ -384,7 +398,7 @@ function EnemiesService.KillMultiple(
 		toughestMaxHealth = math.max(toughestMaxHealth, EnemyWorld:get(enemyEntity, Components.MaxHealth) or 0)
 	end
 
-	if #reusableKilledIds == 0 then return end
+	if #reusableKilledIds == 0 then return 0 end
 	AOIService.PopSubscribedPlayersMultiple(reusableKilledIds, reusablePerPlayer)
 
 	local killedCount = 0
@@ -392,7 +406,11 @@ function EnemiesService.KillMultiple(
 		if not EnemyWorld:contains(enemyEntity) then continue end
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
-		if not EnemiesService.Remove(enemyEntity, false) then continue end
+		local isCursed = EnemyWorld:has(enemyEntity, Tags.Cursed)
+		if enemyData and (enemyData.Treasure or enemyData.IsProp) then
+			EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
+		end
+		if not EnemiesService.Remove(enemyEntity, false) or isCursed then continue end
 		killedCount += 1
 		if killerPlayer and position and enemyData then
 			EnemiesService.OnEnemyDied:Fire(position, enemyData, killerPlayer)
@@ -405,7 +423,8 @@ function EnemiesService.KillMultiple(
 		ServerNetworkEnemies.KilledMultiple.Fire(player, inflictorId, ids, damage, isOverkill, isCrit == true)
 	end
 	AOIService.ReleasePerPlayerLists(reusablePerPlayer)
-	EnemiesService.OnEnemyKilled:Fire(killerPlayer, killedCount)
+	if killedCount > 0 then EnemiesService.OnEnemyKilled:Fire(killerPlayer, killedCount) end
+	return killedCount
 end
 
 -- The Nuke All product: a blast rolls out from `origin` (EnemiesCore.NUKE_SPEED) and kills every body it reaches,
@@ -455,6 +474,9 @@ function EnemiesService.Damage(
 
 	EnemyWorld:set(enemyEntity, Components.CurrentHealth, currentHealth)
 	stagger(enemyEntity, enemyData)
+	if enemyData.Treasure or enemyData.IsProp then
+		EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, false)
+	end
 	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId) :: number
 	table.clear(reusablePlayers)
 	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
@@ -467,7 +489,7 @@ end
 
 -- One figure on many bodies: one event for the survivors and one for the dead per player. A body whose blow is
 -- multiplied (scaleOf) is left out into `scaled`, by its multiplier, unless `scaled` is nil (DamageMultiple gives each
--- multiplier its own figure). Returns how many it killed. `isTick`: a blow that staggers nothing.
+-- multiplier its own figure). Returns how many of its kills pay (KillMultiple). `isTick`: a blow that staggers nothing.
 local function damageBatch(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },
@@ -509,11 +531,15 @@ local function damageBatch(
 		end
 		EnemyWorld:set(enemyEntity, Components.CurrentHealth, currentHealth)
 		if not isTick then stagger(enemyEntity, enemyData) end
+		if enemyData.Treasure or enemyData.IsProp then
+			EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, false)
+		end
 		reusableDamagedIds[#reusableDamagedIds + 1] = EnemyWorld:get(enemyEntity, Components.InstanceId) :: number
 	end
 
-	local killCount = #reusableKilledEntities
-	if killCount > 0 then EnemiesService.KillMultiple(inflictorEntity, reusableKilledEntities, damage, isCrit) end
+	local killCount = if #reusableKilledEntities > 0
+		then EnemiesService.KillMultiple(inflictorEntity, reusableKilledEntities, damage, isCrit)
+		else 0
 	if #reusableDamagedIds > 0 then
 		AOIService.BuildSubscribedPerPlayerLists(reusableDamagedIds, reusablePerPlayer)
 		local inflictorId = getInflictorId(inflictorEntity)
@@ -529,9 +555,10 @@ end
 
 -- One blow on many bodies (a cleave, a blast, a turret's volley). One event for the survivors and one for the
 -- dead per player, however many it caught; those whose blow is multiplied (scaleOf: in foam, a debuff, a boss) take
--- it times their multiplier as a volley of their own, one a multiplier, since a volley carries one figure. Returns how many it killed. `isCrit`:
--- a gun's crit (WeaponService), already in `damage`, which the clients draw harder. `isTick`: damage over time (a
--- poison puddle's), which staggers nothing: a body standing in it a while would never land a blow.
+-- it times their multiplier as a volley of their own, one a multiplier, since a volley carries one figure. Returns how
+-- many of its kills pay (a cursed body's never does, so the axe's heal counts only these). `isCrit`: a gun's crit
+-- (WeaponService), already in `damage`, which the clients draw harder. `isTick`: damage over time (a poison puddle's),
+-- which staggers nothing: a body standing in it a while would never land a blow.
 function EnemiesService.DamageMultiple(
 	inflictorEntity: jecs.Entity<any>?,
 	enemyEntities: { jecs.Entity<any> },

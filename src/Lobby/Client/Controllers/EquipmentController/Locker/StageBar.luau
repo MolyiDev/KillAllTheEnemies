@@ -4,7 +4,6 @@
 -- back or forward to, and their arrow swings the way they go as they are pressed; RANDOM's dice tumble while its roll
 -- turns; RESET's arrows spin round once. FRONT turns the avatar, which stays turned as the player leaves it here, back
 -- to face the front, and dims while it faces it.
--- UNDO's mark is the circular arrow (Replay), REDO's the same mirrored.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -52,7 +51,7 @@ local TOOLS: { TTool } = {
 	{
 		Word = "UNDO",
 		IsMark = true,
-		Glyph = EIcons.Replay,
+		Glyph = EIcons.Undo,
 		Swing = -30,
 		Press = function(actions)
 			actions.Undo()
@@ -85,7 +84,7 @@ local TOOLS: { TTool } = {
 	},
 	{
 		Word = "RESET",
-		Glyph = EIcons.Replay,
+		Glyph = EIcons.Reset,
 		Width = 170,
 		Spin = 360,
 		Press = function(actions)

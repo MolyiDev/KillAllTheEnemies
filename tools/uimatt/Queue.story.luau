@@ -2,10 +2,10 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Queue.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (Baseplate on Hard, friends only, 2 of 4 on, 12 s left), Enter (coming up 0.2 s in, after a
--- CREATE), Tick (the countdown running from 6 s), Join (a third and then a fourth player stepping on, the clock dropping
--- to 3 s), Teleport (the last seconds and the party going), Leave (EXIT), for `rur-native sequence`. Seconds are
--- counted on the story's own clock, as the lobby counts the server's.
+-- Moment: Rest (Baseplate on Hard, friends only, 2 of 4 on, one of them a friend, 12 s left), Enter (coming up 0.2 s
+-- in, after a CREATE), Tick (the countdown running from 6 s), Join (a third player, a friend, and then a fourth
+-- stepping on, the clock dropping to 3 s), Teleport (the last seconds and the party going), Leave (EXIT), for
+-- `rur-native sequence`. Seconds are counted on the story's own clock, as the lobby counts the server's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -28,6 +28,9 @@ local SWAPS = {
 	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
 	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
 	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
+	[Icons.Pictures.PassiveDoom.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
+	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
+	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
@@ -83,6 +86,7 @@ return {
 			Pads = { pad },
 			CurrentPad = source(if isEnter then 0 else 1),
 			IsChoosing = source(isCreated),
+			PadFriends = source(if isCreated or isEnter then 0 else 1),
 			CreatedAt = source(if isEnter then at - 0.1 else -math.huge),
 			Now = source(start),
 			-- No records and no unlock under way: the map is shown as a first visit.
@@ -117,6 +121,7 @@ return {
 		elseif moment == "Join" then
 			steps[1] = function()
 				pad.Count(3)
+				state.PadFriends(2)
 			end
 			steps[2] = function()
 				pad.Count(4)

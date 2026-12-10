@@ -243,7 +243,7 @@ local Tune = table.freeze({
 	BRICK_LIFT = NumberRange.new(24, 46),
 	-- The impact's light: this bright, this far, gone in LIGHT_SECONDS, LIGHT_UP studs over the floor; none for a slam
 	-- over LIGHT_REACH studs from the camera.
-	LIGHT_BRIGHTNESS = 3,
+	LIGHT_BRIGHTNESS = 0.48,
 	LIGHT_RANGE = 34,
 	LIGHT_SECONDS = 0.42,
 	LIGHT_UP = 3,

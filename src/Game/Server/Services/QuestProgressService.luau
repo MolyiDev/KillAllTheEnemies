@@ -1,7 +1,8 @@
 -- Counts what a run does toward each player's quests (QuestsCore) and writes it into their boards. A kill comes
 -- dozens of times a second and a profile write clones the whole profile, so the counts gather in memory and are
--- written every FLUSH_SECONDS, and once more as the player leaves. A count that finishes a quest is written at once, and
--- the player told (Quests.Completed), so the notice lands on the kill that did it.
+-- written every FLUSH_SECONDS, and once more as the player leaves. A count that finishes a quest is written at once,
+-- its Prizes paid in the same write (prizes.Grant: there is no claim), and the player told (Quests.Completed), so the
+-- notice lands on the kill that did it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +12,9 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -33,7 +36,7 @@ local pending: { [Player]: TPending } = {}
 local watched: { [Player]: { TWatch } } = {}
 local nextFlushAt = 0
 
--- The quests on both boards of `profile` that are short of their goal and not claimed.
+-- The quests on both boards of `profile` that are short of their goal and not paid.
 local function watchList(player: Player, profile: TProfile.TProfile): { TWatch }
 	local now = os.time()
 	local list = {}
@@ -111,25 +114,41 @@ local function announce(player: Player, finished: { { number } })
 	end
 end
 
--- Fills every unclaimed quest on `player`'s boards (`kind`, or both for nil) to its goal, as if played: the console's
--- way to see the notice. Returns how many it finished.
+-- Pays every quest on `board` (of `kind`) that is done and not paid yet, inside the caller's write: its Prizes are
+-- gathered into `paying` (one Grant a write) and it is listed in `finished` as a (board index, quest Id) pair.
+local function takeReady(
+	board: TProfile.TQuestBoard,
+	kind: QuestsCore.TBoardKind,
+	paying: { { PrizesCore.TPrize } },
+	finished: { { number } }
+)
+	for _, quest in QuestsCore.TakeReady(board) do
+		table.insert(paying, quest.Prizes)
+		table.insert(finished, { QuestsCore.BoardIndex[kind], quest.Id })
+	end
+end
+
+-- Fills every unpaid quest on `player`'s boards (`kind`, or both for nil) to its goal and pays it, as if played: the
+-- console's way to see the notice. Returns how many it finished.
 function QuestProgressService.Complete(player: Player, kind: QuestsCore.TBoardKind?): number
 	local now = os.time()
 	local finished = {}
 	local isWritten = DatabaseService.Update(player, function(profile)
+		local paying = {}
 		for _, boardKind in QuestsCore.BOARDS do
 			if kind and boardKind ~= kind then continue end
 			local board = QuestsCore.Current(profile.Quests, boardKind, player.UserId, now)
 			for slot, name in board.Names do
 				local quest = QuestsCore.ByName[name]
-				if not quest or QuestsCore.IsReady(board, slot) or board.Claimed[slot] then continue end
-				board.Progress[slot] = quest.Goal
-				table.insert(finished, { QuestsCore.BoardIndex[boardKind], quest.Id })
+				if quest and not board.Claimed[slot] then board.Progress[slot] = quest.Goal end
 			end
+			takeReady(board, boardKind, paying, finished)
 			profile.Quests[boardKind] = board
 		end
+		if #paying == 0 then return false end
+		prizes.Grant(profile, PrizesCore.Merge(paying))
 
-		return #finished > 0
+		return true
 	end)
 	if not isWritten then return 0 end
 
@@ -138,8 +157,8 @@ function QuestProgressService.Complete(player: Player, kind: QuestsCore.TBoardKi
 	return #finished
 end
 
--- Writes what `player` has gathered into their boards, dealing a board for the new period first when one has turned.
--- Kept when the profile is not open, so it goes in with the next flush.
+-- Writes what `player` has gathered into their boards, dealing a board for the new period first when one has turned,
+-- and pays what it finishes in the same write. Kept when the profile is not open, so it goes in with the next flush.
 local function flush(player: Player)
 	local counts = pending[player]
 	if not counts then return end
@@ -148,13 +167,9 @@ local function flush(player: Player)
 	local finished = {}
 	local isWritten = DatabaseService.Update(player, function(profile)
 		local hasMoved = false
+		local paying = {}
 		for _, kind in QuestsCore.BOARDS do
 			local board = QuestsCore.Current(profile.Quests, kind, player.UserId, now)
-			local wasReady = table.create(QuestsCore.BOARD_SIZE)
-			for slot in board.Names do
-				wasReady[slot] = QuestsCore.IsReady(board, slot)
-			end
-
 			local isMoved = false
 			for metric, byEnemy in counts do
 				for enemyId, amount in byEnemy do
@@ -164,17 +179,14 @@ local function flush(player: Player)
 			if not isMoved then continue end
 			profile.Quests[kind] = board
 			hasMoved = true
-
-			for slot, name in board.Names do
-				if wasReady[slot] or not QuestsCore.IsReady(board, slot) then continue end
-				table.insert(finished, { QuestsCore.BoardIndex[kind], QuestsCore.ByName[name].Id })
-			end
+			takeReady(board, kind, paying, finished)
 		end
+		if #paying > 0 then prizes.Grant(profile, PrizesCore.Merge(paying)) end
 
 		return hasMoved
 	end)
 
-	-- Written, or nothing it counted moves a quest (every one it counts for is claimed or full): either way it is spent.
+	-- Written, or nothing it counted moves a quest (every one it counts for is paid or full): either way it is spent.
 	if isWritten or DatabaseService.Get(player) then pending[player] = nil end
 	announce(player, finished)
 end

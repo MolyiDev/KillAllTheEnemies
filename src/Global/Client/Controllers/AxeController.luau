@@ -642,8 +642,9 @@ AxeController.OnStart = function()
 	targetHits.Damaged:Connect(function(_, attackerId: number, _, chest: Vector3)
 		cut(attackerId, chest, false)
 	end)
-	targetHits.Killed:Connect(function(_, killerId: number, _, _, chest: Vector3)
-		cut(killerId, chest, true)
+	targetHits.Killed:Connect(function(bodyId: number, killerId: number, _, _, chest: Vector3)
+		-- A kill that pays nothing heals nothing (the server's Chop counts only kills that pay): no soul flies.
+		cut(killerId, chest, not targetHits.Barren[bodyId])
 	end)
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
 	RunService.PreRender:Connect(render)

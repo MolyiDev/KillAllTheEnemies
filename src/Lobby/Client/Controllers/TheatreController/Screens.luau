@@ -527,7 +527,7 @@ local function hologram(state: TState, actions: TActions, face: BasePart)
 					end),
 				}),
 			}),
-			-- The sound's toggle: a note, struck through while the sound is off.
+			-- The sound's toggle: loudspeaker on or muted.
 			holoButton(
 				state,
 				"Sound",
@@ -536,26 +536,16 @@ local function hologram(state: TState, actions: TActions, face: BasePart)
 				UDim2.new(1, -Tune.TOGGLE / 2 - 64, 0, Tune.TOGGLE / 2 + 64),
 				actions.ToggleSound,
 				{
-					Components.Picture(EIcons.Music, {
+					Components.Picture(function()
+						return if state.IsMuted() then EIcons.SoundOff else EIcons.SoundOn
+					end, {
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
 						Size = UDim2.fromOffset(Tune.TOGGLE * 0.68, Tune.TOGGLE * 0.68),
 						ImageTransparency = function()
-							return if state.IsMuted() then 0.35 else 0
+							return if state.IsMuted() then 0.25 else 0
 						end,
 						ZIndex = 22,
-					}),
-					create("Frame")({
-						Name = "Off",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromOffset(9, Tune.TOGGLE * 0.82),
-						Rotation = 45,
-						BackgroundColor3 = WHITE,
-						BorderSizePixel = 0,
-						Visible = state.IsMuted,
-						ZIndex = 23,
-						create("UIStroke")({ Color = state.Accent, Thickness = 3 }),
 					}),
 				}
 			),

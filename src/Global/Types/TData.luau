@@ -221,6 +221,27 @@ export type TEnemy = {
 	-- What its model is painted in, for the stud pieces and pixels a blow knocks off it (Client/Utils/enemyImpacts).
 	-- Repaint the model and these change with it. nil: grey pieces.
 	Colors: TEnemyColors?,
+	-- A body full of treasure an event brings on (EventsService): it runs from the players instead of fighting, spills
+	-- its loot as it is hurt and splits the rest by damage when killed, unless it digs out first. Never drawn into a
+	-- wave.
+	Treasure: TEnemyTreasure?,
+	-- An event's thing rather than a monster (the Cursed Totem, EventsService): drawn by its event's own controller from
+	-- a plain model, never as a rig (so no Highlight of its own), never moved, never in the lobby's index (its kill is
+	-- never counted, so the index could never be completed). Never drawn into a wave.
+	IsProp: boolean?,
+}
+
+-- What a treasure body carries and how long it runs (TEnemy.Treasure). Its loot is worked out for the wave
+-- (RoundCore.GetTreasurePot).
+export type TEnemyTreasure = {
+	Currency: "Gold" | "Gems",
+	-- Seconds it runs before it starts to dig out, then seconds the dig takes: it can still be killed in the hole.
+	RunSeconds: number,
+	DigSeconds: number,
+	-- Its glow, outline, glints and the light of its payout.
+	Color: Color3,
+	-- The banner's words as it comes on, and the name the HUD and the overhead readout use.
+	Title: string,
 }
 
 -- One upright cylinder of a long body's aim (TEnemy.AimPieces): its centre this far ahead of the feet (negative

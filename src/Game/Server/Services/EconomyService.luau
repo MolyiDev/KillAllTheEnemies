@@ -1,5 +1,6 @@
 -- The two currencies (GDD 8): Gold for the run, in memory and gone when it ends; Gems in the profile.
 -- A leaf on purpose: whoever decides a reward calls Add, and nothing in here knows why it was earned.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -16,6 +17,8 @@ local EconomyService = {}
 local gold: { [Player]: number } = {}
 -- The Gems each player's play has earned this run, the 2x pass included.
 local runGems: { [Player]: number } = {}
+-- Each player's Roblox friends in this server, both ways round: each one adds ShopCore.FRIEND_GEMS to the other's Gems.
+local friendsHere: { [Player]: { [Player]: boolean } } = {}
 
 local function sendGold(player: Player)
 	ServerNetworkEconomy.Gold.Fire(player, gold[player] or 0)
@@ -40,14 +43,25 @@ function EconomyService.TrySpendGold(player: Player, amount: number): boolean
 	return true
 end
 
--- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes and the Gems
--- passive scale these and only these: packs and bundles grant their advertised amount (GDD 19).
+local function countFriends(player: Player): number
+	local friends = friendsHere[player]
+	if not friends then return 0 end
+	local count = 0
+	for _ in friends do
+		count += 1
+	end
+
+	return count
+end
+
+-- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes, the Gems
+-- passive and friends in the run scale these and only these: packs and bundles grant their advertised amount (GDD 19).
 function EconomyService.AddGameplayGems(player: Player, amount: number): number
 	if amount <= 0 then return 0 end
-	local worn = 1 + passives.Get(player, "Gems")
+	local boost = 1 + passives.Get(player, "Gems") + countFriends(player) * ShopCore.FRIEND_GEMS
 	local granted = 0
 	local isGranted = DatabaseService.Update(player, function(profile)
-		granted = math.floor(amount * ShopCore.RunGemsScale(profile) * worn)
+		granted = math.floor(amount * ShopCore.RunGemsScale(profile) * boost)
 		profile.Gems += granted
 		return true
 	end)
@@ -70,14 +84,37 @@ function EconomyService.ResetRun()
 	end
 end
 
+-- One web call a pair, made by whoever came second. An answer that comes back after either of them left is dropped.
+local function findFriendship(player: Player, other: Player)
+	local ok, isFriend = pcall(player.IsFriendsWithAsync, player, other.UserId)
+	if not ok or not isFriend then return end
+	local mine = friendsHere[player]
+	local theirs = friendsHere[other]
+	if not mine or not theirs then return end
+	mine[other] = true
+	theirs[player] = true
+end
+
 EconomyService.OnPlayerConnected = function(player: Player)
 	gold[player] = 0
 	sendGold(player)
+
+	friendsHere[player] = {}
+	for _, other in Players:GetPlayers() do
+		if other ~= player and friendsHere[other] then task.spawn(findFriendship, player, other) end
+	end
 end :: TPlayerEvents.OnPlayerConnected
 
 EconomyService.OnPlayerDisconnected = function(player: Player)
 	gold[player] = nil
 	runGems[player] = nil
+	local friends = friendsHere[player]
+	friendsHere[player] = nil
+	if not friends then return end
+	for other in friends do
+		local theirs = friendsHere[other]
+		if theirs then theirs[player] = nil end
+	end
 end :: TPlayerEvents.OnPlayerDisconnected
 
 return Ignis.Register(EconomyService)

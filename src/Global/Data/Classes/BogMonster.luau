@@ -1,8 +1,7 @@
 -- The builder (PlanAbilities.md, Mandrake): carries the team by growing a garden. Spitter Pod plants turrets that
 -- monsters bite, fed Gold to grow; Big Bite drags a crowd into a giant mouth; Overgrowth mends every pod and doubles
 -- its spitting. Rare, so no passive. Every player of it wears a spitter pod on each shoulder
--- (EquipmentWearController/Spitters). Its icons are still to draw: Human's emblem stands in until they are, and its
--- cards draw the pod.
+-- (EquipmentWearController/Spitters). Its cards draw the pod.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local BigBite = require(ReplicatedStorage.Data.Abilities.BigBite)
 local Overgrowth = require(ReplicatedStorage.Data.Abilities.Overgrowth)
@@ -17,7 +16,7 @@ local data: TData.TClass = {
 	Enabled = true,
 	Rarity = "Rare",
 	Price = 8000,
-	Icon = EIcons.ClassHuman,
+	Icon = EIcons.ClassMandrake,
 	Abilities = { BigBite, SpitterPod },
 	Ultimate = Overgrowth,
 	Looks = { "Spitter Shoulders" },

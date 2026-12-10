@@ -133,7 +133,7 @@ local Tune = table.freeze({
 	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, its range growing LIGHT_SPREAD more
 	-- as it goes out (a blink read as a cut), LIGHT_UP over where it is asked for; none over LIGHT_REACH studs from the
 	-- camera. LIGHTS at once at the most.
-	LIGHT_BRIGHTNESS = 3,
+	LIGHT_BRIGHTNESS = 0.48,
 	LIGHT_RANGE = 34,
 	LIGHT_SECONDS = 0.42,
 	LIGHT_SPREAD = 0.45,
@@ -709,9 +709,21 @@ end
 
 -- ================================================================ What rides a part
 
+local function scaleEmitter(emitter: ParticleEmitter, scale: number)
+	local keys = {}
+	for index, key in emitter.Size.Keypoints do
+		keys[index] = NumberSequenceKeypoint.new(key.Time, key.Value * scale, key.Envelope * scale)
+	end
+	emitter.Size = NumberSequence.new(keys)
+	emitter.Speed = NumberRange.new(emitter.Speed.Min * scale, emitter.Speed.Max * scale)
+	emitter.Acceleration *= scale
+end
+
 -- Template `name`'s emitters in an unseen box `size` big riding `host` at `offset` (in the host's space), or nil
--- while the place lacks the template. Fed by Feed, let go by Unride.
-function lichFx.Ride(name: string, host: BasePart, size: Vector3, offset: CFrame): TRider?
+-- while the place lacks the template. Fed by Feed, let go by Unride. `scale` grows its particles with a host drawn
+-- that many times its own size (a worn crown ADJUST sized): each as big, as fast and pulled as hard, so they look
+-- the same on it; their lives stay as long.
+function lichFx.Ride(name: string, host: BasePart, size: Vector3, offset: CFrame, scale: number?): TRider?
 	local template = lichFx.Template(name)
 	if not template then return nil end
 	local box = Instance.new("Part")
@@ -727,6 +739,7 @@ function lichFx.Ride(name: string, host: BasePart, size: Vector3, offset: CFrame
 	for _, child in template:GetChildren() do
 		if not child:IsA("ParticleEmitter") then continue end
 		local copy = child:Clone()
+		if scale and math.abs(scale - 1) > 1e-3 then scaleEmitter(copy, scale) end
 		copy.Parent = box
 		emitters[copy.Name] = copy
 	end

@@ -1,9 +1,12 @@
 -- The quests' rules, the same in every place (the Game place counts progress, the lobby shows the boards and pays the
 -- claims): two boards, Daily (a UTC day) and Weekly (a UTC week from Monday), of one quest from each group. A board is
 -- dealt from the player's UserId and the period, so every server deals the same one; the profile keeps it by Name
--- (TProfile.Quests) and the wire carries Ids. Progress is capped at the goal and pays nothing until it is claimed.
+-- (TProfile.Quests) and the wire carries Ids. Progress is capped at the goal, and a quest pays its Prizes the moment it
+-- reaches it, wherever that happens (Claimed: paid).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- What a quest counts. Kills (by the player, of `Enemy` when it names one), Bosses (defeated with the player in the
@@ -19,10 +22,15 @@ export type TQuest = {
 	-- The saved key. Never renamed.
 	Name: string,
 	Title: string,
+	-- What to do, in sentence case ("Kill 40 fast zombies"), and a short tip under it.
 	Description: string,
+	Note: string,
+	-- Its card's picture (EIcons).
+	Picture: string,
 	Metric: TMetric,
 	Goal: number,
-	Gems: number,
+	-- What finishing it pays (PrizesCore): its Gems, and XP as the level plate counts it.
+	Prizes: { PrizesCore.TPrize },
 	Group: TGroup,
 	Enemy: number?,
 }
@@ -49,9 +57,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "ZombieSlayer",
 			Title = "ZOMBIE SLAYER",
 			Description = "Kill 150 zombies",
+			Note = "They come in hordes. Bring a big gun.",
+			Picture = EIcons.Zombie,
 			Metric = "Kills",
 			Goal = 150,
-			Gems = 40,
+			Prizes = { PrizesCore.Gems(40), PrizesCore.Xp(10) },
 			Group = "Slay",
 		},
 		{
@@ -59,19 +69,23 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "CrowdControl",
 			Title = "CROWD CONTROL",
 			Description = "Kill 400 zombies",
+			Note = "Guns that pierce hit the whole line.",
+			Picture = EIcons.MonsterHorde,
 			Metric = "Kills",
 			Goal = 400,
-			Gems = 70,
+			Prizes = { PrizesCore.Gems(70), PrizesCore.Xp(20) },
 			Group = "Slay",
 		},
 		{
 			Id = 3,
 			Name = "SpeedBump",
 			Title = "SPEED BUMP",
-			Description = "Kill 40 Fast Zombies",
+			Description = "Kill 40 fast zombies",
+			Note = "Fast ones run for whoever is alone.",
+			Picture = EIcons.ZombieFast,
 			Metric = "Kills",
 			Goal = 40,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Fast,
 		},
@@ -79,10 +93,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 4,
 			Name = "BigGame",
 			Title = "BIG GAME",
-			Description = "Kill 20 Heavy Zombies",
+			Description = "Kill 20 heavy zombies",
+			Note = "Slow and tough. Shoot them first.",
+			Picture = EIcons.ZombieHeavy,
 			Metric = "Kills",
 			Goal = 20,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Heavy,
 		},
@@ -90,10 +106,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 5,
 			Name = "BombSquad",
 			Title = "BOMB SQUAD",
-			Description = "Kill 25 Exploding Zombies",
+			Description = "Kill 25 exploding zombies",
+			Note = "Pop them before they reach you.",
+			Picture = EIcons.ZombieExploding,
 			Metric = "Kills",
 			Goal = 25,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Exploding,
 		},
@@ -101,10 +119,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 6,
 			Name = "Grounded",
 			Title = "GROUNDED",
-			Description = "Kill 15 AoE Zombies",
+			Description = "Kill 15 AoE zombies",
+			Note = "Step out of the ring when they slam.",
+			Picture = EIcons.ZombieSlammer,
 			Metric = "Kills",
 			Goal = 15,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Slammer,
 		},
@@ -113,9 +133,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Survivor",
 			Title = "SURVIVOR",
 			Description = "Clear wave 10",
+			Note = "Ten waves without a wipe. Buy upgrades early.",
+			Picture = EIcons.WaveFlag,
 			Metric = "BestWave",
 			Goal = 10,
-			Gems = 60,
+			Prizes = { PrizesCore.Gems(60), PrizesCore.Xp(15) },
 			Group = "Survive",
 		},
 		{
@@ -123,9 +145,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "WaveRider",
 			Title = "WAVE RIDER",
 			Description = "Clear 20 waves",
+			Note = "Every wave your team clears counts.",
+			Picture = EIcons.WaveTally,
 			Metric = "Waves",
 			Goal = 20,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Survive",
 		},
 		{
@@ -133,9 +157,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Regular",
 			Title = "REGULAR",
 			Description = "Play 3 matches",
+			Note = "Any map, any team. Just play.",
+			Picture = EIcons.Squad,
 			Metric = "Runs",
 			Goal = 3,
-			Gems = 40,
+			Prizes = { PrizesCore.Gems(40), PrizesCore.Xp(10) },
 			Group = "Survive",
 		},
 		{
@@ -143,9 +169,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "ChampionsFall",
 			Title = "CHAMPION'S FALL",
 			Description = "Defeat the Skeleton T-Rex",
+			Note = "Wave 15. Watch the floor when it roars.",
+			Picture = EIcons.SkeletonTRex,
 			Metric = "Bosses",
 			Goal = 1,
-			Gems = 100,
+			Prizes = { PrizesCore.Gems(100), PrizesCore.Xp(25) },
 			Group = "Boss",
 			Enemy = EEnemiesIds.TRex,
 		},
@@ -154,9 +182,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "FaceTheBoss",
 			Title = "FACE THE BOSS",
 			Description = "Clear wave 15",
+			Note = "The boss waits on wave 15.",
+			Picture = EIcons.BossSigil,
 			Metric = "BestWave",
 			Goal = 15,
-			Gems = 90,
+			Prizes = { PrizesCore.Gems(90), PrizesCore.Xp(25) },
 			Group = "Boss",
 		},
 		{
@@ -164,9 +194,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "AbilityAce",
 			Title = "ABILITY ACE",
 			Description = "Use 20 abilities",
+			Note = "Your class is a weapon too.",
+			Picture = EIcons.AbilityCast,
 			Metric = "Abilities",
 			Goal = 20,
-			Gems = 40,
+			Prizes = { PrizesCore.Gems(40), PrizesCore.Xp(10) },
 			Group = "Skill",
 		},
 		{
@@ -174,9 +206,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Unleashed",
 			Title = "UNLEASHED",
 			Description = "Fire your ultimate 2 times",
+			Note = "Kills fill your ultimate. Spend it.",
+			Picture = EIcons.UltimateBurst,
 			Metric = "Ultimates",
 			Goal = 2,
-			Gems = 50,
+			Prizes = { PrizesCore.Gems(50), PrizesCore.Xp(15) },
 			Group = "Skill",
 		},
 	},
@@ -186,9 +220,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Exterminator",
 			Title = "EXTERMINATOR",
 			Description = "Kill 3,000 zombies",
+			Note = "A week of zombies. Every kill counts.",
+			Picture = EIcons.Zombie,
 			Metric = "Kills",
 			Goal = 3000,
-			Gems = 300,
+			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Slay",
 		},
 		{
@@ -196,19 +232,23 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "HordeBreaker",
 			Title = "HORDE BREAKER",
 			Description = "Kill 6,000 zombies",
+			Note = "Pierce and splash clear crowds fastest.",
+			Picture = EIcons.MonsterHorde,
 			Metric = "Kills",
 			Goal = 6000,
-			Gems = 500,
+			Prizes = { PrizesCore.Gems(500), PrizesCore.Xp(50) },
 			Group = "Slay",
 		},
 		{
 			Id = 103,
 			Name = "RoadBlock",
 			Title = "ROAD BLOCK",
-			Description = "Kill 400 Fast Zombies",
+			Description = "Kill 400 fast zombies",
+			Note = "Hold a corner and let them come to you.",
+			Picture = EIcons.ZombieFast,
 			Metric = "Kills",
 			Goal = 400,
-			Gems = 300,
+			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Fast,
 		},
@@ -216,10 +256,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 104,
 			Name = "TitanTamer",
 			Title = "TITAN TAMER",
-			Description = "Kill 200 Heavy Zombies",
+			Description = "Kill 200 heavy zombies",
+			Note = "Heavy hitters need heavy guns.",
+			Picture = EIcons.ZombieHeavy,
 			Metric = "Kills",
 			Goal = 200,
-			Gems = 350,
+			Prizes = { PrizesCore.Gems(350), PrizesCore.Xp(35) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Heavy,
 		},
@@ -227,10 +269,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 105,
 			Name = "Demolition",
 			Title = "DEMOLITION",
-			Description = "Kill 250 Exploding Zombies",
+			Description = "Kill 250 exploding zombies",
+			Note = "Pop them from far away.",
+			Picture = EIcons.ZombieExploding,
 			Metric = "Kills",
 			Goal = 250,
-			Gems = 300,
+			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Exploding,
 		},
@@ -238,10 +282,12 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Id = 106,
 			Name = "Aftershock",
 			Title = "AFTERSHOCK",
-			Description = "Kill 150 AoE Zombies",
+			Description = "Kill 150 AoE zombies",
+			Note = "Watch the floor and hit them back.",
+			Picture = EIcons.ZombieSlammer,
 			Metric = "Kills",
 			Goal = 150,
-			Gems = 350,
+			Prizes = { PrizesCore.Gems(350), PrizesCore.Xp(35) },
 			Group = "Hunt",
 			Enemy = EEnemiesIds.Slammer,
 		},
@@ -250,9 +296,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Marathon",
 			Title = "MARATHON",
 			Description = "Play 15 matches",
+			Note = "Fifteen matches over the week.",
+			Picture = EIcons.Squad,
 			Metric = "Runs",
 			Goal = 15,
-			Gems = 300,
+			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Survive",
 		},
 		{
@@ -260,9 +308,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "WaveBreaker",
 			Title = "WAVE BREAKER",
 			Description = "Clear 150 waves",
+			Note = "Every wave your team clears counts.",
+			Picture = EIcons.WaveTally,
 			Metric = "Waves",
 			Goal = 150,
-			Gems = 400,
+			Prizes = { PrizesCore.Gems(400), PrizesCore.Xp(40) },
 			Group = "Survive",
 		},
 		{
@@ -270,9 +320,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "IronWill",
 			Title = "IRON WILL",
 			Description = "Clear wave 25",
+			Note = "Upgrade your armor to last this long.",
+			Picture = EIcons.Trophy,
 			Metric = "BestWave",
 			Goal = 25,
-			Gems = 400,
+			Prizes = { PrizesCore.Gems(400), PrizesCore.Xp(40) },
 			Group = "Survive",
 		},
 		{
@@ -280,9 +332,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "BossHunter",
 			Title = "BOSS HUNTER",
 			Description = "Defeat the Skeleton T-Rex 3 times",
+			Note = "Three wins over the T-Rex this week.",
+			Picture = EIcons.SkeletonTRex,
 			Metric = "Bosses",
 			Goal = 3,
-			Gems = 600,
+			Prizes = { PrizesCore.Gems(600), PrizesCore.Xp(60) },
 			Group = "Boss",
 			Enemy = EEnemiesIds.TRex,
 		},
@@ -291,9 +345,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "DoubleTrouble",
 			Title = "DOUBLE TROUBLE",
 			Description = "Clear wave 30",
+			Note = "Two bosses stand in the way.",
+			Picture = EIcons.Crown,
 			Metric = "BestWave",
 			Goal = 30,
-			Gems = 600,
+			Prizes = { PrizesCore.Gems(600), PrizesCore.Xp(60) },
 			Group = "Boss",
 		},
 		{
@@ -301,9 +357,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "PowerUser",
 			Title = "POWER USER",
 			Description = "Use 150 abilities",
+			Note = "Cast as soon as they are ready.",
+			Picture = EIcons.AbilityCast,
 			Metric = "Abilities",
 			Goal = 150,
-			Gems = 300,
+			Prizes = { PrizesCore.Gems(300), PrizesCore.Xp(30) },
 			Group = "Skill",
 		},
 		{
@@ -311,9 +369,11 @@ local Pools: { [TBoardKind]: { TQuest } } = {
 			Name = "Overcharged",
 			Title = "OVERCHARGED",
 			Description = "Fire your ultimate 15 times",
+			Note = "Kills fill your ultimate. Spend it.",
+			Picture = EIcons.UltimateBurst,
 			Metric = "Ultimates",
 			Goal = 15,
-			Gems = 350,
+			Prizes = { PrizesCore.Gems(350), PrizesCore.Xp(35) },
 			Group = "Skill",
 		},
 	},
@@ -404,6 +464,11 @@ function QuestsCore.Current(
 	return QuestsCore.Deal(kind, userId, period)
 end
 
+-- The Gems `quest` pays.
+function QuestsCore.GemsOf(quest: TQuest): number
+	return PrizesCore.AmountOf(quest.Prizes, "Gems")
+end
+
 -- Whether a quest counts this event (`enemyId` 0 for an event about no body).
 function QuestsCore.Counts(quest: TQuest, metric: TMetric, enemyId: number): boolean
 	if quest.Metric ~= metric then return false end
@@ -428,11 +493,26 @@ function QuestsCore.Apply(board: TProfile.TQuestBoard, metric: TMetric, enemyId:
 	return hasMoved
 end
 
--- Whether the quest in `slot` is done and not claimed yet.
+-- Whether the quest in `slot` is done and not paid yet.
 function QuestsCore.IsReady(board: TProfile.TQuestBoard, slot: number): boolean
 	local quest = QuestsCore.ByName[board.Names[slot]]
 	if not quest or board.Claimed[slot] then return false end
 	return (board.Progress[slot] or 0) >= quest.Goal
+end
+
+-- Marks every quest on `board` that is done and not paid yet as paid, in place, and returns them: the caller pays
+-- their Prizes in the same write.
+function QuestsCore.TakeReady(board: TProfile.TQuestBoard): { TQuest }
+	local taken = {}
+	local count = 0
+	for slot, name in board.Names do
+		if not QuestsCore.IsReady(board, slot) then continue end
+		board.Claimed[slot] = true
+		count += 1
+		taken[count] = QuestsCore.ByName[name]
+	end
+
+	return taken
 end
 
 return table.freeze(QuestsCore)

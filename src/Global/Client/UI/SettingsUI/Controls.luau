@@ -611,7 +611,7 @@ function Controls.Reset(
 			}, {
 				Name = "Face",
 				Size = UDim2.fromScale(1, 1),
-				Components.Picture(EIcons.Replay, {
+				Components.Picture(EIcons.Reset, {
 					Name = "Arrow",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
@@ -681,7 +681,7 @@ function Controls.ResetSlab(
 					VerticalAlignment = Enum.VerticalAlignment.Center,
 					Padding = UDim.new(0, Layout.SLAB_GAP),
 				}),
-				Components.Picture(EIcons.Replay, {
+				Components.Picture(EIcons.Reset, {
 					Size = Components.PictureBox(Layout.SLAB_GLYPH),
 					ImageColor3 = Palette.White,
 					ImageTransparency = ink,

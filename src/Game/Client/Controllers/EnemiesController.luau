@@ -169,6 +169,8 @@ local Tune = table.freeze({
 	-- flowers), 80 at the median, where white vanishes on the lines and black on the asphalt.
 	LAST_OUTLINE_COLOR = Color3.fromRGB(255, 0, 255),
 	LAST_OUTLINE_TRANSPARENCY = 0.5,
+	-- A treasure body's outline (TEnemy.Treasure.Color), on all its life: solid, it is the one body worth chasing.
+	TREASURE_OUTLINE_TRANSPARENCY = 0,
 	-- A stiff body (SetStiff) keeps this much of its fill showing under its colour between hits.
 	STIFF_TRANSPARENCY = 0.35,
 	-- A body's hit sound plays at most once in this long; the flash still shows every hit.
@@ -275,8 +277,14 @@ local hitSoundAt: { [number]: number } = {}
 local stiffYaws: { [number]: number } = {}
 -- Bosses walking at other than their own speed (SetWalkPace): that share of it.
 local walkPaces: { [number]: number } = {}
--- Bodies lit in their own glow between hits (TEnemy.Glow).
-local glowing: { [number]: boolean } = {}
+-- Bodies lit in their own glow between hits (TEnemy.Glow, or SetGlow's), and its colour.
+local glowing: { [number]: Color3 } = {}
+-- A glow asked for one body (SetGlow: a cursed body, TotemController), kept until it is gone, its rig given it when
+-- it comes out of the queue.
+local ownGlows: { [number]: Color3 } = {}
+-- Bodies outlined through walls for as long as they live, whatever the wave's count: a treasure body (TEnemy.Treasure),
+-- in its own colour, so the party can chase it.
+local alwaysMarked: { [number]: boolean } = {}
 -- A debuffed body's tint (SetTint): the colour its Highlight rests in, and the fill it rests at.
 local tints: { [number]: { Color: Color3, Transparency: number } } = {}
 -- Bodies drawn where their driver says (Drive): a function of the enemy clock giving the ground CFrame, nil once it
@@ -446,11 +454,12 @@ function EnemiesController.SetStiff(instanceId: number, color: Color3?)
 	local highlight = flashHighlights[instanceId]
 	if highlight then
 		local tint = tints[instanceId]
-		highlight.FillColor = color or (if tint then tint.Color else Tune.FLASH_COLOR)
+		highlight.FillColor = color or (if tint then tint.Color else glowing[instanceId] or Tune.FLASH_COLOR)
 		if not flashTarget[instanceId] then
 			highlight.FillTransparency = if isStiff
 				then Tune.STIFF_TRANSPARENCY
 				elseif tint then tint.Transparency
+				elseif glowing[instanceId] then BossesCore.GLOW_TRANSPARENCY
 				else 1
 		end
 	end
@@ -471,8 +480,10 @@ function EnemiesController.SetTint(instanceId: number, color: Color3?, transpare
 	tints[instanceId] = if color then { Color = color, Transparency = transparency or 1 } else nil
 	local highlight = flashHighlights[instanceId]
 	if not highlight or stiffYaws[instanceId] then return end
-	highlight.FillColor = color or Tune.FLASH_COLOR
-	if not flashTarget[instanceId] then highlight.FillTransparency = if color then transparency or 1 else 1 end
+	local glow = glowing[instanceId]
+	highlight.FillColor = color or glow or Tune.FLASH_COLOR
+	if flashTarget[instanceId] then return end
+	highlight.FillTransparency = if color then transparency or 1 elseif glow then BossesCore.GLOW_TRANSPARENCY else 1
 end
 
 -- Takes a body's Highlight off while it is out of sight under the floor (a boss's dive), or puts it back: the last
@@ -556,6 +567,8 @@ end
 local function getTemplate(enemyData: TData.TEnemy): TData.TEnemyModel?
 	local cached = templates[enemyData.Id]
 	if cached then return cached end
+	-- An event's prop is its controller's to draw (TEnemy.IsProp): no rig, so no Highlight slot.
+	if enemyData.IsProp then return nil end
 	if not EnemiesCore.HasModel(enemyData) then
 		if not missingModelWarned[enemyData.Id] then
 			missingModelWarned[enemyData.Id] = true
@@ -575,7 +588,7 @@ local function getTemplate(enemyData: TData.TEnemy): TData.TEnemyModel?
 	local highlight = Instance.new("Highlight")
 	highlight.Name = "Flash"
 	highlight.FillColor = Tune.FLASH_COLOR
-	highlight.OutlineColor = Tune.LAST_OUTLINE_COLOR
+	highlight.OutlineColor = if enemyData.Treasure then enemyData.Treasure.Color else Tune.LAST_OUTLINE_COLOR
 	-- Resting: invisible, and an invisible highlight renders for free.
 	highlight.FillTransparency = 1
 	highlight.OutlineTransparency = 1
@@ -822,6 +835,29 @@ local function setMarked(highlight: Highlight, isMarked: boolean)
 	highlight.DepthMode = if isMarked then Enum.HighlightDepthMode.AlwaysOnTop else Enum.HighlightDepthMode.Occluded
 end
 
+-- Lights a body's own Highlight in `color` for as long as it lives and outlines it in it through walls (a cursed body,
+-- TotemController), or takes that off with nil. Asked before its rig is out of the queue, the rig is given it then.
+-- Nothing here may add a Highlight (EnemiesCore.MAX_ALIVE).
+function EnemiesController.SetGlow(instanceId: number, color: Color3?)
+	ownGlows[instanceId] = color
+	local highlight = flashHighlights[instanceId]
+	if not highlight then return end
+	glowing[instanceId] = color
+	alwaysMarked[instanceId] = if color then true else nil
+	if color then
+		highlight.OutlineColor = color
+		setMarked(highlight, true)
+		highlight.OutlineTransparency = Tune.TREASURE_OUTLINE_TRANSPARENCY
+	else
+		setMarked(highlight, isMarkingLast)
+	end
+	if stiffYaws[instanceId] or tints[instanceId] then return end
+	highlight.FillColor = color or Tune.FLASH_COLOR
+	if not flashTarget[instanceId] then
+		highlight.FillTransparency = if color then BossesCore.GLOW_TRANSPARENCY else 1
+	end
+end
+
 -- Whether a type's rigs are parked for reuse: never a boss's (its scenes hold its rig), a body on leg IK (its legs'
 -- state is its own) or one that never walks (an egg sac, hidden and shown again by its boss's scenes on a timer).
 local function isReusable(enemyData: TData.TEnemy): boolean
@@ -954,10 +990,20 @@ local function attachRig(
 	local bone = model.PrimaryPart.Root
 	local highlight = (model :: TRig).Flash
 	flashHighlights[instanceId] = highlight
-	if isMarkingLast and not enemyData.Boss then setMarked(highlight, true) end
-	local glow = enemyData.Glow
+	-- A parked rig of the type may have worn another body's glow (SetGlow): its outline's colour is set every time.
+	local ownGlow = ownGlows[instanceId]
+	local treasure = enemyData.Treasure
+	highlight.OutlineColor = ownGlow or (if treasure then treasure.Color else Tune.LAST_OUTLINE_COLOR)
+	if treasure or ownGlow then
+		alwaysMarked[instanceId] = true
+		setMarked(highlight, true)
+		highlight.OutlineTransparency = Tune.TREASURE_OUTLINE_TRANSPARENCY
+	elseif isMarkingLast and not enemyData.Boss then
+		setMarked(highlight, true)
+	end
+	local glow = ownGlow or enemyData.Glow
 	if glow then
-		glowing[instanceId] = true
+		glowing[instanceId] = glow
 		highlight.FillColor = glow
 		highlight.FillTransparency = BossesCore.GLOW_TRANSPARENCY
 	end
@@ -1086,6 +1132,8 @@ local function forgetId(instanceId: number)
 	stiffYaws[instanceId] = nil
 	walkPaces[instanceId] = nil
 	glowing[instanceId] = nil
+	ownGlows[instanceId] = nil
+	alwaysMarked[instanceId] = nil
 	tints[instanceId] = nil
 	drivers[instanceId] = nil
 	hushed[instanceId] = nil
@@ -1408,7 +1456,9 @@ local function markLast(isMarked: boolean)
 	if isMarked == isMarkingLast then return end
 	isMarkingLast = isMarked
 	for instanceId, highlight in flashHighlights do
-		if not EnemiesController.Bosses[instanceId] then setMarked(highlight, isMarked) end
+		if not EnemiesController.Bosses[instanceId] and not alwaysMarked[instanceId] then
+			setMarked(highlight, isMarked)
+		end
 	end
 end
 

@@ -173,7 +173,7 @@ local function distSqFromCamera(position: Vector3): number
 	return offset:Dot(offset)
 end
 
--- One named clip: ("Weapons", "Pistol") when it is a Sound. nil for a bag.
+-- One named clip: ("Weapons.Revolver", "Holster") when it is a Sound. nil for a bag.
 function SoundsCore.FindNamed(group: string, name: string): Sound?
 	local folder = resolveGroup(group)
 	local source = if folder then folder:FindFirstChild(name) else nil

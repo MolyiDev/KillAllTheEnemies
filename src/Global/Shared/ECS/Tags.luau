@@ -20,6 +20,13 @@ local Tags = {
 	Shielded = jecs.tag(),
 	-- A boss going for a decoy (BossService): the only kind of boss the movement update walks to a lure.
 	Baited = jecs.tag(),
+	-- Raised by an event's curse (EventsService's Cursed Totem, the totem itself too): its kill pays nothing, no Gold, no
+	-- ultimate charge, no kill counted, no quest, index or lifesteal (EnemiesService leaves it out of OnEnemyDied,
+	-- OnEnemyKilled and a volley's kill count), so the event can never be farmed.
+	Cursed = jecs.tag(),
+	-- Never moved by a blow (EnemyMovementService's Push, Carry, Toss and Slow skip it, as they skip a boss): the
+	-- Cursed Totem.
+	Rooted = jecs.tag(),
 }
 
 for key, component in Tags :: { [string]: jecs.Entity<any> } do

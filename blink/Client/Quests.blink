@@ -1,13 +1,6 @@
--- The quests screen's requests (QuestsService): claim one quest (the board, 1 Daily or 2 Weekly, and its slot), or
--- every finished one on a board. Whether it is finished and what it pays are the server's.
-event Claim {
-	from: Client,
-	type: Reliable,
-	call: SingleAsync,
-	data: (u8, u8)
-}
-
-event ClaimAll {
+-- The missions screen has shown a board's news (1 Daily, 2 Weekly): QuestsService records its progress as seen, so
+-- the next look replays only what happens after it. A cosmetic record: it pays and changes nothing.
+event Seen {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,

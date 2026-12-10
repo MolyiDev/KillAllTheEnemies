@@ -127,7 +127,7 @@ def main():
     if studio.mode() != "Edit":
         raise SystemExit("a playtest is running: stop it first")
     # The space keeps the list's closing bracket off the long string's: "]]]" would close it one early.
-    code = BUILD % (lua_string(json.dumps(spots) + " "), lua_string(json.dumps(gone) + " "), lua_string(TEMPLATE))
+    code = BUILD % (lua_string(json.dumps(spots)), lua_string(json.dumps(gone)), lua_string(TEMPLATE))
     print(studio.luau(code, "Edit"))
     studio.close()
 

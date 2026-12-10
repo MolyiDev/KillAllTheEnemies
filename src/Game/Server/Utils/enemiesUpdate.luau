@@ -78,6 +78,11 @@ local POINT_BLANK_SQ = POINT_BLANK * POINT_BLANK
 local AGGRO_SPREAD = 0.15
 -- A lure's path cost is cut to this share, so a body in its reach goes for it ahead of any player in sight.
 local LURE_PULL = 0.05
+-- A fleeing body (TTick.Flees) with a player nearer than this, on its level, turns away from them on top of its way,
+-- the harder the nearer: at their feet its way counts for 1 against FLEE_PANIC_WEIGHT straight away.
+local FLEE_PANIC = 16
+local FLEE_PANIC_SQ = FLEE_PANIC * FLEE_PANIC
+local FLEE_PANIC_WEIGHT = 2.5
 local SAME_LEVEL = ArenaCore.MAX_STEP + 1
 
 local SWING_UNDERREACH = 2
@@ -111,6 +116,10 @@ export type TTick = {
 	-- Bodies being carried (EnemyMovementService.Carry), each to where: they move at CARRIED_SPEED_CAP, not SPEED_CAP.
 	-- Optional: a harness's tick leaves it out.
 	Carries: { [any]: vector }?,
+	-- Bodies running from the players (EnemyMovementService.SetFlee): each walks down the field of the spot it was sent
+	-- to (Focuses) and turns away from a player who comes near, and goes for no barricade. With no spot, straight away
+	-- from the nearest player. Optional: a harness's tick leaves it out.
+	Flees: { [any]: boolean }?,
 	-- Barricades, parallel arrays: id, centre (feet level), half-size (x, height, z).
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
@@ -414,6 +423,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local ways = tick.Ways
 	local slows = tick.Slows
 	local carries = tick.Carries
+	local flees = tick.Flees
+	local hasFlees = flees ~= nil and next(flees) ~= nil
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
 	local dt = tick.Dt
@@ -495,7 +506,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			targetX, targetY, targetZ = focusFeet.x, focusFeet.y, focusFeet.z
 		end
 
-		if barricadeCount > 0 then
+		local isFleeing = hasFlees and (flees :: { [any]: boolean })[entity] == true
+		if barricadeCount > 0 and not isFleeing then
 			-- The field says how far the nearest barricade is by path; the nearest by line is the one to face.
 			local nearestI, nearestSq = 0, math.huge
 			for i = 1, barricadeCount do
@@ -528,7 +540,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			targetX, targetY, targetZ = fbX, fbY, fbZ
 		end
 
-		if targetId > 0 then aggroCounts[targetId] = (aggroCounts[targetId] or 0) + 1 end
+		if targetId > 0 and not isFleeing then aggroCounts[targetId] = (aggroCounts[targetId] or 0) + 1 end
 
 		-- 2. Steer.
 		local toX, toZ = targetX - pos.x, targetZ - pos.z
@@ -556,6 +568,24 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 					if fx ~= 0 or fz ~= 0 then
 						walkDirX, walkDirZ = fx, fz
 					end
+				end
+			end
+		end
+
+		-- Running away: from the nearest player, harder the nearer, on top of the way to its spot; with no spot, only away.
+		if isFleeing and fallbackId ~= 0 then
+			local awayX, awayZ = pos.x - fbX, pos.z - fbZ
+			local awaySq = awayX * awayX + awayZ * awayZ
+			local hasSpot = focusFeet ~= nil
+			if awaySq > 1e-6 and (not hasSpot or awaySq < FLEE_PANIC_SQ and abs(fbY - pos.y) <= SAME_LEVEL) then
+				local away = sqrt(awaySq)
+				local weight = if hasSpot then (FLEE_PANIC - away) / FLEE_PANIC * FLEE_PANIC_WEIGHT else 1
+				local keep = if hasSpot then 1 else 0
+				local bendX = walkDirX * keep + awayX / away * weight
+				local bendZ = walkDirZ * keep + awayZ / away * weight
+				local bend = sqrt(bendX * bendX + bendZ * bendZ)
+				if bend > 1e-6 then
+					walkDirX, walkDirZ = bendX / bend, bendZ / bend
 				end
 			end
 		end

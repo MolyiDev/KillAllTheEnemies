@@ -46,8 +46,9 @@ local Tune = table.freeze({
 	-- A landing lights the floor round it, near the camera only, and fades so it never blinks off.
 	LIGHT_NEAR = 120,
 	LIGHT_SECONDS = 0.18,
-	LIGHT_BRIGHTNESS = 4,
+	LIGHT_BRIGHTNESS = 0.56,
 	LIGHT_RANGE_PER_RADIUS = 1.6,
+	LIGHT_RANGE_LEAST = 12,
 	LIGHT_RANGE_MAX = 40,
 	LIGHT_LIFT = 2,
 	LIGHTS = 4,
@@ -288,7 +289,7 @@ local function flashLight(color: Color3, position: Vector3, radius: number)
 	local light = slot.Light
 	slot.Attachment.Position = position + Vector3.new(0, Tune.LIGHT_LIFT, 0)
 	light.Color = color
-	light.Range = math.min(radius * Tune.LIGHT_RANGE_PER_RADIUS, Tune.LIGHT_RANGE_MAX)
+	light.Range = math.clamp(radius * Tune.LIGHT_RANGE_PER_RADIUS, Tune.LIGHT_RANGE_LEAST, Tune.LIGHT_RANGE_MAX)
 	light.Brightness = Tune.LIGHT_BRIGHTNESS
 	light.Enabled = true
 	slot.OffAt = now + Tune.LIGHT_SECONDS

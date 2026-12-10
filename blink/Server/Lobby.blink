@@ -17,6 +17,15 @@ event PadJoined {
 	data: (u8)
 }
 
+-- To one player on a pad: how many of the others on it are their Roblox friends, each adding ShopCore.FRIEND_GEMS to
+-- the run's Gems (the queue's FRIEND BOOST). Sent as they join and whenever it changes.
+event PadFriends {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
 -- To one player whose step onto a pad, or Play, was refused. (pad, reason (PadsCore.ERefusal))
 event PadRefused {
 	from: Server,

@@ -155,8 +155,8 @@ local Tune = table.freeze({
 	RAIN_SPARKS = 34,
 	RAIN_HEARTS = 12,
 	RAIN_NIGHT = 10,
-	LIGHT_RANGE = 16,
-	LIGHT_BRIGHTNESS = 1.6,
+	LIGHT_RANGE = 24,
+	LIGHT_BRIGHTNESS = 0.35,
 	-- Midnight Ride: the broom crouches (its lift thrown RISE_DIP) and its nose throws up (RISE_PITCH) as it climbs;
 	-- its landing bounces it LAND_DIP.
 	RISE_DIP = -5,

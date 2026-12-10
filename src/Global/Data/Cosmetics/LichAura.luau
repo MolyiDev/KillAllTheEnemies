@@ -12,8 +12,8 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Cold violet soul fire off the body and both hands over a dark mist at the feet. The dead walk with whoever wears it.",
 	Aura = "Lich",
-	Picture = EIcons.PassiveDoom,
-	PaintPicture = EIcons.PassiveDoomWhite,
+	Picture = EIcons.AuraLich,
+	PaintPicture = EIcons.AuraLichWhite,
 	-- auraPaint's Lich families: the violet fire, then the blue souls.
 	Colors = { "Fire", "Souls" },
 }

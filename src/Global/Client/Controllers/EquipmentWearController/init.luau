@@ -455,6 +455,21 @@ function EquipmentWearController.Stage(
 	(stage :: any).Rigs[key] = rig
 end
 
+-- A look staged on `copy` (Stage, by `key`) grown or shrunk where it stands (equipmentPieces.Readjust): its rig made
+-- again, as its moving parts are measured as it is made, but a crown's, which follows its piece's size itself (made
+-- again, it formed out of nothing on every step of a size dragged).
+function EquipmentWearController.Restage(
+	copy: Model,
+	key: any,
+	pieces: { equipmentPieces.TPiece },
+	glow: ColorsCore.TPaint?
+)
+	local stage = staged[copy]
+	local old = if stage then stage.Rigs[key] else nil
+	if not old or old.Crown then return end
+	EquipmentWearController.Stage(copy, key, pieces, glow)
+end
+
 -- A look staged on `copy` (Stage, by `key`) repainted where it stands: its glowing slot's paint now (nil: its own).
 function EquipmentWearController.StageGlow(copy: Model, key: any, glow: ColorsCore.TPaint?)
 	local stage = staged[copy]

@@ -41,7 +41,7 @@ local Tune = table.freeze({
 	-- The light the burst throws on the world, a blink; only near the camera, where it is seen to land.
 	LIGHT_COLOR = Color3.fromRGB(255, 214, 120),
 	LIGHT_RANGE = 26,
-	LIGHT_BRIGHTNESS = 5,
+	LIGHT_BRIGHTNESS = 0.63,
 	LIGHT_SECONDS = 0.08,
 	LIGHT_REACH = 90,
 	-- A buyer's copies go this long after the purchase: past the strike's longest particle.

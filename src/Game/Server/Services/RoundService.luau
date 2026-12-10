@@ -13,6 +13,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local BossIntroService = require(script.Parent.BossIntroService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -425,7 +426,7 @@ end
 
 -- On a ring around one living player, on a floor that leads to them: enemies come to the players, wherever they are,
 -- and drop in where they land (EnemiesController's arrival).
-local function pickSpawnPosition(): vector?
+local function pickSpawnPosition(minRadius: number?, maxRadius: number?): vector?
 	table.clear(reusableRoots)
 	table.clear(reusableRootIds)
 	for _, rootPart, instanceId in CharactersQuery do
@@ -441,7 +442,7 @@ local function pickSpawnPosition(): vector?
 
 	for _ = 1, Tune.SPAWN_TRIES do
 		local angle = random:NextNumber(0, 2 * math.pi)
-		local radius = random:NextNumber(Tune.RING_MIN_RADIUS, Tune.RING_MAX_RADIUS)
+		local radius = random:NextNumber(minRadius or Tune.RING_MIN_RADIUS, maxRadius or Tune.RING_MAX_RADIUS)
 		local x = center.X + math.cos(angle) * radius
 		local z = center.Z + math.sin(angle) * radius
 		local floorY = if nav then pickReachableFloor(nav, field, x, z) else ArenaCore.FlatY
@@ -449,6 +450,12 @@ local function pickSpawnPosition(): vector?
 	end
 
 	return nil
+end
+
+-- A floor `minRadius` to `maxRadius` flat studs from a random standing player that leads to them, as a wave's bodies
+-- come on (an event's): nil with nobody standing or no floor found.
+function RoundService.PickSpawnPosition(minRadius: number, maxRadius: number): vector?
+	return pickSpawnPosition(minRadius, maxRadius)
 end
 
 local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)
@@ -537,11 +544,7 @@ local function payClear(round: number)
 		local isMarked = runCheats.IsMarked(player)
 		DatabaseService.Update(player, function(profile)
 			paidXp = xpPercent * ShopCore.RunXpScale(profile)
-			profile.Xp += paidXp
-			while profile.Xp >= 100 do
-				profile.Xp -= 100
-				profile.Level += 1
-			end
+			prizes.AddXp(profile, paidXp)
 			if isLate then return true end
 
 			if not isMarked then
@@ -582,6 +585,8 @@ end
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy, killer: Player?)
 	-- Not only while Fighting: a skipped wave keeps pouring in through the next countdown, and its kills pay too.
 	if not killer or RoundService.State == ERoundState.Idle then return end
+	-- A treasure body's loot is its event's (EventsService).
+	if enemyData.Treasure then return end
 	local greed = 1 + passives.Get(killer, "KillGold")
 	local jackpotChance = RoundCore.JACKPOT_CHANCE * (1 + passives.Get(killer, "JackpotChance"))
 	local isJackpot = not enemyData.IsBoss and random:NextNumber() < jackpotChance

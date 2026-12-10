@@ -104,7 +104,7 @@ local Tune = table.freeze({
 	BRICK_LIFT = NumberRange.new(22, 40),
 	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, its range growing LIGHT_SPREAD more
 	-- as it goes out, LIGHT_UP over where it is asked for; none over LIGHT_REACH studs from the camera. LIGHTS at once.
-	LIGHT_BRIGHTNESS = 3,
+	LIGHT_BRIGHTNESS = 0.48,
 	LIGHT_RANGE = 26,
 	LIGHT_SECONDS = 0.42,
 	LIGHT_SPREAD = 0.45,

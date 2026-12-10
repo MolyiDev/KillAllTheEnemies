@@ -423,9 +423,13 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 					end
 					entry.Adjust = table.clone(values)
 					-- Its moving parts are measured as its rig is made: a new size makes it again.
-					if math.abs(size - wasSize) > 1e-4 and entry.IsStaged then
-						stage(entry, false)
-						stage(entry, true)
+					if math.abs(size - wasSize) > 1e-4 and entry.IsStaged and not entry.IsGhost then
+						EquipmentWearController.Restage(
+							model,
+							entry.Look.Id,
+							entry.Parts,
+							EquipmentCore.GlowOf(entry.Look, entry.Paints)
+						)
 					end
 					continue
 				end

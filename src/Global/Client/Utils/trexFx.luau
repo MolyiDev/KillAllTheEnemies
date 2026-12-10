@@ -137,7 +137,7 @@ local Tune = table.freeze({
 	STOMP_DUST = NumberRange.new(12, 15),
 	STOMP_FLOOR_PIXELS = NumberRange.new(12, 16),
 	STOMP_BRICKS = NumberRange.new(8, 11),
-	-- What the sweep added to each burst (VFX.md 68, PlanVfx.md): its first frame's long bars light and dark (Slit,
+	-- What the sweep added to each burst (VFX.md 68 and 69): its first frame's long bars light and dark (Slit,
 	-- DarkSlit), a deep ring under the shock (Under), a deep third of its pixels (Shade), a body (Molten), glints, the
 	-- floor's pixels in its deep tone (FloorShade) and the floor charred for seconds (Scorch). A layer of one is thrown
 	-- once at any size. A kit pasted before them has none of these layers and draws as it did.
@@ -278,8 +278,8 @@ local Tune = table.freeze({
 	BURROW_LIFT = NumberRange.new(14, 26),
 	BURROW_AHEAD = 1.6,
 	BURROW_SLAB_HOLD = 0.5,
-	BURROW_LIGHT = 2.2,
-	BURROW_LIGHT_RANGE = 16,
+	BURROW_LIGHT = 0.42,
+	BURROW_LIGHT_RANGE = 24,
 	BURROW_LIGHT_SECONDS = 0.3,
 	-- Craters: as it sinks (times each heave's size), where it bursts out.
 	SINK_CRATER = 10,
@@ -1088,7 +1088,7 @@ function trexFx.Stomp(floor: Vector3, normal: Vector3, color: Color3, size: numb
 		dustRing(floor, normal, color, size, Tune.STOMP_DUST_RING)
 	end)
 	crater(floor, color, Tune.STOMP_RADIUS * Tune.STOMP_CRATER * size, Tune.STOMP_CRATER_HOLD)
-	flashLight(floor, 6 * size, 40 * size, 0.3)
+	flashLight(floor, 0.69 * size, 40 * size, 0.3)
 	if size >= Tune.STOMP_BLINK then flashScreen(floor, 0.25, 0.3) end
 end
 
@@ -1112,7 +1112,7 @@ function trexFx.WornStomp(floor: Vector3, normal: Vector3, color: Color3, size: 
 	emit(found, "FloorPixels", math.round(roll(Tune.STOMP_FLOOR_PIXELS) * size))
 	throw(bricks, color, floor, floor.Y, math.round(roll(Tune.STOMP_BRICKS) * size), Tune.BRICK_OUT, Tune.BRICK_LIFT, 4)
 	crater(floor, color, craterRadius, Tune.STOMP_CRATER_HOLD)
-	flashLight(floor, 4 * size, 30 * size, 0.25)
+	flashLight(floor, 0.56 * size, 30 * size, 0.25)
 end
 
 -- A wave rolling out along the floor from `center` to `radius` at `speed`, tearing it up as it goes; `strength`
@@ -1160,7 +1160,7 @@ function trexFx.Bite(jaw: Vector3, forward: Vector3)
 	emit(level, "Core", 1)
 	emit(level, "Snap", 1)
 	emit(place("Bite", if maw then maw.At else jaw), "Bar", 1)
-	flashLight(jaw, 5, 30, 0.2)
+	flashLight(jaw, 0.63, 30, 0.2)
 
 	local floor, normal, color = trexFx.FloorUnder(jaw)
 	if not floor or jaw.Y - floor.Y > 8 then return end
@@ -1267,7 +1267,7 @@ function trexFx.Launch(back: Vector3, size: number?)
 	emit(found, "Pixels", math.round(roll(Tune.LAUNCH_PIXELS) * many))
 	emit(found, "Bone", math.round(roll(Tune.LAUNCH_BONE) * many))
 	emitAll(found, Tune.LAUNCH_ADDED, many)
-	flashLight(back, 4 * more, 30 * more, 0.18)
+	flashLight(back, 0.56 * more, 30 * more, 0.18)
 end
 
 -- A spine thrown from `from` now, landing on `to` `flight` seconds later.
@@ -1407,7 +1407,7 @@ function trexFx.Rise(floor: Vector3, normal: Vector3, color: Color3)
 		dustRing(floor, normal, color, Tune.RISE_DUST_SIZE, Tune.RISE_DUST_RING)
 	end)
 	crater(floor, color, Tune.RISE_CRATER, Tune.RISE_CRATER_HOLD)
-	flashLight(floor, 7, 50, 0.4)
+	flashLight(floor, 0.74, 50, 0.4)
 	flashScreen(floor, 0.3, 0.35)
 	trexFx.Wave(floor, 26, 45, 0.8)
 end
@@ -1469,7 +1469,7 @@ function trexFx.Roar(
 	local echo = if size then placeSized("RoarFloor", echoSize(ground), floor + UP * Tune.LIFT) else found
 	emit(echo, "Echo", 1)
 	emit(found, "Dust", math.round(roll(Tune.ROAR_DUST) * more))
-	flashLight(floor, 8 * more, 60 * more, 0.6)
+	flashLight(floor, 0.79 * more, 60 * more, 0.6)
 	flashScreen(floor, 0.2 * more, 0.45)
 	trexFx.Wave(floor, reach, 55, more)
 end
@@ -1496,7 +1496,7 @@ function trexFx.Glint(left: Vector3, right: Vector3)
 		emit(found, "Bar", 1)
 		emit(found, "Pixels", roll(Tune.GLINT_PIXELS))
 	end
-	flashLight((left + right) / 2 - UP * 3, 4, 14, 0.35)
+	flashLight((left + right) / 2 - UP * 3, 0.56, 21, 0.35)
 end
 
 -- The Rex Legs' stomp coming back (EquipmentTricksController): the stare's glint at each of `points` (the claws) at
@@ -1634,7 +1634,7 @@ function trexFx.ShieldUp(center: Vector3, color: Color3?, size: number?)
 	emit(found, "Core", 1)
 	emit(found, "Ring", 1)
 	emit(found, "Pixels", math.round(roll(Tune.SHIELD_UP_PIXELS) * many))
-	flashLight(center, 7 * more, 50 * more, 0.4, color)
+	flashLight(center, 0.74 * more, 50 * more, 0.4, color)
 end
 
 -- A blow on the bubble round `center` (`radius` across half), on the side facing `from`, in `color` (nil: green);
@@ -1685,7 +1685,7 @@ function trexFx.ShieldBreak(center: Vector3, radius: number, color: Color3?, siz
 			floorY
 		)
 	end
-	flashLight(center, 10 * more, 60 * more, 0.45, color)
+	flashLight(center, 0.8 * more, 60 * more, 0.45, color)
 	flashScreen(center, 0.3 * more, 0.35, if color then color:Lerp(WHITE, 0.85) else nil)
 end
 
@@ -1907,7 +1907,7 @@ function trexFx.Chomp(at: Vector3, forward: Vector3, body: Color3, size: number)
 		Tune.CHOMP_LIFT,
 		0.8
 	)
-	if size >= Tune.CHOMP_LIGHT then flashLight(at, 4, 26, 0.25) end
+	if size >= Tune.CHOMP_LIGHT then flashLight(at, 0.56, 26, 0.25) end
 end
 
 -- Its meal going down and mending it: a lump of its light run down its neck over `seconds` (`along` answers where,
@@ -1988,7 +1988,7 @@ function trexFx.Blast(chest: Vector3, vents: { TVent })
 	emit(found, "Smoke", roll(Tune.BLAST_SMOKE))
 	emitAll(found, Tune.BLAST_ADDED, 1)
 	-- A small light and no screen blink: with its fire and its bloom, a bigger one whited the whole view out, twice.
-	flashLight(chest, 2.6, 34, 0.45, Tune.FIRE_LIGHT)
+	flashLight(chest, 0.45, 34, 0.45, Tune.FIRE_LIGHT)
 
 	local floor, normal, color = trexFx.FloorUnder(chest)
 	throw(
@@ -2100,7 +2100,7 @@ function trexFx.Fall(floor: Vector3, normal: Vector3, color: Color3, body: CFram
 	later(Tune.DUST_AT, function()
 		dustRing(floor, normal, color, Tune.FALL_DUST_SIZE, Tune.FALL_DUST_RING)
 	end)
-	flashLight(floor, 12, 70, 0.7)
+	flashLight(floor, 0.8, 70, 0.7)
 	flashScreen(floor, 0.4, 0.5)
 	trexFx.Wave(floor, 44, 50, 1.3)
 
@@ -2846,7 +2846,7 @@ local function stepSwallows(dt: number)
 			emit(ribs, "Bloom", 1)
 			emit(ribs, "Core", 1)
 			emit(ribs, "Burst", roll(Tune.FED_BURST))
-			flashLight(at, 2.5, 20, 0.4)
+			flashLight(at, 0.44, 24, 0.4)
 			continue
 		end
 

@@ -130,7 +130,7 @@ local Tune = table.freeze({
 	GLINT = { Core = NumberRange.new(1, 1), Slit = NumberRange.new(3, 4), Rays = NumberRange.new(6, 8) },
 	GLINT_SIZE = 0.9,
 	BEAT_GLINT = { Slit = NumberRange.new(2, 2), Rays = NumberRange.new(3, 4) },
-	BEAT_LIGHT = 4,
+	BEAT_LIGHT = 1,
 	WINDOW_GLOW = 3.5,
 	WINDOW_BEAT = 4,
 	PERFECT = {
@@ -177,8 +177,8 @@ local Tune = table.freeze({
 		Chips = NumberRange.new(3, 5),
 	},
 	-- The held rock's light, this far a stud of its half width.
-	HELD_LIGHT = 1.2,
-	HELD_LIGHT_RANGE = 4,
+	HELD_LIGHT = 0.3,
+	HELD_LIGHT_RANGE = 8,
 	-- Thrown: its leaving (the kit's ShardHit's chips and pixels along its way), its tumble (radians a second over a
 	-- stud of its half width), the drawn size grown to the world's over GROW_SECONDS (first person draws it smaller),
 	-- its light, its debris strung out DEBRIS_LAG studs apart behind it, and the kit's Wings' grit and motes shed every
@@ -186,10 +186,10 @@ local Tune = table.freeze({
 	RELEASE = { Chips = NumberRange.new(4, 6), Pixels = NumberRange.new(4, 6) },
 	TUMBLE = 7,
 	GROW_SECONDS = 0.12,
-	FLIGHT_LIGHT = 2.4,
+	FLIGHT_LIGHT = 0.43,
 	-- Its ribbon is this share of its half width either side of its heart: as wide as the rock, it read as a beam.
 	RIBBON = 0.16,
-	FLIGHT_LIGHT_RANGE = 6,
+	FLIGHT_LIGHT_RANGE = 9,
 	DEBRIS_LAG = 0.9,
 	FEED = 3.5,
 	SHED = { Grit = NumberRange.new(2, 3), Dust = NumberRange.new(1, 1), Motes = NumberRange.new(1, 2) },

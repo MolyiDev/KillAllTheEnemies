@@ -21,7 +21,10 @@ local PAGES = {
 	["rbxassetid://120452785674769"] = "Pictures3.png",
 	["rbxassetid://97937910191948"] = "Pictures4.png",
 	["rbxassetid://91545896495335"] = "Pictures5.png",
-	["rbxassetid://101317055486884"] = "Pictures6.png",
+	["rbxassetid://84093583395783"] = "Pictures6.png",
+	["rbxassetid://87745576291229"] = "Pictures7.png",
+	["rbxassetid://110939464584434"] = "Pictures8.png",
+	["rbxassetid://136805447678937"] = "Pictures9.png",
 }
 
 local function swap(root: Instance)

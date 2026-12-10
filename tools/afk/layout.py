@@ -6,7 +6,7 @@
 
 It drops lobby pieces, moves or copies others (the lobby's own kit: benches, beds, lamps, letters) and adds a few
 studded parts in the plaza's greys and neon, and invisible walls. What the range, the pads and the keeper need stays
-where the code expects it (CLAUDE.md, "The AFK world"). Lit as the lobby is."""
+where the code expects it (Architecture.md, "The AFK world"). Lit as the lobby is."""
 import copy
 import json
 import math

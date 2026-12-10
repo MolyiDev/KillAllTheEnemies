@@ -1,10 +1,11 @@
--- The quests screen (UIMatt.md, Quests - Daily / Weekly): the daily and weekly boards, and claiming a quest or a whole
--- board (QuestsService decides; this asks and shows). The lobby's QUESTS card opens it. While it is up the world
--- behind is blurred and heard under water.
---
--- A claim is shown in the order it is paid: the card winds up while the server is asked, strikes on the answer, and
--- its Gems burst out of the card's gem into the HUD's Gems pill (GemPayout, one a card, so a CLAIM ALL's cards throw
--- theirs one after another), which holds what is still in the air (HeldGems) and takes each slice as it lands.
+-- The missions screen (QuestsCore's boards, called MISSIONS on screen): the daily and weekly boards, opened from the
+-- lobby's MISSIONS card. A mission pays the moment it is finished in a match (QuestProgressService), so there is
+-- nothing to claim here: the first look at a board replays what happened since the last (Parts.Replay), its bars
+-- filling, each mission finished since stamped COMPLETE and its prizes flashing, the Gems flying into the HUD's
+-- counter and the XP into the level plate's bar (GemPayout). Until then both are held back from the HUD (HeldGems,
+-- HeldXp), from the moment the lobby learns of them, so the counter climbs only as they land. Once a board's replay has
+-- played the server is told it was seen (Quests.Seen). While it is up the world behind is blurred and heard under
+-- water.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -15,16 +16,19 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local Card = require(script.Card)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local NetworkMetaTypes = require(ReplicatedStorage.Types.NetworkMetaTypes)
 
 local ServerNetworkQuests = NetworkMeta.Server.Quests
@@ -34,32 +38,36 @@ local source = vide.source
 local create = vide.create
 
 type TWireBoard = NetworkMetaTypes.Server_Quests_QuestBoard
-type TBurst = { At: number, Board: number, Slot: number, Gems: number, IsFirst: boolean }
+-- One beat of a replay: a card dealt in, a stamp landing, a prize paid, the board told seen.
+type TJob = {
+	At: number,
+	Kind: "Deal" | "Stamp" | "Prize" | "Seen",
+	Board: number,
+	Slot: number,
+	Order: number,
+}
 
 local Tune = table.freeze({
 	-- The screen is his 1920 x 1080, fitted inside the viewport whole.
 	DESIGN = Vector2.new(1920, 1080),
-	-- Above the lobby's HUD, under the settings screen.
+	-- Above the lobby's HUD, under the level plate and the Gems counter (7): they stay lit over the dim, so what a
+	-- mission pays is seen landing in them.
 	DISPLAY_ORDER = 5,
-	-- It is drawn this long after it is shut, for its way out.
 	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
-	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
-	MOTION_SECONDS = 2.4,
-	-- A CLAIM ALL's cards strike one after another, top to bottom, this far apart.
-	CASCADE = 0.11,
-	-- Landing ticks closer together than this are one tick: five cards' Gems land over each other.
+	-- How long the clock keeps ticking after a replay's last beat: the flights and the last flash.
+	TAIL_SECONDS = 2.4,
+	-- Ticks closer together than this are one tick: a fill and five cards' Gems land over each other.
 	TICK_GAP = 0.035,
 })
 
--- A board's strike: its first card's sound, by board.
-local STRIKE_SOUNDS = table.freeze({ "PickRare", "PickEpic" })
+-- A board's stamp, by board.
+local STAMP_SOUNDS = table.freeze({ "StampDaily", "StampWeekly" })
 
 local QuestsController = {}
 
 local state: Types.TQuestsState = {
 	Scale = source(1),
 	Now = source(UiClock.Now()),
-	Pulse = source(UiClock.Now()),
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	OpenedAt = source(-math.huge),
@@ -67,73 +75,77 @@ local state: Types.TQuestsState = {
 	BoardAt = source(-math.huge),
 	Boards = source({} :: { Types.TBoardView }),
 	SecondsLeft = source(0),
-	PendingBoard = source(0),
-	PendingSlot = source(0),
-	PressedAt = source(-math.huge),
-	Strikes = source({ {}, {} } :: { { [number]: number } }),
-	RefusedSlot = source(0),
-	RefusedAt = source(-math.huge),
+	Replays = source({} :: { [number]: Types.TReplay }),
 }
 
--- The Gems the profile holds that are still in the air, and whether they are landing in the pill right now.
-local heldGems = source(0)
-local isLanding = source(false)
--- What each card's payout still owes the pill, by slot.
-local owed: { number } = table.create(QuestsCore.BOARD_SIZE, 0)
-
 local stir = UiClock.Motion(state.Now)
--- The newest State, applied at once unless a claim is waiting on its answer (that State is the claim's own, and is
--- applied with it).
-local latest: { TWireBoard }? = nil
--- The bursts still to come, soonest first.
-local bursts: { TBurst } = {}
-local payouts: { GemPayout.TPayout } = {}
--- The gem each card's Gems burst out of, by board then slot.
-local gems: { { [number]: GuiObject } } = { {}, {} }
+
+-- What the HUD is held back by: each paid mission's Gems and XP not shown yet, by board then slot, and whether Gems
+-- are landing in the counter right now.
+local owedGems: { { [number]: number } } = { {}, {} }
+local owedXp: { { [number]: number } } = { {}, {} }
+-- The mission Id each slot's prizes began paying out for this session: a board's next State still says unseen until
+-- the server has the Seen, and they are never held again.
+local settled: { { [number]: number } } = { {}, {} }
+local heldGems = source(0)
+local heldXp = source(0)
+local isLanding = source(false)
+
+-- The beats still to play, soonest first, and the boards whose replay has been told seen this open.
+local jobs: { TJob } = {}
+local isToldSeen = { false, false }
+-- The prize pictures each card's payout flies out of, by board, slot and prize order.
+local pictures: { { [number]: { [number]: GuiObject } } } = { {}, {} }
+-- One Gems and one XP payout a slot, shared by the two boards.
+local gemPayouts: { GemPayout.TPayout } = {}
+local xpPayouts: { GemPayout.TPayout } = {}
+-- Where each slot's XP lands along the plate's bar: from and to, shares of the bar.
+local xpRanges: { Vector2 } = table.create(QuestsCore.BOARD_SIZE, Vector2.zero)
 local gemsTarget: GuiObject? = nil
--- Whether the board on show has a quest to claim: its CLAIMs' idle light needs the pulse. Worked out as the boards or
--- the tab change, not every frame.
-local isShownReady = false
+local xpTarget: GuiObject? = nil
 local lastTickAt = -math.huge
+-- The whole count each filling card showed last frame, by slot: a change ticks.
+local shownCounts: { number } = table.create(QuestsCore.BOARD_SIZE, 0)
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function QuestsController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- How many quests on both boards are finished and not claimed: the QUESTS card wears the count. Reads a vide source.
-function QuestsController.ReadyCount(): number
+-- How many missions on both boards were finished and not shown yet: the MISSIONS card wears the count. Reads a vide
+-- source.
+function QuestsController.UnseenCount(): number
 	local count = 0
 	for _, view in state.Boards() do
-		count += Parts.ReadyCount(view)
+		count += Parts.UnseenCount(view)
 	end
 
 	return count
 end
 
--- The Gems a claim paid that are still flying to the HUD's pill: the pill shows that many fewer. Reads a vide source.
+-- The Gems missions paid that are still to fly to the HUD's counter: it shows that many fewer. Reads a vide source.
 function QuestsController.HeldGems(): number
 	return heldGems()
 end
 
--- Whether a claim's Gems are landing in the pill now. Reads a vide source.
+-- The XP missions paid that are still to fly to the level plate. Reads a vide source.
+function QuestsController.HeldXp(): number
+	return heldXp()
+end
+
+-- Whether a mission's Gems are landing in the counter now. Reads a vide source.
 function QuestsController.IsLandingGems(): boolean
 	return isLanding()
 end
 
--- Where the Gems fly to: the glyph on the HUD's Gems pill.
+-- Where the Gems fly to: the glyph on the HUD's Gems counter.
 function QuestsController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
 end
 
--- Stamps a gesture's start and keeps Now ticking for it. `moment` may be still to come.
-local function stamp(at: Types.Source<number>, moment: number)
-	at(moment)
-	stir(moment + Tune.MOTION_SECONDS)
-end
-
-local function updateShownReady()
-	isShownReady = Parts.ReadyCount(state.Boards()[state.Board()]) > 0
+-- Where the XP flies to: the level plate's bar.
+function QuestsController.SetXpTarget(bar: GuiObject)
+	xpTarget = bar
 end
 
 local function secondsLeftOf(board: number): number
@@ -141,83 +153,256 @@ local function secondsLeftOf(board: number): number
 	return if view then math.max(0, math.ceil(view.EndsAt - os.clock())) else 0
 end
 
+-- Tells the HUD what is still held back.
+local function hold()
+	local gems, xp = 0, 0
+	for board = 1, #QuestsCore.BOARDS do
+		for _, amount in owedGems[board] do
+			gems += amount
+		end
+		for _, amount in owedXp[board] do
+			xp += amount
+		end
+	end
+	heldGems(gems)
+	heldXp(xp)
+end
+
+-- Lets a slot's prizes through to the HUD at once (the screen shut, another board up).
+local function letThrough(board: number, slot: number)
+	owedGems[board][slot] = nil
+	owedXp[board][slot] = nil
+end
+
+local function tick()
+	local now = os.clock()
+	if now - lastTickAt < Tune.TICK_GAP then return end
+	lastTickAt = now
+	SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+end
+
+-- The beats of `replay` (board `board`), in order.
+local function schedule(board: number, replay: Types.TReplay)
+	local Beat = Parts.Beat
+	if replay.IsNew then
+		for slot = 1, QuestsCore.BOARD_SIZE do
+			local at = replay.DealAt + Beat.DEAL_DELAY + Beat.DEAL_STAGGER * (slot - 1)
+			table.insert(jobs, { At = at, Kind = "Deal", Board = board, Slot = slot, Order = 0 })
+		end
+	end
+	for slot, at in replay.StampAt do
+		table.insert(jobs, { At = at + Stamp.LANDS_AFTER, Kind = "Stamp", Board = board, Slot = slot, Order = 0 })
+		local quest = QuestsCore.ById[replay.Ids[slot]]
+		for order in if quest then quest.Prizes else {} do
+			table.insert(
+				jobs,
+				{ At = Parts.PrizeAt(at, order), Kind = "Prize", Board = board, Slot = slot, Order = order }
+			)
+		end
+	end
+	table.insert(jobs, { At = replay.EndsAt, Kind = "Seen", Board = board, Slot = 0, Order = 0 })
+	table.sort(jobs, function(a: TJob, b: TJob): boolean
+		return a.At < b.At
+	end)
+	stir(replay.EndsAt + Tune.TAIL_SECONDS)
+end
+
+-- Whether two boards hold the same missions in the same order.
+local function isSameDeal(ids: { number }, others: { number }): boolean
+	if #ids ~= #others then return false end
+	for slot, id in ids do
+		if others[slot] ~= id then return false end
+	end
+
+	return true
+end
+
+-- Starts board `board`'s replay at `at`, unless it has one for the missions on it now.
+local function startReplay(board: number, at: number)
+	local view = state.Boards()[board]
+	if not view then return end
+	local replays = state.Replays()
+	local current = replays[board]
+	if current and isSameDeal(current.Ids, view.Ids) then return end
+
+	local replay = Parts.Replay(view, at)
+	local updated = table.clone(replays)
+	updated[board] = replay
+	state.Replays(updated)
+	isToldSeen[board] = false
+	schedule(board, replay)
+end
+
+-- The Gems or XP of prize `order` on a stamped card on show, thrown out of its picture; nowhere to fly, let through.
+local function pay(job: TJob, now: number)
+	local view = state.Boards()[job.Board]
+	local quest = if view then QuestsCore.ById[view.Ids[job.Slot]] else nil
+	local prize = if quest then quest.Prizes[job.Order] else nil
+	if not prize then return end
+	local isGems = prize.Kind == "Gems"
+	local isXp = prize.Kind == "Xp"
+	if not isGems and not isXp then
+		tick()
+		return
+	end
+
+	local owed = if isGems then owedGems[job.Board] else owedXp[job.Board]
+	local amount = owed[job.Slot]
+	if not amount or amount <= 0 then return end
+	local payout = if isGems then gemPayouts[job.Slot] else xpPayouts[job.Slot]
+	local target = if isGems then gemsTarget else xpTarget
+	local bySlot = pictures[job.Board][job.Slot]
+	local picture = if bySlot then bySlot[job.Order] else nil
+	-- A payout still flying another card's is settled by the new burst (GemPayout), never left owing.
+	local canFly = payout ~= nil and picture ~= nil and picture.Parent ~= nil and target ~= nil and target.Parent ~= nil
+	if not canFly then
+		owed[job.Slot] = nil
+		hold()
+		return
+	end
+
+	if isXp then
+		-- Each piece lands where the bar's fill will have reached once it has; over a level, the old level's bar to its
+		-- end.
+		local before = ProfileController.Level + (ProfileController.Xp - heldXp()) / PrizesCore.XP_PER_LEVEL
+		local after = before + amount / PrizesCore.XP_PER_LEVEL
+		local to = if math.floor(after) > math.floor(before) then 1 else after % 1
+		xpRanges[job.Slot] = Vector2.new(before % 1, to)
+	end
+	local from = picture.AbsolutePosition + picture.AbsoluteSize / 2
+	payout.Burst(from, amount, now, function(left: number)
+		owed[job.Slot] = if left > 0 then left else nil
+		hold()
+		tick()
+	end)
+end
+
+-- Tells the server board `board` has been seen, and writes the same here at once: a look opened again before its
+-- State comes back would otherwise deal and replay it again.
+local function markSeen(board: number)
+	local views = state.Boards()
+	local view = views[board]
+	if not Parts.HasNews(view) then return end
+	ClientNetworkQuests.Seen.Fire(board)
+
+	local seen = table.clone(view)
+	seen.Seen = table.clone(view.Progress)
+	local updated = table.clone(views)
+	updated[board] = seen
+	state.Boards(updated)
+end
+
+-- Plays every beat due by `now`; with the screen shut, every beat left, silently (its prizes let through).
+local function playJobs(now: number)
+	local isOpen = state.IsOpen()
+	while jobs[1] and (not isOpen or now >= jobs[1].At) do
+		local job = table.remove(jobs, 1) :: TJob
+		local isShown = isOpen and state.Board() == job.Board
+		if job.Kind == "Deal" then
+			if isShown then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+		elseif job.Kind == "Stamp" then
+			if isShown then SoundsCore.PlayUINamed("UI.Quest", STAMP_SOUNDS[job.Board] or "StampDaily") end
+		elseif job.Kind == "Prize" then
+			-- Its count is the payout's from now on, whatever the next State says.
+			local view = state.Boards()[job.Board]
+			if view then settled[job.Board][job.Slot] = view.Ids[job.Slot] end
+			if isShown then
+				pay(job, now)
+			else
+				letThrough(job.Board, job.Slot)
+				hold()
+			end
+		elseif not isToldSeen[job.Board] then
+			isToldSeen[job.Board] = true
+			markSeen(job.Board)
+		end
+	end
+end
+
+-- A tick as each filling bar on show reaches another whole count.
+local function tickFills(now: number)
+	local replay = state.Replays()[state.Board()]
+	local view = state.Boards()[state.Board()]
+	if not replay or not view then return end
+	local t = (now - replay.FillAt) / Parts.Beat.FILL
+	if t < 0 or t > 1.05 then return end
+	for slot in view.Ids do
+		local progress = view.Progress[slot] or 0
+		local from = math.min(replay.From[slot] or progress, progress)
+		if from >= progress then continue end
+		local shown = math.floor(from + (progress - from) * Parts.FillCurve(t) + 1e-6)
+		if shown ~= shownCounts[slot] then
+			shownCounts[slot] = shown
+			tick()
+		end
+	end
+end
+
+-- The board a look opens on: the one on show, unless only the other has news.
+local function boardToShow(): number
+	local board = state.Board()
+	local views = state.Boards()
+	if Parts.HasNews(views[board]) then return board end
+	for index, view in views do
+		if Parts.UnseenCount(view) > 0 then return index end
+	end
+
+	return board
+end
+
 function QuestsController.Open()
 	if state.IsOpen() then return end
+	local now = UiClock.Now()
 	vide.batch(function()
-		local now = UiClock.Now()
 		state.IsOpen(true)
-		stamp(state.ToggledAt, now)
+		state.ToggledAt(now)
 		state.OpenedAt(now)
+		state.Replays({})
+		state.Board(boardToShow())
 		state.SecondsLeft(secondsLeftOf(state.Board()))
+		startReplay(state.Board(), now)
 	end)
-	stir(UiClock.Now() + Screen.DEAL_SECONDS)
+	table.clear(shownCounts)
+	stir(now + Screen.OPEN_SECONDS)
 	SoundsCore.SetMuffled("Quests", true)
 	BlurController.SetBlurred("Quests", true)
 end
 
 function QuestsController.Close()
 	if not state.IsOpen() then return end
-	state.IsOpen(false)
-	stamp(state.ToggledAt, UiClock.Now())
+	local now = UiClock.Now()
+	vide.batch(function()
+		state.IsOpen(false)
+		state.ToggledAt(now)
+	end)
+	-- What was still to play is let through and told seen: a look cut short is still a look.
+	playJobs(now)
+	stir(now + Tune.LEAVE_SECONDS)
 	SoundsCore.SetMuffled("Quests", false)
 	BlurController.SetBlurred("Quests", false)
-end
-
-local function refuse(slot: number)
-	vide.batch(function()
-		state.RefusedSlot(slot)
-		stamp(state.RefusedAt, UiClock.Now())
-	end)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
 local actions: Types.TQuestsActions = {
 	Close = QuestsController.Close,
 	PickBoard = function(board: number)
 		if state.Board() == board then return end
+		local now = UiClock.Now()
 		vide.batch(function()
 			state.Board(board)
-			stamp(state.BoardAt, UiClock.Now())
+			state.BoardAt(now)
 			state.SecondsLeft(secondsLeftOf(board))
+			startReplay(board, now)
 		end)
-		updateShownReady()
+		table.clear(shownCounts)
+		stir(now + Screen.OPEN_SECONDS)
 	end,
-	-- Checked here only to answer at once: the server checks it again.
-	Claim = function(slot: number)
-		if state.PendingBoard() ~= 0 then return end
-		local board = state.Board()
-		local view = state.Boards()[board]
-		local quest = if view then QuestsCore.ById[view.Ids[slot]] else nil
-		if not view or not quest or view.Claimed[slot] then return end
-		if (view.Progress[slot] or 0) < quest.Goal then
-			refuse(slot)
-			return
+	MarkPrize = function(board: number, slot: number, order: number, picture: GuiObject)
+		local bySlot = pictures[board][slot]
+		if not bySlot then
+			bySlot = {}
+			pictures[board][slot] = bySlot
 		end
-
-		vide.batch(function()
-			state.PendingBoard(board)
-			state.PendingSlot(slot)
-			stamp(state.PressedAt, UiClock.Now())
-		end)
-		ClientNetworkQuests.Claim.Fire(board, slot)
-	end,
-	ClaimAll = function()
-		if state.PendingBoard() ~= 0 then return end
-		local board = state.Board()
-		if Parts.ReadyCount(state.Boards()[board]) == 0 then
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
-			return
-		end
-
-		vide.batch(function()
-			state.PendingBoard(board)
-			state.PendingSlot(0)
-			stamp(state.PressedAt, UiClock.Now())
-		end)
-		ClientNetworkQuests.ClaimAll.Fire(board)
-	end,
-	MarkGem = function(board: number, slot: number, glyph: GuiObject)
-		gems[board][slot] = glyph
+		bySlot[order] = picture
 	end,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
@@ -230,71 +415,51 @@ function QuestsController.TurnTab(step: number)
 	actions.PickBoard((state.Board() - 1 + step) % #QuestsCore.BOARDS + 1)
 end
 
--- The newest State onto the screen. A board dealt again (a new period) forgets its strikes.
-local function apply()
-	local current = latest
-	if not current then return end
+-- Holds back from the HUD the Gems and XP of every mission paid and not shown yet, as the State tells of it.
+local function holdUnseen(views: { Types.TBoardView })
+	for board, view in views do
+		for slot, id in view.Ids do
+			if settled[board][slot] == id then continue end
+			settled[board][slot] = nil
+			local quest = QuestsCore.ById[id]
+			if not quest or not Parts.IsUnseenPaid(view, slot) then
+				owedGems[board][slot] = nil
+				owedXp[board][slot] = nil
+				continue
+			end
+			-- Already flying or held: its count is the payout's.
+			if owedGems[board][slot] == nil then
+				local gems = PrizesCore.AmountOf(quest.Prizes, "Gems")
+				owedGems[board][slot] = if gems > 0 then gems else nil
+			end
+			if owedXp[board][slot] == nil then
+				local xp = PrizesCore.AmountOf(quest.Prizes, "Xp")
+				owedXp[board][slot] = if xp > 0 then xp else nil
+			end
+		end
+	end
+	hold()
+end
+
+-- The newest State onto the screen. A board dealt again while the screen is up replays as new.
+local function apply(wires: { TWireBoard })
 	local now = os.clock()
-	local old = state.Boards()
 	local views = table.create(#QuestsCore.BOARDS)
-	local strikes = table.clone(state.Strikes())
-	for board, wire in current do
+	for board, wire in wires do
 		views[board] = {
 			Ids = wire.Ids,
 			Progress = wire.Progress,
 			Claimed = wire.Claimed,
+			Seen = wire.Seen,
 			EndsAt = now + wire.SecondsLeft,
 		}
-		local before = old[board]
-		for slot, id in wire.Ids do
-			if not before or before.Ids[slot] ~= id then
-				strikes[board] = {}
-				break
-			end
-		end
 	end
 
-	state.Boards(views)
-	state.Strikes(strikes)
-	state.SecondsLeft(secondsLeftOf(state.Board()))
-	updateShownReady()
-end
-
--- Tells the HUD what the payouts still owe its pill; `isLandingNow` while their Gems are landing.
-local function hold(isLandingNow: boolean)
-	local total = 0
-	for _, amount in owed do
-		total += amount
-	end
-	heldGems(total)
-	isLanding(isLandingNow and total > 0)
-end
-
--- A card's moment: its sound, and its Gems out of its gem.
-local function burst(job: TBurst, now: number)
-	if job.IsFirst then
-		SoundsCore.PlayUINamed("UI.UpgradePick", STRIKE_SOUNDS[job.Board] or "PickRare")
-	else
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
-	end
-
-	local glyph = gems[job.Board][job.Slot]
-	local payout = payouts[job.Slot]
-	if not glyph or not glyph.Parent or not payout or not state.IsOpen() then
-		owed[job.Slot] = 0
-		hold(isLanding())
-		return
-	end
-
-	local from = glyph.AbsolutePosition + glyph.AbsoluteSize / 2
-	payout.Burst(from, job.Gems, now, function(left: number)
-		owed[job.Slot] = left
-		hold(true)
-		local tickAt = os.clock()
-		if tickAt - lastTickAt >= Tune.TICK_GAP then
-			lastTickAt = tickAt
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-		end
+	vide.batch(function()
+		state.Boards(views)
+		state.SecondsLeft(secondsLeftOf(state.Board()))
+		holdUnseen(views)
+		if state.IsOpen() then startReplay(state.Board(), UiClock.Now()) end
 	end)
 end
 
@@ -318,25 +483,33 @@ QuestsController.OnStart = function()
 		Root = GamepadController.RootOf("Quests"),
 		Gui = "Quests",
 		Tabs = { First = "Tab1", Last = "Tab2" },
-		Keys = {
-			{ Key = Enum.KeyCode.ButtonX, Button = { "ClaimAll" }, Press = actions.ClaimAll },
-		},
 	})
 	local isPayingOut = source(false)
 	vide.mount(function()
-		-- Drawn only while it is up, still leaving, or its Gems are still in the air: shut, it costs nothing.
+		-- Drawn only while it is up, still leaving, or its prizes are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS or isPayingOut()
 		end)
-		local layers = table.create(QuestsCore.BOARD_SIZE)
+		local layers = table.create(2 * QuestsCore.BOARD_SIZE)
 		for slot = 1, QuestsCore.BOARD_SIZE do
-			local payout = GemPayout.Build(state.Scale, function(): Vector2?
+			local gems = GemPayout.Build(state.Scale, function(): Vector2?
 				local glyph = gemsTarget
 				if not glyph or not glyph.Parent then return nil end
 				return glyph.AbsolutePosition + glyph.AbsoluteSize / 2
 			end)
-			payouts[slot] = payout
-			layers[slot] = payout.Layer
+			-- As a spin's XP: each piece lands where the fill will have reached once it has.
+			local xp = GemPayout.Build(state.Scale, function(share: number): Vector2?
+				local bar = xpTarget
+				if not bar or not bar.Parent then return nil end
+				local range = xpRanges[slot]
+				local head = range.X + (range.Y - range.X) * share
+				local size = bar.AbsoluteSize
+				return bar.AbsolutePosition + Vector2.new(size.X * head, size.Y / 2)
+			end, EIcons.Rank, "Reel")
+			gemPayouts[slot] = gems
+			xpPayouts[slot] = xp
+			table.insert(layers, gems.Layer)
+			table.insert(layers, xp.Layer)
 		end
 
 		return create("ScreenGui")({
@@ -363,22 +536,22 @@ QuestsController.OnStart = function()
 
 	RunService.PreRender:Connect(function()
 		local now = UiClock.Now()
-		while bursts[1] and now >= bursts[1].At do
-			burst(table.remove(bursts, 1) :: TBurst, now)
-		end
-
-		local isUp = state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS
-		if isUp then
+		if jobs[1] then playJobs(now) end
+		if state.IsOpen() then
 			local left = secondsLeftOf(state.Board())
 			if left ~= state.SecondsLeft() then state.SecondsLeft(left) end
-			if isShownReady and state.PendingBoard() == 0 then state.Pulse(now) end
+			tickFills(now)
 		end
 
-		local isBusy = false
-		for _, payout in payouts do
-			if payout.Step(now) then isBusy = true end
+		local isGemsBusy, isXpBusy = false, false
+		for slot = 1, QuestsCore.BOARD_SIZE do
+			local gems, xp = gemPayouts[slot], xpPayouts[slot]
+			if gems and gems.Step(now) then isGemsBusy = true end
+			if xp and xp.Step(now) then isXpBusy = true end
 		end
+		local isBusy = isGemsBusy or isXpBusy
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
+		if isGemsBusy ~= isLanding() then isLanding(isGemsBusy) end
 	end)
 
 	local camera = Workspace.CurrentCamera
@@ -387,45 +560,7 @@ QuestsController.OnStart = function()
 end
 
 ServerNetworkQuests.State.On(function(daily: TWireBoard, weekly: TWireBoard)
-	latest = { daily, weekly }
-	if state.PendingBoard() ~= 0 then return end
-	vide.batch(apply)
-end)
-
--- Always after the State it changed (QuestsService), so `latest` is the claim's own.
-ServerNetworkQuests.Claimed.On(function(board: number, slots: { number }, paid: number)
-	local now = UiClock.Now()
-	local pressed = state.PendingSlot()
-	vide.batch(function()
-		state.PendingBoard(0)
-		apply()
-		if #slots == 0 then
-			if pressed ~= 0 then refuse(pressed) end
-			return
-		end
-
-		-- The Gems are the profile's already: the pill holds them back until they land. Each card throws its own
-		-- quest's; whatever the server paid past them goes with the last.
-		local view = state.Boards()[board]
-		-- The wind-up always shows whole, however fast the answer came: a release with no wind-up is a pop.
-		local release = math.max(now, state.PressedAt() + Card.WIND_UP)
-		local strikes = table.clone(state.Strikes())
-		local onBoard = table.clone(strikes[board] or {})
-		local left = paid
-		for order, slot in slots do
-			local quest = if view then QuestsCore.ById[view.Ids[slot]] else nil
-			local amount = if order == #slots then left else math.min(left, if quest then quest.Gems else 0)
-			left -= amount
-			local at = release + Tune.CASCADE * (order - 1)
-			onBoard[slot] = at
-			owed[slot] = amount
-			table.insert(bursts, { At = at, Board = board, Slot = slot, Gems = amount, IsFirst = order == 1 })
-		end
-		strikes[board] = onBoard
-		state.Strikes(strikes)
-		hold(isLanding())
-		stir(release + Tune.CASCADE * #slots + Card.STRIKE_SECONDS + Tune.MOTION_SECONDS)
-	end)
+	apply({ daily, weekly })
 end)
 
 return Ignis.Register(QuestsController)

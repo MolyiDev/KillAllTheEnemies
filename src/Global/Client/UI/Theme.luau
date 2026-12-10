@@ -26,6 +26,8 @@ Theme.Color = table.freeze({
 	Gold = Color3.fromRGB(255, 192, 46),
 	GoldEdge = Color3.fromRGB(255, 228, 150),
 	Gem = Color3.fromRGB(80, 205, 255),
+	-- The Cursed Totem's curse (its model's glow, crimson), on its banners and its boss bar.
+	Curse = Color3.fromRGB(255, 47, 98),
 	Xp = Color3.fromRGB(176, 132, 255),
 	Boss = Color3.fromRGB(232, 48, 72),
 	BossEdge = Color3.fromRGB(255, 140, 156),

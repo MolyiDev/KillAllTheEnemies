@@ -970,7 +970,7 @@ end
 
 -- A thin line `inset` px inside a face's border in `color`, `thickness` px, drawn by a stroke pulled in by its offset,
 -- so it rounds with the face: the line round the inside of a panel. Put it on the face itself.
-local function insetLine(inset: number, color: any, transparency: number, thickness: number): UIStroke
+local function insetLine(inset: number, color: any, transparency: number, thickness: number, props: TProps?): UIStroke
 	return create("UIStroke")({
 		Name = "Inset",
 		Color = color,
@@ -978,6 +978,7 @@ local function insetLine(inset: number, color: any, transparency: number, thickn
 		Transparency = transparency,
 		BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		BorderOffset = UDim.new(0, -inset),
+		props,
 	})
 end
 
@@ -1061,7 +1062,8 @@ end
 -- panel has its own), Glow (the glow's colour, violet by default), GlowTransparency, Brackets (true, or the hand's rise
 -- to open them by; nil for none), BracketLength, BracketsClosed (true while it is picked: the brackets close into one
 -- outline), Tall (true for one hundreds of px high: its lights reach less far down), HasInsetLine (false to leave out
--- the line inset round the face). `props` is the outer Frame's; children are placed against it.
+-- the line inset round the face; a source turns it on and off). `props` is the outer Frame's; children are placed
+-- against it.
 function Components.Panel(spec: TProps, props: TProps): Frame
 	local corner = Look.PANEL_CORNER
 	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
@@ -1090,7 +1092,13 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 			edgeLight(Palette.White, Look.PANEL_LIP, true, reach),
 			edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach),
 			if spec.HasInsetLine ~= false
-				then insetLine(Look.PANEL_INSET, Palette.White, Look.PANEL_INSET_TRANSPARENCY, Look.PANEL_INSET_LINE)
+				then insetLine(
+					Look.PANEL_INSET,
+					Palette.White,
+					Look.PANEL_INSET_TRANSPARENCY,
+					Look.PANEL_INSET_LINE,
+					if type(spec.HasInsetLine) == "function" then { Enabled = spec.HasInsetLine } else nil
+				)
 				else nil,
 		}),
 		border(corner, {

@@ -1056,7 +1056,7 @@ local function stepGiantRise(pod: TPod, age: number)
 		bogFx.Shock(floor, 7 * size, 0.14, true)
 		bogFx.Crater(floor, 7 * size, 2.2)
 		bogFx.Bricks(floor, 20)
-		bogFx.Flash(floor, 2, bogFx.GOLD, 0.7)
+		bogFx.Flash(floor, 1.6, bogFx.GOLD, 0.7)
 		cue("GiantSlam", floor)
 		shake(floor, 1, 0.5)
 	end

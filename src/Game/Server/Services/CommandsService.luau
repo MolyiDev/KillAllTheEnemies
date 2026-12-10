@@ -13,6 +13,7 @@ local CharacterService = require(script.Parent.CharacterService)
 local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
+local EventsService = require(script.Parent.EventsService)
 local MatchService = require(script.Parent.MatchService)
 local NavService = require(script.Parent.NavService)
 local QuestProgressService = require(script.Parent.QuestProgressService)
@@ -24,6 +25,7 @@ local WeaponService = require(script.Parent.WeaponService)
 local navDebug = require(script.Parent.Parent.Utils.navDebug)
 local passives = require(script.Parent.Parent.Utils.passives)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
@@ -326,7 +328,7 @@ end
 local function registerQuest()
 	Conch.register("quest", {
 		permissions = { PERMISSION_DEV },
-		description = "Complete your daily or weekly quests, or both, and see their notices.",
+		description = "Complete your daily or weekly missions, or both, and see their notices.",
 		arguments = function()
 			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all.")
 		end,
@@ -339,7 +341,7 @@ local function registerQuest()
 			end
 
 			local finished = QuestProgressService.Complete(player, kind)
-			Conch.log("normal", `Completed {finished} quest(s).`)
+			Conch.log("normal", `Completed {finished} mission(s).`)
 		end,
 	})
 end
@@ -383,6 +385,37 @@ local function registerGoldPack()
 
 			MatchService.GrantGold(player, math.floor(amount))
 			Conch.log("normal", `Gold pack of {math.floor(amount)} granted ({EconomyService.GetGold(player)} now).`)
+		end,
+	})
+end
+
+-- Any of the run's events now, as a wave brings it (EventsService): one command for them all, the kind named. A Gold or
+-- Gem Zombie near the party with its loot for the wave, or the Cursed Totem warned on the floor near it.
+local function registerEvent()
+	Conch.register("event", {
+		permissions = { PERMISSION_DEV },
+		description = "Start one of the run's events now, as a wave brings it: gold, gem or totem.",
+		arguments = function()
+			return CommandTypes.eventKind("kind", "gold, gem or totem.")
+		end,
+		callback = function(kind: string)
+			if kind == "totem" then
+				if not EventsService.StartTotem() then
+					Conch.log("error", "None came: an event is running, nobody is standing, or no floor was found.")
+					return
+				end
+				Conch.log("normal", "Cursed Totem falling.")
+				return
+			end
+
+			local dataId = if kind == "gem" then EEnemiesIds.GemZombie else EEnemiesIds.GoldZombie
+			local enemyData = DataCore.Enemies.ById[dataId]
+			if not enemyData or not EventsService.StartTreasure(enemyData) then
+				Conch.log("error", "None came: an event is running, the arena is full, or nobody is standing.")
+				return
+			end
+
+			Conch.log("normal", `{enemyData.Name} on.`)
 		end,
 	})
 end
@@ -854,6 +887,7 @@ CommandsService.OnStart = function()
 	registerWeapon()
 	registerGold()
 	registerGoldPack()
+	registerEvent()
 	registerUlt()
 	registerGod()
 	registerHeal()

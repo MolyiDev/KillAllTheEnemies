@@ -218,7 +218,7 @@ local Tune = table.freeze({
 	FLOOR_COLOR = Color3.fromRGB(150, 150, 150),
 	-- The slam's light: this bright (more for each body on the pile), this far, gone in LIGHT_SECONDS; none past
 	-- LIGHT_REACH from the camera.
-	LIGHT_BRIGHTNESS = 2.4,
+	LIGHT_BRIGHTNESS = 0.43,
 	LIGHT_PER_BODY = 0.15,
 	LIGHT_RANGE = 30,
 	LIGHT_SECONDS = 0.4,

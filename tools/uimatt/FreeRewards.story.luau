@@ -30,7 +30,9 @@ local PAGES = {
 	["97937910191948"] = "Pictures4.png",
 	["91545896495335"] = "Pictures5.png",
 	["84093583395783"] = "Pictures6.png",
-	["130789545658548"] = "Pictures7.png",
+	["87745576291229"] = "Pictures7.png",
+	["110939464584434"] = "Pictures8.png",
+	["136805447678937"] = "Pictures9.png",
 }
 local SWAPS = {
 	[Icons.IMAGE] = HUD .. "Icons.png",

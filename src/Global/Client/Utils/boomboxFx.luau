@@ -132,9 +132,9 @@ local Tune = table.freeze({
 	-- First person draws the bursts near the eye this much smaller (VFX.md 46).
 	CLOSE_SCALE = 0.5,
 	-- The box's light: its reach (studs), its glow's share as Brightness, held to MOST.
-	LIGHT_RANGE = 16,
-	LIGHT_SHARE = 0.6,
-	LIGHT_MOST = 1.5,
+	LIGHT_RANGE = 24,
+	LIGHT_SHARE = 0.14,
+	LIGHT_MOST = 0.34,
 	-- Notes off the box at rest and through the build, a second.
 	IDLE_RATE = 0.7,
 	BUILD_RATE = 3.5,

@@ -46,6 +46,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `weapon hold <name>` | Hold a weapon |
 | `gold <amount>` | Give run Gold |
 | `goldpack <amount>` | Get a Gold pack with its show |
+| `event gold\|gem\|totem` | Start a run event now, as a wave brings it: a Gold or Gem Zombie, or the Cursed Totem |
 | `ult` | Fill your ultimate |
 | `god` | Toggle god mode |
 | `heal [who]` | Heal to full |
@@ -56,7 +57,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `stat set <name> [value] [who]` / `stat clear [who]` | Set or clear run upgrades |
 | `passive <name> <value> [who]` | Add to a passive |
 | `debuff <name> [strength] [radius]` | Debuff enemies near you |
-| `quest [daily\|weekly\|all]` | Complete quests |
+| `quest [daily\|weekly\|all]` | Complete missions and pay them |
 
 ## Lobby
 
@@ -67,7 +68,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `weapon skin <weapon> [look]` | Own and hold a weapon skin |
 | `classes give <class\|all>` / `classes pick <class>` / `classes clear` | Give, play or clear classes |
 | `unlock all\|clear` | Unlock or clear everything |
-| `quest [daily\|weekly\|all]` | Complete quests, ready to claim |
+| `quest [daily\|weekly\|all]` | Complete missions and pay them (the screen replays them) |
 | `maps unlock\|lock <map\|all>` | Unlock or lock maps |
 | `maps replay` | Replay map unlocks |
 | `maps bosskills <map> <amount>` | Set a map's boss kills |

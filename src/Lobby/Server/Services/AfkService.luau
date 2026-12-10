@@ -16,6 +16,8 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local LobbyService = require(script.Parent.LobbyService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
@@ -91,12 +93,7 @@ end
 local function pay(player: Player, session: TSession)
 	local gems, xp = AfkCore.Payout(rates, ShopService.IsPremium(player))
 	local isPaid = DatabaseService.Update(player, function(profile)
-		profile.Gems += gems
-		profile.Xp += xp
-		while profile.Xp >= 100 do
-			profile.Xp -= 100
-			profile.Level += 1
-		end
+		prizes.Grant(profile, { PrizesCore.Gems(gems), PrizesCore.Xp(xp) })
 		return true
 	end)
 	if not isPaid then return end

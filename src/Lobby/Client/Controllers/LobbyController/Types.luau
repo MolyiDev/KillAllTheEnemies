@@ -96,6 +96,8 @@ export type TLobbyState = {
 	CurrentPad: Source<number>,
 	-- He is the host of a pad still being picked: the party menu is his.
 	IsChoosing: Source<boolean>,
+	-- How many of the others on his pad are his Roblox friends (Lobby.PadFriends): the queue's FRIEND BOOST.
+	PadFriends: Source<number>,
 	-- Per map, by map name (Lobby.MapRecords): the best completed round, the times its boss fell with this player in the
 	-- run, and whether its unlock has played (or is playing).
 	BestByMap: Source<{ [string]: number }>,

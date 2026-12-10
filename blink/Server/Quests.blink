@@ -1,9 +1,11 @@
--- One quest board as it stands (QuestsCore): its quests' Ids, how far each has got and whether it was claimed, in the
--- board's order, and the seconds until it is dealt again.
+-- One mission board as it stands (QuestsCore): its missions' Ids, how far each has got, whether it was paid (paid the
+-- moment it reached its goal), each one's progress when the player last looked at the board (none: never looked), in
+-- the board's order, and the seconds until it is dealt again.
 struct QuestBoard {
 	Ids: u8[],
 	Progress: u32[],
 	Claimed: boolean[],
+	Seen: u32[]?,
 	SecondsLeft: u32,
 }
 
@@ -16,17 +18,8 @@ event State {
 	data: (QuestBoard, QuestBoard)
 }
 
--- To one player, after every Claim or ClaimAll and after the State it changed: the board (1 Daily, 2 Weekly), the
--- slots claimed (none: refused) and the Gems they paid.
-event Claimed {
-	from: Server,
-	type: Reliable,
-	call: SingleAsync,
-	data: (u8, u8[], u32)
-}
-
--- To one player, in a match (QuestProgressService): a quest just reached its goal, waiting to be claimed in the lobby.
--- (board: 1 Daily, 2 Weekly; the quest's Id)
+-- To one player, in a match (QuestProgressService): a mission just reached its goal and was paid.
+-- (board: 1 Daily, 2 Weekly; the mission's Id)
 event Completed {
 	from: Server,
 	type: Reliable,

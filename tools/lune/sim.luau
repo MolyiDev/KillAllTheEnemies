@@ -683,6 +683,55 @@ print(
 	)
 )
 
+-- A body running from the players (tick.Flees, a treasure body): with no spot, straight away from the nearest; sent
+-- after a spot (a lure of radius 0 it is focused on, as EventsService sends it), down that spot's field, away from
+-- whoever comes near.
+local function flatTo(entity, to)
+	local at = EnemyWorld:get(entity, Components.Position)
+	return vector.magnitude(vector.create(to.x - at.x, 0, to.z - at.z))
+end
+tick.Flees = {}
+local runner = sentEntity
+local fromPlayer = flatTo(runner, feet[2])
+tick.Flees[runner] = true
+bossTicks(30)
+local awayAfter = flatTo(runner, feet[2])
+local spotId = 3000
+local runnerAt = EnemyWorld:get(runner, Components.Position)
+local spotAt = vector.create(runnerAt.x + 25, ArenaCore.FlatY, runnerAt.z + 25)
+local spotNode = ArenaCore.NodeAt(nav, spotAt.x, math.huge, spotAt.z, 0)
+if spotNode ~= ArenaCore.NO_NODE then
+	spotAt = vector.create(spotAt.x, ArenaCore.NodeHeight(nav, spotNode), spotAt.z)
+end
+feet[spotId] = spotAt
+tick.Lures[spotId] = 0
+NavService.SetCharacterNode(spotId, ArenaCore.NodeAt(nav, spotAt.x, spotAt.y, spotAt.z, 0.75))
+NavService.Flood(nav, NavService.CharacterFields[spotId])
+tick.Focuses[runner] = spotId
+local toSpot = flatTo(runner, spotAt)
+bossTicks(30)
+local toSpotAfter = flatTo(runner, spotAt)
+local othersOnSpot = 0
+for entity in query do
+	if entity ~= runner and tick.Focuses[entity] == nil and flatTo(entity, spotAt) < 2 then
+		othersOnSpot += 1
+	end
+end
+tick.Focuses[runner] = nil
+tick.Flees[runner] = nil
+feet[spotId] = nil
+tick.Lures[spotId] = nil
+print(
+	string.format(
+		"a fleeing body: %.1f -> %.1f studs from the ground player in 3 s with no spot | to its spot %.1f -> %.1f in 3 s, %d others on the spot",
+		fromPlayer,
+		awayAfter,
+		toSpot,
+		toSpotAfter,
+		othersOnSpot
+	)
+)
+
 -- Its pace by health, and what a gun hits on it: its pieces from under its belly, at its head and tail from the side,
 -- and the air beside it.
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")

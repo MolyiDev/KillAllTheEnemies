@@ -39,7 +39,7 @@ local LOOKS = EquipmentCore.LookById
 
 local TAB_WORDS = table.freeze({
 	Items = { Word = "ITEMS", Glyph = EIcons.Grid },
-	Colors = { Word = "COLORS", Glyph = EIcons.Pencil },
+	Colors = { Word = "COLORS", Glyph = EIcons.PaintPalette },
 	Adjust = { Word = "ADJUST", Glyph = EIcons.Gear },
 })
 

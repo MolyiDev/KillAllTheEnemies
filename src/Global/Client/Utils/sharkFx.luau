@@ -282,7 +282,7 @@ local Tune = table.freeze({
 	-- A survivor's toss: tipped back TOSS_TILT off the bite at its top, landing where it is shoved.
 	TOSS_TILT = math.rad(48),
 	-- The dive's light.
-	LIGHT_BRIGHTNESS = 2.8,
+	LIGHT_BRIGHTNESS = 0.47,
 	LIGHT_RANGE = 36,
 	LIGHT_SECONDS = 0.45,
 	LIGHT_UP = 4,

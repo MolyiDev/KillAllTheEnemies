@@ -258,8 +258,9 @@ export type TRig = {
 	Legs: { BasePart },
 	-- How far the legs have come up under the root, as shown (0 to 1).
 	Under: number,
-	-- The blade, its point and its trail.
+	-- The blade (its handle, and its piece, whose Scale its grit is thrown at), its point and its trail.
 	Spade: BasePart,
+	SpadePiece: equipmentPieces.TPiece,
 	Tip: Attachment?,
 	Trail: Trail?,
 	TrailOn: boolean,
@@ -398,6 +399,7 @@ function GargoyleTail.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Legs = legs,
 		Under = 0,
 		Spade = spade.Handle,
+		SpadePiece = spade,
 		Tip = tip,
 		Trail = trail,
 		TrailOn = false,
@@ -584,7 +586,7 @@ local function snap(rig: TRig)
 	local character = rig.Character
 	local glow = if glowOf and character then glowOf(character) else nil
 	local paint = if glow then fxPaint.Of(gargoyleFx.AMBER, glow.Top, glow.Bottom) else nil
-	local size = gargoyleFx.Sized(Tune.CHIP_SIZE)
+	local size = gargoyleFx.Sized(Tune.CHIP_SIZE * rig.SpadePiece.Scale)
 	if not paint then
 		gargoyleFx.Burst("Chips", Tune.CHIP_COUNTS, at, up, size)
 		return

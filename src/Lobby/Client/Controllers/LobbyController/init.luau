@@ -208,6 +208,7 @@ local state: Types.TLobbyState = {
 	Pads = pads,
 	CurrentPad = source(0),
 	IsChoosing = source(false),
+	PadFriends = source(0),
 	BestByMap = source({} :: { [string]: number }),
 	BossKills = source({} :: { [string]: number }),
 	MapsShown = source({} :: { [string]: boolean }),
@@ -558,11 +559,11 @@ local function updateCover()
 		if state.GemsDockAt() ~= dock then state.GemsDockAt(dock) end
 	end
 	if state.IsGemsDocked() ~= isDocked then state.IsGemsDocked(isDocked) end
-	-- The level plate stays up over the daily and codes screens: what they pay in XP flies into it.
+	-- The level plate stays up over the daily, codes and missions screens: what they pay in XP flies into it.
 	restamp(
 		state.IsPlateCovered,
 		state.PlateCoveredAt,
-		isCovered and not DailyController.IsOpen() and not CodesController.IsOpen()
+		isCovered and not DailyController.IsOpen() and not CodesController.IsOpen() and not QuestsController.IsOpen()
 	)
 	-- The Gems counter stays up over the shops, where Gems are spent and land, and goes for settings, which has no use
 	-- for it, and for the offer card (ShopController's), which sells for Robux: the card is all that is up.
@@ -1337,6 +1338,7 @@ local actions: Types.TLobbyActions = {
 		SpinsController.SetXpTarget(bar)
 		CodesController.SetXpTarget(bar)
 		AfkController.SetXpTarget(bar)
+		QuestsController.SetXpTarget(bar)
 	end,
 	CloseClasses = function()
 		setClassesOpen(false)
@@ -1747,6 +1749,10 @@ ServerNetworkLobby.PadJoined.On(function(index: number)
 		updateChoosing()
 	end)
 	tintPads()
+end)
+
+ServerNetworkLobby.PadFriends.On(function(count: number)
+	state.PadFriends(count)
 end)
 
 ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
@@ -2517,7 +2523,7 @@ LobbyController.OnStart = function()
 			state.IndexCount(IndexController.NewCount())
 		end)
 		vide.effect(function()
-			state.QuestsReady(QuestsController.ReadyCount())
+			state.QuestsReady(QuestsController.UnseenCount())
 		end)
 		vide.effect(function()
 			state.LevelsReady(LevelRewardsController.ReadyCount())
@@ -2552,9 +2558,12 @@ LobbyController.OnStart = function()
 				holdGems(held, isFed)
 			end)
 		end)
-		-- A spin's, a code's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
+		-- A spin's, a code's, a mission's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
 		vide.effect(function()
-			local held = SpinsController.HeldXp() + CodesController.HeldXp() + AfkController.HeldXp()
+			local held = SpinsController.HeldXp()
+				+ CodesController.HeldXp()
+				+ AfkController.HeldXp()
+				+ QuestsController.HeldXp()
 			vide.untrack(function()
 				if held == state.XpHeld() then return end
 				state.XpHeld(held)

@@ -310,9 +310,9 @@ local Tune = table.freeze({
 	TREMBLE = 0.12,
 	ROLL_GROW = 0.06,
 	ROLL_GROW_RATE = 12,
-	DIE_LIGHT = 1.2,
-	DIE_LIGHT_RANGE = 9,
-	CHARGE_LIGHT = 3.5,
+	DIE_LIGHT = 0.31,
+	DIE_LIGHT_RANGE = 14,
+	CHARGE_LIGHT = 0.52,
 	-- The gold ribbon behind a die: this wide (studs) in the air and as it rolls, its tail this long-lived (seconds); a
 	-- lucky die's wider and longer, white-hot at its head. From TRAIL_CLEAR studs out (first person further): born at
 	-- the mouth, anything laid along the way hung beside the cup after the dice had gone.
@@ -390,8 +390,8 @@ local Tune = table.freeze({
 	GIANT_PIXEL = 0.55,
 	SHADOW_SEE_THROUGH = 0.35,
 	-- Their lights: a blow's this bright, this far a stud of radius, fading over BLOW_LIGHT_SECONDS.
-	BLOW_LIGHT = 5,
-	BLOW_LIGHT_RANGE = 3.5,
+	BLOW_LIGHT = 0.5,
+	BLOW_LIGHT_RANGE = 5,
 	BLOW_LIGHT_SECONDS = 0.5,
 })
 
@@ -1942,7 +1942,7 @@ local function stepDoubles(thrown: TThrowFx, t: number)
 			* facing
 			* CFrame.Angles(0, giant.Spin * (1 - share), 0)
 		placePipDie(giant.Body, frame, math.max(grow, 0.05))
-		giant.Light.Brightness = 3 * grow
+		giant.Light.Brightness = 0.48 * grow
 		placeNumber(giant.Number, frame.Position + UP * (size / 2 + 2.2), grow, 0, nil)
 		return
 	end
@@ -1980,7 +1980,7 @@ local function stepDoubles(thrown: TThrowFx, t: number)
 		return
 	end
 	placePipDie(giant.Body, frame, scale)
-	giant.Light.Brightness = 3 * scale
+	giant.Light.Brightness = 0.48 * scale
 	local settle = math.exp(-after * Tune.LOCK_SETTLE)
 	local punch = 1 + Tune.LOCK_PUNCH * settle * math.cos(after * Tune.LOCK_RATE)
 	placeNumber(

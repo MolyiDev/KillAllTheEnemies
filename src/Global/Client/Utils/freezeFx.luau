@@ -161,8 +161,8 @@ local Tune = table.freeze({
 	HUSH = 0.09,
 	HUSH_SHRINK = 0.4,
 	HUSH_DIM = 0.8,
-	LIGHT = 3,
-	LIGHT_RANGE = 12,
+	LIGHT = 0.4,
+	LIGHT_RANGE = 18,
 	-- The streaks of frost into the crystal: each STREAK_FLIGHT seconds from a ring STREAK_OUT studs round the aim (and
 	-- STREAK_DEPTH either way along it), closing in slow at first (STREAK_POWER) as it whirls STREAK_TURN radians round
 	-- it; one every STREAK_EVERY seconds (the first to the last), none launched that could not land by the boom.
@@ -206,8 +206,8 @@ local Tune = table.freeze({
 	RAY_FADE = 0.36,
 	OVERSHOOT = 1.5,
 	RAYS = 12,
-	RAY_LIGHT = 3,
-	RAY_RANGE = 18,
+	RAY_LIGHT = 0.48,
+	RAY_RANGE = 24,
 	RAY_LIGHT_SECONDS = 0.3,
 	-- What the ray leaves along its line: rings sliding down it over RING_SECONDS (the `Line` template's sliders: their
 	-- speeds are set by its length), snow hanging in the air every WAKE_STEP studs (at most WAKE_MOST places), and frost
@@ -220,18 +220,18 @@ local Tune = table.freeze({
 	WAKE_MOST = 18,
 	ERUPT_BELOW = 7,
 	-- The boom's own light at the muzzle.
-	MUZZLE_LIGHT = 4.5,
-	MUZZLE_RANGE = 18,
+	MUZZLE_LIGHT = 0.59,
+	MUZZLE_RANGE = 24,
 	MUZZLE_LIGHT_SECONDS = 0.25,
 	-- A light flash's reach grows this share as it goes out: it spreads as it dies, never a blink (VFX.md 68).
 	LIGHT_SPREAD = 0.45,
-	HIT_LIGHT = 2.4,
-	HIT_RANGE = 10,
+	HIT_LIGHT = 0.43,
+	HIT_RANGE = 15,
 	HIT_LIGHT_SECONDS = 0.18,
-	FREEZE_LIGHT = 2.6,
-	FREEZE_RANGE = 14,
-	SHATTER_LIGHT = 4,
-	SHATTER_RANGE = 22,
+	FREEZE_LIGHT = 0.45,
+	FREEZE_RANGE = 21,
+	SHATTER_LIGHT = 0.56,
+	SHATTER_RANGE = 24,
 	SHATTER_LIGHT_SECONDS = 0.35,
 	-- The chilled bodies: the MOST_CHILLED nearest the camera within CHILL_RANGE studs carry mist and snow (both by the
 	-- graphics scale), at their template's rates times how far each is chilled (at least CHILL_LEAST of them); the

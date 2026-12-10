@@ -69,13 +69,13 @@ local DEFAULT_DEBRIS = NumberRange.new(3)
 local DEFAULT_PORT = Vector3.new(0.1, 0.15, 0.7)
 
 local Tune = table.freeze({
-	LIGHT_RANGE = 10,
-	LIGHT_BRIGHTNESS = 4,
-	LIGHT_BRIGHTNESS_CLOSE = 1.2,
+	LIGHT_RANGE = 15,
+	LIGHT_BRIGHTNESS = 0.56,
+	LIGHT_BRIGHTNESS_CLOSE = 0.3,
 	LIGHT_SECONDS = 0.05,
 	-- A landing lights the wall round it too, near the camera only: a light is the dearest thing a shot draws.
-	IMPACT_LIGHT_RANGE = 9,
-	IMPACT_LIGHT_BRIGHTNESS = 3,
+	IMPACT_LIGHT_RANGE = 14,
+	IMPACT_LIGHT_BRIGHTNESS = 0.48,
 	IMPACT_LIGHT_NEAR = 90,
 	-- First person draws the same effects at this share of their size (the user's call: a muzzle a hand from the eye
 	-- fills the screen at full size), and the bullet starts this far out (with a streak this share as wide).

@@ -12,7 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "A heart of rage that beats, stabbing spikes of light out of the body and thorns out of the floor, blood dripping into a pool. Only the player with the most kills in a run wears it.",
 	Aura = "Kills",
-	Picture = EIcons.SkullBurning,
+	Picture = EIcons.AuraKills,
 	Leaderboard = "Kills",
 	-- auraPaint's Kills families: the blood, then the rage crackling round it.
 	Colors = { "Blood", "Rage" },

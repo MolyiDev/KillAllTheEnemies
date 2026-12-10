@@ -32,7 +32,21 @@ local Tune = table.freeze({
 	KILL_GOLD_PER_ROUND = 0.05,
 	SKIP_AFTER_SECONDS = 5,
 	FAST_START_ROUNDS = 5,
+	-- A Gold Zombie carries this many waves' worth of the party's Gold: its kills at the Gold a body drops on average,
+	-- and its clear, rounded to TREASURE_GOLD_STEP (Balance.md section 9: killing every one keeps the Minigun after the
+	-- first boss).
+	TREASURE_GOLD_WAVES = 0.7,
+	TREASURE_KILL_GOLD = 3,
+	TREASURE_GOLD_STEP = 5,
+	-- A Gem Zombie's Gems a player: this many, and this many more a wave (rounded down).
+	TREASURE_GEMS = 10,
+	TREASURE_GEMS_PER_ROUND = 0.5,
 })
+
+-- A treasure body (TEnemy.Treasure) gives this share of one player's part of its loot to whoever hurts it, in up to this
+-- many even spills as its health runs down; its kill splits the rest by damage (RoundCore.GetTreasureSpill).
+RoundCore.TREASURE_SPILL_SHARE = 0.4
+RoundCore.TREASURE_SPILLS = 10
 
 RoundCore.BOSS_EVERY = 15
 RoundCore.PREPARE_SECONDS = 5
@@ -100,6 +114,30 @@ end
 
 function RoundCore.GetKillGold(enemyData: TData.TEnemy, round: number): number
 	return math.floor(enemyData.GoldDrop * (1 + Tune.KILL_GOLD_PER_ROUND * (round - 1)) + 0.5)
+end
+
+-- What a treasure body that comes on in `round` carries for a party of `playerCount`: Gold or Gems by its currency
+-- (Treasure.Currency). Gold is a share of the party's wave (its bodies, shared, and a clear each), so a party split
+-- evenly pays each player what one wave of theirs is worth to them.
+function RoundCore.GetTreasurePot(treasure: TData.TEnemyTreasure, round: number, playerCount: number): number
+	local players = math.max(playerCount, 1)
+	if treasure.Currency == "Gems" then
+		return (Tune.TREASURE_GEMS + math.floor(Tune.TREASURE_GEMS_PER_ROUND * round)) * players
+	end
+	local growth = 1 + Tune.KILL_GOLD_PER_ROUND * (round - 1)
+	local kills = RoundCore.GetCount(round, players) * Tune.TREASURE_KILL_GOLD * growth
+	local clear = (Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1)) * players
+	local step = Tune.TREASURE_GOLD_STEP
+	return math.max(math.floor((kills + clear) * Tune.TREASURE_GOLD_WAVES / step + 0.5) * step, step)
+end
+
+-- The spills of a treasure carrying `pot` for a party of `playerCount`: (what one pays, at least 1; how many, one each
+-- 1/count of its health). A pot too small for TREASURE_SPILLS of 1 spills fewer, so the jackpot stays most of it (a
+-- Gem Zombie's 13 Gems: five spills, not ten of its thirteen).
+function RoundCore.GetTreasureSpill(pot: number, playerCount: number): (number, number)
+	local spilled = pot / math.max(playerCount, 1) * RoundCore.TREASURE_SPILL_SHARE
+	local amount = math.max(math.floor(spilled / RoundCore.TREASURE_SPILLS), 1)
+	return amount, math.min(math.floor(spilled / amount), RoundCore.TREASURE_SPILLS)
 end
 
 -- (gold, gems, xpPercent) every player present earns for clearing `round`.

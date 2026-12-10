@@ -86,13 +86,14 @@ local function copyWorn(source: Model, copy: Model)
 	worn.Parent = copy
 end
 
-return function(source: Model): Model?
+-- Without `isBare`, also brings over `source`'s wornLooks folder as "Equipment".
+return function(source: Model, isBare: boolean?): Model?
 	local wasArchivable = source.Archivable
 	source.Archivable = true
 	local copy = source:Clone()
 	source.Archivable = wasArchivable
 	if not copy then return nil end
-	copyWorn(source, copy)
+	if not isBare then copyWorn(source, copy) end
 
 	for _, child in copy:GetDescendants() do
 		if

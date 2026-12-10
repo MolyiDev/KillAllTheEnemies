@@ -19,9 +19,8 @@ local EquipmentService = require(script.Parent.EquipmentService)
 local PurchasesService = require(script.Parent.PurchasesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
-local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
-local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local prizes = require(script.Parent.Parent.Utils.prizes)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -109,53 +108,7 @@ local function grant(
 		profile.Entitlements[offer.Name] = true
 	end
 
-	for _, content in offer.Contents do
-		if content.Kind == "Gems" then
-			profile.Gems += content.Amount :: number
-		elseif content.Kind == "Class" then
-			-- EquipmentService gives the class's looks as the profile's class count changes.
-			local classId = content.ClassId :: number
-			if not table.find(profile.OwnedClasses, classId) then table.insert(profile.OwnedClasses, classId) end
-		elseif content.Kind == "Equipment" then
-			-- A piece has no Gems price, so one held already is nothing more. EquipmentService sends the new one.
-			local save = profile.Equipment or DatabaseService.DeepClone(EquipmentCore.EMPTY)
-			save.Owned[content.Name :: string] = true
-			profile.Equipment = save
-		elseif content.Kind == "Cosmetic" then
-			EquipmentService.GiveCosmetic(profile, content.Name :: string)
-		elseif content.Kind == "Spins" or content.Kind == "Brews" then
-			local count = content.Amount :: number
-			if isRandomRestricted then
-				profile.Gems += count * ShopCore.RANDOM_ITEM_GEMS
-			elseif content.Kind == "Spins" then
-				local spins = profile.Spins or { Day = 0, Used = 0, Bought = 0 }
-				spins.Bought += count
-				profile.Spins = spins
-			else
-				local mutation = profile.Mutation or PotionsCore.Empty()
-				mutation.BrewsBought = (mutation.BrewsBought or 0) + count
-				profile.Mutation = mutation
-			end
-		elseif content.Kind == "OutfitSlots" then
-			for _ = 1, content.Amount :: number do
-				if EquipmentService.OpenOutfitSlot(profile) then continue end
-				local gems = ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
-				profile.Gems += gems
-				refund += gems
-			end
-		else
-			local name = content.Name :: string
-			local gun = LoadoutCore.ByName[name]
-			if profile.Loadout.Owned[name] ~= nil or gun.Price == 0 then
-				profile.Gems += gun.Price
-				refund += gun.Price
-			else
-				profile.Loadout.Owned[name] = 1
-			end
-		end
-	end
-
-	return refund
+	return prizes.Grant(profile, offer.Contents, { IsRandomRestricted = isRandomRestricted }).Refund
 end
 
 -- The locker hears of an outfit slot an offer opened (EquipmentService sends its slots with the looks).

@@ -155,8 +155,8 @@ local Tune = table.freeze({
 	VENT = table.freeze({ Steam = NumberRange.new(4, 6), Pixels = NumberRange.new(3, 5) }),
 	-- Lights, near the camera only, flickering: where it leaves and where it burns.
 	LIGHT_NEAR = 140,
-	MUZZLE_LIGHT = Vector2.new(1.2, 8),
-	IMPACT_LIGHT = Vector2.new(4.5, 22),
+	MUZZLE_LIGHT = Vector2.new(0.3, 12),
+	IMPACT_LIGHT = Vector2.new(0.45, 24),
 	FLICKER = 0.35,
 	-- Off a surface by this much, so nothing it throws is born inside it.
 	LIFT = 0.08,

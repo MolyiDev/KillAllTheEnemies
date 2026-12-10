@@ -78,6 +78,9 @@ export type TPiece = {
 	-- The mesh's own scale, as it rests, and the handle's size (what a handle with no SpecialMesh is scaled by).
 	BaseScale: Vector3,
 	BaseSize: Vector3,
+	-- How many times its model's own size it is drawn: the body's (BodyScale) times ADJUST's size. What hangs effects
+	-- or a light on it sizes them by this (the crown's fire).
+	Scale: number,
 }
 
 local equipmentPieces = {}
@@ -161,6 +164,7 @@ local function pieceOf(accessory: Accessory): TPiece?
 		Side = if math.abs(attachment.Position.X) < SIDE_SLACK then 0 else -math.sign(attachment.Position.X),
 		BaseScale = if mesh then mesh.Scale else Vector3.one,
 		BaseSize = handle.Size,
+		Scale = 1,
 	}
 end
 
@@ -221,6 +225,7 @@ function equipmentPieces.Attach(
 	piece.BodyAttachment = bodyAttachment
 	piece.Weld = weld
 	piece.Adjust = moved
+	piece.Scale = scale
 	accessory.Parent = parent
 
 	return piece
@@ -241,6 +246,7 @@ function equipmentPieces.Readjust(piece: TPiece, adjust: CFrame, ratio: number, 
 		end
 		piece.BaseScale *= ratio
 		piece.BaseSize *= ratio
+		piece.Scale *= ratio
 		for _, child in handle:GetChildren() do
 			if child:IsA("Attachment") then
 				child.Position *= ratio
@@ -381,8 +387,11 @@ function equipmentPieces.CoverAvatar(body: Model, attachments: { [string]: boole
 	end
 end
 
--- Takes the pieces put on by Attach off `body`, a copy of a worn one, and shows the accessories they covered again.
+-- Takes the pieces put on by Attach (and the wornLooks folder copyCharacter brings over: equipment, aura boxes, back
+-- guns) off `body`, a copy of a worn one, and shows the accessories they covered again.
 function equipmentPieces.Strip(body: Model)
+	local worn = body:FindFirstChild("Equipment")
+	if worn and worn:IsA("Folder") then worn:Destroy() end
 	-- GetDescendants is a copy of the list: a piece destroyed in the loop is safe.
 	for _, weld in body:GetDescendants() do
 		if weld.Name ~= WELD_NAME or not weld:IsA("JointInstance") then continue end

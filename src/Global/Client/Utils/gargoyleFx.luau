@@ -99,7 +99,7 @@ local Tune = table.freeze({
 	BRICK_LIFT = NumberRange.new(22, 40),
 	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, its range growing LIGHT_SPREAD more
 	-- as it goes out, LIGHT_UP over where it is asked for; none over LIGHT_REACH studs from the camera. LIGHTS at once.
-	LIGHT_BRIGHTNESS = 3,
+	LIGHT_BRIGHTNESS = 0.48,
 	LIGHT_RANGE = 26,
 	LIGHT_SECONDS = 0.42,
 	LIGHT_SPREAD = 0.45,
@@ -153,8 +153,16 @@ type TShard = {
 	OnLand: ((at: Vector3, way: Vector3) -> ())?,
 }
 
-type TLater =
-	{ Name: string, Counts: { [string]: NumberRange }, At: Vector3, Up: Vector3, Size: number, ThrowAt: number }
+-- A burst for later keeps the paint the kit had when it was asked for (Painted), or it would go off in amber.
+type TLater = {
+	Name: string,
+	Counts: { [string]: NumberRange },
+	At: Vector3,
+	Up: Vector3,
+	Size: number,
+	ThrowAt: number,
+	Paint: fxPaint.TPaint?,
+}
 type TLight = { Holder: Attachment, Light: PointLight, From: number, Peak: number, Seconds: number }
 
 -- The ring's layers too: grown by the square root of its share, as the rest are.
@@ -299,7 +307,15 @@ function gargoyleFx.Later(
 )
 	if #laters >= Tune.LATER then return end
 	if (at - gargoyleFx.Eye()).Magnitude > Tune.LATER_RANGE then return end
-	laters[#laters + 1] = { Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = os.clock() + delay }
+	laters[#laters + 1] = {
+		Name = name,
+		Counts = counts,
+		At = at,
+		Up = up,
+		Size = size,
+		ThrowAt = os.clock() + delay,
+		Paint = kit.Paint,
+	}
 end
 
 -- `run` called `delay` seconds from now (os.clock), from the frame's Step.
@@ -429,8 +445,9 @@ local function settle(floor: Vector3, radius: number, size: number)
 end
 
 -- A blow on the floor at `floor` reaching `radius`: its burst in beats (the kit's `Slam` at that size), its square
--- ring and its light, the floor broken up `crater` studs round it and `brickCount` of its bricks thrown.
-function gargoyleFx.Blow(floor: Vector3, radius: number, crater: number, brickCount: number)
+-- ring and its light (amber, or `lightColor`), the floor broken up `crater` studs round it and `brickCount` of its
+-- bricks thrown.
+function gargoyleFx.Blow(floor: Vector3, radius: number, crater: number, brickCount: number, lightColor: Color3?)
 	local strength = math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.6)
 	local size = gargoyleFx.Sized(radius / Tune.SLAM_DRAWN)
 	for _, stage in Tune.SLAM_STAGES do
@@ -445,7 +462,7 @@ function gargoyleFx.Blow(floor: Vector3, radius: number, crater: number, brickCo
 		gargoyleFx.Later("Ring", Tune.RING, floor, UP, share, Tune.RING_AT)
 		settle(floor, Tune.RING_DRAWN * share, size)
 	end
-	gargoyleFx.Flash(floor, strength)
+	gargoyleFx.Flash(floor, strength, lightColor)
 	gargoyleFx.After(Tune.FLOOR_AT, function()
 		gargoyleFx.Bricks(floor, brickCount)
 		gargoyleFx.Crater(floor, crater, 1.4)
@@ -459,7 +476,8 @@ end
 -- line throws LATER_A_FRAME a frame, so the rest follow on the next.
 local function queueBurst(name: string, counts: { [string]: NumberRange }, at: Vector3, up: Vector3, size: number)
 	if #laters >= Tune.LATER then return end
-	laters[#laters + 1] = { Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = 0 }
+	laters[#laters + 1] =
+		{ Name = name, Counts = counts, At = at, Up = up, Size = size, ThrowAt = 0, Paint = kit.Paint }
 end
 
 local function newShardPart(): BasePart
@@ -618,7 +636,9 @@ function gargoyleFx.Step(timeScale: number)
 		thrown += 1
 		laters[index] = laters[#laters]
 		laters[#laters] = nil
+		local was = kitLayers.SetPaint(kit, due.Paint)
 		gargoyleFx.Burst(due.Name, due.Counts, due.At, due.Up, due.Size)
+		kit.Paint = was
 	end
 	kitLayers.EndFrame(kit)
 	lastStepAt = now

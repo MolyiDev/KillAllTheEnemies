@@ -100,9 +100,9 @@ local SWELL_TO = 2
 -- fades at Fade a second; in the colour of the aura's first paint family (auraPaint's keys), so a repaint moves it.
 type TLight = { Color: Color3, Base: number, Swell: number, Peak: number, Fade: number, Range: number }
 local LIGHTS: { [string]: TLight } = table.freeze({
-	Kills = { Color = Color3.fromRGB(255, 56, 72), Base = 0.6, Swell = 0, Peak = 2.6, Fade = 9, Range = 12 },
-	Wave = { Color = Color3.fromRGB(56, 216, 255), Base = 0.7, Swell = 0, Peak = 1.6, Fade = 3, Range = 12 },
-	Both = { Color = Color3.fromRGB(164, 84, 255), Base = 0.4, Swell = 1.2, Peak = 2.4, Fade = 5, Range = 13 },
+	Kills = { Color = Color3.fromRGB(255, 56, 72), Base = 0.25, Swell = 0, Peak = 0.45, Fade = 9, Range = 18 },
+	Wave = { Color = Color3.fromRGB(56, 216, 255), Base = 0.3, Swell = 0, Peak = 0.35, Fade = 3, Range = 18 },
+	Both = { Color = Color3.fromRGB(164, 84, 255), Base = 0.18, Swell = 0.17, Peak = 0.43, Fade = 5, Range = 20 },
 })
 -- A light is written only once it has moved this much.
 local LIGHT_STEP = 0.03

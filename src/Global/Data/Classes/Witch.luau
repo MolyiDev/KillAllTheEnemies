@@ -1,6 +1,5 @@
 -- The team's medic (PlanAbilities.md): what she makes, the others use. Potion Toss heals the one who needs it, the
 -- Cauldron holds the team round one spot, and Midnight Ride heals everyone to full and rains healing as she flies.
--- Its icons are still to draw: Human's emblem stands in until they are.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Cauldron = require(ReplicatedStorage.Data.Abilities.Cauldron)
 local MidnightRide = require(ReplicatedStorage.Data.Abilities.MidnightRide)
@@ -15,7 +14,7 @@ local data: TData.TClass = {
 	Enabled = true,
 	Rarity = "Uncommon",
 	Price = 4000,
-	Icon = EIcons.ClassHuman,
+	Icon = EIcons.ClassWitch,
 	Abilities = { PotionToss, Cauldron },
 	Ultimate = MidnightRide,
 	Looks = { "Witch Hat", "Broom Ride" },

@@ -75,11 +75,20 @@ local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
 	return a.Id < b.Id
 end
 
+-- What the index shows: every enemy but an event's prop (TEnemy.IsProp), whose kill is never counted.
+local SHOWN = (function()
+	local shown: { TData.TEnemy } = {}
+	for _, enemy in DataCore.Enemies.All do
+		if not enemy.IsProp then table.insert(shown, enemy) end
+	end
+	return table.freeze(shown)
+end)()
+
 -- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order its enemies first come, then
 -- POTIONS, the Mutation Lab's recipes in data Id order.
 local function categories(): { Types.TCategory }
 	local monsters, bosses = {}, {}
-	for _, enemy in DataCore.Enemies.All do
+	for _, enemy in SHOWN do
 		table.insert(if enemy.IsBoss then bosses else monsters, enemy)
 	end
 	table.sort(monsters, byArrival)
@@ -115,7 +124,7 @@ Parts.CATEGORIES = categories()
 -- The POTIONS page's key: the stage, the info and the grid draw a recipe on it instead of an enemy.
 Parts.POTIONS = 3
 -- Everything the index can show found: every enemy and every recipe.
-Parts.TOTAL = #DataCore.Enemies.All + #DataCore.Potions.All
+Parts.TOTAL = #SHOWN + #DataCore.Potions.All
 
 -- How many things `category` holds.
 function Parts.Size(category: Types.TCategory): number

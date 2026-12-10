@@ -82,6 +82,7 @@ local tick: enemiesUpdate.TTick = {
 	Veers = {},
 	Slows = {},
 	Ways = {},
+	Flees = {},
 	BarricadeIds = {},
 	BarricadeCenters = {},
 	BarricadeHalves = {},
@@ -128,6 +129,14 @@ tick.Carries = carries
 -- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
 local accumulator = 0
 
+-- Whether a blow may move it at all: a boss stands its ground, and so does a rooted body (Tags.Rooted, the Cursed
+-- Totem).
+local function isMovable(enemyEntity: any): boolean
+	return EnemyWorld:contains(enemyEntity)
+		and not EnemyWorld:has(enemyEntity, Tags.Boss)
+		and not EnemyWorld:has(enemyEntity, Tags.Rooted)
+end
+
 -- Shoves `enemyEntities` `studs` across the floor along `direction` over the next few ticks, most of it in the first.
 -- The movement update divides it by Mass, so a heavy body gives less ground, and refuses any step off its floor. A
 -- boss stands its ground.
@@ -138,7 +147,7 @@ function EnemyMovementService.Push(enemyEntities: { any }, direction: Vector3, s
 
 	local shove = flat * (studs / length)
 	for _, enemyEntity in enemyEntities do
-		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		if not isMovable(enemyEntity) then continue end
 		pushes[enemyEntity] = (pushes[enemyEntity] or vector.zero) + shove
 	end
 end
@@ -149,7 +158,7 @@ function EnemyMovementService.Slow(enemyEntities: { any }, share: number, second
 	local slows = tick.Slows :: { [any]: number }
 	local untilAt = TimeCore.EnemyClock + seconds
 	for _, enemyEntity in enemyEntities do
-		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		if not isMovable(enemyEntity) then continue end
 		local current = slowShares[enemyEntity]
 		local asked = if current then math.min(current, share) else share
 		slowShares[enemyEntity] = asked
@@ -164,7 +173,7 @@ end
 -- is not carried.
 function EnemyMovementService.Carry(enemyEntity: any, to: vector?)
 	if to then
-		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then return end
+		if not isMovable(enemyEntity) then return end
 		carries[enemyEntity] = to
 		pushes[enemyEntity] = nil
 		return
@@ -181,7 +190,7 @@ end
 -- boss stands.
 function EnemyMovementService.Toss(enemyEntities: { any }, speed: number)
 	for _, enemyEntity in enemyEntities do
-		if not EnemyWorld:contains(enemyEntity) or EnemyWorld:has(enemyEntity, Tags.Boss) then continue end
+		if not isMovable(enemyEntity) then continue end
 		local velocity = EnemyWorld:get(enemyEntity, Components.Velocity) or vector.zero
 		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(velocity.x, speed, velocity.z))
 	end
@@ -233,6 +242,14 @@ end
 -- nil lets it choose again.
 function EnemyMovementService.SetFocus(enemyEntity: any, characterId: number?)
 	tick.Focuses[enemyEntity] = characterId :: number
+end
+
+-- Sends body `enemyEntity` running from the players (enemiesUpdate.TTick.Flees): down the way to the spot SetFocus gives
+-- it, turning away from any player who comes near, or straight away from the nearest with no spot. false lets it
+-- chase again.
+function EnemyMovementService.SetFlee(enemyEntity: any, isFleeing: boolean)
+	local flees = tick.Flees :: { [any]: boolean }
+	flees[enemyEntity] = if isFleeing then true else nil
 end
 
 -- Walks boss `enemyEntity` in darts (enemiesUpdate.TTick.Veers): `radians` off its way while it faces its target, 0
@@ -372,6 +389,8 @@ end
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	tick.Focuses[entity] = nil
 	tick.Veers[entity] = nil
+	local flees = tick.Flees :: { [any]: boolean }
+	flees[entity] = nil
 	local slows = tick.Slows :: { [any]: number }
 	slows[entity] = nil
 	slowedUntil[entity] = nil

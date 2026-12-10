@@ -105,8 +105,8 @@ local Tune = table.freeze({
 	HELD_LIFT = 0.4,
 	KINDLE_EMITTERS = table.freeze({ KindleSparks = true, KindleGlow = true }),
 	-- The held ball's light: this bright, this far, flickering by FLICKER; while a new one grows, up to it.
-	HELD_LIGHT = 1.6,
-	HELD_LIGHT_RANGE = 10,
+	HELD_LIGHT = 0.35,
+	HELD_LIGHT_RANGE = 15,
 	FLICKER = 0.35,
 	-- The seed: the ball's width when whole, turning this fast (radians a second), see-through this much.
 	SEED_SIZE = 1.15,
@@ -133,8 +133,8 @@ local Tune = table.freeze({
 	TAIL_SPACING = table.freeze({ Fire = 0.35, Smoke = 0.9 }),
 	TAIL_WIDTH = 0.5,
 	-- Its light.
-	FLIGHT_LIGHT = 2.2,
-	FLIGHT_LIGHT_RANGE = 14,
+	FLIGHT_LIGHT = 0.42,
+	FLIGHT_LIGHT_RANGE = 21,
 	-- The burst sits this far off a wall it stopped on, so its fire is not half in it; its Ground goes on a floor at
 	-- most BURST_FLOOR_REACH radii under it, looked for from BURST_FLOOR_LOOK_UP over it.
 	BURST_OFF_WALL = 0.8,
@@ -143,8 +143,8 @@ local Tune = table.freeze({
 	-- A surface this upright is no floor (a wall under a burst in the air).
 	FLOOR_NORMAL_Y = 0.6,
 	-- The burst's light: this bright, this far a stud of radius, fading over LIGHT_SECONDS.
-	BURST_LIGHT = 5,
-	BURST_LIGHT_RANGE = 4,
+	BURST_LIGHT = 0.63,
+	BURST_LIGHT_RANGE = 5,
 	BURST_LIGHT_SECONDS = 0.55,
 	-- ...its reach growing this share as it goes out: a light that spreads as it dies, never a blink (VFX.md 68).
 	BURST_LIGHT_SPREAD = 0.45,

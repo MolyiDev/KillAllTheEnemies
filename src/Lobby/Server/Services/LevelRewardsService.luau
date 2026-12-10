@@ -7,8 +7,8 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
-local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -35,29 +35,17 @@ local function send(player: Player, profile: TProfile.TProfile, isForced: boolea
 	ServerNetworkLevelRewards.State.Fire(player, free, premium, hasPremium, isRestricted)
 end
 
--- Pays `row` from level `from` to `to` into the profile.
+-- Pays `row` from level `from` to `to` into the profile; returns the Gems it paid. Its spins and brews are what the row
+-- says (the premium row already pays Gems in their place where they are restricted).
 local function pay(
 	profile: TProfile.TProfile,
 	row: LevelRewardsCore.TRow,
 	from: number,
 	to: number,
 	isRestricted: boolean
-)
+): number
 	if from > to then return 0 end
-	local sum = LevelRewardsCore.Sum(row, from, to, isRestricted)
-	profile.Gems += sum.Gems
-	if sum.Spins > 0 then
-		local spins = profile.Spins or { Day = 0, Used = 0, Bought = 0 }
-		spins.Bought += sum.Spins
-		profile.Spins = spins
-	end
-	if sum.Brews > 0 then
-		local mutation = profile.Mutation or PotionsCore.Empty()
-		mutation.BrewsBought = (mutation.BrewsBought or 0) + sum.Brews
-		profile.Mutation = mutation
-	end
-
-	return sum.Gems
+	return prizes.Grant(profile, LevelRewardsCore.PrizesOf(row, from, to, isRestricted)).Gems
 end
 
 LevelRewardsService.OnDataLoaded = function(player: Player)

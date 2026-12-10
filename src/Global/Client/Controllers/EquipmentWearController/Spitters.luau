@@ -440,12 +440,14 @@ local function spit(rig: TRig, head: THead, name: string, counts: { [string]: Nu
 	local character = rig.Character
 	local glow = if glowOf and character then glowOf(character) else nil
 	local paint = if glow then fxPaint.Of(bogFx.SAP, glow.Top, glow.Bottom) else nil
+	-- As big as the head is drawn (the body's size times ADJUST's).
+	local size = bogFx.Sized(Tune.SIZE * head.Head.Scale)
 	if not paint then
-		bogFx.Burst(name, counts, mouth, along, Tune.SIZE)
+		bogFx.Burst(name, counts, mouth, along, size)
 		return
 	end
 	bogFx.Painted(paint, function()
-		bogFx.Burst(name, counts, mouth, along, Tune.SIZE)
+		bogFx.Burst(name, counts, mouth, along, size)
 	end)
 end
 

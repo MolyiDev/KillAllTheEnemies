@@ -145,9 +145,9 @@ local Tune = table.freeze({
 	BREATH_HZ = 0.6,
 	FLARE_GLOW = 2.4,
 	GLOW_STEP = 0.02,
-	LIGHT = 0.7,
-	LIGHT_FLARE = 3.5,
-	LIGHT_RANGE = 7,
+	LIGHT = 0.25,
+	LIGHT_FLARE = 0.32,
+	LIGHT_RANGE = 12,
 
 	-- What rides it, fed so many a second: each point's fire (its POINT_SHARE of it) and, blazing, its Blaze; a mote
 	-- now and then; the crystal's halo, glints and drip; the band's wake, by how fast it goes (WAKE_SPEED studs a second
@@ -245,8 +245,10 @@ export type TRig = {
 	-- The joints the head hangs from the root by (nil when the body has none: the head is read then).
 	Waist: Motor6D?,
 	Neck: Motor6D?,
-	-- How many times an avatar's own size it was put on at.
+	-- How many times its own size it is drawn (its piece's Scale: the body's times ADJUST's size), and how many times an
+	-- avatar's own size its body is (what its speeds and reach are measured against).
 	Scale: number,
+	BodyScale: number,
 	-- Its pieces' handles: the glow is written to whatever appearance each wears when it is (a painting replaces it).
 	Handles: { BasePart },
 	Light: PointLight,
@@ -355,7 +357,7 @@ function Crown.Rig(parts: { equipmentPieces.TPiece }): TRig?
 	light.Brightness = Tune.LIGHT
 	light.Parent = if crystal then crystal.Handle else crown.Handle
 
-	local scale = equipmentPieces.BodyScale(body :: Model)
+	local scale = crown.Scale
 	light.Range = Tune.LIGHT_RANGE * scale
 	return {
 		Crown = crown,
@@ -365,6 +367,7 @@ function Crown.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Waist = if waist and waist:IsA("Motor6D") then waist else nil,
 		Neck = if neck and neck:IsA("Motor6D") then neck else nil,
 		Scale = scale,
+		BodyScale = equipmentPieces.BodyScale(body :: Model),
 		Handles = handles,
 		Light = light,
 		Paint = nil,
@@ -535,7 +538,7 @@ function Crown.Soul(rig: TRig, from: Vector3, now: number)
 	local to = crystalPoint(rig)
 	local way = to - from
 	local far = way.Magnitude
-	if far > Tune.SOUL_REACH * rig.Scale or far < 1e-3 then return end
+	if far > Tune.SOUL_REACH * rig.BodyScale or far < 1e-3 then return end
 	local soul = takeSoul(from)
 	if not soul then return end
 	-- A spare soul may have flown to another crown, in another paint.
@@ -556,13 +559,12 @@ function Crown.Soul(rig: TRig, from: Vector3, now: number)
 	table.insert(rig.Souls, soul)
 end
 
--- Lets everything that rides it go (the crown is taken off or its body is gone).
-function Crown.Drop(rig: TRig)
+-- Lets the fire, halo and wake go: what they threw lives out its life where it is.
+local function shedRiders(rig: TRig)
 	local riders = table.clone(rig.Points)
 	if rig.Halo then table.insert(riders, rig.Halo) end
 	if rig.Wake then table.insert(riders, rig.Wake) end
 	for _, rider in riders do
-		-- What it threw lives out its life where it is: its host is going.
 		rider.Box.Anchored = true
 		local weld = rider.Weld
 		if weld then weld:Destroy() end
@@ -571,10 +573,18 @@ function Crown.Drop(rig: TRig)
 	table.clear(rig.Points)
 	rig.Halo = nil
 	rig.Wake = nil
+end
+
+-- Lets everything that rides it go (the crown is taken off or its body is gone).
+function Crown.Drop(rig: TRig)
+	shedRiders(rig)
 	for _, soul in rig.Souls do
 		giveSoul(soul)
 	end
 	table.clear(rig.Souls)
+	-- Its light is its own, never its piece's: a stage that rigs the same crown again (ADJUST's size) added one each
+	-- time, and they stacked.
+	rig.Light:Destroy()
 end
 
 local function soft(angle: number, most: number): number
@@ -621,7 +631,8 @@ local function dress(rig: TRig)
 				"CrownPoint",
 				handle,
 				Vector3.one * (Tune.POINT_SIZE * scale),
-				CFrame.new(at + point * scale)
+				CFrame.new(at + point * scale),
+				scale
 			)
 			if not rider then break end
 			fxPaint.Apply(rider.Box, rig.Paint)
@@ -631,12 +642,13 @@ local function dress(rig: TRig)
 	local crystal = rig.Crystal
 	local pivot = if crystal then crystal.Pivot else nil
 	if not rig.Halo and crystal and pivot then
-		rig.Halo = lichFx.Ride("CrownCrystal", crystal.Handle, Tune.CRYSTAL_SIZE * scale, CFrame.new(pivot.Position))
+		rig.Halo =
+			lichFx.Ride("CrownCrystal", crystal.Handle, Tune.CRYSTAL_SIZE * scale, CFrame.new(pivot.Position), scale)
 		if rig.Halo then fxPaint.Apply(rig.Halo.Box, rig.Paint) end
 	end
 	if not rig.Wake then
 		local band = at + Vector3.new(0, (Tune.BAND_FOOT - Tune.WAKE_DOWN) * scale, 0)
-		rig.Wake = lichFx.Ride("CrownWake", handle, Tune.WAKE_SIZE * scale, CFrame.new(band))
+		rig.Wake = lichFx.Ride("CrownWake", handle, Tune.WAKE_SIZE * scale, CFrame.new(band), scale)
 		if rig.Wake then fxPaint.Apply(rig.Wake.Box, rig.Paint) end
 	end
 end
@@ -677,7 +689,7 @@ local function float(rig: TRig, dt: number, now: number): (CFrame, CFrame)
 	local velocity = root:VectorToObjectSpace(rig.Root.AssemblyLinearVelocity)
 	rig.Velocity += (velocity - rig.Velocity) * ease
 	rig.Turning += (rig.Root.AssemblyAngularVelocity.Y - rig.Turning) * ease
-	local moving = rig.Velocity / scale
+	local moving = rig.Velocity / rig.BodyScale
 	local trail = Vector3.new(-moving.X * Tune.TRAIL, -moving.Y * Tune.TRAIL_UP, -moving.Z * Tune.TRAIL)
 	local far = trail.Magnitude
 	if far > 1e-4 then trail = trail * (Tune.TRAIL_MOST * math.tanh(far / Tune.TRAIL_MOST) / far) end
@@ -814,7 +826,7 @@ local function feed(rig: TRig, dt: number, speed: number)
 	end
 	local wake = rig.Wake
 	if wake then
-		local moving = math.clamp(speed / (Tune.WAKE_SPEED * rig.Scale), 0, 1)
+		local moving = math.clamp(speed / (Tune.WAKE_SPEED * rig.BodyScale), 0, 1)
 		for layer, rate in Tune.WAKE do
 			lichFx.Feed(wake, layer, rate + Tune.WAKE_MOVING[layer] * moving, dt)
 		end
@@ -870,6 +882,15 @@ local function stepSouls(rig: TRig, dt: number, now: number)
 	end
 end
 
+-- Follows a new size of its piece (ADJUST's, set in place by equipmentPieces.Readjust) without forming again: its light
+-- reaches as far as it is big, and what rides it is made again at the size and the spots it now has.
+local function resize(rig: TRig)
+	local scale = rig.Crown.Scale
+	rig.Scale = scale
+	rig.Light.Range = Tune.LIGHT_RANGE * scale
+	shedRiders(rig)
+end
+
 -- One frame of `rig`.
 function Crown.Step(rig: TRig, dt: number, now: number)
 	dt = math.min(dt, Tune.MAX_DT)
@@ -885,6 +906,7 @@ function Crown.Step(rig: TRig, dt: number, now: number)
 		table.clear(rig.Souls)
 	end
 	if isHidden then return end
+	if math.abs(rig.Crown.Scale - rig.Scale) > 1e-4 then resize(rig) end
 	if #rig.Points == 0 or not rig.Halo or not rig.Wake then dress(rig) end
 
 	local formAt = rig.FormAt

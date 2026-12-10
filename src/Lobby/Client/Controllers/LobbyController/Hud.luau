@@ -79,7 +79,7 @@ local Layout = table.freeze({
 	PLUS_GAP = 18,
 	PLUS_SIZE = 80,
 	PLUS_ARM = Vector2.new(28, 9),
-	-- The rail, on the left (the invite card and the gift toast have the right): SHOP, QUESTS, INDEX and LAB in two
+	-- The rail, on the left (the invite card and the gift toast have the right): SHOP, MISSIONS, INDEX and LAB in two
 	-- columns read left to right (the daily ones went to the top bar), and INVITE FRIENDS a line across both under
 	-- them. A card is 150 x 156: at his 119 its word drew under 5 pt on a phone, and five that size do not fit one
 	-- column over Roblox's thumbstick, whose top stands at about 760 of 1080 on phones. 40 px between pieces: the
@@ -201,7 +201,7 @@ local CARDS: { TCardSpec } = table.freeze({
 		Action = "OpenShop",
 	},
 	{
-		Name = "QUESTS",
+		Name = "MISSIONS",
 		PadKey = Enum.KeyCode.DPadRight,
 		Picture = EIcons.Scroll,
 		Accent = Palette.Steel,

@@ -115,7 +115,8 @@ class Studio:
 
 def lua_string(text):
     level = 0
-    while f"]{'=' * level}]" in text:
+    # Tested with the closing "]" appended: text ending in "]" (a JSON list) would close the string one early.
+    while f"]{'=' * level}]" in text + "]":
         level += 1
     return f"[{'=' * level}[{text}]{'=' * level}]"
 

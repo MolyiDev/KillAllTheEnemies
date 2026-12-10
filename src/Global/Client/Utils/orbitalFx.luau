@@ -109,8 +109,8 @@ local Tune = table.freeze({
 	-- The light it throws on the world, only when it is this near the camera: at its brightest as it lands.
 	LIGHT_COLOR = Color3.fromRGB(255, 120, 90),
 	LIGHT_RANGE = 46,
-	LIGHT_BRIGHTNESS = 4,
-	LIGHT_SLAM_BRIGHTNESS = 10,
+	LIGHT_BRIGHTNESS = 0.56,
+	LIGHT_SLAM_BRIGHTNESS = 0.8,
 	LIGHT_REACH = 170,
 	-- Past this from the camera the floor's bursts are not thrown; the beam itself always stands.
 	RANGE = 260,

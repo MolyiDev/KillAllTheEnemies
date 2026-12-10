@@ -5,21 +5,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- One thing an offer gives. "Equipment" is a piece by its Name, "Cosmetic" a cosmetic (Data/Cosmetics) by its Name.
--- "Spins" and "Brews" are daily spins and Mutation Lab brews kept to use later (paid random items: where they are
--- restricted each is paid as RANDOM_ITEM_GEMS instead), "OutfitSlots" outfit slots opened in the locker; each an
--- Amount. "Class" is a class by its ClassId: its bundle gives it, and it is bought with Gems as well (TClass.Price).
-export type TContent = {
-	Kind: "Gems" | "Gun" | "Class" | "Equipment" | "Cosmetic" | "Spins" | "Brews" | "OutfitSlots",
-	Amount: number?,
-	Name: string?,
-	ClassId: number?,
-}
+-- One thing an offer gives: a prize (PrizesCore). Spins and brews are paid random items: where they are restricted each
+-- is paid as RANDOM_ITEM_GEMS instead. A class's bundle gives the class, which is bought with Gems as well (TClass.Price).
+export type TContent = PrizesCore.TPrize
 
 export type TSection = "Featured" | "Bundles" | "Gems" | "Passes"
 
@@ -49,50 +43,30 @@ local ShopCore = {}
 
 -- What VIP adds to the Gems a run pays.
 ShopCore.VIP_GEMS = 0.1
+-- What each Roblox friend playing in the same run adds to the Gems it pays (the lobby's queue shows it beforehand).
+ShopCore.FRIEND_GEMS = 0.05
 -- What the Luck pass multiplies a lucky prize's weight by (SpinsCore.PRIZES' IsLucky).
 ShopCore.LUCK = 2
 -- The Gems a spin or a brew in a bundle is paid as where paid random items are restricted, and what it counts for in
 -- a bundle's worth. The level rewards' premium row pays the same (LevelRewardsCore).
 ShopCore.RANDOM_ITEM_GEMS = 150
 
-local function gems(amount: number): TContent
-	return { Kind = "Gems", Amount = amount }
-end
+local gems = PrizesCore.Gems
+local class = PrizesCore.Class
+local piece = PrizesCore.Equipment
+local cosmetic = PrizesCore.Cosmetic
+local spins = PrizesCore.Spins
+local brews = PrizesCore.Brews
+local outfitSlots = PrizesCore.OutfitSlots
 
+-- A gun the shop sells: never one kept for another way of getting it.
 local function gun(name: string): TContent
-	assert(LoadoutCore.ByName[name], `ShopCore: no gun named {name}`)
-	assert(not LoadoutCore.ByName[name].IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
-	assert(not LoadoutCore.ByName[name].IsPlus, `ShopCore: {name} is Roblox Plus members' own`)
-	assert(not LoadoutCore.ByName[name].IsFreeReward, `ShopCore: {name} is the free rewards' prize`)
-	return { Kind = "Gun", Name = name }
-end
-
-local function class(classId: number): TContent
-	assert(DataCore.Classes.ById[classId], `ShopCore: no class {classId}`)
-	return { Kind = "Class", ClassId = classId }
-end
-
-local function piece(name: string): TContent
-	assert(EquipmentCore.ByName[name], `ShopCore: no piece of equipment named {name}`)
-	return { Kind = "Equipment", Name = name }
-end
-
-local function cosmetic(name: string): TContent
-	local look = EquipmentCore.LookByName[name]
-	assert(look and look.Cosmetic, `ShopCore: no cosmetic named {name}`)
-	return { Kind = "Cosmetic", Name = name }
-end
-
-local function spins(count: number): TContent
-	return { Kind = "Spins", Amount = count }
-end
-
-local function brews(count: number): TContent
-	return { Kind = "Brews", Amount = count }
-end
-
-local function outfitSlots(count: number): TContent
-	return { Kind = "OutfitSlots", Amount = count }
+	local data = LoadoutCore.ByName[name]
+	assert(data, `ShopCore: no gun named {name}`)
+	assert(not data.IsDailyPrize, `ShopCore: {name} is the daily rewards' prize`)
+	assert(not data.IsPlus, `ShopCore: {name} is Roblox Plus members' own`)
+	assert(not data.IsFreeReward, `ShopCore: {name} is the free rewards' prize`)
+	return PrizesCore.Gun(name)
 end
 
 local function pass(name: string, title: string, robux: number, description: string, isRandom: boolean?): TOffer

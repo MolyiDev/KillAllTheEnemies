@@ -10,7 +10,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local LoadoutService = require(script.Parent.LoadoutService)
 local RangeService = require(script.Parent.RangeService)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
-local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -60,15 +60,7 @@ local function pay(profile: TProfile.TProfile, index: number, key: string): numb
 
 	claimed[key] = true
 	profile.FreeRewards = claimed
-	profile.Gems += FreeRewardsCore.GemsOf(index)
-	if index ~= FreeRewardsCore.GRAND then return Status.Paid end
-
-	-- The prize's gun, kept for good and put in its slot, as a gun bought is. One owned already keeps its level.
-	local gun = LoadoutCore.ByName[FreeRewardsCore.GRAND_GUN]
-	if gun and not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then
-		profile.Loadout.Owned[gun.Name] = 1
-		profile.Loadout.Equipped[tostring(gun.Tier)] = gun.Name
-	end
+	prizes.Grant(profile, FreeRewardsCore.PrizesOf(index))
 	return Status.Paid
 end
 

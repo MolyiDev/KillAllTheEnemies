@@ -1,0 +1,102 @@
+import "../Types/EnemyInstanceId.blink"
+import "../Types/DataId.blink"
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- The run's events (Game/Server/Services/EventsService): a treasure body (TEnemy.Treasure) running from the party.
+
+-- To everybody, as it comes on and to a player who comes in while it runs (the body itself is shown to everyone):
+-- (enemy, dataId, game seconds left before it digs, what it carries for the party).
+event TreasureStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, DataId.Type, f32, u16)
+}
+
+-- To everybody: a blow took it past one of its spills (RoundCore.GetTreasureSpill). (enemy, where it stood, the player
+-- paid, what they were paid, already credited.)
+event TreasureSpill {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, Player.Type, u16)
+}
+
+-- To everybody: its time is up and it digs where it stands, killable until it is under. (enemy, game seconds the dig
+-- takes.)
+event TreasureDigging {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, f32)
+}
+
+-- To each player: it is over. (enemy, dataId, how: 0 killed, 1 dug out, 2 gone otherwise (the run ended), where it
+-- was, what this player was paid for the kill, already credited.)
+event TreasureEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, DataId.Type, u8, Vec.Type, u16)
+}
+
+-- To each player, at most ten times a second while blows land: the boss bar's damage share for it (HudController draws
+-- it on the boss bar). (enemy, its health as a share of its max, the first's UserId, share of its max health taken and
+-- cut so far, the second's the same, this player's own share and cut; a UserId of 0 is nobody.)
+event TreasureShares {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, f32, f64, f32, u16, f64, f32, u16, f32, u16)
+}
+
+-- The Cursed Totem (EventsService/Totem): a totem falls into a crater and raises stronger monsters round it, which pay
+-- nothing (Tags.Cursed), until it is broken (its prize split by damage), its time is up or a boss comes. Its body and its monsters are shown to
+-- everyone.
+
+-- To everybody, as it is let go and to a player who comes in while it falls: (where it lands, on the floor; the radius
+-- its landing hurts in, which the floor warns; game seconds before it lands.)
+event TotemFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32)
+}
+
+-- To everybody, as it lands and to a player who comes in while it stands: (its body, where it stands, game seconds
+-- before its next raise, game seconds before it sinks.)
+event TotemLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, f32, f32)
+}
+
+-- To everybody: its curse raised these bodies round it (and, to a player who comes in, every one still standing).
+-- (its body, the bodies, game seconds before its next raise.)
+event TotemRaised {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, EnemyInstanceId.Type[], f32)
+}
+
+-- To each player, at most ten times a second while blows land: the boss bar's damage share for it (HudController
+-- draws it on the boss bar). (its body, its health as a share of its max, the first's UserId, share of its max health
+-- taken and cut of its prize so far, the second's the same, this player's own cut; a UserId of 0 is nobody.)
+event TotemShares {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, f32, f64, f32, u16, f64, f32, u16, u16)
+}
+
+-- To each player: it is over and its monsters crumble. (its body, 0 while it was still falling; how: 0 broken, 1 sank
+-- (its time, or a boss coming), 2 gone (the run ended); where it stood; the Gold its break paid this player.)
+event TotemEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, u8, Vec.Type, u16)
+}

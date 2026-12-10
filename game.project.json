@@ -11,7 +11,10 @@
         "**/tsconfig.json",
         // Offline renders (ror / ree / rur) sit beside their kit's sources; their recordings are not game models.
         "Assets/**/preview",
-        "Assets/**/preview/**"
+        "Assets/**/preview/**",
+        // Local copies of the guns' meshes for offline renders (fetched by id): Rojo made an empty folder of them.
+        "Assets/models/Guns/meshes",
+        "Assets/models/Guns/meshes/**"
     ],
     "tree": {
         "$className": "DataModel",
@@ -184,6 +187,13 @@
                 "$className": "Folder",
                 "$ignoreUnknownInstances": true,
                 "Enemies": {
+                    "$className": "Folder",
+                    "$ignoreUnknownInstances": true
+                },
+                // The run's events' props, built in Studio and saved with the place: the Cursed Totem
+                // (`CursedTotem`, pivot on the floor at its foot, facing -Z; TotemController draws a plain block
+                // until it is in).
+                "Events": {
                     "$className": "Folder",
                     "$ignoreUnknownInstances": true
                 },

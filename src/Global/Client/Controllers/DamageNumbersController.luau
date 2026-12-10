@@ -177,6 +177,19 @@ local Styles = table.freeze({
 		BaseTransparency = 0,
 		ZIndex = 5,
 	} :: TStyle),
+	-- Gems a treasure body paid (ShowGems): the Gold's, in the Gem icon's blue.
+	Gems = table.freeze({
+		TextSize = 38,
+		Gradient = gradient(Color3.fromRGB(235, 252, 255), Theme.Color.Gem, Color3.fromRGB(30, 110, 235)),
+		Stroke = Color3.fromRGB(0, 34, 84),
+		StrokeShare = 0.11,
+		Life = 1.4,
+		PunchFrom = 2.8,
+		RisePixels = 110,
+		ShakePixels = 8,
+		BaseTransparency = 0,
+		ZIndex = 5,
+	} :: TStyle),
 })
 
 type TPopup = {
@@ -209,6 +222,7 @@ DamageNumbersController.IsDamageShown = true
 
 local popups: { TPopup } = table.create(Tune.MAX_POPUPS)
 local lastGold: TPopup? = nil
+local lastGems: TPopup? = nil
 local selfCharacterId: number? = nil
 local ownSpawns = 0
 local allySpawns = 0
@@ -286,7 +300,10 @@ end
 
 local function setText(popup: TPopup)
 	local amount = formatAmount(popup.Amount)
-	popup.Label.Text = if popup.Style == Styles.Gold then `+${amount}` else amount
+	popup.Label.Text = if popup.Style == Styles.Gold
+		then `+${amount}`
+		elseif popup.Style == Styles.Gems then `+{amount} GEMS`
+		else amount
 end
 
 local function applyStyle(popup: TPopup, style: TStyle)
@@ -303,6 +320,7 @@ local function release(popup: TPopup)
 	popup.IsLive = false
 	popup.Label.Visible = false
 	if lastGold == popup then lastGold = nil end
+	if lastGems == popup then lastGems = nil end
 end
 
 -- A free one, or the one nearest its end: a fresh blow matters more than one already fading.
@@ -398,23 +416,32 @@ local function showBlow(attackerId: number, damage: number, anchor: Vector3, sty
 	spawn(style, anchor, damage, 0)
 end
 
--- The Gold a kill paid, over where it fell (the match's MatchController, as the coins fly).
-function DamageNumbersController.ShowGold(position: Vector3, amount: number)
+-- Loot paid over where it came from, added to the last such number when it is near and fresh: `last` is that one.
+local function showLoot(style: TStyle, last: TPopup?, position: Vector3, amount: number): TPopup?
 	local anchor = position + Tune.GOLD_LIFT
-	local live = lastGold
-	if live and live.Age < Tune.GOLD_MERGE_SECONDS and (live.Anchor - anchor).Magnitude < Tune.GOLD_MERGE_STUDS then
+	if last and last.Age < Tune.GOLD_MERGE_SECONDS and (last.Anchor - anchor).Magnitude < Tune.GOLD_MERGE_STUDS then
 		-- Still waiting on its kill's number: the sum shows when it does.
-		if live.Age < 0 then
-			live.Amount += amount
-			setText(live)
+		if last.Age < 0 then
+			last.Amount += amount
+			setText(last)
 		else
-			addTo(live, amount)
+			addTo(last, amount)
 		end
-		return
+		return last
 	end
 
-	if not isWorthShowing(anchor, ownDistance) then return end
-	lastGold = spawn(Styles.Gold, anchor, amount, Tune.GOLD_DELAY)
+	if not isWorthShowing(anchor, ownDistance) then return nil end
+	return spawn(style, anchor, amount, Tune.GOLD_DELAY)
+end
+
+-- The Gold a kill paid, over where it fell (the match's MatchController, as the coins fly).
+function DamageNumbersController.ShowGold(position: Vector3, amount: number)
+	lastGold = showLoot(Styles.Gold, lastGold, position, amount) or lastGold
+end
+
+-- The Gems a treasure body paid, over where they came from (TreasureController).
+function DamageNumbersController.ShowGems(position: Vector3, amount: number)
+	lastGems = showLoot(Styles.Gems, lastGems, position, amount) or lastGems
 end
 
 -- 1 at rest: lands at `from`, slams through 1 and settles, its rebound damped.

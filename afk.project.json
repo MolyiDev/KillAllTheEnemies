@@ -11,7 +11,10 @@
         "**/tsconfig.json",
         // Offline renders (ror / ree / rur) sit beside their kit's sources; their recordings are not game models.
         "Assets/**/preview",
-        "Assets/**/preview/**"
+        "Assets/**/preview/**",
+        // Local copies of the guns' meshes for offline renders (fetched by id): Rojo made an empty folder of them.
+        "Assets/models/Guns/meshes",
+        "Assets/models/Guns/meshes/**"
     ],
     "tree": {
         "$className": "DataModel",

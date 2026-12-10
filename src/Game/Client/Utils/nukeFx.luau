@@ -52,7 +52,7 @@ local Tune = table.freeze({
 	-- (its range grows by LIGHT_SPREAD while it goes out), not a blink.
 	LIGHT_COLOR = Color3.fromRGB(255, 214, 120),
 	LIGHT_RANGE = 60,
-	LIGHT_BRIGHTNESS = 8,
+	LIGHT_BRIGHTNESS = 0.79,
 	LIGHT_SECONDS = 0.45,
 	LIGHT_SPREAD = 0.45,
 	LIGHT_REACH = 160,

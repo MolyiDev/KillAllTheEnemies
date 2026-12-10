@@ -187,12 +187,12 @@ local Tune = table.freeze({
 	GLOW_TO = 5,
 	GLOW_BEAT = 2.5,
 	BEAT_FADE = 0.06,
-	-- The stack's light: from this bright to that, a beat kicking it, out to this many studs. Brighter or wider, it
-	-- dyed the bodies round it orange.
-	LIGHT_FROM = 0.25,
-	LIGHT_TO = 1.1,
-	LIGHT_BEAT = 1.2,
-	LIGHT_RANGE = 4.5,
+	-- The stack's light: from this bright to that, a beat kicking it, out to this many studs. Brighter, it dyed the
+	-- bodies round it orange.
+	LIGHT_FROM = 0.08,
+	LIGHT_TO = 0.3,
+	LIGHT_BEAT = 0.15,
+	LIGHT_RANGE = 12,
 	-- The fuse's sparks off each bolt's tail, a second: from the first to the last at the blow.
 	SPARKS_FROM = 6,
 	SPARKS_TO = 45,
@@ -201,11 +201,11 @@ local Tune = table.freeze({
 	GLOWS_FROM = 6,
 	GLOWS_TO = 24,
 	-- The blow's light: this bright, this many radii out, fading over BLOW_LIGHT_SECONDS; the snap's, small and short.
-	BLOW_LIGHT = 7,
+	BLOW_LIGHT = 0.74,
 	BLOW_LIGHT_REACH = 3,
 	BLOW_LIGHT_SECONDS = 0.28,
-	SNAP_LIGHT = 2,
-	SNAP_LIGHT_RANGE = 6,
+	SNAP_LIGHT = 0.4,
+	SNAP_LIGHT_RANGE = 12,
 	SNAP_LIGHT_SECONDS = 0.06,
 	-- The blow stands this high over the feet of what it is in (about a chest), and its Ground goes on a floor at most
 	-- this far under it.

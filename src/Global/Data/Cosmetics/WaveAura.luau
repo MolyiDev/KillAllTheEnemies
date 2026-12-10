@@ -12,7 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Swells rising round the body in sets, each set throwing a splash up round it, bubbles and spray off it. Only the player who reached the highest wave wears it.",
 	Aura = "Wave",
-	Picture = EIcons.WaveFlag,
+	Picture = EIcons.AuraWave,
 	Leaderboard = "Wave",
 	-- auraPaint's Wave families: the spray and foam, then the deep sea and its smoke.
 	Colors = { "Spray", "Sea" },

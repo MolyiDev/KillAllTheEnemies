@@ -11,4 +11,8 @@ return table.freeze({
 	Damaged = Signal.new(),
 	-- (bodyId, killerId, damage, isOverkill, chest, halfWidth?, isCrit?)
 	Killed = Signal.new(),
+	-- Bodies whose kill pays nothing (bodyId = true: the Cursed Totem and what it raises, TotemController), so nothing
+	-- pictures a reward for one (the axe's soul of health). Kept until a while after the kill, so every listener of
+	-- Killed still finds it.
+	Barren = {} :: { [number]: true },
 })

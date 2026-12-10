@@ -133,10 +133,10 @@ local Tune = table.freeze({
 	SMALL_SIZE = 0.5,
 	PUSH_BACK = 0.8,
 	PUSH_UP = 0.6,
-	AURA_LIGHT = 1.2,
+	AURA_LIGHT = 0.3,
 	AURA_BREATH = 0.25,
 	AURA_BREATH_HZ = 0.6,
-	AURA_RANGE = 13,
+	AURA_RANGE = 19,
 	-- A camera this near the wearer's head (times its size) is its own first person: its eye is inside the aura, so
 	-- nothing is thrown round it (EquipmentWearController's rule for the champions' auras).
 	FIRST_PERSON = 1.5,

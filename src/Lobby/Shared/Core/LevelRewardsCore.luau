@@ -4,15 +4,13 @@
 -- spin every 5th, a Mutation Lab brew every 10th, a pile of Gems every 25th. Rewards are claimed in order, so the profile
 -- keeps only the last level claimed on each row (TProfile.LevelRewards). PlanLevels.md has the design.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 export type TRow = "Free" | "Premium"
-export type TKind = "Gems" | "Spins" | "Brews"
-export type TReward = {
-	Kind: TKind,
-	Amount: number,
-}
+-- A level's reward: Gems, Spins or Brews, with its Amount.
+export type TReward = PrizesCore.TPrize
 
 local LevelRewardsCore = {}
 
@@ -49,23 +47,20 @@ function LevelRewardsCore.RewardAt(level: number, row: TRow, isRandomRestricted:
 	local isPremium = row == "Premium"
 	local scale = if isPremium then Tune.PREMIUM_SCALE else 1
 	if level % Tune.JACKPOT_EVERY == 0 then
-		return { Kind = "Gems", Amount = if isPremium then Tune.PREMIUM_JACKPOT_GEMS else Tune.JACKPOT_GEMS }
+		return PrizesCore.Gems(if isPremium then Tune.PREMIUM_JACKPOT_GEMS else Tune.JACKPOT_GEMS)
 	end
 
-	local kind: TKind? = if level % Tune.BREW_EVERY == 0
-		then "Brews"
-		elseif level % Tune.SPIN_EVERY == 0 then "Spins"
-		else nil
-	if kind then
+	local isBrew = level % Tune.BREW_EVERY == 0
+	if isBrew or level % Tune.SPIN_EVERY == 0 then
 		if isPremium and isRandomRestricted then
-			local each = if kind == "Spins" then Tune.SPIN_GEMS else Tune.BREW_GEMS
-			return { Kind = "Gems", Amount = each * scale }
+			local each = if isBrew then Tune.BREW_GEMS else Tune.SPIN_GEMS
+			return PrizesCore.Gems(each * scale)
 		end
-		return { Kind = kind, Amount = scale }
+		return if isBrew then PrizesCore.Brews(scale) else PrizesCore.Spins(scale)
 	end
 
 	local gems = math.min(Tune.GEMS_BASE + Tune.GEMS_PER_LEVEL * level, Tune.GEMS_MOST)
-	return { Kind = "Gems", Amount = gems * scale }
+	return PrizesCore.Gems(gems * scale)
 end
 
 -- Whether `level` is a milestone (a spin, a brew or a jackpot level): the road draws it bigger.
@@ -95,20 +90,14 @@ function LevelRewardsCore.ReadyCount(level: number, free: number, premium: numbe
 	return count
 end
 
--- What a claim of `row` from level `from` to `to` pays, by kind.
-function LevelRewardsCore.Sum(
-	row: TRow,
-	from: number,
-	to: number,
-	isRandomRestricted: boolean
-): { Gems: number, Spins: number, Brews: number }
-	local sum = { Gems = 0, Spins = 0, Brews = 0 }
+-- What a claim of `row` from level `from` to `to` pays, merged (PrizesCore.Merge).
+function LevelRewardsCore.PrizesOf(row: TRow, from: number, to: number, isRandomRestricted: boolean): { TReward }
+	local each = {}
 	for level = from, to do
-		local reward = LevelRewardsCore.RewardAt(level, row, isRandomRestricted)
-		sum[reward.Kind] += reward.Amount
+		table.insert(each, { LevelRewardsCore.RewardAt(level, row, isRandomRestricted) })
 	end
 
-	return sum
+	return PrizesCore.Merge(each)
 end
 
 return table.freeze(LevelRewardsCore)

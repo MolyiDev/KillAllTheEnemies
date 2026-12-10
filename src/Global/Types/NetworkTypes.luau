@@ -191,6 +191,10 @@ export type Server_Cutscenes_Player_Type = Player
 export type Server_Rest_Player_Type = Player
 export type Server_Tricks_CharacterInstanceId_Type = number
 export type Server_Tricks_Vec_Type = Vector3
+export type Server_Events_EnemyInstanceId_Type = number
+export type Server_Events_DataId_Type = number
+export type Server_Events_Player_Type = Player
+export type Server_Events_Vec_Type = Vector3
 
 
 
@@ -314,6 +318,16 @@ return {
 		},
 		Tricks = {
 			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+		},
+		Events = {
+			EnemyInstanceId = {
+			},
+			DataId = {
+			},
+			Player = {
 			},
 			Vec = {
 			},

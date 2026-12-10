@@ -65,12 +65,15 @@ export type TDaily = {
 }
 
 -- One board of quests (QuestsCore): the period it was dealt for (a UTC day, or a UTC week from Monday), and its quests
--- by Name with how far each has got and whether it was claimed, in the same order.
+-- by Name with how far each has got and whether it was paid (Claimed: paid the moment it reached its goal), in the
+-- same order. Seen is each quest's progress the last time its player looked at the board in the lobby (nil until the
+-- first look): the screen replays what happened since.
 export type TQuestBoard = {
 	Period: number,
 	Names: { string },
 	Progress: { number },
 	Claimed: { boolean },
+	Seen: { number }?,
 }
 
 -- The daily spins (SpinsCore): the UTC day the free ones were last used on and how many of them, and the extra spins

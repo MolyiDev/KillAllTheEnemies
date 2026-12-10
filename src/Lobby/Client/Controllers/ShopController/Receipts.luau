@@ -94,7 +94,7 @@ local PERKS: { [string]: { Types.TReceiptRow } } = table.freeze({
 			Prefix = "",
 			Text = "COLORS FOR EVERY LOOK",
 			Accent = Palette.Violet,
-			Picture = EIcons.Pencil,
+			Picture = EIcons.PaintPalette,
 		},
 	},
 })

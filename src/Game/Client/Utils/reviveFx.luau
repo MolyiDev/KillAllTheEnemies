@@ -115,9 +115,9 @@ local Tune = table.freeze({
 	SWIRL_SPIN = Vector3.new(4, 5.2, 2.8),
 	SWIRL_RATE = 34,
 	-- The light under it: growing with the rows, flaring as it stands, stepping out.
-	LIGHT_RANGE = 14,
-	LIGHT_BUILT = 3,
-	LIGHT_STAND = 6,
+	LIGHT_RANGE = 21,
+	LIGHT_BUILT = 0.35,
+	LIGHT_STAND = 0.69,
 	LIGHT_OUT = 0.8,
 	-- Pixels left by the outer bricks as they shrink away, at most.
 	POPS = 60,

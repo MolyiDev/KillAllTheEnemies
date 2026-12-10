@@ -186,6 +186,8 @@ export type TShareRow = {
 	Lead: Source<number>,
 	Glow: Source<number>,
 	EnteredAt: Source<number>,
+	-- A treasure body's line: the loot this player has of it so far (EventsService's cut).
+	Cut: Source<number>,
 }
 
 -- One piece the boss on the bar drops: its equipment Id, the chance each player has of it, and whether the local
@@ -228,6 +230,36 @@ export type TBossBar = {
 	-- won (-math.huge until it is).
 	Drops: Source<{ TDropRow }>,
 	DropWonAt: { Source<number> },
+	-- A treasure body on the bar in a boss's place (TreasureController.Bar), nil for a boss: kept through its fall.
+	-- Whether it got away (its fall is GOT AWAY, not JACKPOT), the whole seconds left before it digs (-1 while it digs)
+	-- and the UiClock time that last changed, and whether it digs; this player's cut of it, counted up, and the UiClock
+	-- time it last rose.
+	Treasure: Source<TTreasureLook?>,
+	-- Another event's body on the bar in a boss's place (the Cursed Totem, TotemController.Bar), nil for a boss or a
+	-- treasure: kept through its fall. Its tag and colour come before Treasure's, which it sets too for its prize.
+	Event: Source<TEventLook?>,
+	Escaped: Source<boolean>,
+	Seconds: Source<number>,
+	SecondAt: Source<number>,
+	IsDigging: Source<boolean>,
+	Cut: Source<number>,
+	CutAt: Source<number>,
+}
+
+-- What the boss bar draws another event's body in: its colour, its tag's word while it stands, and the tag's word once
+-- it has fallen, or got away (Escaped).
+export type TEventLook = {
+	Accent: Color3,
+	Tag: string,
+	Fallen: string,
+	Escaped: string,
+}
+
+-- What the boss bar draws a treasure body in: its loot's colour and picture, and that loot's word (GOLD, GEMS).
+export type TTreasureLook = {
+	Accent: Color3,
+	Icon: string,
+	Currency: string,
 }
 
 -- Being down (DownedController): the title, the plate with the player's own REVIVE, the spectate card.
@@ -339,7 +371,11 @@ export type THudState = {
 		Kind: Source<string>,
 		Name: Source<string>,
 		Count: Source<number>,
+		-- When it lands: a banner born out of an event's bar (FromBar) is stamped ahead, at the end of its flight.
 		At: Source<number>,
+		-- When it flew into an event's bar (Announce.FlyIntoBar; before At for none).
+		LeftAt: Source<number>,
+		FromBar: Source<boolean>,
 	},
 
 	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Hotbar's stamp and strike,

@@ -13,7 +13,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Light pulled into the body faster and faster under a halo, then let go in a column of light and a burst of stars. Only the player at the top of both boards wears it.",
 	Aura = "Both",
-	Picture = EIcons.Trophy,
+	Picture = EIcons.AuraGrand,
 	Leaderboard = "Both",
 	-- auraPaint's Both families: the violet light, then the pink stars and runes.
 	Colors = { "Light", "Stars" },

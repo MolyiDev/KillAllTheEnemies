@@ -1694,7 +1694,7 @@ function spiderFx.Slam(floor: Vector3, normal: Vector3, color: Color3, size: num
 	later(Tune.SLAM_DUST_AT, function()
 		dustRing(floor, normal, color, math.round(Tune.SLAM_DUST_FLAT * math.sqrt(size)), size)
 	end)
-	flashLight(floor, 4 * size, 34 * size, 0.42)
+	flashLight(floor, 0.56 * size, 34 * size, 0.42)
 	if size >= Tune.SLAM_BLINK then flashScreen(floor, 0.25, 0.3) end
 	wave(floor, Tune.SLAM_RADIUS * size * Tune.SLAM_WAVE, Tune.SLAM_WAVE_SPEED)
 	if not feet then return end
@@ -1770,7 +1770,7 @@ function spiderFx.Cut(from: Vector3, to: Vector3, normal: Vector3, color: Color3
 	later(Tune.CUT_FLOOR_AT, function()
 		throw(bricks, color, from, from.Y, roll(Tune.CUT_BRICKS), Tune.BRICK_OUT, Tune.BRICK_LIFT, 1.5)
 	end)
-	flashLight(from, 3.5, 26, 0.32)
+	flashLight(from, 0.52, 26, 0.32)
 
 	local along = Vector3.new(to.X - from.X, 0, to.Z - from.Z)
 	if along.Magnitude < 0.5 then return end
@@ -2188,7 +2188,7 @@ function spiderFx.Fall(floor: Vector3, normal: Vector3, color: Color3, body: CFr
 	later(Tune.SLAM_DUST_AT, function()
 		dustRing(floor, normal, color, Tune.FALL_DUST_FLAT, 1.8)
 	end)
-	flashLight(floor, 3, 40, 0.9)
+	flashLight(floor, 0.48, 40, 0.9)
 	flashScreen(floor, 0.4, 0.5)
 	wave(floor, Tune.FALL_WAVE, Tune.SLAM_WAVE_SPEED)
 
@@ -2406,7 +2406,7 @@ function spiderFx.Crunch(at: Vector3, forward: Vector3, color: Color3)
 		Tune.CRUNCH_LIFT,
 		0.5
 	)
-	flashLight(at, 3, 18, 0.25)
+	flashLight(at, 0.48, 24, 0.25)
 	flashScreen(at, 0.15, 0.22)
 end
 
@@ -2432,7 +2432,7 @@ function spiderFx.MawHit(at: Vector3, back: Vector3, size: number)
 		Tune.CRUNCH_LIFT,
 		0.5
 	)
-	flashLight(at, 3, 18, 0.25)
+	flashLight(at, 0.48, 24, 0.25)
 	flashScreen(at, 0.18, 0.25)
 end
 
@@ -2763,7 +2763,7 @@ function spiderFx.WornImpale(
 	emit(found, "Dust", math.round(roll(Tune.SLAM_DUST) * size))
 	emit(found, "FloorPixels", math.round(roll(Tune.SLAM_FLOOR_PIXELS) * size))
 	throw(bricks, color, floor, floor.Y, math.round(roll(Tune.SLAM_BRICKS) * size), Tune.BRICK_OUT, Tune.BRICK_LIFT, 3)
-	flashLight(floor, 3.5, 26, 0.3)
+	flashLight(floor, 0.52, 26, 0.3)
 
 	for _, blade in blades do
 		local out = Vector3.new(blade.X - floor.X, 0, blade.Z - floor.Z)

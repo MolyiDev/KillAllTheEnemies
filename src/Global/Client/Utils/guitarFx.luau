@@ -124,13 +124,13 @@ local Tune = table.freeze({
 	-- First person draws the bursts near the eye this much smaller (VFX.md 46).
 	CLOSE_SCALE = 0.5,
 	-- The guitar's light: its reach (studs), its glow's share as Brightness, held to MOST.
-	LIGHT_RANGE = 14,
-	LIGHT_SHARE = 0.45,
-	LIGHT_MOST = 1.6,
+	LIGHT_RANGE = 21,
+	LIGHT_SHARE = 0.1,
+	LIGHT_MOST = 0.35,
 	-- A row's light (on its middle jet): brightness, reach and how long it fades (seconds). One a jet at 3 turned the
 	-- crowd round it orange; a row's one light reaches across it.
-	JET_LIGHT = 1.8,
-	JET_LIGHT_RANGE = 22,
+	JET_LIGHT = 0.38,
+	JET_LIGHT_RANGE = 24,
 	JET_LIGHT_SECONDS = 0.5,
 	-- A body the fire kills burns as it flies: flames off its middle every BURN_EVERY for BURN_SECONDS, at most
 	-- MAX_BURNING at once (the oldest gives way); its corpse chars to CHAR_COLOR in place of the ash.
@@ -188,7 +188,7 @@ local Tune = table.freeze({
 	ERUPT = { Tongues = 45, Flames = 40, Embers = 22 },
 	-- The guitar's light goes to the fire's colour as it burns, FIRE_LIGHT brighter at full, flickering FIRE_FLICKER of
 	-- that FIRE_FLICKER_RATE times a second.
-	FIRE_LIGHT = 1.4,
+	FIRE_LIGHT = 0.13,
 	FIRE_FLICKER = 0.35,
 	FIRE_FLICKER_RATE = 9,
 })

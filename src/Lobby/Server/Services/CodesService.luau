@@ -10,6 +10,8 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -74,12 +76,7 @@ local function pay(profile: TProfile.TProfile, key: string, code: TCode)
 	local redeemed = profile.RedeemedCodes or {}
 	redeemed[key] = true
 	profile.RedeemedCodes = redeemed
-	profile.Gems += code.Gems
-	profile.Xp += code.Xp
-	while profile.Xp >= 100 do
-		profile.Xp -= 100
-		profile.Level += 1
-	end
+	prizes.Grant(profile, { PrizesCore.Gems(code.Gems), PrizesCore.Xp(code.Xp) })
 end
 
 -- Works out the answer to one try: its status, and the code when it pays.

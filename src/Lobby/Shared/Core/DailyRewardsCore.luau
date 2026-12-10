@@ -5,14 +5,12 @@
 -- claimed on (TProfile.Daily).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- A day's reward: Gems, or a gun by its data Name, which pays its Gems instead once the gun is owned.
-export type TReward = {
-	Gems: number,
-	Gun: string?,
-}
+-- A day's reward: a prize (PrizesCore), Gems or a gun, which pays its GemsIfOwned instead once the gun is owned.
+export type TReward = PrizesCore.TPrize
 
 local DailyRewardsCore = {}
 
@@ -27,15 +25,15 @@ DailyRewardsCore.MAX_GAP = 2
 -- of its: a week's six days of Gems pay 3,400, about twelve runs to wave 30 (RoundCore's wave Gems).
 local WEEK_GEMS = { 50, 100, 250, 500, 1000, 1500 }
 local PRIZES: { TReward } = {
-	{ Gun = "Rocket Launcher", Gems = 5000 },
-	{ Gems = 5000 },
-	{ Gems = 7500 },
-	{ Gems = 10000 },
+	PrizesCore.Gun("Rocket Launcher", 5000),
+	PrizesCore.Gems(5000),
+	PrizesCore.Gems(7500),
+	PrizesCore.Gems(10000),
 }
 local rewards: { TReward } = table.create(DailyRewardsCore.DAYS)
 for week, prize in PRIZES do
 	for slot, gems in WEEK_GEMS do
-		rewards[(week - 1) * DailyRewardsCore.WEEK + slot] = { Gems = gems }
+		rewards[(week - 1) * DailyRewardsCore.WEEK + slot] = PrizesCore.Gems(gems)
 	end
 	rewards[week * DailyRewardsCore.WEEK] = prize
 end
@@ -63,14 +61,21 @@ end
 -- The gun day `day` gives, nil for a day of Gems.
 function DailyRewardsCore.GunOf(day: number): TData.TGun?
 	local reward = DailyRewardsCore.REWARDS[day]
-	local name = if reward then reward.Gun else nil
-	return if name then LoadoutCore.ByName[name] else nil
+	if not reward or reward.Kind ~= "Gun" then return nil end
+	return LoadoutCore.ByName[reward.Name :: string]
+end
+
+-- The Gems day `day` pays: a day of Gems its Amount, a gun day what it pays once the gun is owned.
+function DailyRewardsCore.GemsOf(day: number): number
+	local reward = DailyRewardsCore.REWARDS[day]
+	if not reward then return 0 end
+	return if reward.Kind == "Gun" then reward.GemsIfOwned or 0 else reward.Amount or 0
 end
 
 -- The first day of the cycle that gives the gun named `name`, nil for none.
 function DailyRewardsCore.DayOf(name: string): number?
 	for day, reward in DailyRewardsCore.REWARDS do
-		if reward.Gun == name then return day end
+		if reward.Kind == "Gun" and reward.Name == name then return day end
 	end
 	return nil
 end
@@ -80,17 +85,15 @@ function DailyRewardsCore.WeekOf(day: number): number
 	return (day - 1) // DailyRewardsCore.WEEK + 1
 end
 
--- Every gun reward must name a gun, or its day would pay only the Gems and nobody would notice; and every gun kept for
--- the daily rewards must be one, or nobody could ever get it.
+-- A gun given here must not be kept for another way of getting it, and every gun kept for the daily rewards must be
+-- given here, or nobody could ever get it. (PrizesCore.Gun checks the name.)
 local isGiven: { [string]: boolean } = {}
-for day, reward in DailyRewardsCore.REWARDS do
-	local gun = if reward.Gun then LoadoutCore.ByName[reward.Gun] else nil
-	if reward.Gun and not gun then
-		warn(`[DailyRewardsCore] day {day} names no gun: {reward.Gun}`)
-	elseif gun and gun.Bundle then
-		warn(`[DailyRewardsCore] day {day} gives {reward.Gun}, kept for the {gun.Bundle} bundle`)
+for day in DailyRewardsCore.REWARDS do
+	local gun = DailyRewardsCore.GunOf(day)
+	if gun and gun.Bundle then
+		warn(`[DailyRewardsCore] day {day} gives {gun.Name}, kept for the {gun.Bundle} bundle`)
 	elseif gun and gun.IsFreeReward then
-		warn(`[DailyRewardsCore] day {day} gives {reward.Gun}, kept for the free rewards`)
+		warn(`[DailyRewardsCore] day {day} gives {gun.Name}, kept for the free rewards`)
 	elseif gun then
 		isGiven[gun.Name] = true
 	end

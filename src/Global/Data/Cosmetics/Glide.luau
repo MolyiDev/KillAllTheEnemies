@@ -12,7 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Float a hand over the ground instead of walking, silent as the dead.",
 	Movement = "Glide",
-	Picture = EIcons.ClassLich,
+	Picture = EIcons.Glide,
 }
 
 return table.freeze(data)

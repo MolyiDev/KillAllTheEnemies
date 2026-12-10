@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
@@ -63,11 +64,8 @@ local Layout = table.freeze({
 	VALUE_TEXT = 39,
 	-- Both tags are centred on this line, 16 px over the card's foot as his were.
 	TAG_MIDDLE = 182,
-	-- The CLAIMED slab: a green one as tall as his stamp and as wide as its words, level (nothing tilts in this look).
+	-- Where the CLAIMED stamp (UI/Stamp) lands.
 	STAMP = Vector2.new(124.5, 112),
-	STAMP_WIDTH = 190,
-	STAMP_HEIGHT = 46,
-	STAMP_TEXT = 24,
 	-- The day 7 card: the disc and the gun on it, the PERMANENT ribbon across its corner, the name and the rarity tag
 	-- under it, the slab.
 	DISC = Vector2.new(200, 232),
@@ -127,8 +125,6 @@ local CLAIMED_GEM = 0.72
 local CLAIMED_VALUE = 0.7
 -- How see-through the edge round white words on a plate or a slab is (ItemCard's plate).
 local WORD_STROKE = 0.6
--- The ring the CLAIMED slab throws as it lands: its green lifted toward white.
-local STRIKE_RING = Palette.Green:Lerp(Palette.White, 0.4)
 local DISC_FILL = 0.9
 local DISC_LINE = 0.45
 -- How much of the art behind the prize goes once the day is claimed.
@@ -165,13 +161,7 @@ local Timing = table.freeze({
 	BURST_GROW = 0.6,
 	RATTLE = 2,
 	STAMP_DELAY = 0.3,
-	STAMP = 0.14,
-	STAMP_FROM = 1.9,
-	-- The slab's own strike as it lands: a white flash of its shape and one ring off it.
-	STAMP_FLASH = 0.22,
-	STAMP_FLASH_PEAK = 0.85,
-	STAMP_RING = 0.42,
-	STAMP_RING_REACH = 16,
+	STAMP = Stamp.Timing.FALL,
 	SETTLE = 0.32,
 	JOLT = 6,
 	JOLT_SECONDS = 0.18,
@@ -228,25 +218,6 @@ local function plateWords(props: { [any]: any }): TextLabel
 	return Label({
 		TextYAlignment = Enum.TextYAlignment.Center,
 		create("UIStroke")({ Color = Color3.new(), Transparency = WORD_STROKE, Thickness = 1.5 }),
-		props,
-	})
-end
-
--- The CLAIMED stamp: a green word tag (Components.Tag) with the tick, at his slab's size. `props` places it (by its
--- middle) and may scale it.
-local function stamp(props: { [any]: any }): Frame
-	return Components.Tag({
-		Accent = Palette.Green,
-		Text = "CLAIMED",
-		Icon = EIcons.Check,
-		Height = Layout.STAMP_HEIGHT,
-		Width = Layout.STAMP_WIDTH,
-		TextSize = Layout.STAMP_TEXT,
-		Pad = 0,
-	}, {
-		Name = "Stamp",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		ZIndex = 8,
 		props,
 	})
 end
@@ -457,7 +428,7 @@ local function cardState(state: Types.TDailyState, elapsed: () -> number, shown:
 
 	local isGemsPrize = derive(function(): boolean
 		if not isPrize then return false end
-		if not DailyRewardsCore.REWARDS[day()].Gun then return true end
+		if not DailyRewardsCore.GunOf(day()) then return true end
 		if isOwnClaim() then return state.ClaimedGun() == 0 end
 		return status() ~= "Claimed" and state.OwnedPrizes()[day()] == true
 	end)
@@ -626,55 +597,13 @@ local function claimedStamp(card: TCard): Instance
 	-- Day 7's group reaches past the card by this much each side, for the slab's fall from twice its size.
 	local room = if card.IsPrize then Layout.PRIZE_STAMP_ROOM else 0
 
-	local slab = stamp({
+	local slab = Stamp.Build({
+		Text = "CLAIMED",
+		Fall = fall,
+		Struck = struck,
+		Scale = size,
+	}, {
 		Position = UDim2.fromOffset(at.X + room, at.Y + room),
-		Visible = function()
-			return fall() > 0
-		end,
-		create("UIScale")({
-			Scale = function()
-				return size * (Timing.STAMP_FROM - (Timing.STAMP_FROM - 1) * Motion.Accelerate(fall()))
-			end,
-		}),
-		create("Frame")({
-			Name = "Strike",
-			Size = UDim2.fromScale(1, 1),
-			BackgroundColor3 = Palette.White,
-			BorderSizePixel = 0,
-			ZIndex = 9,
-			Visible = function()
-				local t = struck(Timing.STAMP_FLASH)
-				return t > 0 and t < 1
-			end,
-			BackgroundTransparency = function()
-				local left = 1 - struck(Timing.STAMP_FLASH)
-				return 1 - Timing.STAMP_FLASH_PEAK * left * left
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-		}),
-		create("Frame")({
-			Name = "StrikeRing",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = function()
-				local px = 2 * math.round(Timing.STAMP_RING_REACH * Motion.Out(struck(Timing.STAMP_RING)))
-				return UDim2.new(1, px, 1, px)
-			end,
-			BackgroundTransparency = 1,
-			ZIndex = 9,
-			Visible = function()
-				local t = struck(Timing.STAMP_RING)
-				return t > 0 and t < 1
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
-			create("UIStroke")({
-				Color = STRIKE_RING,
-				Thickness = Timing.RING_LINE,
-				Transparency = function()
-					return 0.1 + 0.9 * struck(Timing.STAMP_RING)
-				end,
-			}),
-		}),
 	})
 	if not card.IsPrize then return slab end
 
@@ -740,7 +669,7 @@ local function gemsPieces(card: TCard): { Instance }
 			Size = UDim2.fromOffset(card.Size.X - 20, Layout.VALUE_TEXT),
 			TextSize = Layout.VALUE_TEXT,
 			Text = function()
-				local gems = card.Reward().Gems
+				local gems = DailyRewardsCore.GemsOf(card.Day())
 				local counted = math.round(gems * Motion.Out(card.Counted()) / 5) * 5
 				return Components.Commas(math.min(counted, gems))
 			end,
@@ -859,7 +788,7 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 			Text = function()
 				local current = gun()
 				if current then return string.upper(current.Name) end
-				return Components.Commas(card.Reward().Gems)
+				return Components.Commas(DailyRewardsCore.GemsOf(card.Day()))
 			end,
 			TextTransparency = function()
 				return if card.IsGemsPrize() then claimedDim(card) else 0

@@ -1,11 +1,11 @@
 --!nonstrict
 -- The boss strip under the wave plate (UIMatt.md, In-Game HUD, Boss Container) and the boss's bar it grows into. With
--- no boss up it is his strip exactly: NEXT BOSS, the name, and the way to that boss in four segments, which the kills
--- fill (the boss comes once the run's kills reach the bodies of every wave up to its own, RoundService). When a boss
--- comes on the same pieces grow into the boss's bar (one object, its states told apart by size, colour and light): the
--- panel and the portrait go, so the bar stands on the world with its letters inked (Boss); the tag reads BOSS, the
--- segments become the boss's health with its share inside the bar, and under it the two who have taken the most off
--- it unfold on the left and what it drops on the right. Every rect is in px at 1080; the strip's are his drawn ones.
+-- no boss up it is his strip, a little bigger: NEXT BOSS, the name, and the way to that boss in four segments, which
+-- the kills fill (the boss comes once the run's kills reach the bodies of every wave up to its own, RoundService). When
+-- a boss comes on the same pieces grow into the boss's bar (one object, its states told apart by size, colour and
+-- light): the panel and the portrait go, so the bar stands on the world with its letters inked (Boss); the tag reads
+-- BOSS, the segments become the boss's health with its share inside the bar, and under it the two who have taken the
+-- most off it unfold on the left and what it drops on the right. Every rect is in px at 1080.
 --
 -- The way rises on BarJuice's given-back chase, its head lit by the kills pressing in; each segment it completes is
 -- struck with one ring and a light run, and the last one rings the whole strip, reads INCOMING and charges white until
@@ -15,6 +15,14 @@
 -- arrival a segment at a time, a segment emptied bursts, and a fall punches the strip, rings the bar and stamps it
 -- DEFEATED, rolls for its drops, and turns back into the way to the next one. Everything timed off the HUD's clock is derived, so a bar at
 -- rest works nothing out while the clock runs for the rest of the HUD.
+--
+-- A treasure body (TreasureController.Bar, never with a boss: EventsService) grows the strip into the same bar in its
+-- loot's colour: LOOT, the seconds before it digs, the damage share with each line's cut of the loot, and this
+-- player's own cut on the right in the drops' place, counted up; its fall is JACKPOT! or GOT AWAY. It is silent: the
+-- boss's cues are the boss's. Another event's body (the Cursed Totem, TotemController.Bar) grows it the same way in its
+-- look's colour (Types.TEventLook: its tag, and its fall's words, ahead of a treasure's), with the damage share and no
+-- drops, silent too; given a treasure's look as well, its prize is drawn as a treasure's loot (its seconds, the cuts,
+-- YOUR LOOT).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -38,28 +46,31 @@ local Progress = Motion.Progress
 local Lerp = Motion.Lerp
 local PIECES = DataCore.Equipment.ById
 
--- Each piece as his strip draws it, and what the boss's bar (Boss below) draws the same way. Px at 1080, x from the
--- strip's left.
+-- Each piece of the strip (his, a little bigger and with no brackets on the portrait), and what the boss's bar (Boss
+-- below) draws the same way. Px at 1080, x from the strip's left.
 local Layout = table.freeze({
 	-- The wave plate's top and height (Wave.luau), which the strip hangs under and comes out from behind.
 	PLATE_TOP = 16,
 	PLATE_HEIGHT = 88,
-	TOP = 116,
-	STRIP = Vector2.new(460, 76),
-	PORTRAIT = Vector2.new(11, 9),
-	PORTRAIT_SIZE = 55,
-	CROWN = 41,
+	-- 20 px under the plate: 12 was too tight (the user, 2026-12-10).
+	TOP = 124,
+	STRIP = Vector2.new(500, 84),
+	-- The portrait has no brackets of its own, so it fills the strip's height. The picture leaves room for its rise as
+	-- a boss comes (up to 1.18x): at 60 it reached the portrait's edge.
+	PORTRAIT = Vector2.new(8, 8),
+	PORTRAIT_SIZE = 68,
+	CROWN = 54,
 	-- The row of the tag, sized to its word, and the name after it.
-	TAG = Vector2.new(82, 10),
-	TAG_HEIGHT = 24,
+	TAG = Vector2.new(90, 13),
+	TAG_HEIGHT = 26,
 	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	TAG_GAP = 7,
-	NAME_SIZE = 26,
+	NAME_SIZE = 28,
 	-- The row ends this far in from the strip's right.
 	ROW_RIGHT = 12,
-	BAR = Vector2.new(82, 50),
-	BAR_SIZE = Vector2.new(354, 10),
+	BAR = Vector2.new(90, 56),
+	BAR_SIZE = Vector2.new(398, 12),
 	SEGMENTS = 4,
 	BAR_GAP = 7,
 	-- The room the name leaves the boss's share, and how far in from the bar's end it stands inside the bar.
@@ -77,6 +88,9 @@ local Layout = table.freeze({
 	SHARE_RANK = 12,
 	SHARE_BAR = 8,
 	SHARE_PERCENT = 64,
+	-- A treasure's line also shows its cut: its loot's picture and the number.
+	SHARE_CUT = 64,
+	SHARE_CUT_ICON = 18,
 	-- How far from the left a line slides in from as its player comes onto it.
 	SHARE_ENTER = 14,
 	-- The cut at the fill's end.
@@ -118,14 +132,26 @@ local Boss = table.freeze({
 	BAR = Vector2.new(0, 40),
 	BAR_SIZE = Vector2.new(760, 28),
 	PERCENT_TEXT = 22,
-	-- DAMAGE SHARE: its caption's top, its first line's corner, the column's width and the name's.
+	-- DAMAGE SHARE: its caption's top, its first line's corner (8 px under the caption's 20), the column's width and the
+	-- name's. At 98 the first line touched the caption (the user, 2026-12-10).
 	CAPTION = 80,
-	SHARES = Vector2.new(0, 98),
+	SHARES = Vector2.new(0, 108),
 	SHARES_WIDTH = 360,
 	SHARE_NAME = 160,
 	-- DROPS: the row's right end (the bar's) and its top. The row stands against that end and reaches toward the middle
 	-- as the boss drops more: the caption, then the cards.
 	DROPS = Vector2.new(760, 82),
+	-- A treasure's: the share's column, wider for each line's cut; the seconds before it digs at the name row's right
+	-- end; and YOUR LOOT in the drops' place, its caption over its picture and number.
+	TREASURE_SHARES_WIDTH = 470,
+	CLOCK_ICON = 24,
+	CLOCK_TEXT = 26,
+	LOOT_WIDTH = 250,
+	LOOT_ICON = 38,
+	LOOT_TEXT = 44,
+	-- Its number's ink is a 20 px letter's (2 px): a tenth of its own 44 choked it (the user, 2026-12-10).
+	LOOT_INK_SIZE = 20,
+	LOOT_ROW = 50,
 })
 
 -- The room round the strip's panel for its shade (about 34 px under it), inside the group it fades out as.
@@ -182,6 +208,23 @@ local Timing = table.freeze({
 	-- A piece won: its strike and its punch.
 	WON = 0.6,
 	WON_PUNCH = 0.4,
+	-- A treasure: its cut's punch as it rises (at most one a CUT_EVERY, so a stream of hits beats instead of shaking), the
+	-- jackpot's, and each of the last seconds' tick, from LAST_SECONDS.
+	CUT_PUNCH = 0.25,
+	CUT_EVERY = 0.22,
+	JACKPOT_PUNCH = 0.6,
+	SECOND_PUNCH = 0.3,
+	LAST_SECONDS = 5,
+	-- How fast the digging tag blinks, a second.
+	DIG_BLINK = 4,
+	-- An event's bar (a treasure, the totem) and its banner are one thing (Announce): the banner flies into the bar as
+	-- the bar comes on, landing as the strip has grown, and the bar fills from that landing; at its fall the bar holds its
+	-- word this long, then flies back down into the banner as the strip shrinks.
+	EVENT_FLIGHT_IN = 0.42,
+	EVENT_LIFT = 0.75,
+	EVENT_FLIGHT_OUT = 0.4,
+	-- Its tag and the strip punched by the landing.
+	EVENT_LAND_PUNCH = 0.4,
 })
 
 local ROLL_PASSES = 2
@@ -221,6 +264,8 @@ local ShareRoll = table.freeze({
 	GLOW_STEPS = 50,
 	PART_STEPS = 1000,
 	SETTLE = 1e-4,
+	-- A treasure's YOUR LOOT counts up onto its cut this fast.
+	CUT_PERIOD = 0.35,
 })
 -- How long a blow, a segment emptied or a line moving keeps the HUD's clock running: its longest gesture is the shards
 -- a segment throws.
@@ -234,6 +279,18 @@ local OTHER_INK = Palette.Steel
 local BossBar = {}
 
 BossBar.MOST_DROPS = MOST_DROPS
+BossBar.EVENT_FLIGHT_IN = Timing.EVENT_FLIGHT_IN
+BossBar.EVENT_LIFT = Timing.EVENT_LIFT
+BossBar.EVENT_FLIGHT_OUT = Timing.EVENT_FLIGHT_OUT
+-- The grown bar's place, px at 1080: its top from the screen's (the strip's, under the wave plate), its fill bar's
+-- corner from the bar's top and its middle (x from the screen's centre), its size, and the tag's middle the same way.
+BossBar.TOP = Layout.TOP
+-- The most an event's bar is lowered under the countdown's square (Wave), for the window it is drawn in.
+BossBar.MOST_DROP = 120
+BossBar.FILL_CORNER = Vector2.new(Boss.BAR.X - Boss.SIZE.X / 2, Boss.BAR.Y)
+BossBar.FILL_SIZE = Boss.BAR_SIZE
+-- The tag is sized to its word: CURSE or LOOT at 20 px with its padding is about 76 wide.
+BossBar.TAG_MIDDLE = Vector2.new(Boss.TAG.X - Boss.SIZE.X / 2 + 38, Boss.TAG.Y + Boss.TAG_HEIGHT / 2)
 -- The boss's bar, the widest piece at the top of the screen's middle, in px at 1080.
 BossBar.WIDTH = Boss.SIZE.X
 
@@ -243,6 +300,8 @@ export type TShareSeen = {
 	UserId: number,
 	Name: string,
 	Share: number,
+	-- A treasure's line: the loot they have of it so far.
+	Cut: number?,
 }
 
 -- What the HUD sees of the boss each frame: the boss up (0 and "" for none), its health as a share of its max, the two
@@ -262,6 +321,17 @@ export type TBossSeen = {
 	-- equipment Id.
 	Drops: { Types.TDropRow },
 	WonAt: { [number]: number },
+	-- A treasure body in the boss's place (nil for a boss): its look; once it is over, whether it got away; the whole
+	-- seconds before it digs (-1 while it digs) and whether it is digging; this player's cut of it (on its fall, the
+	-- whole of what they were paid).
+	Treasure: Types.TTreasureLook?,
+	-- Another event's body in the boss's place (nil for a boss and a treasure): its look, its tag and colour ahead of
+	-- Treasure's (which it sets too for its prize: the Cursed Totem's seconds before it sinks and its loot).
+	Event: Types.TEventLook?,
+	IsEscaped: boolean?,
+	Seconds: number?,
+	IsDigging: boolean?,
+	Cut: number?,
 }
 
 -- A damage share line between frames: whose it is, its part as last sent, its fill's and lead's springs, and the
@@ -293,6 +363,10 @@ export type TBossMemory = {
 	WaySegments: number,
 	Pressure: number,
 	Surge: number,
+	-- A treasure's YOUR LOOT: its spring, and the cut last said.
+	Cut: number,
+	CutVelocity: number,
+	CutTarget: number,
 }
 
 local function newShareMemory(userId: number): TShareMemory
@@ -312,6 +386,9 @@ function BossBar.NewMemory(): TBossMemory
 		WaySegments = 0,
 		Pressure = 0,
 		Surge = 0,
+		Cut = 0,
+		CutVelocity = 0,
+		CutTarget = 0,
 	}
 end
 
@@ -360,6 +437,7 @@ local function updateShares(bar: Types.TBossBar, memory: TBossMemory, seen: TBos
 
 		line.Name(said.Name)
 		line.IsSelf(said.UserId ~= 0 and said.UserId == seen.SelfId)
+		line.Cut(said.Cut or 0)
 		line.Share(math.round(row.Shown * ShareRoll.PART_STEPS) / ShareRoll.PART_STEPS)
 		line.Lead(math.round(math.max(row.Lead, row.Shown) * ShareRoll.PART_STEPS) / ShareRoll.PART_STEPS)
 		line.Glow(math.round(row.Glow * ShareRoll.GLOW_STEPS) / ShareRoll.GLOW_STEPS)
@@ -432,6 +510,31 @@ local function updateDrops(bar: Types.TBossBar, seen: TBossSeen, now: number): b
 	return isWon
 end
 
+-- A treasure's own pieces, one frame: its seconds and dig, and YOUR LOOT counting onto the cut last said, punched as it
+-- rises. Returns whether anything moved that the HUD's clock must run for.
+local function updateTreasure(
+	bar: Types.TBossBar,
+	memory: TBossMemory,
+	seen: TBossSeen,
+	now: number,
+	dt: number
+): boolean
+	local seconds = seen.Seconds or -1
+	if bar.Seconds() ~= seconds then
+		bar.Seconds(seconds)
+		bar.SecondAt(now)
+	end
+	local isDigging = seen.IsDigging == true
+	bar.IsDigging(isDigging)
+
+	local target = seen.Cut or 0
+	if target > memory.CutTarget and now - bar.CutAt() >= Timing.CUT_EVERY then bar.CutAt(now) end
+	memory.CutTarget = target
+	memory.Cut, memory.CutVelocity = roll(memory.Cut, memory.CutVelocity, target, ShareRoll.CUT_PERIOD, dt)
+	bar.Cut(math.floor(memory.Cut + 0.5))
+	return memory.Cut ~= target or isDigging or (seconds >= 0 and seconds <= Timing.LAST_SECONDS)
+end
+
 -- One frame of the bar: writes `bar` from `seen`. Returns the UiClock time the HUD's clock must run until for what this
 -- frame started (-math.huge for nothing).
 function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSeen, now: number, dt: number): number
@@ -442,21 +545,29 @@ function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSee
 		memory.Chase = BarJuice.NewChase(share)
 		memory.Segments = math.ceil(share * Layout.SEGMENTS - 1e-6)
 		memory.Rows = { newShareMemory(0), newShareMemory(0) }
+		memory.Cut, memory.CutVelocity, memory.CutTarget = 0, 0, 0
 		bar.Name(seen.Name)
-		bar.Drops(seen.Drops)
+		bar.Treasure(seen.Treasure)
+		bar.Event(seen.Event)
+		bar.Escaped(false)
+		bar.Cut(0)
+		-- A treasure drops nothing: YOUR LOOT stands in the drops' place.
+		bar.Drops(if seen.Treasure or seen.Event then {} else seen.Drops)
 		for _, wonAt in bar.DropWonAt do
 			wonAt(-math.huge)
 		end
 		bar.DefeatedAt(-math.huge)
 		bar.AppearedAt(now)
-		SoundsCore.PlayUINamed(SOUNDS, "Arrive")
+		if not seen.Treasure and not seen.Event then SoundsCore.PlayUINamed(SOUNDS, "Arrive") end
 		runUntil = now + Timing.FILL_DELAY + Timing.FILL + Timing.SHEEN
 	elseif seen.DataId == 0 and memory.DataId ~= 0 then
 		memory.DataId = 0
 		if seen.IsRunning then
 			bar.DefeatedAt(now)
-			SoundsCore.PlayUINamed(SOUNDS, "Defeated")
-			memory.FallEndsAt = now + Timing.HOLD + Timing.SHRINK
+			bar.Escaped(seen.IsEscaped == true)
+			if not bar.Treasure() and not bar.Event() then SoundsCore.PlayUINamed(SOUNDS, "Defeated") end
+			local hold = if bar.Treasure() or bar.Event() then Timing.EVENT_LIFT else Timing.HOLD
+			memory.FallEndsAt = now + hold + Timing.SHRINK
 			runUntil = memory.FallEndsAt
 		else
 			memory.FallEndsAt = now
@@ -466,6 +577,9 @@ function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSee
 	if memory.DataId == 0 and now >= memory.FallEndsAt then bar.Name("") end
 	if bar.Name() == "" then return runUntil end
 	if updateDrops(bar, seen, now) then runUntil = math.max(runUntil, now + Timing.WON) end
+	if bar.Treasure() and updateTreasure(bar, memory, seen, now, dt) then
+		runUntil = math.max(runUntil, now + GESTURE_SECONDS)
+	end
 
 	local bite = BarJuice.Step(memory.Chase, share, 1, dt, now, false)
 	if bite > 0 then runUntil = math.max(runUntil, now + GESTURE_SECONDS) end
@@ -480,12 +594,13 @@ function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSee
 		bar.Broken(segments + 1)
 		bar.BrokeAt(now)
 		-- The last one goes with the fall, which has its own cue.
-		if segments > 0 then SoundsCore.PlayUINamed(SOUNDS, "Break") end
+		if segments > 0 and not bar.Treasure() and not bar.Event() then SoundsCore.PlayUINamed(SOUNDS, "Break") end
 		runUntil = math.max(runUntil, now + GESTURE_SECONDS)
 	end
 	memory.Segments = segments
 
-	if memory.DataId == 0 then return runUntil end
+	-- A fallen boss's feed is emptied with it, so its lines hold; a treasure's last split comes with its fall.
+	if memory.DataId == 0 and not bar.Treasure() then return runUntil end
 	if updateShares(bar, memory, seen, now, dt) then runUntil = math.max(runUntil, now + GESTURE_SECONDS) end
 	return runUntil
 end
@@ -560,6 +675,8 @@ type TBarLook = {
 	Flare: () -> number,
 	-- The light run across the bar once it has filled.
 	Sheen: () -> number,
+	-- The fill's colour: the boss's pink, a treasure's loot.
+	Accent: () -> Color3,
 }
 
 -- `extras` are drawn on the bar too: what the boss's bar hangs on it in its panel's place.
@@ -603,7 +720,7 @@ local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?
 				Size = function()
 					return UDim2.fromScale(fillPart(), 1)
 				end,
-				BackgroundColor3 = Palette.Pink,
+				BackgroundColor3 = look.Accent,
 				BorderSizePixel = 0,
 				ZIndex = 2,
 				BackgroundTransparency = function()
@@ -668,13 +785,11 @@ local function bar(state: Types.THudState, look: TBarLook, extras: { Instance }?
 				local life = if boss.Broken() == index then Progress(now, boss.BrokeAt(), Timing.RING) else 1
 				if boss.Filled() == index then life = math.min(life, Progress(now, boss.FilledAt(), Timing.RING)) end
 				return life
-			end, BREAK_REACH, Palette.Pink, 0),
+			end, BREAK_REACH, look.Accent, 0),
 		})
 	end
 
-	local chipColor = function(): Color3
-		return Palette.Pink
-	end
+	local chipColor = look.Accent
 
 	return create("Frame")({
 		Name = "Bar",
@@ -730,13 +845,14 @@ end
 -- bar for the part and the part as a number. A player coming onto it slides in from the left, number and all, as their
 -- part counts up from nothing. Hits coming in light it and its fill's head, and a big one runs a pale lead ahead of the
 -- fill. Two who trade places slide past each other while the numbers stay: the one going up is lit, the one going down
--- fades through the crossing so the two never print over each other.
+-- fades through the crossing so the two never print over each other. A treasure's line ends in its cut of the loot.
 local function shareLine(
 	state: Types.THudState,
 	rank: number,
 	shown: () -> number,
 	swapping: () -> number,
-	mix: () -> number
+	mix: () -> number,
+	treasure: () -> Types.TTreasureLook?
 ): (Frame, TextLabel)
 	local line = state.Boss.Shares[rank]
 	-- 0 as its player comes onto it, 1 once they are in.
@@ -799,7 +915,10 @@ local function shareLine(
 			local x = left - Layout.SHARE_ENTER * (1 - entered())
 			return UDim2.fromOffset(math.round(x), math.round(Lerp(top, from, swapping())))
 		end,
-		Size = UDim2.fromOffset(Boss.SHARES.X + Boss.SHARES_WIDTH - left, Layout.SHARE_HEIGHT),
+		Size = function()
+			local width = if treasure() then Boss.TREASURE_SHARES_WIDTH else Boss.SHARES_WIDTH
+			return UDim2.fromOffset(Boss.SHARES.X + width - left, Layout.SHARE_HEIGHT)
+		end,
 		BackgroundTransparency = 1,
 		ZIndex = if rank == 1 then 4 else 3,
 		create("UIListLayout")({
@@ -886,12 +1005,44 @@ local function shareLine(
 				return string.format("%.1f%%", 100 * line.Share())
 			end,
 		}),
+		Components.Picture(function()
+			local look = treasure()
+			return if look then look.Icon else EIcons.GoldCoin
+		end, {
+			Name = "CutIcon",
+			LayoutOrder = 5,
+			Size = Components.PictureBox(Layout.SHARE_CUT_ICON),
+			Visible = function()
+				return treasure() ~= nil
+			end,
+			ImageTransparency = function()
+				return 1 - seen()
+			end,
+		}),
+		text({
+			Name = "Cut",
+			LayoutOrder = 6,
+			Size = UDim2.new(0, Layout.SHARE_CUT, 1, 0),
+			TextXAlignment = Enum.TextXAlignment.Left,
+			FontFace = Font.DisplayBold,
+			TextColor3 = function()
+				local look = treasure()
+				return (if look then look.Accent else Palette.Gold):Lerp(Palette.White, 0.7 * line.Glow())
+			end,
+			AutoLocalize = false,
+			Visible = function()
+				return treasure() ~= nil
+			end,
+			Text = function()
+				return `+{line.Cut()}`
+			end,
+		}),
 	}),
 		number
 end
 
 -- The two lines and their ranks' numbers, and the caption over them.
-local function shares(state: Types.THudState, mix: () -> number): { Frame }
+local function shares(state: Types.THudState, mix: () -> number, treasure: () -> Types.TTreasureLook?): { Frame }
 	local boss = state.Boss
 	-- In once the strip has mostly grown, and first out as it shrinks.
 	local shown = derive(function(): number
@@ -905,7 +1056,7 @@ local function shares(state: Types.THudState, mix: () -> number): { Frame }
 
 	local frames = table.create(5)
 	for rank in boss.Shares do
-		frames[rank], frames[rank + 2] = shareLine(state, rank, shown, swapping, mix)
+		frames[rank], frames[rank + 2] = shareLine(state, rank, shown, swapping, mix, treasure)
 	end
 
 	-- DAMAGE SHARE over the lines.
@@ -1181,7 +1332,9 @@ end
 -- from nothing one after another and shrinks away with the strip, and a piece missed darkens. The roll's light runs
 -- along the row; a piece won punches, is struck white and closes its brackets round itself as a pick does.
 local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
+	-- A treasure drops nothing: YOUR LOOT stands in the row's place.
 	local captionShown = derive(function(): number
+		if state.Boss.Treasure() or state.Boss.Event() then return 0 end
 		return math.clamp((look.Mix() - 0.6) / 0.4, 0, 1)
 	end)
 
@@ -1308,6 +1461,198 @@ local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
 	return frames
 end
 
+-- ============================== A treasure ==============================
+
+-- What a treasure's own pieces are told by the strip.
+type TTreasureParts = {
+	Mix: () -> number,
+	IsFallen: () -> boolean,
+	Treasure: () -> Types.TTreasureLook?,
+}
+
+-- The seconds before it digs, at the name row's right end (the shield's marks' place): a stopwatch and the count,
+-- turning red and ticking with a punch over the last LAST_SECONDS. Gone while it digs and at its fall.
+local function digClock(state: Types.THudState, parts: TTreasureParts): Frame
+	local boss = state.Boss
+	local isLast = derive(function(): boolean
+		local seconds = boss.Seconds()
+		return seconds >= 0 and seconds <= Timing.LAST_SECONDS
+	end)
+
+	local tick = derive(function(): number
+		if not isLast() then return 0 end
+		local k = Motion.Fade(state.Now(), boss.SecondAt(), Timing.SECOND_PUNCH)
+		return k * k
+	end)
+
+	local ink = derive(function(): Color3
+		return if isLast() then Theme.Color.HealthLow:Lerp(Palette.White, 0.6 * tick()) else Palette.White
+	end)
+
+	local shown = derive(function(): number
+		return math.clamp((parts.Mix() - 0.6) / 0.4, 0, 1)
+	end)
+
+	return create("Frame")({
+		Name = "DigClock",
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -Boss.ROW_RIGHT, 0, Boss.TAG.Y + Boss.NAME_SIZE / 2),
+		Size = UDim2.fromOffset(Layout.PERCENT_ROOM, Boss.NAME_SIZE),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Visible = function()
+			return parts.Treasure() ~= nil and not parts.IsFallen() and boss.Seconds() >= 0 and shown() > 0
+		end,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Right,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 6),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		create("UIScale")({
+			Scale = function()
+				return 1 + 0.25 * tick()
+			end,
+		}),
+		Components.Picture(EIcons.Stopwatch, {
+			Name = "Watch",
+			LayoutOrder = 1,
+			Size = Components.PictureBox(Boss.CLOCK_ICON),
+			ImageColor3 = ink,
+		}),
+		label({
+			Name = "Seconds",
+			LayoutOrder = 2,
+			Size = UDim2.fromOffset(0, Boss.NAME_SIZE),
+			AutomaticSize = Enum.AutomaticSize.X,
+			FontFace = Font.DisplayBold,
+			TextSize = Boss.CLOCK_TEXT,
+			TextColor3 = ink,
+			AutoLocalize = false,
+			Text = function()
+				return `{boss.Seconds()}s`
+			end,
+			TextTransparency = function()
+				return 1 - shown()
+			end,
+			inked(parts.Mix, Boss.CLOCK_TEXT, shown),
+		}),
+	})
+end
+
+-- YOUR LOOT in the drops' place: the caption over its loot's picture and this player's cut, counted up, punched and lit
+-- white as it rises. Its fall: JACKPOT! counts it to the whole of what was paid with a bigger punch and a ring; GOT
+-- AWAY greys it to the spills kept.
+local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
+	local boss = state.Boss
+	local shown = derive(function(): number
+		if not parts.Treasure() then return 0 end
+		return math.clamp((parts.Mix() - 0.6) / 0.4, 0, 1)
+	end)
+
+	local isJackpot = derive(function(): boolean
+		return parts.IsFallen() and not boss.Escaped()
+	end)
+
+	local rise = derive(function(): number
+		local k = Motion.Fade(state.Now(), boss.CutAt(), Timing.CUT_PUNCH)
+		return k * k
+	end)
+
+	local jackpot = derive(function(): number
+		if not isJackpot() then return 0 end
+		local k = Motion.Fade(state.Now(), boss.DefeatedAt(), Timing.JACKPOT_PUNCH)
+		return k * k
+	end)
+
+	local accent = derive(function(): Color3
+		local look = parts.Treasure()
+		if not look then return Palette.Gold end
+		if parts.IsFallen() and boss.Escaped() then return Palette.Grey end
+		return look.Accent
+	end)
+
+	local width, row = Boss.LOOT_WIDTH, Boss.LOOT_ROW
+	return create("Frame")({
+		Name = "Loot",
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.fromOffset(Boss.DROPS.X, Boss.CAPTION),
+		Size = UDim2.fromOffset(width, Layout.DROPS_CAPTION + row),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		Visible = function()
+			return shown() > 0
+		end,
+		label({
+			Name = "Caption",
+			Size = UDim2.new(1, 0, 0, Layout.DROPS_CAPTION),
+			FontFace = Font.DisplayBold,
+			TextSize = Layout.CAPTION_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextColor3 = function()
+				return Palette.Lavender:Lerp(Palette.White, math.max(rise(), jackpot()))
+			end,
+			Text = "YOUR LOOT",
+			TextTransparency = function()
+				return 1 - shown()
+			end,
+			inked(parts.Mix, Layout.CAPTION_TEXT, shown),
+		}),
+		create("Frame")({
+			Name = "Row",
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, 0, 0, Layout.DROPS_CAPTION + row / 2),
+			Size = UDim2.fromOffset(width, row),
+			BackgroundTransparency = 1,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Right,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 8),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			-- Grows from its right end, the number's: what changes is read where it is.
+			create("UIScale")({
+				Scale = function()
+					return shown() * (1 + 0.14 * rise() + 0.35 * jackpot())
+				end,
+			}),
+			Components.Picture(function()
+				local look = parts.Treasure()
+				return if look then look.Icon else EIcons.GoldCoin
+			end, {
+				Name = "Icon",
+				LayoutOrder = 1,
+				Size = Components.PictureBox(Boss.LOOT_ICON),
+				Rotation = function()
+					return 12 * rise() - 18 * jackpot()
+				end,
+			}),
+			label({
+				Name = "Amount",
+				LayoutOrder = 2,
+				Size = UDim2.fromOffset(0, row),
+				AutomaticSize = Enum.AutomaticSize.X,
+				FontFace = Font.DisplayBold,
+				TextSize = Boss.LOOT_TEXT,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				TextColor3 = function()
+					return accent():Lerp(Palette.White, math.max(0.75 * rise(), jackpot()))
+				end,
+				AutoLocalize = false,
+				Text = function()
+					return `+{boss.Cut()}`
+				end,
+				inked(parts.Mix, Boss.LOOT_INK_SIZE, shown),
+			}),
+		}),
+		ring(function(): number
+			return if isJackpot() then Progress(state.Now(), boss.DefeatedAt(), Timing.RING) else 1
+		end, FALL_REACH, accent, 0),
+	})
+end
+
 -- ============================== The strip ==============================
 
 -- The strip's body: his panel, drawn as a group with room for its shade so the whole panel fades out as `mix` (the
@@ -1325,7 +1670,7 @@ local function body(mix: () -> number, props: { [any]: any }): Frame
 			Visible = function()
 				return mix() < 0.999
 			end,
-			Components.Panel({ Brackets = true }, {
+			Components.Panel({ Brackets = true, HasInsetLine = false }, {
 				Position = UDim2.fromOffset(SHADE_ROOM, SHADE_ROOM),
 				Size = UDim2.new(1, -2 * SHADE_ROOM, 1, -2 * SHADE_ROOM),
 			}),
@@ -1334,7 +1679,10 @@ local function body(mix: () -> number, props: { [any]: any }): Frame
 	})
 end
 
-function BossBar.Build(state: Types.THudState): Frame
+-- `countingDrop` is how far an event's bar stands lower while the countdown's square is out under the wave plate (Wave).
+-- Returns the window, how far an event's bar now stands lower than its place (its flights go to and from it), and its
+-- bottom edge now, px at 1080 from the screen's top (Announce's banners stand under it).
+function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Frame, () -> number, () -> number)
 	local phase = state.Phase
 	local boss = state.Boss
 	local isBossUp = derive(function()
@@ -1349,25 +1697,55 @@ function BossBar.Build(state: Types.THudState): Frame
 		return if isBossUp() then boss.Name() else state.NextBossName()
 	end
 
+	-- A treasure body on the bar in the boss's place, and the colour its bar is drawn in (the boss's pink otherwise).
+	local treasure = derive(function(): Types.TTreasureLook?
+		return if isBossUp() then boss.Treasure() else nil
+	end)
+
+	-- Another event's body on the bar (the Cursed Totem), in its look.
+	local event = derive(function(): Types.TEventLook?
+		return if isBossUp() then boss.Event() else nil
+	end)
+
+	-- An event's bar: its banner flies into it and out of it again (Announce).
+	local isEventBar = derive(function(): boolean
+		return treasure() ~= nil or event() ~= nil
+	end)
+
+	-- An event's bar fills from the banner's landing, and turns back into the banner soon after its fall.
+	local fillDelay = function(): number
+		return if isEventBar() then Timing.EVENT_FLIGHT_IN else Timing.FILL_DELAY
+	end
+	local hold = function(): number
+		return if isEventBar() then Timing.EVENT_LIFT else Timing.HOLD
+	end
+
+	-- An event's own look comes first: the Cursed Totem draws its prize as a treasure does, in its curse's colour.
+	local accent = derive(function(): Color3
+		local look = event() or treasure()
+		if not look then return Palette.Pink end
+		return if isFallen() and boss.Escaped() then Palette.Grey else look.Accent
+	end)
+
 	-- 0 his strip, 1 the boss's bar: grown as a boss comes on, shrunk back once its fall has been seen.
 	-- Every piece reads it, so it is derived: at rest it does not change, and nothing that reads it is worked out again.
 	local mix = derive(function(): number
 		if not isBossUp() then return 0 end
 		local now = state.Now()
-		if isFallen() then return 1 - Motion.Out(Progress(now, boss.DefeatedAt(), Timing.SHRINK, Timing.HOLD)) end
+		if isFallen() then return 1 - Motion.Out(Progress(now, boss.DefeatedAt(), Timing.SHRINK, hold())) end
 		return Motion.Decelerate(Progress(now, boss.AppearedAt(), Timing.GROW))
 	end)
 
 	-- The arrival's fill, 0 to 1.
 	local arrival = derive(function(): number
 		if not isBossUp() then return 0 end
-		return Motion.Decelerate(Progress(state.Now(), boss.AppearedAt(), Timing.FILL, Timing.FILL_DELAY))
+		return Motion.Decelerate(Progress(state.Now(), boss.AppearedAt(), Timing.FILL, fillDelay()))
 	end)
 
 	-- When the arrival's fill passes the end of segment `index`: its curve run backwards.
 	local tickAt = function(index: number): number
 		local share = index / Layout.SEGMENTS
-		return boss.AppearedAt() + Timing.FILL_DELAY + Timing.FILL * (1 - (1 - share) ^ (1 / 3))
+		return boss.AppearedAt() + fillDelay() + Timing.FILL * (1 - (1 - share) ^ (1 / 3))
 	end
 
 	-- With no boss up, the bar is the way to the next one, filled by the kills; a boss coming on drains it as the strip
@@ -1421,6 +1799,15 @@ function BossBar.Build(state: Types.THudState): Frame
 		return k * k
 	end)
 
+	-- 1 as an event's banner lands in its bar, falling away.
+	local landed = derive(function(): number
+		if not isEventBar() or isFallen() then return 0 end
+		local now, at = state.Now(), boss.AppearedAt() + Timing.EVENT_FLIGHT_IN
+		if now < at then return 0 end
+		local k = Motion.Fade(now, at, Timing.EVENT_LAND_PUNCH)
+		return k * k
+	end)
+
 	local flash, flare = BarJuice.Lights(state, boss.Bar)
 	local look: TBarLook = {
 		Mix = mix,
@@ -1454,23 +1841,40 @@ function BossBar.Build(state: Types.THudState): Frame
 			local now = state.Now()
 			if not isBossUp() then return Progress(now, math.max(boss.FilledAt(), boss.FullAt()), Timing.SHEEN) end
 			if isFallen() then return 0 end
-			return Progress(now, boss.AppearedAt() + Timing.FILL_DELAY + Timing.FILL, Timing.SHEEN)
+			return Progress(now, boss.AppearedAt() + fillDelay() + Timing.FILL, Timing.SHEEN)
 		end),
+		Accent = accent,
 	}
 
-	-- 1 hanging under the plate, 0 tucked up behind it. A cleared wave waits for a fall to be seen.
+	-- An event still standing: it runs on through the countdown, so its bar stays out, lowered under the square.
+	local isStaying = derive(function(): boolean
+		return isEventBar() and not isFallen()
+	end)
+
+	-- 1 hanging under the plate, 0 tucked up behind it. A cleared wave waits for a fall to be seen; an event's bar stays
+	-- through the countdown and tucks once it has turned back into its banner.
 	local shown = derive(function(): number
 		local now, at = state.Now(), state.PhaseAt()
 		local current = phase()
 		if current == "Fighting" then
-			if state.PreviousPhase() == "Fighting" then return 1 end
+			if state.PreviousPhase() == "Fighting" or isStaying() then return 1 end
 			return Motion.OutBack(Progress(now, at, Timing.IN, Timing.IN_DELAY))
 		end
-		if (current == "Preparing" or current == "Resting") and state.PreviousPhase() == "Fighting" then
+		if current ~= "Preparing" and current ~= "Resting" then return 0 end
+		if isStaying() then return 1 end
+		if isEventBar() then
+			return 1 - Motion.InBack(Progress(now, boss.DefeatedAt() + Timing.EVENT_LIFT, Timing.OUT))
+		end
+		if state.PreviousPhase() == "Fighting" then
 			local leaves = if isBossUp() then math.max(at, boss.DefeatedAt() + Timing.TUCK_AFTER) else at
 			return 1 - Motion.InBack(Progress(now, leaves, Timing.OUT))
 		end
 		return 0
+	end)
+
+	-- How far an event's bar stands lower than its place now: out of the countdown's way.
+	local lowered = derive(function(): number
+		return if isEventBar() then math.round(countingDrop()) else 0
 	end)
 
 	local size = derive(function(): Vector2
@@ -1481,6 +1885,7 @@ function BossBar.Build(state: Types.THudState): Frame
 	-- kills coming in thump it gently, and a boss on its way pulls it in before the release.
 	local punch = function(): number
 		return 0.06 * struck()
+			+ 0.035 * landed()
 			+ 0.025 * broke()
 			+ 0.025 * filled()
 			+ 0.05 * full()
@@ -1493,9 +1898,24 @@ function BossBar.Build(state: Types.THudState): Frame
 		return isBossUp() and not isFallen() and boss.Guards() > 0
 	end
 
+	-- Digging, the tag blinks between its loot's colour and white.
+	local blink = derive(function(): number
+		if not treasure() or isFallen() or not boss.IsDigging() then return 0 end
+		return 0.5 + 0.5 * math.cos(2 * math.pi * Timing.DIG_BLINK * state.Now())
+	end)
+
 	local tagText = function(): string
 		if isComing() then return "INCOMING" end
 		if not isBossUp() then return "NEXT BOSS" end
+		local eventLook = event()
+		if eventLook then
+			if isFallen() then return if boss.Escaped() then eventLook.Escaped else eventLook.Fallen end
+			return eventLook.Tag
+		end
+		if treasure() then
+			if isFallen() then return if boss.Escaped() then "GOT AWAY" else "JACKPOT!" end
+			return if boss.IsDigging() then "DIGGING!" else "LOOT"
+		end
 		if isFallen() then return "DEFEATED" end
 		return if isShielded() then "SHIELDED" else "BOSS"
 	end
@@ -1510,7 +1930,7 @@ function BossBar.Build(state: Types.THudState): Frame
 
 	local tagPop = derive(function(): number
 		if isComing() then return 1 + 0.35 * full() end
-		if not isFallen() then return 1 end
+		if not isFallen() then return 1 + 0.4 * landed() end
 		local k = Motion.Fade(state.Now(), boss.DefeatedAt(), Timing.PUNCH)
 		return 1 + 0.35 * k * k
 	end)
@@ -1521,27 +1941,41 @@ function BossBar.Build(state: Types.THudState): Frame
 
 	-- With no panel to ring or strike at the fall, the bar takes its ring; and it stands in his brackets.
 	local barExtras = {
-		ring(function(): number
-			return if isFallen() then Progress(state.Now(), boss.DefeatedAt(), Timing.RING) else 1
-		end, FALL_REACH, Palette.Green, 0),
+		ring(
+			function(): number
+				return if isFallen() then Progress(state.Now(), boss.DefeatedAt(), Timing.RING) else 1
+			end,
+			FALL_REACH,
+			function(): Color3
+				return if treasure() or event() then accent() else Palette.Green
+			end,
+			0
+		),
 		Components.Brackets(nil, function()
 			return 1 - 0.7 * mix()
 		end, 14),
 	}
 
 	local drops = dropCards(state, { Mix = mix, IsFallen = isFallen })
+	local treasureParts: TTreasureParts = { Mix = mix, IsFallen = isFallen, Treasure = treasure }
 
-	-- A window from the plate's bottom down, so the strip comes out from behind the plate.
+	-- A window from the plate's bottom down, so the strip comes out from behind the plate; deep enough for an event's
+	-- bar lowered under the countdown. Under the countdown's square, which an event's bar makes way for.
 	local windowTop = Layout.PLATE_TOP + Layout.PLATE_HEIGHT - 4
 	local resting = Layout.TOP - windowTop
-	return create("Frame")({
+	-- Its bottom edge on the screen: the strip's, the grown bar's, or the window's top once tucked behind the plate.
+	local bottom = derive(function(): number
+		local height = size().Y
+		return math.max(windowTop + Lerp(-(height + 10), resting + lowered(), shown()) + height, windowTop)
+	end)
+	local window = create("Frame")({
 		Name = "BossWindow",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.new(0.5, 0, 0, windowTop),
-		Size = UDim2.fromOffset(Boss.SIZE.X + 80, resting + Boss.SIZE.Y + 50),
+		Size = UDim2.fromOffset(Boss.SIZE.X + 80, resting + BossBar.MOST_DROP + Boss.SIZE.Y + 50),
 		BackgroundTransparency = 1,
 		ClipsDescendants = true,
-		ZIndex = 2,
+		ZIndex = 1,
 		Visible = function()
 			return shown() > 0.001 and name() ~= ""
 		end,
@@ -1550,7 +1984,7 @@ function BossBar.Build(state: Types.THudState): Frame
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local height = size().Y
-				local top = Lerp(-(height + 10), resting, shown())
+				local top = Lerp(-(height + 10), resting + lowered(), shown())
 				return UDim2.new(0.5, 0, 0, math.round(top + height / 2))
 			end,
 			Size = function()
@@ -1576,7 +2010,6 @@ function BossBar.Build(state: Types.THudState): Frame
 					return Lerp(Layout.PORTRAIT_SIZE, Boss.PORTRAIT_SIZE, mix()) >= 2
 				end,
 				ZIndex = 2,
-				Components.Brackets(nil, nil, 21),
 				Components.Picture(state.NextBossIcon, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
@@ -1642,11 +2075,19 @@ function BossBar.Build(state: Types.THudState): Frame
 						Size = UDim2.fromScale(1, 1),
 						BackgroundTransparency = 0,
 						BackgroundColor3 = function()
+							if treasure() then return accent():Lerp(Palette.White, 0.8 * blink()) end
+							if event() then return accent() end
 							if isFallen() then return Palette.GoBottom:Lerp(Palette.Green, 0.6) end
 							return if isShielded() then Palette.GoBottom else Palette.Pink
 						end,
 						BorderSizePixel = 0,
 						TextSize = tagSize,
+						-- A loot's colour is light: its word is ink.
+						TextColor3 = function()
+							return if treasure() and not (isFallen() and boss.Escaped())
+								then Palette.Ink
+								else Palette.White
+						end,
 						Text = tagText,
 						create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 						create("UIScale")({ Scale = tagPop }),
@@ -1664,6 +2105,7 @@ function BossBar.Build(state: Types.THudState): Frame
 					TextSize = nameSize,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					TextColor3 = function()
+						if treasure() and not boss.Escaped() then return Palette.White end
 						return if isFallen() then DEFEATED_NAME else Palette.White
 					end,
 					Text = function()
@@ -1695,7 +2137,7 @@ function BossBar.Build(state: Types.THudState): Frame
 					return 1 - math.clamp((mix() - 0.5) * 2, 0, 1)
 				end,
 				TextColor3 = function()
-					return Palette.White:Lerp(Palette.Pink, broke())
+					return Palette.White:Lerp(accent(), broke())
 				end,
 				AutoLocalize = false,
 				Text = function()
@@ -1712,9 +2154,11 @@ function BossBar.Build(state: Types.THudState): Frame
 				}),
 			}),
 			guardMarks(boss, isShielded),
+			digClock(state, treasureParts),
 			bar(state, look, barExtras),
-			shares(state, mix),
+			shares(state, mix, treasure),
 			drops,
+			lootCut(state, treasureParts),
 			-- The way full: the whole strip struck white, and a ring off it. A boss on its way charges it white. (A fall
 			-- comes with no panel to strike: the bar takes its ring.)
 			create("Frame")({
@@ -1733,6 +2177,7 @@ function BossBar.Build(state: Types.THudState): Frame
 			end, FALL_REACH, Palette.Pink, 0),
 		}),
 	})
+	return window, lowered, bottom
 end
 
 return BossBar

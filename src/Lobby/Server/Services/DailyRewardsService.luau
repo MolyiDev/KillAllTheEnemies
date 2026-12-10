@@ -9,6 +9,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local LoadoutService = require(script.Parent.LoadoutService)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -66,15 +67,9 @@ ClientNetworkDailyRewards.Claim.On(function(player: Player)
 	local hasClaimed = DatabaseService.Update(player, function(profile)
 		local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
 		if not isClaimable then return false end
-		local reward = DailyRewardsCore.REWARDS[day]
-		local gun = DailyRewardsCore.GunOf(day)
-		if gun and not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then
-			profile.Loadout.Owned[gun.Name] = 1
-			gunId = gun.Id
-		else
-			profile.Gems += reward.Gems
-			gems = reward.Gems
-		end
+		local paid = prizes.Grant(profile, { DailyRewardsCore.REWARDS[day] })
+		gems = paid.Gems
+		gunId = paid.GunIds[1] or 0
 		profile.Daily = { Day = day, LastDay = today }
 		claimedDay = day
 		return true

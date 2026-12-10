@@ -222,12 +222,11 @@ Parts.LOOKS = table.freeze({
 	SharkLauncher = { Accent = Parts.SEA, Picture = EIcons.Star, Art = "Rays" },
 	MinotaurBundle = { Accent = Palette.Pink, Picture = EIcons.ClassMinotaur, Art = "Spotlight" },
 	LichBundle = { Accent = Palette.Green, Picture = EIcons.ClassLich, Art = "Spotlight" },
-	-- Its class's emblem is still to draw: the Human's stands in, as on the classes screen.
-	GargoyleBundle = { Accent = Palette.Gold, Picture = EIcons.ClassHuman, Art = "Spotlight" },
-	-- Its emblem too (the Human's stands in); the bullfrog's plum.
-	BogMonsterBundle = { Accent = Palette.Violet, Picture = EIcons.ClassHuman, Art = "Spotlight" },
-	-- Its emblem too (the Human's stands in); the Healing Potion's rose.
-	WitchBundle = { Accent = Palette.Pink, Picture = EIcons.ClassHuman, Art = "Spotlight" },
+	GargoyleBundle = { Accent = Palette.Gold, Picture = EIcons.ClassGargoyle, Art = "Spotlight" },
+	-- The bullfrog's plum.
+	BogMonsterBundle = { Accent = Palette.Violet, Picture = EIcons.ClassMandrake, Art = "Spotlight" },
+	-- The Healing Potion's rose.
+	WitchBundle = { Accent = Palette.Pink, Picture = EIcons.ClassWitch, Art = "Spotlight" },
 	StarterPack = { Accent = Palette.Green, Picture = EIcons.StarterCrate, Art = "Rays" },
 	ArsenalBundle = { Accent = Palette.Violet, Picture = EIcons.ArsenalCase, Art = "Dots" },
 	GemsSmall = { Accent = Palette.Steel, Picture = EIcons.GemTrio, Art = "Dots" },
@@ -244,9 +243,8 @@ Parts.LOOKS = table.freeze({
 	ExtraBrew = { Accent = Palette.Violet, Picture = EIcons.Cauldron, Art = "Orbit" },
 	-- The level rewards' premium row, in the level plate's pink.
 	LevelPass = { Accent = Palette.Pink, Picture = EIcons.Rank, Art = "Rays" },
-	-- Repainting cosmetics, beside the pink premium row in violet. The pencil stands in until EIcons.PaintPalette (a
-	-- painter's palette) is rendered.
-	Colors = { Accent = Palette.Violet, Picture = EIcons.Pencil, Art = "Dots" },
+	-- Repainting cosmetics, beside the pink premium row in violet.
+	Colors = { Accent = Palette.Violet, Picture = EIcons.PaintPalette, Art = "Dots" },
 })
 
 function Parts.Label(props: { [any]: any }): TextLabel

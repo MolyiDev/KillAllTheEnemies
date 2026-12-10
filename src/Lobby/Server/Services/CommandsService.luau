@@ -15,8 +15,10 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
@@ -206,19 +208,23 @@ local function commit(
 	return true
 end
 
--- Fills every unclaimed quest on `kind`'s current board to its goal, so it is ready to claim. Returns how many moved.
+-- Fills every unpaid mission on `kind`'s current board to its goal and pays it, as a match would. Returns how many it
+-- paid.
 local function completeQuests(profile: TProfile.TProfile, kind: QuestsCore.TBoardKind, userId: number): number
 	local board = QuestsCore.Current(profile.Quests, kind, userId, os.time())
-	local completed = 0
 	for slot, name in board.Names do
 		local quest = QuestsCore.ByName[name]
-		if not quest or board.Claimed[slot] or (board.Progress[slot] or 0) >= quest.Goal then continue end
-		board.Progress[slot] = quest.Goal
-		completed += 1
+		if quest and not board.Claimed[slot] then board.Progress[slot] = quest.Goal end
 	end
 	profile.Quests[kind] = board
 
-	return completed
+	local paying = {}
+	for index, quest in QuestsCore.TakeReady(board) do
+		paying[index] = quest.Prizes
+	end
+	if #paying > 0 then prizes.Grant(profile, PrizesCore.Merge(paying)) end
+
+	return #paying
 end
 
 local function clearAll(profile: TProfile.TProfile)
@@ -364,11 +370,12 @@ local function registerUnlock()
 	})
 end
 
--- `quest <daily|weekly|all>` fills the current board's quests to their goals, ready to claim on the quests screen.
+-- `quest <daily|weekly|all>` finishes the current board's missions and pays them, as a match would: the missions
+-- screen replays them on its next open.
 local function registerQuest()
 	Conch.register("quest", {
 		permissions = { PERMISSION_DEV },
-		description = "Complete your daily or weekly quests, or both, ready to claim.",
+		description = "Complete your daily or weekly missions, or both, paid as in a match.",
 		arguments = function()
 			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all.")
 		end,
@@ -381,7 +388,7 @@ local function registerQuest()
 					completed += completeQuests(profile, kind, player.UserId)
 				end
 			end)
-			if isDone then Conch.log("normal", `Completed {completed} quest(s).`) end
+			if isDone then Conch.log("normal", `Completed {completed} mission(s).`) end
 		end,
 	})
 end

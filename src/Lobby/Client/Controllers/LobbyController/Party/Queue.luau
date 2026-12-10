@@ -14,6 +14,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
@@ -62,6 +63,19 @@ local Layout = table.freeze({
 	CLOCK_TEXT = 64,
 	BAR = Vector2.new(176, 6),
 	BAR_BOTTOM = 18,
+	-- FRIEND BOOST's panel: its left, level with EXIT's middle (Components.Exit) and as tall, and what is on it from
+	-- its left: the friends' picture, then the title over the Gem and the boost.
+	BOOST = Vector2.new(48, 1005),
+	BOOST_SIZE = Vector2.new(332, 84),
+	BOOST_PICTURE = 52,
+	BOOST_PICTURE_X = 46,
+	BOOST_TEXT_LEFT = 86,
+	BOOST_TITLE_Y = 13,
+	BOOST_TITLE_TEXT = 20,
+	BOOST_VALUE_Y = 52,
+	BOOST_VALUE_TEXT = 32,
+	BOOST_GEM = 28,
+	BOOST_GEM_GAP = 6,
 	-- Room round a group for its glows, brackets and rings (a CanvasGroup clips).
 	MARGIN = 90,
 })
@@ -97,6 +111,9 @@ local Timing = table.freeze({
 	FLASH_PEAK = 0.5,
 	-- The punch as the pad fills or the party goes.
 	MOMENT_PUNCH = 0.4,
+	-- The boost panel's punch as a friend steps on, critically damped: no wobble on a readout.
+	BOOST_PERIOD = 0.3,
+	BOOST_PUNCH = 0.12,
 })
 
 local Queue = {}
@@ -375,7 +392,7 @@ local function clock(
 	local share = Parts.CountdownShare(seconds, isFull, isGoing)
 	local size = Layout.CLOCK_SIZE
 
-	local panel = Components.Panel({ Brackets = true }, {
+	local panel = Components.Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Clock",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
@@ -485,6 +502,117 @@ local function status(state: Types.TLobbyState, view: () -> { [string]: any }): 
 			create("UIPadding")({ PaddingTop = UDim.new(0, 2) }),
 		}),
 	})
+end
+
+-- FRIEND BOOST: the Gems each of this player's Roblox friends on the pad adds to the run (ShopCore.FRIEND_GEMS), on a
+-- panel as the clock is. Lit Gem blue while a friend is on; a friend stepping on is a reward, so the panel flashes,
+-- throws one ring and punches without a wobble.
+local function boost(state: Types.TLobbyState, actions: Types.TLobbyActions, dealt: () -> number): { Instance }
+	local punch, strikePunch = Hand.Kick(Timing.BOOST_PERIOD, 1)
+	local raisedAt = source(-math.huge)
+	local flashed = Parts.Since(state, raisedAt, Timing.FLASH)
+	local ringed = Parts.Since(state, raisedAt, Timing.RING)
+	local percent = derive(function(): number
+		return math.floor(state.PadFriends() * ShopCore.FRIEND_GEMS * 100 + 0.5)
+	end)
+	local isLit = derive(function(): boolean
+		return percent() > 0
+	end)
+	Parts.OnChange(percent, function(current: number, last: number)
+		if current <= last then return end
+		raisedAt(UiClock.Now())
+		strikePunch(Timing.BOOST_PUNCH)
+		actions.Stir(Timing.RING + 0.1)
+	end)
+	local size = Layout.BOOST_SIZE
+	local textLeft = Layout.BOOST_TEXT_LEFT
+	local valueLeft = textLeft + Layout.BOOST_GEM + Layout.BOOST_GEM_GAP
+
+	local panel = Components.Panel({ Brackets = true, HasInsetLine = false }, {
+		Name = "FriendBoost",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = UDim2.fromOffset(Layout.BOOST.X, Layout.BOOST.Y),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		ZIndex = 3,
+		create("UIScale")({
+			Scale = function()
+				return dealt() * (1 + punch())
+			end,
+		}),
+		Components.Picture(EIcons.Friends, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.BOOST_PICTURE_X, size.Y / 2),
+			Size = Components.PictureBox(Layout.BOOST_PICTURE),
+			ZIndex = 5,
+		}),
+		Label({
+			Name = "Title",
+			Position = UDim2.fromOffset(textLeft, Layout.BOOST_TITLE_Y),
+			Size = UDim2.fromOffset(size.X - textLeft, Layout.BOOST_TITLE_TEXT),
+			TextSize = Layout.BOOST_TITLE_TEXT,
+			TextColor3 = Palette.Lavender,
+			ZIndex = 5,
+			Text = "FRIEND BOOST",
+		}),
+		Components.Picture(EIcons.Gem, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(textLeft + Layout.BOOST_GEM / 2, Layout.BOOST_VALUE_Y),
+			Size = Components.PictureBox(Layout.BOOST_GEM),
+			ImageTransparency = function()
+				return if isLit() then 0 else 0.45
+			end,
+			ZIndex = 5,
+		}),
+		Label({
+			Name = "Value",
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromOffset(valueLeft, Layout.BOOST_VALUE_Y),
+			Size = UDim2.fromOffset(size.X - valueLeft, Layout.BOOST_VALUE_TEXT),
+			TextYAlignment = Enum.TextYAlignment.Center,
+			TextSize = Layout.BOOST_VALUE_TEXT,
+			TextColor3 = function()
+				return if isLit() then Theme.Color.Gem else Palette.Lavender
+			end,
+			TextTransparency = function()
+				return if isLit() then 0 else 0.3
+			end,
+			ZIndex = 5,
+			Text = function()
+				return `+{percent()}% GEMS`
+			end,
+		}),
+		create("Frame")({
+			Name = "Flash",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Palette.White,
+			BorderSizePixel = 0,
+			Visible = function()
+				return flashed() < 1
+			end,
+			BackgroundTransparency = function()
+				return 1 - Timing.FLASH_PEAK * (1 - Motion.Out(flashed()))
+			end,
+			ZIndex = 7,
+			create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
+		}),
+	})
+
+	-- One ring off the panel in Gem blue, growing by pixels at one weight.
+	local ring = create("Frame")({
+		Name = "FriendBoostRing",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.BOOST.X + size.X / 2, Layout.BOOST.Y),
+		Size = function()
+			local grow = math.round(Timing.RING_GROW * Motion.Decelerate(ringed()))
+			return UDim2.fromOffset(size.X + 2 * grow, size.Y + 2 * grow)
+		end,
+		BackgroundTransparency = 1,
+		ZIndex = 2,
+		create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
+		create("UIStroke")({ Color = Theme.Color.Gem, Thickness = 2, Transparency = ringed }),
+	})
+
+	return { panel, ring }
 end
 
 function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): ScreenGui
@@ -629,6 +757,7 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 			group("Bottom", Timing.BOTTOM_DELAY, {
 				status(state, view),
 				clock(state, actions, view, dealt(Timing.CLOCK_DELAY)),
+				boost(state, actions, dealt(Timing.CLOCK_DELAY)),
 			}),
 		}),
 	})

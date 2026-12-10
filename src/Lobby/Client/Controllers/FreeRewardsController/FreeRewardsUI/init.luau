@@ -148,12 +148,11 @@ local Timing = table.freeze({
 	MESSAGE_GROW = 0.22,
 })
 
--- Each step's picture, accent and the tint its picture takes (nil for its own colours). The thumb and the bell are
--- still to be rendered (Assets/ui/rendered/STYLE.md's thumbs_up and bell): these stand in for them.
+-- Each step's picture and accent.
 local STEP_LOOKS = table.freeze({
-	Like = { Picture = EIcons.Revive, Accent = Palette.Green },
+	Like = { Picture = EIcons.ThumbsUp, Accent = Palette.Green },
 	Favorite = { Picture = EIcons.Star, Accent = Palette.Gold },
-	Notify = { Picture = EIcons.Exclamation, Accent = Palette.Pink, Tint = Palette.Gold },
+	Notify = { Picture = EIcons.Bell, Accent = Palette.Pink },
 	Group = { Picture = EIcons.Squad, Accent = Palette.Steel },
 })
 local RED = Color3.fromRGB(255, 72, 88)

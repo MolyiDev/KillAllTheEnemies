@@ -230,8 +230,8 @@ local function land(cauldron: TCauldron)
 		)
 		local light = Instance.new("PointLight")
 		light.Color = witchFx.FLAME
-		light.Range = 16
-		light.Brightness = 1.2
+		light.Range = 22
+		light.Brightness = 0.27
 		light.Shadows = false
 		light.Parent = body
 		cauldron.Light = light
@@ -354,7 +354,7 @@ local function stepCauldron(id: number, cauldron: TCauldron, now: number, dt: nu
 		witchFx.Feed(rider, "Motes", Tune.RING_MOTES, dt)
 	end
 	local light = cauldron.Light
-	if light then light.Brightness = 1.1 + 0.35 * math.sin(now * 17) * math.sin(now * 5.3) end
+	if light then light.Brightness = 0.25 + 0.08 * math.sin(now * 17) * math.sin(now * 5.3) end
 	if now >= cauldron.PulseAt then
 		cauldron.PulseAt += CauldronTune.BOIL_TICK
 		pulse(cauldron)

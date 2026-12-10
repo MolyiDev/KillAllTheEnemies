@@ -111,7 +111,7 @@ local Tune = table.freeze({
 	-- Its light: this bright (times the blow's strength), this far, gone in LIGHT_SECONDS, its range growing
 	-- LIGHT_SPREAD more as it goes out (a blink read as a cut), LIGHT_UP over the floor; none for a blow over
 	-- LIGHT_REACH studs from the camera.
-	LIGHT_BRIGHTNESS = 3,
+	LIGHT_BRIGHTNESS = 0.48,
 	LIGHT_RANGE = 34,
 	LIGHT_SECONDS = 0.42,
 	LIGHT_SPREAD = 0.45,

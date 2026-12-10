@@ -70,7 +70,6 @@ Parts.SLOT_GLYPHS = table.freeze({
 	Legs = EIcons.Greaves,
 	Accessory = EIcons.Amulet,
 	Extra = EIcons.Amulet,
-	-- A stand-in until slot_aura is rendered (Assets/ui/rendered/STYLE.md).
 	Aura = EIcons.Soul,
 	Movement = EIcons.Footprints,
 })

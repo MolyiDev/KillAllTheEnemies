@@ -116,11 +116,11 @@ local Tune = table.freeze({
 	STREAK_WIDTH = 0.42,
 	STREAK_BRIGHTNESS = 2.4,
 	-- Its light in flight, and on it while it burns: this bright, this many studs; a burning one flickers by FLICKER
-	-- of it, a beat FLICKER_TIME long. Flares light what is round them: wider, a flare dyed the crowd red.
-	FLIGHT_LIGHT = 2.4,
-	FLIGHT_RANGE = 12,
-	BURN_LIGHT = 1.5,
-	BURN_RANGE = 9,
+	-- of it, a beat FLICKER_TIME long. Flares light what is round them: brighter, a flare dyed the crowd red.
+	FLIGHT_LIGHT = 0.43,
+	FLIGHT_RANGE = 18,
+	BURN_LIGHT = 0.34,
+	BURN_RANGE = 14,
 	FLICKER = 0.35,
 	FLICKER_TIME = 0.07,
 	-- It goes in this share of its length, star first; its tail shivers about the wound this far (radians), a swing
@@ -156,8 +156,8 @@ local Tune = table.freeze({
 	MOST_FLAMES = 16,
 	FLAMES_RANGE = 130,
 	FLAME_LIGHTS = 4,
-	FLAME_LIGHT = 0.9,
-	FLAME_RANGE = 7,
+	FLAME_LIGHT = 0.25,
+	FLAME_RANGE = 12,
 	-- A body's chest, over its feet, when its aim shape is not known.
 	CHEST = 2.4,
 	-- A fire leaping from body to body: a ball of flame along an arc this many studs a second (never longer than
@@ -168,11 +168,11 @@ local Tune = table.freeze({
 	LEAPS = 24,
 	-- A light flash's reach grows this share as it goes out: it spreads as it dies, never a blink (VFX.md 68).
 	LIGHT_SPREAD = 0.45,
-	MUZZLE_LIGHT = 3.2,
-	MUZZLE_RANGE = 14,
+	MUZZLE_LIGHT = 0.5,
+	MUZZLE_RANGE = 21,
 	MUZZLE_LIGHT_SECONDS = 0.16,
-	THUNK_LIGHT = 3,
-	THUNK_RANGE = 11,
+	THUNK_LIGHT = 0.48,
+	THUNK_RANGE = 16,
 	THUNK_LIGHT_SECONDS = 0.2,
 	-- A flare is drawn this far at most.
 	DRAW_RANGE = 400,
@@ -1036,7 +1036,7 @@ local function stepLeap(leap: TLeap, now: number): boolean
 	local share = math.clamp((now - leap.Born) / math.max(leap.Seconds, 1e-3), 0, 1)
 	if share >= 1 then
 		ignite(to, leap.IsCatch)
-		flash(to, FIRE_LIGHT, if leap.IsCatch then 1 else 2, 8, 0.18)
+		flash(to, FIRE_LIGHT, if leap.IsCatch then 0.28 else 0.4, 12, 0.18)
 		setLeap(leap.Carrier, false)
 		spareLeaps[#spareLeaps + 1] = leap.Carrier
 		return false

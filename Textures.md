@@ -1,57 +1,48 @@
 # Textures.md
 
-> **Carried over from Ballarc (Last Wave) on 2026-11-20.** The method, the engine facts and the measured lessons
-> apply here; the old game's look does not. Kill All The Monsters is not pixel art and not anime: maps are stud-style
-> (LEGO-like bricks at real scale), UI is sleek and modern (`UIMatt.md` is the designer's spec). Sections named after
-> a Last Wave weapon, boss or screen are worked examples. A path that does not exist in this repo (`Assets/...`,
-> `tools/vfx/...`, a `src/Survivors/...` module) is in `../Ballarc`; `../Anime Zombie Survival` holds the enemy rig,
-> map and burst pipelines this repo's `tools/` came from.
+How a blocky body is painted in the texel-mottle style: the method and palettes measured off BeACastleLord's
+ZombieNormal, ZombieRunner and ZombieBrute, then the lessons later models here added (section 4's sub-headings). This
+game's enemies are not painted this way (`tools/rig/paint.py` is cel painting, keeping only this file's pipeline facts,
+section 6); the method is the reference for any blocky model painted texel by texel. The shapes are Models.md section 7.
 
-How the enemy bodies in `Assets/models/Enemies/` are painted, measured off ZombieNormal, ZombieRunner and
-ZombieBrute, so the next one matches on the first try instead of the third. Learned on the ZombieSpitter. Its first
-texture was painted from a palette I guessed and was rejected ("nowhere near the other models"); the second was
-painted from the numbers below and was accepted. The shapes those textures go on are Models.md §7.
+The enemy painters, models and briefs named below live in `../BeACastleLord/Assets/models/Enemies/`
+(`zombie_spitter.py`, `upscale_texture.py`, `cull_hidden.py`, `refs/BRIEF.md`, `refs/BRIEF2.md`); the rune stones in
+`../BeACastleLord/Assets/models/Drops/Runes/`.
 
-**Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (§5).
-A new family of models (props, bosses, anything not these three) gets the same measurements first; do not carry
-these numbers over to it on trust.
+**Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
+A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
+new family (props, bosses) gets the same measurements first: never carry these numbers to it on trust.
 
 ## 1. Resolution
 
 - **One texel per unit, as the player sees it.** A 10-unit head has a face about 10 texels across.
-- **Stored four times over.** Runner and Brute are 512 x 512 textures on UVs 4 pixels per unit (`uv_width` 512).
-  Normal was the older 128 x 128 at 1 pixel per unit and is stored the same way now: its texture is 512 x 512
-  on the 128 UV space it was built in, every texel a 4 x 4 block with the grain below
-  (`Assets/models/Enemies/upscale_texture.py`, which keeps the 128 file as `ZombieNormal.128.bbmodel`). A new
-  model is stored like Runner and Brute.
-- **Inside each 4 x 4 block the pixels are not identical**: a faint grain of about +-3 per channel (median
-  deviation from the block's median: Runner 5.5, Brute 3). Only about 10% of blocks carry real sub-texel detail
-  (a line of a face feature). So: paint at 1 texel per unit, repeat each texel 4 x 4, add +-3 noise.
-- **A face with a fractional size keeps the texel size**: give it `ceil(size)` texels in the atlas, but map its UV
-  to the exact size (`x*4 .. (x+w)*4`), so the last texel is cut short rather than every texel stretched.
+- **Stored four times over**: 512 x 512 textures on UVs at 4 pixels per unit (`uv_width` 512), every texel a 4 x 4
+  block (`upscale_texture.py` converts an old 1-pixel-per-unit file).
+- **Inside each 4 x 4 block a faint grain** of about +-3 per channel (median deviation from the block's median: Runner
+  5.5, Brute 3); only about 10% of blocks carry real sub-texel detail. So: paint at 1 texel per unit, repeat each texel
+  4 x 4, add +-3 noise.
+- **A face with a fractional size keeps the texel size**: `ceil(size)` texels in the atlas, UV mapped to the exact size
+  (`x*4 .. (x+w)*4`), so the last texel is cut short rather than every texel stretched.
 
 ## 2. How one face is painted
 
-This is the part that makes the style. Every face of every box, on all three:
+Every face of every box:
 
 1. **One mid tone** of the material's ramp fills the face.
-2. **A lighter inset panel**: one texel in from the border, one tone lighter. Its edge is broken in a few places
-   so it reads painted rather than stamped.
-3. **Blotches**: about one per 9 texels, 1-3 wide and 1-2 tall, one tone off (lighter or darker, darker a bit
-   more often).
-4. **Dark accents hugging the border**: about one per 5 texels of perimeter, two tones darker, sometimes with a
-   one-tone texel under it.
-5. **Light from above**: top faces start one tone lighter, bottom faces one tone darker, and side faces darken
-   their bottom row by one tone.
+2. **A lighter inset panel**: one texel in from the border, one tone lighter, its edge broken in a few places so it
+   reads painted, not stamped.
+3. **Blotches**: about one per 9 texels, 1-3 wide and 1-2 tall, one tone off (darker a bit more often).
+4. **Dark accents hugging the border**: about one per 5 texels of perimeter, two tones darker, sometimes a one-tone
+   texel under it.
+5. **Light from above**: top faces one tone lighter, bottom faces one tone darker, side faces darken their bottom row.
 
-What it is NOT: no smooth gradients, no per-texel random speckle, nothing saturated. The first Spitter had all
-three and read as noise next to the others. Measured contrast inside one face: channel standard deviation about 20
-on skin (Runner arm 10.6, Brute belly 19.8, Brute chest 26.5); anything over about 35 comes from painted features,
-not from the base.
+Never smooth gradients, per-texel random speckle or saturation: a body with all three read as noise beside the others.
+Measured contrast inside one face: channel standard deviation about 20 on skin (Runner arm 10.6, Brute belly 19.8,
+Brute chest 26.5); over about 35 comes from painted features, not the base.
 
 ## 3. Colour
 
-Ramps light to dark. Saturation sits around 0.25 on skin (HLS), and every material stays that muted.
+Ramps light to dark. Saturation about 0.25 on skin (HLS), and every material stays that muted.
 
 | Material | Ramp | Where it was measured |
 |---|---|---|
@@ -66,26 +57,22 @@ Ramps light to dark. Saturation sits around 0.25 on skin (HLS), and every materi
 | Bruise | `#6e5e70 #685868 #604060` | Brute shoulders |
 | Eyes | `#c8c070` in a socket of `#303018` | Runner, Normal |
 
-- **Cap the flecks per face, around 6.** A per-area rate is right on a limb and wrong on a big face: at 1 per 32
-  texels the Nest's mound (faces up to 34 across) turned into confetti. The Brute's 68 x 38 chest carries a
-  handful of flecks and ONE streak. Put the cap inside `flecks()` so every painter gets it.
-- **Blood is rust, not red.** Single-texel flecks, sparse (the Spitter uses one per 30-35 texels on skin), and
-  now and then a 1-texel streak running down a face that wanders a column sideways. On forearms it thickens toward
-  the wrist, only in the lower half and only a little (at most ~20% of texels on the last rows).
-- **Bruises are blended, not painted over**: about 45% of the skin under them plus 55% bruise, a 1-texel core
-  with a few neighbours, one per face at most.
-- **A new material gets its own ramp at the same saturation and value spread.** The Spitter's bile is
-  `#dde68e -> #525e22` (a muted yellow-green, yellower than the skin so it separates by hue); its first version was
-  a neon `#3ce584` glow and was the loudest thing wrong with it. Wet things get a pale highlight texel or two in an
-  upper corner, not a glow.
-- **Clothing tells the enemies apart**: Runner has a red shirt, Normal a teal-grey one and Brute plaid shorts, so
-  the Spitter took a cream tank top (`#d2caa6 -> #5e5942`) and faded jeans (`#7a8696 -> #323846`). Pick a
-  colour that is not already taken (the table below lists what is).
+- **Cap the flecks per face, around 6** (inside `flecks()`, so every painter gets it). A per-area rate is right on a
+  limb and wrong on a big face: at 1 per 32 texels a 34-wide mound turned to confetti. A 68 x 38 chest carries a
+  handful of flecks and ONE streak.
+- **Blood is rust, not red.** Single-texel flecks, sparse (one per 30-35 texels on skin), now and then a 1-texel streak
+  down a face that wanders a column sideways. On forearms it thickens toward the wrist, lower half only, at most ~20%
+  of texels on the last rows.
+- **Bruises are blended**: about 45% skin plus 55% bruise, a 1-texel core with a few neighbours, one per face at most.
+- **A new material gets its own ramp at the same saturation and value spread.** The Spitter's bile `#dde68e -> #525e22`
+  (yellower than the skin, separating by hue); a neon `#3ce584` glow was the loudest thing wrong. Wet things get a pale
+  highlight texel or two in an upper corner, not a glow.
+- **Clothing tells the enemies apart** (Runner red shirt, Normal teal-grey, Brute plaid shorts; the Spitter took a
+  cream tank top `#d2caa6 -> #5e5942` and faded jeans `#7a8696 -> #323846`). Pick a colour not already taken.
 
 ### Ramps the later enemies added
 
-Six more enemies were built from this file in one round (Models.md §7 lists them). Every ramp is light to dark,
-kept at the family's muted saturation. Reuse these before inventing a near-duplicate.
+Every ramp light to dark at the family's muted saturation. Reuse these before inventing a near-duplicate.
 
 | Material | Ramp | Enemy |
 |---|---|---|
@@ -108,240 +95,259 @@ kept at the family's muted saturation. Reuse these before inventing a near-dupli
 
 What the ramps taught:
 
-- **Brood sits one step DARKER than the zombie skin at the same index** (luminance: brood[1] `#b08590` 143,
-  skin[2] `#789c5a` 144). A brood surface takes `mottle(base=1)` where skin takes `base=2`, or it comes out a
-  dull grey-mauve that reads darker than the family. Check any new ramp's luminance against the skin's before
-  choosing its base.
-- **Never blend two near-complementary ramps 50/50.** Brood and zombie green mix to a grey khaki (`#b1af8d`)
-  close to the bone colour. Keep each material pure and blend small patches of one over the other, like a bruise.
-- **A skin variant needs about 2 ramp steps of lightness AND about 15 degrees of hue off the skin to separate at
-  a distance.** The Charger's first callus, one step darker at the same hue, could not be told from the skin at
-  distance 115.
-- **A ramp has one base that reads as its colour.** The mustard only reads as mustard at base 2 (`#988442`); at
-  base 3 it turned olive and muddy. When two parts share a ramp (a hat and a jacket), their SHAPES separate
-  them, not a one-tone shift.
-- **Keep bare skin on mid-value cloth to places with a reason** (a hem, a zip gap, round a wound). One skin rip
-  per face on the mustard jacket turned it into green camo at distance 110.
-- **Pods and sacs need a darker rim.** Pods at base 0 melted into a sac whose own inset panel was the same tone;
-  a `BROOD[3]` rim on their sides and bottom separated them. A sac this uniform can drop its inset panel.
+- **Check a new ramp's luminance against the skin's before choosing its base.** Brood sits one step darker than skin at
+  the same index (brood[1] `#b08590` 143, skin[2] `#789c5a` 144), so it takes `mottle(base=1)` where skin takes
+  `base=2`, or it comes out a dull grey-mauve.
+- **Never blend two near-complementary ramps 50/50** (brood and zombie green make grey khaki `#b1af8d`, near bone). Keep
+  each material pure and blend small patches, like a bruise.
+- **A skin variant needs about 2 ramp steps of lightness AND about 15 degrees of hue off the skin** to separate at a
+  distance (one step darker at the same hue was invisible at 115).
+- **A ramp has one base that reads as its colour** (mustard only at base 2, `#988442`; at 3 it turned olive). Two parts
+  sharing a ramp (hat and jacket) separate by SHAPE, not a one-tone shift.
+- **Bare skin on mid-value cloth only where there is a reason** (a hem, a zip gap, round a wound): one rip a face turned
+  a mustard jacket into green camo at distance 110.
+- **Pods and sacs need a darker rim** (`BROOD[3]` on their sides and bottom), or they melt into a sac of the same tone;
+  a sac that uniform can drop its inset panel.
 
 ## 4. Features
 
-- **Faces are drawn with a handful of texels**: a brow row a tone or two darker, a 2 x 3 socket with one yellow
-  texel for the eye, two dark texels for the nose, a dark mouth or a row of teeth. Asymmetry (one eye lower)
-  is enough character.
-- **Seams and hems are one texel**: a ragged hem is its bottom row, with about half the texels swapped for
-  what is under it (skin under a torn shirt or trousers).
-- **Faces that are never seen** (a top face buried inside the next box) can be flat. The originals paint some of
-  them as light-blue placeholder squares.
-- **Eyes go on the rows BELOW a brow box.** A brow that is its own box hides whatever is painted under it on the
-  head's front face; the Charger's first face drew its eyes behind the brow.
-- **A structure needs a face to read as an enemy.** Zombie-style eyes over a toothed mouth did more for the Nest
-  than any colour choice. Eyes glinting deep in a mouth or a pod split add to it.
-- **A detail box that bursts through a face paints its own footprint onto that face**: a torn ring of dark cloth
-  and rust round the boil, a scorch just outside it. Without the ring, the Exploder's boils were orange cubes stuck
-  on; with it they push out through the jacket. `face_point(from, to, face, u, v)` in `zombie_exploder.py` maps a
-  painter's image coordinates to the 3D point and normal, so the box and its ring come from the same numbers.
-- **Paired nail heads in a row read as rows of little eyes.** Put nails on the iron bands, not at plank ends.
-- **Wood grain**: one broken dark grain line per plank runs along its LONGER side (the painter only gets `face, w,
-  h`, so the longer side is the orientation cue); two lines read as bark next to the flat zombie faces. End
-  grain on the short faces is light with a dark ring.
-- **Depth reads from an inner rim.** A hood's front face got a dark rim inside it so the head looks sunk into it;
-  the ring of lips round the Nest's mouth has gums painted on the faces looking INTO the hole (the lower lip's
-  `up`, the upper lip's `down`, the +X lip's `west`, the -X lip's `east`).
-- **A painter that varies per box** (which plank carries the bloody hand, which side a tear edge is on) needs the
-  cube's name: set a module-level `cur` before painting each cube.
-- **Seen from behind (the north face), +X is on the image's LEFT**, so a left-side panel's inner edge is its last
-  column.
-- **Bone is painted like the Brute's legs**: the bone ramp in the usual mottle (no border accents), with broken
-  1-texel ridge lines a tone or two darker running down the long faces, and blood at the joint ends.
-- **Bone over a wound goes on near-black, never on blood.** The darker spine/rib ramp and blood-red flesh are the
-  same hue family, and the Shield's ribs vanished into a red cavity. Over `MOUTH` 2-4, with a rust rim and skin
-  round it, they stand out.
-- **A one-block bone hand with long dark finger gaps reads as a brush head.** Split only the tips with a shallow
-  rust-brown gap and lighten the knuckle knobs.
-- **A Brute-style hand is painted, not modelled, at the tips**: blood thickening toward the bottom, the tip row a
-  tone darker, and no nail colour. Heavier blood on the fingers than on the fist separates them by colour, as on
-  the Brute.
-- **Pustules: sparse, and never a symmetric ring.** One painted pustule per ~70 texels reads as "infected"; one
-  per 22 read as red measles. A 1-texel ring round a spot reads as a square frame, and the same ring with its four
-  corners dropped reads as a PLUS SIGN (the Boomer's first rims looked like first-aid crosses, which a game reads as a
-  health pickup). Paint each rim irregular: heavier on one or two sides, lighter or missing on another, and the outer
-  texels blended about 50% into the skin. Pale pus heads `#e6dcb0 #d4c894 #bcae78 #a09260`, lit in one upper texel.
-- **Ribs can be pure paint** where a pec or an overhang shades them (the Charger: two rib bars over a dark gap under
-  the torn shirt). No triangles, and the silhouette is untouched.
+- **Faces are drawn with a handful of texels**: a brow row a tone or two darker, a 2 x 3 socket with one yellow eye
+  texel, two dark nose texels, a dark mouth or a row of teeth. Asymmetry (one eye lower) is enough character.
+- **Seams and hems are one texel**: a ragged hem is its bottom row with about half the texels swapped for what is under.
+- **Faces never seen** (buried in the next box) can be flat.
+- **Eyes go on the rows BELOW a brow box**: a brow box hides what is painted under it.
+- **A structure needs a face to read as an enemy**: eyes over a toothed mouth did more for the Nest than any colour.
+- **A detail box that bursts through a face paints its footprint onto that face**: a torn ring of dark cloth and rust,
+  a scorch just outside. Without it boils were orange cubes stuck on. `face_point(from, to, face, u, v)` in
+  `zombie_exploder.py` maps image coordinates to the 3D point and normal, so the box and its ring share numbers.
+- **Paired nail heads in a row read as rows of little eyes**: nails go on the iron bands, not at plank ends.
+- **Wood grain**: one broken dark line per plank along its LONGER side (the painter's only orientation cue is `w, h`);
+  two lines read as bark. End grain light with a dark ring.
+- **Depth reads from an inner rim**: a dark rim inside a hood's front face sinks the head into it; gums go on the faces
+  looking INTO a mouth's hole (the lower lip's `up`, upper lip's `down`, +X lip's `west`, -X lip's `east`).
+- **A painter that varies per box needs the cube's name**: set a module-level `cur` before painting each cube.
+- **Seen from behind (north face), +X is on the image's LEFT**: a left-side panel's inner edge is its last column.
+- **Bone**: the bone ramp in the usual mottle (no border accents), broken 1-texel ridge lines a tone or two darker down
+  the long faces, blood at the joint ends.
+- **Bone over a wound goes on near-black, never on blood** (same hue family: ribs vanished into a red cavity). Over
+  `MOUTH` 2-4 with a rust rim and skin round it.
+- **A one-block bone hand with long dark finger gaps reads as a brush head**: split only the tips with a shallow
+  rust-brown gap and lighten the knuckles. A Brute-style hand: blood thickening toward the bottom, the tip row a tone
+  darker, no nail colour, more blood on the fingers than the fist.
+- **Pustules: sparse, never a symmetric ring.** One per ~70 texels reads "infected"; one per 22 read as measles. A
+  1-texel ring reads as a square frame, and with its corners dropped as a PLUS SIGN (a first-aid cross: a health
+  pickup). Rims irregular, heavier on one or two sides, outer texels blended ~50% into skin. Pus heads
+  `#e6dcb0 #d4c894 #bcae78 #a09260`, lit in one upper texel.
+- **Ribs can be pure paint** where a pec or overhang shades them: two rib bars over a dark gap, silhouette untouched.
 
 ### A lit mark on stone (the rune stones, 2026-10-19)
 
-The runes (`Assets/models/Drops/Runes/runes.py`, Models.md §12) took this painting onto a non-enemy, with a mark
-that glows. What three rounds of renders taught:
+A glowing mark on a non-enemy (`runes.py`, Models.md section 12):
 
-- **Stone that carries colour is a cool, muted slate** (`#8a8c96 #767884 #646672 #545660 #44464f #36383f`, base 2),
-  so the mark is the only colour on it.
-- **Draw a small glyph by hand.** The marks are 9 x 11 texels; rasterising RuneGlyphs' strokes left stray texels
-  and lopsided joints, so each was drawn as rows of `#` and `.`. One-texel strokes; a 45-degree line is a staircase
-  of single texels touching at corners, and it reads.
-- **A mark stands half a unit proud as boxes**, so it has sides. Its face is the rune's colour lit toward its core
-  (55% Edge, 45% Core) with the top row half Core, its sides the Edge colour, the top lit and the bottom darker. The
-  pure pale Core read washed out: the shapers came out beige and Tesla olive.
-- **The cut round it is the four texels beside each stroke**, a tone darker with 22% of the Edge colour in them.
-  A spill on all eight neighbours, stronger, blurred the mark into a muddy halo.
-- **Nothing on or near the mark may share its hue.** Olive lichen flecks beside Tesla and the gold shapers read as
-  the mark's light leaking onto the stone, so the lichen went entirely.
-- **The back's mark is the front's mirror**, so it reads the right way round from behind, as RuneGlyphs cuts it.
-- **Glow is a mask, not a material** (Models.md §12): the face of a stroke 255, its sides 150, the stone 0.
-
-The coplanar check there only fails two faces looking the SAME way in one plane; two boxes touching face to face
-(a stroke on the stone, two strokes side by side) are internal, and a face pushed a hair outward that lands inside
-another box is culled.
+- **Stone that carries colour is a cool, muted slate** (`#8a8c96 #767884 #646672 #545660 #44464f #36383f`, base 2), so
+  the mark is the only colour on it.
+- **Draw a small glyph by hand** (9 x 11 texels as rows of `#` and `.`): rasterised strokes left stray texels and
+  lopsided joints. One-texel strokes; a 45-degree line is a staircase of texels touching at corners.
+- **A mark stands half a unit proud as boxes**: its face the rune's colour lit toward its core (55% Edge, 45% Core, top
+  row half Core), sides the Edge colour. Pure pale Core read washed out.
+- **The cut round it is the four texels beside each stroke**, a tone darker with 22% Edge. A stronger spill on all
+  eight neighbours blurred it into a muddy halo.
+- **Nothing on or near the mark shares its hue** (olive lichen read as the light leaking: it went).
+- **The back's mark is the front's mirror**, so it reads the right way from behind.
+- **Glow is a mask, not a material**: stroke face 255, its sides 150, the stone 0.
+- The coplanar check fails only two faces looking the SAME way in one plane; touching boxes are internal, and a face
+  pushed a hair outward into another box is culled.
 
 ### Bone and crystal on equipment made from a boss (the Tyrant set, 2026-12-03)
 
-Painted by `Assets/models/Equipment/blocky/make_rex.py` in the armour packs' way (Models.md sections 22 and 36), not
-this file's mottle. What its rounds taught about paint:
+Painted by `Assets/models/Equipment/blocky/make_rex.py` in the armour packs' way (Models.md sections 22 and 36):
 
-- **The field is the boss's own colour.** The T-Rex's bone is (232, 212, 172): the plate's field, with one lit tone
-  over it and the shade under it. A field one tone down read tan beside the boss.
-- **A plate is quiet**: the bevel, at most one hairline from its top edge and a pit every 48 pixels, only on broad
-  faces. Blotchy cracks three pixels across read as dirt on the thigh's slab.
-- **A crystal is rows, not speckle**: lighter toward its point, darker where it is set in the bone, its left edge lit
-  and its right in shade, one white pixel at the point. The boss's green is Neon in the game; the paint is as bright
-  as paint gets and still does not glow (an emissive mask is the way, not a lighter green).
-- **A window that is really sunk needs no drawn outline.** With a pane set behind a frame of real pieces, a dark
-  painted rim round it is a second border. One darker row under the top and one column against the back post is
-  the whole shadow; the pane itself is flat, as the boss's is.
-- **One picture for a side that several pieces share**: the frame's lit and shaded edges are worked out from which
-  neighbouring pixel is open (`frame`), so a seam between two boxes in one plane draws no line.
-- **Two small marks side by side read as eyes** here too: a nostril and a window of one size on the snout's side,
-  a pit either side of the back's ridge. Make them differ in size, or drop one.
+- **The field is the boss's own colour** (the T-Rex's bone (232, 212, 172), one lit tone over it, the shade under). A
+  field one tone down read tan beside the boss.
+- **A plate is quiet**: the bevel, at most one hairline from its top edge and a pit every 48 pixels, broad faces only.
+  Cracks three pixels across read as dirt.
+- **A crystal is rows, not speckle**: lighter toward its point, darker where set in the bone, left edge lit, right in
+  shade, one white pixel at the point. Paint never glows: use an emissive mask, not a lighter green.
+- **A window that is really sunk needs no drawn outline**: one darker row under the top and one column against the back
+  post is the whole shadow; the pane is flat.
+- **One picture for a side several pieces share**: lit and shaded edges from which neighbouring pixel is open
+  (`frame`), so a seam between two coplanar boxes draws no line.
+- **Two small marks side by side read as eyes** (a nostril and a window of one size): make them differ, or drop one.
 
 ### Neon, steel, dark and silk on equipment made from a boss (the Brood set, 2026-12-04)
 
-Painted by `Assets/models/Equipment/blocky/make_brood.py` (Models.md section 37) on the Tyrant set's bone. What its
-rounds taught about paint:
+Painted by `Assets/models/Equipment/blocky/make_brood.py` (Models.md section 37):
 
-- **A thing that glows is flat and bright from every side** (`neon`): one red, a tone lighter where it looks up, a
-  tone darker where it looks down. Shaded like a crystal (dark where it is set, light at its point), a red spike seen
-  end on read as a dark cup.
-- **Steel is one tone its whole length** (`steel`): the sides round a blade a tone apart by turns, lighter at its
-  point and where it looks up, darker only where it is set in its lump. Rows of tones along it read as stripes.
-- **Wound silk is level lines**, a thread's shadow every third row (`silk`). Slanted lines are dashes in steps at
-  this pixel and read as a wall of bricks; the slant is carried by a few turns modelled over it, each tipped.
-- **Silk is cooler than the bone** (`#f6f5f1` to `#8b8ea9`), or the boots read as more bone.
-- **A holder in the colour of what it holds vanishes into it.** Bone clasps on a bone egg read as lumps of the egg:
-  the teeth that hold it are her steel, its collar and nest a tone of bone off the shell's.
-- **Pits and cracks on a cup or a bowl read as holes.** The egg's nest is the plain bevel (`of(BONE, 0)`), no marks.
-- **A piece that faces down is two tones darker by the light rule**, so a cup under something starts a tone
-  lighter than its neighbours or it comes out brown.
-- **A painter that reads where a pixel is on the body takes `abs(x)`** when its piece is mirrored: the left eye was
-  painted for the right side only.
-- **A sunk red window is the flat red and a frame whose inner faces are in their own light** (the lid's face dark,
-  the sill's light): no drawn outline, as the Tyrant's eye.
+- **A thing that glows is flat and bright from every side** (`neon`): one red, a tone lighter facing up, darker facing
+  down. Shaded like a crystal, a spike seen end on read as a dark cup.
+- **Steel is one tone its whole length** (`steel`): sides round a blade a tone apart by turns, lighter at its point and
+  facing up, darker only where set. Rows of tones read as stripes.
+- **Wound silk is level lines**, a thread's shadow every third row (`silk`); slanted lines step into bricks at this
+  pixel, so the slant is carried by a few modelled turns. Silk is cooler than bone (`#f6f5f1` to `#8b8ea9`).
+- **A holder in the colour of what it holds vanishes into it**: the teeth holding the egg are steel, its collar and nest
+  a tone of bone off the shell's.
+- **Pits and cracks on a cup or bowl read as holes**: plain bevel (`of(BONE, 0)`).
+- **A piece facing down is two tones darker by the light rule**: start a cup under something a tone lighter, or brown.
+- **A painter that reads where a pixel is on the body takes `abs(x)`** when its piece is mirrored.
+- **A sunk red window is flat red and a frame whose inner faces are in their own light** (lid dark, sill light).
 
 ### Flat colour on a creature in the bosses' style (the giant skeleton, 2026-12-04)
 
-No paint at all: `Assets/models/Abilities/GiantSkeleton/skeleton.py` (Models.md section 42) colours every face from
-one 256 map, a column a material and shade down the column, as the Brute zombie does. What its rounds taught about
-colour:
+No paint: `Assets/models/Abilities/GiantSkeleton/skeleton.py` (Models.md section 42) colours every face from one 256
+map, a column a material, shade down the column, as the Brute zombie does.
 
-- **Pieces that meet in one plane share one gradient.** Each block shades over its own height, so two coplanar
-  faces of neighbouring blocks met in a step of tone that read as a seam. The skull's pieces take one span (`Piece`'s
-  `span`), and the face reads as one surface.
-- **Teeth are their own material, lighter than the bone they stand in** (ivory `#f8f1de`, stained toward the
-  root), with dark behind them. In the jaw's own bone, with the neck showing through the gaps, they were "plain and
-  boring"; glowing they were part of a "dumb" face.
-- **An eye is a small light deep in a dark socket.** A bright rectangle filling the socket read as a toy; an ember
-  a third of the socket's width on its dark floor, under a brow that overhangs it, reads as a stare. In a slit
-  socket it sits low, or the brow hides it from a camera that is level with it.
-- **A dark piece is a hole only when bone closes round all of it.** The nose hole and the sockets are dark blocks set
-  half a stud behind the face, their outlines the neighbouring pieces' own corners. A dark block that is a brick of
-  its own (the first mouth) reads as a black box the moment the jaw moves.
+- **Pieces that meet in one plane share one gradient** (`Piece`'s `span`): each block shading over its own height met
+  its neighbour in a step that read as a seam.
+- **Teeth are their own material, lighter than the bone** (ivory `#f8f1de`, stained toward the root), dark behind
+  them. In the jaw's bone they were "plain and boring"; glowing, part of a "dumb" face.
+- **An eye is a small light deep in a dark socket**: an ember a third of the socket's width on its dark floor under an
+  overhanging brow reads as a stare; a bright rectangle filling it read as a toy. In a slit socket it sits low.
+- **A dark piece is a hole only when bone closes round all of it**: dark blocks half a stud behind the face, outlined
+  by the neighbours' own corners. A dark brick of its own reads as a black box once the jaw moves.
+
+### Planks, iron and treasure in flat colour (the Wooden Chest, 2026-12-10)
+
+No paint: `Assets/models/Events/WoodenChest/chest.py` (Models.md section 77), the giant skeleton's way (a column a
+material, shade down the column).
+
+- **A plank is its own facets**: each bows out 0.06 at its middle, so its lower half looks down and is darker and its
+  upper half lighter, and two planks meet in a groove with no line drawn. A barrel lid's staves are its facets, each
+  its own tone (the top one lightest), so the joins read as planks.
+- **Planks get darker toward the floor** (the body's four stretches run 0.72 to 1.05): one tone the whole wall read as
+  a painted box.
+- **A chest's metal is its rarity's colour** (Common's grey, cooled a step to stand off warm wood: `#8d97a8`), and
+  pieces that are one frame share one gradient (the lid's rim band and the arches standing on it: `span`), or the join
+  is a step of tone.
+- **Light from inside is a material, not a glow**: the lid's inside is `lining`, the wood as Gold lights it
+  (`#dc8a3a`, brightest on the stave over the heap). It faces down while shut, so its ramp starts bright: the look's
+  own shade takes a quarter off a face that looks down.
+- **A pose is drawn with the rest pose's colours** (`posed`): shading the model again in each pose showed a lit lid
+  the baked map does not hold.
+- **Gold is two tones**: the heap a deep orange (0.6 to 0.84 down the ramp), the coins on it light, each one of three
+  tones by turns so two that touch stay two. A coin's bevel is the rim: it is the one face of it that looks neither up
+  nor out, so it takes its own tone with no paint.
+- **Only what pays glows** (Gold and Gems in the mask, nothing else), and a preview's bloom is turned down until a
+  coin can be counted.
+- **A keyhole is a dark piece closed round by its plate** (a six-sided hole over a slot that widens down, the two
+  sharing one edge so they never lie over each other).
+
+### Pixels on a model that is not built on the pixel grid (the Wooden Chest's variant, 2026-12-10)
+
+`Assets/models/Events/WoodenChest/chest_pixel.py` (Models.md section 77): a model of flaring, bowed, chamfered blocks
+whose colours were a flat map, given the weapons' paint with its shape untouched. Shown, not picked yet.
+
+- **A picture a flat of a block**, not a face: the faces a build cut out of one plane of one block share one picture,
+  so no line is drawn where two meet.
+- **Its rows run level with its block** (`Picture`: across is the level line of the face in its block's own frame,
+  down is down the slope), and the build fails if one does not. Only a face lying dead flat takes the block's x: a lug's
+  top tipped 20 degrees took it too and came out slanted.
+- **The top row is whole, the last is cut short, and what is cut across is shared by the two ends**, so a face is
+  the same left and right (section 1's rule for a fractional size).
+- **Every pixel the face touches is painted from the nearest pixel that is in it** (`image`): the mask is "is the
+  pixel's middle inside", the rest is filled from it, so a slanted edge has no hole and no neighbour's colour.
+- **Edges are counted, not measured** (`over`, `under`, `left`, `right`: how many of its own pixels are beside each
+  pixel): "the top row" of a shield or an arch end follows its outline.
+- **A tone is where the face looks** (`tone_of`: up, a slope, front and back, the ends, a slope under, down), the top
+  row of a face that stands a tone lighter and its bottom row a tone darker. **What looks down out of a lid is never
+  the darkest tone**: open, it looks at the player (the lid's rim came out navy).
+- **A plate that leans gets no line down its edge** (a staircase of lit pixels on the corner posts): its cut corner
+  is the lit edge, one tone up.
+- **Grain is few long dashes** (one of 4 to 8 pixels every 19, three rows in four): a dash every 10 read as camouflage,
+  and a knot on every plank as dirt (one on some staves, none on the body).
+- **A coin's face is sunk inside a lit rim with the mark raised on it**, the mark's shadow a pixel down and right. A
+  mark two tones lighter than a light coin is a white blob; the heap under the coins is the deep orange.
+- **A Gem is the mid blues with one glint**: the two lightest tones on every facet read as ice.
+- **Studs and spikes are lit the same from behind** (`abs` of the normal's front part), or the back's are black.
+- Ramps: wood `#f2b876 #dd9a58 #c98048 #b06a3c #955332 #7a402a #5e2f24 #44211d`, iron (Common's grey)
+  `#f4f7fc #d5dce8 #b4bece #949fb2 #768096 #5a6279 #42485e #2e3246`, gold
+  `#fffbd6 #ffec6e #ffcb2e #f5a218 #d57a12 #a8560f #7a3a10`, the lid's inside lit by the Gold
+  `#ffe08c #ffc468 #f0a048 #d47e34 #b05f28 #8a441e #662f18`.
+
+### Depth painted from the model (the Cursed Totem's variant, 2026-12-10)
+
+`Assets/models/Events/CursedTotem/totem_pixel.py` (Models.md section 76): the chest's method on a pole of stacked
+rings with pieces carved on it and bone standing out of it. Shown, not picked yet.
+
+- **A picture a flat of a PIECE**: every face of a piece in one plane shares one picture, across its blocks, so a wall
+  that runs on from one ring of the pole to the next has no lit row across it.
+- **Shadows and creases come from the model** (`Picture.shade`): a pixel is a tone down if a point one pixel off its
+  face and one or two up the world is inside another piece (the shadow under a lip, a brow, a frame), and a tone down
+  if another piece's foot is within a pixel of it (the crease). Only pieces of its own bone: a shadow baked from a
+  jaw that drops would stay behind.
+- **A wall is a wall on every side** (`tone_of`): walls one tone, cut corners a tone darker, by the piece's own frame;
+  only how far a face tips up or down changes its tone. The engine lights the sides; a pole painted darker on two
+  sides is wrong from behind.
+- **A bar along a path is painted along its own line** (`flanks`): its lit and shaded edges are worked out from the
+  bar's width at each pixel. Counted off the picture's outline (`left`, `right`), the diagonal between a tapering
+  stretch's two faces and the cut where the next stretch starts were drawn as edges, and a feather came out a
+  scribble.
+- **Rings across a horn are counted along its whole length**, so they keep their spacing through every bend, and stop
+  short of the point.
+- **A hollow is lit by what burns in it, in steps, and a small light lights little** (`paint_dark`: the reach is the
+  light's own size): flooded evenly, the skull's sockets were red windows and the ember in each was lost.
+- **Marks that failed**: a groove cut two pixels round each rune's frame (a maze of stairs), barbs on a feather nine
+  pixels wide (camouflage), a glowing crack down the skull's dome (its rows are seen edge on from the front, so a zigzag
+  came out as dashes). A mark needs a face that is seen square and is big enough to hold it.
+- **A tone up from what looks up is the glint**: wear's light dashes go only on walls, or a dome is flecked white.
+- Ramps: stone `#e6d2c8 #bda6a4 #9a838e #7c6878 #665365 #514053 #392b40 #231a2e`, basalt
+  `#a898ac #82748c #665972 #50445e #40354e #322840 #231b30 #150f20`, bone
+  `#fffdf0 #fbf2da #f2e3c0 #e6d0a8 #d6ba92 #c09d7b #9a7462 #69484d`, the curse
+  `#fff3f4 #ffc9d3 #ff8fa8 #ff5580 #f52f66 #cf1356 #9a0a48 #63073a`, a hollow as the curse lights it
+  `#b3264f #84183f #5c1135 #3d0d2b #2a0b24`.
 
 ## 5. Measuring a model (the scripts that produced this)
 
-The originals are meshes of triangulated boxes, so they have to be taken apart before they can be read:
+The originals are meshes of triangulated boxes:
 
-- **Parts and texel density**: union the triangles by shared vertex POSITION (the files duplicate vertices per
-  face) into boxes, then take each box's size and the ratio of UV area to 3D area (`sqrt(uvArea / area)`) =
-  texels per unit.
-- **Per-face crops**: group triangles by normal and plane, take the UV bounding box, crop it out of the texture
-  embedded in the `.bbmodel` (`textures[0].source`, a base64 PNG) and paste the crops on a contact sheet at 3-6x
-  with `Image.NEAREST`.
-- **Ramps**: quantize a face's pixels to steps of 6, count, and read the top 8 plus the mean, HLS lightness and
-  saturation, and the standard deviation.
-- **Renders**: render with a throwaway `THREE.WebGLRenderer` on Blockbench's global `scene` and write the PNG to
-  the scratchpad (§6). The MCP's own `set_camera_angle` is excluded in this build. Rendering switches the active
-  project tab, so put the user's tab back afterwards (`prev.select()`).
+- **Parts and texel density**: union triangles by shared vertex POSITION (vertices are duplicated per face) into boxes;
+  texels per unit = `sqrt(uvArea / area)`.
+- **Per-face crops**: group triangles by normal and plane, crop the UV box out of the embedded texture
+  (`textures[0].source`, base64 PNG), paste on a contact sheet at 3-6x with `Image.NEAREST`.
+- **Ramps**: quantize a face's pixels to steps of 6, read the top 8 plus the mean, HLS lightness and saturation, and
+  the standard deviation.
+- **Renders**: a throwaway `THREE.WebGLRenderer` on Blockbench's global `scene`, PNG to the scratchpad (the MCP's
+  `set_camera_angle` is excluded). Rendering switches the active tab: put the user's back (`prev.select()`).
 
 ## 6. Building one through the Blockbench MCP
 
-The generator is `Assets/models/Enemies/zombie_spitter.py`: the geometry as a list of boxes, one painter per material
-implementing §2 to §4, a shelf packer, and a JSON out (`OUT=<dir> python3 zombie_spitter.py`). Copy it for the
-next enemy and change the box list, the materials and the features; keep `mottle()`, the ramps and the
-coplanar check, and call the shared `cull_hidden.py` (Models.md §7, "Triangles"). The loader, run with
-`risky_eval` and kept on `window` so a rebuild is one call. It nulls any face missing from `faces`, which drops
-it from the export:
+The generator pattern (`zombie_spitter.py`): the geometry as a list of boxes, one painter per material implementing
+sections 2 to 4, a shelf packer, JSON out (`OUT=<dir> python3 zombie_spitter.py`). Copy it for the next model; keep
+`mottle()`, the ramps and the coplanar check, and call `cull_hidden.py` (Models.md section 7, "Triangles"). The loader
+is `window.buildModel2` in `refs/BRIEF2.md` (run with `risky_eval`, kept on `window` so a rebuild is one call); it
+nulls any face missing from `faces`, which drops it from the export.
 
-```js
-window.buildModel2 = function (path) {
-  const d = JSON.parse(require('fs').readFileSync(path, 'utf8'));
-  let p = ModelProject.all.find(p => p.name === d.name);
-  if (!p) { newProject(Formats.free); Project.name = d.name; } else { p.select(); }
-  [...Outliner.elements].forEach(e => e.remove()); [...Group.all].forEach(g => g.remove(false));
-  [...Texture.all].forEach(t => t.remove(true));
-  Project.texture_width = d.size; Project.texture_height = d.size;
-  const tex = new Texture({ name: d.name + '_diff.png', uv_width: d.size, uv_height: d.size })
-    .fromDataURL(d.texture).add(false);
-  const groups = {};
-  d.groups.forEach(g => { const grp = new Group({ name: g.name, origin: g.origin });
-    grp.addTo(g.parent ? groups[g.parent] : undefined).init(); groups[g.name] = grp; });
-  d.cubes.forEach(c => { const faces = {};
-    for (const k of ['north', 'south', 'east', 'west', 'up', 'down'])
-      faces[k] = c.faces[k] ? { uv: c.faces[k], texture: tex.uuid } : { uv: [0, 0, 0, 0], texture: null };
-    new Cube({ name: c.name, from: c.from, to: c.to, origin: c.origin, rotation: c.rotation, faces, box_uv: false })
-      .addTo(groups[c.group]).init(); });
-  Canvas.updateAll();
-};
-```
-
-- **Render in a SEPARATE call from the build.** `fromDataURL` loads asynchronously, and a render in the same call
-  came out empty.
-- **Save** with `Codecs.project.compile()` written to `Assets/models/Enemies/<Name>.bbmodel`, then set
-  `Project.save_path` to it.
-- **Face orientation** (measured, see memory `reference_blockbench_mcp_scripted_build`): paint every side face as
-  seen from outside with +Y up and it lands right; `up` has -Z at the top of the image, `down` has +Z at the top.
-- **`risky_eval` runs its code as an expression**, so a bare top-level `return` is a SyntaxError. Wrap anything
-  longer than one expression in `(() => { ... })()`.
-- **The atlas**: 128 texels (512 px) holds a Spitter-sized body of about 40 boxes. Brute-class bodies, a big
-  shield or door, and anything past about 75 boxes need 256 texels (1024 px), still 4 px per unit. Let the
-  packer try 128 and fall back to 256.
-- **Render a small creature closer.** The 20-unit Summon is about 150 px tall at the reference distance 110:
-  judge it at about 55, and keep one render at 110 to compare its scale with the others.
+- **Render in a SEPARATE call from the build**: `fromDataURL` loads asynchronously, and a render in the same call came
+  out empty.
+- **Save** with `Codecs.project.compile()` written to `<Name>.bbmodel`, then set `Project.save_path` to it.
+- **Face orientation** (measured, Blockbench 5 `free` format): paint every side face as seen from outside with +Y up;
+  `up` has -Z (the model's back) at the top of the image, `down` has +Z at the top. `tools/rig/to_fbx.py`'s
+  `CUBE_FACE_CORNERS` encodes it.
+- **`risky_eval` runs its code as an expression**: a bare top-level `return` is a SyntaxError; wrap longer code in
+  `(() => { ... })()`.
+- **The atlas**: 128 texels (512 px) holds about 40 boxes; past about 75 boxes (a Brute-class body, a big shield) use
+  256 texels (1024 px), still 4 px per unit. The packer tries 128 and falls back to 256.
+- **Render a small creature closer**: a 20-unit body is about 150 px tall at the reference distance 110; judge it at
+  about 55 and keep one render at 110 to compare scale.
 
 ### Several sessions in one Blockbench
 
-The six later enemies were built by six sessions at once, driving one Blockbench app. `Project` is one global
-that any session can switch between two calls, so:
+`Project` is one global any session can switch between two calls, so:
 
-- **Each model has its own tab, named after it, and every `risky_eval` call selects that tab by name** and does
-  all its work in the same call. A single call runs to completion uninterrupted; relying on `Project` from an
-  earlier call is what would put one session's cubes in another's model.
-- **Never save or close another tab**, and render off-screen (the `snap` helper in
-  `Assets/models/Enemies/refs/BRIEF.md`) rather than through the user's viewport. Put back whichever tab was active
-  before (`prev.select()`).
-- **Shared helpers on `window` are defined with the same code by every session**; a session that needs a
-  variant gives it its own name.
-- The brief that ran this round, with the shared rules and the per-enemy specs, is
-  `Assets/models/Enemies/refs/BRIEF.md`. Copy it for the next round.
+- **Each model has its own tab, named after it, and every `risky_eval` call selects that tab by name** and does all its
+  work in that call (one call runs uninterrupted).
+- **Never save or close another tab**; render off-screen (the `snap` helper in `refs/BRIEF.md`), never through the
+  user's viewport, and put back the tab that was active (`prev.select()`).
+- **Shared helpers on `window` are defined with the same code by every session**; a variant gets its own name.
+- `refs/BRIEF.md` is the brief that ran six enemies at once: copy it for the next round.
 
 ## 7. Checklist for a new enemy's texture
 
-1. Measure the models it stands beside (§5), even if they are these three.
+1. Measure the models it stands beside (section 5).
 2. 1 texel per unit, stored 4x with +-3 grain.
-3. Every face: mid tone, lighter inset panel, blotches, dark border accents, lit from above (§2).
-4. Muted ramps; a new material at the same saturation, its luminance checked against the skin's to choose its
-   base; clothing in a colour no other enemy wears (§3).
-5. Blood as rust flecks and streaks, sparse, at most about 6 flecks on any face; bruises blended.
-6. Anything bursting through a face paints its ring on that face; eyes sit below a brow box (§4).
-7. Render it close up beside an original at the same camera before showing it, and iterate at least once on what
-   the render shows. None of the six later enemies passed on its first render.
+3. Every face: mid tone, lighter inset panel, blotches, dark border accents, lit from above (section 2).
+4. Muted ramps; a new material at the same saturation, its luminance checked against the skin's to choose its base;
+   clothing in a colour no other enemy wears (section 3).
+5. Blood as rust flecks and streaks, sparse, at most about 6 flecks a face; bruises blended.
+6. Anything bursting through a face paints its ring on that face; eyes sit below a brow box (section 4).
+7. Render it close beside an original at the same camera before showing it, and iterate at least once: none of six
+   enemies passed on its first render.

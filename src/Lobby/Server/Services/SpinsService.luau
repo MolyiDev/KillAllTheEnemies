@@ -12,6 +12,7 @@ local ShopService = require(ServerScriptService.GlobalServer.Services.ShopServic
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
+local grantPrizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -74,16 +75,7 @@ local function useSpin(profile: TProfile.TProfile, today: number, free: number):
 end
 
 local function pay(profile: TProfile.TProfile, prize: SpinsCore.TPrize)
-	if prize.Kind == "Gems" then
-		profile.Gems += prize.Amount
-		return
-	end
-
-	profile.Xp += prize.Amount
-	while profile.Xp >= 100 do
-		profile.Xp -= 100
-		profile.Level += 1
-	end
+	grantPrizes.Grant(profile, { { Kind = prize.Kind, Amount = prize.Amount } })
 end
 
 SpinsService.OnStart = function()

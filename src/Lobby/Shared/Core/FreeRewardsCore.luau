@@ -9,6 +9,7 @@
 -- answering on the client.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 
 local FreeRewardsCore = {}
 
@@ -108,6 +109,14 @@ function FreeRewardsCore.GemsOf(index: number): number
 	if index == FreeRewardsCore.GRAND then return FreeRewardsCore.GRAND_GEMS end
 	local step = FreeRewardsCore.STEPS[index]
 	return if step then step.Gems else 0
+end
+
+-- What claim `index` pays: its Gems, and the prize's the gun as well, put in its slot as a gun bought is (one owned
+-- already keeps its level and pays nothing more).
+function FreeRewardsCore.PrizesOf(index: number): { PrizesCore.TPrize }
+	local gems = PrizesCore.Gems(FreeRewardsCore.GemsOf(index))
+	if index ~= FreeRewardsCore.GRAND then return { gems } end
+	return { gems, PrizesCore.Gun(FreeRewardsCore.GRAND_GUN, 0, true) }
 end
 
 -- The key claim `index` is saved under, nil for no claim.

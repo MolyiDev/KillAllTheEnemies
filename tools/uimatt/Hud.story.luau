@@ -21,7 +21,14 @@
 -- owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
 -- completing its second segment), WayFull (the last kills fill it, it charges, and the boss comes on); the player's:
 -- Hurt, Heal. They run through BossBar.Update and BarJuice.Step as the HUD does, off a scripted
--- server.
+-- server. A treasure body on the same bar (TreasureController.Bar): Treasure (the Gold Zombie's banner, flying into its
+-- bar as it comes on, and two players start on it), TreasureRace (mid-run: the local player passes the leader as its
+-- last seconds tick red), TreasureGems (the same, a Gem Zombie), TreasureDig (digging, a few last hits), TreasureJackpot
+-- (the last blows, JACKPOT! and the bar flying down into its banner) and TreasureAway (it digs out: GOT AWAY with the
+-- spills kept). The Cursed Totem on it (TotemController.Bar): Totem (its banner flies into its bar as it lands, two
+-- players breaking it), TotemBroken (the last blows, BROKEN! and the bar flying down into its banner), TotemPrep (the
+-- wave cleared with it standing: its bar steps down under the countdown) and TotemGo (the countdown's GO with it
+-- standing: its bar follows the square up).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from, and the Hip Pack's mesh (not public) is read from
 -- its downloaded source.
@@ -99,6 +106,7 @@ local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
@@ -130,6 +138,9 @@ local SWAPS = {
 	[Icons.Pictures.UpArrow.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures4.png",
 	[Icons.Pictures.SurvivorVest.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures5.png",
 	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
+	[Icons.Pictures.PassiveDoom.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
+	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
+	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -181,6 +192,10 @@ end
 
 local LADDER = GunsCore.STARTER_LADDER
 local MOMENT_AT = 0.2
+-- An event's banner is read this long before its bar comes on (HudController's EVENT_READ); the totem's comes on as it
+-- lands, sooner here than in a match so a film holds the flight and the fill.
+local EVENT_READ = 1.25
+local TOTEM_LANDS = 1.4
 
 -- The gun models' meshes cannot be fetched offline, so the starter guns are swapped for silhouettes of plain parts
 -- (barrel, body, grip, stock), each a different length so the swap reads. SmoothPlastic, since the viewport worker
@@ -386,6 +401,7 @@ local function state(phase: string, moment: string)
 					Lead = source(0),
 					Glow = source(0),
 					EnteredAt = source(-math.huge),
+					Cut = source(0),
 				},
 				{
 					Name = source(""),
@@ -394,6 +410,7 @@ local function state(phase: string, moment: string)
 					Lead = source(0),
 					Glow = source(0),
 					EnteredAt = source(-math.huge),
+					Cut = source(0),
 				},
 			},
 			SwappedAt = source(-math.huge),
@@ -410,6 +427,14 @@ local function state(phase: string, moment: string)
 			Surge = source(0),
 			Drops = source({}),
 			DropWonAt = { source(-math.huge), source(-math.huge), source(-math.huge), source(-math.huge) },
+			Treasure = source(nil),
+			Event = source(nil),
+			Escaped = source(false),
+			Seconds = source(-1),
+			IsDigging = source(false),
+			Cut = source(0),
+			CutAt = source(-math.huge),
+			SecondAt = source(-math.huge),
 		},
 		NextBossName = source("The Cove King"),
 		NextBossIcon = source(EIcons.SkeletonTRex),
@@ -448,6 +473,8 @@ local function state(phase: string, moment: string)
 			Name = source(""),
 			Count = source(0),
 			At = source(-math.huge),
+			LeftAt = source(-math.huge),
+			FromBar = source(false),
 		},
 		GoldPack = {
 			Amount = source(0),
@@ -602,6 +629,16 @@ return {
 			"BossShield",
 			"Way",
 			"WayFull",
+			"Treasure",
+			"TreasureRace",
+			"TreasureGems",
+			"TreasureDig",
+			"TreasureJackpot",
+			"TreasureAway",
+			"Totem",
+			"TotemBroken",
+			"TotemPrep",
+			"TotemGo",
 			"Hurt",
 			"Heal",
 			"GoldPack",
@@ -704,6 +741,25 @@ return {
 			hudState.Announce.Name("Molyi")
 			hudState.Announce.Count(137)
 			hudState.Announce.At(at)
+		elseif moment == "Totem" then
+			hudState.Announce.Kind("TotemOn")
+			hudState.Announce.Name("CURSED TOTEM!")
+			hudState.Announce.Count(0)
+			hudState.Announce.At(at)
+		elseif moment == "TotemBroken" then
+			-- Born out of the bar as it falls (HudController's announceEventEnd).
+			task.delay(MOMENT_AT + 0.6, function()
+				Announce.FromBar(hudState, "TotemDown", "CURSED TOTEM", 420, os.clock())
+			end)
+		elseif moment == "Treasure" then
+			hudState.Announce.Kind("GoldOn")
+			hudState.Announce.Name("GOLD ZOMBIE!")
+			hudState.Announce.Count(0)
+			hudState.Announce.At(at)
+		elseif moment == "TreasureJackpot" then
+			task.delay(MOMENT_AT + 0.6, function()
+				Announce.FromBar(hudState, "GoldDown", "GOLD ZOMBIE DOWN", 486, os.clock())
+			end)
 		elseif string.sub(moment, 1, 5) == "Quest" then
 			-- A daily quest, a weekly one, and the longest title on either board.
 			local id = if moment == "QuestWeekly" then 110 elseif moment == "QuestLong" then 10 else 1
@@ -790,7 +846,18 @@ return {
 					downed.DiedAt(os.clock())
 				end)
 			end
-		elseif moment == "Go" then
+		elseif moment == "TotemPrep" then
+			-- The wave is cleared with the totem standing: its bar steps down out of the countdown's way.
+			hudState.Phase("Fighting")
+			hudState.PreviousPhase("Fighting")
+			hudState.Countdown(10)
+			task.delay(MOMENT_AT, function()
+				hudState.PreviousPhase("Fighting")
+				hudState.Phase("Preparing")
+				hudState.PhaseAt(os.clock())
+				hudState.CountdownAt(os.clock())
+			end)
+		elseif moment == "Go" or moment == "TotemGo" then
 			-- The countdown's last beats in the Preparing phase: 1, then GO, then the wave starts and the square is
 			-- swallowed, as the server's phase lands a beat after the count runs out.
 			hudState.Phase("Preparing")
@@ -980,6 +1047,94 @@ return {
 		end
 		-- A stand-in third piece, so the bench shows a list as long as the reference's.
 		table.insert(seen.Drops, { Id = EEquipmentIds.KnightHelmet, Chance = 0.3, IsOwned = false })
+		-- A treasure body, by seconds since the story began (u, from the moment): up from the start but in Treasure,
+		-- where it comes on; its health and the two lines' shares and cuts as EventsService sends them, ten times a second.
+		local isTreasureMoment = string.sub(moment, 1, 8) == "Treasure"
+		local treasureLook = if moment == "TreasureGems"
+			then { Accent = Theme.Color.Gem, Icon = EIcons.Gem, Currency = "Gems" }
+			else { Accent = Theme.Palette.Gold, Icon = EIcons.GoldCoin, Currency = "Gold" }
+		local function seeTreasure(t: number)
+			local u = math.floor(math.max(t - MOMENT_AT, 0) * 10) / 10
+			local isGems = moment == "TreasureGems"
+			-- Its pot for two: the jackpot part, and what one spill pays.
+			local jackpot = if isGems then 24 else 360
+			local isRace = moment == "TreasureRace" or isGems
+			local mine, theirs, health, seconds = 0, 0, 1, 14 - math.floor(u)
+			if moment == "Treasure" then
+				mine = if u >= 0.9 then 0.03 * (u - 0.9) else 0
+				theirs = if u >= 0.5 then 0.05 * (u - 0.5) else 0
+			elseif isRace then
+				-- They lead; the local player streams faster and passes them at about 1.6 s, as the last seconds run.
+				theirs = 0.3 + 0.03 * u
+				mine = 0.22 + 0.08 * u
+				seconds = math.max(7 - math.floor(u), 0)
+			elseif moment == "TreasureDig" then
+				theirs, mine = 0.31, 0.38 + 0.04 * u
+				seconds = -1
+			else
+				theirs, mine = 0.34, 0.5 + (if u >= 0.3 then 0.08 else 0) + (if u >= 0.6 then 0.08 else 0)
+				seconds = if moment == "TreasureAway" then -1 else 3
+			end
+			health = math.max(1 - mine - theirs, 0)
+			local isOver = (moment == "TreasureJackpot" or moment == "TreasureAway") and u >= 0.6
+			local spills = math.floor(mine * 10)
+			local myCut = spills * (if isGems then 1 else 12) + math.floor(jackpot * mine)
+			local theirCut = math.floor(theirs * 10) * (if isGems then 1 else 12) + math.floor(jackpot * theirs)
+			seen.DataId = if isOver then 0 else EEnemiesIds.GoldZombie
+			seen.Name = if isOver then "" elseif isGems then "GEM ZOMBIE" else "GOLD ZOMBIE"
+			seen.Share = if isOver and moment == "TreasureJackpot" then 0 else health
+			seen.Treasure = treasureLook
+			seen.IsDigging = moment == "TreasureDig" or moment == "TreasureAway"
+			seen.Seconds = seconds
+			seen.IsEscaped = moment == "TreasureAway"
+			seen.Cut = if isOver and moment == "TreasureJackpot" then 486 elseif isOver then spills * 12 else myCut
+			local me = { 1, "Molyi", mine, myCut }
+			local them = { 2, "Dragonslayer99", theirs, theirCut }
+			for rank, who in (if mine > theirs then { me, them } else { them, me }) do
+				local line = seen.Top[rank]
+				local isOn = who[3] > 0
+				line.UserId = if isOn then who[1] else 0
+				line.Name = if isOn then who[2] else ""
+				line.Share = if isOn then who[3] else 0
+				line.Cut = if isOn then who[4] else 0
+			end
+		end
+		-- The Cursed Totem, the same way: up from the start but in Totem, where it lands; its health, the two lines'
+		-- shares and cuts of its prize (a Gold Zombie's pot for two) ten times a second, and the seconds before it sinks.
+		local isTotemMoment = string.sub(moment, 1, 5) == "Totem"
+		local function seeTotem(t: number)
+			local from = if moment == "Totem" then MOMENT_AT + TOTEM_LANDS else MOMENT_AT
+			local u = math.floor(math.max(t - from, 0) * 10) / 10
+			local mine, theirs
+			if moment == "Totem" then
+				mine = if u >= 0.9 then 0.04 * (u - 0.9) else 0
+				theirs = if u >= 0.5 then 0.06 * (u - 0.5) else 0
+			else
+				theirs, mine = 0.3, 0.52 + (if u >= 0.3 then 0.09 else 0) + (if u >= 0.6 then 0.09 else 0)
+			end
+			local isOver = moment == "TotemBroken" and u >= 0.6
+			local pot = 690
+			local myCut, theirCut = math.floor(pot * mine), math.floor(pot * theirs)
+			seen.DataId = if isOver then 0 else EEnemiesIds.CursedTotem
+			seen.Name = if isOver then "" else "CURSED TOTEM"
+			seen.Share = if isOver then 0 else math.max(1 - mine - theirs, 0)
+			seen.Event = { Accent = Theme.Color.Curse, Tag = "CURSE", Fallen = "BROKEN!", Escaped = "SANK" }
+			seen.Treasure = { Accent = Theme.Palette.Gold, Icon = EIcons.GoldCoin, Currency = "Gold" }
+			seen.IsDigging = false
+			seen.Seconds = if moment == "Totem" then 52 - math.floor(u) else 4
+			seen.Cut = if isOver then 420 else myCut
+			seen.IsEscaped = false
+			local me = { 1, "Molyi", mine, myCut }
+			local them = { 2, "Dragonslayer99", theirs, theirCut }
+			for rank, who in (if mine > theirs then { me, them } else { them, me }) do
+				local line = seen.Top[rank]
+				local isOn = who[3] > 0
+				line.UserId = if isOn then who[1] else 0
+				line.Name = if isOn then who[2] else ""
+				line.Share = if isOn then who[3] else 0
+				line.Cut = if isOn then who[4] else 0
+			end
+		end
 		if moment == "BossFall" then
 			task.delay(MOMENT_AT + 1.1, function()
 				seen.WonAt[EEquipmentIds.KnightShoulders] = os.clock()
@@ -1031,11 +1186,29 @@ return {
 				line.Name = if isOn then who[2] else ""
 				line.Share = if isOn then who[3] else 0
 			end
+			if isTreasureMoment then seeTreasure(t) end
+			if isTotemMoment then seeTotem(t) end
+			-- An event coming on waits for its banner to be read, then the banner flies into it (HudController's
+			-- updateBoss); the totem's waits for its landing.
+			local intoBar = if moment == "Totem" then "TotemOn" elseif moment == "Treasure" then "GoldOn" else nil
+			if intoBar and t < MOMENT_AT + (if moment == "Totem" then TOTEM_LANDS else EVENT_READ) then
+				seen.DataId = 0
+				seen.Name = ""
+			end
+			local wasId = memory.DataId
 			BossBar.Update(hudState.Boss, memory, seen, now, dt)
+			if intoBar and memory.DataId ~= 0 and memory.DataId ~= wasId then
+				Announce.FlyIntoBar(hudState, intoBar, now)
+			end
 			-- Up before the story began: its arrival is long over.
 			if isUp and bossAt < startedAt and hudState.Boss.AppearedAt() > bossAt then
 				hudState.Boss.AppearedAt(bossAt)
 			end
+			local isLongUp = (isTreasureMoment and moment ~= "Treasure")
+				or moment == "TotemBroken"
+				or moment == "TotemGo"
+				or moment == "TotemPrep"
+			if isLongUp and hudState.Boss.AppearedAt() > startedAt - 5 then hudState.Boss.AppearedAt(startedAt - 5) end
 			if moment == "Hurt" or moment == "Heal" then
 				hudState.Health(health(t))
 				hudState.BarHealth(health(t))
@@ -1071,9 +1244,9 @@ return {
 			return frame
 		end
 		-- Built in the HUD's own order (each card's marks are drawn at random in build order), then layered.
-		local wave = Wave.Build(hudState, ACTIONS)
+		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(hudState, ACTIONS)
 		local items = Items.Build(hudState, ACTIONS)
-		local announce = Announce.Build(hudState)
+		local announce = Announce.Build(hudState, eventBarDrop, barBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
 		local abilities, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight

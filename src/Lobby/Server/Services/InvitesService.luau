@@ -21,6 +21,8 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -82,7 +84,7 @@ local function take(player: Player, entries: { TInboxEntry }): boolean
 			local gems = if isGift then Tune.GIFT_GEMS else Tune.GEMS
 			table.insert(list, entry.UserId)
 			table.insert(paid, { Entry = entry, Gems = gems, IsGift = isGift })
-			profile.Gems += gems
+			prizes.Grant(profile, { PrizesCore.Gems(gems) })
 		end
 		profile.InvitedFriends = list
 		if gift.IsPaid then profile.InviteGift = gift end
