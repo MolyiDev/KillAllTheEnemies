@@ -5,8 +5,10 @@ that stops the match, a roulette of modifiers every 5 waves, a wheel for each bo
 shrines that trade risk for reward, rare kill drops, and what makes each run different from its start. Planned
 2026-12-08 from the user's brief and a study of other games. **Built: the treasure bodies** (section 6, 2026-12-10:
 the Gold Zombie and Gem Zombie, `EventsService`, Architecture.md) and **the Cursed Totem** (section 6, item 14, the
-same day: `EventsService/Totem`). The rest is not: every wave still deals a hand of
-three cards that pauses the match (`UpgradesService`, `Tags.Picking`).
+same day: `EventsService/Totem`) and **the Treasure Hunt** (section 6, item 17, the same day: `EventsService/Hunt`,
+with the Wooden Chest in the game, Models.md 77) and **the Meteor Rain** (section 6, item 7, the same day:
+`EventsService/Meteor`, its meteor and its crystal the uploaded models of Models.md 79 and 78, VFX.md 87). The rest is not: every wave still deals a hand of three cards that
+pauses the match (`UpgradesService`, `Tags.Picking`).
 
 ## 1. The user's rules
 
@@ -104,7 +106,36 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
 4. **Rift**: touched, a growing circle pours monsters for 20 s; every kill fills the reward.
 5. **Altar**: kills inside its ring charge it; it pays the fuller it is.
 6. **Hold the Zone**: stand in a ring 25 s while the crowd presses in.
-7. **Meteor**: a growing shadow, the crash in 20 s; its crater is mined for Gems (`brokenFloor`).
+7. **Meteor Rain** (built 2026-12-10 as the meteor shower, Architecture.md; its fall after a reference clip's meteor
+   strike in the house look, VFX.md 87; the user's: "a meteorite rain that leave crystals on the floor and on shooted
+   they give gems and coins ... the player needs to be aware to not step on where the meteorites fall and then go
+   closer to mine the crystals, but the crystals also start shining a lot and then they explode and damage"):
+   meteors fall one after another round the party, each warned on the floor (the warning is the hitbox), each
+   landing hurting whoever stood in it and throwing the monsters back (the Cursed Totem's fall, `brokenFloor`). **Some
+   leave nothing**: they land, hurt and are gone. The rest leave a crystal in their crater. The loop is dodge, go in,
+   back off:
+   - **Mined from near, paid as it is mined**: every hit spills Gold and Gems to whoever dealt it (the treasure bodies'
+     spill, never a chest at the end); the crystal shrinks in steps as a mound does. Its reach is about its blast's, so
+     mining it means standing where it will burst.
+   - **A fuse from its landing** (about 10 to 15 s, set by play): it shines brighter and faster, a rising warning sound,
+     then bursts in a circle warned on the floor (shards fly for the look; the circle is what hits, the `Explode`
+     attack), the last 1.5 to 2 s plainly a dodge. It hurts monsters too. **What was not mined is lost.** Mined out
+     before the fuse ends, it never bursts (`Explode`'s kill-cancels rule) and pays a last bonus: finish it or step
+     back.
+   - **Not a second Treasure Hunt** (item 17, the rule on distinct mechanics): the hunt asks where (which mound hides a
+     chest), the rain asks how long (greed against the fuse). The two count as one for "never the same twice in a row".
+   - **Held to the rules**: few crystals (about one a player and a few), each an `IsProp` body out of the cap
+     (`HasRoom`); landing spots on floor monsters reach, clear of players (the hunt's spot picker); its whole pay about a
+     Gold Zombie's jackpot (Balance.md section 9); crystals drawn from loose MeshParts (Models.md 78), their glow through their appearances, the
+     Highlight only the hit flash.
+   - **As built** (the numbers, Architecture.md "The meteor shower"): 9 meteors and 3 a player, 2 crystals and 1 a
+     player; a 13 s fuse and a 15-stud burst, mined from within it; five steps, 60% of a crystal's Gold over its steps
+     to the miner, the rest its bonus split by damage. Its sounds shipped 2026-12-10 (fourteen cues, Sounds.md "The
+     meteor shower"). Its models are in the game (2026-12-10): the crystal (`Assets/models/Events/MeteorCrystal`,
+     Models.md section 78, four layouts in three colourways with a shine that climbs its facets) and the meteor
+     (`Assets/models/Events/Meteor`, Models.md section 79, a heart and fourteen plates that open as it falls and are
+     thrown where it lands, plain in fire or carrying prisms in its crystal's colour). Open: its banner's icon (the
+     Gems' for now), and a playtest of its mining.
 8. **Rescue**: a caged survivor walked to the aircraft for Gems.
 9. **Bounty**: an elite with a crown; its killer gets a prize.
 10. **Golden Monster**: one in the crowd turns gold and runs; killed, a jackpot (built as item 2).
@@ -120,9 +151,20 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
    Gold Zombie's jackpot, split by damage, with the seconds before it sinks and YOUR LOOT on its bar as the treasure
    bodies have. **When chests come (section 12), its prize becomes a chest** (an Epic, the treasure bodies' row). It
    takes the boss bar while it stands. Its model is in (`Assets/models/Events/CursedTotem`, Models.md section 76).
-   Open: its icon and its sounds.
+   Open: its icon; its sounds are shipped (`Assets/sounds/Review/Totem`).
 15. **Merchant**: between waves, one rare thing for Gold.
 16. **Mystery Box**: Gold rolls a special weapon for 3 waves (shows the bundles' and paid weapons in a real fight).
+17. **Treasure Hunt** (built 2026-12-10, the user's: "dirt piles are stacked in the ground and the player needs to find
+   the ones with chests, these piles increase with the player count (there should be 1 chest per player) ... Shooting a
+   dirt pile makes its health go down and make it tinier until its cleared and reveals the chest ... the chest is
+   underground and comes up and up each time the dirt pile is damaged to a certain point, when the chest comes up
+   completely it opens right away and gives the player gems and coins ... if he is not close the damage numbers get
+   replaced with 'too far!' ... Don't spawn everything at the same time"): stud dirt mounds (3 and 3 a player) rise one
+   by one scattered over the whole map (round 2, the same day: they were round the party, "I don't need to find
+   anything"), a Wooden Chest under one a player, its own panel with the piles left and the time in place of a bar;
+   dug only from within 24 studs, a step a quarter, the chest coming up through the dirt and opening with the Gold
+   Zombie's jackpot split over the chests and a few Gems, split by digging (Architecture.md, EventsService). Its chests are the Wooden one; when the rarer chests come (section 12) it
+   may hide a rarer one now and then. Its sounds are shipped, all twelve (`Assets/sounds/Review/Hunt`); the mounds and the chest sink shaking their way down, a dug mound plays no gore (`IsBloodless`), and the chest is shown from the second step (`REVEAL_STAGE`).
 
 ## 7. Shrines (a player chooses the risk)
 
@@ -143,6 +185,24 @@ on the lobby's leaderboards.
 ## 10. Rules that keep it fair and buildable
 
 - **The 255 cap holds**: monsters an event adds come out of the wave's budget; twin bosses fit.
+- **An event takes its slots from the crowd, never starts empty** (the user's, 2026-12-10; built the same day:
+  `RoundService.MakeRoom`, not playtested). Before it, event bodies competed with the wave's spawner for each freed
+  slot, and at the cap the Cursed Totem landed and broke up with nothing raised and the hunt's mounds waited while its
+  75 s ran out. Now an event (a treasure's start, the totem's landing and raises, a mound's rise, a meteor's crystal)
+  asks for N slots: free ones first, the rest recycled from the wave:
+  - **Removed, never killed** (`EnemiesService.Remove`: no Gold, no kill, no meter, no ragdoll), and **put back in its
+    wave's queue** (`ToSpawn += 1`, not the plain removal, which counts it gone as a body fallen out of the map), so it
+    comes again later at the wave's edge and the wave pays for every body it had.
+  - **Always one taken** (the user's: "there should not be a 'Cannot take anyone', it always is one zombie that is far
+    from all the players"): at the cap there are always wave bodies, so the best of them goes, never none. Best
+    first: one no client holds (`AOIService`'s subscriptions: drawn nowhere) and 30+ studs from every player, then one
+    out of every camera and 30+ studs off, then any other, farthest from every player first, and last one winding up
+    a blow.
+  - **Never** a boss. Only a wave's own bodies are candidates, so a boss's guard and every event body (treasure, totem
+    and its brood, mound, crystal) never are. Elites, when they come, are to go in the last tier.
+  - To measure first: how many bodies are unshown at the cap, on a few maps (late in a wave most may be within the
+    400-stud view, leaving the fallback to do the work).
+  - Meteors with no loot need no slot (a warning, a landing, damage).
 - **One event at a time**, never during a boss's intro or an execution.
 - **Every danger is warned on the floor**, as an enemy's blow is (`TelegraphCore`, `floorWarning`).
 - **Everything works on a phone**: events are prompts and walking, never a new button.
@@ -153,7 +213,7 @@ on the lobby's leaderboards.
 1. The pod (section 3): its model rendered first (three-sided and square), then the landing, the faces, the prompt.
 2. The roulette with about 12 pairs (section 4), its wheel mocked up in rur first.
 3. The boss wheel's Twin, Enraged and Golden (section 5).
-4. ~~The Thief~~ and ~~the Cursed Totem~~ (built), the Supply Crate and the Meteor (section 6), and the kill drops
+4. ~~The Thief~~, ~~the Cursed Totem~~ and ~~the Treasure Hunt~~ (built), ~~the Meteor~~ (built), the Supply Crate (section 6), and the kill drops
    (section 8).
 5. The chests (section 12): the four models rendered offline first (shut and open, side by side), then the items.
 

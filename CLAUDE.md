@@ -8,7 +8,8 @@ number alive stays capped at about 255 (below). Players queue on a pad in the **
 together into the **Game** place to survive escalating waves. Luau on `jecs` (ECS), `Ignis` (loader and lifecycles),
 `Signal`, `Butler`, `Blink` (network codegen), `vide` for UI; packages via Wally.
 
-The look is **not anime and not pixel art**: stud-style maps (LEGO-like bricks at real scale), a sleek modern UI. The
+The look is **not anime**: stud-style maps (LEGO-like bricks at real scale), a sleek modern UI, and **every model
+pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game; Models.md's header). The
 designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the
 AFK world, Studio probes): read its section before changing that system.
@@ -219,9 +220,13 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **EventsService**: the run's events (PlanEvents.md), one at a time: the treasure bodies (`TEnemy.Treasure`, the Gold
   and Gem Zombies: they flee through `TTick.Flees`, spill their loot as hurt, split a jackpot by damage or dig out) and
   the Cursed Totem (`EventsService/Totem`: falls into a crater and raises stronger monsters; breaking it pays a
-  prize split by damage, by the event, never by its kill); drawn by
-  `TreasureController` / `TotemController` and on the boss's bar in its place, so **an event never runs with a boss**
-  (it ends as a boss's wave starts). **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
+  prize split by damage, by the event, never by its kill), the treasure hunt (`EventsService/Hunt`: dirt mounds
+  scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player) and the meteor
+  shower (`EventsService/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before its
+  fuse bursts it); drawn by `TreasureController` / `TotemController` / `TreasureHuntController` / `MeteorController`
+  and on the boss's bar in its place (the hunt on a panel of its own, `HudController/HuntPanel`, the shower on banners
+  alone), so **an event never runs with a boss** (it ends as a boss's wave
+  starts). **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
   `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, so a new kill reward hangs on those or checks the tag.
 - **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,
   avatars (`GlobalServer.Utils.loadCharacter`: R6, the player's own head kept, **which is their face**; never set

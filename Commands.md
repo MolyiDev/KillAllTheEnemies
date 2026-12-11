@@ -46,7 +46,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `weapon hold <name>` | Hold a weapon |
 | `gold <amount>` | Give run Gold |
 | `goldpack <amount>` | Get a Gold pack with its show |
-| `event gold\|gem\|totem` | Start a run event now, as a wave brings it: a Gold or Gem Zombie, or the Cursed Totem |
+| `event gold\|gem\|totem\|hunt\|meteor` | Start a run event now, as a wave brings it: a Gold or Gem Zombie, the Cursed Totem, the treasure hunt, or the meteor shower |
 | `ult` | Fill your ultimate |
 | `god` | Toggle god mode |
 | `heal [who]` | Heal to full |

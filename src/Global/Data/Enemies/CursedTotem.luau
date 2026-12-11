@@ -13,6 +13,9 @@ local data: TData.TEnemy = {
 	Description = "Falls from the sky and raises stronger monsters until it is broken.",
 	ModelName = "CursedTotem",
 	AnimationSet = "EggSac",
+	-- Its own stone hit in place of the zombies' flesh one (TotemController plays the rest of its cues), silent (the
+	-- palette's) until Sounds.Events.TotemHit ships.
+	Sounds = { Group = "Events", Hit = "TotemHit" },
 	-- Its model's stone, bone and basalt (Assets/models/Events/CursedTotem/totem.py's MATERIALS), for the chips a blow
 	-- knocks off it.
 	Colors = {

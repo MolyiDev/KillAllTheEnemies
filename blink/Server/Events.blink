@@ -65,7 +65,7 @@ event TotemFalling {
 }
 
 -- To everybody, as it lands and to a player who comes in while it stands: (its body, where it stands, game seconds
--- before its next raise, game seconds before it sinks.)
+-- before its next raise (negative: none, held full), game seconds before it sinks.)
 event TotemLanded {
 	from: Server,
 	type: Reliable,
@@ -73,8 +73,9 @@ event TotemLanded {
 	data: (EnemyInstanceId.Type, Vec.Type, f32, f32)
 }
 
--- To everybody: its curse raised these bodies round it (and, to a player who comes in, every one still standing).
--- (its body, the bodies, game seconds before its next raise.)
+-- To everybody: its curse raised these bodies round it (and, to a player who comes in, every one still standing), or
+-- none (its next raise rescheduled: held full, or room again). (its body, the bodies, game seconds before its next
+-- raise; negative: none, held full until one of its monsters goes.)
 event TotemRaised {
 	from: Server,
 	type: Reliable,
@@ -99,4 +100,158 @@ event TotemEnded {
 	type: Reliable,
 	call: SingleAsync,
 	data: (EnemyInstanceId.Type, u8, Vec.Type, u16)
+}
+
+-- The treasure hunt (EventsService/Hunt): dirt mounds rise one by one round the party, a Wooden Chest buried under one
+-- a player; a mound is dug by shooting it from near (TEnemy.HitReach), its chest coming up as it goes, and the chest
+-- opens with its Gold and Gems split by the digging each player did. Its mounds are shown to everyone.
+
+-- To everybody, as it starts and to a player who comes in while it runs: (game seconds before it is over, the mounds
+-- it raises, the chests under them, the chests found so far, the mounds dug out so far.)
+event HuntStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, u8, u8, u8, u8)
+}
+
+-- To everybody, as a mound rises (one at a time) and to a player who comes in: (its body, where it stands, on the floor;
+-- its max health; how far it is dug, 0 to 3; whether a chest is under it, told only once it is dug a step; whether it
+-- is drawn at once, risen, for a player who comes in.)
+event HuntMound {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, f32, u8, boolean, boolean)
+}
+
+-- To everybody: a blow dug a mound past a step of its health (a quarter each). (its body, its step, 1 to 3, whether a
+-- chest is under it.)
+event HuntStep {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, u8, boolean)
+}
+
+-- To everybody: a mound is dug out. (its body, where it stood, whether a chest was under it, game seconds before that
+-- chest opens.)
+event HuntDug {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, boolean, f32)
+}
+
+-- To everybody: a mound's step or its digging out paid the player whose blow made it a few coins, already credited.
+-- (its body, where it stands, that player, the coins thrown, their Gold in all.)
+event HuntCoins {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, Player.Type, u8, u16)
+}
+
+-- To everybody: a dug chest opened and paid, already credited: (its mound's body, where it stands, the players paid,
+-- the Gold and the Gems each was paid, in the same order.)
+event HuntOpened {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, Player.Type[], u16[], u16[])
+}
+
+-- To one player: their blow on a mound was refused, they stand too far from it. At most a few times a second a mound.
+event HuntTooFar {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: EnemyInstanceId.Type
+}
+
+-- To each player: it is over and the mounds still standing sink. (how: 0 every chest found, 1 its time ran out or a
+-- boss came, 2 gone (the run ended); the Gold and the Gems its chests paid this player.)
+event HuntEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16)
+}
+
+-- The meteor shower (EventsService/Meteor): meteors fall one after another round the party out of one side of the
+-- sky, each warned on the floor; a few leave a crystal in their crater, mined from near (TEnemy.HitReach) for Gold and
+-- Gems at each step of its health and a bonus for mining it out, bursting on its fuse. Its crystals are shown to
+-- everyone.
+
+-- To everybody, as it starts and to a player who comes in while it runs: (the flat way its meteors come from, radians;
+-- how many meteors; how many leave a crystal.)
+event MeteorStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, u8, u8)
+}
+
+-- To everybody, as a meteor is let go, and to a player who comes in: (its id, where it lands, on the floor; its
+-- warning's radius, the hitbox; game seconds before it lands; whether it carries a crystal.)
+event MeteorFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, Vec.Type, f32, f32, boolean)
+}
+
+-- To everybody, as a meteor's crystal comes up in its crater, and to a player who comes in: (its body, where it stands,
+-- the meteor it came on, its max health, game seconds before it bursts, how far it is mined (0 to 4), whether it is
+-- drawn at once, grown, for a player who comes in.)
+event MeteorCrystal {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, u16, f32, f32, u8, boolean)
+}
+
+-- To everybody: a blow mined a crystal past a step of its health (a fifth each), already credited: (its body, its
+-- step, 1 to 4, the player who mined it, the Gold and the Gems that step paid them.)
+event MeteorStep {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, u8, Player.Type, u16, u16)
+}
+
+-- To everybody: a crystal mined out and its bonus paid, already credited: (its body, where it stood, the players paid,
+-- the Gold and the Gems each was paid, in the same order.)
+event MeteorMined {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, Player.Type[], u16[], u16[])
+}
+
+-- To everybody: a crystal's fuse ran out and it burst, hurting what stood within the radius. (its body, where it
+-- stood, the radius.)
+event MeteorBurst {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (EnemyInstanceId.Type, Vec.Type, f32)
+}
+
+-- To one player: their blow on a crystal was refused, they stand too far from it. At most a few times a second a
+-- crystal.
+event MeteorTooFar {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: EnemyInstanceId.Type
+}
+
+-- To each player: it is over. (how: 0 every meteor down and every crystal gone, 1 a boss came (its crystals fizzle,
+-- its meteors burn up), 2 gone (the run ended); the Gold and the Gems it paid this player.)
+event MeteorEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16)
 }

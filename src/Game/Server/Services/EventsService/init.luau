@@ -1,10 +1,11 @@
 -- The run's events (PlanEvents.md section 6), every few waves, never the same kind twice in a row: the treasure bodies
 -- (TEnemy.Treasure, here: a Gold Zombie, now and then a Gem Zombie, comes on near the party and runs from it, spilling
 -- its loot to whoever hurts it, splitting the rest by the damage each player dealt it when it falls and digging out
--- with it when its time is up) and the Cursed Totem (Totem.luau). One event at a time, and never on the boss bar with a
--- boss (the HUD draws each there): none starts with a boss coming or in a boss's wave, one running ends as a boss's
--- wave starts (a treasure digs, the totem sinks) and is gone at once if a boss comes anyway. Its bodies are out of the
--- wave's budget (the 255 cap) and count toward no wave.
+-- with it when its time is up), the Cursed Totem (Totem.luau), the treasure hunt (Hunt.luau) and the meteor shower
+-- (Meteor.luau; it and the hunt count as one kind for "never twice in a row"). One event at a time, and never with a
+-- boss (the HUD draws some on the boss's bar): none starts with a boss coming or in a boss's wave, one running ends as
+-- a boss's wave starts (a treasure digs, the totem and the hunt's mounds sink, the shower's crystals fizzle) and is
+-- gone at once if a boss comes anyway. Its bodies are out of the wave's budget (the 255 cap) and count toward no wave.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +26,8 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local Hunt = require(script.Hunt)
+local Meteor = require(script.Meteor)
 local Split = require(script.Split)
 local Totem = require(script.Totem)
 local getPlayerFromCharacterEntity =
@@ -102,7 +105,8 @@ type TTreasure = {
 local EventsService = {}
 
 local active: TTreasure? = nil
--- The kind of the last event that came, so the next is the other ("Treasure" or "Totem"; the first picks either).
+-- The kind of the last event that came, so the next is another ("Treasure", "Totem", "Hunt" or "Meteor"; the first
+-- picks any).
 local lastKind = ""
 -- A kill whose payout waits for its killer: OnEnemyDied comes right after the body's removal, with the player.
 local dying: TTreasure? = nil
@@ -112,6 +116,7 @@ local pendingAt: number? = nil
 local random = Random.new()
 local reusableFeet: { vector } = {}
 local reusableFields: { NavService.TNavField } = {}
+local reusableKinds: { string } = {}
 -- The damage share has changed since it was last sent, and the seconds since then.
 local isSharesDirty = false
 local sharesAccumulator = 0
@@ -136,12 +141,12 @@ local function pickTreasure(round: number): TData.TEnemy?
 end
 
 -- Brings `enemyData` on near the party now, with the loot of the wave being fought. Returns whether it came: not with
--- an event already running, at the cap, or with nobody standing.
+-- an event already running, at the cap with no wave body to take out, or with nobody standing.
 function EventsService.StartTreasure(enemyData: TData.TEnemy): boolean
 	local treasure = enemyData.Treasure
-	if active or Totem.IsRunning() or not treasure or not EnemiesService.HasRoom() then return false end
+	if active or Totem.IsRunning() or Hunt.IsRunning() or Meteor.IsRunning() or not treasure then return false end
 	local position = RoundService.PickSpawnPosition(Tune.SPAWN_MIN_STUDS, Tune.SPAWN_MAX_STUDS)
-	if not position then return false end
+	if not position or not RoundService.MakeRoom(1) then return false end
 
 	local round = math.max(RoundService.Round, 1)
 	local healthScale = RoundCore.GetSummonHealthScale(round, #Players:GetPlayers())
@@ -183,14 +188,32 @@ end
 -- Lets the Cursed Totem fall near the party now. Returns whether it did: not with an event already running, or with
 -- nobody standing or no floor for it.
 function EventsService.StartTotem(): boolean
-	if active or not Totem.Start() then return false end
+	if active or Hunt.IsRunning() or Meteor.IsRunning() or not Totem.Start() then return false end
 	lastKind = "Totem"
+	return true
+end
+
+-- Starts the treasure hunt near the party now. Returns whether it did: not with an event already running, or with
+-- nobody standing or too little floor for its mounds.
+function EventsService.StartHunt(): boolean
+	if active or Totem.IsRunning() or Meteor.IsRunning() or not Hunt.Start() then return false end
+	lastKind = "Hunt"
+	return true
+end
+
+-- Starts the meteor shower round the party now. Returns whether it did: not with an event already running, or with
+-- nobody standing.
+function EventsService.StartMeteor(): boolean
+	if active or Totem.IsRunning() or Hunt.IsRunning() or not Meteor.Start() then return false end
+	lastKind = "Meteor"
 	return true
 end
 
 -- Catches a player who came into the run up on an event running.
 function EventsService.SendState(player: Player)
 	Totem.SendState(player)
+	Hunt.SendState(player)
+	Meteor.SendState(player)
 	local treasure = active
 	if not treasure then return end
 	EnemiesService.ShowBodyToEveryone(treasure.InstanceId)
@@ -431,11 +454,21 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy, killer: 
 	payKill(treasure, dyingAt, killer)
 end)
 
--- The next event's kind: never the one before it, and no totem before its first wave.
+-- The next event's kind: any but the one before it (the hunt and the shower are one: both a walk out to dig at
+-- something), and none before its first wave (a treasure again when nothing else may come yet: the console brought
+-- one early).
 local function startNext(round: number): boolean
-	local isTotem = round >= Totem.FIRST_ROUND
-		and (lastKind == "Treasure" or (lastKind == "" and random:NextNumber() < 0.5))
-	if isTotem then return EventsService.StartTotem() end
+	table.clear(reusableKinds)
+	if lastKind ~= "Treasure" then table.insert(reusableKinds, "Treasure") end
+	if lastKind ~= "Totem" and round >= Totem.FIRST_ROUND then table.insert(reusableKinds, "Totem") end
+	local isDigLast = lastKind == "Hunt" or lastKind == "Meteor"
+	if not isDigLast and round >= Hunt.FIRST_ROUND then table.insert(reusableKinds, "Hunt") end
+	if not isDigLast and round >= Meteor.FIRST_ROUND then table.insert(reusableKinds, "Meteor") end
+	if #reusableKinds == 0 then table.insert(reusableKinds, "Treasure") end
+	local kind = reusableKinds[random:NextInteger(1, #reusableKinds)]
+	if kind == "Totem" then return EventsService.StartTotem() end
+	if kind == "Hunt" then return EventsService.StartHunt() end
+	if kind == "Meteor" then return EventsService.StartMeteor() end
 	local enemyData = pickTreasure(round)
 	return enemyData == nil or EventsService.StartTreasure(enemyData)
 end
@@ -453,8 +486,22 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	if running and running.GoneAt == math.huge and RoundCore.IsBossRound(round) then
 		dig(running, TimeCore.GameClock)
 	end
-	if RoundCore.IsBossRound(round) then Totem.Sink() end
-	if active or Totem.IsRunning() or pendingAt or round < nextRound or RoundCore.IsBossRound(round) then return end
+	if RoundCore.IsBossRound(round) then
+		Totem.Sink()
+		Hunt.Sink()
+		Meteor.Sink()
+	end
+	if
+		active
+		or Totem.IsRunning()
+		or Hunt.IsRunning()
+		or Meteor.IsRunning()
+		or pendingAt
+		or round < nextRound
+		or RoundCore.IsBossRound(round)
+	then
+		return
+	end
 	pendingAt = TimeCore.GameClock + random:NextNumber(Tune.DELAY_MIN, Tune.DELAY_MAX)
 	nextRound = round + random:NextInteger(Tune.GAP_MIN, Tune.GAP_MAX)
 end)
@@ -473,12 +520,20 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if RoundService.State == RoundService.ERoundState.Idle then
 		pendingAt = nil
 		Totem.Stop()
+		Hunt.Stop()
+		Meteor.Stop()
 		return
 	end
 
 	-- A boss coming anyway (its way's kills made while it stood): it sinks now, so the two never share the bar.
-	if RoundService.IsBossTime() and Totem.IsRunning() then Totem.Sink() end
+	if RoundService.IsBossTime() then
+		if Totem.IsRunning() then Totem.Sink() end
+		if Hunt.IsRunning() then Hunt.Sink() end
+		if Meteor.IsRunning() then Meteor.Sink() end
+	end
 	Totem.Step(dt, now)
+	Hunt.Step(now)
+	Meteor.Step(now)
 
 	local at = pendingAt
 	if at and now >= at then

@@ -3,8 +3,8 @@
 -- the breath it draws, a raise's pulse and bolts and the bodies it brings up glowing in its curse, its hits and
 -- cracks, its breaking or sinking, and what the boss bar (Bar) and the banners (OnFalling, OnEnded) show of it. The
 -- look is Utils/totemFx. Its model is ReplicatedStorage.Models.Events.CursedTotem (stood on the bottom of its bounds,
--- facing -Z; Assets/models/Events/CursedTotem, its Neon parts the glow it beats, a part `Crystal` and one `Shards`
--- floating), or a plain block until that is in; the server's body is a rig-less enemy (TEnemy.IsProp) that every gun
+-- facing -Z; Assets/models/Events/CursedTotem, pixel art, its appearances' emissive or its Neon parts the glow it
+-- beats, a part `Crystal` and one `Shards` floating), or a plain block until that is in; the server's body is a rig-less enemy (TEnemy.IsProp) that every gun
 -- and ability hits as any other.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -79,6 +79,19 @@ local Tune = table.freeze({
 	SINK_DEPTH = 19,
 	SINK_SHAKE = 0.14,
 	SINK_PUFF_EVERY = 0.18,
+	-- Its standing loop (TotemHum) fades in over HUM_FADE_IN as it lands and out over HUM_FADE_OUT as it breaks (over
+	-- the sink as it sinks); toward a raise its Volume swells by HUM_SWELL and its pitch rises by HUM_RISE (of 1, at a
+	-- full charge, on the charge squared as its glow).
+	HUM_FADE_IN = 0.5,
+	HUM_FADE_OUT = 0.25,
+	HUM_SWELL = 0.6,
+	HUM_RISE = 0.06,
+	-- The breath's cue (cut to GATHER_SECONDS, its pull peaking on the raise) is heard only within this long of the
+	-- breath's start: one joined late would peak after the raise.
+	BREATH_LATE = 0.1,
+	-- The warning's call is heard only with this long left before the landing (a player arriving mid-fall sees it
+	-- without its call, which the fall would cut short).
+	WARN_HEARD = 1.2,
 	-- A body it raised stays listed this long after its kill, so every Killed listener still finds it barren.
 	BARREN_HOLD = 1,
 	-- Its crystal (a part `Crystal`) floats over its skull on this axis (studs over its foot), bobbing this far this
@@ -106,7 +119,8 @@ local EOutcome = table.freeze({
 })
 
 -- Its model as drawn: the root every piece rides on a weld (only the root is placed), the box players stand against
--- once it is down, its glowing pieces (its Neon parts), its floating crystal and shards (placed off the root each
+-- once it is down, its glowing pieces (Neon parts, tinted by colour) and glowing appearances (tinted by their
+-- emissive: the pixel model's, the curse and the hollows it lights), its floating crystal and shards (placed off the root each
 -- frame, each with where it rests from the root, on an axis over the root bobbing this far, both grown with it), its
 -- fall's trail, and the colours its chunks are.
 type TModel = {
@@ -114,6 +128,7 @@ type TModel = {
 	Root: BasePart,
 	Collision: BasePart,
 	Glows: { BasePart },
+	GlowSurfaces: { SurfaceAppearance },
 	Floaters: { { Part: BasePart, Rest: CFrame, Turn: number } },
 	Axis: Vector3,
 	Bob: number,
@@ -133,12 +148,14 @@ type TState = {
 	-- Its body once down (0 until the server says), and whether it has landed as this client draws it.
 	InstanceId: number,
 	IsDown: boolean,
-	-- Game clock of its next raise and the seconds from the last one to it (its charge's span), and the os.clock its
-	-- landing was drawn at (its plant).
+	-- Game clock of its next raise and the seconds from the last one to it (its charge's span), and the time on
+	-- totemClock its landing was drawn at (its plant).
 	RaiseAt: number,
 	RaiseSpan: number,
 	LandedAt: number,
 	NextGatherAt: number,
+	-- The raise (its game clock) whose breath was heard, so the breath sounds once for each.
+	BreathFor: number,
 	-- Its jolt (studs, along a way) and how hot blows have left its glow (0 to 1).
 	Jolt: Vector3,
 	Heat: number,
@@ -146,7 +163,7 @@ type TState = {
 	Raised: number,
 	-- The cracks it has shown.
 	Cracks: number,
-	-- Sinking: the os.clock it started, the next puff; nil while it stands.
+	-- Sinking: the time on totemClock it started, the next puff; nil while it stands.
 	SinkFrom: number?,
 	NextPuffAt: number,
 }
@@ -190,9 +207,89 @@ local brood: { [number]: true } = {}
 -- Barren ids to let go of, each at an os.clock (BARREN_HOLD after its kill).
 local releaseAt: { [number]: number } = {}
 local lastFrameAt = os.clock()
+-- What it draws moves on this: real seconds at the match's scale, so a stopped match holds its plant, sinking, crystal
+-- and breath where they are.
+local totemClock = 0
+-- Its standing loop: the looped Sound PlayWorldNamed put on an Attachment at its middle, its Volume as the bank sets it,
+-- the totemClock it started at, once let go when its fade began and how long it takes, and the Volume and speed last
+-- written (written only when they change).
+type THum = {
+	Sound: Sound,
+	Volume: number,
+	StartedAt: number,
+	FadeFrom: number?,
+	FadeSeconds: number,
+	Written: number,
+	Speed: number,
+}
+local hum: THum? = nil
+-- Its charge toward the next raise (0 to 1), as its glow's: the loop swells and rises with it.
+local humCharge = 0
+local random = Random.new()
 
 local function play(name: string, at: Vector3)
 	SoundsCore.PlayWorldNamed(SOUND_GROUP, name, at)
+end
+
+-- A looped Sound never fires Ended: its loop's end destroys the Attachment PlayWorldNamed put it on.
+local function dropHum()
+	local current = hum
+	if not current then return end
+	hum = nil
+	local host: Instance = current.Sound.Parent or current.Sound
+	host:Destroy()
+end
+
+-- Its loop fading out over `seconds`.
+local function stopHum(seconds: number)
+	local current = hum
+	if not current or current.FadeFrom then return end
+	current.FadeFrom = totemClock
+	current.FadeSeconds = math.max(seconds, 1e-3)
+end
+
+-- Its loop from a random point of it, faded in at its middle (a last one still fading out goes at once).
+local function startHum(feet: Vector3)
+	dropHum()
+	local _, sound = SoundsCore.PlayWorldNamed(SOUND_GROUP, "TotemHum", feet + UP * totemFx.MIDDLE_UP)
+	if not sound then return end
+	hum = {
+		Sound = sound,
+		Volume = sound.Volume,
+		StartedAt = totemClock,
+		FadeFrom = nil,
+		FadeSeconds = 0,
+		Written = 0,
+		Speed = 1,
+	}
+	sound.Volume = 0
+	if sound.TimeLength > 0 then sound.TimePosition = random:NextNumber(0, sound.TimeLength) end
+end
+
+local function stepHum()
+	local current = hum
+	if not current then return end
+	local fadeFrom = current.FadeFrom
+	local share = if fadeFrom
+		then 1 - (totemClock - fadeFrom) / current.FadeSeconds
+		else math.min((totemClock - current.StartedAt) / Tune.HUM_FADE_IN, 1)
+	-- Only a fade out ends it: fading in, its first frame's share is 0 too.
+	if fadeFrom and share <= 0 then
+		dropHum()
+		return
+	end
+
+	local charge = humCharge * humCharge
+	local volume = current.Volume * share * (1 + Tune.HUM_SWELL * charge)
+	local speed = 1 + Tune.HUM_RISE * charge
+	if volume ~= current.Written then
+		current.Written = volume
+		current.Sound.Volume = volume
+	end
+	if speed ~= current.Speed then
+		current.Speed = speed
+		current.Sound.PlaybackSpeed = speed
+	end
 end
 
 local function shakeBy(at: Vector3, magnitude: number, seconds: number)
@@ -277,6 +374,7 @@ local function modelOf(): TModel
 	root.Parent = model
 
 	local glows: { BasePart } = {}
+	local glowSurfaces: { SurfaceAppearance } = {}
 	local floaters = {}
 	local colorsOf: { Color3 } = {}
 	for _, part in model:GetDescendants() do
@@ -297,6 +395,10 @@ local function modelOf(): TModel
 			part.Anchored = false
 			weldTo(root, part)
 		end
+		-- Free to write each beat: no Humanoid or skinned mesh here, so an emissive write rebuilds nothing.
+		local surface = part:FindFirstChildOfClass("SurfaceAppearance")
+		local mask = if surface then surface.EmissiveMaskContent.Uri else nil
+		if surface and mask and mask ~= "" then table.insert(glowSurfaces, surface) end
 		if part.Material == Enum.Material.Neon then
 			table.insert(glows, part)
 		elseif #colorsOf < 6 and not table.find(colorsOf, part.Color) then
@@ -324,6 +426,7 @@ local function modelOf(): TModel
 		Root = root,
 		Collision = collision,
 		Glows = glows,
+		GlowSurfaces = glowSurfaces,
 		Floaters = floaters,
 		Axis = Tune.CRYSTAL_AXIS * scale,
 		Bob = Tune.CRYSTAL_BOB * scale,
@@ -349,17 +452,20 @@ local function paintGlow(made: TModel, share: number)
 	for _, part in made.Glows do
 		part.Color = color
 	end
+	for _, surface in made.GlowSurfaces do
+		surface.EmissiveTint = color
+	end
 end
 
 -- Its crystal and shards where they float over the root now: bobbing on the crystal's axis, each turning its way
 -- round it.
-local function floatCrystal(made: TModel, real: number)
+local function floatCrystal(made: TModel, clock: number)
 	if #made.Floaters == 0 or made.Model.Parent == nil then return end
 	local back = CFrame.new(-made.Axis)
 	local axis = made.Root.CFrame * CFrame.new(made.Axis)
-		+ UP * made.Bob * math.sin(real * Tune.CRYSTAL_BOB_HZ * 2 * math.pi)
+		+ UP * made.Bob * math.sin(clock * Tune.CRYSTAL_BOB_HZ * 2 * math.pi)
 	for _, floater in made.Floaters do
-		floater.Part.CFrame = axis * CFrame.Angles(0, floater.Turn * real, 0) * back * floater.Rest
+		floater.Part.CFrame = axis * CFrame.Angles(0, floater.Turn * clock, 0) * back * floater.Rest
 	end
 end
 
@@ -420,6 +526,7 @@ local function newState(at: Vector3, radius: number, landsAt: number): TState
 		RaiseSpan = 1,
 		LandedAt = 0,
 		NextGatherAt = 0,
+		BreathFor = 0,
 		Jolt = Vector3.zero,
 		Heat = 0,
 		Raised = 0,
@@ -437,7 +544,7 @@ end
 -- Down as this client draws it: in its crater, its warning flashing out, the slam and the view's answer.
 local function land(current: TState)
 	current.IsDown = true
-	current.LandedAt = os.clock()
+	current.LandedAt = totemClock
 	local made = modelOf()
 	made.Trail.Enabled = false
 	made.Collision.CanCollide = true
@@ -454,6 +561,7 @@ local function land(current: TState)
 	end
 	totemFx.Land(current.At, current.Radius)
 	play("TotemLand", current.At)
+	startHum(current.At)
 	shakeBy(current.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS)
 	punchBy(current.At, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
 end
@@ -494,9 +602,9 @@ end
 
 -- Standing: planted in its crater after the landing, jolted by blows, its glow brightening toward a raise (lifted at
 -- one, heated by blows), its breath drawn before it.
-local function stepStanding(current: TState, now: number, real: number, dt: number)
+local function stepStanding(current: TState, now: number, clock: number, dt: number)
 	local made = modelOf()
-	local plant = real - current.LandedAt
+	local plant = clock - current.LandedAt
 	local depth = if plant < Tune.PLANT_SECONDS
 		then Tune.PLANT_DEPTH * math.sin(math.pi * plant / Tune.PLANT_SECONDS)
 		else 0
@@ -509,6 +617,7 @@ local function stepStanding(current: TState, now: number, real: number, dt: numb
 	local toRaise = current.RaiseAt - now
 	local charge = if current.RaiseAt == math.huge then 0 else 1 - math.clamp(toRaise / current.RaiseSpan, 0, 1)
 	totemFx.Stand(current.At, charge)
+	humCharge = charge
 	current.Heat *= math.exp(-Tune.HEAT_DECAY * dt)
 	current.Raised *= math.exp(-Tune.GLOW_RAISE_DECAY * dt)
 	local glow = Tune.GLOW_REST
@@ -516,22 +625,27 @@ local function stepStanding(current: TState, now: number, real: number, dt: numb
 		+ Tune.GLOW_RAISE * current.Raised
 	paintGlow(made, glow + (2 - glow) * Tune.HEAT_WHITE * current.Heat)
 
-	if toRaise > 0 and toRaise <= Tune.GATHER_SECONDS and real >= current.NextGatherAt then
-		current.NextGatherAt = real + Tune.GATHER_EVERY
+	if toRaise <= 0 or toRaise > Tune.GATHER_SECONDS then return end
+	if clock >= current.NextGatherAt then
+		current.NextGatherAt = clock + Tune.GATHER_EVERY
 		totemFx.Gather(current.At)
+	end
+	if current.BreathFor ~= current.RaiseAt and toRaise > Tune.GATHER_SECONDS - Tune.BREATH_LATE then
+		current.BreathFor = current.RaiseAt
+		play("TotemGather", current.At + UP * totemFx.TOP_UP)
 	end
 end
 
 -- Sinking back into the floor, curse and all: shaken, faster and faster, under by the end.
-local function stepSinking(current: TState, real: number)
+local function stepSinking(current: TState, clock: number)
 	local from = current.SinkFrom :: number
-	local u = math.clamp((real - from) / Tune.SINK_SECONDS, 0, 1)
+	local u = math.clamp((clock - from) / Tune.SINK_SECONDS, 0, 1)
 	local made = modelOf()
-	local wobble = Vector3.new(math.sin(real * 41) * Tune.SINK_SHAKE, 0, math.cos(real * 53) * Tune.SINK_SHAKE)
+	local wobble = Vector3.new(math.sin(clock * 41) * Tune.SINK_SHAKE, 0, math.cos(clock * 53) * Tune.SINK_SHAKE)
 	made.Root.CFrame = CFrame.new(current.At - UP * Tune.SINK_DEPTH * u * u + wobble) * current.Turn
 	paintGlow(made, 0.4 * (1 - u))
-	if real >= current.NextPuffAt and u < 0.85 then
-		current.NextPuffAt = real + Tune.SINK_PUFF_EVERY
+	if clock >= current.NextPuffAt and u < 0.85 then
+		current.NextPuffAt = clock + Tune.SINK_PUFF_EVERY
 		totemFx.SinkPuff(current.At)
 	end
 	if u < 1 then return end
@@ -542,6 +656,8 @@ end
 local function finish(outcome: number, at: Vector3)
 	local current = state
 	totemFx.Stand(nil, 0)
+	humCharge = 0
+	stopHum(if outcome == EOutcome.Sank then Tune.SINK_SECONDS else Tune.HUM_FADE_OUT)
 	forgetBrood(bar.InstanceId)
 	bar.Outcome = outcome
 	if outcome == EOutcome.Broken then bar.Health = 0 end
@@ -562,7 +678,7 @@ local function finish(outcome: number, at: Vector3)
 	elseif outcome == EOutcome.Sank then
 		-- Never seen down (it fell at the cap, or a boss came first): down at once, then under.
 		if not current.IsDown then land(current) end
-		current.SinkFrom = os.clock()
+		current.SinkFrom = totemClock
 		current.NextPuffAt = 0
 		local made = modelOf()
 		made.Collision.CanCollide = false
@@ -576,8 +692,9 @@ end
 
 local function step()
 	local real = os.clock()
-	local dt = math.min(real - lastFrameAt, 1 / 15)
+	local dt = math.min(real - lastFrameAt, 1 / 15) * TimeCore.TimeScale
 	lastFrameAt = real
+	totemClock += dt
 	local now = TimeCore.GameClock
 
 	local warning = landedWarning
@@ -589,16 +706,17 @@ local function step()
 	local current = state
 	if current then
 		if current.SinkFrom then
-			stepSinking(current, real)
+			stepSinking(current, totemClock)
 		elseif not current.IsDown then
 			stepFalling(current, now, dt)
 		else
-			stepStanding(current, now, real, dt)
+			stepStanding(current, now, totemClock, dt)
 		end
 	end
 
 	local made = drawn
-	if made then floatCrystal(made, real) end
+	if made then floatCrystal(made, totemClock) end
+	stepHum()
 
 	for instanceId, at in releaseAt do
 		if real < at then continue end
@@ -611,21 +729,34 @@ end
 
 -- ============================== The server's word
 
+-- Its next raise `raiseIn` game seconds off, or none while the server holds it full (a negative): no charge, breath or
+-- cue toward a raise that will not come.
+local function setRaise(current: TState, raiseIn: number)
+	if raiseIn < 0 then
+		current.RaiseAt = math.huge
+		return
+	end
+	current.RaiseAt = TimeCore.GameClock + raiseIn
+	current.RaiseSpan = math.max(raiseIn, 0.1)
+end
+
 -- Come into the run while it stood: drawn down where it stands, no landing.
 local function standing(at: Vector3): TState
 	local current = newState(at, 0, TimeCore.GameClock)
 	current.IsDown = true
-	current.LandedAt = os.clock() - Tune.PLANT_SECONDS
+	current.LandedAt = totemClock - Tune.PLANT_SECONDS
 	local made = modelOf()
 	made.Root.CFrame = CFrame.new(at) * current.Turn
 	made.Collision.CanCollide = true
 	made.Model.Parent = totemFx.Folder()
+	startHum(at)
 	return current
 end
 
 ServerNetworkEvents.TotemFalling.On(function(at: Vector3, radius: number, seconds: number)
 	local current = newState(at, radius, TimeCore.GameClock + seconds)
 	current.Warning = totemFx.NewWarning(radius)
+	if seconds >= Tune.WARN_HEARD then play("TotemWarn", at) end
 	TotemController.OnFalling:Fire(at)
 end)
 
@@ -633,8 +764,7 @@ ServerNetworkEvents.TotemLanded.On(function(instanceId: number, at: Vector3, rai
 	local falling = state
 	local current = if falling and not falling.SinkFrom then falling else standing(at)
 	current.InstanceId = instanceId
-	current.RaiseAt = TimeCore.GameClock + raiseIn
-	current.RaiseSpan = math.max(raiseIn, 0.1)
+	setRaise(current, raiseIn)
 	targetHits.Barren[instanceId] = true
 	bar.InstanceId = instanceId
 	bar.Health = 1
@@ -649,8 +779,9 @@ end)
 ServerNetworkEvents.TotemRaised.On(function(instanceId: number, ids: { number }, raiseIn: number)
 	local current = state
 	if not current or current.InstanceId ~= instanceId then return end
-	current.RaiseAt = TimeCore.GameClock + raiseIn
-	current.RaiseSpan = math.max(raiseIn, 0.1)
+	setRaise(current, raiseIn)
+	-- No bodies: only its next raise's time (it was held full, or nothing could come up).
+	if #ids == 0 then return end
 	local spots: { Vector3 } = {}
 	for _, id in ids do
 		brood[id] = true
@@ -733,6 +864,7 @@ TotemController.OnStart = function()
 		brood[bodyId] = nil
 		releaseAt[bodyId] = os.clock() + Tune.BARREN_HOLD
 		totemFx.CursePop(chest)
+		play("TotemCursePop", chest)
 	end)
 	RunService.PreRender:Connect(step)
 end

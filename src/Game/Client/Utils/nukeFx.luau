@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local nukeFx = {}
 
@@ -88,14 +89,20 @@ local pieces = thrownPieces.NewPool("NukePieces", Tune.PIECE_PARTS)
 pieces.Landed = thrownPieces.BrickLanded
 local kit: TKit? = nil
 local hasWarned = false
--- The blast rolling: the point on the floor it was set off at, the os.clock it started, its speed (studs a second),
--- how long it rolls, and how far it had reached on the last frame.
+-- Its own clock (real seconds at the match's scale, Step) and every emitter of its kit, run at that scale: a stopped
+-- match holds the front, the mushroom's beat, the light and every particle where they are, as the server holds the
+-- kills the front makes (EnemiesService's KillAll, on the game clock).
+local clock = 0
+local lastStepAt = -1
+local particles = scaledEmitters.New()
+-- The blast rolling: the point on the floor it was set off at, the time on its clock it started, its speed (studs a
+-- second), how long it rolls, and how far it had reached on the last frame.
 local frontOrigin: Vector3? = nil
 local frontStartedAt = 0
 local frontSpeed = 0
 local frontSeconds = 0
 local frontReach = 0
--- os.clock the mushroom's head goes off at and the light came on at, or 0.
+-- The time on its clock the mushroom's head goes off at and the light came on at, or 0.
 local capAt = 0
 local lightOnAt = 0
 
@@ -104,7 +111,9 @@ local function layersOf(template: Instance?): TLayers?
 	local attachment = template:Clone()
 	local emitters = {}
 	for _, child in attachment:GetChildren() do
-		if child:IsA("ParticleEmitter") then emitters[child.Name] = child end
+		if not child:IsA("ParticleEmitter") then continue end
+		emitters[child.Name] = child
+		scaledEmitters.Add(particles, child)
 	end
 
 	attachment.Parent = Workspace.Terrain
@@ -177,7 +186,7 @@ function nukeFx.Blast(origin: Vector3, speed: number, seconds: number)
 
 	local floor = sightCast(origin, Vector3.new(0, -Tune.FLOOR_SEARCH, 0))
 	local ground = if floor then floor.Position else origin
-	local now = os.clock()
+	local now = clock
 	local blast = found.Blast
 	blast.Attachment.CFrame = CFrame.new(ground + Vector3.new(0, Tune.LIFT, 0))
 	emit(blast, "Wash", 1)
@@ -268,13 +277,20 @@ local function stepFront(found: TKit, origin: Vector3, now: number)
 	end
 end
 
--- Once a frame: the mushroom's head when its beat comes, the light going out, the front, and the bricks in the air.
-function nukeFx.Step()
-	thrownPieces.Step(pieces)
+-- Once a frame, at `scale` (the match's clock, 1 with none): the mushroom's head when its beat comes, the light going
+-- out, the front, and the bricks in the air.
+function nukeFx.Step(scale: number?)
+	local real = os.clock()
+	if lastStepAt < 0 then lastStepAt = real end
+	local matchScale = scale or 1
+	clock += (real - lastStepAt) * matchScale
+	lastStepAt = real
+	scaledEmitters.Set(particles, matchScale)
+	thrownPieces.Step(pieces, matchScale)
 	local found = kit
 	if not found then return end
 
-	local now = os.clock()
+	local now = clock
 	if capAt > 0 and now >= capAt then
 		capAt = 0
 		local cap = found.Cap

@@ -9,6 +9,10 @@ The enemy painters, models and briefs named below live in `../BeACastleLord/Asse
 (`zombie_spitter.py`, `upscale_texture.py`, `cull_hidden.py`, `refs/BRIEF.md`, `refs/BRIEF2.md`); the rune stones in
 `../BeACastleLord/Assets/models/Drops/Runes/`.
 
+**Every model is pixelated** (the user's rule, 2026-12-10; Models.md's header): painted in sharp pixels, uploaded at its
+own size, sampled `Pixelated` in the game. Section 4's last four sub-headings (the Wooden Chest's and the Cursed Totem's
+variants, the meteor's crystal, the meteor) are the method for a model not built on the pixel grid.
+
 **Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
 new family (props, bosses) gets the same measurements first: never carry these numbers to it on trust.
@@ -266,7 +270,7 @@ whose colours were a flat map, given the weapons' paint with its shape untouched
 ### Depth painted from the model (the Cursed Totem's variant, 2026-12-10)
 
 `Assets/models/Events/CursedTotem/totem_pixel.py` (Models.md section 76): the chest's method on a pole of stacked
-rings with pieces carved on it and bone standing out of it. Shown, not picked yet.
+rings with pieces carved on it and bone standing out of it. Picked and in the game (2026-12-10).
 
 - **A picture a flat of a PIECE**: every face of a piece in one plane shares one picture, across its blocks, so a wall
   that runs on from one ring of the pole to the next has no lit row across it.
@@ -294,6 +298,63 @@ rings with pieces carved on it and bone standing out of it. Shown, not picked ye
   `#fffdf0 #fbf2da #f2e3c0 #e6d0a8 #d6ba92 #c09d7b #9a7462 #69484d`, the curse
   `#fff3f4 #ffc9d3 #ff8fa8 #ff5580 #f52f66 #cf1356 #9a0a48 #63073a`, a hollow as the curse lights it
   `#b3264f #84183f #5c1135 #3d0d2b #2a0b24`.
+
+### A cut gem in three colours on one mesh (the meteor's crystal, 2026-12-10)
+
+`Assets/models/Events/MeteorCrystal/crystal.py` (Models.md section 78): the totem's method on prisms that are built
+once and stood in many clusters. Round 1, not shown in the game yet.
+
+- **A facet is one tone by where it looks, worked out round the prism** (`gem`): the light is over the viewer's left
+  shoulder in the prism's own frame, and two sides that touch never share a tone (the darker of a tie goes a tone
+  down). A crown's facet is a tone lighter than the side under it; a table is the lightest thing on it.
+- **The body is the colour itself, not its light tones**: with the lit sides on tones 1 and 2 the whole cluster
+  washed out to white under the halo, and a renderer's own shade turned those pale tones grey. Lit sides start at tone
+  3 (the effects' own colour); tones 0 to 2 are for edges, tables, the top of a facet and the glint.
+- **Lighter toward its point and darker where it is set, each on a slanted line** (one pixel a row, turned the other
+  way on the next facet, so two facets make a chevron): a facet seen through the stone. One bar of shine two pixels
+  across on the lit sides; a thin second bar and a bar on every dark side read as stitching.
+- **A lit edge down every facet** (its left column two tones up) is what makes a cluster read as cut stone at 60
+  studs; its right column a tone down. **One glint a prism**, on the crown facet the light is most on: one on every
+  lit facet read as white blobs.
+- **A colourway is a ramp, so paint in tones and draw three times** (`pack`): a picture's place on the map is found
+  once and its tones drawn there in violet, pink and cyan. The glow map is the same for all three (what glows, by
+  tone).
+- **Rock is lit by what stands in it** (`paint_rock`): three steps of the crystal's colour out from each foot (1, 2
+  and 3 pixels: at 1.5, 3 and 4.6 it was a band round everything). **Under a foot is the stump it leaves**: a dark
+  break with a few bright chips and a lit rim, because the game takes prisms off; flooded with the light it was a flat
+  violet pool once the prism was mined.
+- **A face that is one tone is one pixel of map** (the rock's underside: every corner of it on that pixel).
+- **A broken stone's faces fill their pictures only if they are flat walls**: a hull of loose points is all
+  triangles, and a triangle's picture is half empty (Models.md 78: 19,000 pixels a rock against 10,000).
+- Ramps: violet `#ffffff #dcd0ff #c6a0ff #b06cff #9248f2 #7230d4 #5620aa #3c167e`, pink
+  `#ffffff #ffd0f2 #ffa2e6 #ff74da #ea4cc8 #c232b6 #94249c #6a1a7c`, cyan
+  `#ffffff #c4f6ff #90e8ff #5cd6ff #36b0f4 #2a88e0 #2a62c4 #2c449c`, the meteor's rock
+  `#a59aa0 #857a80 #6a5f66 #544a52 #433a43 #342c35 #272029 #1a151d`.
+
+### Rock cracked round a heart alight, in four colours on one mesh (the meteor, 2026-12-10)
+
+`Assets/models/Events/Meteor/meteor.py` (Models.md section 79): the crystal's method on plates of its rock round a
+heart. Uploaded and in the Game place (2026-12-10).
+
+- **A seam glows because its sides do** (the Boulder's rule): one row of dark rock at the skin, then the heart's
+  colour a tone hotter every row or two, each line between two tones stepping. Looked into, a seam is alight; the
+  skins stay dark.
+- **Every side wears ONE picture** (`strip`, `Sheet`): a side is a triangle, rows by depth, and the 72 of them were
+  29,818 pixels half empty. One strip of 38 x 44 holds them all, each side's top row its cut's foot. The four maps
+  are 256 x 144.
+- **What glows is the colour itself** (tone 3), a tone hotter only along the heart's edges: with the pale tones on a
+  seam's floor it came out khaki under a renderer's shade (the crystal's lesson again).
+- **The heart's light on the rock is two rows of a cut edge by the seam, the upper one broken into dashes**: whole,
+  it was a brown frame round every plate.
+- **Nothing alight in the middle of a skin**: a small glowing crack on every plate read as a row of lightning
+  signs. A skin is quiet: its upper left edge lit, its lower right in shade, a crack, a pit or two (a pit is its
+  upper left wall dark and its lower right lit).
+- **A cut edge's tone is where it looks in its plate's own frame**, no two that touch the same, the darkest stopped
+  at tone 5 (at 6 a plate had a black bar along its lower edge).
+- **A map shared by layouts marks nothing a layout owns**: a prism's foot marked on the heart was a dark patch in
+  the plain meteor's open pool.
+- Ramps: fire `#ffffff #fff2bc #ffd060 #ff9224 #f0641a #d03c10 #962210 #5c1a0e` (tone 3 the effects' own); the
+  crystal's three and the meteor's rock are the sub-heading above's.
 
 ## 5. Measuring a model (the scripts that produced this)
 

@@ -15,6 +15,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
+local AOIService = require(script.Parent.AOIService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -57,6 +58,9 @@ local Tune = table.freeze({
 	SPAWN_TRIES = 6,
 	-- The HUD's enemies-left count goes out at most this often; a volley that kills thirty is one message.
 	REMAINING_INTERVAL = 0.1,
+	-- A body taken out for an event's room (MakeRoom) is best this far from every standing player: one just behind a
+	-- player is missed even unseen.
+	RECYCLE_CLEAR_STUDS = 30,
 })
 
 local ERoundState = table.freeze({
@@ -139,6 +143,11 @@ local spawnAccumulator = 0
 local random = Random.new()
 local reusableRoots: { BasePart } = {}
 local reusableRootIds: { number } = {}
+-- MakeRoom's candidates, each one's tier and its squared distance to the nearest standing player, at one index.
+local reusableRecycled: { jecs.Entity<any> } = {}
+local reusableTiers: { number } = {}
+local reusableDistancesSq: { number } = {}
+local reusableRootPositions: { vector } = {}
 local sentRemaining = 0
 local nextRemainingAt = 0
 -- Oldest first, and the kills counted since the last round was reached (OnRoundKilled).
@@ -456,6 +465,73 @@ end
 -- come on (an event's): nil with nobody standing or no floor found.
 function RoundService.PickSpawnPosition(minRadius: number, maxRadius: number): vector?
 	return pickSpawnPosition(minRadius, maxRadius)
+end
+
+-- Room for `count` more bodies now, for an event (PlanEvents.md section 10): past the cap, wave bodies are taken out
+-- (no death, no pay, no kill counted) and put back in their wave's queue, to come on again later from its ring. At the
+-- cap there are always wave bodies, so it always takes one; never a boss. Best first: one no client holds and far from
+-- every player, then one out of every camera and far, then any other, and last one winding up a blow (its warning is
+-- on the floor); the farthest first within each. Returns whether `count` bodies fit now (false only with no wave body
+-- alive: a console horde).
+function RoundService.MakeRoom(count: number): boolean
+	local missing = EnemiesService.GetCount() + count - EnemiesService.MAX_ALIVE
+	if missing <= 0 then return true end
+
+	table.clear(reusableRootPositions)
+	for _, rootPart in CharactersQuery do
+		reusableRootPositions[#reusableRootPositions + 1] = rootPart.Position
+	end
+	local clearSq = Tune.RECYCLE_CLEAR_STUDS * Tune.RECYCLE_CLEAR_STUDS
+
+	local found = 0
+	for enemyEntity in roundOf do
+		if bosses[enemyEntity] then continue end
+		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+		if not instanceId or not position or not enemyData then continue end
+		local nearestSq = math.huge
+		for _, rootPosition in reusableRootPositions do
+			local offset = position - rootPosition
+			nearestSq = math.min(nearestSq, vector.dot(offset, offset))
+		end
+		local isFar = nearestSq >= clearSq
+		local tier = 1
+		if (EnemyWorld:get(enemyEntity, Components.AttackWindup) or 0) > 0 then
+			tier = 0
+		elseif isFar and not AOIService.IsShown(instanceId) then
+			tier = 3
+		elseif isFar then
+			local view = EnemiesCore.ViewSphere(enemyData)
+			if not AOIService.IsSeen(instanceId, position.x, position.y + view.x, position.z, view.y) then tier = 2 end
+		end
+		found += 1
+		reusableRecycled[found] = enemyEntity
+		reusableTiers[found] = tier
+		reusableDistancesSq[found] = nearestSq
+	end
+
+	-- A pick of the best each time, not a sort: an event asks for one to a few of up to 255.
+	for _ = 1, math.min(missing, found) do
+		local best, bestTier, bestSq = 0, -1, -1
+		for i = 1, found do
+			local tier, distanceSq = reusableTiers[i], reusableDistancesSq[i]
+			if tier > bestTier or (tier == bestTier and distanceSq > bestSq) then
+				best, bestTier, bestSq = i, tier, distanceSq
+			end
+		end
+		-- Taken: under every tier, so the next pick passes it.
+		reusableTiers[best] = -2
+		local enemyEntity = reusableRecycled[best]
+		local open = roundOf[enemyEntity]
+		-- Off the round before the removal, so OnEnemyRemoving counts no kill: the body is owed again, not gone.
+		roundOf[enemyEntity] = nil
+		open.Alive -= 1
+		open.ToSpawn += 1
+		EnemiesService.Remove(enemyEntity, true)
+	end
+
+	return EnemiesService.GetCount() + count <= EnemiesService.MAX_ALIVE
 end
 
 local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)

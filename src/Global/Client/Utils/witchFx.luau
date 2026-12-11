@@ -175,7 +175,6 @@ local calls: fxLater.TCalls = {}
 local lights: { TLight } = {}
 local hearts: { THeart } = {}
 local spareHearts: { BillboardGui } = {}
-local pixelated: { [Instance]: true } = setmetatable({}, { __mode = "k" }) :: any
 local partsFolder: Folder? = nil
 local steppedAt = -1
 local random = Random.new()
@@ -637,13 +636,6 @@ function witchFx.Model(name: string): Model?
 	local witch = if models then models:FindFirstChild("Witch") else nil
 	local source = if witch then witch:FindFirstChild(name) else nil
 	if not source or not source:IsA("Model") then return nil end
-	-- Switched once on the model every copy is cloned from.
-	if not pixelated[source] then
-		pixelated[source] = true
-		for _, descendant in source:GetDescendants() do
-			if descendant:IsA("SurfaceAppearance") then descendant.ResampleMode = Enum.ResamplerMode.Pixelated end
-		end
-	end
 	local model = source:Clone()
 	for _, descendant in model:GetDescendants() do
 		if not descendant:IsA("BasePart") then continue end

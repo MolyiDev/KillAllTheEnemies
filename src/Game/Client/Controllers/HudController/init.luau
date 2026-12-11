@@ -29,6 +29,8 @@ local UpgradePickController = require(script.Parent.UpgradePickController)
 local RestController = require(script.Parent.RestController)
 local TreasureController = require(script.Parent.TreasureController)
 local TotemController = require(script.Parent.TotemController)
+local TreasureHuntController = require(script.Parent.TreasureHuntController)
+local MeteorController = require(script.Parent.MeteorController)
 local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
@@ -65,6 +67,7 @@ local Down = require(script.Down)
 local HealthUpgrade = require(script.HealthUpgrade)
 local Gold = require(script.Gold)
 local Hotbar = require(script.Hotbar)
+local HuntPanel = require(script.HuntPanel)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Items = require(script.Items)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -306,6 +309,18 @@ local state: Types.THudState = {
 		At = source(-math.huge),
 		LeftAt = source(-math.huge),
 		FromBar = source(false),
+	},
+	Hunt = {
+		At = source(-math.huge),
+		EndedAt = source(-math.huge),
+		Outcome = source(-1),
+		Chests = source(0),
+		Found = source(0),
+		FoundAt = source(-math.huge),
+		Left = source(0),
+		DugAt = source(-math.huge),
+		Seconds = source(0),
+		TickAt = source(-math.huge),
 	},
 	GoldPack = {
 		Amount = source(0),
@@ -686,8 +701,31 @@ local function seeTotem()
 		and totem.Outcome ~= TotemController.EOutcome.Gone
 end
 
+-- The treasure hunt's panel (HuntPanel), from TreasureHuntController.Bar: each change stamped for its gesture. Its
+-- landing and end are stamped by the controller's signals.
+local function updateHunt(now: number)
+	local hunt = TreasureHuntController.Bar
+	local panel = state.Hunt
+	if not hunt.IsUp or hunt.Outcome >= 0 then return end
+	if hunt.Chests ~= panel.Chests() then panel.Chests(hunt.Chests) end
+	if hunt.Found ~= panel.Found() then
+		if hunt.Found > panel.Found() then stamp(panel.FoundAt, now) end
+		panel.Found(hunt.Found)
+	end
+	local left = math.max(hunt.Mounds - hunt.Dug, 0)
+	if left ~= panel.Left() then
+		if left < panel.Left() then stamp(panel.DugAt, now) end
+		panel.Left(left)
+	end
+	local seconds = math.max(math.ceil(hunt.EndsAt - TimeCore.GameClock), 0)
+	if seconds ~= panel.Seconds() then
+		stamp(panel.TickAt, now)
+		panel.Seconds(seconds)
+	end
+end
+
 -- The boss's bar, from what the server last said about the boss up, or the event body running (a treasure, the
--- totem).
+-- totem; the hunt has its own panel).
 local function updateBoss(now: number, dt: number)
 	local data = ENEMIES[MatchController.BossDataId]
 	local maxHealth = MatchController.BossMaxHealth
@@ -1234,6 +1272,7 @@ local function update(dt: number)
 	updateTopbarRoom()
 	updateRound(now, gameNow)
 	updateBoss(now, dt)
+	updateHunt(now)
 	updateWallet(now, dt)
 	updateVital(now)
 	updateHealth(now, dt)
@@ -1455,15 +1494,17 @@ local function padWindow(layer: string, name: string): () -> GuiObject?
 end
 
 -- Puts the banner up: `name` used the item `kind` ("Nuke" or "Heal") or came in ("Joined"), or a treasure body's
--- moment ("GoldOn", "GemDown", ...: `name` is the body's); `count` is the bodies a nuke kills or the loot paid.
-local function announce(kind: string, name: string, count: number)
+-- moment ("GoldOn", "GemDown", ...: `name` is the body's); `count` is the bodies a nuke kills or the loot paid. It lands
+-- `after` seconds from now (none: at once).
+local function announce(kind: string, name: string, count: number, after: number?)
 	local now = UiClock.Now()
-	stir(now + Announce.SECONDS)
+	local at = now + (after or 0)
+	stir(at + Announce.SECONDS)
 	vide.batch(function()
 		state.Announce.Kind(kind)
 		state.Announce.Name(name)
 		state.Announce.Count(count)
-		state.Announce.At(now)
+		state.Announce.At(at)
 		state.Announce.LeftAt(-math.huge)
 		state.Announce.FromBar(false)
 		state.Now(now)
@@ -1550,6 +1591,58 @@ TotemController.OnEnded:Connect(function(outcome: number, paid: number)
 	elseif outcome == TotemController.EOutcome.Sank then
 		announceEventEnd("TotemGone", "CURSED TOTEM", 0)
 	end
+end)
+
+-- The treasure hunt: its panel lands (it is its own announcement) and stays; over, it stamps how it went and leaves,
+-- and the closing banner lands in its place (this player's Gold from its chests counted up, or nothing for a player who
+-- dug none). A run ending takes it away at once.
+TreasureHuntController.OnStarted:Connect(function()
+	local now = UiClock.Now()
+	local hunt = TreasureHuntController.Bar
+	local panel = state.Hunt
+	stir(now + HuntPanel.MOTION_SECONDS)
+	vide.batch(function()
+		panel.At(now)
+		panel.EndedAt(-math.huge)
+		panel.Outcome(-1)
+		panel.Chests(hunt.Chests)
+		panel.Found(hunt.Found)
+		panel.FoundAt(-math.huge)
+		panel.Left(math.max(hunt.Mounds - hunt.Dug, 0))
+		panel.DugAt(-math.huge)
+		panel.Seconds(math.max(math.ceil(hunt.EndsAt - TimeCore.GameClock), 0))
+		panel.TickAt(-math.huge)
+		state.Now(now)
+	end)
+end)
+
+TreasureHuntController.OnEnded:Connect(function(outcome: number, gold: number)
+	local now = UiClock.Now()
+	local panel = state.Hunt
+	local isGone = outcome == TreasureHuntController.EOutcome.Gone
+	stir(now + HuntPanel.LEAVE_SECONDS)
+	vide.batch(function()
+		panel.Outcome(outcome)
+		panel.EndedAt(if isGone then now - HuntPanel.LEAVE_SECONDS else now)
+		state.Now(now)
+	end)
+	if isGone then return end
+	local kind = if gold > 0
+		then "HuntDone"
+		elseif outcome == TreasureHuntController.EOutcome.AllFound then "HuntNone"
+		else "HuntGone"
+	announce(kind, "TREASURE HUNT", gold, HuntPanel.LEAVE_SECONDS)
+end)
+
+-- The meteor shower: its banner as it starts, and as it ends this player's Gold from its crystals counted up, or
+-- nothing for a player who mined none (a run ending says nothing).
+MeteorController.OnStarted:Connect(function()
+	announce("MeteorOn", "METEOR SHOWER!", 0)
+end)
+
+MeteorController.OnEnded:Connect(function(outcome: number, gold: number)
+	if outcome == MeteorController.EOutcome.Gone then return end
+	announce(if gold > 0 then "MeteorDone" else "MeteorNone", "METEOR SHOWER", gold)
 end)
 
 MatchController.OnHealedAll:Connect(function(buyer: Player)
@@ -1729,7 +1822,8 @@ HudController.OnStart = function()
 		-- written (hudRoot).
 		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(state, actions)
 		local items = Items.Build(state, actions)
-		local announceBanner = Announce.Build(state, eventBarDrop, barBottom, clearOfSquare)
+		local huntPanel, huntBottom = HuntPanel.Build(state, barBottom, clearOfSquare)
+		local announceBanner = Announce.Build(state, eventBarDrop, huntBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(state, actions)
 		local abilitySlots, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
@@ -1789,12 +1883,13 @@ HudController.OnStart = function()
 				),
 			}),
 			live,
-			hudRoot(
-				"HudTop",
-				HUD_DISPLAY_ORDERS.Top,
-				{ stepsAside("Banners", { announceBanner }), weaponUpgrade, healthUpgrade, questToast, results },
-				{ if flight then flight.Layer else nil }
-			),
+			hudRoot("HudTop", HUD_DISPLAY_ORDERS.Top, {
+				stepsAside("Banners", { huntPanel, announceBanner }),
+				weaponUpgrade,
+				healthUpgrade,
+				questToast,
+				results,
+			}, { if flight then flight.Layer else nil }),
 			hudRoot("HudSquad", HUD_DISPLAY_ORDERS.Squad, { squad }, nil, isSquadUp),
 			Overlays.Vignette(state),
 			Overlays.Shock(state),

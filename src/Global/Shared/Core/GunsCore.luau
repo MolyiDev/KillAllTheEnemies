@@ -190,8 +190,6 @@ export type TLobCast = (from: Vector3, offset: Vector3) -> (number?, RaycastResu
 -- Every gun by its Tool's name, each of its looks too, and each gun's looks by the skin's Name.
 local byName: { [string]: TData.TGun } = {}
 local skinned: { [TData.TGun]: { [string]: TData.TGun } } = {}
--- The pixel art models already switched to Pixelated (GetModel). Weak: a model Rojo replaces is done again.
-local sharpened: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- What a gun's Tool is called (buildGunTool): the gun's Name, with its look's when it is held in one, so every
 -- client finds the model's own grips and kit from the Tool alone (FromToolName).
@@ -232,21 +230,13 @@ function GunsCore.Look(gun: TData.TGun, look: number): TData.TGun
 end
 
 -- A model sits in the folder named for its gun's rarity: ReplicatedStorage.Models.Guns.<Rarity>.<ModelName>.
--- A pixel art model's SurfaceAppearances are switched to Pixelated here, on the model every copy is cloned from (the
--- Tool, the first-person copy, the back gun, the pictures). The files carry it too since 2026-12-01 (lune 0.11.2).
+-- A pixel art model's sharp pixels are its file's (Pixelated, written by its builder).
 function GunsCore.GetModel(gun: TData.TGun): Model?
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local guns = if models then models:FindFirstChild("Guns") else nil
 	local folder = if guns then guns:FindFirstChild(gun.Rarity) else nil
 	local model = if folder then folder:FindFirstChild(gun.ModelName) else nil
 	if not model or not model:IsA("Model") then return nil end
-	if not gun.IsPixelArt or sharpened[model] then return model end
-
-	sharpened[model] = true
-	for _, descendant in model:GetDescendants() do
-		if descendant:IsA("SurfaceAppearance") then descendant.ResampleMode = Enum.ResamplerMode.Pixelated end
-	end
-
 	return model
 end
 

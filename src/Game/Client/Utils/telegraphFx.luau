@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local Effects = ReplicatedStorage:WaitForChild("Effects")
 
@@ -117,9 +118,12 @@ local hasWarned = false
 local lights: { TLight } = {}
 local nextLight = 1
 local dustColors: { [number]: ColorSequence } = {}
--- Read once a frame (BeginFrame).
+-- Read once a frame (BeginFrame). `now` is its own clock: real seconds at the enemies' scale, at which every copy's
+-- emitters run too, so a stopped match holds its lights, bricks and pixels where they are, as it holds the warnings.
 local cameraPosition = Vector3.zero
 local now = 0
+local lastFrameAt = -1
+local particles = scaledEmitters.New()
 local emitsLeft = 0
 local landsLeft = 0
 
@@ -174,7 +178,9 @@ local function newCopy(pool: TPool): TCopy
 	local attachment = pool.Template:Clone()
 	local emitters = {}
 	for _, child in attachment:GetChildren() do
-		if child:IsA("ParticleEmitter") then emitters[child.Name] = child end
+		if not child:IsA("ParticleEmitter") then continue end
+		emitters[child.Name] = child
+		scaledEmitters.Add(particles, child)
 	end
 
 	local recolored = RECOLORED[attachment.Name]
@@ -401,13 +407,18 @@ function telegraphFx.Bricks(points: { Vector3 }, floors: { number }, colors: { C
 	end
 end
 
--- At the top of the frame: the camera, this frame's budgets, the pieces in the air and the lights fading.
-function telegraphFx.BeginFrame()
+-- At the top of the frame, at `scale` (the enemies' clock): the camera, this frame's budgets, the pieces in the air
+-- and the lights fading.
+function telegraphFx.BeginFrame(scale: number)
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
-	now = os.clock()
+	local real = os.clock()
+	if lastFrameAt < 0 then lastFrameAt = real end
+	now += (real - lastFrameAt) * scale
+	lastFrameAt = real
+	scaledEmitters.Set(particles, scale)
 	emitsLeft = Tune.EMITS_PER_FRAME
 	landsLeft = Tune.LANDS_PER_FRAME
-	thrownPieces.Step(pieces)
+	thrownPieces.Step(pieces, scale)
 
 	for _, slot in lights do
 		local light = slot.Light

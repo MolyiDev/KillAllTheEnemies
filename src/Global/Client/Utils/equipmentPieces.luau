@@ -86,12 +86,9 @@ export type TPiece = {
 local equipmentPieces = {}
 
 -- A fresh copy of each of `item`'s accessories (a piece, or one of its looks: EquipmentCore.Look), unparented; empty
--- when its model is missing (warned once). The model's SurfaceAppearances are switched to Pixelated here, on the
--- folder every copy is cloned from. The file carries it too since 2026-12-01 (lune 0.11.2); written in by hand
--- before that, it left every MeshPart Rojo synced a blank box.
+-- when its model is missing (warned once). Its pixels are sharp from the model file (Pixelated, written by
+-- build_models.luau).
 local warned: { [string]: boolean } = {}
--- Weak: a folder Rojo replaces is done again.
-local sharpened: { [Instance]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 function equipmentPieces.Clone(item: TData.TEquipment): { Accessory }
 	return equipmentPieces.CloneModel(item.ModelName)
 end
@@ -108,13 +105,6 @@ function equipmentPieces.CloneModel(modelName: string): { Accessory }
 			warn(`[equipmentPieces] no ReplicatedStorage.Models.Equipment.{modelName}`)
 		end
 		return {}
-	end
-
-	if not sharpened[folder] then
-		sharpened[folder] = true
-		for _, descendant in folder:GetDescendants() do
-			if descendant:IsA("SurfaceAppearance") then descendant.ResampleMode = Enum.ResamplerMode.Pixelated end
-		end
 	end
 
 	local copies = {}

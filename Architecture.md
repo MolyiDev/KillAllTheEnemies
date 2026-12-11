@@ -21,6 +21,13 @@ PlanEvents.md section 6. Today the **treasure bodies** (`TEnemy.Treasure`: the G
 plan's Thief and Golden Monster in one, and the **Cursed Totem** (`EventsService/Totem`, below). One event at a time,
 never the same kind twice in a row (`init.luau`'s `startNext`: the totem from its `FIRST_ROUND`, 6).
 
+- **Room at the cap** (PlanEvents.md section 10): every event body asks `RoundService.MakeRoom(count)` before it
+  spawns. Past the cap it takes wave bodies out with no death (`EnemiesService.Remove`: no pay, no kill counted) and
+  puts each back in its wave's `ToSpawn`, so the wave still owes it. It always takes one (the wave's own bodies, never
+  a boss), best first by tier: no client holds it (`AOIService.IsShown`) and 30+ studs from every standing player;
+  out of every camera that holds it (`AOIService.IsSeen`, at any distance) and 30+ studs off; any other, farthest
+  first; last, one winding up a blow (`AttackWindup > 0`). A meteor with no loot needs no slot.
+
 - **When**: from wave 4, every 2 or 3 waves, 6 to 11 game seconds into the wave; a Gem Zombie one time in four from
   its `IntroRound` (6). One at a time (`StartTreasure` refuses a second). Console: `event gold|gem`
   (`EventsService.StartTreasure`).
@@ -80,7 +87,9 @@ floor, make a crater and then it spawns enemies that are stronger, those enemies
   (`Events.TotemFalling`); the landing hurts a standing player within 11 studs (24 times the wave's damage scale, no
   enemy as its source) and throws the monsters within 18 out and up. Then a raise 2.2 s after landing and every 4.5 s:
   2 of the wave's draw (+1 a player) on its own floor 7 to 13 studs round it (inside its magic circle), at 1.6 times the wave's health, 1.4 its
-  damage and 1.15 its speed, while fewer than 6 (+2 a player) stand; each shown to everyone (`ShowBodyToEveryone`) and
+  damage and 1.15 its speed, while fewer than 6 (+2 a player) stand. Full, it holds uncharged (`TotemRaised` with no
+  bodies and a negative time, so no client draws a charge, breath or cue toward a raise that will not come) until one of
+  them goes, then charges a whole 4.5 s; each shown to everyone (`ShowBodyToEveryone`) and
   out of the cap. Broken, sunk after 60 s, or sunk as a boss's wave starts or a boss comes: its monsters crumble
   nearest first over 0.3 s (killed by nobody, overkill). Console: `event totem`.
 - **The client** (`TotemController`, look in `Client/Utils/totemFx`, VFX.md 85): its model from
@@ -92,8 +101,116 @@ floor, make a crater and then it spawns enemies that are stronger, those enemies
   the tag CURSE, then BROKEN! or SANK (`Types.TEventLook`), drawn with a treasure's seconds (before it sinks), cuts and
   YOUR LOOT for its prize; its Gold thrown out of it as a treasure's jackpot is (`CoinsController.Throw`); and the
   banners `TotemOn`, `TotemDown` (its Gold counted), `TotemNone`, `TotemGone`. Its
-  cues (`TotemFall`, `TotemLand`, `TotemRaise`, `TotemCrack`, `TotemBreak`, `TotemSink` under `Sounds.Events`) are
-  silent until a sound round makes them.
+  cues under `Sounds.Events` (`TotemWarn`, `TotemFall`, `TotemLand`, `TotemHum` (looped, swelling and rising toward a
+  raise), `TotemGather`, `TotemRaise`, `TotemCrack`, `TotemBreak`, `TotemSink`, `TotemCursePop`, and its data's own
+  `TotemHit` in place of the zombies' hit) shipped (`Assets/sounds/Review/Totem`, every d).
+
+**The treasure hunt** (`EventsService/Hunt.luau`, the user's 2026-12-10: "dirt piles are stacked in the ground and the
+player needs to find the ones with chests ... 1 chest per player ... shooting a dirt pile makes its health go down and
+make it tinier until its cleared and reveals the chest ... The player needs to be at a certain distance"):
+
+- **When**: one of the three kinds `startNext` draws (never the last one's), from its `FIRST_ROUND` (5). Console:
+  `event hunt` (`EventsService.StartHunt`).
+- **Its mounds**: 3 and 3 a player (at most 21), a Wooden Chest under one a player (shuffled), **scattered over the
+  whole map** (the user, 2026-12-10: "it should feel like a treasure hunt, right now I don't need to find anything"):
+  each spot the farthest from those already picked of 12 nav nodes drawn at random (best-candidate sampling), on a
+  floor some player's field reaches, level 5.5 studs every way, with nothing of the map in a 13 x 5 x 13 box over it
+  (a wall thinner than a nav cell falls between the grid's rays: a mound rose inside one), 16 from each other and from
+  every player; off a nav
+  grid, on a ring 16 to 60 studs round a player. They rise **one every 0.4 s** (a hunt builds up instead of landing at
+  once). Each is an enemy with no rig (`TEnemy.IsProp`: DirtMound's data, 170
+  health on a boss summon's scale, a 9 x 6.5 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`, shown
+  to everyone, out of the wave's budget. Its foot (a 4.5-stud circle, `EventsService/Foot`) is a wall on the nav grid
+  while it stands, as the totem's is: with only the crowd's gap keeping monsters off it, every field ran through it
+  and the crowd jammed against it (the user, 2026-12-10). Nothing throws monsters off a mound's spot as it rises, so
+  one stood on waits and the next clear spot rises first (walled in, a monster would be seen walking out through it). Players walk
+  through it (a mound to stand on would be a perch, Maps.md).
+- **Dug only from near** (`TEnemy.HitReach`, 24 flat studs): `EnemiesService.Damage` and its volleys refuse a blow
+  whose player stands farther (or nobody's) and fire `OnOutOfReach`; the hunt tells that player (`Events.HuntTooFar`,
+  at most every 0.4 s a mound). A direct `Kill` (the Nuke All, an execute) is not checked: it digs the mound for its
+  killer.
+- **Steps**: a quarter of its health each (`Events.HuntStep`, telling from the first whether a chest is under it);
+  dug out (its kill, `Events.HuntDug`), its chest opens 1.3 s later and pays (`Events.HuntOpened`, already credited):
+  one player's part of the Gold Zombie's jackpot for the wave and party (`RoundCore.GetTreasurePot` over the chests)
+  and half a Gem Zombie's in Gems (`AddGameplayGems`), each split by the damage dealt that mound (`Split.ByDamage`).
+- **Its end** (`Events.HuntEnded`, each player's Gold and Gems from it): every chest found and opened, 90 s from its
+  start, a boss's wave or a boss coming (the mounds left sink), or the run ending (gone; a chest already dug still
+  pays).
+- **Coins while digging** (the user, 2026-12-10: "so the players still feel rewarded for clearing a full pile and they
+  don't leave it mid-way"): each step and the digging out throw 1 to 3 coins (at random) to the player whose blow made
+  it, each a basic zombie's kill Gold at the wave (`RoundCore.GetKillGold`), credited at once (`Events.HuntCoins`,
+  drawn as a handful off the mound's top, `CoinsController.Throw`'s count): about 8 coins a mound.
+- **Multiplayer**: every player digs every mound the whole hunt, one who already has a chest too; each chest's loot is
+  split by the damage dealt its own mound, so a fast player can take more than one and a player who dug none gets
+  nothing (`HuntNone`).
+- **The client** (`TreasureHuntController`; the mounds, patches and chests are `Client/Utils/huntPieces`, the effects
+  `huntFx`, filmed by `Assets/effects/hunt/preview.sh`): each mound stud Parts (the plaza's stud Texture, greyed
+  browns: the arena's ColorCorrection saturates) in a low, wide heap of lumps off each other's middles and tipped every
+  way, clods and two stones round its foot (five centred tiers read as dung, the user), standing on a patch of dug earth
+  (a Decal, `Assets/effects/hunt/dirt_patch.py`, grown in with it and left lying 5 s where it was dug), built a layer
+  at a time out of the floor, squashed and tipped by each
+  blow and shrinking with the health it has, a layer blown off at each step in stud bricks (`thrownPieces`), a glint
+  off one still to dig every 0.18 s; the chest (`ReplicatedStorage.Models.Events.WoodenChest`, Models.md 77, a Motor6D
+  a bone turned by `Transform`) buried under it, its gold light leaking out at the first step it is told, up a notch at
+  each, whole once dug, rattling, then popping open on the chest film's springs with its Gold and Gems fountaining to
+  each taker (`CoinsController.Throw`) and their figures over it, standing 3.4 s and sinking. A blow from too far shows
+  `DamageNumbersController.ShowWord` (TOO FAR! / GET CLOSER! / MOVE IN!) and flashes its reach as a gold square on the
+  floor (never the warnings' pink); an empty mound says EMPTY!. **No bar** (the user: "no need to have a healthbar on
+  this one, just a custom announcement with the piles of dirt that are left and the timer"): its own panel
+  (`HudController/HuntPanel`, from `TreasureHuntController.Bar`) stands in the banners' place the whole hunt, a chest
+  each lit as found, PILES LEFT and TIME LEFT (red and ticking over the last 10 s); at the end it stamps ALL FOUND! or
+  TIME UP and leaves, and the closing banner (`HuntDone` with its Gold counted, `HuntNone`, `HuntGone`) lands where it
+  stood. Its cues under `Sounds.Events` (`HuntRise`,
+  `MoundHit` (its data's), `HuntStep`, `HuntReveal`, `HuntChestRise`, `HuntDig`, `HuntEmpty`, `HuntChestOpen`,
+  `HuntTooFar`, `HuntSink`) are silent until a sound round ships them.
+
+**The meteor shower** (`EventsService/Meteor.luau`, PlanEvents.md section 6 item 7, the user's 2026-12-10: "a meteorite
+rain that leave crystals on the floor and on shooted they give gems and coins ... the crystals also start shining a lot
+and then they explode and damage"; its fall after a reference clip's meteor strike, in the house look):
+
+- **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (5); **it and the hunt count as one kind** for
+  "never twice in a row" (both a walk out to dig at something). Console: `event meteor` (`EventsService.StartMeteor`).
+- **Its meteors**: 9 and 3 a player (at most 22), one every 0.5 to 1.05 s, all out of one side of the sky
+  (`Events.MeteorStarted`'s yaw; each client draws each meteor's path from its id, so all draw it alike). Each is warned
+  on the floor 1.8 s (`Events.MeteorFalling`: the enemies' warning, the hitbox); 55% land within 6 studs of a standing
+  player (a dodge), the rest 12 to 46 round one. A landing hurts a standing player within 8 studs (9 a crystal's; 7 up
+  or down) for 18 times the wave's damage scale with no enemy as its source, and deals 50 times the wave's health scale
+  to every monster within 5 more (by nobody: never an event's body or a boss), throwing the ones left out and up. A
+  meteor with no crystal needs no slot.
+- **Its crystals**: 2 and 1 a player (at most 6), spread through the shower (never the first), each on a spot 14 to 40
+  studs from a standing player, 11 from every one and 18 from the other crystals, on floor some player's field reaches
+  and level 4 studs round; no spot found, it lands plain. Each is an enemy with no rig (`TEnemy.IsProp`: MeteorCrystal's
+  data, 210 health on a boss summon's scale, a 6 x 8 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`,
+  shown to everyone, its slot taken by `RoundService.MakeRoom(1)` (PlanEvents.md section 10), pinned where it came
+  down (`Events.MeteorCrystal`). Its foot (a 3-stud circle, `EventsService/Foot`) is a wall on the nav grid while it
+  stands, after its landing has thrown out who stood there.
+- **Mined only from within its burst** (`TEnemy.HitReach` 15, the burst's radius: mining it is standing where it will
+  burst), told when too far (`Events.MeteorTooFar`). A crystal is worth the Gold Zombie's jackpot for the wave and party
+  over the crystals (`RoundCore.GetTreasurePot`) and half a Gem Zombie's in Gems (the hunt's measure). It is mined in
+  five steps of its health: 60% of its Gold is paid over the first four to whoever's blow crossed each
+  (`Events.MeteorStep`, credited; a blow from nobody pays nothing and the next player's takes the steps), its Gems
+  spread over the steps and the end; mined out (its kill), the rest is its bonus, split by the damage each player dealt
+  it (`Split.ByDamage`, `Events.MeteorMined`).
+- **Its fuse**: 13 s from its landing it bursts (`Events.MeteorBurst`): a standing player within 15 studs is hurt for 28
+  times the wave's damage scale, the monsters there take 110 times its health scale, and what was not mined is lost.
+- **Its end** (`Events.MeteorEnded`, each player's Gold and Gems from it): every meteor down and every crystal mined or
+  burst; a boss's wave or a boss coming (its crystals fizzle, its meteors still falling burn up, unharmed); or the run
+  ending (gone).
+- **The client** (`MeteorController`; the meteors and the crystals (the uploaded models, Models.md 79 and 78) are
+  `Client/Utils/meteorPieces`, the effects `meteorFx`, VFX.md 87, filmed by `Assets/effects/meteor/preview.sh`): each meteor's
+  warning; the meteor (a heart alight in plates of dark rock that open on a quickening beat; a plain one fire, one
+  carrying a crystal that crystal's colourway with its prisms in its breaks, both picked from the meteor's id) seen for its last 1.25 s tumbling down a straight path at about 38 degrees on its fire, sparks, ribbon and black smoke
+  left hanging in the sky; its landing (its plates thrown out along their lines, below) and the view's shake and punch by distance; its crater of its own dark
+  rock with embers, on a scorch. A crystal (one of four clusters of cut prisms on a rock in one of three colourways, by the id of the meteor it came on,
+  so every player sees the same and the meteor wore its colour: `meteorLayouts`) shoots up out of the crater a prism at a time, stretched as it rises, sparkles, a shine
+  climbing its facets, is jolted by blows, the struck prism flashing and rocking back, throws prisms off tumbling from
+  its edge in at each step with its
+  coins and Gems spilling to the miner (`CoinsController.Throw`), shatters mined out with its bonus fountaining; over its
+  fuse it shines brighter on a faster beat, then over its last 2 s flashes white and shakes with its burst warned on the
+  floor (the hitbox). Banners: `MeteorOn` as it starts, `MeteorDone` (this player's Gold counted) or `MeteorNone` at the
+  end. Its cues under `Sounds.Events` (`MeteorWarn`, `MeteorFall`, `MeteorLand`, `CrystalGrow`, `CrystalHit` (its
+  data's), `CrystalStep`, `CrystalMined`, `CrystalFuse`, `CrystalBurst`, `CrystalFizzle`, `CrystalTooFar`) are silent
+  until a sound round ships them.
 
 #### BossService (executions)
 
@@ -178,8 +295,8 @@ weapon.
   break-action's barrels, a recoiling barrel), going where the piece's own `Pivot` and `Peak` attachments say, the left
   hand with a piece it holds (`TGun.LeftHandOn`). **Every gun heats**: `gunSpin` raises the emissive mask on the front
   of its barrel the longer it fires.
-- A gun whose texture is pixel art at its own size says `IsPixelArt` (`GunsCore.GetModel` sets
-  `ResampleMode = Pixelated` on the model every copy is cloned from). A model says where its shot leaves and its casing
+- A gun whose texture is pixel art at its own size has `ResampleMode = Pixelated` in its model file (its builder
+  writes it; every copy is a clone of the model). A model says where its shot leaves and its casing
   with `Muzzle` and `Port` attachments. A new gun model: Models.md section 20 (a pack gun: one entry in
   `GunSources/BlockyPack/guns.py`), 18 and 21 (a new gun in the pack's style), 19 (the hand-painted pack).
 - **A skin** is the gun's own record with another model's look (`TGun.Skins`, `GunsCore.Look`; owned and picked per
@@ -471,7 +588,7 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
 
 **Drawing worn pieces.** Every client draws everybody's looks (`EquipmentWearController`: accessories in
 `Models.Equipment`, a Folder a model, each Handle a MeshPart welded by the attachment it names, which R6 bodies carry;
-a piece can be several, one a limb; `equipmentPieces.Clone` draws them Pixelated).
+a piece can be several, one a limb; their model file draws them Pixelated).
 
 - A mesh with a `Pivot` moves on the body (`EquipmentWearController/Joints`: the Rex Legs' tail bones and the Rex
   Skull's jaw, springs the body's motion and the tricks drive, Animations.md 29; its `Brood`: the Spider Legs' six

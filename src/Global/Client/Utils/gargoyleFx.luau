@@ -445,8 +445,8 @@ local function settle(floor: Vector3, radius: number, size: number)
 end
 
 -- A blow on the floor at `floor` reaching `radius`: its burst in beats (the kit's `Slam` at that size), its square
--- ring and its light (amber, or `lightColor`), the floor broken up `crater` studs round it and `brickCount` of its
--- bricks thrown.
+-- ring and its light (amber, or `lightColor`), the floor broken up `crater` studs round it (none at 0: a caller that
+-- breaks its own) and `brickCount` of its bricks thrown.
 function gargoyleFx.Blow(floor: Vector3, radius: number, crater: number, brickCount: number, lightColor: Color3?)
 	local strength = math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.6)
 	local size = gargoyleFx.Sized(radius / Tune.SLAM_DRAWN)
@@ -465,7 +465,7 @@ function gargoyleFx.Blow(floor: Vector3, radius: number, crater: number, brickCo
 	gargoyleFx.Flash(floor, strength, lightColor)
 	gargoyleFx.After(Tune.FLOOR_AT, function()
 		gargoyleFx.Bricks(floor, brickCount)
-		gargoyleFx.Crater(floor, crater, 1.4)
+		if crater > 0 then gargoyleFx.Crater(floor, crater, 1.4) end
 	end)
 end
 

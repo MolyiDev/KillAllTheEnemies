@@ -1,8 +1,15 @@
 # Models.md
 
 How a model is made outside Roblox (Blockbench, Blender, a generator) and brought into the game. The look here is not
-pixel art and not anime (CLAUDE.md); a section named after another game's thing is a worked example whose method,
-engine facts and measured lessons still apply.
+anime (CLAUDE.md); a section named after another game's thing is a worked example whose method, engine facts and
+measured lessons still apply.
+
+- **Every model is pixelated** (the user's rule, 2026-12-10): its texture is painted in sharp pixels, as the guns
+  (section 18), the Wooden Chest and the Cursed Totem (sections 76 and 77, Textures.md section 4's last two
+  sub-headings) are, uploaded at its own size and sampled `Pixelated`. **`ResampleMode = Pixelated` is in the model
+  itself** (the user's, 2026-12-10): its builder writes it on every SurfaceAppearance (lune 0.11.2 writes it; never
+  by hand into a file), so the instance in Studio shows it. No code in the game sets it. A model of flat colour is no longer finished: a new one is painted
+  in pixels from the start, and an old one that changes gets a pixel variant.
 
 - **Sections 1-6** are Last Wave's (Ballarc's) backpack: a tool with a moving part, worn as an accessory. **Sections
   7-12** are BeACastleLord's zombie family, structures, boss, stronghold and runes: their generators
@@ -660,10 +667,11 @@ feeder and its belt down to a can on one side, a motor on the other.
 - **Every map is sampled on the colour map's grid**: the emissive mask is the same size on the same UVs.
 - **Far away it is still mipmapped**: leave a pixel of air between faces and flood it with the nearest face's colour
   (`bake.flood`), or dark seams creep in at a distance.
-- **The model file carries it, and the game sets it too**: lune 0.11.2 writes it (0.10.4 did not), so every builder
-  sets it; a smooth gun writes `Default` outright (once any file carries the property, `rojo build` writes one that
-  leaves it out as an invalid -1). A gun's data says `IsPixelArt = true` and `GunsCore.GetModel` switches the source
-  model once; every copy is a clone of it.
+- **The model file carries it, and only the file**: lune 0.11.2 writes it (0.10.4 did not), so every builder sets it;
+  a smooth gun writes `Default` outright (once any file carries the property, `rojo build` writes one that leaves it
+  out as an invalid -1). Every copy is a clone of the model, so it keeps it. Until 2026-12-10 the game switched it
+  again on the source models (`GunsCore.GetModel`, `equipmentPieces`, `witchFx`, the coins, the totem); the user
+  wants it seen on the instance, so the builders alone set it now. A gun's `IsPixelArt` is no longer read.
 - **So a face is ONE quad with real UVs** (`bake.py`): the per-texel quad bake made the same gun 6,900 triangles, now
   756. Still cut up: a face with see-through pixels becomes rectangles of its solid ones (no alpha in the game), a pixel
   wholly under another box of the same part is left out, and UVs stop 0.02 of a pixel inside their rectangle.
@@ -1088,7 +1096,7 @@ at unturned boxes misses most of it** (a box turned about Z keeps its Z planes).
   survived `rojo build` but broke the live sync: Rojo's plugin cannot set a MeshPart's mesh, so it makes a blank box and
   swaps it for one deserialized from the server, and with that property in the file all 52 MeshParts stayed blank boxes
   textured with the whole atlas ("all the models you uploaded are not correct"). Pixelated is written by lune
-  (`build_models.luau`) and switched again by `equipmentPieces.Clone`. **Count blank MeshParts after any change to a
+  (`build_models.luau`), nowhere else. **Count blank MeshParts after any change to a
   model file** (in a playtest, `MeshId == ""` under `ReplicatedStorage.Models`). To make Rojo build a subtree again,
   write an empty root to the file, wait, then write the real one.
 - **Both sides of every face are drawn** (`MeshPart.DoubleSided`, set by `build_models.luau`; the user: "You probably
@@ -4332,15 +4340,24 @@ python3 unseen.py           # the survey of section 72: drawn faces nothing sees
   shards: the crystal and the shards a part each, so they can bob and turn): `TotemController` beats the curse by
   writing those parts' colour, and a `SurfaceAppearance.Color` write would tint the stone with it.
 
-### The same totem painted in pixels: a variant, shown 2026-12-10, not picked yet
+### The same totem painted in pixels: picked, uploaded and in the Game place (2026-12-10)
 
 Asked for "the texture of the cursedtotem pixelated just like the weapons and the wooden chest", as a variant to go
 back from. `totem_pixel.py [preview]` beside `totem.py` imports it, builds the same 1,181 triangles on the same six
 bones (the two files' corners are the same 854) and writes only its own files (`CursedTotemPixel.bbmodel`,
 `tex/CursedTotemPixel_*.png`, `preview/pixel_*.png`; `pixel_views.py` draws them with `bbrender`). Nothing of the flat
-totem is rewritten, so going back is deleting those. The game still draws the flat one (four meshes, the curse as Neon
-parts): picked, this one needs its own export (one colour map and its glow twin on every mesh, `Pixelated`). The
-paint's method is Textures.md section 4, "Depth painted from the model".
+totem is rewritten, so going back is deleting those. The paint's method is Textures.md section 4, "Depth painted from
+the model".
+
+- **In the game** (the user's "upload the new CursedTotemPixel", 2026-12-10): `export.py` now exports this one (`export.py
+  flat` the old look): the same four meshes on the same corners, but every face on a picture of its own, so **a change
+  of paint is an upload of the meshes too** (new UVs), not only of the map. Every part wears the 256 x 240 colour map
+  and its glow twin (a SurfaceAppearance each, the curse's emissive 2, the stone's hollows 1, tinted crimson), so the
+  painted crystal facets, the eye's rings and the throat's tones show; the curse is no longer Neon. `build_model.luau`
+  writes `Pixelated` on every appearance and `TotemController` beats the glow through their `EmissiveTint` (free: no
+  Humanoid and no skinned mesh, loose parts welded to a root). The local file samples copies scaled up 8x by nearest
+  (`_local`), as ror has no Pixelated. Ids in `asset_ids.json` (the flat upload's under `flat`); the same `to_fbx.py`,
+  `upload.py --go`, `strip.py`, `build_model.luau`, `put_model.py` run as above.
 
 - **11 pixels a stud**, the chest's: the two stand in one match. The totem is 132 pixels tall, a wall of the pole about
   27 x 21, the Watcher's eye 17 across. `TOTEM_PX=16` writes a finer one beside it.
@@ -4356,7 +4373,7 @@ paint's method is Textures.md section 4, "Depth painted from the model".
   prongs alight.
 - **In Blockbench** as the tab `CursedTotemPixel`, beside `CursedTotem`.
 
-## 77. A chest whose lid, lock, handles and loot are bones, in the totem's look (the Wooden Chest): round 3 in Blockbench, not uploaded
+## 77. A chest whose lid, lock, handles and loot are bones, in the totem's look (the Wooden Chest): the pixel one uploaded and in the Game place (2026-12-10)
 
 The events' Common chest (PlanEvents.md section 12). `Assets/models/Events/WoodenChest/chest.py`, on the Cursed
 Totem's kit (section 76, which it imports and tells whose materials to use), from the user's four pictures (two
@@ -4397,7 +4414,7 @@ python3 film.py             # preview/open.mp4 and open_sheet.png: the shake, th
   (each mesh alone, painted by `chest_pixel.py`'s `paint_coin` and `paint_gem` on a 64 x 32 map of its own, the glow
   mask the pixel chest's by tone), the Witch's `to_fbx.py` (`TO_FBX_EXPORT` this folder's `export/`),
   `upload_pickups.py`, `build_pickups.luau` (`local` for ror) and `put_pickups.py` (into the Game place, saved).
-  `CoinsController` switches the templates to Pixelated (never the model file). Shown in a Studio playtest:
+  `build_pickups.luau` writes Pixelated into the model (2026-12-10; `CoinsController` switched it before). Shown in a Studio playtest:
   `preview/pickups_pixel_studio.jpg`.
   - **A pickup shows both faces of its coin**, which the heap never does: a flat's rows run down its block's z on top
     and up it underneath, so the underside's picture is turned half round (`painted`), the skull's head toward -z on
@@ -4481,3 +4498,205 @@ The paint's method is Textures.md section 4, "Pixels on a model that is not buil
 - 637 pictures (a flat of a block each), 207 different, on a 256 x 208 map with its glow map as its twin (Gold and Gems
   by tone).
 - The coin and the Gem the game draws (`Coin.bbmodel`, `Gem.bbmodel`, uploaded) are still the flat ones.
+
+### In the game: the treasure hunt's chest (2026-12-10)
+
+The user's "Upload the 'WoodenChestPixel' into the game" (for the treasure hunt, Architecture.md). A MeshPart a bone,
+so the game turns its joints itself (no rig, no clip):
+
+```sh
+cd Assets/models/Events/WoodenChest
+python3 export_chest.py        # export_chest/: Body (the Root's pieces), Lid, Lock, HandleL, HandleR, Loot, turned
+                               # half round (faces -Z on y = 0), each bone's pivot and parent in the manifest
+TO_FBX_EXPORT=$PWD/export_chest blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_chest.py --go   # the FBX, the colour map and its glow (ids in chest_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/WoodenChest/export_chest/WoodenChest/upload.rbxm \
+    Assets/models/Events/WoodenChest/export_chest/WoodenChest/upload_stripped.rbxm Tags
+lune run Assets/models/Events/WoodenChest/build_chest.luau [local]   # wooden_chest.rbxm (or _local.rbxmx for ror)
+python3 Assets/models/Events/WoodenChest/put_chest.py               # ReplicatedStorage.Models.Events.WoodenChest
+```
+
+- **Its own export folder** (`export_chest/`, meshes in `export_chest/meshes`): `pickups.py` writes
+  `export/manifest.json` whole and empties `meshes/`.
+- **Each moving part holds an Attachment `Joint` at its bone's pivot** (the lock's on the lid), **written as its
+  `CFrame`**: lune saves no `Attachment.Position` (an alias), and the first put's every joint came in at its part's
+  middle, so the lid swung about its centre in the game (the user's screenshot, 2026-12-10). Read a joint back in
+  Studio after a put (`Lid.Joint.Position` is (0, -0.99, 1.82)); `huntPieces` hangs
+  each on a Motor6D from the root (the lock from the lid) and poses it by `Transform` with the chest film's curves
+  (`film.py`: the rattle, then the pop on springs let go). **The export's half turn changes the sign of a turn about x
+  or z**: the lid opens by +lid degrees about the game's x, a handle swings by -s x swing about its z. The first check,
+  on a copy posed in a playtest, built its own joints and so passed with the file's wrong; checked again through
+  `huntPieces` itself (the hunt film and a playtest, the lid on its back hinge).
+- Every part wears the colour map Pixelated and its glow twin (0.6, the Gold's light), set once in the file.
+- 1,339 triangles in six MeshParts; ids `chest_ids.json`. A changed mesh needs `model` out of it (and the upload
+  files deleted); a changed map, `color` and `emissive`.
+- The game's lighting (ColorCorrection Saturation 0.85) draws its wood redder than the renders.
+
+## 78. A cluster of cut crystals on a lump of rock, laid from six prisms (the meteor shower's crystal): uploaded and in the Game place (2026-12-10)
+
+What a meteor leaves in its crater (PlanEvents.md section 6, item 7), drawn by `meteorPieces`.
+`Assets/models/Events/MeteorCrystal/crystal.py`, on the Cursed Totem's pixel kit (section 76, whose `Picture` it
+imports), from the user's ten pictures (clusters of cut prisms, some on rubble, violet to pink to ice blue) and the
+effects' own three colours (`meteorFx.CRYSTAL`). Asked for with "variants in positions, rotations and maybe colors so
+all the crystals pack are not the same" and a texture moved over it as Ballarc's aura shell has.
+
+```sh
+cd Assets/models/Events/MeteorCrystal
+python3 crystal.py            # MeteorCrystal.bbmodel (six clusters side by side, a colour map a colourway), tex/ (three
+                              # colour maps, their one glow map), layouts.json (every cluster as the game builds it);
+                              # exits 1 on a prism not seated in its rock, a prism through another, or flicker
+python3 crystal.py preview    # the same, and preview/*.png (views.py: no Blockbench needed)
+python3 shimmer.py            # tex/MeteorCrystal_shimmer.png (the shine's tile), preview/shimmer.mp4 and its sheet
+```
+
+- **Variety is poses of six meshes**: six prisms (`KINDS`: Spire 9.4 studs tall, Tower, Pillar, Blade, Stub, Shard
+  3.5; 12 to 28 triangles each) are built and painted once, standing upright. A cluster is a **layout**: which prism
+  stands where on its rock, leaning which way, turned how far about itself, in which of its colourway's three colours,
+  and the mining step that breaks it off (`meteorPieces`' PRISMS as data). Four layouts (Spire, Twin, Fan, Lean),
+  three colourways (`PALETTES`: Amethyst, Frost, Rose: a main colour, a second and a third), any turn about itself.
+  `layouts.json` holds each prism's place and turn for the game.
+- **A prism is wider at its shoulder than at its root** (`root` 0.68 to 0.76): the prisms of a tight cluster part as
+  they rise, so none goes through another (`crossings` fails the build on 0.03 of a stud, out of the rock). Its sides
+  and the facets of a cut crown are each one flat: the shoulder ring is the root's own outline at another size, and a
+  table is cut across a point, so each facet lies in a facet of the point that was cut off.
+- **The kit's hull needs a looser flat here** (`sk.hull` at 2e-5): it rounds corners to a millionth of a stud and
+  then calls four corners flat only within a millionth, and a table cut across a crown came out as slivers (a Stub of
+  39 triangles for 28).
+- **A rock a layout**, the rock's one mesh: a mound whose outline goes round its own prisms' feet (one outline at
+  three sizes, so every wall is one flat face: a hull of loose points was 44 triangles in 19,000 pixels of map a
+  rock, the flat walls 50 in about 10,000), five lumps against its skirt and three buds of crystal on it. The lumps
+  (three of them) and the bud are kit pieces as the prisms are, painted once; a rock leaves out the faces of each that
+  are wholly inside it. `seat` sinks every prism until its whole root is inside the rock and fails one that stands
+  off it; a prism's foot is left out only because it is inside the rock wherever that prism stands (the build
+  proves it over every layout).
+- **Three colour maps, one mesh, one glow map**: a colourway is a ramp, so every picture is painted once in tones and
+  drawn three times (`pack`); a prism wears the map of its colour, a rock its cluster's main one (its veins, buds and
+  the light on it take that colour). 256 x 384 a map at 11 pixels a stud (the totem's and the chest's). The rock's
+  underside is one tone, so it is one pixel of map (`plain`).
+- **284 to 322 triangles a cluster, in 9 meshes** (8 prisms and the rock), and 10 meshes to upload in all (6 prisms,
+  4 rocks). Nothing is drawn inside another part but a prism's root in its rock, which is part of its sides.
+- **The shine** (`shimmer.py`): a 128 x 128 tile of slanted bars of light with glitter in each one's wake, see-through
+  elsewhere. Planned as a Decal on each prism moved through `UVOffset` over the map's UVs; **that drew nothing in the
+  game**, and the game lays it as a Texture on a see-through shell of each prism (below, "In the game"), so the bars
+  are laid face by face across the prism, not along its map's pictures. `shimmer.py`'s film still composes the tile on
+  the maps.
+- **In Blockbench**: `MeteorCrystal.bbmodel` is on disk (the Blockbench MCP refused the connection that day, so it was
+  not loaded into the user's tab), read back and drawn with `bbrender` (1,853 triangles, each prism on its colour's
+  map). A group a cluster: `Rock` (Mound, Rubble, Buds) and its eight prisms, numbered in the layout's order.
+### In the game (the user's "upload the new meteorcrystal models ... with their maps and the shine", 2026-12-10)
+
+```sh
+python3 Assets/models/Events/MeteorCrystal/export.py   # export/ (10 meshes: 6 prisms about their feet, 4 rocks about
+                                                       # the crystal's feet; maps and *_local copies) and
+                                                       # src/Game/Client/Utils/meteorLayouts.luau (generated)
+TO_FBX_EXPORT=$PWD/Assets/models/Events/MeteorCrystal/export blender -b --factory-startup \
+    --python Assets/models/Abilities/Witch/to_fbx.py
+python3 Assets/models/Events/MeteorCrystal/upload.py --go   # ids in asset_ids.json
+python3 tools/uimatt/strip.py Assets/models/Events/MeteorCrystal/export/MeteorCrystal/upload.rbxm \
+    Assets/models/Events/MeteorCrystal/export/MeteorCrystal/upload_stripped.rbxm Tags
+lune run Assets/models/Events/MeteorCrystal/build_model.luau [local]   # meteor_crystal.rbxm (_local.rbxmx for ror)
+python3 Assets/models/Events/MeteorCrystal/put_model.py               # ReplicatedStorage.Models.Events.MeteorCrystal
+```
+
+- **Templates a colour, clones a crystal**: `MeteorCrystal/<violet|pink|cyan>/<Mesh>`, 30 MeshParts on the 10 meshes,
+  each wearing its colour's map and the one glow map (Pixelated, emissive 1). A runtime script cannot set a
+  SurfaceAppearance's maps, so every colour a mesh can wear is its own template. A rock wears its colourway's main
+  colour.
+- **The shine is a Texture on a see-through shell, never a Decal on the prism.** The first put had a Decal `Shine` on
+  every prism moved by `UVOffset`: the user saw no shine in the game. Now each prism carries a copy of its own mesh
+  with no appearance, Transparency 1 and 0.05 studs wider every way, with the tile (`MeteorCrystal/Shine`, see-through
+  0.15) as a Texture on its four sides and its top; `meteorPieces` moves `OffsetStudsV` a whole pixel of the tile at a
+  time (1/11 stud: `StudsPerTile` 128 / 11, so a pixel of it is a pixel of the map), 30 pixels a second and three times
+  that at the fuse's end, each prism's bars from a place of their own. Lit by the scene, a white Texture read grey
+  (scratches, not light), so its `Color3` is 2.4 times white, a third of the way to the prism's colour. Lune cannot
+  write a Texture's `ResampleMode`: `put_model.py` sets it Pixelated in Studio before it saves. Checked in a playtest
+  (the shells, Pixelated, the offset climbing) and filmed in ror (`Assets/effects/meteor/preview/crystal`); not seen in
+  Studio's own view (its capture draws no 3D view on this machine, 2026-12-10).
+- **A crystal's layout and colourway follow the id of the meteor it came on** (`id % 4`, then `id // 4 % 3`;
+  `MeteorCrystal` carries it), so every player sees the same one and the meteor that brought it wore its colour
+  (section 79); its turn faces each client's camera (`MeteorController.facing`), its small prisms in front.
+- A changed mesh: `model` out of `asset_ids.json` and `upload.rbxm` deleted, then the chain; a changed map, its own key.
+- The meteor's own model is section 79.
+
+## 79. A rock in fourteen plates round a heart alight, its breaks holding the crystal's own prisms (the meteor shower's meteor): uploaded and in the Game place (2026-12-10)
+
+What falls in the shower (PlanEvents.md section 6, item 7), drawn by `meteorPieces`.
+`Assets/models/Events/Meteor/meteor.py`, on the crystal's kit (section 78, which it imports with its prisms), from the
+user's five pictures (two balls of dark rock cracked with lava, an orange crystal held in rock, a meteor in fire, a pink
+and violet comet) and "make it how you think it would best for the style of the game".
+
+```sh
+cd Assets/models/Events/Meteor
+python3 meteor.py            # Meteor.bbmodel (six meteors side by side), tex/ (four colour maps, their one glow map),
+                             # layouts.json; exits 1 on a plate whose point leaves the heart, a seam under half a stud,
+                             # a prism through a plate or another prism, daylight through the body, or flicker
+python3 meteor.py preview    # the same, and preview/*.png (views.py: no Blockbench needed; numbers.png names the plates)
+python3 film.py              # preview/fall.mp4 and fall_sheet.png: it tumbles, opens and is thrown apart
+```
+
+- **A heart and fourteen plates, each plate a piece that moves** (the Boulder's rule, section 67): the game can open
+  the seams as it falls and throw the plates as it lands, where stud chunks are thrown today. 5.8 x 5.3 x 6.0 studs,
+  **304 triangles whole** (the heart 44, a plate 14 to 22), 272 to 312 as a layout draws it, in 13 to 15 meshes. At
+  most a few are in the air at once. Every face is open to the air: nothing is left out, and nothing is drawn inside
+  another part but a plate's point in the heart, which is part of its sides.
+- **A plate is cut by planes, so it is one closed wedge** (`cut_plate`): its sides are the planes between it and its
+  neighbours, all through ONE point a little out of the middle on its own line (so the seam is wider on a bigger
+  plate, and its sides are triangles: `4k - 2` triangles for `k` sides); its skin is one flat, tipped a little off its
+  line and at its own height, so neighbours meet in a step and it reads as broken rock, not a football; each cut edge
+  is one flat through two feet that all lie one depth under the skin (`BEVEL`: no slivers), its width its own.
+- **The heart has one face under every plate** (`heart_block`: the plates' own skins moved `DEPTH` in), so a seam's
+  floor is an edge of the heart and a missing plate shows a whole face of it.
+- **The break is picked, not typed** (`SEED`): plates are a spiral of points pushed off their places and settled part
+  of the way (`directions`), each with a weight (a heavier one is a bigger plate). Of 200 breaks the one whose
+  shortest seam is longest was taken (0.64 of a stud; the first tries had seams of 0.02). Weights wider than 0.9 to
+  1.1 gave hair-long seams in every break.
+- **A plate pushed out stays seated**: its point is inside the heart at the widest opening the game may ask (`OPEN`,
+  0.6 of a stud), so the heart closes every seam. **Daylight is counted** (`see_through`: 40,000 lines through the
+  body): none shut, 0.18% half open, 1.18% wide open (lines that skim along a seam at its rim).
+- **Variety is a layout and a map** (`LAYOUTS`): which plates are missing and, with a crystal, which of the
+  crystal's prisms stand in the heart there. Ember and Cinder are plain (one break, two breaks); Geode and Thorn
+  carry a crystal (three breaks: a Stub and two Shards, a Pillar with a Shard and a Stub). Four maps (`WAY_ORDER`:
+  fire, violet, pink, cyan): a plain meteor is fire, one that carries a crystal is its crystal's colour, so the two
+  are told apart in the sky (`preview/match.png`: 40 and 80 studs).
+- **The prisms are the crystal's own meshes wearing its maps**: nothing new to upload for them, and what sticks out
+  of a meteor is what then stands in its crater. Each is seated in the heart (`seat`: sunk until its whole root is
+  inside), leaning away from the plates named for it. **Their seats were searched, not typed**: every hand-set lean
+  cut a neighbour plate or the prism beside it, and the plates move, so `crossings` checks shut, half open and wide
+  open.
+- **In Blockbench** as the tab `Meteor` (a group a meteor: `Heart`, `Plate 01` to `Plate 14` less the missing ones,
+  then its prisms), seven textures (the meteor's four maps, the crystal's three: 256 x 144 and 256 x 384, each with
+  its own UV size, which Blockbench 5 draws rightly).
+### In the game (the user's "upload the new meteor models for the crystal rain ... the ones without crystals when it doesn't have crystals and the ones with crystals when it has", 2026-12-10)
+
+```sh
+python3 Assets/models/Events/Meteor/export.py   # export/ (15 meshes about the meteor's middle; maps and *_local
+                                                # copies) and src/Game/Client/Utils/meteorShapes.luau (generated)
+TO_FBX_EXPORT=$PWD/Assets/models/Events/Meteor/export blender -b --factory-startup \
+    --python Assets/models/Abilities/Witch/to_fbx.py
+python3 Assets/models/Events/Meteor/upload.py --go   # ids in asset_ids.json
+python3 tools/uimatt/strip.py Assets/models/Events/Meteor/export/Meteor/upload.rbxm \
+    Assets/models/Events/Meteor/export/Meteor/upload_stripped.rbxm Tags
+lune run Assets/models/Events/Meteor/build_model.luau [local]   # meteor.rbxm (_local.rbxmx for ror)
+python3 Assets/models/Events/Meteor/put_model.py               # ReplicatedStorage.Models.Events.Meteor
+```
+
+- **Templates a colourway**: `Meteor/<fire|violet|pink|cyan>/<Heart, Plate01 .. Plate14>`, 60 MeshParts on the 15
+  meshes (304 triangles), each wearing its colourway's map and the one glow map (Pixelated, emissive 1). The prisms are
+  clones of the crystal's own templates (`MeteorCrystal/<colour>/<Kind>`), nothing new.
+- **Which meteor is which follows its id** (`meteorPieces.TakeRock`): a plain one is Ember or Cinder in fire; one that
+  carries a crystal is Geode or Thorn in the main colour of the colourway its crystal will have (`paletteOf`, the same
+  pick `NewCrystal` makes from the same meteor id), its prisms in that colourway's colours. Its sparks and light take
+  the colour too (`meteorFx.NewCarrier(tint)`).
+- **The heart is the one part placed**; every plate rides it on a Motor6D (`C0` its rest place, opened through
+  `Transform` along its line, a whole pixel of the map at a time, written only on a new pixel), every prism on a Weld.
+  The opening is the film's (`film.py`'s `opened`: wider on the fall's share squared, on a beat quickening 2 to 12 a
+  second), each plate its own 0.8 to 1.2 of it, at most 0.59 studs (`OPEN` 0.6 keeps every point seated); the heart
+  and the plates' glow climb 1 to 2.6 with it, in steps of 0.2.
+- **Where it lands every plate is thrown** (`meteorPieces.BreakRock`): from the blow's heart, along its own line
+  flattened (13 to 24 studs a second) and up (15 to 27), through `meteorFx.ThrowPlate` (a `thrownPieces` pool of 64,
+  two low bounces, a quarter second lying, then sinking). Lying a second, a crystal meteor's glowing plates read as its
+  crystal's loot (the first film). The stud chunks it threw went down from 10 to 4, grit under the plates.
+- Checked: the films (`Assets/effects/meteor/preview/land`, `land_slow`, `shower`) and a playtest's client (every
+  template found, plates opened and thrown, prisms in their breaks). A whole shower not yet played with it: the server's
+  `event meteor` was not reachable from the MCP that day.
+- A changed mesh: `model` out of `asset_ids.json` and `upload.rbxm` deleted, then the chain; a changed map, its own key.

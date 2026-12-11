@@ -28301,5 +28301,1681 @@
         </Item>
       </Item>
     </Item>
+    <Item class="Folder" referent="2496">
+      <Properties>
+        <string name="Name">Events</string>
+      </Properties>
+      <Item class="Folder" referent="2497">
+        <Properties>
+          <string name="Name">TotemWarn</string>
+        </Properties>
+        <Item class="Sound" referent="2498">
+          <Properties>
+            <string name="Name">Events_TotemWarn_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://82069010240642</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.941</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2499">
+          <Properties>
+            <string name="Name">Events_TotemWarn_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://111596898801011</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.941</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2500">
+        <Properties>
+          <string name="Name">TotemFall</string>
+        </Properties>
+        <Item class="Sound" referent="2501">
+          <Properties>
+            <string name="Name">Events_TotemFall_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://115345558723233</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.238</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2502">
+          <Properties>
+            <string name="Name">Events_TotemFall_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://104714227771162</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.235</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2503">
+          <Properties>
+            <string name="Name">Events_TotemFall_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://100054316262685</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.243</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2504">
+        <Properties>
+          <string name="Name">TotemLand</string>
+        </Properties>
+        <Item class="Sound" referent="2505">
+          <Properties>
+            <string name="Name">Events_TotemLand_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://91988024272643</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.619</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2506">
+          <Properties>
+            <string name="Name">Events_TotemLand_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://102133651540704</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.628</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2507">
+          <Properties>
+            <string name="Name">Events_TotemLand_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://104301085714563</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.58</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2508">
+        <Properties>
+          <string name="Name">TotemHum</string>
+        </Properties>
+        <Item class="Sound" referent="2509">
+          <Properties>
+            <string name="Name">Events_TotemHum_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://79774309389862</uri>
+            </Content>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.637</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2510">
+          <Properties>
+            <string name="Name">Events_TotemHum_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://92598974738619</uri>
+            </Content>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.633</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2511">
+        <Properties>
+          <string name="Name">TotemGather</string>
+        </Properties>
+        <Item class="Sound" referent="2512">
+          <Properties>
+            <string name="Name">Events_TotemGather_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://75943036705469</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.991</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2513">
+          <Properties>
+            <string name="Name">Events_TotemGather_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://78638435415166</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.987</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2514">
+          <Properties>
+            <string name="Name">Events_TotemGather_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://74731982308025</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.988</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2515">
+        <Properties>
+          <string name="Name">TotemRaise</string>
+        </Properties>
+        <Item class="Sound" referent="2516">
+          <Properties>
+            <string name="Name">Events_TotemRaise_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://96215584139457</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.052</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2517">
+          <Properties>
+            <string name="Name">Events_TotemRaise_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://103157490126031</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.058</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2518">
+          <Properties>
+            <string name="Name">Events_TotemRaise_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://111962423969801</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.053</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2519">
+        <Properties>
+          <string name="Name">TotemHit</string>
+        </Properties>
+        <Item class="Sound" referent="2520">
+          <Properties>
+            <string name="Name">Events_TotemHit_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://99393324064721</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.079</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2521">
+          <Properties>
+            <string name="Name">Events_TotemHit_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://75856484354430</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.521</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2522">
+          <Properties>
+            <string name="Name">Events_TotemHit_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://73296835412963</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.121</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2523">
+          <Properties>
+            <string name="Name">Events_TotemHit_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://74968662689749</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.436</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2524">
+          <Properties>
+            <string name="Name">Events_TotemHit_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://139475957988203</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.223</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2525">
+          <Properties>
+            <string name="Name">Events_TotemHit_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://90223297348497</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.312</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2526">
+        <Properties>
+          <string name="Name">TotemCrack</string>
+        </Properties>
+        <Item class="Sound" referent="2527">
+          <Properties>
+            <string name="Name">Events_TotemCrack_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://91501234678784</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.66</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2528">
+          <Properties>
+            <string name="Name">Events_TotemCrack_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://89918713046865</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.74</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2529">
+          <Properties>
+            <string name="Name">Events_TotemCrack_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://122920481751345</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.667</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2530">
+        <Properties>
+          <string name="Name">TotemBreak</string>
+        </Properties>
+        <Item class="Sound" referent="2531">
+          <Properties>
+            <string name="Name">Events_TotemBreak_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128034661728494</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.941</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2532">
+          <Properties>
+            <string name="Name">Events_TotemBreak_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://100619688602296</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.924</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2533">
+        <Properties>
+          <string name="Name">TotemSink</string>
+        </Properties>
+        <Item class="Sound" referent="2534">
+          <Properties>
+            <string name="Name">Events_TotemSink_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://122690312873386</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.555</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2535">
+          <Properties>
+            <string name="Name">Events_TotemSink_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://122907294460894</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.553</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2536">
+        <Properties>
+          <string name="Name">TotemCursePop</string>
+        </Properties>
+        <Item class="Sound" referent="2537">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://106205498881243</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.586</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2538">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://137591068447307</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.586</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2539">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://131588151563205</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.584</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2540">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://84286438405371</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.585</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2541">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128170384164645</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.583</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2542">
+          <Properties>
+            <string name="Name">Events_TotemCursePop_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://114525017968084</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.586</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2543">
+        <Properties>
+          <string name="Name">HuntRise</string>
+        </Properties>
+        <Item class="Sound" referent="2544">
+          <Properties>
+            <string name="Name">Events_HuntRise_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://129490789050611</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">30</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.548</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2545">
+          <Properties>
+            <string name="Name">Events_HuntRise_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://100509325920904</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">30</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.611</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2546">
+          <Properties>
+            <string name="Name">Events_HuntRise_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://124791848941812</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">30</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.554</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2547">
+          <Properties>
+            <string name="Name">Events_HuntRise_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://108795247102973</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">30</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.622</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2548">
+        <Properties>
+          <string name="Name">MoundHit</string>
+        </Properties>
+        <Item class="Sound" referent="2549">
+          <Properties>
+            <string name="Name">Events_MoundHit_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://134416897029451</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.739</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2550">
+          <Properties>
+            <string name="Name">Events_MoundHit_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://100650043208001</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.932</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2551">
+          <Properties>
+            <string name="Name">Events_MoundHit_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://98986172073633</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.047</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2552">
+          <Properties>
+            <string name="Name">Events_MoundHit_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://86021954188028</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.951</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2553">
+          <Properties>
+            <string name="Name">Events_MoundHit_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://121543981849556</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.865</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2554">
+          <Properties>
+            <string name="Name">Events_MoundHit_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://101823805520971</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.827</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2555">
+        <Properties>
+          <string name="Name">HuntStep</string>
+        </Properties>
+        <Item class="Sound" referent="2556">
+          <Properties>
+            <string name="Name">Events_HuntStep_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://79490361817059</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.601</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2557">
+          <Properties>
+            <string name="Name">Events_HuntStep_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://129574043777350</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.345</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2558">
+          <Properties>
+            <string name="Name">Events_HuntStep_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://137270009784544</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.311</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2559">
+          <Properties>
+            <string name="Name">Events_HuntStep_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://121609645872280</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">40</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.909</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2560">
+        <Properties>
+          <string name="Name">HuntReveal</string>
+        </Properties>
+        <Item class="Sound" referent="2561">
+          <Properties>
+            <string name="Name">Events_HuntReveal_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://118427845139430</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.369</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2562">
+          <Properties>
+            <string name="Name">Events_HuntReveal_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128036078817356</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.34</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2563">
+        <Properties>
+          <string name="Name">HuntDig</string>
+        </Properties>
+        <Item class="Sound" referent="2564">
+          <Properties>
+            <string name="Name">Events_HuntDig_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://127538114220689</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.514</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2565">
+          <Properties>
+            <string name="Name">Events_HuntDig_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://104382833591237</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.479</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2566">
+        <Properties>
+          <string name="Name">HuntRattle</string>
+        </Properties>
+        <Item class="Sound" referent="2567">
+          <Properties>
+            <string name="Name">Events_HuntRattle_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://80502879198747</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.351</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2568">
+          <Properties>
+            <string name="Name">Events_HuntRattle_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://99560315601521</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.336</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2569">
+        <Properties>
+          <string name="Name">HuntChestOpen</string>
+        </Properties>
+        <Item class="Sound" referent="2570">
+          <Properties>
+            <string name="Name">Events_HuntChestOpen_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://98063403033686</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">80</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.889</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2571">
+          <Properties>
+            <string name="Name">Events_HuntChestOpen_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://79503011772990</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">80</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.901</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2572">
+        <Properties>
+          <string name="Name">HuntEmpty</string>
+        </Properties>
+        <Item class="Sound" referent="2573">
+          <Properties>
+            <string name="Name">Events_HuntEmpty_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://132655861847320</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.676</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2574">
+          <Properties>
+            <string name="Name">Events_HuntEmpty_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://136010741400428</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.722</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2575">
+        <Properties>
+          <string name="Name">HuntChestRise</string>
+        </Properties>
+        <Item class="Sound" referent="2576">
+          <Properties>
+            <string name="Name">Events_HuntChestRise_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://108720047779342</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.54</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2577">
+          <Properties>
+            <string name="Name">Events_HuntChestRise_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://133003962522977</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.87</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2578">
+          <Properties>
+            <string name="Name">Events_HuntChestRise_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://136071592253310</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.594</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2579">
+        <Properties>
+          <string name="Name">HuntSink</string>
+        </Properties>
+        <Item class="Sound" referent="2580">
+          <Properties>
+            <string name="Name">Events_HuntSink_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://121714703012609</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.793</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2581">
+          <Properties>
+            <string name="Name">Events_HuntSink_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://131088979434149</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.318</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2582">
+        <Properties>
+          <string name="Name">MeteorShower</string>
+        </Properties>
+        <Item class="Sound" referent="2583">
+          <Properties>
+            <string name="Name">Events_MeteorShower_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://137920518456227</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">0.791</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2584">
+          <Properties>
+            <string name="Name">Events_MeteorShower_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://98593242649599</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">10000</float>
+            <float name="EmitterSize">10</float>
+            <token name="RollOffMode">3</token>
+            <float name="Volume">0.79</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2585">
+        <Properties>
+          <string name="Name">MeteorWarn</string>
+        </Properties>
+        <Item class="Sound" referent="2586">
+          <Properties>
+            <string name="Name">Events_MeteorWarn_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://118589920889509</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.792</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2587">
+          <Properties>
+            <string name="Name">Events_MeteorWarn_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://113882767884398</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.795</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2588">
+          <Properties>
+            <string name="Name">Events_MeteorWarn_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://140658141143763</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.778</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2589">
+        <Properties>
+          <string name="Name">MeteorFall</string>
+        </Properties>
+        <Item class="Sound" referent="2590">
+          <Properties>
+            <string name="Name">Events_MeteorFall_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://81859991085068</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">150</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.923</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2591">
+          <Properties>
+            <string name="Name">Events_MeteorFall_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://75226991314175</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">150</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.598</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2592">
+          <Properties>
+            <string name="Name">Events_MeteorFall_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://140525706190289</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">150</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.923</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2593">
+        <Properties>
+          <string name="Name">CrystalHum</string>
+        </Properties>
+        <Item class="Sound" referent="2594">
+          <Properties>
+            <string name="Name">Events_CrystalHum_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://111929227229711</uri>
+            </Content>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.299</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2595">
+          <Properties>
+            <string name="Name">Events_CrystalHum_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://123640258335766</uri>
+            </Content>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.307</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2596">
+        <Properties>
+          <string name="Name">CrystalBurst</string>
+        </Properties>
+        <Item class="Sound" referent="2597">
+          <Properties>
+            <string name="Name">Events_CrystalBurst_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://103700433742573</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.239</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2598">
+          <Properties>
+            <string name="Name">Events_CrystalBurst_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://109575557577930</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.621</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2599">
+        <Properties>
+          <string name="Name">CrystalFizzle</string>
+        </Properties>
+        <Item class="Sound" referent="2600">
+          <Properties>
+            <string name="Name">Events_CrystalFizzle_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://92060857083682</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.608</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2601">
+          <Properties>
+            <string name="Name">Events_CrystalFizzle_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://91477320306958</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.912</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2602">
+        <Properties>
+          <string name="Name">MeteorLand</string>
+        </Properties>
+        <Item class="Sound" referent="2603">
+          <Properties>
+            <string name="Name">Events_MeteorLand_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://136321170420377</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.934</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2604">
+          <Properties>
+            <string name="Name">Events_MeteorLand_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://121650823620262</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.709</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2605">
+          <Properties>
+            <string name="Name">Events_MeteorLand_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://140583918265726</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.788</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2606">
+          <Properties>
+            <string name="Name">Events_MeteorLand_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://115605502669458</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.5</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2607">
+        <Properties>
+          <string name="Name">CrystalGrow</string>
+        </Properties>
+        <Item class="Sound" referent="2608">
+          <Properties>
+            <string name="Name">Events_CrystalGrow_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://115451360051628</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.077</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2609">
+          <Properties>
+            <string name="Name">Events_CrystalGrow_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://126142746154294</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.022</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2610">
+          <Properties>
+            <string name="Name">Events_CrystalGrow_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://126075548360127</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.979</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2611">
+        <Properties>
+          <string name="Name">CrystalTick</string>
+        </Properties>
+        <Item class="Sound" referent="2612">
+          <Properties>
+            <string name="Name">Events_CrystalTick_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://129710123746680</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.421</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2613">
+          <Properties>
+            <string name="Name">Events_CrystalTick_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://115889495952977</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.497</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2614">
+          <Properties>
+            <string name="Name">Events_CrystalTick_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://139075400347529</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.405</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2615">
+          <Properties>
+            <string name="Name">Events_CrystalTick_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://74211851158820</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.479</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2616">
+          <Properties>
+            <string name="Name">Events_CrystalTick_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://109574906710948</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.415</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2617">
+          <Properties>
+            <string name="Name">Events_CrystalTick_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://124879181428904</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.506</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2618">
+        <Properties>
+          <string name="Name">CrystalMined</string>
+        </Properties>
+        <Item class="Sound" referent="2619">
+          <Properties>
+            <string name="Name">Events_CrystalMined_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://132995361566496</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.99</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2620">
+          <Properties>
+            <string name="Name">Events_CrystalMined_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://89548679668884</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.939</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2621">
+        <Properties>
+          <string name="Name">CrystalFuse</string>
+        </Properties>
+        <Item class="Sound" referent="2622">
+          <Properties>
+            <string name="Name">Events_CrystalFuse_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://93825322559304</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.733</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2623">
+          <Properties>
+            <string name="Name">Events_CrystalFuse_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128128659017382</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.718</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2624">
+        <Properties>
+          <string name="Name">HuntChestSink</string>
+        </Properties>
+        <Item class="Sound" referent="2625">
+          <Properties>
+            <string name="Name">Events_HuntChestSink_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://139652481740950</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.541</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2626">
+          <Properties>
+            <string name="Name">Events_HuntChestSink_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://130501162594046</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">50</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.176</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2627">
+        <Properties>
+          <string name="Name">CrystalHit</string>
+        </Properties>
+        <Item class="Sound" referent="2628">
+          <Properties>
+            <string name="Name">Events_CrystalHit_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://98817977291685</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.717</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2629">
+          <Properties>
+            <string name="Name">Events_CrystalHit_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://90154868390760</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.134</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2630">
+          <Properties>
+            <string name="Name">Events_CrystalHit_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://131249075557785</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.715</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2631">
+          <Properties>
+            <string name="Name">Events_CrystalHit_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://77931487950079</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.911</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2632">
+          <Properties>
+            <string name="Name">Events_CrystalHit_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://108551749393586</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.98</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2633">
+          <Properties>
+            <string name="Name">Events_CrystalHit_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://101318248288785</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.963</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2634">
+        <Properties>
+          <string name="Name">CrystalTooFar</string>
+        </Properties>
+        <Item class="Sound" referent="2635">
+          <Properties>
+            <string name="Name">Events_CrystalTooFar_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://74264108533558</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.635</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2636">
+          <Properties>
+            <string name="Name">Events_CrystalTooFar_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://71104735268485</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.496</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2637">
+          <Properties>
+            <string name="Name">Events_CrystalTooFar_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://116123016714420</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">60</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.634</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2638">
+        <Properties>
+          <string name="Name">CrystalStep</string>
+        </Properties>
+        <Item class="Sound" referent="2639">
+          <Properties>
+            <string name="Name">Events_CrystalStep_1</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://91327746862402</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.18</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2640">
+          <Properties>
+            <string name="Name">Events_CrystalStep_2</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128313855649161</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.472</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2641">
+          <Properties>
+            <string name="Name">Events_CrystalStep_3</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://139685275999276</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.185</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2642">
+          <Properties>
+            <string name="Name">Events_CrystalStep_4</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://117720553125466</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.435</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="2643">
+        <Properties>
+          <string name="Name">HuntTooFar</string>
+        </Properties>
+        <Item class="Sound" referent="2644">
+          <Properties>
+            <string name="Name">Events_HuntTooFar_5</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://71388790461852</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.001</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2645">
+          <Properties>
+            <string name="Name">Events_HuntTooFar_6</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://134054236000222</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.602</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2646">
+          <Properties>
+            <string name="Name">Events_HuntTooFar_7</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://125655921427758</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.047</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="2647">
+          <Properties>
+            <string name="Name">Events_HuntTooFar_8</string>
+            <Content name="AudioContent">
+              <uri>rbxassetid://128378035695320</uri>
+            </Content>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.664</float>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
   </Item>
 </roblox>

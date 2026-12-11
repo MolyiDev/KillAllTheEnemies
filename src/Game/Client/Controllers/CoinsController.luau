@@ -13,12 +13,14 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ObjectPooler = require(ReplicatedStorage.GlobalShared.Utils.ObjectPooler)
 local MatchController = require(script.Parent.MatchController)
 local CoinFlight = require(script.Parent.Parent.Utils.coinFlight)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local LocalPlayer = Players.LocalPlayer
 local TemporalFolder = Workspace:WaitForChild("Temporal")
@@ -193,6 +195,8 @@ local hangOrder: { number } = table.create(COINS_PER_KILL)
 -- The jackpot's burst (jackpotBurst), built on the first.
 local jackpotAnchor: Attachment? = nil
 local jackpotEmitters: { ParticleEmitter } = {}
+-- The bursts, run at the match's scale; the flying coins' wakes follow its steps (update).
+local bursts = scaledEmitters.New()
 
 -- Kill coins in the air now (the debug readout's).
 function CoinsController.InAir(): number
@@ -237,19 +241,11 @@ local function newTrail(part: BasePart, name: string, width: number, lifetime: n
 	return trail
 end
 
--- The coin's and Gem's maps are pixel art: switched to Pixelated on the template every copy is cloned from, never in
--- the model file (a ResampleMode written into one left its MeshParts blank boxes).
-local function pixelated(part: BasePart): BasePart
-	local surface = part:FindFirstChildOfClass("SurfaceAppearance")
-	if surface then surface.ResampleMode = Enum.ResamplerMode.Pixelated end
-	return part
-end
-
 -- The template is scaled once here, never a live coin: a MeshPart.Size write rebuilds its geometry.
 local function buildTemplate(): BasePart
 	local template: BasePart
 	if CoinModel then
-		template = pixelated(CoinModel:Clone())
+		template = CoinModel:Clone()
 	else
 		warn("[CoinsController] no ReplicatedStorage.Models.Coin; coins are plain discs")
 		local disc = Instance.new("Part")
@@ -301,7 +297,7 @@ local coinPool = ObjectPooler.new(buildTemplate(), 16, 8, ObjectPooler.ReturnCF,
 local function buildGemTemplate(): BasePart
 	local gem: BasePart
 	if GemModel then
-		gem = pixelated(GemModel:Clone())
+		gem = GemModel:Clone()
 	else
 		warn("[CoinsController] no ReplicatedStorage.Models.Gem; Gems are plain blocks")
 		gem = Instance.new("Part")
@@ -378,6 +374,8 @@ flash.Size = NumberSequence.new({
 })
 flash.Transparency = NumberSequence.new(0, 1)
 flash.Parent = burstAnchor
+scaledEmitters.Add(bursts, streaks)
+scaledEmitters.Add(bursts, flash)
 
 local function setTrails(coin: TCoin, isEnabled: boolean)
 	for _, trail in coin.Trails do
@@ -412,6 +410,7 @@ local function newCoin(at: Vector3, value: number, isGem: boolean?, target: Base
 		trail:Clear()
 	end
 	setTrails(coin, true)
+	coin.Wake.TimeScale = bursts.Scale
 	coin.Wake.Enabled = true
 	coins[#coins + 1] = coin
 	CoinsController.PendingGold += value
@@ -478,8 +477,18 @@ local function onGemsLanded(target: Vector3, now: number)
 	SoundsCore.PlayPooledRandom(gemPools, target, climb(gemChain, now, Effects.GEM_CHAIN_STEP))
 end
 
-local function update(dt: number)
+-- A kill's or a treasure's coins fly on the match's clock and hold where they are while it is stopped; a bought pack's
+-- shower keeps real time, landing on the beats of its sound and of the burst on the buyer (goldFx).
+local function update(frameDt: number)
 	local now = os.clock()
+	local scale = TimeCore.TimeScale
+	local dt = frameDt * scale
+	-- A shower's wake keeps real time, as the shower does.
+	if scaledEmitters.Set(bursts, scale) then
+		for _, coin in coins do
+			coin.Wake.TimeScale = if coin.Shower then 1 else bursts.Scale
+		end
+	end
 	if #retired > 0 then returnRetired(now) end
 	if #coins == 0 then return end
 	local root = selfRoot
@@ -513,7 +522,7 @@ local function update(dt: number)
 				continue
 			end
 
-			coin.Turn += Pop.SPIN * (if age < shower.HangAt then 1 else Pull.SHOWER_SPIN) * dt
+			coin.Turn += Pop.SPIN * (if age < shower.HangAt then 1 else Pull.SHOWER_SPIN) * frameDt
 			moved += 1
 			moveParts[moved] = coin.Part
 			moveCFrames[moved] = CFrame.new(target + showerAt(shower, age))
@@ -600,6 +609,7 @@ local function jackpotBurst(at: Vector3)
 			end
 			emitter.Size = NumberSequence.new(scaled)
 			emitter.Color = ColorSequence.new(Jackpot.GOLD)
+			scaledEmitters.Add(bursts, emitter)
 			emitter.Parent = anchor
 			jackpotEmitters[#jackpotEmitters + 1] = emitter
 		end
@@ -684,8 +694,16 @@ end
 
 -- A treasure body's loot (EventsService) thrown out of `position`: `amount` Gold or Gems (`isGem`) for `taker` (nil
 -- for the player, whose Gold is held back from the HUD until it lands; a teammate's flies into them, a picture
--- only). A Spill is a handful off the body away from the taker; the kill's Fountain goes up all round.
-function CoinsController.Throw(position: Vector3, amount: number, isGem: boolean, throw: TThrow, taker: Player?)
+-- only). A Spill is a handful off the body away from the taker; the kill's Fountain goes up all round. `count` sets
+-- how many are thrown (at most one a unit of `amount`); none: the throw's own number.
+function CoinsController.Throw(
+	position: Vector3,
+	amount: number,
+	isGem: boolean,
+	throw: TThrow,
+	taker: Player?,
+	count: number?
+)
 	local target: BasePart? = nil
 	if taker and taker ~= LocalPlayer then
 		local entity = getCharacterEntityFromPlayer(taker)
@@ -695,7 +713,7 @@ function CoinsController.Throw(position: Vector3, amount: number, isGem: boolean
 
 	local isFountain = throw == "Fountain"
 	throwBurst(position, amount, {
-		MaxCount = if isFountain then Treasure.FOUNTAIN_COINS else Treasure.SPILL_COINS,
+		MaxCount = count or (if isFountain then Treasure.FOUNTAIN_COINS else Treasure.SPILL_COINS),
 		Up = if isFountain then Treasure.FOUNTAIN_UP else Treasure.SPILL_UP,
 		Wide = if isFountain then Treasure.FOUNTAIN_SIDE else Treasure.SPILL_SIDE,
 		HangSpread = if isFountain then Treasure.FOUNTAIN_HANG_SPREAD else Treasure.SPILL_HANG_SPREAD,
@@ -736,6 +754,7 @@ MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 		if not coin then break end
 		coin.Shower = shower
 		coin.Born = now
+		coin.Wake.TimeScale = 1
 	end
 end)
 

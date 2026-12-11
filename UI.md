@@ -1129,6 +1129,25 @@ little more competitive", and the bars never colliding. Moments `Treasure*` in `
   `clearOfSquare`), so it steps out of the timer's way. This replaces the fixed 290 and 336.
 - **DAMAGE SHARE's lines start 8 px under its caption** (108, not 98: the first line touched the caption).
 
+### The treasure hunt's panel, no bar (2026-12-10, rendered in rur, played in the Game place)
+
+`HudController/HuntPanel`, fed by `TreasureHuntController.Bar` through `updateHunt`. The user: "There is no need to
+have a healthbar on this one, just a custom announcement with the piles of dirt that are left and the timer." Moments
+`Hunt`, `HuntHurry` and `HuntFound` in `tools/uimatt/Hud.story.luau`, filmed by `Assets/ui/hunt_panel/render.sh`.
+
+- **An event with nothing to wear down is its banner, kept up**: the panel lands as a banner does (born white, one
+  ring, the glyph punched in, the sheen) and stands in the banners' place for the whole hunt. A banner that comes
+  meanwhile (a nuke, a friend joining) stands under it (`HuntPanel.Build` returns the edge the banners follow).
+- **What it holds is what a player hunts by**: a chest picture for each one buried (a grey silhouette until found: a
+  darker one was not seen on the face), the dirt piles left with the dirt pile picture, the time left (red and punched
+  each second over the last 10). A chest found punches its picture in from twice its size with a gold ring, flashes the
+  face gold and punches the glyph; a pile dug out punches its count, struck white.
+- **The end is a stamp, then the banner in its place**: ALL FOUND! or TIME UP over the chests, held 1.4 s, the panel
+  leaving a little small, and the closing banner stamped ahead to land as it goes (`announce`'s `after`, on UiClock,
+  never `task.delay`).
+- 620 px wide: at 680 the middle stood empty with three chests.
+- New pictures `DirtPile` and `TreasureChest` (`Assets/ui/rendered/STYLE.md`, take 1 of each).
+
 ### The loading screen (2026-11-26, rendered in rur, played in the Game place)
 
 `GlobalClient/UI/LoadingScreen` (Backdrop, Title, Bar), run by `GlobalFirstShared/LoadingScreen.client` in both places.

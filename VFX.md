@@ -3928,9 +3928,8 @@ bottom ... right now it just exists. The blinking of the runes is still too much
 - **The runes on it hold steady** (above), and a hit warms them instead of flashing them white.
 
 Its model (Models.md 76) is filmed from its local file (`preview.sh` mounts it when built). Open: not seen in a match's
-lighting (Studio's capture draws nothing on this machine; a playtest probe checked the server side), and **every
-moment is silent**
-(`Sounds.Events`: TotemFall, TotemLand, TotemRaise, TotemCrack, TotemBreak, TotemSink want a sound round).
+lighting (Studio's capture draws nothing on this machine; a playtest probe checked the server side). Its sounds are
+shipped (`Assets/sounds/Review/Totem`, Sounds.md "The Cursed Totem").
 
 ## 86. Kill All The Monsters: a light is a soft glow, never a full disc (2026-12-10)
 
@@ -3956,3 +3955,77 @@ to the floor, which a low Brightness leaves visible. Films: `Assets/effects/ligh
 - Lights left alone, as the user asked: Pirate Cove's torches (1 over 8 to 25), the lobby's signs, planters and the
   elevator car's lamps, and the SHOP theatre's light (`showRoom` reads its brightness from the place's model).
 
+
+## 87. Kill All The Monsters: the meteor shower, meteors on fire and smoke, a crater of their rock and crystals that burst (built 2026-12-10)
+
+The user: "Build the crystal rain. The meteorites falling should be something like this:
+https://www.youtube.com/watch?v=MPoLAouE7ko from 0:31 to 0:41. But in our style ... Make sure its the most satisfying
+and juicier it can be." The reference (a Roblox showcase's "Meteor Strike / Crystal Crater"): a fireball on a shallow
+slant trailing fire and puffs of black smoke, a glowing disc on the floor where it will hit, a flat grey shock ring out
+along the floor, an orange fireball, white chunks flung, a smoke column, then a ring of dark tilted slabs with orange
+embers in it and a cluster of purple, pink and cyan crystals growing out of the middle. `Client/Utils/meteorFx` (built
+in code from the house sprites, no place instance, in a fire ramp and a crystal ramp) and `meteorPieces` (the meteor and
+the crystal, the uploaded models of Models.md 79 and 78), driven by `MeteorController`; films in
+`Assets/effects/meteor/preview/` (`preview.sh`: `shower`, `land`, `land_slow`, `crystal`, `hum`, `mine`, `burst`,
+`burst_slow`, through the real modules and the Gargoyle kit's local rbxmx).
+
+- **Its warning is the enemies'**: their pink-red floor warning (it hurts), filling and heating over 1.8 s. The
+  reference's glowing disc is the meteor's own light (0.35 over 40 studs, VFX.md 86) washing the floor as it comes.
+- **Its fall**: seen for its last 1.25 s down a straight path at about 38 degrees out of the shower's side of the sky,
+  steady (a meteor does not ease), tumbling: the model of Models.md 79, a heart alight in plates of dark rock that
+  stand out from it on a beat that quickens (2 to 12 a second) and wider as it comes, a pixel of the map at a time, its
+  heart and seams glowing up with them (`meteorPieces.PlaceRock`). A plain one is fire; one that carries a crystal is
+  its crystal's colourway (picked from the meteor's id, as the crystal is) with the crystal's prisms in its breaks, and
+  its sparks and light are that colour. Its carrier sheds
+  fire puffs (a burning tail), sparks, a thick glowing ribbon gone in 0.24 s (VFX.md 69), and **black smoke that hangs
+  in the sky along its path**, swelling and fading over 2.6 s: the streak still there after it lands, as in the
+  reference.
+- **Its landing**: the Gargoyle statue's slam painted in fire (staged burst, square ring, light, bricks; `gargoyleFx.Blow`
+  now takes a crater of 0 for none), a white-hot heart, first-frame bars, a fireball of puffs burning pale to dark,
+  rays, deep unlit pixels, a ring of dust out along the floor and puffs of it rolling out low, a column of black smoke,
+  embers, **its own plates thrown out along their lines** (`meteorPieces.BreakRock` through `meteorFx.ThrowPlate`:
+  tumbling, two low bounces, a quarter second lying, then sinking; lying a second, a crystal meteor's glowing pink
+  plates read as its crystal's loot), a little stud grit and a few hot Neon chunks, and **a crater of its own dark rock**
+  (`brokenFloor`, 0.8 of its warning's radius, small slabs) on a soft scorch. The floor's own crater under the slam was
+  dropped: its big floor-coloured slabs buried the crystal in the first film.
+- **The crystal** (the model of Models.md 78, since 2026-12-10): a rock with eight cut prisms in one of four layouts and
+  three colourways; it shoots up out of the crater a prism at a time on a back-out ease, the rock first, each prism
+  stretched a third taller as it rises and squashed as it lands (its volume kept), flashing and throwing a glint as it
+  breaks the rock's face, then a small ring. A shine (pale bars on a see-through shell, Models.md 78) climbs its facets a pixel at a time.
+- **Its hum, while it stands** (remade 2026-12-11: the user, once the new model went in: the glint "doesn't really go
+  with it, it's floating"; one glint born at the tallest tip and drifting up hung in the air over the cluster): every
+  piece of it is ON the crystal (section 30: an effect on something is born on it and locked to it).
+  `meteorPieces`' `stepHum`, drawn by `meteorFx`:
+  - **Twinkles on its faces**: a pixel white-hot and biggest on its first frame, shrinking into its prism's colour where
+    it was born, on the face of a standing prism turned to the camera (a quarter to nine tenths up it, the prism's
+    width tapering to the tip), drawn over the face (`ZOffset` 1). One every 0.3 s at its fuse's start, 0.07 s at its
+    end. Each colour has its own copy of the emitter: an emitter's `Color` repaints the particles it already threw.
+  - **A breath on each beat of its shine** (the beat the tick sounds on): a soft light swelling behind the cluster as
+    its glow peaks, and two twinkles. Stops with the ticks over its last 2 s.
+  - **Light drawn into it**: pixels born on a ball round the cluster (9.5 x 7 x 9.5, its top under the tallest tip),
+    flying into its heart and locked to it (it shakes and sinks with them), 7 a second at its fuse's start to 30 at its
+    end, 75 a second at 19 studs a second over its last 2 s: its breath before the burst. Solid pixels (`LightEmission`
+    0.5), deep as they are born, pale as they arrive. A ball 15 across left them hanging in the sky over it, and
+    additive ones burned white there. Rates follow the graphics setting (`fxBudget.Scale`).
+  Filmed through its whole fuse in `preview/hum`.
+- **Mining**: a blow jolts it along the blow, flashes one prism (never the same twice running; the rest a third as
+  bright) and rocks it back on a stiff spring, and throws a spark, glints and one chip (unlit, the crystal's colours:
+  glowing chips burned white and a chip a blow at 8 blows a second was a soup, in the first film), at most every
+  0.12 s; a step **throws its prisms off** from its edge in, each flashing, tumbling up and away under gravity and
+  shrinking to glints over 0.6 s, with a burst and six chips of its colour where it stood; mined out, every prism left
+  is thrown half as hard again, the cluster flies apart (heart, light, bars, rays, pops in its three colours, glints, a
+  faint ring) and its rock sinks.
+- **Its fuse**: its glow (the appearances' `EmissiveStrength`, 0.9 to 2.4, the rock's 1 to 2.2) beats 0.5 to 7 a
+  second, faster on the fuse squared, the shine climbing up to three times as fast, the light 0.12 to 0.35; over the
+  last 2 s it flashes at 11 a second and shakes harder, its burst
+  warned on the floor 15 studs out (the hitbox). **The burst** is the warning's white flash and a cloud of its light
+  (soft puffs pale through pink to deep), heart, bars, rays, deep pixels, pops, glints and twenty chips flung far. A
+  flat ring out to its reach painted half the floor purple in the first film: its reach is the warning's flash. No
+  smoke: it is light, not fire.
+- **Fizzle** (a boss came): its crystals sink with a few glints and dust, its meteors still falling burn up where they
+  are.
+
+Open: not seen in a match's lighting or played (filmed offline only), and **silent**: its cues are named
+(Architecture.md, "The meteor shower") and want a sound round. The meteor's model went in on 2026-12-10 (Models.md 79),
+filmed in `preview/land`, `land_slow` and `shower`, and checked in a playtest's client (templates found, plates opened and
+thrown); a whole shower not yet played with it.

@@ -51,6 +51,9 @@ local PLAYER_COLLISION_RADIUS = 2
 local WALL_RADIUS_SCALE = 0.5
 -- A neighbour floor this much lower is a ledge (walls below). Under the shortest stair riser, 0.6.
 local LEDGE_DROP = 0.5
+-- How far, in cells, a body left on a walled cell looks for open floor to walk out to: well past the widest walled
+-- footprint (a statue's plinth, a treasure mound's 4.5 studs).
+local ESCAPE_CELLS = 8
 -- Bodies that fall this far under the lowest floor are gone (thrown off the map).
 local FALL_OUT_DEPTH = 40
 -- A boss turning (TEnemyBoss.TurnRate) walks at least this share of its speed while it faces away from its way.
@@ -269,6 +272,58 @@ local function floorNode(x: number, feetY: number, z: number): number
 	return NO_NODE
 end
 
+-- Whether a body standing at `standY` can go in a line from one point to another: floor it can step onto all the way,
+-- none of it walled. Checked every cell's length: a knock or a carry crosses several cells in a step and would
+-- otherwise land past a wall's edge, inside it. A walk's step is one check.
+local function canWalk(fromX: number, fromZ: number, toX: number, toZ: number, standY: number): boolean
+	local dx, dz = toX - fromX, toZ - fromZ
+	local lengthSq = dx * dx + dz * dz
+	local steps = if lengthSq <= navCell * navCell then 1 else math.ceil(sqrt(lengthSq) / navCell)
+	local y = standY
+	for i = 1, steps do
+		local t = i / steps
+		local at = floorNode(fromX + dx * t, y, fromZ + dz * t)
+		if at == NO_NODE or readu8(navBlocked, at) ~= 0 then return false end
+		y = readf32(navHeights, at * 4)
+	end
+
+	return true
+end
+
+-- The way out of a walled cell a body stands on (a footprint walled under it): toward the nearest open floor on its
+-- level, in growing rings of cells. 0, 0 when there is none within ESCAPE_CELLS.
+local function wayOut(x: number, standY: number, z: number): (number, number)
+	local cx = floor((x - navOriginX) / navCell + 0.5)
+	local cz = floor((z - navOriginZ) / navCell + 0.5)
+	for ring = 1, ESCAPE_CELLS do
+		local bestSq, bestX, bestZ = math.huge, 0, 0
+		for dz = -ring, ring do
+			-- The ring's top and bottom rows whole, its sides only at their two ends.
+			local stride = if dz == -ring or dz == ring then 1 else 2 * ring
+			for dx = -ring, ring, stride do
+				local wx = navOriginX + (cx + dx) * navCell
+				local wz = navOriginZ + (cz + dz) * navCell
+				local open = floorNode(wx, standY, wz)
+				if open == NO_NODE or readu8(navBlocked, open) ~= 0 then continue end
+				if abs(readf32(navHeights, open * 4) - standY) > MAX_STEP then continue end
+				local ox, oz = wx - x, wz - z
+				local sq = ox * ox + oz * oz
+				if sq < bestSq then
+					bestSq, bestX, bestZ = sq, ox, oz
+				end
+			end
+		end
+
+		-- A ring's cells are at least half a cell from the body, so the length is never 0.
+		if bestSq < math.huge then
+			local len = sqrt(bestSq)
+			return bestX / len, bestZ / len
+		end
+	end
+
+	return 0, 0
+end
+
 -- The field's downhill direction at `node`: every lower neighbour pulls, weighted by how much lower per stud. A
 -- weighted sum rather than the single best neighbour, so the walk rotates smoothly between cells instead of
 -- snapping to the eight grid directions, which funnels a crowd into lanes.
@@ -454,6 +509,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	in query do
 		local data = enemyData :: TData.TEnemy
 		local node = if grid then floorNode(pos.x, pos.y, pos.z) else NO_NODE
+		-- On a walled cell (a footprint walled under it): it walks out before anything else, and no wall holds it in.
+		local isInside = node ~= NO_NODE and readu8(navBlocked, node) ~= 0
 
 		-- 1. Target. Path cost where the field can answer, flat distance where it cannot.
 		local targetId = 0
@@ -597,7 +654,13 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- A ground warning stays where it was shown, so a body winding one up holds still on it: no momentum, crowd,
 		-- wall or shove moves it, and it keeps the facing it aimed with.
 		local isHeld = windingUp ~= nil and windingUp.Kind ~= "Melee"
-		local walkSpeed = if hasTargets and not isWindingUp then speed else 0
+		if isInside then
+			local outX, outZ = wayOut(pos.x, readf32(navHeights, node * 4), pos.z)
+			if outX ~= 0 or outZ ~= 0 then
+				walkDirX, walkDirZ = outX, outZ
+			end
+		end
+		local walkSpeed = if (hasTargets or isInside) and not isWindingUp then speed else 0
 		local slow = if slows then slows[entity] else nil
 		if slow then
 			walkSpeed *= slow
@@ -692,7 +755,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- A ledge the route does not drop off is one too, unless a force is shoving the body: an open-sided stair
 		-- otherwise sheds its climbers into the pit beside it, pushed off by the crowd or walking straight off its side
 		-- at a player on the rim, and they climb and fall in a loop.
-		if grid and node ~= NO_NODE then
+		if grid and node ~= NO_NODE and not isInside then
 			local wallRadius = radius * WALL_RADIUS_SCALE
 			local cell = readu32(grid.NodeCell, node * 4)
 			local cellX = cell % navWidth
@@ -751,14 +814,27 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		local newX, newZ = pos.x + walkVelX * dt, pos.z + walkVelZ * dt
-		-- The walls above are a spring, and a crowd can shove a body through one: into the side of a stair, a post,
-		-- off the map's edge into water. So a step that would end over no floor this body can stand on is refused
-		-- outright. Measured from the floor it stands on, not its feet, so a jump or a knock-up cannot carry it in.
-		if grid and node ~= NO_NODE then
+		-- The walls above are a spring, and a crowd or a knock can carry a body through one: into the side of a stair, a
+		-- post, off the map's edge into water, into a walled footprint (a statue, the totem, a mound, a crystal). So a
+		-- step that crosses floor this body cannot stand on, or a walled cell, is refused, one axis at a time so it
+		-- slides along the edge instead of stopping dead. Measured from the floor it stands on, not its feet, so a jump
+		-- or a knock-up cannot carry it in.
+		if grid and node ~= NO_NODE and not isInside then
 			local standY = readf32(navHeights, node * 4)
-			if floorNode(newX, standY, newZ) == NO_NODE then
-				newX, newZ = pos.x, pos.z
-				walkVelX, walkVelZ = 0, 0
+			local px, pz = pos.x, pos.z
+			if not canWalk(px, pz, newX, newZ, standY) then
+				-- One axis kept at most, the longer when both are open, so it keeps the most of its step.
+				local canX = canWalk(px, pz, newX, pz, standY)
+				local canZ = canWalk(px, pz, px, newZ, standY)
+				local keepsX = canX and (not canZ or abs(newX - px) >= abs(newZ - pz))
+				if not keepsX then
+					newX = px
+					walkVelX = 0
+				end
+				if keepsX or not canZ then
+					newZ = pz
+					walkVelZ = 0
+				end
 			end
 		end
 

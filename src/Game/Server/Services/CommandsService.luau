@@ -390,15 +390,37 @@ local function registerGoldPack()
 end
 
 -- Any of the run's events now, as a wave brings it (EventsService): one command for them all, the kind named. A Gold or
--- Gem Zombie near the party with its loot for the wave, or the Cursed Totem warned on the floor near it.
+-- Gem Zombie near the party with its loot for the wave, the Cursed Totem warned on the floor near it, the treasure
+-- hunt's mounds rising round it, or the meteor shower falling on it.
 local function registerEvent()
 	Conch.register("event", {
 		permissions = { PERMISSION_DEV },
-		description = "Start one of the run's events now, as a wave brings it: gold, gem or totem.",
+		description = "Start one of the run's events now, as a wave brings it: gold, gem, totem, hunt or meteor.",
 		arguments = function()
-			return CommandTypes.eventKind("kind", "gold, gem or totem.")
+			return CommandTypes.eventKind("kind", "gold, gem, totem, hunt or meteor.")
 		end,
 		callback = function(kind: string)
+			if kind == "meteor" then
+				if not EventsService.StartMeteor() then
+					Conch.log("error", "None came: an event is running, or nobody is standing.")
+					return
+				end
+				Conch.log("normal", "Meteor shower on.")
+				return
+			end
+
+			if kind == "hunt" then
+				if not EventsService.StartHunt() then
+					Conch.log(
+						"error",
+						"None came: an event is running, nobody is standing, or too little floor was found."
+					)
+					return
+				end
+				Conch.log("normal", "Treasure hunt on.")
+				return
+			end
+
 			if kind == "totem" then
 				if not EventsService.StartTotem() then
 					Conch.log("error", "None came: an event is running, nobody is standing, or no floor was found.")

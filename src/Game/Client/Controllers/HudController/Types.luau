@@ -378,6 +378,22 @@ export type THudState = {
 		FromBar: Source<boolean>,
 	},
 
+	-- The treasure hunt's panel (HuntPanel, from TreasureHuntController.Bar): the UiClock times it landed and ended
+	-- (EndedAt before At while it runs), how it ended (-1 while it runs), its chests and how many are found and when the
+	-- last was, the dirt piles left and when one was last dug out, its whole seconds left and when the last ticked.
+	Hunt: {
+		At: Source<number>,
+		EndedAt: Source<number>,
+		Outcome: Source<number>,
+		Chests: Source<number>,
+		Found: Source<number>,
+		FoundAt: Source<number>,
+		Left: Source<number>,
+		DugAt: Source<number>,
+		Seconds: Source<number>,
+		TickAt: Source<number>,
+	},
+
 	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Hotbar's stamp and strike,
 	-- the pack's slab in Upgrades).
 	GoldPack: {

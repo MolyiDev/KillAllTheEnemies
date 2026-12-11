@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local treasureFx = {}
 
@@ -100,6 +101,8 @@ local kits: { [string]: TKit } = {}
 local slabs = brokenFloor.NewPool("TreasureSlabs", Tune.CRATER_SLABS)
 -- The floor chunks a dig pushes up, narrowest first.
 local rubble: { BasePart } = {}
+-- Every emitter of every kit, run at the match's scale (Step).
+local particles = scaledEmitters.New()
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -127,6 +130,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	emitter.Enabled = false
 	emitter.Rotation = NumberRange.new(0)
 	emitter.SpreadAngle = Vector2.new(180, 180)
+	scaledEmitters.Add(particles, emitter)
 	emitter.Parent = parent
 	return emitter
 end
@@ -425,9 +429,11 @@ function treasureFx.DigFrame(from: CFrame, age: number, seconds: number): (CFram
 	return CFrame.new(position - Vector3.yAxis * depth) * CFrame.Angles(0, turn, 0), depth >= Tune.BURIED_DEPTH
 end
 
--- Once a frame: the dig's floor chunks, at `timeScale` (the match's clock).
-function treasureFx.Step(timeScale: number?)
-	brokenFloor.Step(slabs, timeScale)
+-- Once a frame, at `scale` (the match's clock): the dig's floor chunks and every particle, held where they are while
+-- the match is stopped.
+function treasureFx.Step(scale: number?)
+	brokenFloor.Step(slabs, scale)
+	scaledEmitters.Set(particles, scale or 1)
 end
 
 return treasureFx

@@ -13,6 +13,7 @@ local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floo
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
 local gargoyleFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.gargoyleFx)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
@@ -187,9 +188,9 @@ type TSeal = {
 }
 -- (The pool is a seal drawn with the soft sprite.)
 
--- The circle it stands in: where, how far it has turned (radians), the os.clock it opened at (later than now while it
--- waits for the slam), the charge toward a raise, a raise's pulse (1, easing to 0), and once it is going the os.clock
--- it started to and whether it flares out (broken) or fades. Its runes ride a flat ring at its rim.
+-- The circle it stands in: where, how far it has turned (radians), the time on its clock (Step) it opened at (later
+-- than now while it waits for the slam), the charge toward a raise, a raise's pulse (1, easing to 0), and once it is
+-- going the time it started to and whether it flares out (broken) or fades. Its runes ride a flat ring at its rim.
 type TCircle = {
 	Outer: TSeal,
 	Inner: TSeal,
@@ -233,6 +234,10 @@ local folder: Folder? = nil
 local random = Random.new()
 local lastStepAt = -1
 local isRunning = false
+-- Its own clock (seconds at the match's scale, Step) and every emitter it made, run at that scale: a stopped match
+-- holds its circle, its warning's flash and every particle it threw where they are.
+local clock = 0
+local particles = scaledEmitters.New()
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -260,6 +265,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	emitter.Enabled = false
 	emitter.Rotation = NumberRange.new(0)
 	emitter.SpreadAngle = Vector2.new(180, 180)
+	scaledEmitters.Add(particles, emitter)
 	emitter.Parent = parent
 	return emitter
 end
@@ -434,6 +440,7 @@ local function buildBursts(anchor: Attachment): { [string]: ParticleEmitter }
 	small.Lifetime = NumberRange.new(0.26, 0.3)
 	small.Size = numbers({ 0, 0.6, 0.25, 4.5, 1, 6 })
 	small.Parent = anchor
+	scaledEmitters.Add(particles, small)
 	bursts.SmallRing = small
 
 	-- Its floor thrown up as it sinks: soft puffs in the floor's colour (set per sinking).
@@ -580,7 +587,7 @@ function totemFx.DrawWarning(warning: TWarning, at: Vector3, radius: number, sha
 	local frame = CFrame.new(at)
 	local landedAt = warning.LandedAt
 	if landedAt then
-		local t = math.clamp((os.clock() - landedAt) / floorWarning.Look.IMPACT_SECONDS, 0, 1)
+		local t = math.clamp((clock - landedAt) / floorWarning.Look.IMPACT_SECONDS, 0, 1)
 		local swell, tint, clear = floorWarning.Impact(WARNING, t)
 		floorWarning.DrawFlat(warning.Flat, frame, radius, 0, swell, tint, clear, 0, tint, 1)
 		return t < 1
@@ -604,7 +611,7 @@ function totemFx.DrawWarning(warning: TWarning, at: Vector3, radius: number, sha
 end
 
 function totemFx.WarningLanded(warning: TWarning)
-	warning.LandedAt = os.clock()
+	warning.LandedAt = clock
 end
 
 function totemFx.FreeWarning(warning: TWarning)
@@ -733,7 +740,7 @@ local function closeCircle(isFlare: boolean, seconds: number)
 	local made = circle
 	if not made or not made.IsOpen then return end
 	if made.ClosedAt and made.IsFlare and not isFlare then return end
-	made.ClosedAt = os.clock()
+	made.ClosedAt = clock
 	made.IsFlare = isFlare
 	made.CloseSeconds = seconds
 	made.Runes.Enabled = false
@@ -757,7 +764,7 @@ end
 local function stepCircle(dt: number)
 	local made = circle
 	if not made or not made.IsOpen then return end
-	local now = os.clock()
+	local now = clock
 	local since = now - made.OpenedAt
 	-- The charge eased in: it gathers late, toward the raise.
 	local charge = made.Charge * made.Charge
@@ -854,7 +861,7 @@ function totemFx.Land(feet: Vector3, radius: number)
 		gargoyleFx.Blow(feet, radius, Tune.LAND_CRATER, Tune.LAND_BRICKS, Ramp.Hue)
 	end)
 	emitAll(Tune.LAND, feet + UP * 1.2)
-	openCircle(feet, os.clock() + Tune.CIRCLE_OPEN_DELAY)
+	openCircle(feet, clock + Tune.CIRCLE_OPEN_DELAY)
 end
 
 -- Its wisps, motes, light and magic circle on its body standing at `feet` (the circle opened at rest if it never
@@ -875,7 +882,7 @@ function totemFx.Stand(feet: Vector3?, charge: number)
 		return
 	end
 	local ring = circleOf()
-	if not ring.IsOpen then openCircle(feet, os.clock() - Tune.CIRCLE_HOT_SECONDS) end
+	if not ring.IsOpen then openCircle(feet, clock - Tune.CIRCLE_HOT_SECONDS) end
 	if not ring.ClosedAt then ring.Charge = charge end
 	made.Carrier.CFrame = CFrame.new(feet + UP * Tune.MIDDLE_UP)
 	local brightness = Tune.LIGHT_REST + (Tune.LIGHT_CHARGED - Tune.LIGHT_REST) * charge * charge
@@ -1071,18 +1078,20 @@ local function stepBolts(dt: number, onLanded: (Vector3) -> ())
 	end
 end
 
--- Once a frame, at `timeScale` (the match's clock): its bolts, its pieces and floor, and the statue's kit it borrows.
--- `onLanded` hears each bolt land, with where.
-function totemFx.Step(timeScale: number, onLanded: (Vector3) -> ())
+-- Once a frame, at `scale` (the match's clock): its own clock, its particles, its bolts, its pieces and floor, and the
+-- statue's kit it borrows. `onLanded` hears each bolt land, with where.
+function totemFx.Step(scale: number, onLanded: (Vector3) -> ())
 	local now = os.clock()
 	if lastStepAt < 0 then lastStepAt = now end
-	local dt = math.min(now - lastStepAt, 1 / 20) * timeScale
+	local dt = math.min(now - lastStepAt, 1 / 20) * scale
 	lastStepAt = now
+	clock += dt
+	scaledEmitters.Set(particles, scale)
 	stepBolts(dt, onLanded)
 	stepCircle(dt)
-	thrownPieces.Step(pieces, timeScale)
-	brokenFloor.Step(slabs, timeScale)
-	gargoyleFx.Step(timeScale)
+	thrownPieces.Step(pieces, scale)
+	brokenFloor.Step(slabs, scale)
+	gargoyleFx.Step(scale)
 end
 
 return totemFx

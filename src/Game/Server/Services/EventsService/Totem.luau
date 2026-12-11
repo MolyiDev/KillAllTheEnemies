@@ -6,7 +6,8 @@
 -- damage each player dealt it, until chests come: PlanEvents.md section 12) and its monsters crumble with it, nearest
 -- first. One event at a time: EventsService (init) schedules it and steps it, and it never runs with a boss (it takes
 -- the boss's bar).
--- Every body it adds comes out of the cap (EnemiesService.HasRoom) and counts toward no wave.
+-- Every body it adds comes out of the cap, taken from the crowd at it (RoundService.MakeRoom), and counts toward no
+-- wave.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -16,7 +17,6 @@ local CharacterService = require(script.Parent.Parent.CharacterService)
 local EconomyService = require(script.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.EnemyMovementService)
-local NavService = require(script.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -27,6 +27,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local Foot = require(script.Parent.Foot)
 local Split = require(script.Parent.Split)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
@@ -92,6 +93,11 @@ local Tune = table.freeze({
 	FOOT_RADIUS = 3,
 })
 
+-- What `TotemRaised` and `TotemLanded` say for "no raise coming" (full until one of its monsters goes), and the bodies
+-- of a `TotemRaised` that only moves its next raise.
+local HOLDING = -1
+local NO_BODIES: { number } = table.freeze({})
+
 local Totem = {}
 
 Totem.FIRST_ROUND = Tune.FIRST_ROUND
@@ -118,7 +124,7 @@ type TTotem = {
 	Killer: Player?,
 	-- Its prize for the party (set as it lands), paid when it breaks.
 	Pot: number,
-	-- Game clock: its next raise, and when it sinks.
+	-- Game clock: its next raise (math.huge while it is held full), and when it sinks.
 	RaiseAt: number,
 	SinksAt: number,
 	-- What it has raised and is still standing.
@@ -246,6 +252,13 @@ local function broodIds(totem: TTotem): number
 	return count
 end
 
+-- Game seconds before its next raise as clients are told it: HOLDING while it has no room to raise, so no client
+-- draws a charge, a breath or a cue toward a raise that will not come.
+local function raiseInOf(totem: TTotem, now: number): number
+	if totem.RaiseAt == math.huge then return HOLDING end
+	return math.max(totem.RaiseAt - now, 0)
+end
+
 -- Catches a player who came into the run up on it: falling, or standing with its monsters (each shown to them).
 function Totem.SendState(player: Player)
 	local totem = active
@@ -262,7 +275,7 @@ function Totem.SendState(player: Player)
 	for _, instanceId in totem.Brood do
 		EnemiesService.ShowBodyToEveryone(instanceId)
 	end
-	local raiseIn = math.max(totem.RaiseAt - now, 0)
+	local raiseIn = raiseInOf(totem, now)
 	ServerNetworkEvents.TotemLanded.Fire(
 		player,
 		totem.InstanceId,
@@ -278,34 +291,6 @@ local function collectBody(enemyEntity: jecs.Entity<any>)
 	reusableBodies[#reusableBodies + 1] = enemyEntity
 end
 
--- The nodes on its floor its foot reaches: each cell the foot's circle overlaps, a node a ward already walls off left to
--- the ward (whose removal clears it).
-local function footNodes(at: vector): { number }
-	local nodes = {}
-	local nav = ArenaCore.Nav
-	if not nav then return nodes end
-	local cellSize = nav.CellSize
-	local halfCell = cellSize / 2
-	local reach = Tune.FOOT_RADIUS
-	local count = 0
-	for cz = math.floor((at.z - reach - nav.OriginZ) / cellSize + 0.5), math.floor((at.z + reach - nav.OriginZ) / cellSize + 0.5) do
-		local dz = math.max(math.abs(at.z - (nav.OriginZ + cz * cellSize)) - halfCell, 0)
-		for cx = math.floor((at.x - reach - nav.OriginX) / cellSize + 0.5), math.floor((at.x + reach - nav.OriginX) / cellSize + 0.5) do
-			local dx = math.max(math.abs(at.x - (nav.OriginX + cx * cellSize)) - halfCell, 0)
-			if dx * dx + dz * dz >= reach * reach then continue end
-			local node = ArenaCore.StepTarget(nav, cx, cz, at.y)
-			if node == ArenaCore.NO_NODE or math.abs(ArenaCore.NodeHeight(nav, node) - at.y) > ArenaCore.MAX_STEP then
-				continue
-			end
-			if buffer.readu8(NavService.Blocked, node) ~= 0 then continue end
-			count += 1
-			nodes[count] = node
-		end
-	end
-
-	return nodes
-end
-
 -- Down: its body stands where it fell, the players in the warning are hurt and the monsters round it thrown.
 local function land(totem: TTotem, now: number)
 	local enemyData = DataCore.Enemies.ById[EEnemiesIds.CursedTotem]
@@ -313,10 +298,11 @@ local function land(totem: TTotem, now: number)
 	local healthScale = RoundCore.GetSummonHealthScale(round, #Players:GetPlayers())
 	-- Not an if-expression: one keeps only the first of Spawn's two results.
 	local instanceId, entity = nil, nil
-	if enemyData then
+	if enemyData and RoundService.MakeRoom(1) then
 		instanceId, entity = EnemiesService.Spawn(enemyData.Id, totem.At, healthScale, 1, 1)
 	end
-	-- At the cap (or no data): it breaks up on the floor with nothing raised.
+	-- No room even from the crowd (no wave body alive at the cap: a console horde) or no data: it breaks up on the
+	-- floor with nothing raised.
 	if not instanceId or not entity then
 		active = nil
 		ServerNetworkEvents.TotemEnded.FireAll(0, EOutcome.Sank, totem.At :: any, 0)
@@ -327,8 +313,7 @@ local function land(totem: TTotem, now: number)
 	EnemyWorld:add(entity, Tags.Rooted)
 	EnemiesService.ShowBodyToEveryone(instanceId)
 	-- A wall to every field, so the crowd walks round it instead of into it (the landing throws out who stands there).
-	totem.Nodes = footNodes(totem.At)
-	if #totem.Nodes > 0 then NavService.SetBlocked(totem.Nodes, true) end
+	totem.Nodes = Foot.Wall(totem.At, Tune.FOOT_RADIUS)
 	totem.Entity = entity
 	totem.InstanceId = instanceId
 	totem.Health = EnemyWorld:get(entity, Components.CurrentHealth) or 0
@@ -384,22 +369,34 @@ local function pickRaise(totem: TTotem): vector?
 	return nil
 end
 
--- One raise: a few of the wave's monsters come up round it, stronger than the wave's, glowing in its curse.
-local function raise(totem: TTotem, now: number)
-	totem.RaiseAt = now + Tune.RAISE_SECONDS
+-- How many more of its monsters may stand now.
+local function roomOf(totem: TTotem): number
 	local players = #Players:GetPlayers()
 	local alive = 0
 	for _ in totem.Brood do
 		alive += 1
 	end
-	local room = Tune.MOST_ALIVE + Tune.MOST_PER_PLAYER * math.max(players - 1, 0) - alive
-	local wanted = math.min(Tune.RAISE_COUNT + Tune.RAISE_PER_PLAYER * math.max(players - 1, 0), room)
-	if wanted <= 0 then return end
+	return Tune.MOST_ALIVE + Tune.MOST_PER_PLAYER * math.max(players - 1, 0) - alive
+end
+
+-- Its next raise a whole RAISE_SECONDS off, or held (math.huge) with no room for one: every client told, `ids` the
+-- bodies this raise brought (empty for none: then they only take the new time).
+local function schedule(totem: TTotem, now: number, ids: { number })
+	totem.RaiseAt = if roomOf(totem) > 0 then now + Tune.RAISE_SECONDS else math.huge
+	ServerNetworkEvents.TotemRaised.FireAll(totem.InstanceId, ids, raiseInOf(totem, now))
+end
+
+-- One raise: a few of the wave's monsters come up round it, stronger than the wave's, glowing in its curse. Scheduled
+-- only with room for them (`schedule`), so a client's breath before it is never for nothing.
+local function raise(totem: TTotem, now: number)
+	local players = #Players:GetPlayers()
+	local wanted = math.min(Tune.RAISE_COUNT + Tune.RAISE_PER_PLAYER * math.max(players - 1, 0), roomOf(totem))
 
 	local round = math.max(RoundService.Round, 1)
 	local weight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, reusablePool)
 	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
 	table.clear(reusableIds)
+	RoundService.MakeRoom(wanted)
 	local count = 0
 	for _ = 1, wanted do
 		if not EnemiesService.HasRoom() then break end
@@ -421,8 +418,8 @@ local function raise(totem: TTotem, now: number)
 		reusableIds[count] = instanceId
 	end
 
-	if count == 0 then return end
-	ServerNetworkEvents.TotemRaised.FireAll(totem.InstanceId, reusableIds, Tune.RAISE_SECONDS)
+	-- Even with nothing come up (the run's cap, no floor round it), the clients take the new time.
+	schedule(totem, now, reusableIds)
 end
 
 -- It is over: its monsters crumble from where it stood outward, nearest first, over CRUMBLE_SECONDS.
@@ -446,8 +443,7 @@ end
 local function finish(totem: TTotem, outcome: number, now: number, paid: { [Player]: number }?)
 	active = nil
 	crumble(totem, now)
-	if #totem.Nodes > 0 then NavService.SetBlocked(totem.Nodes, false) end
-	table.clear(totem.Nodes)
+	Foot.Free(totem.Nodes)
 	for _, player in Players:GetPlayers() do
 		local amount = if paid then paid[player] or 0 else 0
 		ServerNetworkEvents.TotemEnded.Fire(player, totem.InstanceId, outcome, totem.At :: any, amount)
@@ -512,7 +508,12 @@ function Totem.Step(dt: number, now: number)
 		finish(totem, EOutcome.Sank, now)
 		return
 	end
-	if now >= totem.RaiseAt then raise(totem, now) end
+	if now >= totem.RaiseAt then
+		raise(totem, now)
+	elseif totem.RaiseAt == math.huge and roomOf(totem) > 0 then
+		-- Held full until one of its monsters went: a whole charge toward the next raise from now.
+		schedule(totem, now, NO_BODIES)
+	end
 
 	sharesAccumulator += dt
 	if isSharesDirty and sharesAccumulator >= Tune.SHARES_SECONDS then

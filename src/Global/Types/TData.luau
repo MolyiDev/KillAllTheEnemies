@@ -229,6 +229,9 @@ export type TEnemy = {
 	-- a plain model, never as a rig (so no Highlight of its own), never moved, never in the lobby's index (its kill is
 	-- never counted, so the index could never be completed). Never drawn into a wave.
 	IsProp: boolean?,
+	-- Only a player standing within this many studs of it (flat) can hurt it (the treasure hunt's mounds,
+	-- EventsService/Hunt): a blow from farther, or from nobody, is refused and EnemiesService.OnOutOfReach told.
+	HitReach: number?,
 }
 
 -- What a treasure body carries and how long it runs (TEnemy.Treasure). Its loot is worked out for the wave
@@ -471,6 +474,8 @@ export type TEnemySounds = {
 	Attack: string?,
 	Hit: string?,
 	Death: string?,
+	-- Not flesh (a dirt mound): its kill plays no gore, only its own Hit and Death.
+	IsBloodless: boolean?,
 }
 
 -- The one rarity ladder of guns, classes, equipment, potions and run upgrade cards, lowest first: ERarities's keys.

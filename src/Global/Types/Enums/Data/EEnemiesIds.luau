@@ -12,6 +12,8 @@ return table.freeze({
 	GoldZombie = 9,
 	GemZombie = 10,
 	CursedTotem = 11,
+	DirtMound = 12,
+	MeteorCrystal = 13,
 	TRex = 101,
 	SpiderQueen = 102,
 })

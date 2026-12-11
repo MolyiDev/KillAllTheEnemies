@@ -94,6 +94,10 @@ EnemiesService.OnEventHit = Signal.new()
 -- (enemyEntity, isKilled), just before a body's row goes, for whoever keeps per-body state (EnemyAttacksService):
 -- isKilled when a blow put it down, not a removal.
 EnemiesService.OnEnemyRemoving = Signal.new()
+-- (enemyEntity, inflictorEntity?), for a blow refused because its player stood out of the body's reach
+-- (TEnemy.HitReach, the treasure hunt's mounds: EventsService/Hunt tells the player to come nearer). Never fired for a
+-- body without one.
+EnemiesService.OnOutOfReach = Signal.new()
 
 -- A hit the body survives drops the swing it was winding up and holds the next one off for HitStunTime, carried
 -- as a NEGATIVE AttackWindup: that is already the countdown a finished attack recovers through, so the stagger needs
@@ -143,6 +147,23 @@ local function scalesOf(inflictorEntity: jecs.Entity<any>?): (number, number)
 	local player = getKillerPlayer(inflictorEntity)
 	if not player then return 1, 1 end
 	return 1 + passives.Get(player, "Damage"), 1 + passives.Get(player, "BossDamage")
+end
+
+-- Whether a blow on a body only a player near it can hurt (TEnemy.HitReach) is refused: its player stands farther (flat)
+-- than `reach`, or nobody's it is. A refusal is told (OnOutOfReach).
+local function isOutOfReach(inflictorEntity: jecs.Entity<any>?, enemyEntity: jecs.Entity<any>, reach: number): boolean
+	local root = if inflictorEntity and World:contains(inflictorEntity)
+		then World:get(inflictorEntity, Components.HumanoidRootPart)
+		else nil
+	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	if root and position then
+		local at = root.Position
+		local dx, dz = at.X - position.x, at.Z - position.z
+		if dx * dx + dz * dz <= reach * reach then return false end
+	end
+
+	EnemiesService.OnOutOfReach:Fire(enemyEntity, inflictorEntity)
+	return true
 end
 
 -- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), and on a boss
@@ -462,6 +483,8 @@ function EnemiesService.Damage(
 	local currentHealth = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
 	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 	if not currentHealth or not enemyData then return nil end
+	local reach = enemyData.HitReach
+	if reach and isOutOfReach(inflictorEntity, enemyEntity, reach) then return nil end
 
 	local damageScale, bossScale = scalesOf(inflictorEntity)
 	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale)
@@ -512,6 +535,8 @@ local function damageBatch(
 		local currentHealth = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not currentHealth or not enemyData then continue end
+		local reach = enemyData.HitReach
+		if reach and isOutOfReach(inflictorEntity, enemyEntity, reach) then continue end
 		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale) else 1
 		if scale ~= 1 and scaled then
 			local list = scaled[scale]

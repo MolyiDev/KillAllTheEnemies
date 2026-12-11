@@ -16,6 +16,7 @@ local nukeFx = require(script.Parent.Parent.Utils.nukeFx)
 -- Through PlayerScripts, the copy that runs (HudController's note on ProfileController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -168,7 +169,7 @@ end :: TCharacterEvents.OnCharacterAdded
 
 ItemsController.OnStart = function()
 	RunService.PreRender:Connect(function()
-		nukeFx.Step()
+		nukeFx.Step(TimeCore.TimeScale)
 		healFx.Step()
 		goldFx.Step()
 		stepWash()

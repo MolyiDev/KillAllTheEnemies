@@ -129,5 +129,8 @@ return {
 		"pause_target",
 		args.enum_new({ "enemies", "spawns", "all", "reset" }, "pause_target")
 	),
-	eventKind = Conch.register_type("event_kind", args.enum_new({ "gold", "gem", "totem" }, "event_kind")),
+	eventKind = Conch.register_type(
+		"event_kind",
+		args.enum_new({ "gold", "gem", "totem", "hunt", "meteor" }, "event_kind")
+	),
 }

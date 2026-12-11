@@ -918,7 +918,7 @@ TelegraphController.OnStart = function()
 	task.spawn(bakeArena)
 
 	RunService.PreRender:Connect(function(dt: number)
-		telegraphFx.BeginFrame()
+		telegraphFx.BeginFrame(TimeCore.TimeScale * TimeCore.EnemyTimeScale)
 		local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 		for id, telegraph in active do
 			if not step(telegraph, enemyDt) then finish(id) end

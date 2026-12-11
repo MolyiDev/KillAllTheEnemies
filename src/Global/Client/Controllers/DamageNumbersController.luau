@@ -177,6 +177,19 @@ local Styles = table.freeze({
 		BaseTransparency = 0,
 		ZIndex = 5,
 	} :: TStyle),
+	-- A word in a blow's place (ShowWord: a treasure hunt's mound hit from too far): a warning's red, shaken as a "no".
+	Word = table.freeze({
+		TextSize = 30,
+		Gradient = gradient(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 150, 135), Color3.fromRGB(235, 60, 55)),
+		Stroke = Color3.fromRGB(74, 10, 12),
+		StrokeShare = 0.11,
+		Life = 0.85,
+		PunchFrom = 2,
+		RisePixels = 46,
+		ShakePixels = 9,
+		BaseTransparency = 0,
+		ZIndex = 4,
+	} :: TStyle),
 	-- Gems a treasure body paid (ShowGems): the Gold's, in the Gem icon's blue.
 	Gems = table.freeze({
 		TextSize = 38,
@@ -205,6 +218,8 @@ type TPopup = {
 	PunchAge: number,
 	PunchFrom: number,
 	Amount: number,
+	-- Drawn in place of the amount (a Word's), nil for a number.
+	Word: string?,
 	Stacks: number,
 	Drift: number,
 	TiltDeg: number,
@@ -279,6 +294,7 @@ local function newPopup(): TPopup
 		PunchAge = 0,
 		PunchFrom = 1,
 		Amount = 0,
+		Word = nil,
 		Stacks = 0,
 		Drift = 0,
 		TiltDeg = 0,
@@ -299,6 +315,11 @@ local function formatAmount(amount: number): string
 end
 
 local function setText(popup: TPopup)
+	local word = popup.Word
+	if word then
+		popup.Label.Text = word
+		return
+	end
 	local amount = formatAmount(popup.Amount)
 	popup.Label.Text = if popup.Style == Styles.Gold
 		then `+${amount}`
@@ -360,6 +381,7 @@ local function spawn(style: TStyle, anchor: Vector3, amount: number, delaySecond
 	popup.Anchor = anchor
 	popup.Age = -delaySeconds
 	popup.Amount = amount
+	popup.Word = nil
 	popup.Stacks = 1
 	driftSide = -driftSide
 	popup.Drift = driftSide * random:NextNumber(Tune.MIN_DRIFT_PIXELS, Tune.MAX_DRIFT_PIXELS)
@@ -442,6 +464,17 @@ end
 -- The Gems a treasure body paid, over where they came from (TreasureController).
 function DamageNumbersController.ShowGems(position: Vector3, amount: number)
 	lastGems = showLoot(Styles.Gems, lastGems, position, amount) or lastGems
+end
+
+-- `word` over `position` in a blow's place (a mound hit from too far: TreasureHuntController). Shown with the damage
+-- numbers off too: it says why nothing was dealt.
+function DamageNumbersController.ShowWord(position: Vector3, word: string)
+	local anchor = scattered(position + Tune.DAMAGE_LIFT, Tune.DEFAULT_HALF_WIDTH)
+	if ownSpawns >= maxOwnSpawns or not isWorthShowing(anchor, ownDistance) then return end
+	ownSpawns += 1
+	local popup = spawn(Styles.Word, anchor, 0, 0)
+	popup.Word = word
+	setText(popup)
 end
 
 -- 1 at rest: lands at `from`, slams through 1 and settles, its rebound damped.

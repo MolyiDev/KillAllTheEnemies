@@ -432,6 +432,7 @@ function EnemyImpacts.PlayDeath(enemyData: TData.TEnemy?, position: Vector3, hea
 	if sounds and sounds.Death then
 		SoundsCore.PlayWorldNamed(sounds.Group, sounds.Death, position, DEATH_SOUND_VOLUME_SCALE)
 	end
+	if sounds and sounds.IsBloodless then return end
 
 	SoundsCore.PlayPooledRandom(if isOverkill and #overkillPools > 0 then overkillPools else killPools, heardFrom)
 end

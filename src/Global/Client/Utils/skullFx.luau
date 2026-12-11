@@ -466,12 +466,11 @@ local function asRigPart(part: BasePart)
 end
 
 -- A copy of one of the model's meshes for a rig, `scale` times its size: unseen until its rig is taken, its mask lit,
--- its pixels sharp, nothing else on it.
+-- nothing else on it (its pixels sharp from the model file).
 local function copyMesh(mesh: MeshPart, scale: number): MeshPart
 	local part = mesh:Clone()
 	for _, child in part:GetChildren() do
 		if child:IsA("SurfaceAppearance") then
-			child.ResampleMode = Enum.ResamplerMode.Pixelated
 			child.EmissiveStrength = GLOW
 		else
 			child:Destroy()

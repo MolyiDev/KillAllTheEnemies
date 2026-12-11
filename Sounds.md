@@ -1083,6 +1083,51 @@ wrapping its fx modules to print each cue).
 - **Gems are their own material** (glass, crystal, a bell ping, beads under 5 kHz), and a run of them climbs 0.03 a
   landing, three times the coins' climb.
 
+### The Cursed Totem (`Review/Totem/`, 11 cues shipped: every d)
+
+- **An event lives between its blows**: the totem's six hooks became eleven moments. The warning's call, a loop while
+  it stands, its breath before each raise, its own stone hit (`TEnemy.Sounds.Hit` replaces the zombies' flesh hit on a
+  thing that is not flesh) and the curse let out of each monster it raised.
+- **A loop follows what the eye follows**: the standing loop's Volume and pitch rise with the glow's charge toward a
+  raise (`TotemController`'s `HUM_SWELL`, `HUM_RISE`), and it fades over the sink rather than stopping.
+- **A sharp take is held by its peak, not its body**: a glass shatter at a blast's body level peaked 9.6 dB over full
+  scale, so it plays under its body target (`make_round1.py`'s `PEAK_CAP_DB`). Say so in its folder.
+- **The juiced version won every moment again** (the treasure round: eight of eight; here eleven of eleven, picked in
+  one round). Start an event's round from layers: a designed lead, the thing's own material and the creature's voice.
+- **Sub-only sources leave a phone silent**: three first picks (a deep crack, a shadow puff, a fire blow-down) were
+  90-99% under 150 Hz and were replaced before the round went out. Check `bands` in `--measure` for every lead.
+
+### The treasure hunt (`Review/Hunt/`, 12 cues shipped in four rounds)
+
+- **The juiced version won again**: nine of ten moments d (the tenth a plain dull puff for a quiet "too far"); the
+  chest's notch was a merge of two plain ones (c and a), not the juiced one. An event's round starts from layers.
+- **Every motion of an event's thing gets its sound**: after the mounds' sink, "it also needs a sound for when the
+  chest sinks". List each thing's every motion (rise, hit, step, open, sink) before a round, not only the hooks wired.
+- **A reveal plays when the thing is seen, not when the code first knows it**: a chest told at the first blow-off
+  "plays just after the first pile on the top is taken out which is really fast". The server now tells it half dug
+  (`EventsService/Hunt`'s `REVEAL_STAGE`), light and sound together.
+- **A sound sent back for its motion may be the motion's fault**: the sink ("too smooth how it disappears") was redrawn
+  first (trembling, then shaking its way slowly down, `huntPieces`' `SINK_*`), and its candidates cut to the new
+  motion with their level shaking on the same kind of noise the mound shakes on.
+- **A climb tells progress**: each step of a dig and each notch of the chest plays 6% higher than the last
+  (`TreasureHuntController`'s `STAGE_CLIMB`), as the coins climb.
+- Rounds built side by side (the meteor shower's) split families by word first: this one took dirt, digging, wooden
+  chests and treasure-reveal magic.
+
+### The meteor shower (`Review/Meteor/`, 14 cues shipped)
+
+- **Leave every `Retro/` folder out of a round's survey before choosing.** Round 1 drew its designed layers from Pixel
+  Combat and a tick from a sampled retro instrument and was sent back whole: "the overall sounds have a retro look".
+- **"More impact, like X" rebuilds from X's family and recipe, and louder**: the landing took the totem's meteorite
+  slam (other takes) and the statue's recipe (a blast, chunks raining, midrange to about a fifth of the hit's first
+  150 ms, a dark space), 2 dB over round 1.
+- **A cue among many is judged alone when asked**: the blows on a crystal (its hit, its step, too far) were heard in a
+  film of only the player shooting it (`film/solo.luau`), every earlier candidate in it.
+- **A juiced take's layers start on its beat**: a layer peak-aligned by `under()` whose own peak comes late (sparkles
+  swelling 0.4 s, chunks raining) shifts the whole take before its hit. Lay such a layer from its start (`layer(at=)`)
+  and check each take's peak time.
+- Not heard in the Lobby.
+
 ### Sources
 
 The library is `/mnt/HDD/Assets/Sounds`, each pack's archive beside its unpacked folder (older packs' in `Zips/`).

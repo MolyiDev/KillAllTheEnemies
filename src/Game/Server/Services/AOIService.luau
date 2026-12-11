@@ -77,15 +77,17 @@ local function takeList(): { number }
 	return list
 end
 
--- Does any of the ball of `radius` round (x, y, z) stand in the camera's cone? The ball touches the cone exactly when
--- its centre is inside the cone with its apex moved back radius / sin(FOV/2) along the look; that grown cone also
--- takes a little behind the apex, which only shows a body early.
-local function isInView(state: TPlayerAOIState, x: number, y: number, z: number, radius: number): boolean
-	local vx = x - state.camX
-	local vy = y - state.camY
-	local vz = z - state.camZ
-	local distSq = vx * vx + vy * vy + vz * vz
-	if distSq > state.renderDistanceSq then return false end
+-- Does any of the ball of `radius` at (vx, vy, vz) from the camera, distSq away, stand in its cone, at any distance?
+-- The ball touches the cone exactly when its centre is inside the cone with its apex moved back radius / sin(FOV/2)
+-- along the look; that grown cone also takes a little behind the apex, which only shows a body early.
+local function isInCone(
+	state: TPlayerAOIState,
+	vx: number,
+	vy: number,
+	vz: number,
+	distSq: number,
+	radius: number
+): boolean
 	if state.thresholdSq < 0 or distSq < radius * radius then return true end
 	local shift = radius * state.apexShiftPerRadius
 	vx += state.lookX * shift
@@ -94,6 +96,16 @@ local function isInView(state: TPlayerAOIState, x: number, y: number, z: number,
 	local dot = vx * state.lookX + vy * state.lookY + vz * state.lookZ
 	if dot <= 0 then return false end
 	return dot * dot > state.thresholdSq * (vx * vx + vy * vy + vz * vz)
+end
+
+-- Does any of the ball of `radius` round (x, y, z) stand in the camera's cone, within the render distance?
+local function isInView(state: TPlayerAOIState, x: number, y: number, z: number, radius: number): boolean
+	local vx = x - state.camX
+	local vy = y - state.camY
+	local vz = z - state.camZ
+	local distSq = vx * vx + vy * vy + vz * vz
+	if distSq > state.renderDistanceSq then return false end
+	return isInCone(state, vx, vy, vz, distSq, radius)
 end
 
 local function subscribe(player: Player, state: TPlayerAOIState, instanceId: number)
@@ -139,6 +151,29 @@ function AOIService.GetVisiblePlayersInto(x: number, y: number, z: number, radiu
 	end
 
 	return out
+end
+
+-- Whether any player's client holds `instanceId` (was shown it and still is).
+function AOIService.IsShown(instanceId: number): boolean
+	local subs = enemySubscribers[instanceId]
+	return subs ~= nil and next(subs) ~= nil
+end
+
+-- Whether a player who was shown `instanceId` has any of the ball of `radius` round (x, y, z) in their camera's cone
+-- now, at any distance (a body shown stays drawn past the render distance). Never shown to anyone: drawn nowhere.
+function AOIService.IsSeen(instanceId: number, x: number, y: number, z: number, radius: number): boolean
+	local subs = enemySubscribers[instanceId]
+	if not subs then return false end
+	for player in subs do
+		local state = playerStates[player]
+		if not state then continue end
+		local vx = x - state.camX
+		local vy = y - state.camY
+		local vz = z - state.camZ
+		if isInCone(state, vx, vy, vz, vx * vx + vy * vy + vz * vz, radius) then return true end
+	end
+
+	return false
 end
 
 function AOIService.Subscribe(player: Player, instanceId: number)

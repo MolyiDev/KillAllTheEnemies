@@ -219,6 +219,56 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = false,
 		IsTreasure = true,
 	}),
+	-- The treasure hunt (TreasureHuntController), landing where its panel (HuntPanel) stood: over with this player's
+	-- Gold from its chests counted up, over with none for them, or its time up with nothing dug for them.
+	HuntDone = table.freeze({
+		Icon = EIcons.TreasureChest,
+		Accent = Palette.Gold,
+		Words = "TREASURE FOUND!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	HuntNone = table.freeze({
+		Icon = EIcons.TreasureChest,
+		Accent = Palette.Grey,
+		Words = "NO DIGGING, NO LOOT",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	HuntGone = table.freeze({
+		Icon = EIcons.TreasureChest,
+		Accent = Palette.Grey,
+		Words = "TIME UP",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	-- The meteor shower (MeteorController): starting, over with this player's Gold from its crystals counted up, or
+	-- over with none mined by them.
+	MeteorOn = table.freeze({
+		Icon = EIcons.GemTrio,
+		Accent = Palette.Violet,
+		Words = "MINE THE CRYSTALS!",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	MeteorDone = table.freeze({
+		Icon = EIcons.GemTrio,
+		Accent = Palette.Violet,
+		Words = "CRYSTALS MINED!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	MeteorNone = table.freeze({
+		Icon = EIcons.GemTrio,
+		Accent = Palette.Grey,
+		Words = "NO MINING, NO LOOT",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
 	Heal = table.freeze({
 		Icon = EIcons.Potion,
 		Accent = Palette.Green,

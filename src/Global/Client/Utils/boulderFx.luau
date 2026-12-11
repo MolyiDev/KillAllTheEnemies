@@ -555,12 +555,11 @@ local function shapeOf(name: string): TShape?
 	return made
 end
 
--- A copy of a model's mesh: touching nothing, casting no shadow, its pixels sharp, its mask unlit until written.
+-- A copy of a model's mesh: touching nothing, casting no shadow, its mask unlit until written.
 local function copyMesh(mesh: MeshPart): MeshPart
 	local part = mesh:Clone()
 	for _, child in part:GetChildren() do
 		if child:IsA("SurfaceAppearance") then
-			child.ResampleMode = Enum.ResamplerMode.Pixelated
 			child.EmissiveStrength = 0
 		else
 			child:Destroy()

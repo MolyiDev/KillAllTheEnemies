@@ -28,7 +28,9 @@
 -- spills kept). The Cursed Totem on it (TotemController.Bar): Totem (its banner flies into its bar as it lands, two
 -- players breaking it), TotemBroken (the last blows, BROKEN! and the bar flying down into its banner), TotemPrep (the
 -- wave cleared with it standing: its bar steps down under the countdown) and TotemGo (the countdown's GO with it
--- standing: its bar follows the square up).
+-- standing: its bar follows the square up). The treasure hunt's own panel (HuntPanel, no bar): Hunt (it lands, a pile
+-- is dug out, then a chest is found), HuntHurry (its last seconds tick red as a pile goes) and HuntFound (the last chest
+-- found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from, and the Hip Pack's mesh (not public) is read from
 -- its downloaded source.
@@ -115,6 +117,7 @@ local hud = StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController
 local Wave = require(hud.Wave)
 local Items = require(hud.Items)
 local Announce = require(hud.Announce)
+local HuntPanel = require(hud.HuntPanel)
 local Upgrades = require(hud.Upgrades)
 local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
@@ -476,6 +479,18 @@ local function state(phase: string, moment: string)
 			LeftAt = source(-math.huge),
 			FromBar = source(false),
 		},
+		Hunt = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			Chests = source(0),
+			Found = source(0),
+			FoundAt = source(-math.huge),
+			Left = source(0),
+			DugAt = source(-math.huge),
+			Seconds = source(0),
+			TickAt = source(-math.huge),
+		},
 		GoldPack = {
 			Amount = source(0),
 			At = source(-math.huge),
@@ -639,6 +654,9 @@ return {
 			"TotemBroken",
 			"TotemPrep",
 			"TotemGo",
+			"Hunt",
+			"HuntHurry",
+			"HuntFound",
 			"Hurt",
 			"Heal",
 			"GoldPack",
@@ -741,6 +759,56 @@ return {
 			hudState.Announce.Name("Molyi")
 			hudState.Announce.Count(137)
 			hudState.Announce.At(at)
+		elseif moment == "Hunt" or moment == "HuntHurry" or moment == "HuntFound" then
+			-- As HudController's updateHunt and the controller's signals stamp it: three players, 15 piles.
+			local hunt = hudState.Hunt
+			local isLanding = moment == "Hunt"
+			hunt.At(if isLanding then at else startedAt - 5)
+			hunt.Chests(3)
+			hunt.Found(if isLanding then 0 else 2)
+			hunt.Left(if isLanding then 15 else 4)
+			hunt.Seconds(if isLanding then 88 elseif moment == "HuntHurry" then 9 else 31)
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			if isLanding then
+				later(1.1, function()
+					hunt.Left(14)
+					hunt.DugAt(os.clock())
+				end)
+				later(1.9, function()
+					hunt.Left(13)
+					hunt.DugAt(os.clock())
+					hunt.Found(1)
+					hunt.FoundAt(os.clock())
+				end)
+			elseif moment == "HuntHurry" then
+				for tick = 1, 3 do
+					later(tick - 0.6, function()
+						hunt.Seconds(9 - tick)
+						hunt.TickAt(os.clock())
+					end)
+				end
+				later(1.2, function()
+					hunt.Left(3)
+					hunt.DugAt(os.clock())
+				end)
+			else
+				later(0.3, function()
+					hunt.Left(3)
+					hunt.DugAt(os.clock())
+					hunt.Found(3)
+					hunt.FoundAt(os.clock())
+				end)
+				later(1, function()
+					hunt.Outcome(0)
+					hunt.EndedAt(os.clock())
+					hudState.Announce.Kind("HuntDone")
+					hudState.Announce.Name("TREASURE HUNT")
+					hudState.Announce.Count(486)
+					hudState.Announce.At(os.clock() + HuntPanel.LEAVE_SECONDS)
+				end)
+			end
 		elseif moment == "Totem" then
 			hudState.Announce.Kind("TotemOn")
 			hudState.Announce.Name("CURSED TOTEM!")
@@ -1246,7 +1314,8 @@ return {
 		-- Built in the HUD's own order (each card's marks are drawn at random in build order), then layered.
 		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(hudState, ACTIONS)
 		local items = Items.Build(hudState, ACTIONS)
-		local announce = Announce.Build(hudState, eventBarDrop, barBottom, clearOfSquare)
+		local huntPanel, huntBottom = HuntPanel.Build(hudState, barBottom, clearOfSquare)
+		local announce = Announce.Build(hudState, eventBarDrop, huntBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
 		local abilities, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
@@ -1270,7 +1339,15 @@ return {
 			layer(2, { wave, items, Gold.Build(hudState) }),
 			layer(
 				3,
-				{ announce, weaponUpgrade, healthUpgrade, questToast, squad, if flight then flight.Layer else nil }
+				{
+					huntPanel,
+					announce,
+					weaponUpgrade,
+					healthUpgrade,
+					questToast,
+					squad,
+					if flight then flight.Layer else nil,
+				}
 			),
 		})
 		if props.controls.Debug() then
