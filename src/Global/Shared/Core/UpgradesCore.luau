@@ -1,7 +1,7 @@
 -- The rules of the run upgrades, pure so both sides agree without being told and the numbers can be checked in lune:
--- what a card adds, how a hand of three is dealt, what a redeal costs, and what the ability and walk cards make of the
--- numbers they change. UpgradesService deals and applies them; the client reads the same tables for what a card says
--- and what its HUD shows.
+-- what a card adds, how a hand of three is dealt, what a redeal costs, the upgrade pod's times, and what the ability and
+-- walk cards make of the numbers they change. UpgradesService deals and applies them; the client reads the same tables
+-- for what a card says, what its HUD shows and when the pod does what.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -11,11 +11,27 @@ export type TCard = { Id: number, Level: number, Rarity: number }
 local UpgradesCore = {}
 
 UpgradesCore.HAND_SIZE = 3
--- Seconds a hand stays up before the server picks: the next wave waits for the pick, so the others are waiting too.
-UpgradesCore.AUTO_PICK_SECONDS = 12
--- Seconds the card taken stays on its picker's screen, held up and then dropping away (UpgradePickController's
--- HOLD_SECONDS and LEAVE_SECONDS). The picker is still picking until then: still safe, and still holding the match.
-UpgradesCore.SHOW_SECONDS = 1.6
+-- The pod brings the hands owed every this many waves (each wave's kills still owe one), so a player picks them all
+-- from it in a row.
+UpgradesCore.WAVES_PER_POD = 3
+-- Game seconds of the pod: from its call to its landing (its floor warning), from its landing to its doors open (the
+-- first pick taken), from its landing to the rest being picked for whoever has not, and from its landing to its
+-- cooling: a pick while it is hot is every card one rarity higher (the rush into the crowd is the gamble).
+UpgradesCore.POD_FALL_SECONDS = 2.6
+UpgradesCore.POD_OPEN_SECONDS = 2.2
+UpgradesCore.POD_SECONDS = 40
+UpgradesCore.POD_HOT_SECONDS = 12
+-- Seconds after the last hand is picked before it takes off, so the last card's flight is seen.
+UpgradesCore.POD_LEAVE_SECONDS = 1.6
+-- Studs (flat, from its middle) a player picks from: its prompts reach a little past its faces.
+UpgradesCore.POD_REACH = 14
+-- Studs across its foot: the nav grid's wall and the floor that must be clear to land on.
+UpgradesCore.POD_RADIUS = 5
+-- Its dome: raised as its power comes on (game seconds after it lands), DOME_RADIUS studs round its middle, so every
+-- player who can pick stands in it. No monster comes in, and nobody inside is hurt or hurts anything outside
+-- (GlobalShared/Utils/domes): a pick costs fight time, never health.
+UpgradesCore.POD_DOME_SECONDS = 1.35
+UpgradesCore.POD_DOME_RADIUS = 16
 -- Gold the first redeal of a hand costs; each one after costs this much more.
 UpgradesCore.REROLL_PRICE = 50
 -- Armor never takes off more than this share of a blow.
@@ -81,6 +97,16 @@ end
 -- Gold the next redeal of a hand costs, after `rerolls` of it.
 function UpgradesCore.RerollPrice(rerolls: number): number
 	return UpgradesCore.REROLL_PRICE * (rerolls + 1)
+end
+
+-- A card's rarity in a hot pod: one higher, Mythic at most.
+function UpgradesCore.Hot(rarity: number): number
+	return math.min(rarity + 1, ERarities.Mythic)
+end
+
+-- The rarity a card is taken at, `podAge` game seconds after its pod landed.
+function UpgradesCore.RarityAt(rarity: number, podAge: number): number
+	return if podAge < UpgradesCore.POD_HOT_SECONDS then UpgradesCore.Hot(rarity) else rarity
 end
 
 -- `roll` is in [0, 1).

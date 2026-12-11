@@ -11,7 +11,6 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
-local UpgradePickController = require(script.Parent.UpgradePickController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -87,10 +86,9 @@ local function stir(seconds: number)
 	motionUntil = math.max(motionUntil, clock + seconds)
 end
 
--- Drawn when the HUD is: the upgrade cards are parts in the world, which a ScreenGui draws over, so they hide it as
--- they hide the HUD (under the curtain that fades both), and so does the settings screen and a boss's intro (UiFade).
+-- Drawn when the HUD is: the settings screen hides it as it hides the HUD, and so does a boss's intro (UiFade).
 local function isUp(): boolean
-	return not UpgradePickController.IsCovering() and not SettingsController.IsOpen() and UiFade.IsUp()
+	return not SettingsController.IsOpen() and UiFade.IsUp()
 end
 
 -- `name`'s sound now, or as the chip and the banner come back if hidden: a sound is heard with what it voices, once

@@ -32,6 +32,7 @@ local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
@@ -324,9 +325,11 @@ end
 function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: number, source: any)
 	if amount <= 0 then return end
 	if not World:has(characterEntity, Tags.Alive) then return end
-	if World:has(characterEntity, Tags.Picking) then return end
 	-- A boss's intro: everybody is watching, nobody can dodge.
 	if TimeCore.IsCutscene then return end
+	-- Inside a dome nothing reaches a player (domes): no blow, no blast's edge.
+	local root = if domes.IsAny() then World:get(characterEntity, Components.HumanoidRootPart) else nil
+	if root and domes.Around(root.Position) then return end
 	local player = getPlayerFromCharacterEntity(characterEntity)
 	if player and source ~= nil then CharacterService.OnStruck:Fire(characterEntity, player, source) end
 	local now = TimeCore.GameClock

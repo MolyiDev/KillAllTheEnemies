@@ -104,6 +104,9 @@ export type TTick = {
 	CharacterFeet: { [number]: vector },
 	-- Which of those are lures (EnemyMovementService.SetLure), by the square of how far each draws bodies from.
 	Lures: { [number]: number },
+	-- Which characters stand in a dome (domes): a body walks at one only when nobody else is in reach, and never
+	-- swings at or warns one. Optional: a harness's tick leaves it out.
+	Sheltered: { [number]: boolean }?,
 	-- Bodies sent after one character whatever the others cost (EnemyMovementService.SetFocus), by that character's
 	-- id: while they are a target at all.
 	Focuses: { [any]: number },
@@ -368,7 +371,9 @@ local function sweepSwing(
 	local sideReach = halfExtents.x + PLAYER_COLLISION_RADIUS + reach
 	local topReach = halfExtents.y * 2 + reach
 
+	local sheltered = tick.Sheltered
 	for id, feet in tick.CharacterFeet do
+		if sheltered and sheltered[id] then continue end
 		local dx = feet.x - at.x
 		local dz = feet.z - at.z
 		local fwd = dx * dirX + dz * dirZ
@@ -472,6 +477,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local hasBarricadeField = barricadeField ~= nil and barricadeField.IsReady
 	local charFeet = tick.CharacterFeet
 	local lures = tick.Lures
+	local sheltered = tick.Sheltered
+	local hasSheltered = sheltered ~= nil and next(sheltered) ~= nil
 	local focuses = tick.Focuses
 	local hasFocuses = next(focuses) ~= nil
 	local veers = tick.Veers
@@ -531,6 +538,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				fallbackId = id
 				fbX, fbY, fbZ = feet.x, feet.y, feet.z
 			end
+			-- In a dome: only walked at, pressed against its wall, when nobody else can be reached.
+			if hasSheltered and (sheltered :: { [number]: boolean })[id] then continue end
 
 			local cost: number
 			if flatSq <= POINT_BLANK_SQ and abs(feet.y - pos.y) <= SAME_LEVEL then
@@ -868,7 +877,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			end
 		elseif attackWindup < 0 then
 			newWindup = min(attackWindup + dt, 0)
-		elseif targetId ~= 0 then
+		elseif targetId ~= 0 and not (hasSheltered and (sheltered :: { [number]: boolean })[targetId]) then
 			-- The next attack in the pattern whose condition holds now.
 			local count = #attacks
 			local isSameLevel = abs(targetY - pos.y) <= SAME_LEVEL

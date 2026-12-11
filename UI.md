@@ -452,24 +452,19 @@ glowing Gems blue from its left, gold at the top. Previews: `Assets/ui/stats/pre
   uneven room under the row's UIScale). **A measure that answers at once offline is deferred**: never write a source
   from inside the derive that reads it (vide's "attempt to call a boolean value").
 
-### Cards in the world (the upgrade pick, `UpgradePickController`, 2026-11-21)
+### Cards in the world (the upgrade pick, `UpgradePickController`, 2026-11-21; the upgrade pod since 2026-12-11)
 
-- **A ScreenGui always draws over the world**, so UI on parts cannot sit over a screen dim or the HUD: the pick's dim
-  is a part behind the cards (depth-tested; cards `AlwaysOnTop`), the HUD's ScreenGui is disabled while they are up,
-  and a black curtain fades round the swap.
+The cards are no longer held before the camera: they stand on the upgrade pod's faces (`Client/Utils/upgradePodShow`,
+VFX.md 88), the designer's card (`Client/Utils/upgradeCard`) on a SurfaceGui each. What still holds:
+
 - **`SizingMode = FixedSize`, or `CanvasSize` is ignored** (PixelsPerStud showed a zoomed corner). The canvas is the
-  card plus a margin for glow and brackets, drawn at 1.5x for a card held close.
-- **Place a body in the SCREEN's terms** (design px from the middle, a zoom) and let the stage solve the part's place
-  from the lens (`Stage.Step`): it lands on the rect at any FOV, and a FOV punch does not move it.
-- **Hit-test the REST rect in 2D**, never the leaning part.
-- **One SurfaceGui a card**: past a quarter turn the part is turned the other half, so the swap happens edge-on.
-- **Position on a low-damped spring, turn on a wobbly one** (0.72 against 0.3-0.42): a card that overshoots where it
-  is reads as loose, one that rocks as it lands reads as a card.
-- **Give a show its own clock** (a once-a-second count on the header's clock ran 22 sparks a third of every second).
-  With the clocks at `math.huge` a hand at rest writes nothing.
-- **Filming it offline**: `tools/ree/UpgradePick.luau` runs the real controller (command in its header), then
-  `ror video --no-service` with `ROR_RUR` set (the warm service skips every GUI). The header is checked flat with
-  `tools/uimatt/UpgradePick.story.luau`.
+  card plus a margin for glow and brackets; a card flown to its taker shrinks by its part's size, the canvas stretched
+  over it.
+- **Two SurfaceGuis a card, one on each side of its part** (`upgradeCard.Front` on the Front, `upgradeCard.Back` on the
+  Back): a SurfaceGui is drawn only from its own side, so with one the card was see-through from behind whenever it
+  turned. It comes up face down and turns over, and a redeal swaps the new card in while the back is to the eye.
+- **Filming it offline**: `Assets/effects/upgradepod/preview.sh` with `ROR_RUR` set (and `ROR_NO_GUIS=screen`), through
+  the real modules.
 
 ### A screen for both places: Settings (2026-11-21)
 
@@ -1147,6 +1142,29 @@ have a healthbar on this one, just a custom announcement with the piles of dirt 
   never `task.delay`).
 - 620 px wide: at 680 the middle stood empty with three chests.
 - New pictures `DirtPile` and `TreasureChest` (`Assets/ui/rendered/STYLE.md`, take 1 of each).
+
+### The meteor shower's panel (2026-12-11, rendered in rur, not played)
+
+`HudController/MeteorPanel`, fed by `MeteorController.Bar` through `syncMeteor`. The user: "remove the announcement,
+it should stay for the whole event, just like the one of the treasure hunt. Make sure it's the most satisfying and
+juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMined` in `tools/uimatt/Hud.story.luau`.
+
+- **Every event panel is one part**: `HudController/EventPanel` builds the shell (landing, ring, glyph, title, word
+  stamped at the end, flash, sheen, leaving) and the columns; `HuntPanel` moved onto it unchanged (its films matched
+  pixel for pixel). A new event without a bar is a spec and its own row and columns.
+- **The glyph lands as what it is**: the meteor streaks in from the upper right with two ghosts, then the landing's
+  punch; every meteor down after thumps the panel 4 px, punches the glyph and the INCOMING count.
+- **The row tells each crystal's whole life**: a grey silhouette in the sky, punched in lit from 1.8x with a violet ring
+  as it comes up, beating (a chirp: from 0.8 to 3.4 a second over its 13 s fuse, never jumping) with its fuse under it
+  running violet to red and shivering over its last third, jolted with a white ring at every chip, punched in from 2x
+  with a gold ring, a gold check a beat later and the face flashed gold when mined out, shaken, swollen and shrunk burnt
+  red with a red ring and a red flash when it bursts (a dim violet one read as "still to come").
+- **The Gold rolls**: GOLD MINED counts from what it showed to the new sum over 0.45 s, punched and struck white, the
+  coin bumped; drawn at 32 px from four digits and 26 from five, "123K" past that, so it never touches the edge.
+- METEORS LEFT touched its divider at 18 px: the label is INCOMING.
+- The panel lives in `HudLive` (its beat writes every frame while a crystal stands, on `state.Breath`).
+- New pictures `Meteor` and `MeteorCrystal` (`Assets/ui/rendered/STYLE.md`, take 1 of each), the closing banners'
+  icon too.
 
 ### The loading screen (2026-11-26, rendered in rur, played in the Game place)
 
@@ -6573,7 +6591,9 @@ The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from
   (`PromptController.Draw(name, EIcons.Gem)`). **A ScreenGui placed over the part each frame (after the camera's
   step), never a BillboardGui**: always-on-top billboards are drawn nearest last, so a head tag between the camera and
   the keeper covered it (2026-12-06). A new prompt is a Custom-style ProximityPrompt in Studio and one
-  `PromptController.Draw` from the system that answers it.
+  `PromptController.Draw` from the system that answers it. **Roblox decides when a prompt shows** (the character's
+  distance); the plate only hides from a camera farther off than the player's own zoom can take it (a scene's), never
+  at 3 times the prompt's reach: a zoomed-out camera drew no plate on the upgrade pod's 6.5-stud prompts (2026-12-11).
 - **Its motion, the Plate look picked off a bench of five**: every frame a function of one timeline of stamps
   (`WorldPrompt.Timeline`: arrive, hold, release, trigger, leave), so `tools/uimatt/Prompt.story.luau` films the game's
   code from a script. It grows in from 0.6 (key from 0.4, words sliding 20 px), brackets landing with one echo; at rest

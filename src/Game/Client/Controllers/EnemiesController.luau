@@ -175,6 +175,9 @@ local Tune = table.freeze({
 	STIFF_TRANSPARENCY = 0.35,
 	-- A body's hit sound plays at most once in this long; the flash still shows every hit.
 	HIT_SOUND_DEBOUNCE = 0.5,
+	-- A teammate's hits, kills and crits play at this share of the player's own (Sounds.md section 8, "What is heard
+	-- first"): the player's own blows answer their shots.
+	OTHERS_BLOW_VOLUME = 0.5,
 	-- The crowd's groan: one at a time, from the first visible body the loop reaches, every MIN to MAX seconds of
 	-- enemy time. One shared timer, so a crowd mutters at the same rate at five bodies or two hundred.
 	IDLE_GROAN_MIN = 1.6,
@@ -1583,14 +1586,20 @@ local function heardFrom(attackerId: number, at: Vector3): Vector3
 	return Workspace.CurrentCamera.CFrame.Position
 end
 
-local function playHitSound(instanceId: number, at: Vector3, from: Vector3)
+local function blowVolume(attackerId: number): number
+	if selfEntity and WorldRef:Search(attackerId) == selfEntity then return 1 end
+
+	return Tune.OTHERS_BLOW_VOLUME
+end
+
+local function playHitSound(instanceId: number, at: Vector3, from: Vector3, volume: number)
 	-- A boss's blows are heard as their bullets land, each one (EnemyImpacts.EmitBossHit).
 	if EnemiesController.Bosses[instanceId] then return end
 	local now = os.clock()
 	local last = hitSoundAt[instanceId]
 	if last and now - last < Tune.HIT_SOUND_DEBOUNCE then return end
 	hitSoundAt[instanceId] = now
-	EnemyImpacts.PlayHit(enemyDataOf(instanceId), at, from)
+	EnemyImpacts.PlayHit(enemyDataOf(instanceId), at, from, volume)
 end
 
 -- A volley plays its one sound at the body nearest the camera: beginVolley, then isNearestInVolley for each body.
@@ -1609,9 +1618,16 @@ end
 
 -- The killing blow's hit and the death cry play on the kill, ragdoll or not: a last hit that lands silently reads as
 -- a miss.
-local function playKillSounds(enemyData: TData.TEnemy?, at: Vector3, from: Vector3, count: number, isOverkill: boolean)
-	EnemyImpacts.PlayHit(enemyData, at, from)
-	EnemyImpacts.PlayDeath(enemyData, at, from, isOverkill)
+local function playKillSounds(
+	enemyData: TData.TEnemy?,
+	at: Vector3,
+	from: Vector3,
+	count: number,
+	isOverkill: boolean,
+	volume: number
+)
+	EnemyImpacts.PlayHit(enemyData, at, from, volume)
+	EnemyImpacts.PlayDeath(enemyData, at, from, isOverkill, volume)
 	EnemyImpacts.AddKills(count, from)
 end
 
@@ -2010,7 +2026,7 @@ end)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
 	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false, false)
-	if at then playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill) end
+	if at then playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill, blowVolume(killerId)) end
 end)
 
 -- One hit and one death cry for the whole volley, at the body nearest the camera: a wipe is one sound, not a dozen
@@ -2034,18 +2050,19 @@ ServerNetworkEnemies.KilledMultiple.On(
 
 		if not nearestAt then return end
 		local from = heardFrom(killerId, nearestAt)
-		playKillSounds(nearestData, nearestAt, from, #instanceIds, isOverkill)
+		local volume = blowVolume(killerId)
+		playKillSounds(nearestData, nearestAt, from, #instanceIds, isOverkill, volume)
 		-- A melt is heard over the kill, once a volley, where the body goes down.
 		if isMelt then SoundsCore.PlayWorldNamed(Tune.POISON_SOUND_GROUP, "Melt", nearestAt) end
 		-- A Fireball's kills are thrown out of its burst burning: heard over the kill, once a volley.
 		if spell == "Fireball" then SoundsCore.PlayWorldNamed(Tune.FIREBALL_SOUND_GROUP, "Thrown", nearestAt) end
-		if isCrit then EnemyImpacts.PlayCrit(from) end
+		if isCrit then EnemyImpacts.PlayCrit(from, volume) end
 	end
 )
 
 ServerNetworkEnemies.Damaged.On(function(attackerId: number, instanceId: number, damage: number)
 	local at = onDamaged(attackerId, characterPosition(attackerId), instanceId, damage, false, false)
-	if at then playHitSound(instanceId, at, heardFrom(attackerId, at)) end
+	if at then playHitSound(instanceId, at, heardFrom(attackerId, at), blowVolume(attackerId)) end
 end)
 
 ServerNetworkEnemies.DamagedMultiple.On(
@@ -2072,8 +2089,9 @@ ServerNetworkEnemies.DamagedMultiple.On(
 			return
 		end
 		local from = heardFrom(attackerId, nearestAt)
-		playHitSound(nearestId, nearestAt, from)
-		if isCrit then EnemyImpacts.PlayCrit(from) end
+		local volume = blowVolume(attackerId)
+		playHitSound(nearestId, nearestAt, from, volume)
+		if isCrit then EnemyImpacts.PlayCrit(from, volume) end
 	end
 )
 

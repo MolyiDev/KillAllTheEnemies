@@ -7,8 +7,9 @@ shrines that trade risk for reward, rare kill drops, and what makes each run dif
 the Gold Zombie and Gem Zombie, `EventsService`, Architecture.md) and **the Cursed Totem** (section 6, item 14, the
 same day: `EventsService/Totem`) and **the Treasure Hunt** (section 6, item 17, the same day: `EventsService/Hunt`,
 with the Wooden Chest in the game, Models.md 77) and **the Meteor Rain** (section 6, item 7, the same day:
-`EventsService/Meteor`, its meteor and its crystal the uploaded models of Models.md 79 and 78, VFX.md 87). The rest is not: every wave still deals a hand of three cards that
-pauses the match (`UpgradesService`, `Tags.Picking`).
+`EventsService/Meteor`, its meteor and its crystal the uploaded models of Models.md 79 and 78, VFX.md 87) and **the
+upgrade pod** (section 3, 2026-12-11: `UpgradesService`, Architecture.md, VFX.md 88), which replaced the hand that paused
+the match. The rest is not.
 
 ## 1. The user's rules
 
@@ -50,6 +51,21 @@ Sources: Risk of Rain 2 ([shrines](https://riskofrain2.wiki.gg/wiki/Shrines),
 [Left 4 Dead's director](https://developer.valvesoftware.com/wiki/Left_4_Dead_2/Scripting/Director_Scripts).
 
 ## 3. The upgrade pod
+
+**Built 2026-12-11** (the user's: "Make the pod upgrades to replace the upgrade cards, instead of landing on each
+finished wave, make it on each 3 waves finished ... The model is not done right now so make one with parts"; the look
+after a reference clip's drop pod, VFX.md 88). As built: every wave still owes a hand; the pod comes every 3 waves with
+all of them, picked one after another (x3), so as many cards come as before (`tools/lune/run.luau`: the bosses' fights
+with the average hand move by seconds). A square pod of Parts, three card faces and a reroll die's face; F or a pad's
+L3, held 0.25 s; hot 12 s (a rarity up), the rest picked for its player at 40 s. **Its own model is made and in
+Blockbench, round 2, not uploaded** (2026-12-11: `Assets/models/Events/UpgradePod`, Models.md section 81: the Parts
+pod's own pieces and colours as a pixel-painted pod of 1,344 triangles on 7 bones, its doors falling into ramps
+flush with the bays' floor, every light a mesh the game lights by itself); the game still draws the pod of Parts.
+Open: the model's upload and `upgradePodPieces` built from it, its own sounds (the shower's and the hunt's for now), a
+HUD banner as it comes (its marker over it says x3 and the seconds), and its pacing with the events (both can be out
+at once).
+
+The plan it was built from:
 
 - **When**: as today's hand is dealt (each wave's kills done), never while a boss is coming or up (held for after its
   fall, as `UpgradesService` holds a hand today).
@@ -210,7 +226,7 @@ on the lobby's leaderboards.
 
 ## 11. Order of work
 
-1. The pod (section 3): its model rendered first (three-sided and square), then the landing, the faces, the prompt.
+1. ~~The pod (section 3)~~ (built, of Parts: its model is made, Models.md 81, and waits for a pick and its upload).
 2. The roulette with about 12 pairs (section 4), its wheel mocked up in rur first.
 3. The boss wheel's Twin, Enraged and Golden (section 5).
 4. ~~The Thief~~, ~~the Cursed Totem~~ and ~~the Treasure Hunt~~ (built), ~~the Meteor~~ (built), the Supply Crate (section 6), and the kill drops
@@ -279,6 +295,15 @@ first idea, judged on the renders.
   opening filmed (`preview/open.mp4`; the ask for its clip is Animations.md section 54). The other three take its kit with their own trim and a bigger `SIZE`. **Its
   coin and its Gem are to be the game's own** (the user's): each is written alone beside it (44 and 30 triangles) and
   neither is in the game yet.
+- **The Rare chest's model is in Blockbench, round 1, not uploaded** (2026-12-11: `Assets/models/Events/RareChest`,
+  Models.md section 80): the Wooden Chest's box at 1.4 on the same six bones and poses, dark walnut in violet enamel
+  and polished steel, a horn out of each end arch, and for its lock a winged crystal seal that is alight while it is
+  shut (not the padlock first thought of). Violet velvet in its lid.
+- **The Epic chest's model is in Blockbench, round 1, not uploaded** (2026-12-11: `Assets/models/Events/EpicChest`,
+  Models.md section 82): the same box at 1.55 on the same six bones and poses, ebony in pink enamel with fittings of
+  the Cursed Totem's bone, the seam between lid and body alight all the way round, a cluster of three crystals on each
+  end arch, bone ribs and spikes over the lid, a claw out of each foot, and for its lock the game's horned skull with
+  a crystal alight in each socket. Rose velvet in its lid, six Gems more than the Wooden Chest's heap.
 - **Four models, each with a lid that opens** (the stud style, Models.md; a placed prop, so its glow is free of the
   avatar rules). The level road's chests (PlanLevels.md section 5, a lobby system of skins) can use the same four.
 - **Opening never stops the game** (section 1) **and has no reveal** (section 1, 2026-12-10): a held prompt

@@ -44,12 +44,9 @@ local ClientNetworkRounds = Network.Client.Rounds
 
 local ALL_ENEMIES = DataCore.Enemies.All
 local ENEMIES = DataCore.Enemies.ById
--- The players bodies enter round: standing, and not picking an upgrade, whom the crowd would only walk away from.
--- With nobody left, the spawns wait.
-local CharactersQuery = World:query(Components.HumanoidRootPart, Components.InstanceId)
-	:with(Tags.Character, Tags.Alive)
-	:without(Tags.Picking)
-	:cached()
+-- The players bodies enter round: standing. With nobody left, the spawns wait.
+local CharactersQuery =
+	World:query(Components.HumanoidRootPart, Components.InstanceId):with(Tags.Character, Tags.Alive):cached()
 
 local Tune = table.freeze({
 	-- Bodies enter on a ring around a random living player.
@@ -123,8 +120,6 @@ local prepareEndsAt = 0
 -- A boss has fallen (or a boss wave with no boss cleared): the next countdown with nothing left open is a rest first,
 -- and nothing is skipped until then, or a skip every wave (auto-skip) would keep a wave open and the rest away for good.
 local isRestOwed = false
--- Seconds the next countdown is held over its own length (HoldNextPrepare).
-local prepareHoldSeconds = 0
 -- TimeCore.GameClock the newest round's SKIP WAVE vote opens at.
 local skipOpensAt = 0
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
@@ -303,8 +298,7 @@ function RoundService.Prepare(round: number)
 	RoundService.State = ERoundState.Preparing
 	table.clear(votes)
 	spawnAccumulator = 0
-	local seconds = RoundCore.PREPARE_SECONDS + prepareHoldSeconds
-	prepareHoldSeconds = 0
+	local seconds = RoundCore.PREPARE_SECONDS
 	prepareEndsAt = TimeCore.GameClock + seconds
 	ServerNetworkRounds.Preparing.FireAll(round, seconds, RoundCore.IsBossRound(round))
 	checkVotes()
@@ -321,25 +315,6 @@ end
 function RoundService.StartNext()
 	if RoundService.State == ERoundState.Fighting then RoundService.Prepare(RoundService.Round + 1) end
 	if RoundService.State == ERoundState.Preparing then fight() end
-end
-
--- The next countdown waits `seconds` longer than its own length, for whatever a clear's listener has put in front of
--- the players (their upgrade cards). Called from an OnRoundCleared listener, which runs before that countdown opens.
-function RoundService.HoldNextPrepare(seconds: number)
-	prepareHoldSeconds = math.max(prepareHoldSeconds, seconds)
-end
-
--- What was holding the countdown is over: a countdown still in its held time is cut to its own length.
-function RoundService.ReleasePrepare()
-	prepareHoldSeconds = 0
-	if RoundService.State ~= ERoundState.Preparing then return end
-	if prepareEndsAt - TimeCore.GameClock <= RoundCore.PREPARE_SECONDS then return end
-	prepareEndsAt = TimeCore.GameClock + RoundCore.PREPARE_SECONDS
-	ServerNetworkRounds.Preparing.FireAll(
-		RoundService.Round,
-		RoundCore.PREPARE_SECONDS,
-		RoundCore.IsBossRound(RoundService.Round)
-	)
 end
 
 -- A boss up outside any round holds the run as a boss wave does: no bodies pour in and no wave is skipped until it
@@ -399,7 +374,6 @@ function RoundService.Stop()
 	table.clear(roundSizes)
 	sentWayRound, sentWayKills, sentWayNeeded = -1, -1, -1
 	wayDoneRound = 0
-	prepareHoldSeconds = 0
 	setRestOwed(false)
 end
 
@@ -541,10 +515,8 @@ local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)
 end
 
 -- A boss comes once its wave's kills are made and the HUD has let it in (bringBoss), then plays its intro
--- (BossIntroService). The hands up are put away for it (UpgradesService); it waits while every player is still
--- watching the card they took.
+-- (BossIntroService). The upgrade pod takes off for it (UpgradesService).
 local function spawnBosses()
-	if TimeCore.IsHeld then return end
 	for _, open in openRounds do
 		if not open.IsBossPending or TimeCore.GameClock < open.BossAt then continue end
 		if not EnemiesService.HasRoom() then return end
@@ -719,8 +691,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 		return
 	end
 
-	-- Any round's body counts toward the oldest round not yet reached, and toward that round's boss's way. Told here,
-	-- before the Heartbeat's clear, so a listener can still hold the countdown that clear opens (HoldNextPrepare).
+	-- Any round's body counts toward the oldest round not yet reached, and toward that round's boss's way.
 	local oldest = uncountedRounds[1]
 	if oldest then
 		local bossRound = RoundCore.BossRoundOf(oldest.Round)

@@ -553,17 +553,18 @@ local function registerRevive()
 	})
 end
 
--- A hand of upgrade cards without clearing a wave, for seeing the pick. Only during a run.
+-- A hand of upgrade cards without clearing a wave, for seeing the pick: the upgrade pod is called for it at once (or
+-- takes it if one is open). Only during a run.
 local function registerUpgrade()
 	Conch.register("upgrade", {
 		permissions = { PERMISSION_DEV },
-		description = "Deal yourself a hand of upgrade cards.",
+		description = "Owe yourself a hand of upgrade cards and call the upgrade pod down.",
 		arguments = function() end,
 		callback = function()
 			local player = getContextPlayer()
 			if not player then return end
 			UpgradesService.Grant(player, 0)
-			Conch.log("normal", "A hand of upgrades is owed (dealt once the one that is up is picked).")
+			Conch.log("normal", "A hand of upgrades is owed: the upgrade pod is on its way (or holds it, if open).")
 		end,
 	})
 end

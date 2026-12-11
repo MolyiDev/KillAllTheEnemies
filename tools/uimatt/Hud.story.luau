@@ -30,7 +30,10 @@
 -- wave cleared with it standing: its bar steps down under the countdown) and TotemGo (the countdown's GO with it
 -- standing: its bar follows the square up). The treasure hunt's own panel (HuntPanel, no bar): Hunt (it lands, a pile
 -- is dug out, then a chest is found), HuntHurry (its last seconds tick red as a pile goes) and HuntFound (the last chest
--- found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up).
+-- found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up). The meteor shower's
+-- own panel (MeteorPanel): Meteor (it streaks in, meteors thump it down, a crystal comes up and is chipped for Gold),
+-- MeteorFuse (crystals beating over their fuses, one running red bursts, another comes up) and MeteorMined (the last
+-- crystals mined out: ALL MINED!, it leaves and the closing banner lands where it stood).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from, and the Hip Pack's mesh (not public) is read from
 -- its downloaded source.
@@ -108,6 +111,7 @@ local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
@@ -118,6 +122,7 @@ local Wave = require(hud.Wave)
 local Items = require(hud.Items)
 local Announce = require(hud.Announce)
 local HuntPanel = require(hud.HuntPanel)
+local MeteorPanel = require(hud.MeteorPanel)
 local Upgrades = require(hud.Upgrades)
 local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
@@ -144,6 +149,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveDoom.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
+	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -234,23 +240,6 @@ local function standIns()
 		end
 		model.Parent = starters
 	end
-end
-
--- A Tool like buildGunTool's, holding gun `gunId`'s model with its Handle on the gun's axes, for the hotbar's picture.
-local function heldModel(gunId: number): Model?
-	local gun = DataCore.Weapons.ById[gunId]
-	local template = if gun then GunsCore.GetModel(gun) else nil
-	if not gun or not template then return nil end
-	local model = template:Clone()
-	local axes = GunsCore.FindAxes(model, gun)
-	local tool = Instance.new("Tool")
-	local handle = Instance.new("Part")
-	handle.Name = "Handle"
-	handle.CFrame = CFrame.fromMatrix(axes.Position, axes.XVector:Cross(axes.YVector), axes.YVector, -axes.XVector)
-	handle.Parent = tool
-	model.Name = "Model"
-	model.Parent = tool
-	return model
 end
 
 -- A stand-in for the player's avatar on the Decoy's card: an R15 body's upper limbs as blocks, each with its rig
@@ -491,6 +480,33 @@ local function state(phase: string, moment: string)
 			Seconds = source(0),
 			TickAt = source(-math.huge),
 		},
+		Meteor = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			Meteors = source(0),
+			Landed = source(0),
+			LandedAt = source(-math.huge),
+			MinedAt = source(-math.huge),
+			LostAt = source(-math.huge),
+			Gold = source(0),
+			GoldFrom = source(0),
+			GoldAt = source(-math.huge),
+			Crystals = source(0),
+			Slots = (function()
+				local slots = {}
+				for index = 1, MeteorPanel.SLOTS do
+					slots[index] = {
+						State = source(0),
+						At = source(-math.huge),
+						Stage = source(0),
+						StepAt = source(-math.huge),
+						Fuse = source(1),
+					}
+				end
+				return slots
+			end)(),
+		},
 		GoldPack = {
 			Amount = source(0),
 			At = source(-math.huge),
@@ -502,8 +518,7 @@ local function state(phase: string, moment: string)
 			Hold = source(QuestToast.HOLD),
 			Clock = source(os.clock()),
 		},
-		Gun = source(nil),
-		GunModel = source(heldModel(LADDER[1].Gun)),
+		Gun = source(DataCore.Weapons.ById[LADDER[1].Gun]),
 		GunAt = source(-math.huge),
 		IsReviveOffered = source(false),
 		CanRevive = false,
@@ -657,6 +672,9 @@ return {
 			"Hunt",
 			"HuntHurry",
 			"HuntFound",
+			"Meteor",
+			"MeteorFuse",
+			"MeteorMined",
 			"Hurt",
 			"Heal",
 			"GoldPack",
@@ -728,7 +746,7 @@ return {
 			weapon.Offer(LADDER[step + 1])
 			weapon.BoughtAt(at)
 			weapon.LandAt(at + WeaponUpgrade.Timing.FLIGHT)
-			hudState.GunModel(heldModel(LADDER[step].Gun))
+			hudState.Gun(DataCore.Weapons.ById[LADDER[step].Gun])
 		elseif moment == "HealthBuy" then
 			-- 82 of 100 becomes 102 of 120: the bar holds the old numbers until the kit lands, then grows.
 			local vital = hudState.Vital
@@ -748,11 +766,11 @@ return {
 			hudState.Health(200)
 			hudState.BarHealth(200)
 		elseif moment == "Arrive" then
-			local model = hudState.GunModel()
-			hudState.GunModel(nil)
-			task.delay(MOMENT_AT, hudState.GunModel, model)
+			local gun = hudState.Gun()
+			hudState.Gun(nil)
+			task.delay(MOMENT_AT, hudState.Gun, gun)
 		elseif moment == "Swap" then
-			hudState.GunModel(heldModel(LADDER[2].Gun))
+			hudState.Gun(DataCore.Weapons.ById[LADDER[2].Gun])
 			hudState.GunAt(at)
 		elseif moment == "Nuke" or moment == "Heal" then
 			hudState.Announce.Kind(moment)
@@ -808,6 +826,122 @@ return {
 					hudState.Announce.Count(486)
 					hudState.Announce.At(os.clock() + HuntPanel.LEAVE_SECONDS)
 				end)
+			end
+		elseif moment == "Meteor" or moment == "MeteorFuse" or moment == "MeteorMined" then
+			-- As HudController's syncMeteor and the controller's signals stamp it: three players, 18 meteors, 5
+			-- crystals.
+			local shower = hudState.Meteor
+			local slots = shower.Slots
+			local isLanding = moment == "Meteor"
+			shower.At(if isLanding then at else startedAt - 8)
+			shower.Meteors(18)
+			shower.Crystals(5)
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			-- Place `index` turned to `slotState` now, with its gesture.
+			local function turn(index: number, slotState: number, fuse: number?)
+				local now = os.clock()
+				slots[index].State(slotState)
+				slots[index].At(now)
+				if fuse then slots[index].Fuse(fuse) end
+				if slotState == 2 then shower.MinedAt(now) end
+				if slotState == 3 then shower.LostAt(now) end
+			end
+			local function land()
+				shower.Landed(shower.Landed() + 1)
+				shower.LandedAt(os.clock())
+			end
+			local function pay(gold: number)
+				local now = os.clock()
+				local rolled = Motion.Out(Motion.Progress(now, shower.GoldAt(), MeteorPanel.ROLL_SECONDS))
+				shower.GoldFrom(math.round(Motion.Lerp(shower.GoldFrom(), shower.Gold(), rolled)))
+				shower.GoldAt(now)
+				shower.Gold(shower.Gold() + gold)
+			end
+			local function chip(index: number)
+				slots[index].Stage(slots[index].Stage() + 1)
+				slots[index].StepAt(os.clock())
+			end
+			if isLanding then
+				later(0.7, land)
+				later(1.2, land)
+				later(1.6, function()
+					land()
+					turn(1, 1, 1)
+				end)
+				later(2.3, function()
+					chip(1)
+					pay(24)
+				end)
+				later(2.8, function()
+					chip(1)
+					pay(24)
+				end)
+			else
+				shower.Landed(11)
+				shower.Gold(132)
+				shower.GoldFrom(132)
+				slots[1].State(2)
+				slots[2].State(3)
+				slots[3].State(1)
+				slots[3].At(startedAt - 9)
+				slots[3].Fuse(0.3)
+				slots[4].State(1)
+				slots[4].At(startedAt - 3)
+				slots[4].Fuse(0.75)
+				-- Its fuse, as syncMeteor writes it (whole steps of the bar).
+				task.spawn(function()
+					while slots[3].State() == 1 and slots[3].Fuse() > 0 do
+						task.wait(13 / MeteorPanel.FUSE_STEPS)
+						slots[3].Fuse(math.max(slots[3].Fuse() - 1 / MeteorPanel.FUSE_STEPS, 0))
+						slots[4].Fuse(math.max(slots[4].Fuse() - 1 / MeteorPanel.FUSE_STEPS, 0))
+					end
+				end)
+				later(0.5, land)
+				if moment == "MeteorMined" then
+					-- Late in a long run, crossing into five digits (drawn smaller).
+					shower.Gold(9860)
+					shower.GoldFrom(9860)
+					slots[2].State(2)
+					later(0.3, function()
+						turn(5, 1, 0.9)
+					end)
+				end
+				if moment == "MeteorFuse" then
+					later(1.1, function()
+						chip(4)
+						pay(18)
+					end)
+					later(2.2, function()
+						turn(3, 3)
+					end)
+					later(2.8, function()
+						land()
+						turn(5, 1, 1)
+					end)
+				else
+					later(0.9, function()
+						turn(3, 2)
+						pay(60)
+					end)
+					later(1.6, function()
+						turn(4, 2)
+						pay(60)
+					end)
+					later(2.2, function()
+						turn(5, 2)
+						pay(80)
+					end)
+					later(2.6, function()
+						shower.Outcome(0)
+						shower.EndedAt(os.clock())
+						hudState.Announce.Kind("MeteorDone")
+						hudState.Announce.Name("METEOR SHOWER")
+						hudState.Announce.Count(shower.Gold())
+						hudState.Announce.At(os.clock() + MeteorPanel.LEAVE_SECONDS)
+					end)
+				end
 			end
 		elseif moment == "Totem" then
 			hudState.Announce.Kind("TotemOn")
@@ -1315,7 +1449,10 @@ return {
 		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(hudState, ACTIONS)
 		local items = Items.Build(hudState, ACTIONS)
 		local huntPanel, huntBottom = HuntPanel.Build(hudState, barBottom, clearOfSquare)
-		local announce = Announce.Build(hudState, eventBarDrop, huntBottom, clearOfSquare)
+		local meteorPanel, meteorBottom = MeteorPanel.Build(hudState, barBottom, clearOfSquare)
+		local announce = Announce.Build(hudState, eventBarDrop, function()
+			return math.max(huntBottom(), meteorBottom())
+		end, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
 		local abilities, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
@@ -1337,18 +1474,16 @@ return {
 			Size = UDim2.fromScale(1, 1),
 			layer(1, { upgrades, abilities, hotbar, healthBar }),
 			layer(2, { wave, items, Gold.Build(hudState) }),
-			layer(
-				3,
-				{
-					huntPanel,
-					announce,
-					weaponUpgrade,
-					healthUpgrade,
-					questToast,
-					squad,
-					if flight then flight.Layer else nil,
-				}
-			),
+			layer(3, {
+				huntPanel,
+				meteorPanel,
+				announce,
+				weaponUpgrade,
+				healthUpgrade,
+				questToast,
+				squad,
+				if flight then flight.Layer else nil,
+			}),
 		})
 		if props.controls.Debug() then
 			-- The lines a match draws, shown long ago; kept clear of the ability column as HudController asks.

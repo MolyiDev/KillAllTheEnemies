@@ -53,7 +53,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `kill [who]` | Down a player |
 | `killtest` | Go down without ending the run |
 | `revive [who]` | Revive a downed player |
-| `upgrade` | Deal a hand of upgrade cards |
+| `upgrade` | Owe a hand of upgrade cards and call the upgrade pod down |
 | `stat set <name> [value] [who]` / `stat clear [who]` | Set or clear run upgrades |
 | `passive <name> <value> [who]` | Add to a passive |
 | `debuff <name> [strength] [radius]` | Debuff enemies near you |

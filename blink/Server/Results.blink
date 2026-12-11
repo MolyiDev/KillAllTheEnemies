@@ -1,11 +1,12 @@
 -- The last run, back in the lobby (Lobby/Server/Services/ResultsService), as TProfile.TMatchRecord.
 
--- One of the squad. (userId, username, class (EClassesIds), kills)
+-- One of the squad. (userId, username, class (EClassesIds), kills, what they wore (EquipmentCore.PackDress))
 struct Member {
 	UserId: f64,
 	Name: string,
 	ClassId: u8,
 	Kills: u32,
+	Dress: u8[]?,
 }
 
 struct Record {

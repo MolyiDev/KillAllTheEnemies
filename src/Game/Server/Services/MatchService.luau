@@ -39,6 +39,7 @@ local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local abilitiesArena = require(ServerScriptService.Server.Utils.abilitiesArena)
 local tricksArena = require(ServerScriptService.Server.Utils.tricksArena)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -461,6 +462,16 @@ local function getWaveReached(): number
 	return if isBefore then RoundService.Round - 1 else RoundService.Round
 end
 
+-- What `player` wears as the record keeps it (TMatchMember.Dress), nil while their profile is not open.
+local function packedDressOf(player: Player): { number }?
+	local profile = DatabaseService.Get(player)
+	if not profile then return nil end
+	local packed = {}
+	EquipmentCore.PackDress(EquipmentCore.DressOf(EquipmentCore.SaveOf(profile.Equipment)), packed)
+
+	return packed
+end
+
 -- Writes `player`'s run as it stands into their profile for the lobby to show (TProfile.LastMatch), with the longest
 -- run on the map, and a trophy the first time this run beats their best wave. As the run ends, and as they leave it.
 local function saveRun(player: Player, wave: number, seconds: number)
@@ -477,6 +488,7 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			Name = member.Name,
 			ClassId = AbilityService.GetClass(member).Id,
 			Kills = memberScore.Kills,
+			Dress = packedDressOf(member),
 		}
 	end
 

@@ -25,7 +25,6 @@ local EnemiesController = require(script.Parent.EnemiesController)
 local EquipmentDropController = require(script.Parent.EquipmentDropController)
 local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
-local UpgradePickController = require(script.Parent.UpgradePickController)
 local RestController = require(script.Parent.RestController)
 local TreasureController = require(script.Parent.TreasureController)
 local TotemController = require(script.Parent.TotemController)
@@ -34,7 +33,6 @@ local MeteorController = require(script.Parent.MeteorController)
 local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
-local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one loads a second ProfileController, which
 -- Ignis refuses as already registered (the first playtest of the HUD).
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
@@ -68,6 +66,7 @@ local HealthUpgrade = require(script.HealthUpgrade)
 local Gold = require(script.Gold)
 local Hotbar = require(script.Hotbar)
 local HuntPanel = require(script.HuntPanel)
+local MeteorPanel = require(script.MeteorPanel)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Items = require(script.Items)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -185,6 +184,18 @@ for slot, ability in AbilityController.Class.Abilities do
 		UsedAt = source(-math.huge),
 		DeniedAt = source(-math.huge),
 		ReadyAt = source(-math.huge),
+	}
+end
+
+-- The meteor shower panel's crystal places.
+local meteorSlots = table.create(MeteorPanel.SLOTS)
+for index = 1, MeteorPanel.SLOTS do
+	meteorSlots[index] = {
+		State = source(MeteorController.ESlot.Sky),
+		At = source(-math.huge),
+		Stage = source(0),
+		StepAt = source(-math.huge),
+		Fuse = source(1),
 	}
 end
 
@@ -322,6 +333,21 @@ local state: Types.THudState = {
 		Seconds = source(0),
 		TickAt = source(-math.huge),
 	},
+	Meteor = {
+		At = source(-math.huge),
+		EndedAt = source(-math.huge),
+		Outcome = source(-1),
+		Meteors = source(0),
+		Landed = source(0),
+		LandedAt = source(-math.huge),
+		MinedAt = source(-math.huge),
+		LostAt = source(-math.huge),
+		Gold = source(0),
+		GoldFrom = source(0),
+		GoldAt = source(-math.huge),
+		Crystals = source(0),
+		Slots = meteorSlots,
+	},
 	GoldPack = {
 		Amount = source(0),
 		At = source(-math.huge),
@@ -333,8 +359,7 @@ local state: Types.THudState = {
 		Hold = source(QuestToast.HOLD),
 		Clock = source(0),
 	},
-	Gun = source(nil :: any),
-	GunModel = source(nil :: Model?),
+	Gun = source(nil :: TData.TGun?),
 	Avatar = source(nil :: Model?),
 	GunAt = source(-math.huge),
 	Weapon = {
@@ -495,8 +520,8 @@ local vitalUntil = -math.huge
 -- the bar grows from that to the truth once the level lands.
 local barMax = 0
 local barGrowsFrom = 0
--- The Tool the local character holds, kept by its ChildAdded / ChildRemoved.
-local heldModel: Model? = nil
+-- The gun the local character's Tool holds, in the look it is held in, kept by ChildAdded / ChildRemoved.
+local heldGun: TData.TGun? = nil
 local selfHumanoid: Humanoid? = nil
 -- The health bar's chase, in health.
 local healthChase = BarJuice.NewChase(0)
@@ -616,11 +641,9 @@ local function updateRound(now: number, gameNow: number)
 		if phase == "Resting" then stamp(state.CountdownAt, now) end
 		if phase == "Preparing" then
 			stamp(state.CountdownAt, now)
-			-- The upgrade screen's tick takes, quieter, so the game counts down in one voice. Silent on GO, and under the
-			-- cards: they hide the square and tick their own count. Silent while down too: the square has stepped aside.
-			if countdown > 0 and not UpgradePickController.IsCovering() and not state.IsDown() then
-				SoundsCore.PlayUINamed("UI", "CountdownTick")
-			end
+			-- The upgrade screen's tick takes, quieter, so the game counts down in one voice. Silent on GO, and while
+			-- down: the square has stepped aside.
+			if countdown > 0 and not state.IsDown() then SoundsCore.PlayUINamed("UI", "CountdownTick") end
 		end
 	end
 
@@ -724,6 +747,62 @@ local function updateHunt(now: number)
 	end
 end
 
+-- The meteor shower's panel (MeteorPanel), from MeteorController.Bar: each change stamped for its gesture. Returns
+-- whether a crystal of it stands (its beat breathes).
+local function syncMeteor(now: number): boolean
+	local shower = MeteorController.Bar
+	local panel = state.Meteor
+	local ESlot = MeteorController.ESlot
+	if shower.Meteors ~= panel.Meteors() then panel.Meteors(shower.Meteors) end
+	if shower.Landed ~= panel.Landed() then
+		if shower.Landed > panel.Landed() then stamp(panel.LandedAt, now) end
+		panel.Landed(shower.Landed)
+	end
+	local count = math.min(#shower.Slots, MeteorPanel.SLOTS)
+	if count ~= panel.Crystals() then panel.Crystals(count) end
+
+	local isStanding = false
+	for index, place in panel.Slots do
+		local seen = shower.Slots[index]
+		if not seen then continue end
+		local slotState = seen.State
+		if slotState ~= place.State() then
+			stamp(place.At, now)
+			if slotState == ESlot.Mined then
+				stamp(panel.MinedAt, now)
+			elseif slotState == ESlot.Burst then
+				stamp(panel.LostAt, now)
+			end
+			place.State(slotState)
+		end
+		if seen.Stage ~= place.Stage() then
+			if seen.Stage > place.Stage() and slotState == ESlot.Standing then stamp(place.StepAt, now) end
+			place.Stage(seen.Stage)
+		end
+		local fuse = math.ceil(seen.Fuse * MeteorPanel.FUSE_STEPS) / MeteorPanel.FUSE_STEPS
+		if fuse ~= place.Fuse() then place.Fuse(fuse) end
+		if slotState == ESlot.Standing then isStanding = true end
+	end
+
+	-- A new pay rolls on from the number showing, even mid-roll.
+	local gold = shower.OwnGold
+	if gold ~= panel.Gold() then
+		local rolled = Motion.Out(Motion.Progress(now, panel.GoldAt(), MeteorPanel.ROLL_SECONDS))
+		panel.GoldFrom(math.round(Motion.Lerp(panel.GoldFrom(), panel.Gold(), rolled)))
+		stamp(panel.GoldAt, now)
+		panel.Gold(gold)
+	end
+
+	return isStanding
+end
+
+-- Its landing and end are stamped by the controller's signals.
+local function updateMeteor(now: number): boolean
+	local shower = MeteorController.Bar
+	if not shower.IsUp or shower.Outcome >= 0 then return false end
+	return syncMeteor(now)
+end
+
 -- The boss's bar, from what the server last said about the boss up, or the event body running (a treasure, the
 -- totem; the hunt has its own panel).
 local function updateBoss(now: number, dt: number)
@@ -814,10 +893,7 @@ local function updateHealth(now: number, dt: number)
 
 	local hurt = Tune.HURT_PEAK * fade(UiClock.FromOs(HealthController.HurtAt), Tune.HURT_SECONDS, now)
 	local share = if maxHealth > 0 then health / maxHealth else 1
-	-- The edge draws over the upgrade cards (to greet the wave they came with), where low health's red was never shown.
-	local low = if not isDown
-			and share < Tune.LOW_HEALTH_SHARE
-			and not UpgradePickController.IsCovering()
+	local low = if not isDown and share < Tune.LOW_HEALTH_SHARE
 		then Tune.LOW_HEALTH_EDGE * (0.75 + 0.25 * math.sin(now * 4))
 		else 0
 	local red = math.max(hurt, low)
@@ -965,8 +1041,7 @@ local function updateGun(now: number, isBought: boolean)
 		if not isBought then stamp(state.GunAt, now) end
 	end
 
-	state.Gun(gun)
-	state.GunModel(heldModel)
+	state.Gun(heldGun)
 end
 
 -- Mirrors one of AbilityController's stamps, and keeps Now ticking for the gesture it starts.
@@ -1160,11 +1235,10 @@ local function updateResults(now: number)
 	results.HasVoted(run.HasVoted)
 end
 
--- Whether the HUD is drawn. The upgrade cards are parts in the world, which a ScreenGui draws over: the HUD gives way to
--- them. The settings screen stands over the items, the wave and the hotbar, so the HUD gives way to it too. A boss's
--- intro fades it out (UiFade).
+-- Whether the HUD is drawn. The settings screen stands over the items, the wave and the hotbar, so the HUD gives way to
+-- it. A boss's intro fades it out (UiFade).
 local function isHudUp(): boolean
-	return not UpgradePickController.IsCovering() and not SettingsController.IsOpen() and UiFade.IsUp()
+	return not SettingsController.IsOpen() and UiFade.IsUp()
 end
 
 -- The squad screen can be opened over the upgrade cards (its own root, over theirs), so only the settings screen and a
@@ -1273,6 +1347,7 @@ local function update(dt: number)
 	updateRound(now, gameNow)
 	updateBoss(now, dt)
 	updateHunt(now)
+	local isMeteorBeating = updateMeteor(now)
 	updateWallet(now, dt)
 	updateVital(now)
 	updateHealth(now, dt)
@@ -1284,12 +1359,11 @@ local function update(dt: number)
 	updateResults(now)
 	updateQuest(dt)
 	updateDown(now)
-	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, and a paused rest's
-	-- number for as long as it is held.
+	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
+	-- for as long as it is held, and a meteor crystal's beat for as long as one stands.
 	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
-	if state.IsNukePrompted() or state.IsHealPrompted() or state.Ultimate.IsReady() or isRestPaused then
-		state.Breath(now)
-	end
+	local isPrompted = state.IsNukePrompted() or state.IsHealPrompted()
+	if isPrompted or state.Ultimate.IsReady() or isRestPaused or isMeteorBeating then state.Breath(now) end
 end
 
 local function rebuildSquad()
@@ -1435,7 +1509,7 @@ end
 
 -- LB / RB turn the hotbar's slot in hand. The gun is all it holds so far, so the slot swings and settles in place.
 local function turnHotbar()
-	if not state.GunModel() then return end
+	if not state.Gun() then return end
 	stamp(state.GunAt, UiClock.Now())
 	SoundsCore.PlayHover()
 	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
@@ -1533,16 +1607,20 @@ local function announceEventEnd(kind: string, name: string, count: number)
 	end)
 end
 
--- The Tool the character holds, for the gun slot's picture (WeaponService builds it with its model inside).
+-- The Tool the character holds, for the gun slot's picture (its Name carries the gun and its look: GunsCore.ToolName).
 local function watchHeldTool(character: Model)
 	local function refresh()
+		if LocalPlayer.Character ~= character then return end
 		local tool = character:FindFirstChildOfClass("Tool")
-		heldModel = if tool and tool:IsA("Tool") then wornLooks.ModelOf(tool) else nil
+		heldGun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	end
+	local function onChild(child: Instance)
+		if child:IsA("Tool") then refresh() end
 	end
 
 	refresh()
-	character.ChildAdded:Connect(refresh)
-	character.ChildRemoved:Connect(refresh)
+	character.ChildAdded:Connect(onChild)
+	character.ChildRemoved:Connect(onChild)
 end
 
 MatchController.OnNukedAll:Connect(function(buyer: Player, _, bodies: number)
@@ -1634,15 +1712,54 @@ TreasureHuntController.OnEnded:Connect(function(outcome: number, gold: number)
 	announce(kind, "TREASURE HUNT", gold, HuntPanel.LEAVE_SECONDS)
 end)
 
--- The meteor shower: its banner as it starts, and as it ends this player's Gold from its crystals counted up, or
--- nothing for a player who mined none (a run ending says nothing).
+-- The meteor shower: its panel lands (it is its own announcement) and stays; over, it stamps how it went and leaves,
+-- and the closing banner lands in its place (this player's Gold from its crystals counted up, or nothing for a player
+-- who mined none). A run ending takes it away at once.
 MeteorController.OnStarted:Connect(function()
-	announce("MeteorOn", "METEOR SHOWER!", 0)
+	local now = UiClock.Now()
+	local shower = MeteorController.Bar
+	local panel = state.Meteor
+	stir(now + MeteorPanel.MOTION_SECONDS)
+	vide.batch(function()
+		panel.At(now)
+		panel.EndedAt(-math.huge)
+		panel.Outcome(-1)
+		panel.Meteors(shower.Meteors)
+		panel.Landed(shower.Landed)
+		panel.LandedAt(-math.huge)
+		panel.MinedAt(-math.huge)
+		panel.LostAt(-math.huge)
+		panel.Gold(shower.OwnGold)
+		panel.GoldFrom(shower.OwnGold)
+		panel.GoldAt(-math.huge)
+		panel.Crystals(math.min(#shower.Slots, MeteorPanel.SLOTS))
+		-- What a player who came in on it missed is shown as it stands, with no gesture.
+		for index, place in panel.Slots do
+			local seen = shower.Slots[index]
+			place.State(if seen then seen.State else MeteorController.ESlot.Sky)
+			place.At(-math.huge)
+			place.Stage(if seen then seen.Stage else 0)
+			place.StepAt(-math.huge)
+			place.Fuse(if seen then seen.Fuse else 1)
+		end
+		state.Now(now)
+	end)
 end)
 
 MeteorController.OnEnded:Connect(function(outcome: number, gold: number)
-	if outcome == MeteorController.EOutcome.Gone then return end
-	announce(if gold > 0 then "MeteorDone" else "MeteorNone", "METEOR SHOWER", gold)
+	local now = UiClock.Now()
+	local panel = state.Meteor
+	local isGone = outcome == MeteorController.EOutcome.Gone
+	stir(now + MeteorPanel.LEAVE_SECONDS)
+	-- Its last crystal mined out comes in the same frame as its end: shown before the panel stamps how it went.
+	if not isGone then syncMeteor(now) end
+	vide.batch(function()
+		panel.Outcome(outcome)
+		panel.EndedAt(if isGone then now - MeteorPanel.LEAVE_SECONDS else now)
+		state.Now(now)
+	end)
+	if isGone then return end
+	announce(if gold > 0 then "MeteorDone" else "MeteorNone", "METEOR SHOWER", gold, MeteorPanel.LEAVE_SECONDS)
 end)
 
 MatchController.OnHealedAll:Connect(function(buyer: Player)
@@ -1721,7 +1838,7 @@ end :: TCharacterEvents.OnCharacterAdded
 HudController.OnSelfCharacterRemoving = function()
 	state.Head(nil)
 	selfHumanoid = nil
-	heldModel = nil
+	heldGun = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 -- One of the HUD's ScreenGuis, drawn while `isUp` says (isHudUp unless given). Any write in a ScreenGui lays out every visible element in it again
@@ -1806,16 +1923,9 @@ HudController.OnStart = function()
 	-- The down plate takes no selection: while the pad has one the engine moves it with the left stick and A, and a
 	-- downed body crawls with them. Its REVIVE is reached through Select.
 	vide.mount(function()
-		-- The debug readout gives way to the upgrade cards with the HUD (isHudUp).
-		vide.effect(function()
-			DebugInfoController.SetCovered(UpgradePickController.IsCovering())
-		end)
 		-- The settings screen shuts by its own X too: the icon is let go with it.
 		vide.effect(function()
 			if not SettingsController.IsOpen() and settingsIcon then settingsIcon:deselect() end
-		end)
-		vide.effect(function()
-			UpgradePickController.IsOverlaid = state.IsSquadOpen() or SettingsController.IsOpen()
 		end)
 
 		-- Built in this order (each card's marks are drawn at random as it is built), then split by how often they are
@@ -1823,7 +1933,11 @@ HudController.OnStart = function()
 		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(state, actions)
 		local items = Items.Build(state, actions)
 		local huntPanel, huntBottom = HuntPanel.Build(state, barBottom, clearOfSquare)
-		local announceBanner = Announce.Build(state, eventBarDrop, huntBottom, clearOfSquare)
+		local meteorPanel, meteorBottom = MeteorPanel.Build(state, barBottom, clearOfSquare)
+		-- One event at a time: the banners stand under whichever panel is up.
+		local announceBanner = Announce.Build(state, eventBarDrop, function()
+			return math.max(huntBottom(), meteorBottom())
+		end, clearOfSquare)
 		local upgrades = Upgrades.Build(state, actions)
 		local abilitySlots, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
@@ -1866,7 +1980,8 @@ HudController.OnStart = function()
 
 		-- The Gold counter moves every frame Gold pours in, so it is live too, stepping aside with the lower pieces.
 		local live = hudRoot("HudLive", HUD_DISPLAY_ORDERS.Live, {
-			stepsAside("Fight", { wave, items }),
+			-- The shower's panel beats while a crystal stands.
+			stepsAside("Fight", { wave, items, meteorPanel }),
 			Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
 			down,
 		})

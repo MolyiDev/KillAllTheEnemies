@@ -3,9 +3,9 @@
 -- growing out of its crater, a blow jolting it and chipping it, a step breaking prisms off with its Gold and Gems
 -- spilling to whoever mined it, a crystal mined out shattering with its bonus fountaining out, its shine climbing to a
 -- flashing shake over its fuse with its burst warned on the floor, its burst, a blow from too far answered with a word
--- in its number's place and its reach flashed on the floor, and what the banners (OnStarted, OnEnded) show of it. The
--- meteors and crystals are Utils/meteorPieces, the effects Utils/meteorFx; the server's crystal is a rig-less enemy
--- (TEnemy.IsProp) every gun and ability hits from within its HitReach.
+-- in its number's place and its reach flashed on the floor, and what the HUD's shower panel (Bar) and the banners
+-- (OnStarted, OnEnded) show of it. The meteors and crystals are Utils/meteorPieces, the effects Utils/meteorFx; the
+-- server's crystal is a rig-less enemy (TEnemy.IsProp) every gun and ability hits from within its HitReach.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -88,6 +88,9 @@ local Tune = table.freeze({
 	REACH_SECONDS = 0.9,
 	-- A crystal stays listed this long after its end, so every Killed listener still finds it barren.
 	BARREN_HOLD = 1,
+	-- A crystal-bearing meteor down with no crystal from the server this long after (it found no room) gives up its
+	-- place on the panel.
+	CRYSTAL_WAIT = 1.5,
 	-- A crystal's pedestal sinks this long after it shatters, mined out or burst.
 	PEDESTAL_HOLD = 1.2,
 	BURST_HOLD = 0.3,
@@ -164,6 +167,18 @@ type TCrystal = {
 -- A warning flashing out after its blow landed.
 type TFlashing = { Warning: meteorFx.TWarning, At: Vector3, Radius: number }
 
+-- A crystal's place on the panel, in the order they came down: how it stands (ESlot), the share of its fuse left
+-- (1 to 0) and how far it is mined (0 to 4).
+export type TSlot = { State: number, Fuse: number, Stage: number }
+
+-- How a crystal's place on the panel stands.
+local ESlot = table.freeze({
+	Sky = 0,
+	Standing = 1,
+	Mined = 2,
+	Burst = 3,
+})
+
 local MeteorController = {}
 
 -- (as it starts): the HUD's banner.
@@ -171,6 +186,25 @@ MeteorController.OnStarted = Signal.new()
 -- (outcome (EOutcome), the Gold and the Gems it paid this player), as it ends.
 MeteorController.OnEnded = Signal.new()
 MeteorController.EOutcome = EOutcome
+MeteorController.ESlot = ESlot
+
+-- What the HUD's shower panel draws of it while it runs (never with a boss): whether it is on, its meteors and how many
+-- are down, its crystals' places, the Gold its crystals paid this player so far, and once it is over, how (EOutcome;
+-- -1 while it runs).
+MeteorController.Bar = {
+	IsUp = false,
+	Meteors = 0,
+	Landed = 0,
+	Slots = {} :: { TSlot },
+	OwnGold = 0,
+	Outcome = -1,
+}
+
+local bar = MeteorController.Bar
+-- Each crystal's place on the panel, by its body.
+local slotOf: { [number]: TSlot } = {}
+-- Crystal-bearing meteors down whose crystal has not come, each with the meteorClock it is given up at.
+local awaited: { [number]: number } = {}
 
 -- The flat way (radians) the shower comes from.
 local showerYaw = 0
@@ -303,6 +337,50 @@ local function release(instanceId: number)
 	releaseAt[instanceId] = os.clock() + Tune.BARREN_HOLD
 end
 
+-- The panel's places for `count` crystals, the first `mined` mined out and the next `burst` burst, the rest to come.
+local function resetSlots(count: number, mined: number, burst: number)
+	table.clear(bar.Slots)
+	table.clear(slotOf)
+	table.clear(awaited)
+	for index = 1, math.max(count, mined + burst) do
+		local slotState = if index <= mined
+			then ESlot.Mined
+			elseif index <= mined + burst then ESlot.Burst
+			else ESlot.Sky
+		bar.Slots[index] = { State = slotState, Fuse = if slotState == ESlot.Sky then 1 else 0, Stage = 0 }
+	end
+end
+
+-- A crystal that will not come gives up the last place still in the sky, or with `isAll` every one (places are taken in
+-- order, so the ones in the sky are the last).
+local function dropSky(isAll: boolean)
+	local slots = bar.Slots
+	local count = #slots
+	while count > 0 and slots[count].State == ESlot.Sky do
+		slots[count] = nil
+		count -= 1
+		if not isAll then return end
+	end
+end
+
+-- The place a crystal coming up takes: its own if it has one, else the first still in the sky (or a new one).
+local function takeSlot(instanceId: number): TSlot
+	local own = slotOf[instanceId]
+	if own then return own end
+	local slot: TSlot? = nil
+	for _, free in bar.Slots do
+		if free.State == ESlot.Sky then
+			slot = free
+			break
+		end
+	end
+	local taken: TSlot = slot or { State = ESlot.Sky, Fuse = 1, Stage = 0 }
+	if not slot then table.insert(bar.Slots, taken) end
+	slotOf[instanceId] = taken
+
+	return taken
+end
+
 local function dropMeteor(meteor: TMeteor)
 	meteors[meteor.Id] = nil
 	local warning = meteor.Warning
@@ -351,6 +429,9 @@ local function land(meteor: TMeteor)
 	meteor.Rock = nil
 	local carrier = meteor.Carrier
 	if carrier then meteorFx.Light(carrier, false, meteor.At + UP * 1.5) end
+
+	bar.Landed = math.min(bar.Landed + 1, bar.Meteors)
+	if meteor.HasCrystal then awaited[meteor.Id] = meteorClock + Tune.CRYSTAL_WAIT end
 
 	local hold = if meteor.HasCrystal then Tune.CRATER_CRYSTAL else Tune.CRATER_PLAIN
 	meteorFx.Land(meteor.At, meteor.Radius, meteor.HasCrystal, hold)
@@ -442,7 +523,11 @@ local function stepCrystal(instanceId: number, crystal: TCrystal, now: number, d
 		meteorPieces.FreeCrystal(drawn)
 		return count
 	end
-	if not crystal.IsDone then crystal.FuseShare = 1 - math.clamp(left / Tune.FUSE, 0, 1) end
+	if not crystal.IsDone then
+		crystal.FuseShare = 1 - math.clamp(left / Tune.FUSE, 0, 1)
+		local slot = slotOf[instanceId]
+		if slot then slot.Fuse = 1 - crystal.FuseShare end
+	end
 	stepHum(crystal)
 	if crystal.IsDone then return count end
 
@@ -502,6 +587,14 @@ local function step()
 	end
 	if count > 0 then Workspace:BulkMoveTo(reusableParts, reusableFrames, Enum.BulkMoveMode.FireCFrameChanged) end
 
+	-- A crystal-bearing meteor whose crystal never came, and once every meteor is down, every place still in the sky.
+	for meteorId, at in awaited do
+		if meteorClock < at then continue end
+		awaited[meteorId] = nil
+		dropSky(false)
+	end
+	if bar.IsUp and bar.Outcome < 0 and bar.Landed >= bar.Meteors and next(awaited) == nil then dropSky(true) end
+
 	-- A crystal of that id made since cleared its release, so one still listed here is ending.
 	for instanceId, at in releaseAt do
 		if real < at then continue end
@@ -514,13 +607,21 @@ end
 
 -- ============================== The server's word
 
-ServerNetworkEvents.MeteorStarted.On(function(yaw: number)
-	forgetAll()
-	showerYaw = yaw
-	-- With the banner (a player who came in on it sees the banner, and hears its call with it).
-	SoundsCore.PlayFlatNamed(SOUND_GROUP, "MeteorShower")
-	MeteorController.OnStarted:Fire()
-end)
+ServerNetworkEvents.MeteorStarted.On(
+	function(yaw: number, count: number, crystalCount: number, landed: number, mined: number, burst: number)
+		forgetAll()
+		showerYaw = yaw
+		bar.IsUp = true
+		bar.Meteors = count
+		bar.Landed = math.min(landed, count)
+		resetSlots(crystalCount, mined, burst)
+		bar.OwnGold = 0
+		bar.Outcome = -1
+		-- With the panel landing (a player who came in on it sees the panel, and hears its call with it).
+		SoundsCore.PlayFlatNamed(SOUND_GROUP, "MeteorShower")
+		MeteorController.OnStarted:Fire()
+	end
+)
 
 ServerNetworkEvents.MeteorFalling.On(
 	function(id: number, at: Vector3, radius: number, seconds: number, hasCrystal: boolean)
@@ -578,6 +679,10 @@ ServerNetworkEvents.MeteorCrystal.On(
 			Beat = nil,
 		}
 		crystals[instanceId] = crystal
+		local slot = takeSlot(instanceId)
+		slot.State = ESlot.Standing
+		slot.Fuse = 1 - crystal.FuseShare
+		slot.Stage = stage
 		if isGrown then
 			meteorPieces.Show(drawn)
 			startHum(crystal)
@@ -588,6 +693,7 @@ ServerNetworkEvents.MeteorCrystal.On(
 		local meteor = meteors[meteorId]
 		local isJustDown = meteor ~= nil and meteor.LandedAt == nil
 		if meteor then land(meteor) end
+		awaited[meteorId] = nil
 		local growAt = meteorClock + (if isJustDown then Tune.GROW_DELAY else 0)
 		meteorPieces.Grow(drawn, growAt)
 		crystal.GrowFxAt = growAt + Tune.GROW_FX_DELAY
@@ -605,6 +711,11 @@ ServerNetworkEvents.MeteorStep.On(function(instanceId: number, stage: number, ta
 	end, meteorClock)
 	play("CrystalStep", middle)
 	feel(drawn.Feet, Tune.STEP_SHAKE, 0.2)
+	local slot = slotOf[instanceId]
+	if slot then slot.Stage = math.max(slot.Stage, stage) end
+	if taker == LocalPlayer then
+		bar.OwnGold += gold
+	end
 
 	payOut(middle, taker, gold, gems, "Spill")
 end)
@@ -621,9 +732,14 @@ ServerNetworkEvents.MeteorMined.On(
 		play("CrystalMined", middle)
 		feel(at, Tune.MINED_SHAKE, Tune.MINED_SHAKE_SECONDS)
 
+		local slot = slotOf[instanceId]
+		if slot then slot.State = ESlot.Mined end
 		for i, taker in takers do
-			payOut(middle, taker, golds[i] or 0, gems[i] or 0, "Fountain")
-			if taker == LocalPlayer then fovPunch.Punch(Tune.MINED_PUNCH, Tune.MINED_PUNCH_SECONDS) end
+			local gold = golds[i] or 0
+			payOut(middle, taker, gold, gems[i] or 0, "Fountain")
+			if taker ~= LocalPlayer then continue end
+			fovPunch.Punch(Tune.MINED_PUNCH, Tune.MINED_PUNCH_SECONDS)
+			bar.OwnGold += gold
 		end
 	end
 )
@@ -635,6 +751,8 @@ ServerNetworkEvents.MeteorBurst.On(function(instanceId: number, at: Vector3, rad
 		meteorPieces.Shatter(crystal.Drawn, meteorClock)
 		endCrystal(instanceId, crystal, true, meteorClock + Tune.BURST_HOLD, Tune.HUM_FADE_BURST)
 	end
+	local slot = slotOf[instanceId]
+	if slot then slot.State = ESlot.Burst end
 	meteorFx.Burst(at, middle, radius)
 	play("CrystalBurst", middle)
 	feel(at, Tune.BURST_SHAKE, Tune.BURST_SHAKE_SECONDS, Tune.BURST_PUNCH, Tune.BURST_PUNCH_SECONDS)
@@ -653,6 +771,8 @@ ServerNetworkEvents.MeteorTooFar.On(function(instanceId: number)
 end)
 
 ServerNetworkEvents.MeteorEnded.On(function(outcome: number, gold: number, gems: number)
+	bar.Outcome = outcome
+	bar.OwnGold = gold
 	if outcome == EOutcome.Gone then
 		forgetAll()
 	elseif outcome == EOutcome.Sank then

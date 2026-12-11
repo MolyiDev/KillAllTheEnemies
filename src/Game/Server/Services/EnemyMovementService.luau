@@ -21,6 +21,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -49,11 +50,9 @@ local FrozenQuery = EnemyWorld:query(Components.InstanceId, Components.Position,
 	:with(Tags.Enemy)
 	:cached()
 
--- Only a character every client knows (it has its InstanceId), alive, and not picking an upgrade can be a target. A
--- picker is not one at all: the crowd neither walks to them nor swings at them, it goes for the others.
+-- Only a character every client knows (it has its InstanceId) and alive can be a target.
 local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Humanoid, Components.InstanceId)
 	:with(Tags.Character, Tags.Alive)
-	:without(Tags.Picking)
 	:cached()
 
 -- Targets are led by this much of their velocity, so a crowd meets a runner ahead.
@@ -78,6 +77,7 @@ local tick: enemiesUpdate.TTick = {
 	Dt = TimeCore.FIXED_DT,
 	CharacterFeet = {},
 	Lures = {},
+	Sheltered = {},
 	Focuses = {},
 	Veers = {},
 	Slows = {},
@@ -368,10 +368,14 @@ end
 local function gatherTargets()
 	local feet = tick.CharacterFeet
 	table.clear(feet)
+	local sheltered = tick.Sheltered :: { [number]: boolean }
+	table.clear(sheltered)
+	local isAnyDome = domes.IsAny()
 	local nav = ArenaCore.Nav
 	for _, rootPart, humanoid, characterId in CharactersQuery do
 		local at = getCharacterFeet(rootPart, humanoid, TARGET_LEAD_SECONDS)
 		feet[characterId] = at
+		if isAnyDome and domes.Around(rootPart.Position) then sheltered[characterId] = true end
 		if nav then NavService.SetCharacterNode(characterId, ArenaCore.NodeAt(nav, at.x, at.y, at.z, 0.75)) end
 	end
 

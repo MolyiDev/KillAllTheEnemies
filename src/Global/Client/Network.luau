@@ -340,6 +340,7 @@ Queue.Reliable[187] = table.create(256)
 Queue.Reliable[188] = table.create(256)
 Queue.Reliable[189] = table.create(256)
 Queue.Reliable[190] = table.create(256)
+Queue.Reliable[191] = table.create(256)
 export type Client_Characters_CharacterInstanceId_Type = number
 export type Client_Characters_Player_Type = Player
 export type Client_Weapons_Vec_Type = Vector3
@@ -375,8 +376,9 @@ export type Server_Abilities_DataId_Type = number
 export type Server_Abilities_Vec_Type = Vector3
 export type Server_Upgrades_DataId_Type = number
 export type Server_Upgrades_Player_Type = Player
+export type Server_Upgrades_Vec_Type = Vector3
 export type Server_Upgrades_Card = { Id: number, Level: number, Rarity: number }
-export type Server_Upgrades_Hand = { Cards: { { Id: number, Level: number, Rarity: number } }, Round: number, RerollPrice: number, Seconds: number, IsReroll: boolean }
+export type Server_Upgrades_Hand = { Cards: { { Id: number, Level: number, Rarity: number } }, Owed: number, RerollPrice: number, IsReroll: boolean }
 export type Server_Range_CharacterInstanceId_Type = number
 export type Server_Range_Vec_Type = Vector3
 export type Server_Cutscenes_Player_Type = Player
@@ -2794,9 +2796,25 @@ function SerdesFunctions.Server_Abilities_ReadEVENT_OvergrowthEnded(): (number)
 	return Value
 end
 
-function SerdesFunctions.Server_Upgrades_ReadEVENT_Offer(): ({ Cards: { { Id: number, Level: number, Rarity: number } }, Round: number, RerollPrice: number, Seconds: number, IsReroll: boolean })
-	-- Read BLOCK: 13 bytes
-	local BLOCK_START = Read(13)
+function SerdesFunctions.Server_Upgrades_ReadEVENT_PodCalled(): (Vector3, number, number)
+	-- Read BLOCK: 20 bytes
+	local BLOCK_START = Read(20)
+	local X = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
+	local Y = buffer.readf32(RecieveBuffer, BLOCK_START + 4)
+	local Z = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
+	local Value1 = Vector3.new(X, Y, Z)
+	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 12)
+	local Value3 = buffer.readf32(RecieveBuffer, BLOCK_START + 16)
+	return Value1, Value2, Value3
+end
+
+function SerdesFunctions.Server_Upgrades_ReadEVENT_PodGone(): (nil)
+	return Value
+end
+
+function SerdesFunctions.Server_Upgrades_ReadEVENT_Offer(): ({ Cards: { { Id: number, Level: number, Rarity: number } }, Owed: number, RerollPrice: number, IsReroll: boolean })
+	-- Read BLOCK: 8 bytes
+	local BLOCK_START = Read(8)
 	local Value = {} :: any
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
@@ -2822,19 +2840,23 @@ function SerdesFunctions.Server_Upgrades_ReadEVENT_Offer(): ({ Cards: { { Id: nu
 		table.insert(Value.Cards, Item_1)
 	end
 	-- END ARRAY
-	Value.Round = buffer.readu16(RecieveBuffer, BLOCK_START + 2)
-	Value.RerollPrice = buffer.readu32(RecieveBuffer, BLOCK_START + 4)
-	Value.Seconds = buffer.readf32(RecieveBuffer, BLOCK_START + 8)
-	Value.IsReroll = (buffer.readu8(RecieveBuffer, BLOCK_START + 12) == 1)
+	Value.Owed = buffer.readu8(RecieveBuffer, BLOCK_START + 2)
+	Value.RerollPrice = buffer.readu32(RecieveBuffer, BLOCK_START + 3)
+	Value.IsReroll = (buffer.readu8(RecieveBuffer, BLOCK_START + 7) == 1)
 	return Value
 end
 
-function SerdesFunctions.Server_Upgrades_ReadEVENT_Picked(): (number, boolean)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
-	local Value2 = (buffer.readu8(RecieveBuffer, BLOCK_START + 1) == 1)
-	return Value1, Value2
+function SerdesFunctions.Server_Upgrades_ReadEVENT_Picked(): (Player, number, number, boolean)
+	-- Read BLOCK: 3 bytes
+	local BLOCK_START = Read(3)
+	RecieveInstanceCursor += 1
+	local Value1 = RecieveInstances[RecieveInstanceCursor]
+	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
+	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
+	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
+	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
+	local Value4 = (buffer.readu8(RecieveBuffer, BLOCK_START + 2) == 1)
+	return Value1, Value2, Value3, Value4
 end
 
 function SerdesFunctions.Server_Upgrades_ReadEVENT_Reset(): (nil)
@@ -2847,18 +2869,6 @@ function SerdesFunctions.Server_Upgrades_ReadEVENT_Stat(): (number, number)
 	local Value1 = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readf32(RecieveBuffer, BLOCK_START + 2)
 	return Value1, Value2
-end
-
-function SerdesFunctions.Server_Upgrades_ReadEVENT_Picking(): (Player, boolean, number)
-	-- Read BLOCK: 2 bytes
-	local BLOCK_START = Read(2)
-	RecieveInstanceCursor += 1
-	local Value1 = RecieveInstances[RecieveInstanceCursor]
-	if typeof(Value1) ~= "Instance" then error(`Expected an Instance, got {typeof(Value1)} instead.`) end
-	if not Value1:IsA("Player") then error(`Expected an Instance of type "Player", got "{Value1.ClassName}" instead.`) end
-	local Value2 = (buffer.readu8(RecieveBuffer, BLOCK_START + 0) == 1)
-	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 1)
-	return Value1, Value2, Value3
 end
 
 function SerdesFunctions.Server_Range_ReadEVENT_Offer(): ({ number })
@@ -3347,13 +3357,16 @@ function SerdesFunctions.Server_Events_ReadEVENT_HuntEnded(): (number, number, n
 	return Value1, Value2, Value3
 end
 
-function SerdesFunctions.Server_Events_ReadEVENT_MeteorStarted(): (number, number, number)
-	-- Read BLOCK: 6 bytes
-	local BLOCK_START = Read(6)
+function SerdesFunctions.Server_Events_ReadEVENT_MeteorStarted(): (number, number, number, number, number, number)
+	-- Read BLOCK: 9 bytes
+	local BLOCK_START = Read(9)
 	local Value1 = buffer.readf32(RecieveBuffer, BLOCK_START + 0)
 	local Value2 = buffer.readu8(RecieveBuffer, BLOCK_START + 4)
 	local Value3 = buffer.readu8(RecieveBuffer, BLOCK_START + 5)
-	return Value1, Value2, Value3
+	local Value4 = buffer.readu8(RecieveBuffer, BLOCK_START + 6)
+	local Value5 = buffer.readu8(RecieveBuffer, BLOCK_START + 7)
+	local Value6 = buffer.readu8(RecieveBuffer, BLOCK_START + 8)
+	return Value1, Value2, Value3, Value4, Value5, Value6
 end
 
 function SerdesFunctions.Server_Events_ReadEVENT_MeteorFalling(): (number, Vector3, number, number, boolean)
@@ -4061,6 +4074,14 @@ if not RunService:IsRunning() then
 			},
 			Player = {
 			},
+			Vec = {
+			},
+			PodCalled = {
+				On = NOOP
+			},
+			PodGone = {
+				On = NOOP
+			},
 			Offer = {
 				On = NOOP
 			},
@@ -4071,9 +4092,6 @@ if not RunService:IsRunning() then
 				On = NOOP
 			},
 			Stat = {
-				On = NOOP
-			},
-			Picking = {
 				On = NOOP
 			},
 		},
@@ -5460,484 +5478,494 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[142], {Value} :: {any})
 			end
 		elseif Index == 143 then
-			local Value: { Cards: { { Id: number, Level: number, Rarity: number } }, Round: number, RerollPrice: number, Seconds: number, IsReroll: boolean } = SerdesFunctions.Server_Upgrades_ReadEVENT_Offer()
+			local Value1: Vector3, Value2: number, Value3: number = SerdesFunctions.Server_Upgrades_ReadEVENT_PodCalled()
 			if Events.Reliable[143] ~= nil then
-				task.spawn(Events.Reliable[143], Value)
+				task.spawn(Events.Reliable[143], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[143] > 256 then
-					warn("[Blink]: Event queue of \"Offer\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"PodCalled\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[143], {Value} :: {any})
+				table.insert(Queue.Reliable[143], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 144 then
-			local Value1: number, Value2: boolean = SerdesFunctions.Server_Upgrades_ReadEVENT_Picked()
+			local Value: nil = SerdesFunctions.Server_Upgrades_ReadEVENT_PodGone()
 			if Events.Reliable[144] ~= nil then
-				task.spawn(Events.Reliable[144], Value1, Value2)
+				task.spawn(Events.Reliable[144], Value)
 			else
 				if #Queue.Reliable[144] > 256 then
-					warn("[Blink]: Event queue of \"Picked\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"PodGone\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[144], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[144], {Value} :: {any})
 			end
 		elseif Index == 145 then
-			local Value: nil = SerdesFunctions.Server_Upgrades_ReadEVENT_Reset()
+			local Value: { Cards: { { Id: number, Level: number, Rarity: number } }, Owed: number, RerollPrice: number, IsReroll: boolean } = SerdesFunctions.Server_Upgrades_ReadEVENT_Offer()
 			if Events.Reliable[145] ~= nil then
 				task.spawn(Events.Reliable[145], Value)
 			else
 				if #Queue.Reliable[145] > 256 then
-					warn("[Blink]: Event queue of \"Reset\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Offer\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[145], {Value} :: {any})
 			end
 		elseif Index == 146 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Upgrades_ReadEVENT_Stat()
+			local Value1: Player, Value2: number, Value3: number, Value4: boolean = SerdesFunctions.Server_Upgrades_ReadEVENT_Picked()
 			if Events.Reliable[146] ~= nil then
-				task.spawn(Events.Reliable[146], Value1, Value2)
+				task.spawn(Events.Reliable[146], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[146] > 256 then
-					warn("[Blink]: Event queue of \"Stat\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Picked\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[146], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[146], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 147 then
-			local Value1: Player, Value2: boolean, Value3: number = SerdesFunctions.Server_Upgrades_ReadEVENT_Picking()
+			local Value: nil = SerdesFunctions.Server_Upgrades_ReadEVENT_Reset()
 			if Events.Reliable[147] ~= nil then
-				task.spawn(Events.Reliable[147], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[147], Value)
 			else
 				if #Queue.Reliable[147] > 256 then
-					warn("[Blink]: Event queue of \"Picking\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Reset\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[147], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[147], {Value} :: {any})
 			end
 		elseif Index == 148 then
-			local Value1: { number } = SerdesFunctions.Server_Range_ReadEVENT_Offer()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Upgrades_ReadEVENT_Stat()
 			if Events.Reliable[148] ~= nil then
-				task.spawn(Events.Reliable[148], Value1)
+				task.spawn(Events.Reliable[148], Value1, Value2)
 			else
 				if #Queue.Reliable[148] > 256 then
-					warn("[Blink]: Event queue of \"Offer\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Stat\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[148], {Value1} :: {any})
+				table.insert(Queue.Reliable[148], {Value1, Value2} :: {any})
 			end
 		elseif Index == 149 then
-			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean = SerdesFunctions.Server_Range_ReadEVENT_Hit()
+			local Value1: { number } = SerdesFunctions.Server_Range_ReadEVENT_Offer()
 			if Events.Reliable[149] ~= nil then
-				task.spawn(Events.Reliable[149], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[149], Value1)
 			else
 				if #Queue.Reliable[149] > 256 then
-					warn("[Blink]: Event queue of \"Hit\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Offer\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[149], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[149], {Value1} :: {any})
 			end
 		elseif Index == 150 then
-			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Range_ReadEVENT_Struck()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean = SerdesFunctions.Server_Range_ReadEVENT_Hit()
 			if Events.Reliable[150] ~= nil then
-				task.spawn(Events.Reliable[150], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[150], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[150] > 256 then
-					warn("[Blink]: Event queue of \"Struck\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Hit\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[150], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[150], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 151 then
-			local Value1: number, Value2: number, Value3: Vector3 = SerdesFunctions.Server_Range_ReadEVENT_Swing()
+			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Range_ReadEVENT_Struck()
 			if Events.Reliable[151] ~= nil then
 				task.spawn(Events.Reliable[151], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[151] > 256 then
-					warn("[Blink]: Event queue of \"Swing\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Struck\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[151], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 152 then
-			local Value1: { number }, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Range_ReadEVENT_Debuffed()
+			local Value1: number, Value2: number, Value3: Vector3 = SerdesFunctions.Server_Range_ReadEVENT_Swing()
 			if Events.Reliable[152] ~= nil then
-				task.spawn(Events.Reliable[152], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[152], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[152] > 256 then
-					warn("[Blink]: Event queue of \"Debuffed\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Swing\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[152], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[152], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 153 then
-			local Value1: number, Value2: number, Value3: { number } = SerdesFunctions.Server_Range_ReadEVENT_DebuffBurst()
+			local Value1: { number }, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Range_ReadEVENT_Debuffed()
 			if Events.Reliable[153] ~= nil then
-				task.spawn(Events.Reliable[153], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[153], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[153] > 256 then
-					warn("[Blink]: Event queue of \"DebuffBurst\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Debuffed\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[153], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[153], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 154 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_SkipVotes()
+			local Value1: number, Value2: number, Value3: { number } = SerdesFunctions.Server_Range_ReadEVENT_DebuffBurst()
 			if Events.Reliable[154] ~= nil then
-				task.spawn(Events.Reliable[154], Value1, Value2)
+				task.spawn(Events.Reliable[154], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[154] > 256 then
-					warn("[Blink]: Event queue of \"SkipVotes\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"DebuffBurst\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[154], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[154], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 155 then
-			local Value: nil = SerdesFunctions.Server_Cutscenes_ReadEVENT_Skipped()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_SkipVotes()
 			if Events.Reliable[155] ~= nil then
-				task.spawn(Events.Reliable[155], Value)
+				task.spawn(Events.Reliable[155], Value1, Value2)
 			else
 				if #Queue.Reliable[155] > 256 then
-					warn("[Blink]: Event queue of \"Skipped\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"SkipVotes\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[155], {Value} :: {any})
+				table.insert(Queue.Reliable[155], {Value1, Value2} :: {any})
 			end
 		elseif Index == 156 then
-			local Value1: { Player } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival()
+			local Value: nil = SerdesFunctions.Server_Cutscenes_ReadEVENT_Skipped()
 			if Events.Reliable[156] ~= nil then
-				task.spawn(Events.Reliable[156], Value1)
+				task.spawn(Events.Reliable[156], Value)
 			else
 				if #Queue.Reliable[156] > 256 then
-					warn("[Blink]: Event queue of \"Arrival\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Skipped\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[156], {Value1} :: {any})
+				table.insert(Queue.Reliable[156], {Value} :: {any})
 			end
 		elseif Index == 157 then
-			local Value1: { Player } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction()
+			local Value1: { Player } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Arrival()
 			if Events.Reliable[157] ~= nil then
 				task.spawn(Events.Reliable[157], Value1)
 			else
 				if #Queue.Reliable[157] > 256 then
-					warn("[Blink]: Event queue of \"Extraction\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Arrival\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[157], {Value1} :: {any})
 			end
 		elseif Index == 158 then
-			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted()
+			local Value1: { Player } = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extraction()
 			if Events.Reliable[158] ~= nil then
-				task.spawn(Events.Reliable[158], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[158], Value1)
 			else
 				if #Queue.Reliable[158] > 256 then
-					warn("[Blink]: Event queue of \"Extracted\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Extraction\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[158], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[158], {Value1} :: {any})
 			end
 		elseif Index == 159 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Started()
+			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Cutscenes_ReadEVENT_Extracted()
 			if Events.Reliable[159] ~= nil then
-				task.spawn(Events.Reliable[159], Value1, Value2)
+				task.spawn(Events.Reliable[159], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[159] > 256 then
-					warn("[Blink]: Event queue of \"Started\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Extracted\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[159], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[159], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 160 then
-			local Value1: number, Value2: boolean, Value3: number = SerdesFunctions.Server_Rest_ReadEVENT_Timer()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Started()
 			if Events.Reliable[160] ~= nil then
-				task.spawn(Events.Reliable[160], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[160], Value1, Value2)
 			else
 				if #Queue.Reliable[160] > 256 then
-					warn("[Blink]: Event queue of \"Timer\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Started\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[160], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[160], {Value1, Value2} :: {any})
 			end
 		elseif Index == 161 then
-			local Value1: Player, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Choice()
+			local Value1: number, Value2: boolean, Value3: number = SerdesFunctions.Server_Rest_ReadEVENT_Timer()
 			if Events.Reliable[161] ~= nil then
-				task.spawn(Events.Reliable[161], Value1, Value2)
+				task.spawn(Events.Reliable[161], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[161] > 256 then
-					warn("[Blink]: Event queue of \"Choice\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Timer\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[161], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[161], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 162 then
-			local Value: nil = SerdesFunctions.Server_Rest_ReadEVENT_Ended()
+			local Value1: Player, Value2: number = SerdesFunctions.Server_Rest_ReadEVENT_Choice()
 			if Events.Reliable[162] ~= nil then
-				task.spawn(Events.Reliable[162], Value)
+				task.spawn(Events.Reliable[162], Value1, Value2)
 			else
 				if #Queue.Reliable[162] > 256 then
-					warn("[Blink]: Event queue of \"Ended\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Choice\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[162], {Value} :: {any})
+				table.insert(Queue.Reliable[162], {Value1, Value2} :: {any})
 			end
 		elseif Index == 163 then
-			local Value1: number, Value2: number, Value3: Vector3 = SerdesFunctions.Server_Tricks_ReadEVENT_Fired()
+			local Value: nil = SerdesFunctions.Server_Rest_ReadEVENT_Ended()
 			if Events.Reliable[163] ~= nil then
-				task.spawn(Events.Reliable[163], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[163], Value)
 			else
 				if #Queue.Reliable[163] > 256 then
-					warn("[Blink]: Event queue of \"Fired\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Ended\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[163], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[163], {Value} :: {any})
 			end
 		elseif Index == 164 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Tricks_ReadEVENT_Charged()
+			local Value1: number, Value2: number, Value3: Vector3 = SerdesFunctions.Server_Tricks_ReadEVENT_Fired()
 			if Events.Reliable[164] ~= nil then
-				task.spawn(Events.Reliable[164], Value1, Value2)
+				task.spawn(Events.Reliable[164], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[164] > 256 then
-					warn("[Blink]: Event queue of \"Charged\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Fired\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[164], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[164], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 165 then
-			local Value1: number, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureStarted()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Tricks_ReadEVENT_Charged()
 			if Events.Reliable[165] ~= nil then
-				task.spawn(Events.Reliable[165], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[165], Value1, Value2)
 			else
 				if #Queue.Reliable[165] > 256 then
-					warn("[Blink]: Event queue of \"TreasureStarted\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"Charged\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[165], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[165], {Value1, Value2} :: {any})
 			end
 		elseif Index == 166 then
-			local Value1: number, Value2: Vector3, Value3: Player, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill()
+			local Value1: number, Value2: number, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureStarted()
 			if Events.Reliable[166] ~= nil then
 				task.spawn(Events.Reliable[166], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[166] > 256 then
-					warn("[Blink]: Event queue of \"TreasureSpill\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TreasureStarted\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[166], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 167 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureDigging()
+			local Value1: number, Value2: Vector3, Value3: Player, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureSpill()
 			if Events.Reliable[167] ~= nil then
-				task.spawn(Events.Reliable[167], Value1, Value2)
+				task.spawn(Events.Reliable[167], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[167] > 256 then
-					warn("[Blink]: Event queue of \"TreasureDigging\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TreasureSpill\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[167], {Value1, Value2} :: {any})
+				table.insert(Queue.Reliable[167], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 168 then
-			local Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureEnded()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureDigging()
 			if Events.Reliable[168] ~= nil then
-				task.spawn(Events.Reliable[168], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[168], Value1, Value2)
 			else
 				if #Queue.Reliable[168] > 256 then
-					warn("[Blink]: Event queue of \"TreasureEnded\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TreasureDigging\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[168], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[168], {Value1, Value2} :: {any})
 			end
 		elseif Index == 169 then
-			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureShares()
+			local Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureEnded()
 			if Events.Reliable[169] ~= nil then
-				task.spawn(Events.Reliable[169], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10)
+				task.spawn(Events.Reliable[169], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[169] > 256 then
-					warn("[Blink]: Event queue of \"TreasureShares\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TreasureEnded\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[169], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10} :: {any})
+				table.insert(Queue.Reliable[169], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 170 then
-			local Value1: Vector3, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemFalling()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number = SerdesFunctions.Server_Events_ReadEVENT_TreasureShares()
 			if Events.Reliable[170] ~= nil then
-				task.spawn(Events.Reliable[170], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[170], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10)
 			else
 				if #Queue.Reliable[170] > 256 then
-					warn("[Blink]: Event queue of \"TotemFalling\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TreasureShares\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[170], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[170], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9, Value10} :: {any})
 			end
 		elseif Index == 171 then
-			local Value1: number, Value2: Vector3, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemLanded()
+			local Value1: Vector3, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemFalling()
 			if Events.Reliable[171] ~= nil then
-				task.spawn(Events.Reliable[171], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[171], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[171] > 256 then
-					warn("[Blink]: Event queue of \"TotemLanded\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TotemFalling\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[171], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[171], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 172 then
-			local Value1: number, Value2: { number }, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemRaised()
+			local Value1: number, Value2: Vector3, Value3: number, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemLanded()
 			if Events.Reliable[172] ~= nil then
-				task.spawn(Events.Reliable[172], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[172], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[172] > 256 then
-					warn("[Blink]: Event queue of \"TotemRaised\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TotemLanded\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[172], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[172], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 173 then
-			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number = SerdesFunctions.Server_Events_ReadEVENT_TotemShares()
+			local Value1: number, Value2: { number }, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_TotemRaised()
 			if Events.Reliable[173] ~= nil then
-				task.spawn(Events.Reliable[173], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9)
+				task.spawn(Events.Reliable[173], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[173] > 256 then
-					warn("[Blink]: Event queue of \"TotemShares\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TotemRaised\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[173], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9} :: {any})
+				table.insert(Queue.Reliable[173], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 174 then
-			local Value1: number, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemEnded()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number = SerdesFunctions.Server_Events_ReadEVENT_TotemShares()
 			if Events.Reliable[174] ~= nil then
-				task.spawn(Events.Reliable[174], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[174], Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9)
 			else
 				if #Queue.Reliable[174] > 256 then
-					warn("[Blink]: Event queue of \"TotemEnded\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TotemShares\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[174], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[174], {Value1, Value2, Value3, Value4, Value5, Value6, Value7, Value8, Value9} :: {any})
 			end
 		elseif Index == 175 then
-			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_HuntStarted()
+			local Value1: number, Value2: number, Value3: Vector3, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_TotemEnded()
 			if Events.Reliable[175] ~= nil then
-				task.spawn(Events.Reliable[175], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[175], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[175] > 256 then
-					warn("[Blink]: Event queue of \"HuntStarted\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"TotemEnded\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[175], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[175], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 176 then
-			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: boolean = SerdesFunctions.Server_Events_ReadEVENT_HuntMound()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_HuntStarted()
 			if Events.Reliable[176] ~= nil then
-				task.spawn(Events.Reliable[176], Value1, Value2, Value3, Value4, Value5, Value6)
+				task.spawn(Events.Reliable[176], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[176] > 256 then
-					warn("[Blink]: Event queue of \"HuntMound\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntStarted\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[176], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
+				table.insert(Queue.Reliable[176], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 177 then
-			local Value1: number, Value2: number, Value3: boolean = SerdesFunctions.Server_Events_ReadEVENT_HuntStep()
+			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: boolean = SerdesFunctions.Server_Events_ReadEVENT_HuntMound()
 			if Events.Reliable[177] ~= nil then
-				task.spawn(Events.Reliable[177], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[177], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
 				if #Queue.Reliable[177] > 256 then
-					warn("[Blink]: Event queue of \"HuntStep\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntMound\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[177], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[177], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
 			end
 		elseif Index == 178 then
-			local Value1: number, Value2: Vector3, Value3: boolean, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_HuntDug()
+			local Value1: number, Value2: number, Value3: boolean = SerdesFunctions.Server_Events_ReadEVENT_HuntStep()
 			if Events.Reliable[178] ~= nil then
-				task.spawn(Events.Reliable[178], Value1, Value2, Value3, Value4)
+				task.spawn(Events.Reliable[178], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[178] > 256 then
-					warn("[Blink]: Event queue of \"HuntDug\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntStep\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[178], {Value1, Value2, Value3, Value4} :: {any})
+				table.insert(Queue.Reliable[178], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 179 then
-			local Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_HuntCoins()
+			local Value1: number, Value2: Vector3, Value3: boolean, Value4: number = SerdesFunctions.Server_Events_ReadEVENT_HuntDug()
 			if Events.Reliable[179] ~= nil then
-				task.spawn(Events.Reliable[179], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[179], Value1, Value2, Value3, Value4)
 			else
 				if #Queue.Reliable[179] > 256 then
-					warn("[Blink]: Event queue of \"HuntCoins\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntDug\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[179], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[179], {Value1, Value2, Value3, Value4} :: {any})
 			end
 		elseif Index == 180 then
-			local Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number } = SerdesFunctions.Server_Events_ReadEVENT_HuntOpened()
+			local Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_HuntCoins()
 			if Events.Reliable[180] ~= nil then
 				task.spawn(Events.Reliable[180], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[180] > 256 then
-					warn("[Blink]: Event queue of \"HuntOpened\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntCoins\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[180], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 181 then
-			local Value: number = SerdesFunctions.Server_Events_ReadEVENT_HuntTooFar()
+			local Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number } = SerdesFunctions.Server_Events_ReadEVENT_HuntOpened()
 			if Events.Reliable[181] ~= nil then
-				task.spawn(Events.Reliable[181], Value)
+				task.spawn(Events.Reliable[181], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[181] > 256 then
-					warn("[Blink]: Event queue of \"HuntTooFar\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntOpened\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[181], {Value} :: {any})
+				table.insert(Queue.Reliable[181], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 182 then
-			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_HuntEnded()
+			local Value: number = SerdesFunctions.Server_Events_ReadEVENT_HuntTooFar()
 			if Events.Reliable[182] ~= nil then
-				task.spawn(Events.Reliable[182], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[182], Value)
 			else
 				if #Queue.Reliable[182] > 256 then
-					warn("[Blink]: Event queue of \"HuntEnded\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntTooFar\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[182], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[182], {Value} :: {any})
 			end
 		elseif Index == 183 then
-			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorStarted()
+			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_HuntEnded()
 			if Events.Reliable[183] ~= nil then
 				task.spawn(Events.Reliable[183], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[183] > 256 then
-					warn("[Blink]: Event queue of \"MeteorStarted\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"HuntEnded\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[183], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 184 then
-			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean = SerdesFunctions.Server_Events_ReadEVENT_MeteorFalling()
+			local Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorStarted()
 			if Events.Reliable[184] ~= nil then
-				task.spawn(Events.Reliable[184], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[184], Value1, Value2, Value3, Value4, Value5, Value6)
 			else
 				if #Queue.Reliable[184] > 256 then
-					warn("[Blink]: Event queue of \"MeteorFalling\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorStarted\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[184], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[184], {Value1, Value2, Value3, Value4, Value5, Value6} :: {any})
 			end
 		elseif Index == 185 then
-			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean = SerdesFunctions.Server_Events_ReadEVENT_MeteorCrystal()
+			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean = SerdesFunctions.Server_Events_ReadEVENT_MeteorFalling()
 			if Events.Reliable[185] ~= nil then
-				task.spawn(Events.Reliable[185], Value1, Value2, Value3, Value4, Value5, Value6, Value7)
+				task.spawn(Events.Reliable[185], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[185] > 256 then
-					warn("[Blink]: Event queue of \"MeteorCrystal\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorFalling\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[185], {Value1, Value2, Value3, Value4, Value5, Value6, Value7} :: {any})
+				table.insert(Queue.Reliable[185], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 186 then
-			local Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorStep()
+			local Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean = SerdesFunctions.Server_Events_ReadEVENT_MeteorCrystal()
 			if Events.Reliable[186] ~= nil then
-				task.spawn(Events.Reliable[186], Value1, Value2, Value3, Value4, Value5)
+				task.spawn(Events.Reliable[186], Value1, Value2, Value3, Value4, Value5, Value6, Value7)
 			else
 				if #Queue.Reliable[186] > 256 then
-					warn("[Blink]: Event queue of \"MeteorStep\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorCrystal\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[186], {Value1, Value2, Value3, Value4, Value5} :: {any})
+				table.insert(Queue.Reliable[186], {Value1, Value2, Value3, Value4, Value5, Value6, Value7} :: {any})
 			end
 		elseif Index == 187 then
-			local Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number } = SerdesFunctions.Server_Events_ReadEVENT_MeteorMined()
+			local Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorStep()
 			if Events.Reliable[187] ~= nil then
 				task.spawn(Events.Reliable[187], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[187] > 256 then
-					warn("[Blink]: Event queue of \"MeteorMined\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorStep\" exceeded 256, did you forget to implement a listener?")
 				end
 				table.insert(Queue.Reliable[187], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 188 then
-			local Value1: number, Value2: Vector3, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorBurst()
+			local Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number } = SerdesFunctions.Server_Events_ReadEVENT_MeteorMined()
 			if Events.Reliable[188] ~= nil then
-				task.spawn(Events.Reliable[188], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[188], Value1, Value2, Value3, Value4, Value5)
 			else
 				if #Queue.Reliable[188] > 256 then
-					warn("[Blink]: Event queue of \"MeteorBurst\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorMined\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[188], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[188], {Value1, Value2, Value3, Value4, Value5} :: {any})
 			end
 		elseif Index == 189 then
-			local Value: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorTooFar()
+			local Value1: number, Value2: Vector3, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorBurst()
 			if Events.Reliable[189] ~= nil then
-				task.spawn(Events.Reliable[189], Value)
+				task.spawn(Events.Reliable[189], Value1, Value2, Value3)
 			else
 				if #Queue.Reliable[189] > 256 then
-					warn("[Blink]: Event queue of \"MeteorTooFar\" exceeded 256, did you forget to implement a listener?")
+					warn("[Blink]: Event queue of \"MeteorBurst\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[189], {Value} :: {any})
+				table.insert(Queue.Reliable[189], {Value1, Value2, Value3} :: {any})
 			end
 		elseif Index == 190 then
-			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorEnded()
+			local Value: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorTooFar()
 			if Events.Reliable[190] ~= nil then
-				task.spawn(Events.Reliable[190], Value1, Value2, Value3)
+				task.spawn(Events.Reliable[190], Value)
 			else
 				if #Queue.Reliable[190] > 256 then
+					warn("[Blink]: Event queue of \"MeteorTooFar\" exceeded 256, did you forget to implement a listener?")
+				end
+				table.insert(Queue.Reliable[190], {Value} :: {any})
+			end
+		elseif Index == 191 then
+			local Value1: number, Value2: number, Value3: number = SerdesFunctions.Server_Events_ReadEVENT_MeteorEnded()
+			if Events.Reliable[191] ~= nil then
+				task.spawn(Events.Reliable[191], Value1, Value2, Value3)
+			else
+				if #Queue.Reliable[191] > 256 then
 					warn("[Blink]: Event queue of \"MeteorEnded\" exceeded 256, did you forget to implement a listener?")
 				end
-				table.insert(Queue.Reliable[190], {Value1, Value2, Value3} :: {any})
+				table.insert(Queue.Reliable[191], {Value1, Value2, Value3} :: {any})
 			end
 		end
 	end
@@ -8065,8 +8093,10 @@ local Returns = table.freeze({
 			},
 			Player = {
 			},
-			Offer = {
-				On = function(Listener: (Value: { Cards: { { Id: number, Level: number, Rarity: number } }, Round: number, RerollPrice: number, Seconds: number, IsReroll: boolean }) -> ()): () -> ()
+			Vec = {
+			},
+			PodCalled = {
+				On = function(Listener: (Value1: Vector3, Value2: number, Value3: number) -> ()): () -> ()
 					Events.Reliable[143] = Listener
 					for Index, Arguments in Queue.Reliable[143] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8079,8 +8109,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Picked = {
-				On = function(Listener: (Value1: number, Value2: boolean) -> ()): () -> ()
+			PodGone = {
+				On = function(Listener: (Value: nil) -> ()): () -> ()
 					Events.Reliable[144] = Listener
 					for Index, Arguments in Queue.Reliable[144] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8093,8 +8123,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Reset = {
-				On = function(Listener: (Value: nil) -> ()): () -> ()
+			Offer = {
+				On = function(Listener: (Value: { Cards: { { Id: number, Level: number, Rarity: number } }, Owed: number, RerollPrice: number, IsReroll: boolean }) -> ()): () -> ()
 					Events.Reliable[145] = Listener
 					for Index, Arguments in Queue.Reliable[145] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8107,8 +8137,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Stat = {
-				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+			Picked = {
+				On = function(Listener: (Value1: Player, Value2: number, Value3: number, Value4: boolean) -> ()): () -> ()
 					Events.Reliable[146] = Listener
 					for Index, Arguments in Queue.Reliable[146] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8121,8 +8151,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Picking = {
-				On = function(Listener: (Value1: Player, Value2: boolean, Value3: number) -> ()): () -> ()
+			Reset = {
+				On = function(Listener: (Value: nil) -> ()): () -> ()
 					Events.Reliable[147] = Listener
 					for Index, Arguments in Queue.Reliable[147] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8135,14 +8165,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-		},
-		Range = {
-			CharacterInstanceId = {
-			},
-			Vec = {
-			},
-			Offer = {
-				On = function(Listener: (Value1: { number }) -> ()): () -> ()
+			Stat = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[148] = Listener
 					for Index, Arguments in Queue.Reliable[148] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8155,8 +8179,14 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Hit = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean) -> ()): () -> ()
+		},
+		Range = {
+			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+			Offer = {
+				On = function(Listener: (Value1: { number }) -> ()): () -> ()
 					Events.Reliable[149] = Listener
 					for Index, Arguments in Queue.Reliable[149] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8169,8 +8199,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Struck = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
+			Hit = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: boolean) -> ()): () -> ()
 					Events.Reliable[150] = Listener
 					for Index, Arguments in Queue.Reliable[150] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8183,8 +8213,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Swing = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3) -> ()): () -> ()
+			Struck = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
 					Events.Reliable[151] = Listener
 					for Index, Arguments in Queue.Reliable[151] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8197,8 +8227,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Debuffed = {
-				On = function(Listener: (Value1: { number }, Value2: number, Value3: number, Value4: number) -> ()): () -> ()
+			Swing = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3) -> ()): () -> ()
 					Events.Reliable[152] = Listener
 					for Index, Arguments in Queue.Reliable[152] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8211,8 +8241,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			DebuffBurst = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: { number }) -> ()): () -> ()
+			Debuffed = {
+				On = function(Listener: (Value1: { number }, Value2: number, Value3: number, Value4: number) -> ()): () -> ()
 					Events.Reliable[153] = Listener
 					for Index, Arguments in Queue.Reliable[153] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8225,12 +8255,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-		},
-		Cutscenes = {
-			Player = {
-			},
-			SkipVotes = {
-				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+			DebuffBurst = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: { number }) -> ()): () -> ()
 					Events.Reliable[154] = Listener
 					for Index, Arguments in Queue.Reliable[154] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8243,8 +8269,12 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Skipped = {
-				On = function(Listener: (Value: nil) -> ()): () -> ()
+		},
+		Cutscenes = {
+			Player = {
+			},
+			SkipVotes = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[155] = Listener
 					for Index, Arguments in Queue.Reliable[155] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8257,8 +8287,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Arrival = {
-				On = function(Listener: (Value1: { Player }) -> ()): () -> ()
+			Skipped = {
+				On = function(Listener: (Value: nil) -> ()): () -> ()
 					Events.Reliable[156] = Listener
 					for Index, Arguments in Queue.Reliable[156] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8271,7 +8301,7 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Extraction = {
+			Arrival = {
 				On = function(Listener: (Value1: { Player }) -> ()): () -> ()
 					Events.Reliable[157] = Listener
 					for Index, Arguments in Queue.Reliable[157] do
@@ -8285,8 +8315,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Extracted = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
+			Extraction = {
+				On = function(Listener: (Value1: { Player }) -> ()): () -> ()
 					Events.Reliable[158] = Listener
 					for Index, Arguments in Queue.Reliable[158] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8299,12 +8329,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-		},
-		Rest = {
-			Player = {
-			},
-			Started = {
-				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+			Extracted = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
 					Events.Reliable[159] = Listener
 					for Index, Arguments in Queue.Reliable[159] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8317,8 +8343,12 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Timer = {
-				On = function(Listener: (Value1: number, Value2: boolean, Value3: number) -> ()): () -> ()
+		},
+		Rest = {
+			Player = {
+			},
+			Started = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[160] = Listener
 					for Index, Arguments in Queue.Reliable[160] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8331,8 +8361,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Choice = {
-				On = function(Listener: (Value1: Player, Value2: number) -> ()): () -> ()
+			Timer = {
+				On = function(Listener: (Value1: number, Value2: boolean, Value3: number) -> ()): () -> ()
 					Events.Reliable[161] = Listener
 					for Index, Arguments in Queue.Reliable[161] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8345,8 +8375,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Ended = {
-				On = function(Listener: (Value: nil) -> ()): () -> ()
+			Choice = {
+				On = function(Listener: (Value1: Player, Value2: number) -> ()): () -> ()
 					Events.Reliable[162] = Listener
 					for Index, Arguments in Queue.Reliable[162] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8359,14 +8389,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-		},
-		Tricks = {
-			CharacterInstanceId = {
-			},
-			Vec = {
-			},
-			Fired = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3) -> ()): () -> ()
+			Ended = {
+				On = function(Listener: (Value: nil) -> ()): () -> ()
 					Events.Reliable[163] = Listener
 					for Index, Arguments in Queue.Reliable[163] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8379,8 +8403,14 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			Charged = {
-				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+		},
+		Tricks = {
+			CharacterInstanceId = {
+			},
+			Vec = {
+			},
+			Fired = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3) -> ()): () -> ()
 					Events.Reliable[164] = Listener
 					for Index, Arguments in Queue.Reliable[164] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8389,6 +8419,20 @@ local Returns = table.freeze({
 					return function (): ()
 						if Events.Reliable[164] == Listener then
 							Events.Reliable[164] = nil
+						end
+					end
+				end
+			},
+			Charged = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+					Events.Reliable[165] = Listener
+					for Index, Arguments in Queue.Reliable[165] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[165] = {}
+					return function (): ()
+						if Events.Reliable[165] == Listener then
+							Events.Reliable[165] = nil
 						end
 					end
 				end
@@ -8405,20 +8449,6 @@ local Returns = table.freeze({
 			},
 			TreasureStarted = {
 				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number) -> ()): () -> ()
-					Events.Reliable[165] = Listener
-					for Index, Arguments in Queue.Reliable[165] do
-						task.spawn(Listener, table.unpack(Arguments))
-					end
-					Queue.Reliable[165] = {}
-					return function (): ()
-						if Events.Reliable[165] == Listener then
-							Events.Reliable[165] = nil
-						end
-					end
-				end
-			},
-			TreasureSpill = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Player, Value4: number) -> ()): () -> ()
 					Events.Reliable[166] = Listener
 					for Index, Arguments in Queue.Reliable[166] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8431,8 +8461,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TreasureDigging = {
-				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
+			TreasureSpill = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Player, Value4: number) -> ()): () -> ()
 					Events.Reliable[167] = Listener
 					for Index, Arguments in Queue.Reliable[167] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8445,8 +8475,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TreasureEnded = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number) -> ()): () -> ()
+			TreasureDigging = {
+				On = function(Listener: (Value1: number, Value2: number) -> ()): () -> ()
 					Events.Reliable[168] = Listener
 					for Index, Arguments in Queue.Reliable[168] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8459,8 +8489,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TreasureShares = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number) -> ()): () -> ()
+			TreasureEnded = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: Vector3, Value5: number) -> ()): () -> ()
 					Events.Reliable[169] = Listener
 					for Index, Arguments in Queue.Reliable[169] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8473,8 +8503,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TotemFalling = {
-				On = function(Listener: (Value1: Vector3, Value2: number, Value3: number) -> ()): () -> ()
+			TreasureShares = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number, Value10: number) -> ()): () -> ()
 					Events.Reliable[170] = Listener
 					for Index, Arguments in Queue.Reliable[170] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8487,8 +8517,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TotemLanded = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number) -> ()): () -> ()
+			TotemFalling = {
+				On = function(Listener: (Value1: Vector3, Value2: number, Value3: number) -> ()): () -> ()
 					Events.Reliable[171] = Listener
 					for Index, Arguments in Queue.Reliable[171] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8501,8 +8531,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TotemRaised = {
-				On = function(Listener: (Value1: number, Value2: { number }, Value3: number) -> ()): () -> ()
+			TotemLanded = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number) -> ()): () -> ()
 					Events.Reliable[172] = Listener
 					for Index, Arguments in Queue.Reliable[172] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8515,8 +8545,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TotemShares = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number) -> ()): () -> ()
+			TotemRaised = {
+				On = function(Listener: (Value1: number, Value2: { number }, Value3: number) -> ()): () -> ()
 					Events.Reliable[173] = Listener
 					for Index, Arguments in Queue.Reliable[173] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8529,8 +8559,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			TotemEnded = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: number) -> ()): () -> ()
+			TotemShares = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number, Value7: number, Value8: number, Value9: number) -> ()): () -> ()
 					Events.Reliable[174] = Listener
 					for Index, Arguments in Queue.Reliable[174] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8543,8 +8573,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntStarted = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number) -> ()): () -> ()
+			TotemEnded = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Vector3, Value4: number) -> ()): () -> ()
 					Events.Reliable[175] = Listener
 					for Index, Arguments in Queue.Reliable[175] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8557,8 +8587,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntMound = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: boolean) -> ()): () -> ()
+			HuntStarted = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number) -> ()): () -> ()
 					Events.Reliable[176] = Listener
 					for Index, Arguments in Queue.Reliable[176] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8571,8 +8601,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntStep = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: boolean) -> ()): () -> ()
+			HuntMound = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean, Value6: boolean) -> ()): () -> ()
 					Events.Reliable[177] = Listener
 					for Index, Arguments in Queue.Reliable[177] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8585,8 +8615,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntDug = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: boolean, Value4: number) -> ()): () -> ()
+			HuntStep = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: boolean) -> ()): () -> ()
 					Events.Reliable[178] = Listener
 					for Index, Arguments in Queue.Reliable[178] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8599,8 +8629,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntCoins = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number) -> ()): () -> ()
+			HuntDug = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: boolean, Value4: number) -> ()): () -> ()
 					Events.Reliable[179] = Listener
 					for Index, Arguments in Queue.Reliable[179] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8613,8 +8643,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntOpened = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }) -> ()): () -> ()
+			HuntCoins = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: Player, Value4: number, Value5: number) -> ()): () -> ()
 					Events.Reliable[180] = Listener
 					for Index, Arguments in Queue.Reliable[180] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8627,8 +8657,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntTooFar = {
-				On = function(Listener: (Value: number) -> ()): () -> ()
+			HuntOpened = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }) -> ()): () -> ()
 					Events.Reliable[181] = Listener
 					for Index, Arguments in Queue.Reliable[181] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8641,8 +8671,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			HuntEnded = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
+			HuntTooFar = {
+				On = function(Listener: (Value: number) -> ()): () -> ()
 					Events.Reliable[182] = Listener
 					for Index, Arguments in Queue.Reliable[182] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8655,7 +8685,7 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorStarted = {
+			HuntEnded = {
 				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
 					Events.Reliable[183] = Listener
 					for Index, Arguments in Queue.Reliable[183] do
@@ -8669,8 +8699,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorFalling = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean) -> ()): () -> ()
+			MeteorStarted = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number, Value4: number, Value5: number, Value6: number) -> ()): () -> ()
 					Events.Reliable[184] = Listener
 					for Index, Arguments in Queue.Reliable[184] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8683,8 +8713,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorCrystal = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean) -> ()): () -> ()
+			MeteorFalling = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: boolean) -> ()): () -> ()
 					Events.Reliable[185] = Listener
 					for Index, Arguments in Queue.Reliable[185] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8697,8 +8727,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorStep = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number) -> ()): () -> ()
+			MeteorCrystal = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number, Value4: number, Value5: number, Value6: number, Value7: boolean) -> ()): () -> ()
 					Events.Reliable[186] = Listener
 					for Index, Arguments in Queue.Reliable[186] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8711,8 +8741,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorMined = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }) -> ()): () -> ()
+			MeteorStep = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: Player, Value4: number, Value5: number) -> ()): () -> ()
 					Events.Reliable[187] = Listener
 					for Index, Arguments in Queue.Reliable[187] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8725,8 +8755,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorBurst = {
-				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number) -> ()): () -> ()
+			MeteorMined = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: { Player }, Value4: { number }, Value5: { number }) -> ()): () -> ()
 					Events.Reliable[188] = Listener
 					for Index, Arguments in Queue.Reliable[188] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8739,8 +8769,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorTooFar = {
-				On = function(Listener: (Value: number) -> ()): () -> ()
+			MeteorBurst = {
+				On = function(Listener: (Value1: number, Value2: Vector3, Value3: number) -> ()): () -> ()
 					Events.Reliable[189] = Listener
 					for Index, Arguments in Queue.Reliable[189] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8753,8 +8783,8 @@ local Returns = table.freeze({
 					end
 				end
 			},
-			MeteorEnded = {
-				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
+			MeteorTooFar = {
+				On = function(Listener: (Value: number) -> ()): () -> ()
 					Events.Reliable[190] = Listener
 					for Index, Arguments in Queue.Reliable[190] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -8763,6 +8793,20 @@ local Returns = table.freeze({
 					return function (): ()
 						if Events.Reliable[190] == Listener then
 							Events.Reliable[190] = nil
+						end
+					end
+				end
+			},
+			MeteorEnded = {
+				On = function(Listener: (Value1: number, Value2: number, Value3: number) -> ()): () -> ()
+					Events.Reliable[191] = Listener
+					for Index, Arguments in Queue.Reliable[191] do
+						task.spawn(Listener, table.unpack(Arguments))
+					end
+					Queue.Reliable[191] = {}
+					return function (): ()
+						if Events.Reliable[191] == Listener then
+							Events.Reliable[191] = nil
 						end
 					end
 				end

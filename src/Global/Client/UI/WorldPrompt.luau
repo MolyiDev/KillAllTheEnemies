@@ -869,7 +869,11 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
 	local scale = source(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 	local at = source(UDim2.fromScale(0.5, 0.5))
 	local isOnScreen = source(false)
-	local maxDistance = prompt.MaxActivationDistance * 3
+	-- Roblox shows a prompt by the character's distance; the plate is only kept off a camera off somewhere else (a
+	-- scene). The player's own zoom is never that: at 3 times the prompt's reach, a camera zoomed out from a 6.5-stud
+	-- prompt drew nothing (the upgrade pod, 2026-12-11).
+	local maxDistance = prompt.MaxActivationDistance
+		+ math.max(prompt.MaxActivationDistance * 2, Players.LocalPlayer.CameraMaxZoomDistance)
 
 	-- Where Roblox puts a prompt, by what it sits on (decided once: a prompt's parent does not change while it shows).
 	local host = prompt.Parent

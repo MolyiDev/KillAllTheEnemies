@@ -319,6 +319,20 @@
                 "$ignoreUnknownInstances": true,
                 "$properties": {
                     "Volume": 0.5
+                },
+                "Focus": {
+                    "$className": "SoundGroup",
+                    "$ignoreUnknownInstances": true,
+                    "$properties": {
+                        "Volume": 1
+                    }
+                },
+                "Crowd": {
+                    "$className": "SoundGroup",
+                    "$ignoreUnknownInstances": true,
+                    "$properties": {
+                        "Volume": 1
+                    }
                 }
             },
             "Music": {

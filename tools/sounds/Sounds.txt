@@ -418,7 +418,7 @@ UI/Hurt/Hurt_1|rbxassetid://113957190025727|1.728|1|UI|PlayOnRemove,RollOff=Inve
 UI/Hurt/Hurt_2|rbxassetid://132154040077771|1.442|1|UI|PlayOnRemove,RollOff=Inverse
 UI/Hurt/Hurt_3|rbxassetid://71137778874828|2.15|1|UI|PlayOnRemove,RollOff=Inverse
 UI/WaveDone|rbxassetid://85067256061899|2.539|1|UI|PlayOnRemove,RollOff=Inverse
-Music/Lobby|rbxassetid://1848185350|0.45|1|Music|Looped
+Music/Lobby|rbxassetid://1848185350|0.28|1|Music|Looped
 Music/Tension|rbxassetid://1836923513|0.35|1|Music|Looped
 Casings/Land/Casing_Land_1|rbxassetid://128721080922960|0.501|1|Effects|RollOff=Inverse,Max=120,Min=20
 Casings/Land/Casing_Land_2|rbxassetid://127097372638084|0.642|1|Effects|RollOff=Inverse,Max=120,Min=20

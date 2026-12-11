@@ -19,6 +19,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local IdGenerator = require(ReplicatedStorage.GlobalShared.Utils.IdGenerator)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local passives = require(script.Parent.Parent.Utils.passives)
@@ -164,6 +165,19 @@ local function isOutOfReach(inflictorEntity: jecs.Entity<any>?, enemyEntity: jec
 
 	EnemiesService.OnOutOfReach:Fire(enemyEntity, inflictorEntity)
 	return true
+end
+
+-- The dome the blow's player stands in, if any: from inside one, a blow lands on no body outside it (domes).
+local function shelterOf(inflictorEntity: jecs.Entity<any>?): domes.TDome?
+	if not inflictorEntity or not domes.IsAny() or not World:contains(inflictorEntity) then return nil end
+	local root = World:get(inflictorEntity, Components.HumanoidRootPart)
+	return if root then domes.Around(root.Position) else nil
+end
+
+-- Whether a blow from inside `shelter` is kept off `enemyEntity`: it stands outside.
+local function isWalledOff(shelter: domes.TDome, enemyEntity: jecs.Entity<any>): boolean
+	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	return not position or not domes.Holds(shelter, position)
 end
 
 -- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), and on a boss
@@ -485,6 +499,8 @@ function EnemiesService.Damage(
 	if not currentHealth or not enemyData then return nil end
 	local reach = enemyData.HitReach
 	if reach and isOutOfReach(inflictorEntity, enemyEntity, reach) then return nil end
+	local shelter = shelterOf(inflictorEntity)
+	if shelter and isWalledOff(shelter, enemyEntity) then return nil end
 
 	local damageScale, bossScale = scalesOf(inflictorEntity)
 	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale)
@@ -524,9 +540,11 @@ local function damageBatch(
 ): number
 	table.clear(reusableKilledEntities)
 	table.clear(reusableDamagedIds)
+	local shelter = shelterOf(inflictorEntity)
 
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) then continue end
+		if shelter and isWalledOff(shelter, enemyEntity) then continue end
 		if EnemyWorld:has(enemyEntity, Components.Immunity) then continue end
 		if EnemyWorld:has(enemyEntity, Tags.Shielded) then
 			hitShield(enemyEntity)

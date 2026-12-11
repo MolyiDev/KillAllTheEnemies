@@ -4700,3 +4700,291 @@ python3 Assets/models/Events/Meteor/put_model.py               # ReplicatedStora
   template found, plates opened and thrown, prisms in their breaks). A whole shower not yet played with it: the server's
   `event meteor` was not reachable from the MCP that day.
 - A changed mesh: `model` out of `asset_ids.json` and `upload.rbxm` deleted, then the chain; a changed map, its own key.
+
+## 80. The Wooden Chest's bigger brother: horns, violet enamel and a winged crystal seal for its lock (the Rare Chest): in Blockbench, round 1, not uploaded (2026-12-11)
+
+The events' Rare chest (PlanEvents.md section 12). `Assets/models/Events/RareChest/rare.py`, from the user's six
+pictures (an iron-bound chest with horned arch ends and a great lock plate, a bone chest with glowing eyes, a
+stone-framed one, a navy and silver one with a violet crystal on its front, a winged steel helm chest with horns, a
+gold horned one) and "noticed at a glance that is more special than the wooden one". One file builds it AND paints it
+in pixels (every model is pixelated now: there is no flat round).
+
+```sh
+cd Assets/models/Events/RareChest
+python3 rare.py            # RareChest.bbmodel, tex/ (colour and glow maps), rig.json (6 bones, the poses); every pose's
+                           # numbers; exits 1 on flicker, a foot not in its seat, three corners in a line, bones'
+                           # pieces through each other, loot off its heap, a lug in its ring's way, a piece that
+                           # changes with the pose, a picture whose rows do not run level
+python3 rare.py preview    # the same, and preview/*.png (views.py: no Blockbench needed; compare.png and match.png
+                           # stand it beside the Wooden Chest's own file)
+python3 unseen.py          # section 72's survey (4 minutes)
+```
+
+- **What it is**: the Wooden Chest's box (section 77) at `SIZE` 1.4 against 1.25, on the same six bones with the same
+  pivots and the same poses (`POSES = ch.POSES`), so whatever opens the one opens the other. Dark walnut planks; every
+  frame (posts, rail, both rim bands, the end arches) in Rare's violet as enamel; every fitting in polished steel
+  (boots, hinges, studs, the strap with violet chevrons let into it, a ring on each end hung in one lug). A **horn** of
+  steel up out of each end arch, curling in. Its **seal** is its `Lock` bone: a cut crystal in a steel shield with a
+  wing of three feathers each side, hung on the pin in the seam; the crystal is the one thing alight while it is shut.
+  Open: quilted violet velvet in the lid, and the Wooden Chest's own heap with three Gems more. 6.2 studs wide over its
+  rings, 4.7 tall to its lid, 6.5 to its horns.
+- **1,599 triangles, 6 bones** (Root 354, Lid 334, Lock 152, a ring 64, Loot 631). The survey: no hole, 33 drawn
+  triangles no game camera sees (soles, the rail's underside, the hinges' edges), all open to the air, so kept.
+- **What says RARE from 60 studs** (`preview/match.png`): the colour of its frames, the two horns on its outline and
+  the lit crystal.
+- **Imports, in this order**: `totem_pixel` (it wraps the kit's `part` and `stack` so a block keeps its frame, a
+  horn's line and a spike's root), then `chest` (its kit, `pin`, `coin`, `cut_gem`, `loot`, `posed`, `check_loot`),
+  then `chest_pixel` (the loot's painters). Then this file tells the kit whose materials to use, as `chest.py` does.
+  `tp.RAMPS` and `tp.SHINE` take its ramps; `tp.pack` lays the map (256 x 336).
+- **Nothing of a hung seal stands over its pin's line**: a feather 0.2 over it turned into the lid's band as the
+  seal swung out 34 degrees (worked out before building). The wing's top edge is the shield's.
+- **A flat edge is dead level or plainly sloped**: a feather's top edge 0.01 off level over 0.78 made a face the
+  painter takes for flat (its picture's rows then follow the block's x, not the level) and the build failed on it.
+- **Two leaves of one hinge are never one width**: thrown back, the lid's leaf has its sides in the plane of the
+  body's and the flicker check finds them. The lid's is 0.01 narrower a side.
+- **A horn on an arch is as wide as the arch at its root and swells after it** (root 0.30, then 0.38): at the root's
+  width all the way it read as a needle from the front.
+- **A ring hangs in ONE lug**, narrower than the top bar's inner length (`check_rings`, the Wooden Chest's round 3
+  rule for a pair let off the crossing check).
+- **In Blockbench** as the tab `RareChest` (loaded from its file). Not done: the export, the upload, anything in the
+  game, and the Legendary chest (the Epic is section 82).
+
+## 81. A drop pod whose four doors fall into ramps, every light a mesh of its own (the upgrade pod): round 2, uploaded and in the Game place (2026-12-11)
+
+What brings the run's cards every three waves (PlanEvents.md section 3), to take the place of the pod of Parts
+(`upgradePodPieces`). `Assets/models/Events/UpgradePod/pod.py`, on the Cursed Totem's kit and its pixel paint
+(`totem_pixel`, sections 76 and 78), from the user's four pictures (two drop pods whose petals fall into ramps between
+tapered fins, a station escape pod with hazard bands and running lights, a rescue pod in white and orange) and "make it
+how you think it would best for the style of the game ... the most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/Events/UpgradePod
+python3 pod.py                 # UpgradePod.bbmodel, tex/ (the colour map and its glow map), rig.json (bones, the doors'
+                               # open angle, the bay's numbers); every pose's numbers; exits 1 on flicker, a foot not in
+                               # its seat, three corners in a line, bones' pieces through each other, a carved piece off
+                               # its face's flat, two drawn faces lying on each other, a door under the floor, a rod
+                               # off its door's pivot line, or a piece that changes shape with the pose
+python3 pod.py preview         # the same, and preview/*.png (views.py: no Blockbench needed); `preview hero states`
+                               # writes only those
+python3 unseen.py              # section 72's survey: drawn faces nothing sees, left-out faces something does (4 minutes)
+python3 film.py                # preview/open.mp4 and open_sheet.png: it wakes and opens (3 minutes)
+```
+
+- **It keeps what the pod of Parts has, restyled** (its colours are `upgradePodPieces.Palette`'s): white doors with a
+  slit window and a gold band, a navy frame, a strip of light in four levels up each corner, a gold band under the
+  roof, a beacon, a heat shield, vents, a bay behind each door. The pictures gave it its shape: a body that leans in,
+  a fin up each corner on a foot of its own, doors that fall into ramps, hazard bands.
+- **What it is**, the floor up: the heat shield (a dish of tiles, a bone); a skirt, and over it a sill a side set
+  back, so each door hangs over a groove with a vent grille in it (the heat leaks out from under the doors); a fin up
+  each corner that turns in over the roof and ends in the collar, four arrows of light climbing it; a door a side on a
+  rod along its foot, with a slit window in a bevelled frame, the upgrade's two arrows (a die on the reroll's door), a
+  hazard bumper over a kick plate, and inside a tread deck with arrows up the ramp and hazard rails; behind each door a
+  bay with a screen and a pad; the gold band, the roof with a vent hood a side, the collar, and the beacon (a lid with
+  an aerial that rises 0.85 and shows the lamp). 9.6 studs across its skirt (10.9 over its feet), 12.7 to its collar,
+  14.7 to its aerial; open, 25 across its ramps.
+- **1,344 triangles, 7 bones, 69 meshes, one 256 x 432 map**: `Root`, `Shield`, `Door1` to `Door4`, `Beacon`. By
+  kind: the strips 208, the fins 104, the window frames 96, the band 88, the screens 88, the doors 72, the skirt 64,
+  the pads 64, the vent grilles 64, the shield 60, the straps 56, the collar 54, the chamber inside it 12. Nothing is
+  left out. The survey (below) is in its section.
+- **`Door k` is the game's face k** (`upgradePodPieces`: the front turned k - 1 quarter turns to its right), so
+  `Door4` is the reroll's and carries the die. My first numbering went round to the left: read the game's own
+  `CFrame.Angles` before numbering a model's sides.
+- **What glows is its own mesh**, so the game lights each through its own appearance (section 76: loose parts on a
+  root, an `EmissiveTint` write is free): `Strip 1` to `Strip 4` (a level each, its four arrows one mesh), `Lamp`, a
+  `Window` and a `Bay` a side (painted in greys: their appearance's `Color` is the card's rarity, Common as painted),
+  `Vent` a side, `Nozzle` and `Shield` (the heat: dark as painted, their seams the glow map). The colour map shows the
+  strips and the lamp lit. `views.py`'s `STATES` draws the pod as the game will light it (in the sky, down and hot,
+  powered, open on a hand), `preview/states.png` is the whole sequence, and `film.py` plays it (the strips lit a beat
+  apart, the beacon thrown up on a spring, each door falling faster until it slams and jumps once: the ask for the
+  game's own curves, as the chest's film is).
+- **A ramp flush with its floor is hinged on the door's INNER lower edge, over a groove** (`HINGE`): hinged on its
+  outer edge, as the pod of Parts is, an open door's thickness stands as a step between the bay and the ramp. On its
+  inner edge the door's thickness swings down outside the body, so the base is set back under each door (the sill's
+  wall, 0.17 behind the door) and the skirt in front is low (0.55) so the ramp passes over it. The groove is where the
+  vents are.
+- **The open angle is solved, not typed** (`open_angle`: 98.85 degrees): a door turns until its lowest corner (its
+  window's frame) is 0.02 over the floor. A proud thing on a door's outside is under the ramp once it is open: the
+  window stands 1.5 studs from the ramp's end, the bumper near the hinge, where the ramp is high.
+- **The rod is on the door bone's own pivot line** (`check_rod`): rod and door cross the same way in every pose, so
+  the pair is let off the crossing check, and the check of its own is that the rod never leaves that line (section
+  77's rule for a pair let off).
+- **A slab with a hidden middle is four bars** (`quarter`): the skirt, the sills and the band are each a bar a side
+  from the core's wall out, cut on the diagonals. As one ring each, the skirt's top, the bays' floor and the bays'
+  ceiling were faces as big as the pod with a strip of each seen: 25,000 pixels of map for nothing. A bar's inner
+  edge must be a square's (straight): round an eight-sided inner ring the bar is not convex.
+- **Four sides alike are one painting** (`twin_key`): a picture that is another's twin (the same kind of piece,
+  looking the same way out of its own frame, the same mask) takes that one's paint, so 634 pictures are 106 on the
+  map. Each side's pieces are built in that side's own frame, the frames cleaned to whole numbers (`exact`); twins are
+  matched within a tolerance, never on rounded keys (a plane at 0.625 rounded both ways and four fins were painted four
+  times). The reroll's door is another door only on its outside.
+- **A piece of several things is a picture a thing** (`ALONE`): a piece's faces in one plane share one picture
+  (section 76), and the two arrows of one strip on opposite corners lie in one plane, so each side face of 43 pixels
+  got a picture 130 x 33 across the whole pod (128,000 pixels on the first map). Strips, straps, pads and screens are a
+  picture a block.
+- **A picture one colour all over is one pixel** (`pack`, the crystal's rule, found by itself): the core's walls
+  behind the screens, an arrow's rim.
+- **The underside is designed twice** (the Shark Launcher's lesson, section 66): the shield is tiles round a nose
+  plate, and under it the base is dark plates with a nozzle bell out of its middle, which is what shows when the game
+  hides the shield and the pod lifts off.
+- **The survey's cameras stay out of the body** (`inside`): a close view aimed at one side, walked all the way
+  round, stood inside the core and against the skirt, where its near plane cuts the walls open: it reported the
+  shield's left-out top as seen. With those cameras gone, in four passes (falling with its shield on, lifting off
+  with it gone, doors half down, open): SURVEY2. The chamber's faces look in and are not asked of it.
+- **What my own rounds changed, before it was shown**: light strips painted as rows of small chevrons were a
+  checkerboard; the shield's tiles in half-offset courses were a brick wall; the roof's vents as steel boxes read as
+  two eyes over a fin (now low hoods in the roof's navy, their mouths dark); a gold spike on the lid was a helmet's
+  (now a mast with a cut gem); the fins' feet were pads the fin's own width (now flared to a toe); the hazard band was
+  paint (now a bevelled bumper).
+- **In Blockbench** as the tab `UpgradePod` (loaded from its file beside another session's tab; a reload closes
+  this tab only, and only while it says saved).
+
+### What the user sent back (round 1, their words)
+
+"Make the inside too, just a little, just make sure it looks right to be seen, like 'Lid' is making zfightning in the
+inside and the 'Fint Front / Back' are going through and showing in the inside."
+
+Seen from the pod's middle (where Blockbench's camera ends when it is zoomed all the way in), the pod was a hollow of
+back faces with the roof's inside open over it: the lid's foot flickering on the collar's top, the fins' sunk ends
+standing in the roof. **Blockbench draws both sides of every face**, so the inside of a model is a view of it.
+
+- **No two drawn faces lie on each other** (`kissing`: two faces of two blocks in one plane looking opposite ways,
+  one over the other; the build fails on any). The kit's flicker check asks only about faces looking the SAME way,
+  and its cull takes one of a touching pair out only inside one bone. The lid's foot is 0.05 IN the collar now. The
+  check then found a second pair nobody had seen: the shield's top on the fins' soles.
+- **What stands on a wall the inside is behind stands ON it, never through it** (`fin_inner`): a fin's inner face is
+  its post's own face from the floor to the roof's foot (the roof's foot corners are that face carried up,
+  `far(Y_ROOF)`, so it is ONE flat) and then the roof's own corner face to the collar. A face that lies on another
+  block's face is taken out by the cull, so the fin ends on the wall and nothing of it is inside. It sinks only where
+  it crosses the band and where it ends in the collar, which are walls, not rooms. Sunk 0.1 to 0.5 "to be connected",
+  as round 1 had it, is a piece showing on the other side.
+- **The inside is made, a little** (`inside`): a chamber within the core, a block's own faces turned round (wound
+  the other way, their normals in), added after the cull so it is nothing's seat and hides nothing. Plated walls with
+  a seam every 24 rows, a conduit of the power's light up each wall in brackets and on across the ceiling to a ring
+  round the lamp's socket, plates on the floor round an eight-sided hatch. 12 triangles, three pictures (its four
+  walls are one). It is sealed: a card's bay is closed by the core's own wall, so a camera inside sees a room and not
+  the roof's back.
+- **Nothing is left out any more**: the lamp's foot and the shield's top were left out as never seen, which seen from
+  inside is an open tube and an open dish. Each is one tone, so one pixel of the map (6 triangles each).
+- **A ring one pixel wide is dots on its slanted sides** (pixels that touch at corners): the socket's ring and the
+  hatch's rim are two, counted in whole pixels (`ring_of`), so a slant steps a pixel a row.
+- Checked in Blockbench itself (an offscreen view, the camera at the pod's middle, in a bay behind a shut door, and
+  in the roof): `preview/inside_blockbench.png`. The offline renderer cannot stand inside a model.
+- Not done: the export (a MeshPart for each bone's body and for each lit mesh, section 76's chain), the upload, and
+  the game: `upgradePodPieces` builds the pod of Parts still. What the game needs from the model is in `rig.json`
+  (the hinge, the open angle, the beacon's lift, the bay's floor, back and front, the die's side). The bay is
+  shallower than the Parts pod's (its back wall leans in with the doors): the card stands at about 3.2 from the
+  middle, not 3.35. The pod's own sounds and its banner are PlanEvents.md's.
+
+### In the game: uploaded and in the Game place (2026-12-11)
+
+A MeshPart a bone for the plain pieces and a MeshPart for every lit mesh, so the game turns the joints and lights
+each light itself (no rig, no clip). The Wooden Chest's chain (section 77), with the pod's own copies beside `pod.py`:
+
+```sh
+cd Assets/models/Events/UpgradePod
+python3 export_pod.py          # export_pod/: the 25 parts below, turned half round (Door1 faces -Z, the floor y = 0),
+                               # each part's bone, pivot and the part it rides in the manifest; fails unless the map is
+                               # tex/'s, the total is 1,344 and each door's open turn (below) lands on pod.py's Open pose
+TO_FBX_EXPORT=$PWD/export_pod blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_pod.py --go     # the FBX, the colour map and its glow (ids in pod_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/UpgradePod/export_pod/UpgradePod/upload.rbxm \
+    Assets/models/Events/UpgradePod/export_pod/UpgradePod/upload_stripped.rbxm Tags
+lune run Assets/models/Events/UpgradePod/build_pod.luau [local]   # upgrade_pod.rbxm (or _local.rbxmx for ror)
+python3 Assets/models/Events/UpgradePod/put_pod.py               # ReplicatedStorage.Models.Events.UpgradePod
+```
+
+- **The parts** (25, 1,344 triangles; counted again in Studio): `Body` (the Root's, the chamber inside it included),
+  `Shield`, `Door1` to `Door4`, `Beacon` (the lid and the aerial); and what glows, each riding its bone: `Strip1` to
+  `Strip4` (a level each, its four arrows one mesh), `Bay1` to `Bay4` (a side's screen and pad), `Vent1` to `Vent4`
+  and `Nozzle` (all the Root's, so they never move off `Body`), `Window1` to `Window4` (Door k's) and `Lamp` (the
+  Beacon's). The shield is all heat: `Shield` is its whole bone. Part k of a sided kind is on Door k's side.
+- **The frame**: `pod.py`'s turned half round about y, standing on y = 0. Door k is `upgradePodPieces`' face k
+  (`CFrame.Angles(0, -(k - 1) * pi / 2, 0)`, -Z out of it): Door1 looks along -Z, Door2 +X, Door3 +Z, Door4 -X (the
+  reroll's, with the die). The shield (to y = -2.1) and the nozzle (to -0.5) hang under the floor.
+- **Each part on a bone but the Root holds an Attachment `Joint` at its bone's pivot**, written as its `CFrame`
+  (section 77): a door's at (0, 1.2, -4) turned k - 1 quarter turns, so (4, 1.2, 0), (0, 1.2, 4), (-4, 1.2, 0), its
+  `LookVector` out of the door; a window's is its door's; `Lamp` and `Beacon` at (0, 12.7, 0), `Shield` at the origin.
+  Read back in Studio after the put, with each part's place and size.
+- **A door opens by `CFrame.Angles(-math.rad(98.847), 0, 0)` in its Joint's frame** (about the hinge's own x, the
+  head falling out along the Joint's `LookVector`): the half turn changes the sign of a turn about x or z, so pod.py's
+  +98.847 about its side's x is -98.847 here, as `upgradePodPieces`' own `OPEN` is negative. On a Motor6D whose `C0` is
+  the joint in the Body's space and `C1` the door's `Joint.CFrame`, that is its `Transform`; the window rides its door.
+  `export_pod.py` checks the turn against `pod.py`'s Open pose, corner for corner. The beacon rises 0.85 up +Y.
+- **Its pivot is lost on the way** (the file's `WorldPivot`, as section 76 found): `put_pod.py` writes it again in
+  Studio, at the floor under its middle (0, 0, 0). Never stand it on its bounds' bottom: that is the shield's.
+- Every part wears the colour map Pixelated and its glow twin, the appearance's `Color` white (the Window and Bay
+  meshes are greys the game tints with a card's rarity), `EmissiveTint` white, `EmissiveStrength` 1 but 0 on the heat
+  (`Shield`, the vents, the nozzle), as pod.py's `painted` state: the game drives each. The hull casts shadows, no
+  light does; everything is anchored, no collision, out of every query.
+- Seen with ror (`preview_pod.luau`, shut and with each door turned about its Joint: `preview/game_*.png`): the doors
+  fall outward into ramps flat on the floor, the die on the -X door.
+- 1,344 triangles in 25 MeshParts; ids `pod_ids.json`. A changed mesh needs `model` out of it (and the upload files
+  deleted); a changed map, `color` and `emissive` (`export_pod.py` fails on a map that is not tex/'s: run pod.py first).
+
+## 82. The same box a third time: ebony and pink, a seam alight, crystals, and the horned skull for its lock (the Epic Chest): in Blockbench, round 1, not uploaded (2026-12-11)
+
+The events' Epic chest (PlanEvents.md section 12: elites, shrines, the treasure bodies, the Cursed Totem's prize).
+`Assets/models/Events/EpicChest/epic.py`, from the user's six pictures (a gold horned chest with pointed feet, a winged
+steel helm chest whose face has glowing eyes, a navy and silver one with a violet crystal, a stone-framed one, a bone
+chest with a fanged skull, glowing pink eyes and bones over its lid, an iron-bound one with spikes) and "make it how
+you think it would best for the style of the game ... the most satisfying and juicier it can be". One file builds it
+and paints it in pixels, as the Rare Chest's does (section 80).
+
+```sh
+cd Assets/models/Events/EpicChest
+python3 epic.py            # EpicChest.bbmodel, tex/ (colour and glow maps), rig.json (6 bones, the poses); every pose's
+                           # numbers; exits 1 on flicker, a foot not in its seat, three corners in a line, bones'
+                           # pieces through each other, loot off its heap, a lug in its ring's way, a crystal's root
+                           # out of its arch, a piece of the skull over its pin's line, a piece that changes with the
+                           # pose, a picture whose rows do not run level
+python3 epic.py preview    # the same, and preview/*.png (views.py: no Blockbench needed; compare.png and match.png
+                           # stand it beside the Wooden and the Rare Chest's own files); `preview hero skull` writes
+                           # only those
+python3 unseen.py          # section 72's survey (about 12 minutes)
+```
+
+- **What it is**: the Wooden Chest's box (section 77) at `SIZE` 1.55 (the Rare's 1.4, the Wooden's 1.25), on the same
+  six bones with the same pivots and the same poses (`POSES = ch.POSES`), so whatever opens the one opens all three.
+  Ebony planks; every frame (posts, rail, both rim bands, the end arches) in Epic's pink as enamel; every fitting that
+  does not turn in bone, the Cursed Totem's own (its prize is this chest). The floor up: a **foot** of bone under each
+  corner with a **claw** out of its cut outer corner; the **seam** between body and lid alight all the way round (both
+  bands cut back to it: a groove, painted hotter toward the seam, Textures.md 4); the strap over the lid's middle in
+  bone (the breastbone) with a **rib** each side of it, narrowing down to the band it stands on, a spike on each over
+  the ridge; a **cluster of three crystals** up out of each end arch (the meteor crystal's own prisms, section 78) and
+  a point of crystal on each of the arch's other stretches. Its lock is **the game's horned skull** (the weapons' mark
+  and the coin's), the `Lock` bone: hung on the pin in the seam, which is its crown; a brow that frowns, a crystal
+  alight deep in each socket, two front teeth and two fangs, a horn out of each temple. A ring of bone on each end.
+  Open: quilted rose velvet in the lid, the Wooden Chest's own heap with six Gems more, and the skull hung across the
+  lid's mouth looking out over it. 6.7 studs wide over its rings (7.4 over its claws), 5.2 tall to its lid, 7.2 to its
+  crystals.
+- **1,918 triangles, 6 bones, 32 meshes, one 256 x 416 map** (Root 458, Lid 430, Lock 186, a ring 64, Loot 716). By
+  kind: the loot 716 (the heap and coins 412, eleven Gems 304), the feet 104 and their claws 80, the crystals 96 and
+  the points 32, the arches 80, the posts 56, the hinges 100, the ribs 60, the skull 186 (its horns 56, its teeth 44,
+  its stack 34, its pin 28, its brow 16, its eyes 8).
+- **The survey** (`unseen.py`): no hole, and 48 drawn triangles no game camera sees (the feet's soles 12, the
+  claws' undersides 16, the rail's underside 6, the hinge leaves' edges 4, a ring's bar in its lug 2 each, the strap's
+  foot 2, the staple's back 2, two facets of Gems), all open to the air, so kept (section 77). Its first run found 18
+  more that were not: each post hung a sliver out past its foot's cut corner, so its underside was drawn. The cut is
+  now as wide as the claw and no wider (`FOOT_CUT` 0.24 to 0.19), and the post stands wholly on its foot.
+- **What says EPIC from 60 studs** (`preview/match.png`, `compare.png`): pink and black where the others are brown,
+  the line of light round it, two clusters of lit crystal on its outline, and a pale face with two lit eyes.
+- **Each rarity has its own second material and its own shapes**: the Wooden Chest iron and spikes, the Rare polished
+  steel, horns and wings, the Epic bone, crystals and a skull. Gold is kept for the Legendary.
+- **A thing hung on the pin has its crown IN the pin** (`SKULL`, `PIN_X`): the skull's dome narrows to the pin's own
+  length, so the pin reads as the top of the skull. As a bar wider than the brain case under it, it was a flat cap.
+- **Nothing of a hung thing over its pin's line, checked** (`check_seal`; section 80's rule worked out by hand): a
+  skull's horns want to go up, so they leave its temples low and turn up to end 0.06 under the line.
+- **A tooth of three faces to a point is a needle from the front** (the totem's `tooth`, right on a jaw six studs
+  across): a front tooth here is a block narrowing to a flat end, a fang a point with a waist (`spike`, `waist` 0.7).
+- **A claw leaves its foot through one face** (a part that stands in another never comes out of its corner): only
+  the foot's outer corner is cut (`foot_ring`), and the claw comes out of that cut along the diagonal. Cutting all
+  four corners to get that one face was 48 triangles more.
+- **A prism from another model keeps its own numbers**: `mc.gem` reads a prism's faces by heights in its own frame, so
+  the prism is grown by `SIZE` in its numbers and stood in a frame that does not grow it; a frame that grows (`Sized`)
+  made every crown facet a table. A prism has no `foot`, so its root in the arch has a check of its own
+  (`check_crystals`).
+- **Importing `crystal.py` sets the kit's `hull` to find flats within 2e-5** (its own fix for cut crowns) for every
+  block built after it: nothing here changed by it, and every check passes with it.
+- **In Blockbench** as the tab `EpicChest` (loaded from its file, beside the Rare Chest's and the pod's; 32 meshes and
+  1,918 triangles there as in the file). Not done: the export, the upload, anything in the game, its clip (the
+  Wooden Chest's poses and film are the ask), and the Legendary chest.

@@ -59,7 +59,7 @@ local function stepBody()
 	local body, part = humanoid, root
 	if not body or not part then return end
 	local scale = TimeCore.TimeScale
-	local isStill = UpgradePickController.IsCovering() or TimeCore.GameClock < webbedUntil
+	local isStill = TimeCore.GameClock < webbedUntil
 	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
 	local speed = UpgradesCore.WalkScale(
 		UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed")

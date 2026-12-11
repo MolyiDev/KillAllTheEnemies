@@ -304,6 +304,8 @@ score landing) stays under the enemy hit.
   by file stem, so a stem must be unique). Every upload is silent until moderation approves it: check from a
   playtest's Client with `ContentProvider:PreloadAsync` over the bag's Sounds (`Success` is playable). **An audio asset
   takes no new version** (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new stem.
+- **Every cue has a rank**: Focus or Crowd, a loop on Effects, a Sound made in code given its bus, an ally's copy under
+  the player's own ("What is heard first"). Level it against the gun bed (`mix.py beds`) and the music.
 - **Guns**: a gun with no `Sound` in its data fires silently until its round. The user wants no starter's sound
   standing in for another gun, and the old place's library sets are gone from the bank. A gun's round is judged on a
   film of it working (`tools/ree/viewmodel.sh`, `bodypose.sh` move each gun's slide, bolt, pump or break on every shot;
@@ -659,6 +661,65 @@ Each cue against its family: nothing too loud (the -5 to -7 cues are ultimates, 
 - **A fast gun's ring sits 9-13 dB under its shot.**
 - **A take of near silence** (0.26 s of hiss as a gun's ring) is out: measure what a ring cut from a recording holds.
 - **A ring may be shared by guns of one kind; a casing is never a ring** ("the shells are no ring").
+
+### What is heard first (2026-12-11, `Review/Priority/`)
+
+"Because of all the sounds of the game, like the coins, the hits onto the enemies, etc. I don't hear the things that
+matter, like my weapon sounds, the sounds of the events like the chest popping off." Levels alone could not fix it:
+every cue was on Effects at one rank. Games rank sounds and let the important ones win (Frostbite's HDR audio,
+Overwatch's importance system), duck the rest under them, and cap how often a stream repeats. This game does the same.
+
+**For every new sound:**
+
+1. **It is Focus or Crowd by what it is, not by how loud.** A moment is Focus: the player's shot, an ability, an
+   enemy's blow, an event, a boss. A stream is Crowd: anything played many times a second or by the crowd (coins, Gems,
+   hits, kills, crits, cries, casings, debris, steps, an ability's `*Hit`, an ally's shots). `SoundsCore`'s `busFor`
+   routes the bank by folder: a new top folder of streams goes in `CROWD_FOLDERS`; anything else is Focus.
+2. **A loop is a bed on Effects itself**, neither ducking nor ducked (a `Looped` line is routed there): the totem's hum
+   (-14) on Focus would have held Crowd down for the whole event.
+3. **A Sound made outside the bank takes its bus itself** (`heliRig`'s `sound`, `arenaMap`'s `busSounds`). One with
+   no `SoundGroup` plays straight to the output, past the Effects bus (0.5), the slider and the duck: the aircraft's
+   rotor did, at -3.9 near it, as loud as the nuke for a whole scene.
+4. **An ally's copy of a cue plays under the player's own**: ally shots from pools made on Crowd
+   (`CreateVariantPools(..., ESoundGroups.Crowd)`), ally hits, kills and crits at `OTHERS_BLOW_VOLUME` (half).
+5. **A stream is rate-capped where it plays**, never once a frame: coins and Gems at most ten a second
+   (`LAND_SOUND_GAP_SECONDS`); three layers a frame summed to -13.5, over a shot's -17.
+6. **A bed or a track is levelled against what must read over it**: the rotor at -16 near it, under its scene's cues;
+   music at `Tension`'s 400 ms median (-30.4), under the quietest cue played over it (the countdown tick, -24).
+
+**The duck** is a `CompressorSoundEffect` on Crowd keyed by Focus (`SideChain`), made on the client (`DUCK`). It
+follows the textbook law: Crowd goes down `(level - Threshold) * (1 - 1 / Ratio)` dB, the level reading about the
+cue's in-game dB (section 3, Volume and distance in). At -24 / 2: a held trigger (-17.5) takes Crowd down 3 dB, an
+event's cue (-12) 6, a chest opening or the nuke (-4) about 10, anything under -24 nothing. Retune `DUCK` or a cue's
+bus before any Volume. Engine facts measured for it:
+
+- The side chain hears a group after its Volume: a new SoundGroup is 0.5, which read 9 dB low (Focus and Crowd are 1).
+- With the trigger group silent (never played, stopped or destroyed) it does nothing; with `SideChain` nil it
+  compresses its own group.
+- Attack takes 0.01 (the API page says 0.1 is the least).
+- A group inside Effects goes through Effects' Volume and effects (the slider, the muffle and the dull reach it).
+
+**Measuring the mix in Studio.** `Sound.PlaybackLoudness` is taken before the Sound's Volume and every effect, so it
+cannot see a bus or a duck. Record the output instead: `parec -d <sink>.monitor` while a playtest's Client plays the
+sounds (`execute_luau`). Studio is silent while its window is not focused, and the monitor takes every app's sound, so
+ask the user to focus Studio and pause the rest; a capture of Studio's own stream (`pw-record --target`,
+`parec --monitor-stream`) recorded silence. Two signals are told apart by giving them separate bands (a hiss kept over
+7 kHz, a hum with nothing over 6 kHz), each setting against a disabled baseline. Mute the game's buses and build a
+mirror of them for the probe, so the match's own sounds stay out; never require `SoundsCore` in a probe (its copy adds a
+second Duck). To find Sounds on no bus: every Sound outside `ReplicatedStorage.Sounds` with no `SoundGroup` in each
+place, and in a playtest every Sound added for a while (`game.DescendantAdded`, the group read a frame later).
+
+**Fixed on 2026-12-11:**
+
+- The fight (recorded: the player's rifle with hits and kills and their coins, an ally's SMG, the crowd, a chest at 3 s,
+  a jackpot at 6 s): the bed -19.3 to -25.9, the chest 4.4 to 9.3 dB over it, the jackpot 2.5 to 5.1.
+- The aircraft: loops on Effects, hydraulics on Focus, the rotor 1.3 to 0.32 ("the helicopter sound is too loud").
+- PirateCove's six cicada loops (no bus): on Effects through `arenaMap`. Nothing else in either place is on no bus, and
+  the client makes no character sounds of Roblox's own.
+- The lobby (measured, not heard): its UI cues sit on their roles (click -13, hover -22, ticks -16, picks -6 to -9; the
+  countdown tick's -24 is the user's). The masker was the music: `Music/Lobby` at 0.45 ran 4 dB over `Tension` (400 ms
+  median -26.3, loud passages to -19.8), over the countdown tick. Now 0.28. A track with no local copy is fetched with
+  `tools/oldplaces/fetch.py` into `Assets/sounds/Library/<id>.ogg`.
 
 ### The surprise gift toast (`Review/InviteGift/`, D shipped)
 

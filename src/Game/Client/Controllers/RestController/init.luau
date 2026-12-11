@@ -11,7 +11,6 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
-local UpgradePickController = require(script.Parent.UpgradePickController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -128,7 +127,7 @@ local function mount()
 		DisplayOrder = 5,
 		Enabled = function()
 			local isShowing = RestController.IsUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
-			return isShowing and UiFade.IsUp() and not UpgradePickController.IsCovering()
+			return isShowing and UiFade.IsUp()
 		end,
 		UiFade.Group({ root }),
 	})

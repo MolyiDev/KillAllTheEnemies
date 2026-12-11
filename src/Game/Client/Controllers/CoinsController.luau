@@ -135,6 +135,10 @@ local Effects = table.freeze({
 	-- A run of the player's own Gems climbs on a chain of its own, three times the coins' (Review/Treasure, d): a
 	-- jackpot's Gems ring up a scale.
 	GEM_CHAIN_STEP = 0.03,
+	-- Coins (and Gems) landing sooner than this after the last one heard are silent: a kill's coins land on
+	-- neighbouring frames, and three layers a frame were the loudest stream of a fight (Sounds.md section 8, "What is
+	-- heard first"). Ten a second still reads as a pour.
+	LAND_SOUND_GAP_SECONDS = 0.1,
 	-- A landed coin is hidden and kept this long, so its trail fades where it was instead of being cut off.
 	RETIRE_SECONDS = 0.25,
 })
@@ -464,8 +468,9 @@ local function climb(chain: TChain, now: number, step: number): number
 	return 1 + chain.Steps * step
 end
 
--- One sound a frame however many landed in it, and one pitch step a sound.
+-- One sound however many landed since the last one heard (LAND_SOUND_GAP_SECONDS), and one pitch step a sound.
 local function onLanded(target: Vector3, now: number)
+	if now - coinChain.LastAt < Effects.LAND_SOUND_GAP_SECONDS then return end
 	local pitch = climb(coinChain, now, Effects.CHAIN_STEP)
 	SoundsCore.PlayPooledRandom(coinPoolsBell, target, pitch)
 	SoundsCore.PlayPooledRandom(coinPoolsThump, target, pitch)
@@ -474,6 +479,7 @@ end
 
 -- The player's own Gems, the same way on a chain of their own.
 local function onGemsLanded(target: Vector3, now: number)
+	if now - gemChain.LastAt < Effects.LAND_SOUND_GAP_SECONDS then return end
 	SoundsCore.PlayPooledRandom(gemPools, target, climb(gemChain, now, Effects.GEM_CHAIN_STEP))
 end
 

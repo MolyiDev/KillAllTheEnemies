@@ -56,10 +56,10 @@ local function standingRoot(characterEntity: jecs.Entity<any>): BasePart?
 	return World:get(characterEntity, Components.HumanoidRootPart)
 end
 
--- A standing character every client knows that is not picking an upgrade (it cannot be hurt meanwhile).
+-- A standing character every client knows.
 local function caster(player: Player): (jecs.Entity<any>?, BasePart?, number?)
 	local characterEntity = getCharacterEntityFromPlayer(player)
-	if not characterEntity or World:has(characterEntity, Tags.Picking) then return nil, nil, nil end
+	if not characterEntity then return nil, nil, nil end
 	local root = standingRoot(characterEntity)
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	if not root or not instanceId then return nil, nil, nil end

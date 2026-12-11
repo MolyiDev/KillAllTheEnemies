@@ -42,6 +42,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveDoom.Image] = RENDERED .. "Pictures7.png",
 	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
+	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
 	[Icons.IMAGE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/PanelTexture.png",
 }

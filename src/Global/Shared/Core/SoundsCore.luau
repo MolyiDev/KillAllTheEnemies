@@ -5,6 +5,7 @@
 -- A folder of Sounds is a bag of takes, and one is rolled per play. A Sound's level is its Volume in the tree, so the
 -- mix is tuned there.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -13,12 +14,29 @@ local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 
 local SoundsFolder = ReplicatedStorage:WaitForChild("Sounds")
 
--- The bus of each top folder; anything else is Effects. A model file cannot point at a SoundGroup outside itself, so
--- the buses are set here rather than in the tree.
+-- The bus of each top folder; anything else is a world cue, routed by busFor. A model file cannot point at a SoundGroup
+-- outside itself, so the buses are set here rather than in the tree.
 local BUS_BY_FOLDER: { [string]: string } = {
 	UI = ESoundGroups.UI,
 	Music = ESoundGroups.Music,
 }
+-- What is heard first (Sounds.md section 8, "What is heard first"): every world cue is Focus (a moment: a shot, a
+-- blow, an event, a boss) or Crowd (a stream the fight makes many of a second: coins, Gems, hits, kills, the crowd's
+-- own cries, casings, debris, steps), and Crowd ducks while Focus plays. These top folders are all Crowd, and so is
+-- all of Enemies but its Attacks (a threat's blow) and an ability's hits (a folder ending in Hit).
+local CROWD_FOLDERS: { [string]: true } = {
+	Coin = true,
+	Gem = true,
+	Casings = true,
+	Debris = true,
+	Impacts = true,
+	Footsteps = true,
+}
+-- The duck, a CompressorSoundEffect on Crowd keyed by Focus. Its law, measured in a playtest (2026-12-11, Sounds.md
+-- section 8): Crowd goes down (level - Threshold) * (1 - 1 / Ratio) dB, the level reading about a cue's in-game dB
+-- (section 3) once its Volume and distance are in. So a held trigger (-17.5) takes Crowd down about 3 dB, an event's
+-- cue (-12) about 6, the biggest moments (-4) about 10, and anything under -24 not at all.
+local DUCK = table.freeze({ Threshold = -24, Ratio = 2, Attack = 0.01, Release = 0.25 })
 
 -- Past this a pooled play is not heard at all, and inside it fades linearly with distance.
 local POOLED_MAX_DIST = 150
@@ -64,22 +82,54 @@ local isMuffled = false
 local dulls: { EqualizerSoundEffect }? = nil
 local dulledShare = 0
 
+-- Every bus by name, nested ones too.
+local buses: { [string]: SoundGroup } = {}
+
+-- The bus a clip plays on, from its top folder and what sits under it (the bag, or the clip itself). A loop is a bed,
+-- not a moment: on Effects itself, it neither ducks Crowd nor is ducked (the totem's hum would hold Crowd down for the
+-- whole event).
+local function busFor(sound: Sound, top: Instance, second: Instance?): string
+	local bus = BUS_BY_FOLDER[top.Name]
+	if bus then return bus end
+	if sound.Looped then return ESoundGroups.Effects end
+	if CROWD_FOLDERS[top.Name] then return ESoundGroups.Crowd end
+	local secondName = if second then second.Name else ""
+	if top.Name == "Enemies" and secondName ~= "Attacks" then return ESoundGroups.Crowd end
+	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
+
+	return ESoundGroups.Focus
+end
+
 do
-	local soundGroups: { [string]: SoundGroup } = {}
-	for _, child in SoundService:GetChildren() do
-		if child:IsA("SoundGroup") then soundGroups[child.Name] = child end
+	for _, child in SoundService:GetDescendants() do
+		if child:IsA("SoundGroup") then buses[child.Name] = child end
 	end
 
 	for _, child in SoundsFolder:GetDescendants() do
 		if not child:IsA("Sound") then continue end
 		local top = child
+		local second: Instance? = nil
 		while top.Parent ~= SoundsFolder do
+			second = top
 			top = top.Parent :: Instance
 		end
 
-		child.SoundGroup = soundGroups[BUS_BY_FOLDER[top.Name] or ESoundGroups.Effects]
+		child.SoundGroup = buses[busFor(child, top, second)] or buses[ESoundGroups.Effects]
 		local id = (ESoundsIds :: { [string]: number })[child.Name]
 		if id then soundsById[id] = child end
+	end
+
+	-- Client only: the server hears nothing, and an effect it made would replicate beside the client's.
+	local crowd, focus = buses[ESoundGroups.Crowd], buses[ESoundGroups.Focus]
+	if RunService:IsClient() and crowd and focus then
+		local duck = Instance.new("CompressorSoundEffect")
+		duck.Name = "Duck"
+		duck.SideChain = focus
+		duck.Threshold = DUCK.Threshold
+		duck.Ratio = DUCK.Ratio
+		duck.Attack = DUCK.Attack
+		duck.Release = DUCK.Release
+		duck.Parent = crowd
 	end
 end
 
@@ -202,11 +252,14 @@ end
 -- ============================== Pools ==============================
 -- For cues fired many times a frame, where a clone per play would cost too much. The voices sit in SoundService, so
 -- they play flat (no panning) and are faded by distance here instead. The pool cycles, so `size` is also the voice
--- limit: the next overlapping play restarts the oldest voice rather than stacking a wall of one clip.
-function SoundsCore.CreatePool(source: Sound, size: number): TSoundPool
+-- limit: the next overlapping play restarts the oldest voice rather than stacking a wall of one clip. `bus` moves the
+-- voices off the clip's own bus (ESoundGroups: a teammate's gun is Crowd, the player's own is Focus).
+function SoundsCore.CreatePool(source: Sound, size: number, bus: string?): TSoundPool
+	local group = if bus then buses[bus] else nil
 	local sounds: { Sound } = table.create(size)
 	for i = 1, size do
 		local sound = source:Clone()
+		if group then sound.SoundGroup = group end
 		sound.Parent = SoundService
 		sounds[i] = sound
 	end
@@ -215,13 +268,13 @@ function SoundsCore.CreatePool(source: Sound, size: number): TSoundPool
 end
 
 -- One pool per take in a folder, each with the take's own Volume. Empty when the folder is missing.
-function SoundsCore.CreateVariantPools(group: string, node: string, sizeEach: number): { TSoundPool }
+function SoundsCore.CreateVariantPools(group: string, node: string, sizeEach: number, bus: string?): { TSoundPool }
 	local takes = SoundsCore.FindTakes(group, node)
 	if not takes then return {} end
 
 	local pools: { TSoundPool } = table.create(#takes)
 	for i, take in takes do
-		pools[i] = SoundsCore.CreatePool(take, sizeEach)
+		pools[i] = SoundsCore.CreatePool(take, sizeEach, bus)
 	end
 
 	return pools

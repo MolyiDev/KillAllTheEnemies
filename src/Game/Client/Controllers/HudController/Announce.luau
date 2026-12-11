@@ -244,17 +244,10 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = false,
 		IsTreasure = true,
 	}),
-	-- The meteor shower (MeteorController): starting, over with this player's Gold from its crystals counted up, or
-	-- over with none mined by them.
-	MeteorOn = table.freeze({
-		Icon = EIcons.GemTrio,
-		Accent = Palette.Violet,
-		Words = "MINE THE CRYSTALS!",
-		IsCounted = false,
-		IsTreasure = true,
-	}),
+	-- The meteor shower (MeteorController), landing where its panel (MeteorPanel) stood: over with this player's Gold
+	-- from its crystals counted up, or over with none mined by them.
 	MeteorDone = table.freeze({
-		Icon = EIcons.GemTrio,
+		Icon = EIcons.MeteorCrystal,
 		Accent = Palette.Violet,
 		Words = "CRYSTALS MINED!",
 		IsCounted = true,
@@ -263,7 +256,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	MeteorNone = table.freeze({
-		Icon = EIcons.GemTrio,
+		Icon = EIcons.MeteorCrystal,
 		Accent = Palette.Grey,
 		Words = "NO MINING, NO LOOT",
 		IsCounted = false,

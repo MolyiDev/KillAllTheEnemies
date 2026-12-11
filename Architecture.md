@@ -120,7 +120,7 @@ make it tinier until its cleared and reveals the chest ... The player needs to b
   grid, on a ring 16 to 60 studs round a player. They rise **one every 0.4 s** (a hunt builds up instead of landing at
   once). Each is an enemy with no rig (`TEnemy.IsProp`: DirtMound's data, 170
   health on a boss summon's scale, a 9 x 6.5 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`, shown
-  to everyone, out of the wave's budget. Its foot (a 4.5-stud circle, `EventsService/Foot`) is a wall on the nav grid
+  to everyone, out of the wave's budget. Its foot (a 4.5-stud circle, `Server/Utils/navFoot`) is a wall on the nav grid
   while it stands, as the totem's is: with only the crowd's gap keeping monsters off it, every field ran through it
   and the crowd jammed against it (the user, 2026-12-10). Nothing throws monsters off a mound's spot as it rises, so
   one stood on waits and the next clear spot rises first (walled in, a monster would be seen walking out through it). Players walk
@@ -182,7 +182,7 @@ and then they explode and damage"; its fall after a reference clip's meteor stri
   and level 4 studs round; no spot found, it lands plain. Each is an enemy with no rig (`TEnemy.IsProp`: MeteorCrystal's
   data, 210 health on a boss summon's scale, a 6 x 8 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`,
   shown to everyone, its slot taken by `RoundService.MakeRoom(1)` (PlanEvents.md section 10), pinned where it came
-  down (`Events.MeteorCrystal`). Its foot (a 3-stud circle, `EventsService/Foot`) is a wall on the nav grid while it
+  down (`Events.MeteorCrystal`). Its foot (a 3-stud circle, `Server/Utils/navFoot`) is a wall on the nav grid while it
   stands, after its landing has thrown out who stood there.
 - **Mined only from within its burst** (`TEnemy.HitReach` 15, the burst's radius: mining it is standing where it will
   burst), told when too far (`Events.MeteorTooFar`). A crystal is worth the Gold Zombie's jackpot for the wave and party
@@ -207,10 +207,47 @@ and then they explode and damage"; its fall after a reference clip's meteor stri
   its edge in at each step with its
   coins and Gems spilling to the miner (`CoinsController.Throw`), shatters mined out with its bonus fountaining; over its
   fuse it shines brighter on a faster beat, then over its last 2 s flashes white and shakes with its burst warned on the
-  floor (the hitbox). Banners: `MeteorOn` as it starts, `MeteorDone` (this player's Gold counted) or `MeteorNone` at the
-  end. Its cues under `Sounds.Events` (`MeteorWarn`, `MeteorFall`, `MeteorLand`, `CrystalGrow`, `CrystalHit` (its
+  floor (the hitbox). **No opening banner**: its own panel (`HudController/MeteorPanel`, from `MeteorController.Bar`,
+  built by `EventPanel` as the hunt's is) stands in the banners' place the whole shower: the meteor streaking in, a
+  crystal for each the shower brings (a silhouette in the sky, punched in lit as it comes up, beating faster over its
+  fuse drawn under it, a gold check when mined out, burnt red when it bursts), INCOMING (punched, and the panel dropped,
+  at every landing) and GOLD MINED (this player's, rolled up at each pay). At the end it stamps ALL MINED! or SHOWER
+  OVER and leaves, and the closing banner (`MeteorDone` with its Gold counted, `MeteorNone`) lands where it stood.
+  `MeteorStarted` carries how far it has gone (meteors down, crystals mined and burst) for a player who comes in, and a
+  crystal that finds no room to come down is taken off the count. Its cues under `Sounds.Events` (`MeteorWarn`, `MeteorFall`, `MeteorLand`, `CrystalGrow`, `CrystalHit` (its
   data's), `CrystalStep`, `CrystalMined`, `CrystalFuse`, `CrystalBurst`, `CrystalFizzle`, `CrystalTooFar`) are silent
   until a sound round ships them.
+
+#### UpgradesService (the run upgrades and the upgrade pod)
+
+PlanEvents.md section 3, built 2026-12-11. **The game never stops for an upgrade**: no pause, no held countdown, no
+untouchable picker (the old `Tags.Picking`, `TimeService.SetHeld` and `RoundService.HoldNextPrepare` are gone).
+
+- **Owed and called**: every wave's kills owe each player a hand of three cards (`RoundService.OnRoundKilled`); every
+  `UpgradesCore.WAVES_PER_POD` (3) waves a pod is called with every hand owed, picked one after another at it (the HUD
+  marker says x3). Never while a boss is coming or up: one out takes off with its hands still owed (a dealt hand stays
+  as it was), and a pod brings them `AFTER_BOSS_SECONDS` after the fall. The console's `upgrade` owes a hand and calls
+  a pod at once (or adds it to the one open). A pod with no floor found (a party still on the helipad) is looked for
+  again every 0.5 s.
+- **Where** (`UpgradesService/Pod`): the plain average of the standing players' feet, then rings 4 studs apart out to
+  48 for the nearest nav floor some player's field reaches, unwalled, level within 1 stud under its 5-stud foot and 8
+  studs clear of every player. The middle card's face (the second) looks at the nearest player.
+- **Its times** (`UpgradesCore`, on the game clock, so both sides agree without being told): called 2.6 s before it
+  lands (its gold zone on the floor), the doors open 2.2 s after (hands dealt), the rest picked for whoever has not by
+  40 s, hot for its first 12 s (every card shown and given one rarity higher, `UpgradesCore.RarityAt`; the server
+  allows 0.3 s past it for a press in flight), off 1.6 s after the last hand is picked. Its landing throws the
+  monsters within 11 studs (a Basic's health by nobody, then tossed and pushed) and walls its foot on the nav grid
+  (`Server/Utils/navFoot`) while it stands; it hurts no player.
+- **A pick** (`Upgrades.Pick`): the face's place in the hand, taken only standing within `POD_REACH` (14 flat, 10 up or
+  down); `Picked` goes to everybody (who, the face, the rarity taken at, auto), so each client flies the card to its
+  taker. `Upgrades.Reroll` at the die's face, same guards, priced as before.
+- **The client** (`UpgradePickController`: network, stats, the cards' SurfaceGuis and the marker;
+  `Client/Utils/upgradePodShow` draws it all, `upgradePodPieces` is the pod built from Parts until its model is made,
+  `upgradePodFx` its own effects over meteorFx's fall and landing, `upgradeCard` the designer's card on each face).
+  Each player sees their own cards; a player with nothing on it sees its doors shut. Prompts are made on the client
+  (`UpgradePod1`-`4`, house look through `PromptController.Draw`): F, a pad's L3 (X and the face buttons are abilities
+  and the jump), held 0.25 s, 6.5 studs, line of sight on (the pod's parts take no ray). The reroll face's die is the
+  Dice Cup's own (`Die1` of its model, squared by `diceFx.CUBES`, grown to 2.3 studs). Filmed offline by `Assets/effects/upgradepod/preview.sh`; VFX.md 88.
 
 #### BossService (executions)
 

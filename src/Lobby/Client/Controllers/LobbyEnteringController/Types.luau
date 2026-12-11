@@ -2,6 +2,7 @@
 -- one action.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 type Source<T> = vide.Source<T>
@@ -12,6 +13,8 @@ export type TMember = {
 	Name: string,
 	ClassId: number,
 	Kills: number,
+	-- What they wore in the run, nil for a record that kept none.
+	Dress: EquipmentCore.TDress?,
 	-- Most kills (alone, that is them).
 	IsMvp: boolean,
 	-- Where they stand (Stage's spots, 1 on the dais), and the order they step on in (the MVP last).

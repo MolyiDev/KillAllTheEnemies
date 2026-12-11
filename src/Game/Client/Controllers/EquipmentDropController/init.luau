@@ -14,7 +14,6 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local UpgradePickController = require(script.Parent.UpgradePickController)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -58,7 +57,7 @@ end
 
 -- Puts the next drop up, if one waits and the screen is free for it.
 local function showNext()
-	if #queue == 0 or UpgradePickController.IsCovering() then return end
+	if #queue == 0 then return end
 	local at = UiClock.Now()
 	if at - shownAt() < Card.SECONDS then return end
 	local itemId = table.remove(queue, 1)

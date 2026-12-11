@@ -28,7 +28,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
-local Foot = require(script.Parent.Foot)
+local Foot = require(script.Parent.Parent.Parent.Utils.navFoot)
 local Split = require(script.Parent.Split)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
@@ -156,9 +156,12 @@ type TShower = {
 	Count: number,
 	Fired: number,
 	NextFireAt: number,
-	-- Which meteors (by their place in the shower) carry a crystal, and how many of them there are.
+	-- Which meteors (by their place in the shower) carry a crystal, and how many of them there are (one fewer for each
+	-- that found no room to come down), and how many were mined out and how many burst.
 	CrystalSlots: { [number]: true },
 	CrystalCount: number,
+	Mined: number,
+	Burst: number,
 	Falling: { TFalling },
 	Crystals: { [jecs.Entity<any>]: TCrystal },
 	-- Where its crystals came down, for their spacing.
@@ -331,6 +334,8 @@ function Meteor.Start(): boolean
 		NextFireAt = TimeCore.GameClock,
 		CrystalSlots = slots,
 		CrystalCount = crystalCount,
+		Mined = 0,
+		Burst = 0,
 		Falling = {},
 		Crystals = {},
 		Spots = {},
@@ -340,7 +345,7 @@ function Meteor.Start(): boolean
 		PaidGems = {},
 		ToldAt = {},
 	}
-	ServerNetworkEvents.MeteorStarted.FireAll(yaw, count, crystalCount)
+	ServerNetworkEvents.MeteorStarted.FireAll(yaw, count, crystalCount, 0, 0, 0)
 	return true
 end
 
@@ -349,7 +354,15 @@ function Meteor.SendState(player: Player)
 	local shower = active
 	if not shower then return end
 	local now = TimeCore.GameClock
-	ServerNetworkEvents.MeteorStarted.Fire(player, shower.Yaw, shower.Count, shower.CrystalCount)
+	ServerNetworkEvents.MeteorStarted.Fire(
+		player,
+		shower.Yaw,
+		shower.Count,
+		shower.CrystalCount,
+		shower.Fired - #shower.Falling,
+		shower.Mined,
+		shower.Burst
+	)
 	for _, falling in shower.Falling do
 		ServerNetworkEvents.MeteorFalling.Fire(
 			player,
@@ -384,6 +397,9 @@ local function fire(shower: TShower, now: number)
 	if hasCrystal and at then
 		table.insert(shower.Spots, at)
 	else
+		if hasCrystal then
+			shower.CrystalCount -= 1
+		end
 		hasCrystal = false
 		at = plainSpot()
 	end
@@ -449,10 +465,15 @@ end
 
 -- A crystal-bearing meteor down: its crystal comes up in the crater, if there is room for its body.
 local function growCrystal(shower: TShower, falling: TFalling, now: number)
-	if not CRYSTAL or not RoundService.MakeRoom(1) then return end
-	local healthScale = RoundCore.GetSummonHealthScale(math.max(RoundService.Round, 1), #Players:GetPlayers())
-	local instanceId, entity = EnemiesService.Spawn(CRYSTAL.Id, falling.At, healthScale, 1, 1)
-	if not instanceId or not entity then return end
+	local instanceId: number?, entity: jecs.Entity<any>? = nil, nil
+	if CRYSTAL and RoundService.MakeRoom(1) then
+		local healthScale = RoundCore.GetSummonHealthScale(math.max(RoundService.Round, 1), #Players:GetPlayers())
+		instanceId, entity = EnemiesService.Spawn(CRYSTAL.Id, falling.At, healthScale, 1, 1)
+	end
+	if not instanceId or not entity then
+		shower.CrystalCount -= 1
+		return
+	end
 
 	EnemyWorld:add(entity, Tags.Cursed)
 	EnemyWorld:add(entity, Tags.Rooted)
@@ -557,6 +578,7 @@ end
 -- Its fuse is out: it bursts where it stands, and what was not mined is lost.
 local function burst(shower: TShower, crystal: TCrystal)
 	shower.Crystals[crystal.Entity] = nil
+	shower.Burst += 1
 	Foot.Free(crystal.Nodes)
 	if EnemyWorld:contains(crystal.Entity) then EnemiesService.Remove(crystal.Entity, true) end
 	ServerNetworkEvents.MeteorBurst.FireAll(crystal.InstanceId, crystal.At :: any, Tune.BURST_RADIUS)
@@ -665,7 +687,9 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	if not shower or not crystal then return end
 	shower.Crystals[enemyEntity] = nil
 	Foot.Free(crystal.Nodes)
-	if isKilled then payBonus(shower, crystal) end
+	if not isKilled then return end
+	shower.Mined += 1
+	payBonus(shower, crystal)
 end)
 
 -- A blow refused for standing too far: its player is told, at most every TOO_FAR_SECONDS a crystal.

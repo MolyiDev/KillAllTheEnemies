@@ -1,9 +1,11 @@
--- An event body's foot on the nav grid (the Cursed Totem, the treasure hunt's mounds, the meteor shower's crystals): a
+-- A body's foot on the nav grid (the Cursed Totem, the treasure hunt's mounds, the meteor shower's crystals, the upgrade
+-- pod): a
 -- wall every field routes round while it stands, so the crowd walks round it instead of into it (enemiesUpdate keeps
 -- monsters off a body's width, which a field running through it jams them against). Blocked is one flag a node, not a
 -- count: a node another wall already holds is left to that wall (whose removal clears it).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local NavService = require(script.Parent.Parent.NavService)
+local ServerScriptService = game:GetService("ServerScriptService")
+local NavService = require(ServerScriptService.Server.Services.NavService)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)

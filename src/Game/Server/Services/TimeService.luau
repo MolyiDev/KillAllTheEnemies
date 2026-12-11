@@ -13,9 +13,6 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local ServerNetworkGame = Network.Server.Game
 
 local Tune = table.freeze({
-	-- A hold drains the match to a stop over this long, and lets it run up again over this long (real seconds).
-	HOLD_SECONDS = 0.8,
-	RELEASE_SECONDS = 0.5,
 	-- A beat of slow motion: down to this share of the speed in SLOW_IN, held SLOW_HOLD, back over SLOW_OUT (real
 	-- seconds). The match runs about 0.7 s of game time behind real time after it.
 	SLOW_SCALE = 0.25,
@@ -47,14 +44,6 @@ end
 function TimeService.SetEnemiesPaused(isPaused: boolean)
 	TimeCore.SetEnemiesPaused(isPaused)
 	sync(0)
-end
-
--- Eases the whole match to a stop, or back to the scale it was asked for (UpgradesService, while everybody picks).
-function TimeService.SetHeld(isHeld: boolean)
-	if TimeCore.IsHeld == isHeld then return end
-	local seconds = if isHeld then Tune.HOLD_SECONDS else Tune.RELEASE_SECONDS
-	TimeCore.SetHeld(isHeld, seconds)
-	sync(seconds)
 end
 
 -- Stops the whole match at once for a boss's intro, or lets it go at once (BossIntroService).

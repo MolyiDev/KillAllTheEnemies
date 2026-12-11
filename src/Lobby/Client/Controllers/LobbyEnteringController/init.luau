@@ -23,6 +23,9 @@ local Squad = require(script.Squad)
 local Stage = require(script.Stage)
 local Stats = require(script.Stats)
 local Types = require(script.Types)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local fitBodyAsync = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBodyAsync)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -125,7 +128,8 @@ local function clearAvatars()
 end
 
 -- Builds `member`'s avatar as it spawns (GlobalServer.Utils.loadCharacter), or the default avatar for an account that
--- has none (Studio's test players). Yields on the web, so spawned.
+-- has none (Studio's test players), at their class's size and in the looks they wore in the run, as the classes
+-- screen's stage dresses one (classAvatar). Yields on the web, so spawned.
 local function loadAvatar(member: Types.TMember, shownGeneration: number)
 	local fetched, description = false, nil
 	if member.UserId > 0 then
@@ -158,6 +162,14 @@ local function loadAvatar(member: Types.TMember, shownGeneration: number)
 		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
 	end
 
+	local class = DataCore.Classes.ById[member.ClassId]
+	if class then
+		local bare = model
+		model = classAvatar.Dress(bare, class)
+		bare:Destroy()
+		if member.Dress then classAvatar.PutOn(model, member.Dress) end
+	end
+
 	vide.batch(function()
 		member.Avatar(model)
 		member.LoadedAt(os.clock())
@@ -176,6 +188,7 @@ local function show(record: TProfile.TMatchRecord)
 			Name = entry.Name,
 			ClassId = entry.ClassId,
 			Kills = entry.Kills,
+			Dress = if entry.Dress then (EquipmentCore.UnpackDress(entry.Dress, 1)) else nil,
 			IsMvp = index == mvp,
 			Slot = slots[index],
 			Order = turns[index],

@@ -4029,3 +4029,48 @@ Open: not seen in a match's lighting or played (filmed offline only), and **sile
 (Architecture.md, "The meteor shower") and want a sound round. The meteor's model went in on 2026-12-10 (Models.md 79),
 filmed in `preview/land`, `land_slow` and `shower`, and checked in a playtest's client (templates found, plates opened and
 thrown); a whole shower not yet played with it.
+
+## 88. Kill All The Monsters: the upgrade pod, dropped from orbit on fire, landing in a crater and opening on the cards (built 2026-12-11)
+
+The user: "Make the pod upgrades to replace the upgrade cards ... It should look like this one:
+https://www.youtube.com/watch?v=MPoLAouE7ko from 0:06 to 0:18 adapted to what we want and in our style. The model is
+not done right now so make one with parts. Make sure its the most satisfying and juicier it can be. You can look the
+vfx of the crystal rain for this one because its first part its like a meteor." The reference ("Drop Pod From Orbit"):
+a square pod nose-first behind a burning heat shield, shock rings in the air round it, a long trail of fire turning to
+black smoke, the floor glowing before it hits, a dirt blast, a ring along the floor, a spray of blocks and a crater whose
+rim tips outward; then steam, its panels lighting cyan one by one, side ramps folding down and its front opening on the
+loot. `Client/Utils/upgradePodShow` draws it (driven by `UpgradePickController`), `upgradePodPieces` is the pod of
+Parts, `upgradePodFx` its own effects; its fall and landing are the meteor's (section 87, `meteorFx`). Films in
+`Assets/effects/upgradepod/preview/` (`preview.sh`: `full`, `land`, `land_slow`, `open`, `pick`, `die`, through the real
+modules, the cards drawn by rur: set `ROR_RUR`).
+
+- **The pod of Parts** (until its model, Models.md 81, is picked and uploaded): a studded navy plinth, four dark pillars each with a cyan strip in
+  four segments on its two outer sides, a dark core, a navy cap with a gold band, a stepped crown and a gold Neon
+  beacon; a stepped heat shield under it; two vents a side; four white doors with a gold band, a slit window lit in its
+  card's rarity (what is inside shows before it opens) and gold chevrons inside, hinged at the foot and folding down
+  97 degrees into ramps. Behind each door a bay lit low in its card's rarity, a pad and a light standing up out of it
+  (Rare and up). The reroll's bay holds the Dice Cup's own die (the user, 2026-12-11: "Use the dice of the dice cup"),
+  squared and grown to 2.3 studs, tumbling over two ways in a gold-lit bay. Every piece rides one heart on a Weld; doors
+  and bay items on Motor6Ds moved by `Transform`.
+- **Its zone**: a gold flat warning (the players' look: it is a gift, not a blow) filling over its 2.6 s.
+- **Its fall**: seen for its last 2.4 s down 340 studs at 48 degrees from behind its reroll face, shield first, turning
+  0.6 of a turn square to its yaw, steady; the meteor's carrier (fire, black smoke left hanging, sparks, ribbon) at its
+  shield, its own blaze of orange puffs round the shield (pale only at their birth: white puffs stacked additively
+  burned the whole shield white in the first film) and a faint fire-coloured square shock ring across its path every
+  0.15 s (the first take's big white frames read as signs).
+- **Its landing**: `meteorFx.Land` at 11 studs (the statue's slam in fire, fireball, rays, dust ring, smoke column,
+  thrown rock and a crater of dark slabs standing 14 s), a steam burst out of its vents, a 2.4 shake and a 5 degree lens
+  punch near; it drives 1.6 studs in and springs back, rocking. Its shield goes under the floor.
+- **Down**: hot (shield and vents orange, never past a touch of pale: brighter Neon blooms white), embers and steam
+  while hot, cooling over its 12 hot seconds to a hiss of steam; its strips light a level every 0.17 s with sparks at
+  each pillar and a rising tick, then a cyan flash at the beacon, bars and a cyan floor ring (kept to 19 studs: 32
+  painted a blue square over the floor); the doors slam down 0.1 s apart with dust and grit; each card sweeps up out of
+  its bay on a spring face down, turning over onto its face, with glints in its rarity.
+- **A pick**: the card itself flies into its taker on an arc, shrinking and turning, a streak in its rarity behind it
+  (kept thin and its own colour: a white head burned a swoosh across the screen near the camera), and the level-up on
+  the body (section 39); a teammate's pick is an orb. The next hand's cards sink and come up again; a redeal spins them
+  three turns like reels (the new card swapped in behind its back on the last) and tumbles the die; cooled, the hot cards flash and drop a rarity. Shut, it lifts off on the
+  meteor's fire with steam and a dust ring, leaving its smoke.
+- **Sounds**: the shower's, the hunt's chest and the spitter's hiss for now (`MeteorWarn`, `MeteorFall`, `MeteorLand`,
+  `CrystalTick`, `CrystalGrow`, `HuntChestOpen`, `SpitterHiss`) with the cards' own UI cues; its own set is a sound
+  round still to do.

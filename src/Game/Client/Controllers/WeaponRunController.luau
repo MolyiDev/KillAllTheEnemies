@@ -120,9 +120,9 @@ WeaponRunController.OnSelfCharacterRemoving = function()
 end :: TCharacterEvents.OnCharacterRemoving
 
 WeaponRunController.OnStart = function()
-	-- The server takes no shot from a picker or a stopped match: a trigger held into the pick draws none either.
+	-- The server takes no shot in a stopped match: a trigger held into it draws none either.
 	WeaponController.CanFire = function(): boolean
-		return not UpgradePickController.IsPicking and not TimeCore.IsPaused
+		return not TimeCore.IsPaused
 	end
 	WeaponController.GetFireRateBonus = function(): number
 		return UpgradePickController.GetStat(EUpgradesIds.FireRate) + wornEquipment.StatOf("FireRate")

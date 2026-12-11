@@ -184,12 +184,13 @@ event HuntEnded {
 -- everyone.
 
 -- To everybody, as it starts and to a player who comes in while it runs: (the flat way its meteors come from, radians;
--- how many meteors; how many leave a crystal.)
+-- how many meteors; how many leave a crystal (fewer once one finds no room to come down); how many are already down,
+-- not counting the ones still falling; how many crystals were mined out; how many burst.)
 event MeteorStarted {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (f32, u8, u8)
+	data: (f32, u8, u8, u8, u8, u8)
 }
 
 -- To everybody, as a meteor is let go, and to a player who comes in: (its id, where it lands, on the floor; its

@@ -56,6 +56,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -337,9 +338,11 @@ local poseLag: TAimLag = { Way = Vector3.zero, WayVelocity = Vector3.zero, Log =
 local sweptPoint: Vector3? = nil
 local posePoint: Vector3? = nil
 -- By bag. The player's own gun has pools of its own: SoundsCore merges a cue's repeats, and an ally's shot must never
--- swallow one of theirs.
-local soundPools: { [string]: { SoundsCore.TSoundPool } } = {}
+-- swallow one of theirs. An ally's shots are Crowd, ducked under the player's own and every moment (Sounds.md section 8,
+-- "What is heard first"); a scene's shot and a chain's hops stay on the clip's own bus.
 local ownSoundPools: { [string]: { SoundsCore.TSoundPool } } = {}
+local allySoundPools: { [string]: { SoundsCore.TSoundPool } } = {}
+local sceneSoundPools: { [string]: { SoundsCore.TSoundPool } } = {}
 local pendingSounds: { TPendingSound } = {}
 -- Each shooter's release, pushed back by every shot until the stream stops.
 local pendingReleases: { [Model]: TPendingSound } = {}
@@ -802,16 +805,29 @@ local function getMuzzle(tool: Tool): Attachment?
 	return if muzzle and muzzle:IsA("Attachment") then muzzle else nil
 end
 
-local function playSound(node: string?, position: Vector3, isOwn: boolean)
+local function playPooled(
+	cache: { [string]: { SoundsCore.TSoundPool } },
+	node: string?,
+	position: Vector3,
+	bus: string?
+)
 	if not node then return end
-	local cache = if isOwn then ownSoundPools else soundPools
 	local pools = cache[node]
 	if not pools then
-		pools = SoundsCore.CreateVariantPools(SOUND_GROUP, node, Tune.SOUND_VOICES)
+		pools = SoundsCore.CreateVariantPools(SOUND_GROUP, node, Tune.SOUND_VOICES, bus)
 		cache[node] = pools
 	end
 
 	SoundsCore.PlayPooledRandom(pools, position)
+end
+
+-- A shooter's live shot: the player's own, or an ally's.
+local function playSound(node: string?, position: Vector3, isOwn: boolean)
+	if isOwn then
+		playPooled(ownSoundPools, node, position)
+	else
+		playPooled(allySoundPools, node, position, ESoundGroups.Crowd)
+	end
 end
 
 local function flash(muzzle: Attachment, isClose: boolean)
@@ -866,7 +882,7 @@ end
 -- escaped); a player's own shots are drawn by the trigger and the server's word.
 function WeaponController.ShowShot(gun: TData.TGun, muzzle: Attachment, to: Vector3, bossHit: EnemyImpacts.TBossHit?)
 	local from = muzzle.WorldPosition
-	playSound(gun.Sound, from, false)
+	playPooled(sceneSoundPools, gun.Sound, from)
 	muzzleFlash(gun, muzzle, false)
 	if freezeFx.IsFreeze(gun) and freezeFx.Shot(nil, muzzle, from, to, nil, nil, bossHit ~= nil, false) then return end
 	if gunFx.Shot(gunFx.KitFor(gun), from, to, nil, bossHit ~= nil, false, bossHit) then return end
@@ -1272,7 +1288,7 @@ end
 
 -- A chain's jump drawn (lightningFx.OnHop): pooled as a shot is, four in 0.2 s every cast.
 local function chainHopped(at: Vector3, sound: string?)
-	playSound(sound, at, false)
+	playPooled(sceneSoundPools, sound, at)
 end
 
 local function stepEffects(now: number)

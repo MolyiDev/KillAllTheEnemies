@@ -241,6 +241,8 @@ Icons.Pictures = table.freeze({
 	PrismCore = table.freeze({ Image = "rbxassetid://94232189428806", Offset = Vector2.new(256, 768) }),
 	DirtPile = table.freeze({ Image = "rbxassetid://94232189428806", Offset = Vector2.new(512, 768) }),
 	TreasureChest = table.freeze({ Image = "rbxassetid://94232189428806", Offset = Vector2.new(768, 768) }),
+	Meteor = table.freeze({ Image = "rbxassetid://74416631444330", Offset = Vector2.new(0, 0) }),
+	MeteorCrystal = table.freeze({ Image = "rbxassetid://74416631444330", Offset = Vector2.new(256, 0) }),
 })
 -- END Pictures
 

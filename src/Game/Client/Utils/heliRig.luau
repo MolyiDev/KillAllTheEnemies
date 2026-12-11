@@ -13,10 +13,18 @@
 -- is authored lowered: open swings it down until its end rests on the pad with the extension part way out, shut swings
 -- it up over the rear. Each rotor is three blade models of one name, spun about the circle their middles lie on.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local Workspace = game:GetService("Workspace")
 -- Through the running PlayerScripts copy: the StarterPlayer one loads a second GraphicsQualityController.
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local HeliCore = require(ReplicatedStorage.Shared.Core.HeliCore)
+local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
+
+-- Its sounds are made here, not cloned from the bank, so they take their buses themselves: a Sound with none plays
+-- straight to the output, past the volume settings and the duck. Looked up here rather than through SoundsCore, which
+-- waits for the bank the offline films do not mount.
+local effectsBus = SoundService:FindFirstChild(ESoundGroups.Effects)
+local focusBus = if effectsBus then effectsBus:FindFirstChild(ESoundGroups.Focus) else nil
 
 local Tune = table.freeze({
 	-- Each nacelle: its engine model, its blade models and the way they turn, and the line it tilts about (a point on
@@ -60,11 +68,12 @@ local Tune = table.freeze({
 	-- Rotor wash a second at full power on the ground, none from WASH_HEIGHT up.
 	WASH_RATE = 50,
 	WASH_HEIGHT = 45,
-	-- The delivered scenes' sounds.
+	-- The delivered scenes' sounds. The rotor is the scene's bed: -16 in game near it (Sounds.md section 3), under the
+	-- scene's cues; at 1.3 and on no bus it was -3.9, as loud as the nuke the whole scene (2026-12-11).
 	ROTOR_SOUND = "rbxassetid://9073648220",
 	WIND_SOUND = "rbxassetid://5113213873",
 	HYDRAULIC_SOUND = "rbxassetid://99638529575397",
-	ROTOR_VOLUME = 1.3,
+	ROTOR_VOLUME = 0.32,
 	WIND_VOLUME = 0.35,
 	HYDRAULIC_VOLUME = 0.9,
 	-- The rotors' note sags while the nacelles swing (the blades bite the air sideways): this much at a full tilt a
@@ -156,10 +165,13 @@ local function dust(parent: Instance, at: Vector3, size: Vector3, speed: number)
 	return emitter
 end
 
+-- A loop is a bed on Effects; a one-shot is a moment, on Focus (Sounds.md section 8, "What is heard first").
 local function sound(id: string, parent: Instance, isLooped: boolean): Sound
 	local made = Instance.new("Sound")
 	made.SoundId = id
 	made.Looped = isLooped
+	local bus = if isLooped then effectsBus else focusBus
+	if bus and bus:IsA("SoundGroup") then made.SoundGroup = bus end
 	made.Volume = 0
 	made.RollOffMode = Enum.RollOffMode.InverseTapered
 	made.RollOffMinDistance = 40

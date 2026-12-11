@@ -209,8 +209,8 @@ export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown:
 export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
-export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number }
-export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }
+export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? }
+export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }
 export type Server_Quests_QuestBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
@@ -576,7 +576,7 @@ function SerdesFunctions.Server_Spins_WriteEVENT_Landed(Value: { number }): ()
 	-- END ARRAY
 end
 
-function SerdesFunctions.Server_Results_WriteEVENT_Show(Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }): ()
+function SerdesFunctions.Server_Results_WriteEVENT_Show(Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }): ()
 	-- Allocate BLOCK: 45 bytes
 	local BLOCK_START = Allocate(45)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 20)
@@ -609,8 +609,8 @@ function SerdesFunctions.Server_Results_WriteEVENT_Show(Value: { MapName: string
 	buffer.writef32(SendBuffer, BLOCK_START + 39, Value.XpBosses)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 43, #Value.Squad)
-		-- Allocate BLOCK: 15 bytes
-	local ARRAY_START_1 = Allocate(15 * #Value.Squad)
+		-- Allocate BLOCK: 16 bytes
+	local ARRAY_START_1 = Allocate(16 * #Value.Squad)
 	for Index = 1, #Value.Squad do
 		local Item_1 = Value.Squad[Index]
 		-- Allocate 8
@@ -632,6 +632,26 @@ function SerdesFunctions.Server_Results_WriteEVENT_Show(Value: { MapName: string
 		local OPERATION_OFFSET_3 = ARRAY_START_1
 		ARRAY_START_1 += 4
 		buffer.writeu32(SendBuffer, OPERATION_OFFSET_3, Item_1.Kills)
+		-- Allocate 1
+		local OPERATION_OFFSET_4 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_4, Item_1.Dress ~= nil and 1 or 0)
+		if Item_1.Dress ~= nil then
+			-- Allocate BLOCK: 2 bytes
+			local BLOCK_START = Allocate(2)
+			-- START ARRAY
+			buffer.writeu16(SendBuffer, BLOCK_START + 0, #Item_1.Dress)
+				-- Allocate BLOCK: 1 bytes
+			local ARRAY_START_3 = Allocate(1 * #Item_1.Dress)
+			for Index = 1, #Item_1.Dress do
+				local Item_3 = Item_1.Dress[Index]
+				-- Allocate 1
+				local OPERATION_OFFSET_0 = ARRAY_START_3
+				ARRAY_START_3 += 1
+				buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_3)
+			end
+			-- END ARRAY
+		end
 	end
 	-- END ARRAY
 end
@@ -3823,12 +3843,12 @@ local Returns = table.freeze({
 		},
 		Results = {
 			Show = {
-				Fire = function(Player: Player, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }): ()
+				Fire = function(Player: Player, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }): ()
 					Load(PlayersMap[Player])
 					SerdesFunctions.Server_Results_WriteEVENT_Show(Value)
 					PlayersMap[Player] = Save()
 				end,
-				FireAll = function(Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }): ()
+				FireAll = function(Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }): ()
 					Load()
 					SerdesFunctions.Server_Results_WriteEVENT_Show(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
@@ -3840,7 +3860,7 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireList = function(List: {Player}, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }): ()
+				FireList = function(List: {Player}, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }): ()
 					Load()
 					SerdesFunctions.Server_Results_WriteEVENT_Show(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances
@@ -3852,7 +3872,7 @@ local Returns = table.freeze({
 						PlayersMap[Player] = Save()
 					end
 				end,
-				FireExcept = function(Except: Player, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number } } }): ()
+				FireExcept = function(Except: Player, Value: { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }): ()
 					Load()
 					SerdesFunctions.Server_Results_WriteEVENT_Show(Value)
 					local Buffer, Size, Instances = SendBuffer, SendCursor, SendInstances

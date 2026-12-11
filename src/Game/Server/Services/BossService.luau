@@ -53,10 +53,9 @@ local BossQuery =
 		:query(Components.Position, Components.Yaw, Components.CurrentHealth, Components.MaxHealth, Components.Data)
 		:with(Tags.Boss)
 		:cached()
--- Who a boss goes for: standing, and not picking an upgrade.
+-- Who a boss goes for: standing.
 local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Humanoid, Components.InstanceId)
 	:with(Tags.Character, Tags.Alive)
-	:without(Tags.Picking)
 	:cached()
 
 local Tune = table.freeze({
@@ -1241,7 +1240,7 @@ end
 -- Where a character a dive is after stands, while they are still a target (CharactersQuery's terms).
 local function feetOf(characterEntity: any): vector?
 	if not characterEntity or not World:contains(characterEntity) then return nil end
-	if not World:has(characterEntity, Tags.Alive) or World:has(characterEntity, Tags.Picking) then return nil end
+	if not World:has(characterEntity, Tags.Alive) then return nil end
 	local rootPart = World:get(characterEntity, Components.HumanoidRootPart)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
 	if not rootPart or not humanoid then return nil end

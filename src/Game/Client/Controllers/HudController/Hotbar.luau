@@ -14,6 +14,7 @@ local HealthBar = require(script.Parent.HealthBar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -143,14 +144,19 @@ end
 
 -- ============================== The gun's slot ==============================
 
--- The held gun side on, barrel to the right. The Tool's Handle faces out of the barrel with its up the gun's
--- (buildGunTool), so it gives the axes.
+local function lookOf(gun: TData.TGun): number
+	if not gun.Skin or not gun.Skins then return 0 end
+	for look, skin in gun.Skins do
+		if skin.Name == gun.Skin then return look end
+	end
+
+	return 0
+end
+
+-- The held gun's picture, in the look it is held in.
 local function heldPicture(state: Types.THudState): GunPicture.TPicture?
-	local held = state.GunModel()
-	local handle = if held and held.Parent then held.Parent:FindFirstChild("Handle") :: BasePart? else nil
-	if not held or not handle then return nil end
-	local frame = handle.CFrame
-	return { Model = held, Origin = frame.Position, Barrel = frame.LookVector, Up = frame.UpVector }
+	local held = state.Gun()
+	return if held then GunPicture.FromGun(held.Id, lookOf(held)) else nil
 end
 
 -- A white frame standing `outset` off the slot's edge, as he drew round the slot in hand. `props` are the frame's
@@ -205,7 +211,7 @@ local function gunSlot(state: Types.THudState): Frame
 
 	-- 0 out of the row, 1 in it, past 1 for a moment on the way in.
 	local presence = Hand.Spring(function(): number
-		return if state.GunModel() ~= nil or isAwaiting() then 1 else 0
+		return if state.Gun() ~= nil or isAwaiting() then 1 else 0
 	end, Arrive.PERIOD, Arrive.DAMPING)
 
 	-- 0 to 1 over `seconds` from the landing; 0 while the gun is in the air, 1 at rest.
@@ -320,7 +326,7 @@ local function shoulders(state: Types.THudState): { Frame }
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = Hotbar.GUN_SLOT + UDim2.fromOffset(side * reach, 0),
 			Visible = function()
-				return Pad.IsActive() and state.GunModel() ~= nil
+				return Pad.IsActive() and state.Gun() ~= nil
 			end,
 		})
 	end

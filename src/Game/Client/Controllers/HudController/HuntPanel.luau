@@ -1,65 +1,31 @@
 -- The treasure hunt's panel (TreasureHuntController.Bar, fed by HudController's updateHunt): the hunt has no bar of its
 -- own (the user, 2026-12-10: "no need to have a healthbar on this one, just a custom announcement with the piles of dirt
--- that are left and the timer"), so its banner stays up for the whole hunt in the banners' place under the wave plate.
--- It lands as a banner does, and holds a chest for each one buried (lit as it is dug out), the dirt piles still to dig
--- and the time left; at the end it stamps how it went and leaves, the closing banner landing where it stood. Built
--- from the banner's panel, fonts and motion (Announce).
+-- that are left and the timer"), so its panel (EventPanel) stays up for the whole hunt. It holds a chest for each one
+-- buried (lit as it is dug out), the dirt piles still to dig and the time left, and at the end stamps how it went.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Lerp = Motion.Lerp
+local Shared = EventPanel.Layout
 
--- In px at 1080: how far under the strip it stands (Announce's), its size, and its pieces from its left edge.
+-- In px at 1080: a chest each, this big, this far apart, from the name's left edge, on the row's middle.
 local Layout = table.freeze({
-	GAP = 24,
-	BRACKETS = 6,
-	WIDTH = 620,
-	HEIGHT = 96,
-	-- Room round it inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
-	MARGIN = 64,
-	GLYPH = Vector2.new(50, 48),
-	PICTURE_SIZE = 62,
-	TEXT_LEFT = 96,
-	NAME_TOP = 13,
-	NAME_SIZE = 20,
-	-- A chest each: this big, this far apart, from TEXT_LEFT; the row's middle this far down.
 	CHEST = 36,
 	CHEST_STEP = 42,
-	CHESTS_MIDDLE = 62,
-	-- The word that takes the chests' place at the end.
-	WORD_SIZE = 32,
-	-- Two columns at the right end, each behind a divider: the piles and the time.
-	COLUMN = 132,
-	COUNT_TOP = 12,
-	COUNT_SIZE = 38,
-	COUNT_ICON = 34,
-	LABEL_TOP = 58,
-	LABEL_SIZE = 18,
 })
 
 local Timing = table.freeze({
-	-- Its landing, as a banner's (Announce): a little large and settling, born white, one ring, the glyph punched in,
-	-- a light across it once settled.
-	IN = 0.22,
-	IN_SCALE = 1.2,
-	FLASH = 0.32,
-	RING = 0.5,
-	RING_GROWTH = 44,
-	GLYPH = 0.38,
-	GLYPH_SCALE = 1.7,
-	SHEEN_DELAY = 0.3,
-	SHEEN = 0.7,
 	-- A chest found: its own picture punched in from this big and lit, a ring thrown off it, the panel's face
 	-- flashing gold and the glyph punched again.
 	FOUND = 0.45,
@@ -74,12 +40,6 @@ local Timing = table.freeze({
 	HURRY_SECONDS = 10,
 	TICK = 0.3,
 	TICK_SCALE = 0.22,
-	-- Over: its word stamped in over the chests and held, then it leaves a little small.
-	STAMP = 0.3,
-	STAMP_SCALE = 1.6,
-	HOLD = 1.4,
-	OUT = 0.28,
-	OUT_SCALE = 0.94,
 })
 
 local HURRY = Theme.Color.HealthLow
@@ -89,42 +49,9 @@ local BURIED_CHEST = Color3.fromRGB(128, 120, 160)
 local HuntPanel = {}
 
 -- How long it stays after the hunt's end: the closing banner lands as it goes.
-HuntPanel.LEAVE_SECONDS = Timing.HOLD + Timing.OUT
+HuntPanel.LEAVE_SECONDS = EventPanel.LEAVE_SECONDS
 -- How long each gesture runs, for the HUD's clock.
-HuntPanel.MOTION_SECONDS = math.max(Timing.SHEEN_DELAY + Timing.SHEEN, Timing.FOUND_RING)
-
-local function column(index: number, props: { [any]: any }): Frame
-	return create("Frame")({
-		Name = "Column" .. index,
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -Layout.COLUMN * (2 - index), 0, 0),
-		Size = UDim2.new(0, Layout.COLUMN, 1, 0),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		create("Frame")({
-			Name = "Divider",
-			Position = UDim2.fromOffset(0, 16),
-			Size = UDim2.new(0, 2, 1, -32),
-			BackgroundColor3 = Palette.Gold,
-			BackgroundTransparency = 0.6,
-			BorderSizePixel = 0,
-		}),
-		props,
-	})
-end
-
-local function label(text: string): TextLabel
-	return create("TextLabel")({
-		Name = "Label",
-		Position = UDim2.fromOffset(2, Layout.LABEL_TOP),
-		Size = UDim2.new(1, -2, 0, Layout.LABEL_SIZE),
-		BackgroundTransparency = 1,
-		FontFace = Font.DisplayBold,
-		TextSize = Layout.LABEL_SIZE,
-		TextColor3 = Palette.Lavender,
-		Text = text,
-	})
-end
+HuntPanel.MOTION_SECONDS = math.max(EventPanel.LANDING_SECONDS, Timing.FOUND_RING)
 
 -- "1:24" from whole seconds.
 local function clockText(seconds: number): string
@@ -140,35 +67,13 @@ function HuntPanel.Build(
 	clearOfSquare: () -> number
 ): (Frame, () -> number)
 	local hunt = state.Hunt
-	-- Seconds since it landed, held once its motions are done so nothing below is worked out again each frame.
-	local elapsed = derive(function(): number
-		return math.min(state.Now() - hunt.At(), Timing.SHEEN_DELAY + Timing.SHEEN)
-	end)
-	-- Seconds since it ended (negative while it runs).
-	local ended = derive(function(): number
-		local endedAt = hunt.EndedAt()
-		if endedAt < hunt.At() then return -1 end
-		return math.min(state.Now() - endedAt, HuntPanel.LEAVE_SECONDS)
-	end)
-	-- Off over the results, as the wave plate is: the run has ended under it.
-	local isShown = derive(function(): boolean
-		if state.Phase() == "Ended" then return false end
-		return hunt.At() > -math.huge and state.Now() >= hunt.At() and ended() < HuntPanel.LEAVE_SECONDS
-	end)
-	local isOver = function(): boolean
-		return ended() >= 0
-	end
+	local clocks = EventPanel.Clocks(state, hunt.At, hunt.EndedAt)
+	local isOver = clocks.IsOver
 	local isFound = function(): boolean
 		return hunt.Outcome() == 0
 	end
 	local accent = function(): Color3
 		return if isOver() and not isFound() then Palette.Grey else Palette.Gold
-	end
-	local top = function(): number
-		return math.round(math.max(barBottom() + Layout.GAP, clearOfSquare() + Layout.BRACKETS))
-	end
-	local below = function(): number
-		return if isShown() then top() + Layout.HEIGHT + Layout.BRACKETS else barBottom()
 	end
 	-- Each gesture's age, held at its end: derived, so a gesture done reads one value and its bindings stop.
 	local foundAge = derive(function(): number
@@ -190,10 +95,8 @@ function HuntPanel.Build(
 		local isNewest = function(): boolean
 			return index == hunt.Found()
 		end
-		local middle = UDim2.fromOffset(
-			Layout.TEXT_LEFT + (index - 1) * Layout.CHEST_STEP + Layout.CHEST / 2,
-			Layout.CHESTS_MIDDLE
-		)
+		local middle =
+			UDim2.fromOffset(Shared.TEXT_LEFT + (index - 1) * Layout.CHEST_STEP + Layout.CHEST / 2, Shared.ROW_MIDDLE)
 		chests[index] = create("Frame")({
 			Name = "Chest" .. index,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -248,31 +151,16 @@ function HuntPanel.Build(
 		})
 	end
 
-	local piles = column(1, {
-		create("Frame")({
-			Name = "Count",
-			Position = UDim2.fromOffset(2, Layout.COUNT_TOP),
-			Size = UDim2.new(1, -2, 0, Layout.COUNT_SIZE),
-			BackgroundTransparency = 1,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 4),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
+	local piles = EventPanel.Column(1, {
+		EventPanel.Count(
 			Components.Picture(EIcons.DirtPile, {
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.COUNT_ICON),
+				Size = Components.PictureBox(Shared.COUNT_ICON),
 			}),
-			create("TextLabel")({
+			EventPanel.Number({
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.COUNT_SIZE),
+				Size = UDim2.fromOffset(0, Shared.COUNT_SIZE),
 				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = Layout.COUNT_SIZE,
-				AutoLocalize = false,
 				TextColor3 = function()
 					local k = Motion.Fade(dugAge(), 0, Timing.DUG)
 					return Palette.Gold:Lerp(Palette.White, k)
@@ -286,23 +174,19 @@ function HuntPanel.Build(
 						return 1 + Timing.DUG_SCALE * Motion.Bump(p)
 					end,
 				}),
-			}),
-		}),
-		label("PILES LEFT"),
+			})
+		),
+		EventPanel.Label("PILES LEFT"),
 	})
 
 	local isHurry = function(): boolean
 		return hunt.Seconds() <= Timing.HURRY_SECONDS and not isOver()
 	end
-	local time = column(2, {
-		create("TextLabel")({
+	local time = EventPanel.Column(2, {
+		EventPanel.Number({
 			Name = "Seconds",
-			Position = UDim2.fromOffset(2, Layout.COUNT_TOP),
-			Size = UDim2.new(1, -2, 0, Layout.COUNT_SIZE),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.COUNT_SIZE,
-			AutoLocalize = false,
+			Position = UDim2.fromOffset(2, Shared.COUNT_TOP),
+			Size = UDim2.new(1, -2, 0, Shared.COUNT_SIZE),
 			TextColor3 = function()
 				return if isHurry() then HURRY else Palette.White
 			end,
@@ -317,145 +201,31 @@ function HuntPanel.Build(
 				end,
 			}),
 		}),
-		label("TIME LEFT"),
+		EventPanel.Label("TIME LEFT"),
 	})
 
-	local panel = create("Frame")({
+	return EventPanel.Build({
 		Name = "HuntPanel",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = function()
-			return UDim2.new(0.5, 0, 0, top())
+		BarBottom = barBottom,
+		ClearOfSquare = clearOfSquare,
+		Picture = EIcons.TreasureChest,
+		Title = "TREASURE HUNT",
+		Accent = accent,
+		Word = function()
+			return if isFound() then "ALL FOUND!" else "TIME UP"
 		end,
-		Size = UDim2.fromOffset(Layout.WIDTH, Layout.HEIGHT),
-		BackgroundTransparency = 1,
-		ZIndex = 6,
-		Visible = isShown,
-		create("UIScale")({
-			Scale = function()
-				local arriving = Lerp(Timing.IN_SCALE, 1, Motion.Decelerate(Progress(elapsed(), 0, Timing.IN)))
-				local leaving = Lerp(1, Timing.OUT_SCALE, Motion.Accelerate(Progress(ended(), Timing.HOLD, Timing.OUT)))
-				return arriving * leaving
-			end,
-		}),
-		create("Frame")({
-			Name = "Ring",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			BackgroundTransparency = 1,
-			Size = function()
-				local grown = math.round(Timing.RING_GROWTH * Motion.Out(Progress(elapsed(), 0, Timing.RING)))
-				return UDim2.new(1, grown * 2, 1, grown * 2)
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 5) }),
-			create("UIStroke")({
-				Thickness = 2,
-				Color = accent,
-				Transparency = function()
-					return 1 - 0.9 * Motion.Fade(elapsed(), 0, Timing.RING)
-				end,
-			}),
-		}),
-		create("CanvasGroup")({
-			Name = "Banner",
-			Position = UDim2.fromOffset(-Layout.MARGIN, -Layout.MARGIN),
-			Size = UDim2.new(1, Layout.MARGIN * 2, 1, Layout.MARGIN * 2),
-			BackgroundTransparency = 1,
-			GroupTransparency = function()
-				return Motion.Accelerate(Progress(ended(), Timing.HOLD, Timing.OUT))
-			end,
-			Components.Panel({
-				Stroke = accent,
-				Glow = accent,
-				GlowTransparency = 0.45,
-				Brackets = true,
-				HasInsetLine = false,
-			}, {
-				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
-				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
-				Components.Picture(EIcons.TreasureChest, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.GLYPH.X, Layout.GLYPH.Y),
-					Size = Components.PictureBox(Layout.PICTURE_SIZE),
-					ZIndex = 2,
-					create("UIScale")({
-						Scale = function()
-							local landing =
-								Lerp(Timing.GLYPH_SCALE, 1, Motion.OutBack(Progress(elapsed(), 0, Timing.GLYPH)))
-							local found = 1 + 0.35 * Motion.Bump(Progress(foundAge(), 0, Timing.FOUND))
-							return landing * found
-						end,
-					}),
-				}),
-				create("TextLabel")({
-					Name = "Title",
-					Position = UDim2.fromOffset(Layout.TEXT_LEFT, Layout.NAME_TOP),
-					Size = UDim2.fromOffset(Layout.WIDTH - Layout.TEXT_LEFT - Layout.COLUMN * 2 - 8, Layout.NAME_SIZE),
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.NAME_SIZE,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextColor3 = accent,
-					Text = "TREASURE HUNT",
-					ZIndex = 2,
-				}),
-				chests,
-				create("TextLabel")({
-					Name = "Word",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(Layout.TEXT_LEFT, Layout.CHESTS_MIDDLE),
-					Size = UDim2.fromOffset(Layout.WIDTH - Layout.TEXT_LEFT - Layout.COLUMN * 2 - 8, Layout.WORD_SIZE),
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.WORD_SIZE,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextColor3 = function()
-						return if isFound() then Palette.White else Palette.Grey
-					end,
-					Text = function()
-						return if isFound() then "ALL FOUND!" else "TIME UP"
-					end,
-					ZIndex = 3,
-					Visible = isOver,
-					create("UIScale")({
-						Scale = function()
-							return Lerp(Timing.STAMP_SCALE, 1, Motion.Decelerate(Progress(ended(), 0, Timing.STAMP)))
-						end,
-					}),
-				}),
-				piles,
-				time,
-				-- Born white, and flashed gold as a chest is found or it ends.
-				create("Frame")({
-					Name = "Flash",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundColor3 = function()
-						return if elapsed() < Timing.FLASH then Palette.White else accent()
-					end,
-					BorderSizePixel = 0,
-					ZIndex = 4,
-					BackgroundTransparency = function()
-						local landing = Motion.Fade(elapsed(), 0, Timing.FLASH)
-						local found = Motion.Fade(foundAge(), 0, Timing.FOUND_FLASH)
-						local over = if isOver() then Motion.Fade(ended(), 0, Timing.FOUND_FLASH) else 0
-						return 1 - math.max(0.95 * landing * landing, 0.4 * found * found, 0.5 * over * over)
-					end,
-					create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-				}),
-				create("Frame")({
-					Name = "SheenWindow",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ClipsDescendants = true,
-					ZIndex = 3,
-					Components.Sheen(function()
-						return Progress(elapsed(), Timing.SHEEN_DELAY, Timing.SHEEN)
-					end, 3),
-				}),
-			}),
-		}),
-	})
-
-	return panel, below
+		WordColor = function()
+			return if isFound() then Palette.White else Palette.Grey
+		end,
+		GlyphScale = function()
+			return 1 + 0.35 * Motion.Bump(Progress(foundAge(), 0, Timing.FOUND))
+		end,
+		Flash = function()
+			local found = Motion.Fade(foundAge(), 0, Timing.FOUND_FLASH)
+			return 0.4 * found * found
+		end,
+		Children = { chests, piles, time },
+	}, clocks)
 end
 
 return HuntPanel

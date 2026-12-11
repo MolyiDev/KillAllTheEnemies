@@ -49,7 +49,7 @@ local MEGA_EVERY = DiceCore.Tune.MEGA_EVERY
 
 -- How each die's faces are turned in its mesh (make_dicecup.py's DICE and DIE_FACES, turned as Blockbench turns a
 -- cube): the cube's east, up and south in the part's space, and the way out of the cube each face looks.
-local CUBES = table.freeze({
+local CUBES: { [string]: CFrame } = table.freeze({
 	Die1 = CFrame.fromMatrix(
 		Vector3.zero,
 		Vector3.new(0.8325, -0.4806, -0.2756),
@@ -63,6 +63,8 @@ local CUBES = table.freeze({
 		Vector3.new(0.0535, -0.3378, 0.9397)
 	),
 })
+-- Others drawing a die of the cup (the upgrade pod's reroll face) square it by these.
+diceFx.CUBES = CUBES
 local FACES = table.freeze({
 	Die1 = table.freeze({
 		[1] = Vector3.xAxis,

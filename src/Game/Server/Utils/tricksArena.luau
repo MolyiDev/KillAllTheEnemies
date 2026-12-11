@@ -137,7 +137,7 @@ function tricksArena.Install()
 		Standing = standing,
 		CanAct = function(player: Player): boolean
 			local characterEntity = getCharacterEntityFromPlayer(player)
-			return characterEntity ~= nil and not World:has(characterEntity, Tags.Picking)
+			return characterEntity ~= nil
 		end,
 		ShotDamage = function(player: Player): number
 			local gun = WeaponService.HeldGun(player)

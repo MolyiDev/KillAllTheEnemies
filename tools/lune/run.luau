@@ -48,8 +48,9 @@ local SHARE = tonumber(process.env.SHARE) or 0.3
 assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
 local MAP = "Baseplate"
 local SEEDS = 3
--- Seconds a player takes over a hand of cards (UpgradesCore.AUTO_PICK_SECONDS at most).
-local PICK_SECONDS = 4
+-- The share of picks taken while the upgrade pod is hot (one rarity higher, UpgradesCore.RarityAt): it lands among the
+-- players, so most are. An estimate, not measured.
+local HOT_SHARE = 0.7
 -- The share of a boss fight its body can be shot and the player is shooting it: the rest is its dives, leaps and
 -- hangs, and the player running from a warning with their back to it. An estimate, not measured.
 local BOSS_UPTIME = 0.7
@@ -63,18 +64,32 @@ local GUNNER_SHARE = 1 - 56 / 120
 local REGEN_PER_SECOND = 5
 local REGEN_DELAY_SECONDS = 4
 
--- The average of UpgradesCore's rarity multipliers by its weights (kept in step with RARITY_WEIGHTS there).
-local AVERAGE_RARITY = (
-	450 * UpgradesCore.MULTIPLIERS[ERarities.Common]
-	+ 250 * UpgradesCore.MULTIPLIERS[ERarities.Uncommon]
-	+ 150 * UpgradesCore.MULTIPLIERS[ERarities.Rare]
-	+ 100 * UpgradesCore.MULTIPLIERS[ERarities.Epic]
-	+ 40 * UpgradesCore.MULTIPLIERS[ERarities.Legendary]
-	+ 10 * UpgradesCore.MULTIPLIERS[ERarities.Mythic]
-) / 1000
+-- The average of UpgradesCore's rarity multipliers by its weights (kept in step with RARITY_WEIGHTS there), each card
+-- taken HOT_SHARE of the time one rarity higher.
+local function averageOf(shift: number): number
+	local function at(rarity: number): number
+		return UpgradesCore.MULTIPLIERS[math.min(rarity + shift, ERarities.Mythic)]
+	end
+	return (
+		450 * at(ERarities.Common)
+		+ 250 * at(ERarities.Uncommon)
+		+ 150 * at(ERarities.Rare)
+		+ 100 * at(ERarities.Epic)
+		+ 40 * at(ERarities.Legendary)
+		+ 10 * at(ERarities.Mythic)
+	) / 1000
+end
+local AVERAGE_RARITY = averageOf(0) * (1 - HOT_SHARE) + averageOf(1) * HOT_SHARE
 
 local UPGRADES = DataCore.Upgrades.ById
 local UPGRADE_COUNT = #DataCore.Upgrades.All
+
+-- The cards picked before wave `round` is fought: a hand a wave, picked at the pod every UpgradesCore.WAVES_PER_POD
+-- waves (a boss's after its fall).
+local function cardsBy(round: number): number
+	local every = UpgradesCore.WAVES_PER_POD
+	return (round - 1) // every * every
+end
 
 -- What `picks` picks of a card add up to, at the average rarity.
 local function cardSum(upgradeId: number, picks: number): number
@@ -190,8 +205,7 @@ local purse = 0
 local sinceBoss = 0
 local bossRows = {}
 for round = 1, LAST_WAVE do
-	local cards = round - 1
-	local damage, rate = AVERAGE.Of(cards)
+	local damage, rate = AVERAGE.Of(cardsBy(round))
 	local step = ladder[tier]
 	local base = DataCore.Weapons.ById[step.Gun]
 	local gun = gunWith(base, damage, rate)
@@ -248,8 +262,8 @@ for round = 1, LAST_WAVE do
 		bought[#bought + 1] = ladder[tier].Label
 	end
 
-	seconds += RoundCore.PREPARE_SECONDS + waveSeconds + PICK_SECONDS
-	sinceBoss += RoundCore.PREPARE_SECONDS + waveSeconds + PICK_SECONDS
+	seconds += RoundCore.PREPARE_SECONDS + waveSeconds
+	sinceBoss += RoundCore.PREPARE_SECONDS + waveSeconds
 	print(
 		string.format(
 			"%-5d %-7d %-7.0f %-16s %2d, %-4.2f         %-7.1f %3.0f%%   %-6.0f %-11.0f %-7.0f %-7s %s",
@@ -277,7 +291,7 @@ for round = 1, LAST_WAVE do
 	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
 	local row = { Round = round, Boss = boss, Gun = held, Way = sinceBoss, Health = health, Hands = {} }
 	for index, hand in HANDS do
-		local handDamage, handRate = hand.Of(round)
+		local handDamage, handRate = hand.Of(cardsBy(round))
 		local carried = gunWith(held, handDamage, handRate)
 		local dps = carried.Damage / carried.FireInterval * Crowd.CritFactor(carried)
 		local near = dps + Worn.BossDps(SET, carried, health, true)
@@ -399,7 +413,7 @@ local builtHealth = healthUpgrades.BASE + healthUpgrades.GAIN * healthUpgrades.M
 for _, round in { 1, 5, 10, 15, 30, 45 } do
 	if round > LAST_WAVE then continue end
 	local _, damageScale = RoundCore.GetScales(round)
-	local _, _, armor = AVERAGE.Of(round - 1)
+	local _, _, armor = AVERAGE.Of(cardsBy(round))
 	local cells = {}
 	for _, enemyData in DataCore.Enemies.All do
 		if enemyData.BaseDamage <= 0 then continue end

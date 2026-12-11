@@ -394,6 +394,35 @@ export type THudState = {
 		TickAt: Source<number>,
 	},
 
+	-- The meteor shower's panel (MeteorPanel, from MeteorController.Bar): the UiClock times it landed and ended (EndedAt
+	-- before At while it runs), how it ended (-1 while it runs), its meteors and how many are down and when the last came
+	-- down, when a crystal was last mined out and last burst, the Gold this player mined from it, what it showed before
+	-- and when it last changed, and its crystals' places (how many, and each one's state as MeteorController.ESlot and
+	-- when it changed, how far it is mined and when it was last chipped, and the share of its fuse left).
+	Meteor: {
+		At: Source<number>,
+		EndedAt: Source<number>,
+		Outcome: Source<number>,
+		Meteors: Source<number>,
+		Landed: Source<number>,
+		LandedAt: Source<number>,
+		MinedAt: Source<number>,
+		LostAt: Source<number>,
+		Gold: Source<number>,
+		GoldFrom: Source<number>,
+		GoldAt: Source<number>,
+		Crystals: Source<number>,
+		Slots: {
+			{
+				State: Source<number>,
+				At: Source<number>,
+				Stage: Source<number>,
+				StepAt: Source<number>,
+				Fuse: Source<number>,
+			}
+		},
+	},
+
 	-- The Gold pack the local player last bought: its Gold and the UiClock time it arrived (Hotbar's stamp and strike,
 	-- the pack's slab in Upgrades).
 	GoldPack: {
@@ -411,9 +440,8 @@ export type THudState = {
 		Clock: Source<number>,
 	},
 
-	-- The gun in hand and the model of the Tool holding it, for its slot's picture.
+	-- The gun held in hand, in the look it is held in, for its slot's picture.
 	Gun: Source<TData.TGun?>,
-	GunModel: Source<Model?>,
 	-- A copy of the player's own avatar, for the Decoy's card: the doll is one.
 	Avatar: Source<Model?>,
 	GunAt: Source<number>,

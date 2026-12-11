@@ -411,30 +411,41 @@ end
 
 -- A type's own Hit plays positionally instead of the palette; nil back means its clip is not in the tree yet, so the
 -- palette still answers rather than silence. `heardFrom` is where the palette fades from: the body, or the camera for
--- the player's own blow, which is the answer to their shot and must not thin out with range.
-function EnemyImpacts.PlayHit(enemyData: TData.TEnemy?, position: Vector3, heardFrom: Vector3)
+-- the player's own blow, which is the answer to their shot and must not thin out with range. `volumeScale` lowers a
+-- teammate's blow under the player's own.
+function EnemyImpacts.PlayHit(enemyData: TData.TEnemy?, position: Vector3, heardFrom: Vector3, volumeScale: number?)
 	local sounds = if enemyData then enemyData.Sounds else nil
-	if sounds and sounds.Hit and SoundsCore.PlayWorldNamed(sounds.Group, sounds.Hit, position) then return end
+	if sounds and sounds.Hit and SoundsCore.PlayWorldNamed(sounds.Group, sounds.Hit, position, volumeScale) then
+		return
+	end
 
-	SoundsCore.PlayPooledRandom(hitPools, heardFrom)
+	SoundsCore.PlayPooledRandom(hitPools, heardFrom, nil, volumeScale)
 end
 
 -- A gun's crit, over the hit or the kill it lands with. Kept out of the body's hit debounce: a crit on a body hit a
 -- moment before would go silent.
-function EnemyImpacts.PlayCrit(heardFrom: Vector3)
-	SoundsCore.PlayPooledRandom(critPools, heardFrom)
+function EnemyImpacts.PlayCrit(heardFrom: Vector3, volumeScale: number?)
+	SoundsCore.PlayPooledRandom(critPools, heardFrom, nil, volumeScale)
 end
 
 -- The gore plays under a type's own death cry, not instead of it: the cry says what died, the gore what the blow did.
 -- An overkill has its own, bigger take in place of the kill's.
-function EnemyImpacts.PlayDeath(enemyData: TData.TEnemy?, position: Vector3, heardFrom: Vector3, isOverkill: boolean)
+function EnemyImpacts.PlayDeath(
+	enemyData: TData.TEnemy?,
+	position: Vector3,
+	heardFrom: Vector3,
+	isOverkill: boolean,
+	volumeScale: number?
+)
+	local scale = volumeScale or 1
 	local sounds = if enemyData then enemyData.Sounds else nil
 	if sounds and sounds.Death then
-		SoundsCore.PlayWorldNamed(sounds.Group, sounds.Death, position, DEATH_SOUND_VOLUME_SCALE)
+		SoundsCore.PlayWorldNamed(sounds.Group, sounds.Death, position, DEATH_SOUND_VOLUME_SCALE * scale)
 	end
 	if sounds and sounds.IsBloodless then return end
 
-	SoundsCore.PlayPooledRandom(if isOverkill and #overkillPools > 0 then overkillPools else killPools, heardFrom)
+	local pools = if isOverkill and #overkillPools > 0 then overkillPools else killPools
+	SoundsCore.PlayPooledRandom(pools, heardFrom, nil, scale)
 end
 
 -- `count` is how many the server said died, not how many cries played (a volley gets one). Each threshold plays its

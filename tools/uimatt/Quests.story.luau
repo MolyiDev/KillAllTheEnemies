@@ -37,6 +37,7 @@ local SWAPS = {
 	["rbxassetid://87745576291229"] = RENDERED .. "Pictures7.png",
 	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
+	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
 	[Icons.IMAGE] = REPO .. "Assets/ui/hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = REPO .. "Assets/ui/hud/PanelTexture.png",
 }

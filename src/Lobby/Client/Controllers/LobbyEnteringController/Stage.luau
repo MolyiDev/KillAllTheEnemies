@@ -8,8 +8,11 @@
 -- is projected to the screen for its tag (TMember.HeadAt).
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local avatarClips = require(script.Parent.Parent.Parent.Utils.avatarClips)
+local classAvatar = require(script.Parent.Parent.Parent.Utils.classAvatar)
 local Types = require(script.Parent.Types)
 
 local LocalPlayer = Players.LocalPlayer
@@ -242,10 +245,11 @@ local function bodyOf(model: Model, slot: number): TBody
 	return body
 end
 
--- The body steps in: parented, idling, each a little out of step.
+-- The body steps in: parented, in the aura it wore, idling, each a little out of step.
 local function bringIn(model: Model, body: TBody, member: Types.TMember)
 	body.IsIn = true
 	model.Parent = folder
+	EquipmentWearController.StageAura(model, classAvatar.AuraOf(member.Dress))
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
 	if not animator then return end

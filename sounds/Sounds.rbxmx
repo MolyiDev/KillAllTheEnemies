@@ -22167,7 +22167,7 @@
           <float name="xmlRead_MaxDistance_3">10000</float>
           <float name="EmitterSize">10</float>
           <token name="RollOffMode">3</token>
-          <float name="Volume">0.45</float>
+          <float name="Volume">0.28</float>
         </Properties>
       </Item>
       <Item class="Sound" referent="1959">

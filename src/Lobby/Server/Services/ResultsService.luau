@@ -8,6 +8,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -41,12 +42,15 @@ end
 -- A run that never happened, written as the Game place would write it: a squad of `size` with `player` in it.
 local function sample(player: Player, profile: TProfile.TProfile, size: number): TProfile.TMatchRecord
 	local random = Random.new()
+	local dress = {}
+	EquipmentCore.PackDress(EquipmentCore.DressOf(EquipmentCore.SaveOf(profile.Equipment)), dress)
 	local squad: { TProfile.TMatchMember } = {
 		{
 			UserId = player.UserId,
 			Name = player.Name,
 			ClassId = EClassesIds.Human,
 			Kills = random:NextInteger(150, 1200),
+			Dress = dress,
 		},
 	}
 	local squadKills = squad[1].Kills

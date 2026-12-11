@@ -871,7 +871,6 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local characterEntity = entry.CharacterEntity
 	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return end
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
-	if World:has(characterEntity, Tags.Picking) then return end
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
 	if not root or entry.Tool.Parent ~= root.Parent then return end
 	local now = TimeCore.GameClock

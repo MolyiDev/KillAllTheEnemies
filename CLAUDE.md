@@ -217,6 +217,9 @@ Who owns what (Architecture.md, The run, has each one's detail):
   once per clear, kill Gold), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
+- **UpgradesService**: a hand of three cards owed each wave, brought by the upgrade pod every 3 waves
+  (`UpgradesCore.WAVES_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
+  pause, no held countdown, no untouchable picker). `Client/Utils/upgradePodShow` draws the pod (VFX.md 88).
 - **EventsService**: the run's events (PlanEvents.md), one at a time: the treasure bodies (`TEnemy.Treasure`, the Gold
   and Gem Zombies: they flee through `TTick.Flees`, spill their loot as hurt, split a jackpot by damage or dig out) and
   the Cursed Totem (`EventsService/Totem`: falls into a crater and raises stronger monsters; breaking it pays a
@@ -224,8 +227,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player) and the meteor
   shower (`EventsService/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before its
   fuse bursts it); drawn by `TreasureController` / `TotemController` / `TreasureHuntController` / `MeteorController`
-  and on the boss's bar in its place (the hunt on a panel of its own, `HudController/HuntPanel`, the shower on banners
-  alone), so **an event never runs with a boss** (it ends as a boss's wave
+  and on the boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
+  `HudController/HuntPanel` and `MeteorPanel`, both built by `EventPanel`), so **an event never runs with a boss** (it ends as a boss's wave
   starts). **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
   `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, so a new kill reward hangs on those or checks the tag.
 - **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,

@@ -10,8 +10,9 @@ The enemy painters, models and briefs named below live in `../BeACastleLord/Asse
 `../BeACastleLord/Assets/models/Drops/Runes/`.
 
 **Every model is pixelated** (the user's rule, 2026-12-10; Models.md's header): painted in sharp pixels, uploaded at its
-own size, sampled `Pixelated` in the game. Section 4's last four sub-headings (the Wooden Chest's and the Cursed Totem's
-variants, the meteor's crystal, the meteor) are the method for a model not built on the pixel grid.
+own size, sampled `Pixelated` in the game. Section 4's last seven sub-headings (the Wooden Chest's and the Cursed Totem's
+variants, the meteor's crystal, the meteor, the Rare Chest, the upgrade pod, the Epic Chest) are the method for a model
+not built on the pixel grid.
 
 **Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
@@ -355,6 +356,100 @@ heart. Uploaded and in the Game place (2026-12-10).
   the plain meteor's open pool.
 - Ramps: fire `#ffffff #fff2bc #ffd060 #ff9224 #f0641a #d03c10 #962210 #5c1a0e` (tone 3 the effects' own); the
   crystal's three and the meteor's rock are the sub-heading above's.
+
+### Enamel, polished steel, velvet and one crystal alight (the Rare Chest, 2026-12-11)
+
+`Assets/models/Events/RareChest/rare.py` (Models.md section 80): the totem's `Picture` (shadows and creases from the
+model) on the Wooden Chest's box, the loot painted by the Wooden Chest's own painters.
+
+- **Two metals, two jobs**: the frame is the rarity's colour as enamel and is quiet (its top row lit, its bottom row
+  in shade, steel rivets, nothing else); the fittings are the Wooden Chest's iron worn a tone lighter (polished), and
+  carry the marks.
+- **A crystal on a frame of its own hue needs the frame deep and a setting of the other metal**: the plate's wall is
+  `#5743b4`, the crystal's body `#b06cff` on steel, so the crystal is the light one before any glow.
+- **A pattern let into a strap is the frame's colour, two rows**: a lit row and a row in shade (chevrons, each pointing
+  up the lid, the two sides meeting in a filled diamond on top). An outline of a diamond read as a letter O.
+- **Quilting is one seam a stave**: the seams cross on each stave's middle row and meet the next stave's at its
+  edges, a gold pixel where they cross, the swell of each diamond a tone lighter. Brightest on the stave over the heap.
+- **No shadow from another bone's piece** (the totem's rule again): the seal's wings lie over the body's band and
+  leave with the lid.
+- **A preview's halo wears the map's own colours** (`views.py`: the colour map times the glow map), so a violet
+  crystal and a gold heap each glow their own colour.
+- Ramps: walnut `#c9a084 #a88068 #8a6450 #70503f #5a3e33 #46302a #332220 #231718`, the enamel
+  `#b9a6ff #8f76f0 #6f58d6 #5743b4 #453592 #352872 #271d55 #1a133a`, velvet as the Gold lights it
+  `#ffd9f6 #f0b0f0 #d488e6 #b466d2 #9249b4 #703690 #50266c #36194c`; the steel is the Wooden Chest's iron, the crystal
+  the meteor crystal's violet.
+
+### White, navy and hazard on a machine, its lights meshes of their own (the upgrade pod, 2026-12-11)
+
+`Assets/models/Events/UpgradePod/pod.py` (Models.md section 81): the totem's `Picture` on a pod with four sides
+alike, its colours the pod of Parts' (`upgradePodPieces.Palette`).
+
+- **A white wall's field is tone 2 of its ramp, not the wall's 3**: at 3 a door was a grey door under any shade. Its
+  kick plate is the 3, its top row and left edge a tone up, its foot and right edge a tone down.
+- **A big white face is quiet and carries ONE mark**: the upgrade's two arrows in gold (a die's face on the reroll's
+  door), a shadow a pixel down and right of it. The rest is what is modelled on it (a window's frame, a bumper) and
+  the shadows the model paints under them (`shade`).
+- **Hazard is gold with dark bars four pixels across on a slant** (`stripes`), and it goes where a foot or a wheel
+  would: a door's bumper, a ramp's two rails and its toe, a fin's foot. Not on the gold band too: one more and it is
+  a building site.
+- **A light is its own colour in a dark rim with a bright spine, one shape a plate** (`paint_strip`: tone 3 the
+  effects' cyan, a spine of tones 2 and 1 up to a white point, a dark notch in its foot so a row of them climbs).
+  Rows of two-pixel chevrons across a plate ten pixels wide were a checkerboard.
+- **What the game tints is painted in greys** (the `glass` ramp: a door's pane, a bay's screen and pad): the
+  appearance's `Color` multiplies the map, so Common's grey is the paint and a rarity is one write. **What the game
+  switches is painted lit** (the strips, the lamp): it dims them through `Color` and takes the glow away.
+- **What is hot is painted cooled, its heat in the glow map alone** (`tile` and `seam`): dark tiles whose seams
+  are the mask's brightest, the tiles themselves a low even glow, so one `EmissiveTint` takes it from white-hot to
+  cold and the colour map never changes. The tiles are the meteor's rock (a red-brown ramp read as brick).
+- **Tiles are a square grid counted out from the middle**: each course half a tile off the last is a brick wall.
+- **A screen behind a card is the light behind the card**: a dark rim, the mark faint on it, a gloss row. A scan
+  line every other row, then every fourth, was stripes both times.
+- **A ramp's deck is ribs every four rows (a lit row, a dark row), arrows toward the pod, and a clear pixel round
+  each arrow** so a rib never touches it.
+- **A face that leans in a trapezoid takes no inset frame**: its sides step (this file's rule for a plate that
+  leans), so the roof's panel line was a staircase down both edges. It keeps level lines only: a seam under the
+  collar, a rivet in each lower corner.
+- **An inside is dark plates and one thing alight** (`paint_inside`, round 2): navy two tones under the walls
+  outside, a seam every 24 rows, and the power's cyan as a conduit two pixels wide in a dark channel, held by a steel
+  bracket every 24 rows. A ring or a rim round something is two pixels on whole-pixel steps: at one, its slanted sides
+  are pixels touching at corners.
+- Ramps: hull `#ffffff #f8fafd #eef1f7 #dfe4ee #c5ccdb #a6afc4 #858fa9 #666f8c`, navy
+  `#9aa6cc #7482ae #56638f #3f4a72 #313a5c #262d49 #1c2138 #131628`, cyan
+  `#ffffff #d2fbff #96f2ff #46e2ff #22b4e6 #1c84c0 #1c5c94 #1a3c66`, glass (to be tinted)
+  `#ffffff #eef0f4 #d5d9e2 #b4bac8 #8f96a8 #6b7286 #4b5164 #313545`, the lamp
+  `#ffffff #fff6c4 #ffe680 #ffcb2e #f5a218 #d57a12 #a8560f #7a3a10`; steel is the Wooden Chest's iron, gold its Gold,
+  the tiles the meteor's rock a tone down.
+
+### Ebony, pink enamel, bone and a seam alight (the Epic Chest, 2026-12-11)
+
+`Assets/models/Events/EpicChest/epic.py` (Models.md section 82): the Rare Chest's method on the same box, its fittings
+in the Cursed Totem's bone and its crystals the meteor crystal's own prisms and paint (`crystal.py`'s `gem` and
+`paint_gem`, the prism's numbers grown to the chest's size and its frame left at 1).
+
+- **A seam alight is a groove whose two cuts are painted, not a strip of light** (`seam_light`; the Boulder's and the
+  meteor's rule): each band is cut back to the seam over three rows, the row at the skin the plate a tone DOWN, then
+  the crystal's deep tone, then its pale one at the seam. Only one of the two cuts gets the palest row (the body's):
+  with both it was a white bar two pixels thick. The band's face along the seam (the body's top round the mouth, the
+  lid's underside) carries one lit row on its outer edge, so the open chest keeps its line of light.
+- **A face is painted where it is flat and modelled where it stands out**: the skull's sockets are pixels on the brain
+  case (dark, darkest in the row under the brow, lit in three steps out from the crystal: the totem's `paint_dark`
+  by hand), its nose a mark of three rows on the muzzle; its brow, its crystals, its teeth and its horns are blocks.
+  A socket as a dark slab a hair proud of the face would have been eight sliver faces a socket.
+- **A brow is lighter than the forehead over it and ends in a dark row**: one tone with the face, it was lost.
+- **A second pale material does the Rare Chest's steel's job** (bone on pink and ebony): the frame stays the
+  rarity's colour and quiet, the bone carries the shapes. Hinges, lugs and the staple stay steel, a tone apart, so a
+  fitting that turns is not mistaken for a bone.
+- **A nail beside every band on a dark wood is a sky of stars**: the lid keeps the ones beside its arches only.
+- **What looks down out of a claw is never the darkest bone** (`paint_claw`): turned over, its underside read as a
+  hole in the foot.
+- **A point of crystal is the colour itself with a white tip** (`paint_point`: tones 2 to 5 by where a side looks, tone
+  0 on its top pixel), the crystal's lesson on a stud four pixels across.
+- Ramps: ebony `#9484a6 #74648a #5a4c70 #453a5a #352c48 #282138 #1c1729 #110e1b`, the enamel (tone 2 is
+  `Theme.Palette.Pink`) `#ffa6cf #ff6aae #ff2e8b #d81f76 #b01763 #861250 #5e0d3d #3c0829`, the crystal's rose
+  `#ffffff #ffd6ea #ffa3cf #ff6fb5 #f0479c #cc2c84 #9c1c6c #6c1454`, velvet as the Gold lights it
+  `#ffe0ec #ffb3cf #f284b0 #d95f96 #b5437c #8c2f62 #651f49 #431433`, a socket as its crystal lights it
+  `#c22a70 #8f1c58 #621344 #400e33 #2a0b26`; bone and ivory are the totem's, steel the Wooden Chest's iron.
 
 ## 5. Measuring a model (the scripts that produced this)
 

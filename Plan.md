@@ -8,7 +8,7 @@ ahead. Started 2026-11-20, brought up to date 2026-12-10.
 
 *Survive a Million Monkeys* with more enemy types (`../Ballarc/PlanTutorial.md` section 2 studies its first session
 second by second; its bounty clips are in `samm/`). Built: counted waves with the designer's HUD (WAVE, NEXT WAVE IN),
-run Gold and a hand of upgrade cards each wave, classes and the weapon ladder bought with Gems, the aircraft bringing
+run Gold and a hand of upgrade cards each wave (brought by a pod every 3), classes and the weapon ladder bought with Gems, the aircraft bringing
 the squad in, results, daily rewards, the free rewards gift (like, favorite, notifications, group). Still to do from it:
 
 - **The tutorial**: a guide portrait with two lines at the bottom centre, one lit button, no menu before the fun
@@ -83,8 +83,8 @@ All four are settled by what was built:
    tokens and credits are not used.
 2. **Class roster**: decided. Neither list: the game's own classes (Human, Minotaur, Lich, Witch, Gargoyle, Mandrake),
    each with its bundle and a Gems price.
-3. **In-run upgrades**: decided. Gold buys in the HUD and every wave deals a hand of three cards; the hand moves into
-   the upgrade pod next (PlanEvents.md).
+3. **In-run upgrades**: decided. Gold buys in the HUD; every wave owes a hand of three cards, brought by the upgrade
+   pod every 3 waves and picked at it without stopping the game (PlanEvents.md section 3).
 4. **Gun models**: decided. Replaced by the BlockyGunz pack and guns of our own in its kit (Models.md 20, 21).
 
 ### Maps

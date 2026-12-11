@@ -145,4 +145,6 @@ return table.freeze({
 	PrismCore = "PrismCore",
 	DirtPile = "DirtPile",
 	TreasureChest = "TreasureChest",
+	Meteor = "Meteor",
+	MeteorCrystal = "MeteorCrystal",
 })

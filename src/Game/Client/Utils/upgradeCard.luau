@@ -1,8 +1,10 @@
 --!nonstrict
 -- One upgrade card as the designer drew it (UIMatt.md, Upgrade Selection), built into the SurfaceGui of the part that
--- carries it (Stage): his rects in px at 1080 from the card's corner, on a canvas MARGIN bigger on every side for the
--- glow and the brackets. The canvas never moves or scales: every bit of the card's motion is the part's. The back is
--- ours (he drew no face-down card): his frame with nothing told, so the rarity is news as it turns over.
+-- carries it (a face of the upgrade pod, upgradePodShow): his rects in px at 1080 from the card's corner, on a canvas
+-- MARGIN bigger on every side for the glow and the brackets. The canvas never moves or scales: every bit of the card's
+-- motion is the part's. Front and back are two SurfaceGuis, one on each side of the part, so the card really turns
+-- over. The back is ours (he drew no face-down card): his frame with nothing told, so the rarity is news as it turns
+-- over.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -60,7 +62,6 @@ export type TCardState = {
 	Id: vide.Source<number>,
 	Level: vide.Source<number>,
 	Rarity: vide.Source<number>,
-	IsFaceUp: vide.Source<boolean>,
 	-- Turned up for this hand: its ribbon slaps in as it is first turned up and goes as it is turned down to be redealt.
 	IsRevealed: vide.Source<boolean>,
 	Hover: vide.Source<number>,
@@ -130,7 +131,8 @@ local function glare(state: TCardState): Frame
 	})
 end
 
-local function front(state: TCardState): Frame
+-- The card's face, for the root of the SurfaceGui on its front (a frame Card.CANVAS big).
+function Card.Front(state: TCardState): Frame
 	local accent = function(): Color3
 		return Card.RarityColor(state.Rarity())
 	end
@@ -154,7 +156,6 @@ local function front(state: TCardState): Frame
 		Name = "Front",
 		Position = UDim2.fromOffset(Card.MARGIN, Card.MARGIN),
 		Size = UDim2.fromOffset(Card.SIZE.X, Card.SIZE.Y),
-		Visible = state.IsFaceUp,
 		-- The pad's marker on a card in the world: the hand's own brackets drawn thick, standing as corners over his white
 		-- frame (the held card's own set closes into it): closed too, they read as that frame and the pad showed none.
 		create("Frame")({
@@ -258,7 +259,8 @@ local function front(state: TCardState): Frame
 	})
 end
 
-local function back(state: TCardState): Frame
+-- The card's back, for the root of the SurfaceGui on the part's other side: the same for every card.
+function Card.Back(): Frame
 	return Components.Card({
 		Accent = BACK_ACCENT,
 		Tint = 0.3,
@@ -268,9 +270,6 @@ local function back(state: TCardState): Frame
 		Name = "Back",
 		Position = UDim2.fromOffset(Card.MARGIN, Card.MARGIN),
 		Size = UDim2.fromOffset(Card.SIZE.X, Card.SIZE.Y),
-		Visible = function()
-			return not state.IsFaceUp()
-		end,
 		Components.Card({
 			Accent = BACK_ACCENT,
 			Tint = 0.3,
@@ -290,11 +289,6 @@ local function back(state: TCardState): Frame
 			}),
 		}),
 	})
-end
-
--- The card's two faces, for the root of its SurfaceGui (a frame Card.CANVAS big).
-function Card.Build(state: TCardState): { Frame }
-	return { front(state), back(state) }
 end
 
 return Card
